@@ -1,4 +1,4 @@
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 import type {
@@ -72,7 +72,7 @@ export class SharedResourcePageLogic extends Logic<
   },
   SharedResourcePageLogicState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
   private visitedLinksLoadVersion = 0;
@@ -103,7 +103,7 @@ export class SharedResourcePageLogic extends Logic<
           props.initialOptimisticLink ?? getOptimisticVisitedLinkFromHistory(),
         sharedViewTokenRejected: false,
       },
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
     });
   }
 

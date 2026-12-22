@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AIChatComposerEvent } from "../types";
 import { resolveContentEntityByAnyId } from "../utils/reference-counters";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
 import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
@@ -366,7 +366,7 @@ export class AIChatLogic extends Logic<
       deps,
       initialState: createInitialAIChatState(deps),
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
         voiceInputs: () =>
           new EditorVoiceInputCollectionLogic({
             globalReader: deps.globalLogic.reader,

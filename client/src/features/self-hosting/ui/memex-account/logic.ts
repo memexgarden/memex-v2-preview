@@ -7,7 +7,7 @@ import {
   type MemexPrices,
 } from "@app/common/features/memex-services/prices";
 import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import {
   getSelfHostedCreditPriceItems,
@@ -74,7 +74,7 @@ export class MemexAccountLogic extends Logic<
   Dependencies,
   MemexAccountState,
   never,
-  { confirmation: ConfirmationDialogLogic; frame: MemexGardenFramePlugin }
+  { confirmation: ConfirmationDialogPlugin; frame: MemexGardenFramePlugin }
 > {
   private releaseHold: (() => void) | null = null;
   private releasePricesHold: (() => void) | null = null;
@@ -83,7 +83,7 @@ export class MemexAccountLogic extends Logic<
     super({
       deps,
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
         frame: ({ adminUpdate, errorHandling }) =>
           new MemexGardenFramePlugin({ adminUpdate, errorHandling }),
       },

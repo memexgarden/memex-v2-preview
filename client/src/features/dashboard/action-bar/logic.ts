@@ -1,7 +1,7 @@
 import { DomHost } from "@/features/core/logic/dom-host";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type { DashboardRoute, ExtUIContextType } from "@/ui-scripts/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import type { DashboardActionMode } from "../utils/dashboard-overlay-meta";
@@ -81,7 +81,7 @@ export class DashboardActionBarLogic extends Logic<
   },
   DashboardActionBarState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
   private kindleImportStatusRequestOwner = this.signal;
@@ -128,7 +128,7 @@ export class DashboardActionBarLogic extends Logic<
       deps,
 
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
       initialState: getInitialDashboardActionBarState(kindleSettings),
     });

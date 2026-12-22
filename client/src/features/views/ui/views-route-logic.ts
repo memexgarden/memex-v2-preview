@@ -2,7 +2,7 @@ export type { ViewsCreateDraft } from "../types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import { TaskQueue } from "@/utils/tasks";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type {
   ListViewsOutput,
   ViewListItem,
@@ -47,7 +47,7 @@ export class ViewsRouteLogic extends Logic<
   ViewsRouteDependencies & { initialInputs?: ViewsRouteInputs },
   ViewsRouteState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly loadQueue = new TaskQueue();
   private readonly mutationQueue = new TaskQueue();
@@ -91,7 +91,7 @@ export class ViewsRouteLogic extends Logic<
       deps,
       initialState: getInitialViewsRouteState(),
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
     });
   }

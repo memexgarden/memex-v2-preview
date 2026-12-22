@@ -1,4 +1,4 @@
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type { UserProfileBackgroundRemoteInterface } from "@/features/user-profile/logic/types";
 import {
   SettingsLogic,
@@ -19,7 +19,7 @@ export type ShareDisplayNameGateLogicProps = SettingsLogicProps &
 
 export class ShareDisplayNameGateLogic extends SettingsLogic<
   ShareDisplayNameGateLogicProps,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private isProfileReady = false;
 
@@ -31,7 +31,7 @@ export class ShareDisplayNameGateLogic extends SettingsLogic<
     super({
       ...deps,
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
     });
   }

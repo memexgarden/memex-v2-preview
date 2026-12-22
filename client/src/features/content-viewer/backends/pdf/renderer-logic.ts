@@ -1,4 +1,4 @@
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { BrowserFileServiceInterface } from "@/services/browser-file";
@@ -72,7 +72,7 @@ export class PdfDocumentRendererLogic extends Logic<
   PdfDocumentRendererLogicDeps,
   PdfDocumentRendererLogicState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private stopViewerEvents: (() => void) | null = null;
   private requestId = 0;
@@ -199,7 +199,7 @@ export class PdfDocumentRendererLogic extends Logic<
         loadDocumentState: "pristine",
         loadDocumentError: null,
       },
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
     });
   }
 

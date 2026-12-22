@@ -1,4 +1,4 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 
 export interface ConfirmationRequest {
   title?: string;
@@ -11,7 +11,7 @@ export interface ConfirmationDialogState {
   request: ConfirmationRequest | null;
 }
 
-export class ConfirmationDialogLogic extends Logic<
+export class ConfirmationDialogPlugin extends LogicPlugin<
   Record<string, never>,
   ConfirmationDialogState
 > {
@@ -27,7 +27,7 @@ export class ConfirmationDialogLogic extends Logic<
   ): Promise<boolean> => {
     if (import.meta.env.DEV && this.mountedDialogs !== 1) {
       throw new Error(
-        "ConfirmationDialogLogic.request requires exactly one mounted ConfirmationDialog",
+        "ConfirmationDialogPlugin.request requires exactly one mounted ConfirmationDialog",
       );
     }
     this.cancel();

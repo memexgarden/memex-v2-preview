@@ -19,7 +19,7 @@ import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
 import type { ProviderRuntimeConnectionSummary } from "./model-selection";
 import type { ReferencePersistenceStats } from "./ai-chat-composer-types";
 import type { AIChatSettings } from "../utils/ai-chat-settings";
-import type { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import type { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type { EditorVoiceInputCollectionLogic } from "@/features/voice-input/ui/editor-voice-input/logic";
 import type { ThreadHistoryLogic } from "./thread-history-logic";
 
@@ -220,7 +220,7 @@ export type AIChatViewSourceSnapshot = {
 
 /** The plugins of the AI chat Logic. */
 export type AIChatPlugins = {
-  confirmation: ConfirmationDialogLogic;
+  confirmation: ConfirmationDialogPlugin;
   voiceInputs: EditorVoiceInputCollectionLogic;
   threadHistory: ThreadHistoryLogic;
 };

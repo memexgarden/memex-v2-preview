@@ -1,4 +1,4 @@
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { SearchFilterFoldingPlugin } from "./filter-folding-logic";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
@@ -102,7 +102,7 @@ export class SearchLogic extends Logic<
         ...deps.initialInputs,
       }),
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
         // Start with My Library, Filters, and Search Terms open.
         // The other sections start collapsed.
         filterFolding: () =>

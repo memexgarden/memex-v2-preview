@@ -19,7 +19,7 @@ import {
   validateNumericSetting,
 } from "./performance-card-draft";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
@@ -155,7 +155,7 @@ export class PerformanceCardLogic extends Logic<
   PerformanceCardDependencies,
   PerformanceCardState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly publicOrigin = getMemexWebRuntimeConfig()?.publicOrigin;
   private loadRequest = new LatestRequest(this.signal);
@@ -182,7 +182,7 @@ export class PerformanceCardLogic extends Logic<
         fieldErrors: {},
       },
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
     });
   }

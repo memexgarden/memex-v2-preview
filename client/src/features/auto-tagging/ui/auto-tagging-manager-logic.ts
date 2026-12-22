@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import { LatestRequest } from "@/features/cancellation";
 import type {
   AutoTaggingRuleEntity,
@@ -66,7 +66,7 @@ export class AutoTaggingManagerLogic extends Logic<
   AutoTaggingManagerLogicDeps,
   AutoTaggingManagerState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
   private loadRequest = new LatestRequest(this.signal);
@@ -75,7 +75,7 @@ export class AutoTaggingManagerLogic extends Logic<
   constructor(deps: AutoTaggingManagerLogicDeps) {
     super({
       deps,
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
       initialState: getInitialAutoTaggingManagerLogicState(
         deps,
         deps.initialInputs,

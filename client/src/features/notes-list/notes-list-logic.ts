@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { TaskQueue } from "@/utils/tasks";
 import type {
@@ -58,7 +58,7 @@ export class NotesListLogic extends Logic<
   NotesListDependencies & { initialInputs: NotesListProps },
   NotesListState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
   private readonly requests: NotesListRequests = {
@@ -184,7 +184,7 @@ export class NotesListLogic extends Logic<
   constructor(deps: NotesListDependencies & { initialInputs: NotesListProps }) {
     super({
       deps,
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
       initialState: getInitialNotesListState(deps.initialInputs),
     });
   }

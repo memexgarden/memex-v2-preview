@@ -4,7 +4,7 @@ import type {
   LogicInputs,
   TaskName,
 } from "@app/common/features/core/logic/logic";
-import type { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import type { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type { SearchFilterFoldingPlugin } from "./filter-folding-logic";
 import type { SearchPerformanceTracker } from "./search-performance-tracker";
 import type {
@@ -19,7 +19,7 @@ export type SearchLogicDeps = SearchLogicIdentityDependencies & {
 };
 
 export type SearchLogicPlugins = {
-  confirmation: ConfirmationDialogLogic;
+  confirmation: ConfirmationDialogPlugin;
   filterFolding: SearchFilterFoldingPlugin;
 };
 

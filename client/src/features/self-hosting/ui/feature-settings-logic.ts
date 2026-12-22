@@ -7,7 +7,7 @@ import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,
 } from "@app/common/features/self-hosting/feature-settings";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type {
   AdminUpdateCredentials,
@@ -73,7 +73,7 @@ export class FeatureSettingsLogic
     Dependencies,
     State,
     never,
-    { confirmation: ConfirmationDialogLogic }
+    { confirmation: ConfirmationDialogPlugin }
   >
   implements ProviderCredentialsActions
 {
@@ -83,7 +83,7 @@ export class FeatureSettingsLogic
   constructor(deps: Dependencies) {
     super({
       deps,
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
       initialState: {
         ...cachedFeatures(deps.features, deps.initialInputs.publicOrigin),
         error: null,

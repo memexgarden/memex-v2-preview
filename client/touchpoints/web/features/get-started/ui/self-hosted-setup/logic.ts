@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
@@ -74,7 +74,7 @@ export class InstanceSetupLogic extends Logic<
   Dependencies,
   State,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly service: AdminUpdateServiceInterface | null;
   private readonly setupOrigin: string;
@@ -86,7 +86,7 @@ export class InstanceSetupLogic extends Logic<
     const service = setupOrigin ? deps.adminUpdate : null;
     super({
       deps,
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
       initialState: {
         // Hosted Memex renders the personal steps at once.
         phase: service ? "checking" : "personal",

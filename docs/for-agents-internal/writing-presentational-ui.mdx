@@ -180,7 +180,7 @@ The non-visual FullScreenOverlay registry lives in
 `client/src/features/global-ui-state/ui/full-screen-overlay/`. Keep registry
 close dispatch in the owner when rendering Dialog/Sheet/Drawer directly.
 
-Each UI Logic creates a fresh `ConfirmationDialogLogic` through its plugins
+Each UI Logic creates a fresh `ConfirmationDialogPlugin` through its plugins
 factory; subscribe with `useLogicState`, mount exactly one `ConfirmationDialog`
 and await `request(message): Promise<boolean>` instead of `window.confirm` or
 `window.alert`. Replacement, cancellation, dismissal, unmount and cleanup resolve

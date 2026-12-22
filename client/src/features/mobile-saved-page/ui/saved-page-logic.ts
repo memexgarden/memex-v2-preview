@@ -5,7 +5,7 @@ import type {
   AnnotationEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { LatestRequest } from "@/features/cancellation";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 
@@ -48,7 +48,7 @@ export class SavedPageLogic extends Logic<
   SavedPageLogicDeps & { initialInputs: SavedPageLogicInputs },
   State,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly annotationId = generateUUID();
   private processingRequestId: string | null = null;
@@ -86,7 +86,7 @@ export class SavedPageLogic extends Logic<
         annotateState: "pristine",
         annotateError: null,
       },
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
     });
   }
 
