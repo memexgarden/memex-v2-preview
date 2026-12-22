@@ -129,6 +129,9 @@ export async function setupChatStreamLifecycleTest(options?: {
   });
 
   const startRequests: AiExecutionStartRequest[] = [];
+  const taskSelections: Array<
+    { modelId?: string; connectionId?: string } | undefined
+  > = [];
   const pendingStarts = createCallQueue<PendingStartExecution>();
   const pendingPreparations = createCallQueue<PendingPreparation>();
   const streams = createCallQueue<ControlledExecutionStream>();
@@ -265,10 +268,16 @@ export async function setupChatStreamLifecycleTest(options?: {
     aiExecutions: {
       events: new EventEmitter<AiExecutionsBackgroundEvent>(),
       remoteInterface: {
-        resolveTaskSelection: async (): Promise<AiRuntimeTaskSelection> => ({
-          connection: PROVIDER_CONNECTION,
-          modelId: PROVIDER_MODEL_ID,
-        }),
+        resolveTaskSelection: async (
+          _taskKind: string,
+          selection?: { modelId?: string; connectionId?: string },
+        ): Promise<AiRuntimeTaskSelection> => {
+          taskSelections.push(selection);
+          return {
+            connection: PROVIDER_CONNECTION,
+            modelId: PROVIDER_MODEL_ID,
+          };
+        },
         listConnections: async () =>
           options?.listConnections
             ? options.listConnections()
@@ -419,6 +428,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     capturedErrors,
     uiErrors,
     startRequests,
+    taskSelections,
     pendingStarts,
     pendingPreparations,
     streams,

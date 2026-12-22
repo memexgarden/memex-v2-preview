@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { JSONContent } from "@tiptap/core";
+import type { MemexEditorRef } from "@/features/editor/types";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import { getTextContent } from "./chat-message-helpers";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
@@ -150,7 +151,21 @@ describe("AIChatLogic initialization", () => {
   });
 
   it("selects the provider connection of the send message event", async () => {
-    const { logic, globalLogic } = await setup();
+    const { logic, globalLogic, startRequests, taskSelections } = await setup();
+    let draft = doc("Summarize the saved page");
+    // The Logic reads and clears only the draft content of this editor.
+    const editor = {
+      getEditorJSONState: () => draft,
+      setContent: (next: JSONContent) => {
+        draft = next;
+      },
+      isEmpty: () => false,
+      isReady: () => true,
+    };
+    globalLogic.registerEditor(
+      logic.getEditorCacheId("1"),
+      editor as unknown as MemexEditorRef,
+    );
 
     await globalLogic.events.emit({
       type: "sendAgentChatMessage",
@@ -159,22 +174,26 @@ describe("AIChatLogic initialization", () => {
       providerRuntimeConnectionId: "connection-from-event",
     });
 
-    await vi.waitFor(() =>
-      expect(logic.state.providerRuntimeConnectionId).toBe(
-        "connection-from-event",
-      ),
-    );
+    await vi.waitFor(() => expect(startRequests).toHaveLength(1));
+
+    expect(taskSelections.at(-1)?.connectionId).toBe("connection-from-event");
     expect({
       threadRuntime: logic.state.threadRuntime,
       selectedModelSource: logic.state.selectedModelSource,
-      providerRuntimeModelId: logic.state.providerRuntimeModelId,
+      sentRoles: logic.state.messages.map(
+        (message) => message.llmMessage?.role ?? "draft",
+      ),
     }).toMatchInlineSnapshot(`
       {
-        "providerRuntimeModelId": undefined,
         "selectedModelSource": {
           "connectionId": "connection-from-event",
           "type": "provider_runtime",
         },
+        "sentRoles": [
+          "user",
+          "draft",
+          "draft",
+        ],
         "threadRuntime": "provider",
       }
     `);

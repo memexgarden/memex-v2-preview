@@ -244,7 +244,8 @@ export function makeExecutionEvent(
     | Extract<AiExecutionEventPayload, { type: "reasoning_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_completed" }>
-    | Extract<AiExecutionEventPayload, { type: "error" }>,
+    | Extract<AiExecutionEventPayload, { type: "error" }>
+    | Extract<AiExecutionEventPayload, { type: "completed" }>,
 ): AiExecutionEvent {
   return {
     ...payload,
@@ -255,6 +256,26 @@ export function makeExecutionEvent(
     occurredAt: "2026-01-01T00:00:01.000Z",
     provider: "codex",
   };
+}
+
+/** The terminal event of an execution that ends with this text. */
+export function makeCompletedExecutionEvent(
+  executionId: string,
+  sequence: number,
+  text: string,
+): AiExecutionEvent {
+  return makeExecutionEvent(executionId, sequence, {
+    type: "completed",
+    result: {
+      version: 1,
+      executionId,
+      status: "completed",
+      output: { type: "text", text },
+      citations: [],
+      artifacts: [],
+      stateChanges: {},
+    },
+  });
 }
 
 export function buildPersistedSteveJobsThread(): ChatThreadEntity {

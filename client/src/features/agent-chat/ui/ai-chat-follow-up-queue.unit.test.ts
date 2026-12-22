@@ -4,7 +4,9 @@ import type { JSONContent } from "@tiptap/core";
 import type { MemexEditorRef } from "@/features/editor/types";
 import {
   CAPTURED_MESSAGE_ID_A,
+  DEMO_USER,
   STEVE_JOBS_PARTIAL_BULLET,
+  makeCompletedExecutionEvent,
   makeExecutionEvent,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
@@ -15,6 +17,12 @@ const doc = (text: string): JSONContent => ({
     ? [{ type: "paragraph", content: [{ type: "text", text }] }]
     : [],
 });
+
+const textOf = (content: JSONContent | undefined): string =>
+  (content?.content ?? [])
+    .flatMap((node) => node.content ?? [])
+    .map((node) => node.text ?? "")
+    .join("");
 
 function createFakeEditor(initial: JSONContent) {
   let content = initial;
@@ -215,30 +223,64 @@ describe("AIChatLogic follow-up queue", () => {
   });
 
   it("takes the next queued message out of the queue to send it when the reply ends", async () => {
-    const { logic, draftId, editor, queue, stream } = await setupStreaming();
+    const test = await setupStreaming();
+    const { logic, draftId, editor, queue, stream, startRequests, streams } =
+      test;
+    // The queued send passes the client action gate only with a plan.
+    test.globalLogic.acceptAuthenticatedUser({
+      ...DEMO_USER,
+      entitlements: { createdAt: 0, updatedAt: 0, status: "active" },
+    });
     editor.type("next question");
     logic.enqueueFollowUpMessage(draftId);
 
+    stream.push(
+      makeCompletedExecutionEvent(
+        stream.executionId,
+        2,
+        STEVE_JOBS_PARTIAL_BULLET,
+      ),
+    );
     stream.complete();
 
-    await vi.waitFor(() => expect(queue()).toEqual([]));
-    expect({
-      isStreaming: logic.state.isStreaming,
-      streamingStage: logic.state.streamingStage,
-      authGateState: logic.state.authGateState,
-      messageIds: logic.state.messages.map((message) => message.id),
-    }).toMatchInlineSnapshot(`
-      {
-        "authGateState": "allowed",
-        "isStreaming": false,
-        "messageIds": [
-          1,
-          2,
-          3,
-          4,
-        ],
-        "streamingStage": null,
-      }
+    await vi.waitFor(() => expect(startRequests).toHaveLength(2));
+    expect(queue()).toEqual([]);
+    const nextStream = await streams.next();
+    expect(nextStream.executionId).not.toBe(stream.executionId);
+    expect(
+      logic.state.messages.map((message) => ({
+        id: message.id,
+        role: message.llmMessage?.role ?? "draft",
+        text: textOf(message.content),
+      })),
+    ).toMatchInlineSnapshot(`
+      [
+        {
+          "id": 1,
+          "role": "user",
+          "text": "summarize the first 3min: ",
+        },
+        {
+          "id": 2,
+          "role": "assistant",
+          "text": "",
+        },
+        {
+          "id": 3,
+          "role": "user",
+          "text": "next question",
+        },
+        {
+          "id": 4,
+          "role": "draft",
+          "text": "",
+        },
+        {
+          "id": 5,
+          "role": "draft",
+          "text": "",
+        },
+      ]
     `);
   });
 });

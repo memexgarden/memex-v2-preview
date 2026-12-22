@@ -149,18 +149,26 @@ describe("AIChatLogic provider models", () => {
   });
 
   it("loads the provider accounts again when the connection changes", async () => {
+    let accounts = [PROVIDER_CONNECTION];
     const listed: string[] = [];
-    const { logic } = await setup({
+    const { logic, settingsSaves } = await setup({
+      listConnections: async () => accounts,
       listConnectionModels: async (connectionId) => {
         listed.push(connectionId);
         return [PROVIDER_MODEL];
       },
     });
-    const listedAtStart = listed.length;
+    listed.length = 0;
+    accounts = [PROVIDER_CONNECTION, SECOND_CONNECTION];
 
     await logic.refreshProviderRuntimeConnection();
 
-    expect(listed.length).toBeGreaterThanOrEqual(listedAtStart);
+    expect(listed).toEqual([SECOND_CONNECTION.id]);
+    expect(
+      Object.keys(
+        settingsSaves.at(-1)?.aiChat.config.providerRuntime.connections ?? {},
+      ),
+    ).toEqual([PROVIDER_CONNECTION_ID, SECOND_CONNECTION.id]);
     expect(providerModelState(logic.state)).toMatchInlineSnapshot(`
       {
         "connectionId": "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
