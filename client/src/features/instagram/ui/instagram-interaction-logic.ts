@@ -77,6 +77,7 @@ export class InstagramInteractionLogic extends Logic<
 
     try {
       const entity =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post on Instagram, so the save finishes after cleanup.
         await this.deps.bgModules.pageInteractions.saveContentEntity({
           data: {
             url: params.url,
