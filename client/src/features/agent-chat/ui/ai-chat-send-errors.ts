@@ -2,15 +2,18 @@ import { emitErrorToContentScript } from "@/content-script/events";
 import { getAgentChatState } from "../utils/agent-chat-state";
 import { EMPTY_DOC } from "./chat-content-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 
 export type AIChatSendErrorsContext = Pick<
   AIChatOperationContext,
+  | "cacheContentEntities"
   | "deps"
+  | "fields"
   | "getInputs"
+  | "getSignal"
   | "getState"
   | "resetComposerInstantExecute"
   | "setState"
-  | "syncAgentActivityClock"
 >;
 
 export function handleSendMessageError(
@@ -34,7 +37,7 @@ export function handleSendMessageError(
           connectionStatus: "error" as const,
         }
       : getAgentChatState(ctx.getState());
-  ctx.syncAgentActivityClock(agentChat);
+  syncAgentActivityClock(ctx, agentChat);
   emitErrorToContentScript({
     logger: ctx.deps.services.logger,
     events: ctx.getInputs().events,

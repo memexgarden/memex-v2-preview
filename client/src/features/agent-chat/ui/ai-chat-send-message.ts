@@ -31,6 +31,7 @@ import {
   type PreparedAgentReferenceContext,
 } from "./chat-unsaved-references";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { performStreamWithSession } from "./ai-chat-stream-response";
 import {
   createStreamSession,
@@ -40,11 +41,8 @@ import {
 
 export type AIChatSendMessageContext = Pick<
   AIChatOperationContext,
-  | "addSteeredMessage"
   | "aiChatSettings"
-  | "applyAgentStreamMessage"
   | "cacheContentEntities"
-  | "completeAgentActivity"
   | "continueReadOnlyThreadInNewThread"
   | "deps"
   | "ensureReferenceCounterForRenderedContentId"
@@ -76,7 +74,6 @@ export type AIChatSendMessageContext = Pick<
   | "sendNextQueuedFollowUpMessage"
   | "setEditMode"
   | "setState"
-  | "syncAgentActivityClock"
   | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
@@ -426,7 +423,7 @@ async function executeSendMessage(
     threadId,
     isConversationRestart: conversationRestart != null,
   });
-  ctx.syncAgentActivityClock(agentChat);
+  syncAgentActivityClock(ctx, agentChat);
   ctx.setState({
     threadId,
     messages: conversationRestart
@@ -479,7 +476,7 @@ async function executeSendMessage(
       return;
     }
     disposeSession(ctx, session);
-    ctx.syncAgentActivityClock(previousAgentChat);
+    syncAgentActivityClock(ctx, previousAgentChat);
     ctx.setState({
       threadId: previousThreadId,
       messages: conversationRestart ? ctx.getState().messages : messages,

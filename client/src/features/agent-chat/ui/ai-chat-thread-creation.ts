@@ -21,6 +21,7 @@ import { detachActiveStream } from "./ai-chat-stream-sessions";
 export type AIChatThreadCreationContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
+  | "cacheContentEntities"
   | "deps"
   | "executeTask"
   | "fields"
@@ -38,7 +39,6 @@ export type AIChatThreadCreationContext = Pick<
   | "plugins"
   | "resetComposerInstantExecute"
   | "setState"
-  | "syncAgentActivityClock"
   | "unavailableChatModelMessage"
 >;
 

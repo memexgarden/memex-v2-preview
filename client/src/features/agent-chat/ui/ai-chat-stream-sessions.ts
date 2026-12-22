@@ -12,16 +12,17 @@ import {
   type ActiveChatStreamSession,
 } from "./chat-stream-lifecycle";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 
 export type AIChatStreamSessionContext = Pick<
   AIChatOperationContext,
+  | "cacheContentEntities"
   | "deps"
   | "fields"
   | "getInputs"
   | "getSignal"
   | "getState"
   | "setState"
-  | "syncAgentActivityClock"
 >;
 
 export const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
@@ -281,7 +282,7 @@ export async function stopStream(
       connectionStatus: "idle",
       activityCompletedAt: new Date().toISOString(),
     };
-    ctx.syncAgentActivityClock(agentChat);
+    syncAgentActivityClock(ctx, agentChat);
     const messages = [...ctx.getState().messages];
     const assistantIndex = messages.length - 2;
     if (

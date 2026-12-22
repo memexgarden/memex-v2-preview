@@ -32,6 +32,10 @@ import {
 } from "./chat-message-helpers";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import {
+  completeAgentActivity,
+  syncAgentActivityClock,
+} from "./ai-chat-agent-activity";
 import { refreshProviderConnectionsAfterAuthFailure } from "./ai-chat-provider-access";
 import { runAgentChat } from "./ai-chat-provider-runtime-chat";
 import {
@@ -47,11 +51,8 @@ import { buildAssistantContentFromMarkdown } from "./ai-chat-thread-loading";
 
 export type AIChatStreamResponseContext = Pick<
   AIChatOperationContext,
-  | "addSteeredMessage"
   | "aiChatSettings"
-  | "applyAgentStreamMessage"
   | "cacheContentEntities"
-  | "completeAgentActivity"
   | "deps"
   | "ensureReferenceCounterForRenderedContentId"
   | "fields"
@@ -75,7 +76,6 @@ export type AIChatStreamResponseContext = Pick<
   | "selectedModels"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
-  | "syncAgentActivityClock"
   | "unavailableChatModelMessage"
 >;
 
@@ -364,11 +364,12 @@ export async function performStreamWithSession(
     rewriteHydratedReferenceIds(currentMessages, hydratedReferenceIdMap);
 
     const activityCompletedAtMs = Date.now();
-    const completedAgentChat = ctx.completeAgentActivity(
+    const completedAgentChat = completeAgentActivity(
+      ctx,
       getAgentChatState(ctx.getState()),
       activityCompletedAtMs,
     );
-    ctx.syncAgentActivityClock(completedAgentChat, false);
+    syncAgentActivityClock(ctx, completedAgentChat, false);
     ctx.setState({
       messages: currentMessages,
       isStreaming: false,
@@ -524,11 +525,12 @@ export async function performStreamWithSession(
             connectionStatus: "error" as const,
           }
         : getAgentChatState(ctx.getState());
-    const completedAgentChat = ctx.completeAgentActivity(
+    const completedAgentChat = completeAgentActivity(
+      ctx,
       failedAgentChat,
       activityCompletedAtMs,
     );
-    ctx.syncAgentActivityClock(completedAgentChat, false);
+    syncAgentActivityClock(ctx, completedAgentChat, false);
     ctx.setState({
       messages: currentMessages,
       isStreaming: false,

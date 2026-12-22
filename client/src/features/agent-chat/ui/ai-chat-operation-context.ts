@@ -7,10 +7,7 @@ import type {
   AIThinkingLevel,
   PromptTemplateModel,
 } from "@app/common/features/prompt-templates/storage/types";
-import type { SteeredMessage } from "./steered-messages";
 import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
-import type { AgentChatState } from "../utils/agent-chat-state";
-import type { AgentRunStreamMessage } from "@app/common/features/agent-runs/types";
 import type {
   AIChatGlobalState,
   AIChatLogicIdentityDependencies,
@@ -55,6 +52,7 @@ export interface AIChatLogicFields {
   threadRequest: LatestRequest;
   messageEditSnapshots: Map<string, JSONContent>;
   sharedThreadLinksRequest: LatestRequest;
+  agentActivityClock: number | null;
 }
 
 /**
@@ -73,17 +71,8 @@ export interface AIChatOperationContext {
     name: TaskName<AIChatState>,
     task: () => Promise<void>,
   ) => Promise<void>;
-  addSteeredMessage: (
-    assistantMessageId: string,
-    message: SteeredMessage,
-  ) => void;
   aiChatSettings: () => AIChatSettings;
-  applyAgentStreamMessage: (message: AgentRunStreamMessage) => void;
   cacheContentEntities: (entities: ContentEntity[]) => void;
-  completeAgentActivity: (
-    agentChat: AgentChatState,
-    nowMs: number,
-  ) => AgentChatState;
   continueReadOnlyThreadInNewThread: (
     messageId: number,
     options?: Parameters<typeof sendMessage>[2],
@@ -127,10 +116,6 @@ export interface AIChatOperationContext {
   selectedThinkingLevel: () => AIThinkingLevel;
   sendNextQueuedFollowUpMessage: () => Promise<void>;
   setEditMode: (messageId: string, mode: "edit" | "view") => void;
-  syncAgentActivityClock: (
-    agentChat: AgentChatState,
-    isStreaming?: boolean,
-  ) => void;
   unavailableChatModelMessage: () => string;
   waitForInitialization: () => Promise<void>;
 }

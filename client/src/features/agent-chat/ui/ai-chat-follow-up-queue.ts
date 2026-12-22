@@ -9,11 +9,8 @@ import { sendMessage } from "./ai-chat-send-message";
 
 export type AIChatFollowUpQueueContext = Pick<
   AIChatOperationContext,
-  | "addSteeredMessage"
   | "aiChatSettings"
-  | "applyAgentStreamMessage"
   | "cacheContentEntities"
-  | "completeAgentActivity"
   | "continueReadOnlyThreadInNewThread"
   | "deps"
   | "ensureReferenceCounterForRenderedContentId"
@@ -45,7 +42,6 @@ export type AIChatFollowUpQueueContext = Pick<
   | "sendNextQueuedFollowUpMessage"
   | "setEditMode"
   | "setState"
-  | "syncAgentActivityClock"
   | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;

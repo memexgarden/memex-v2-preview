@@ -41,6 +41,7 @@ import {
   resolveLoadedThreadReferences,
 } from "./chat-message-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 
@@ -63,7 +64,6 @@ export type AIChatThreadLoadingContext = Pick<
   | "loadSelectedModelMetadata"
   | "resetComposerInstantExecute"
   | "setState"
-  | "syncAgentActivityClock"
   | "unavailableChatModelMessage"
 >;
 
@@ -252,7 +252,7 @@ export async function applyLoadedThreadEntities(
     messages,
     allReferences.map((reference) => reference.id),
   );
-  ctx.syncAgentActivityClock(agentChat);
+  syncAgentActivityClock(ctx, agentChat);
 
   ctx.setState({
     threadId: thread.id,

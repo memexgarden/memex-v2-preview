@@ -41,7 +41,6 @@ import type {
 import { getPromptTemplateContent } from "@app/common/features/prompt-templates/utils";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import { replaceStoredTokensWithPromptReferences } from "@app/common/features/ai-chat/utils/reference-tokens";
-import type { SteeredMessage } from "./steered-messages";
 import {
   copyEditorContent,
   type EditorCopyFormat,
@@ -55,16 +54,7 @@ import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
-import {
-  applyAgentRunStreamMessage,
-  getAgentChatState,
-  type AgentChatState,
-} from "../utils/agent-chat-state";
-import type {
-  AgentRunApproval,
-  AgentRunEvent,
-  AgentRunStreamMessage,
-} from "@app/common/features/agent-runs/types";
+import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
 import {
   EditorVoiceInputCollectionLogic,
   type EditorVoiceInputLogic,
@@ -112,6 +102,14 @@ import type {
   AIChatLogicFields,
   AIChatOperationContext,
 } from "./ai-chat-operation-context";
+import {
+  approveSelectedAgentActions,
+  rejectAgentApproval,
+  syncAgentActivityClock,
+  toggleAgentActivityHistory,
+  toggleAgentActivitySection,
+  toggleAgentApprovalAction,
+} from "./ai-chat-agent-activity";
 import {
   beginQueuedFollowUpEdit,
   cancelQueuedFollowUpEdit,
@@ -262,6 +260,7 @@ export class AIChatLogic extends Logic<
     threadRequest: new LatestRequest(this.requestOwner),
     messageEditSnapshots: new Map<string, JSONContent>(),
     sharedThreadLinksRequest: new LatestRequest(this.requestOwner),
+    agentActivityClock: null,
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -272,11 +271,8 @@ export class AIChatLogic extends Logic<
     getInputs: () => this.currentInputs,
     getSignal: () => this.signal,
     executeTask: (name, task) => this.executeTask(name, task),
-    addSteeredMessage: (...args) => this.addSteeredMessage(...args),
     aiChatSettings: () => this.aiChatSettings,
-    applyAgentStreamMessage: (...args) => this.applyAgentStreamMessage(...args),
     cacheContentEntities: (...args) => this.cacheContentEntities(...args),
-    completeAgentActivity: (...args) => this.completeAgentActivity(...args),
     continueReadOnlyThreadInNewThread: (...args) =>
       this.continueReadOnlyThreadInNewThread(...args),
     defaultChatModel: () => this.defaultChatModel,
@@ -321,13 +317,10 @@ export class AIChatLogic extends Logic<
     sendNextQueuedFollowUpMessage: (...args) =>
       sendNextQueuedFollowUpMessage(this.ctx, ...args),
     setEditMode: (...args) => this.setEditMode(...args),
-    syncAgentActivityClock: (...args) => this.syncAgentActivityClock(...args),
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
   private cancelConfirmOnceModelLoaded: (() => void) | null = null;
-  private agentActivityClock: ReturnType<typeof requestAnimationFrame> | null =
-    null;
   private readonly composerRefs = new Map<
     string,
     {
@@ -1040,89 +1033,10 @@ export class AIChatLogic extends Logic<
     return this.state.debugAskAIEnabled || isAskAIGlobalDebugOverrideEnabled();
   }
 
-  toggleAgentActivityHistory = (): void => {
-    this.setState({
-      isAgentActivityHistoryExpanded:
-        !this.state.isAgentActivityHistoryExpanded,
-    });
-  };
+  toggleAgentActivityHistory = (): void => toggleAgentActivityHistory(this.ctx);
 
-  toggleAgentActivitySection = (sectionId: string): void => {
-    this.setState({
-      expandedAgentActivitySectionIds: {
-        ...this.state.expandedAgentActivitySectionIds,
-        [sectionId]: !this.state.expandedAgentActivitySectionIds[sectionId],
-      },
-    });
-  };
-
-  private isAgentActivityRunning(
-    agentChat: AgentChatState,
-    isStreaming: boolean = this.state.isStreaming,
-  ): boolean {
-    return (
-      isStreaming ||
-      agentChat.connectionStatus === "starting" ||
-      agentChat.connectionStatus === "streaming" ||
-      agentChat.connectionStatus === "reconnecting"
-    );
-  }
-
-  private syncAgentActivityClock(
-    agentChat: AgentChatState,
-    isStreaming: boolean = this.state.isStreaming,
-  ): void {
-    if (this.signal.aborted) return;
-    const isRunning = this.isAgentActivityRunning(agentChat, isStreaming);
-
-    if (!isRunning) {
-      if (this.agentActivityClock != null) {
-        cancelAnimationFrame(this.agentActivityClock);
-        this.agentActivityClock = null;
-      }
-      return;
-    }
-
-    if (this.agentActivityClock != null) {
-      return;
-    }
-
-    this.agentActivityClock = requestAnimationFrame(() => {
-      this.agentActivityClock = null;
-      if (!this.isAgentActivityRunning(this.state, this.state.isStreaming)) {
-        return;
-      }
-
-      const nowMs = Date.now();
-      if (
-        Math.floor(nowMs / 1000) !==
-        Math.floor(this.state.agentActivityNowMs / 1000)
-      ) {
-        this.setState({ agentActivityNowMs: nowMs });
-      }
-      this.syncAgentActivityClock(this.state);
-    });
-  }
-
-  private completeAgentActivity(
-    agentChat: AgentChatState,
-    nowMs: number,
-  ): AgentChatState {
-    if (
-      !agentChat.activityStartedAt ||
-      agentChat.activityCompletedAt ||
-      agentChat.connectionStatus === "waiting_for_input" ||
-      agentChat.connectionStatus === "waiting_for_approval" ||
-      agentChat.connectionStatus === "waiting_for_billing"
-    ) {
-      return agentChat;
-    }
-
-    return {
-      ...agentChat,
-      activityCompletedAt: new Date(nowMs).toISOString(),
-    };
-  }
+  toggleAgentActivitySection = (sectionId: string): void =>
+    toggleAgentActivitySection(this.ctx, sectionId);
 
   private getLiveGlobalState(): AIChatGlobalState {
     return this.deps.globalLogic.state;
@@ -1155,175 +1069,17 @@ export class AIChatLogic extends Logic<
     return getAiChatEditorId({ id });
   }
 
-  approveSelectedAgentActions = async (
-    approval: AgentRunApproval,
-  ): Promise<void> => {
-    await this.decideAgentApproval(
-      approval,
-      this.getSelectedApprovalActionIds(approval),
-    );
-  };
+  approveSelectedAgentActions = (approval: AgentRunApproval): Promise<void> =>
+    approveSelectedAgentActions(this.ctx, approval);
 
-  rejectAgentApproval = async (approval: AgentRunApproval): Promise<void> => {
-    await this.decideAgentApproval(approval, []);
-  };
+  rejectAgentApproval = (approval: AgentRunApproval): Promise<void> =>
+    rejectAgentApproval(this.ctx, approval);
 
   toggleAgentApprovalAction = (params: {
     approval: AgentRunApproval;
     actionId: string;
     isSelected: boolean;
-  }): void => {
-    const selectedActionIds = new Set(
-      this.getSelectedApprovalActionIds(params.approval),
-    );
-    if (params.isSelected) {
-      selectedActionIds.add(params.actionId);
-    } else {
-      selectedActionIds.delete(params.actionId);
-    }
-
-    this.setState({
-      approvalActionSelections: {
-        ...this.state.approvalActionSelections,
-        [params.approval.id]: [...selectedActionIds],
-      },
-    });
-  };
-
-  private applyAgentStreamMessage(message: AgentRunStreamMessage): void {
-    if (message.heartbeat) {
-      return;
-    }
-
-    const agentChat = applyAgentRunStreamMessage(
-      getAgentChatState(this.state),
-      message,
-    );
-    const hasStartedNewRun =
-      agentChat.run?.id != null && agentChat.run.id !== this.state.run?.id;
-    const references = [
-      ...(message.referenceContext?.contentEntities ?? []),
-      ...(message.event
-        ? this.getReferenceEntitiesFromAgentEvent(message.event)
-        : []),
-    ];
-    if (references.length) {
-      this.cacheContentEntities(
-        references.map(withLocalReferenceDisplayTitleFallback),
-      );
-    }
-
-    this.syncAgentActivityClock(agentChat);
-    this.setState({
-      ...getAgentChatState(agentChat),
-      agentActivityNowMs: Date.now(),
-      ...(hasStartedNewRun
-        ? {
-            isAgentActivityHistoryExpanded: false,
-            expandedAgentActivitySectionIds: {},
-          }
-        : {}),
-    });
-  }
-
-  private async decideAgentApproval(
-    approval: AgentRunApproval,
-    approvedActionIds: string[],
-  ): Promise<void> {
-    if (this.state.decidingApprovalIds[approval.id]) {
-      return;
-    }
-
-    this.setState({
-      decidingApprovalIds: {
-        ...this.state.decidingApprovalIds,
-        [approval.id]: true,
-      },
-    });
-
-    try {
-      const providerExecutionId = this.fields.providerApprovalExecutionIds.get(
-        approval.id,
-      );
-      if (providerExecutionId) {
-        await this.deps.bgModules.aiExecutions.decideApproval(
-          providerExecutionId,
-          approval.id,
-          {
-            decision: approvedActionIds.includes(approval.id)
-              ? "approved"
-              : "rejected",
-          },
-        );
-        this.fields.providerApprovalExecutionIds.delete(approval.id);
-        const { [approval.id]: _selection, ...approvalActionSelections } =
-          this.state.approvalActionSelections;
-        const { [approval.id]: _decision, ...decidingApprovalIds } =
-          this.state.decidingApprovalIds;
-        this.setState({
-          approvalActionSelections,
-          decidingApprovalIds,
-          connectionStatus: "streaming",
-          pendingApprovals: this.state.pendingApprovals.filter(
-            (pending) => pending.id !== approval.id,
-          ),
-        });
-        return;
-      }
-      throw new Error(
-        "This approval is no longer active. Start a new chat to continue.",
-      );
-    } catch (error) {
-      const { [approval.id]: _decision, ...decidingApprovalIds } =
-        this.state.decidingApprovalIds;
-      this.setState({
-        decidingApprovalIds,
-        threadLoadError: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  private getSelectedApprovalActionIds(approval: AgentRunApproval): string[] {
-    const selectedActionIds = this.state.approvalActionSelections[approval.id];
-    if (selectedActionIds) {
-      return selectedActionIds.filter((actionId) =>
-        approval.requestedActions.some(
-          (action) => action.actionId === actionId,
-        ),
-      );
-    }
-
-    return approval.requestedActions.map((action) => action.actionId);
-  }
-
-  private getReferenceEntityFromAgentEvent(
-    event: AgentRunEvent,
-  ): ContentEntity | undefined {
-    const contentEntity = event.payload.contentEntity;
-    return contentEntity != null &&
-      typeof contentEntity === "object" &&
-      !Array.isArray(contentEntity) &&
-      "id" in contentEntity
-      ? (contentEntity as ContentEntity)
-      : undefined;
-  }
-
-  private getReferenceEntitiesFromAgentEvent(
-    event: AgentRunEvent,
-  ): ContentEntity[] {
-    const grouped = event.payload.contentEntities;
-    if (Array.isArray(grouped)) {
-      return grouped.filter(
-        (entity): entity is ContentEntity =>
-          entity != null &&
-          typeof entity === "object" &&
-          !Array.isArray(entity) &&
-          "id" in entity,
-      );
-    }
-    const reference = this.getReferenceEntityFromAgentEvent(event);
-    return reference ? [reference] : [];
-  }
+  }): void => toggleAgentApprovalAction(this.ctx, params);
 
   private get hasExplicitChatModelSelection(): boolean {
     return getHasExplicitChatModelSelectionFor(this.liveViewSource());
@@ -1400,9 +1156,9 @@ export class AIChatLogic extends Logic<
       clearTimeout(this.highlightedMessageTimer);
       this.highlightedMessageTimer = undefined;
     }
-    if (this.agentActivityClock != null) {
-      cancelAnimationFrame(this.agentActivityClock);
-      this.agentActivityClock = null;
+    if (this.fields.agentActivityClock != null) {
+      cancelAnimationFrame(this.fields.agentActivityClock);
+      this.fields.agentActivityClock = null;
     }
   }
 
@@ -1443,7 +1199,7 @@ export class AIChatLogic extends Logic<
           : {}),
       });
     }
-    this.syncAgentActivityClock(this.state);
+    syncAgentActivityClock(this.ctx, this.state);
     this.applyChatInputs(this.currentInputs);
     // The dashboard defers the settings refresh, which brings the live AI
     // provider connections, until an AI surface opens.
@@ -2393,22 +2149,6 @@ export class AIChatLogic extends Logic<
       .getEditor?.(this.getEditorCacheId(messageId))
       ?.setContent(content);
     this.setEditMode(messageId, "view");
-  }
-
-  /** Shows a steer inside the reply it was sent into, as it streams. */
-  private addSteeredMessage(
-    assistantMessageId: string,
-    message: SteeredMessage,
-  ): void {
-    const steers =
-      this.state.steeredMessagesByMessageId[assistantMessageId] ?? [];
-    if (steers.some((steer) => steer.id === message.id)) return;
-    this.setState({
-      steeredMessagesByMessageId: {
-        ...this.state.steeredMessagesByMessageId,
-        [assistantMessageId]: [...steers, message],
-      },
-    });
   }
 
   enqueueFollowUpMessage(messageId: number): string | null {

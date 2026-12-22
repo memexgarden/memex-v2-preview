@@ -35,6 +35,10 @@ import {
 import { extractPlainTextFromEditorNode } from "./chat-message-helpers";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import {
+  addSteeredMessage,
+  applyAgentStreamMessage,
+} from "./ai-chat-agent-activity";
 import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
@@ -49,9 +53,8 @@ import {
 
 export type AIChatProviderRuntimeChatContext = Pick<
   AIChatOperationContext,
-  | "addSteeredMessage"
   | "aiChatSettings"
-  | "applyAgentStreamMessage"
+  | "cacheContentEntities"
   | "deps"
   | "fields"
   | "getInputs"
@@ -67,7 +70,6 @@ export type AIChatProviderRuntimeChatContext = Pick<
   | "normalizeRuntimeReferenceId"
   | "resolveContentEntityByAnyId"
   | "setState"
-  | "syncAgentActivityClock"
   | "unavailableChatModelMessage"
 >;
 
@@ -272,7 +274,7 @@ async function runProviderRuntimeChat(
       canStoppedSessionUpdateView(ctx, session) &&
       request.threadId === ctx.getState().threadId
     ) {
-      ctx.applyAgentStreamMessage({ run: toAgentRun(execution) });
+      applyAgentStreamMessage(ctx, { run: toAgentRun(execution) });
       await callbacks.onExecutionAccepted?.(execution);
     }
     throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
@@ -281,7 +283,7 @@ async function runProviderRuntimeChat(
     return;
   }
   setActiveProviderExecution(ctx, execution);
-  ctx.applyAgentStreamMessage({ run: toAgentRun(execution) });
+  applyAgentStreamMessage(ctx, { run: toAgentRun(execution) });
   await callbacks.onExecutionAccepted?.(execution);
   if (readStreamTermination(session) === "explicit-stop") {
     await cancelExecutionForSession(ctx, session, execution.id);
@@ -309,10 +311,10 @@ async function runProviderRuntimeChat(
     }
     const agentRunEvent = toAgentRunEvent(execution, event);
     if (agentRunEvent) {
-      ctx.applyAgentStreamMessage({ event: agentRunEvent });
+      applyAgentStreamMessage(ctx, { event: agentRunEvent });
     }
     if (event.type === "user_message" && event.input.type === "text") {
-      ctx.addSteeredMessage(String(request.messageId + 1), {
+      addSteeredMessage(ctx, String(request.messageId + 1), {
         id: event.id,
         text: event.input.text,
       });
