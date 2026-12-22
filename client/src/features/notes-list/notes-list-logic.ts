@@ -11,7 +11,6 @@ import type {
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
-import { resolveContentEntityByAnyId as resolveCachedContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
 import {
   buildAnnotationCopyText,
   buildAnnotationsHtmlExport,
@@ -31,6 +30,12 @@ import {
   getSourceSelectionFromContext,
   hasSourceContextChanged,
 } from "./source-selection";
+import {
+  hasCachedSharedSourceNotes,
+  hasCachedUserNotes,
+  hasLoadedSourceNotesInCache,
+  resolveNotesContentEntity,
+} from "./utils/notes-list-content-cache";
 
 const EXPORT_COPIED_FEEDBACK_DURATION_MS = 2500;
 
@@ -65,26 +70,8 @@ export class NotesListLogic extends Logic<
     );
   };
 
-  private resolveContentEntityByAnyId = (id: string): ContentEntity | null => {
-    const contentEntities = this.deps.globalLogic.state.contentEntities;
-    return (
-      resolveCachedContentEntityByAnyId(
-        {
-          contentEntities,
-        },
-        id,
-      ) ??
-      (Object.values(contentEntities).find((entity) => {
-        const contentId = (
-          entity as ContentEntity & {
-            content_id?: unknown;
-          }
-        ).content_id;
-        return contentId === id;
-      }) as ContentEntity | undefined) ??
-      null
-    );
-  };
+  private resolveContentEntityByAnyId = (id: string): ContentEntity | null =>
+    resolveNotesContentEntity(this.deps.globalLogic.state.contentEntities, id);
 
   private isCurrentContentEntityAnnotation = (): boolean => {
     return (
@@ -327,24 +314,6 @@ export class NotesListLogic extends Logic<
     });
   };
 
-  private getReferenceCacheKeyForSource = (
-    contentId: string,
-    selectedSource: NotesSourceSelection,
-  ): string => {
-    const contentEntity = this.resolveContentEntityByAnyId(contentId);
-    if (
-      selectedSource.type === "sharedResource" &&
-      contentEntity?.type !== "annotation"
-    ) {
-      return buildSharedNotesReferenceKey({
-        sharedResourceId: selectedSource.sharedResourceId,
-        contentId,
-      });
-    }
-
-    return contentId;
-  };
-
   private canRestoreCurrentContentFromCache = (
     selectedSource: NotesSourceSelection,
   ): boolean => {
@@ -363,49 +332,12 @@ export class NotesListLogic extends Logic<
     }
 
     const contentId = this.getResolvedContentEntityId();
-    const referenceCacheKey = this.getReferenceCacheKeyForSource(
+    return hasLoadedSourceNotesInCache({
+      cache: this.deps.globalLogic.state,
       contentId,
+      contentEntity: this.resolveContentEntityByAnyId(contentId),
       selectedSource,
-    );
-    const globalState = this.deps.globalLogic.state;
-    const contentEntity = this.resolveContentEntityByAnyId(contentId);
-    const runtimeContentEntity = contentEntity as
-      | (ContentEntity & {
-          content_id?: unknown;
-          userLibraryId?: unknown;
-        })
-      | null
-      | undefined;
-    const pageReferenceKeys = [
-      contentId,
-      contentEntity?.id,
-      contentEntity?.external_id,
-      runtimeContentEntity?.content_id,
-      runtimeContentEntity?.userLibraryId,
-    ].filter(
-      (id): id is string => typeof id === "string" && id.trim().length > 0,
-    );
-    const hasPageReferenceCache = pageReferenceKeys.some(
-      (referenceKey) =>
-        globalState.referencesByContentEntityId[referenceKey] != null,
-    );
-    const hasSelectedReferenceCache =
-      globalState.referencesByContentEntityId[referenceCacheKey] != null;
-    const hasLoadedSelectedReferenceCache =
-      globalState.notesLoadStateByContentEntityId[referenceCacheKey] ===
-      "success";
-    const hasLoadedMyNotes =
-      selectedSource.type === "my" &&
-      globalState.notesLoadStateByContentEntityId[contentId] === "success";
-
-    if (
-      (hasPageReferenceCache || hasSelectedReferenceCache) &&
-      (hasLoadedSelectedReferenceCache || hasLoadedMyNotes)
-    ) {
-      return true;
-    }
-
-    return false;
+    });
   };
 
   private loadNotes = async (options?: { force?: boolean }) => {
@@ -560,107 +492,24 @@ export class NotesListLogic extends Logic<
     }
   };
 
-  private getCurrentContentReferenceCacheKeys = (): string[] => {
-    const contentId = this.getResolvedContentEntityId();
-    const contentEntity = this.resolveContentEntityByAnyId(contentId);
-    const runtimeContentEntity = contentEntity as
-      | (ContentEntity & {
-          content_id?: unknown;
-          userLibraryId?: unknown;
-        })
-      | null
-      | undefined;
-
-    return [
-      contentId,
-      contentEntity?.id,
-      contentEntity?.external_id,
-      runtimeContentEntity?.content_id,
-      runtimeContentEntity?.userLibraryId,
-    ].filter(
-      (id, index, values): id is string =>
-        typeof id === "string" &&
-        id.trim().length > 0 &&
-        values.indexOf(id) === index,
-    );
-  };
-
   private hasCachedMyNotesForCurrentContent = (): boolean => {
     const contentId = this.getResolvedContentEntityId();
-    const globalState = this.deps.globalLogic.state;
-    const currentUserId = this.deps.globalLogic.state.user?.id;
-    if (!currentUserId) {
-      return false;
-    }
-
-    if (globalState.notesLoadStateByContentEntityId[contentId] === "success") {
-      return true;
-    }
-
-    for (const cacheKey of this.getCurrentContentReferenceCacheKeys()) {
-      const cachedReferences =
-        globalState.referencesByContentEntityId[cacheKey];
-      if (cachedReferences == null) {
-        continue;
-      }
-
-      if (
-        getContentEntityReferenceIds(cachedReferences.contentEntityIds).some(
-          (noteId) => {
-            const note = this.resolveContentEntityByAnyId(noteId);
-            return (
-              note?.type === "annotation" && note.user_id === currentUserId
-            );
-          },
-        )
-      ) {
-        return true;
-      }
-    }
-
-    const sharedCacheKeySuffix = `:${contentId}`;
-    return Object.entries(globalState.referencesByContentEntityId).some(
-      ([cacheKey, references]) => {
-        if (
-          !cacheKey.startsWith("shared:") ||
-          !cacheKey.endsWith(sharedCacheKeySuffix)
-        ) {
-          return false;
-        }
-
-        return getContentEntityReferenceIds(references.contentEntityIds).some(
-          (noteId) => {
-            const note = this.resolveContentEntityByAnyId(noteId);
-            return (
-              note?.type === "annotation" && note.user_id === currentUserId
-            );
-          },
-        );
-      },
-    );
+    return hasCachedUserNotes({
+      cache: this.deps.globalLogic.state,
+      contentId,
+      contentEntity: this.resolveContentEntityByAnyId(contentId),
+      userId: this.deps.globalLogic.state.user?.id,
+    });
   };
 
   private hasCachedSelectedSharedNotesForCurrentContent = (
     sharedResourceId: string,
-  ): boolean => {
-    const referenceCacheKey = buildSharedNotesReferenceKey({
-      sharedResourceId,
+  ): boolean =>
+    hasCachedSharedSourceNotes({
+      cache: this.deps.globalLogic.state,
       contentId: this.getResolvedContentEntityId(),
+      sharedResourceId,
     });
-
-    if (
-      this.deps.globalLogic.state.notesLoadStateByContentEntityId[
-        referenceCacheKey
-      ] === "success"
-    ) {
-      return true;
-    }
-
-    return (
-      this.deps.globalLogic.state.referencesByContentEntityId[referenceCacheKey]
-        ?.contentEntityIds.length > 0
-    );
-  };
 
   getSelectedReferenceCacheKey = (): string => {
     const contentId = this.getResolvedContentEntityId();
@@ -973,10 +822,12 @@ export class NotesListLogic extends Logic<
     }
     this.requestedAuthorProfileKeys.add(requestKey);
 
+    const signal = this.signal;
     try {
       await this.deps.globalLogic.loadPublicUserProfilesByIds(userIds);
     } catch (error) {
       this.requestedAuthorProfileKeys.delete(requestKey);
+      if (signal.aborted) return;
       this.deps.services.logger.error(
         "Error loading annotation author profiles",
         { error },
@@ -1145,6 +996,7 @@ export class NotesListLogic extends Logic<
       noteId = await this.deps.globalLogic.generateContentId("annotation");
       props.onNewNoteId?.(noteId);
     }
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note save reads the editor content also after the notes list closes.
     const activeEditorId = this.deps.globalLogic.getActiveEditor();
     const content = activeEditorId?.getEditorJSONState();
     const isEmpty = activeEditorId?.isEmpty();
@@ -1162,6 +1014,7 @@ export class NotesListLogic extends Logic<
     const isAnnotationReply = contentEntity.type === "annotation";
 
     if (isAnnotationReply) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
       await this.deps.globalLogic.saveNoteToPage(
         content,
         contentEntity.id,
@@ -1177,6 +1030,7 @@ export class NotesListLogic extends Logic<
       sharedResourceIdForSave != null ||
       referenceCacheKeyForSave != null
     ) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
       await this.deps.globalLogic.saveNoteToPage(
         content,
         contentEntity.id,
@@ -1197,6 +1051,7 @@ export class NotesListLogic extends Logic<
         });
       }
     } else {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
       await this.deps.globalLogic.saveNoteToPage(
         content,
         contentEntity.id,
@@ -1241,6 +1096,7 @@ export class NotesListLogic extends Logic<
     ) {
       return;
     }
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the confirmed note deletion finishes also after the notes list closes.
     await this.deps.globalLogic.deleteAnnotation(id);
   };
 

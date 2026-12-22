@@ -541,4 +541,20 @@ describe("NotesListLogic author profiles", () => {
       { error },
     );
   });
+  it("logs no failed author profile load after the notes list closes", async () => {
+    const { logic, globalLogic, logger } = await setupNotesListLogicTest();
+    let failLoad = (_error: Error) => {};
+    globalLogic.loadPublicUserProfilesByIds.mockImplementation(
+      () => new Promise<void>((_resolve, reject) => (failLoad = reject)),
+    );
+
+    const loading = logic.loadCollaborativeAuthorProfiles([
+      buildAnnotationEntity("note-1", "A", { user_id: "user-2" }),
+    ]);
+    await logic.cleanup();
+    failLoad(new Error("offline"));
+    await loading;
+
+    expect(logger.error).not.toHaveBeenCalled();
+  });
 });
