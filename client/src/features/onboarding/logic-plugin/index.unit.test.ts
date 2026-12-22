@@ -3,11 +3,27 @@ import { MemoryLoggerService } from "@app/common/features/core/services/memory-l
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import { expect, it } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
-import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { OnboardingBackgroundEvent } from "../logic/types";
-import { OnboardingGlobalLogicPlugin } from "./index";
+import {
+  OnboardingGlobalLogicPlugin,
+  type OnboardingGlobalLogicPluginDependencies,
+} from "./index";
 
-const PATH = { status: "completed", progress: {} } as OnboardingPathDoc;
+type PluginEvent = Parameters<
+  Parameters<OnboardingGlobalLogicPluginDependencies["events"]["listen"]>[0]
+>[0];
+
+const PATH: OnboardingPathDoc = {
+  version: 3,
+  status: "aborted",
+  questionnaire: {
+    features: [],
+    savingTargets: [],
+    integrations: [],
+    customIntegrationText: null,
+  },
+  progress: {},
+};
 
 async function setup(readPath: () => Promise<OnboardingPathDoc | null>) {
   const logger = new MemoryLoggerService();
@@ -17,7 +33,7 @@ async function setup(readPath: () => Promise<OnboardingPathDoc | null>) {
     () =>
       new OnboardingGlobalLogicPlugin({
         logger,
-        events: new EventEmitter<ExtUIEvent>(),
+        events: new EventEmitter<PluginEvent>(),
         onboarding: {
           events: new EventEmitter<OnboardingBackgroundEvent>(),
           getCurrentOnboardingPath: readPath,
