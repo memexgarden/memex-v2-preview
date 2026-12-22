@@ -32,10 +32,7 @@ import {
   countSearchQueryTerms,
   getSearchPrePaginationCoverageConfig,
   isLikelyNaturalLanguageSearchQuery,
-  type SearchAnchorEmbedding,
-  type SearchIntentConfidence,
   type SearchPrePaginationCoverageConfig,
-  type SearchPhraseGroup,
 } from "@app/common/features/search/utils";
 import type {
   ReferencesByResultId,
@@ -50,7 +47,6 @@ import type {
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import { getEmbeddingFailureReason } from "./embedding-failure";
 import type {
   MemorySearchSession,
   SearchSessionStore,
@@ -63,14 +59,10 @@ import {
 } from "./prepare-search-flow";
 import {
   getSemanticAnchorEligibilityMode,
-  getSemanticAnchorEmbeddingLimit,
-  resolveSemanticAnchorEligibility,
   resolveSemanticAnchorRetrievalConfidence,
-  selectSemanticAnchorEmbeddingInputs,
   SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
   SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
   SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-  type SemanticAnchorEmbeddingInput,
   type SemanticAnchorRetrievalConfidenceDebug,
 } from "./semantic-anchor-planning";
 import { isSearchRewriteResult } from "./search-rewrite-normalization";
@@ -92,13 +84,7 @@ import {
   SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
   SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
 } from "./search-rewrite-retrieval-confidence";
-import { isAiBillingError } from "../logic/search-rerank-logic";
-import {
-  normalizeHashInput,
-  persistSearchQueryEmbedding,
-  readReusableQueryEmbedding,
-  sha256Hex,
-} from "./search-query-embedding-cache";
+import { normalizeHashInput, sha256Hex } from "./search-query-embedding-cache";
 import {
   createSearchExecutionTimingsRecorder,
   createSearchPreparationTimingsRecorder,
@@ -111,11 +97,7 @@ import {
   resolvePureContentTypeNarrowingTypes,
   resolveSearchSessionView,
 } from "./search-session-scope";
-import {
-  canUseDirectQdrantUserScope,
-  compileQdrantSearchScope,
-  type QdrantContentScope,
-} from "./qdrant-scope";
+import { compileQdrantSearchScope } from "./qdrant-scope";
 import { EMBED_MODEL } from "./constants";
 import {
   buildQdrantSearchScopeKey,
@@ -193,6 +175,29 @@ import {
   executeHybridSearchRpcDirect,
 } from "./search-rpc-execution";
 import { buildSearchFilterRpcParams } from "./search-rpc-params";
+import {
+  suppressUnhandledRejection,
+  type TrackedPromise,
+  trackPromiseSettlement,
+} from "./promise-tracking";
+import {
+  type PlannedSearchEmbeddingsResult,
+  generateDeferredSemanticAnchorEmbeddings,
+  generatePlannedSearchEmbeddings,
+} from "./search-embedding-planning";
+import {
+  type SpeculativeSearchPrefetch,
+  type SpeculativeSearchPrefetchSlot,
+  buildSpeculativeQdrantScopePayload,
+  startSpeculativeQdrantSearchScope,
+  rememberSpeculativePrefetch,
+  findSpeculativePrefetch,
+} from "./search-prefetch";
+import {
+  type SpeculativeQueryEmbeddingHandle,
+  normalizeSpeculativeEmbeddingQueryText,
+  startSpeculativeQueryEmbedding,
+} from "./search-query-embedding";
 
 const SEARCH_SESSION_PAYLOAD_V2 = "search-session-payload-v2";
 const SEARCH_SESSION_REQUEST_VERSION = "search-session-request-v6";
@@ -213,89 +218,10 @@ const isStatementTimeoutError = (error: unknown): boolean =>
   ((error as { code?: unknown }).code === "57014" ||
     (typeof (error as { message?: unknown }).message === "string" &&
       (error as { message: string }).message.includes("statement timeout")));
-type PlannedSemanticEmbeddingResult = {
-  requested: boolean;
-  generated: boolean;
-  embedding?: number[];
-  durationMs?: number;
-  failureReason?: SearchRetrievalDebug["semanticEmbedding"]["failureReason"];
-};
-type SpeculativeQueryEmbeddingOutcome =
-  | { ok: true; result: PlannedSemanticEmbeddingResult }
-  | {
-      ok: false;
-      stage: "cache_read" | "generate";
-      error: unknown;
-      durationMs: number;
-    };
-type SpeculativeQueryEmbeddingHandle = {
-  normalizedQueryText: string;
-  promise: Promise<SpeculativeQueryEmbeddingOutcome>;
-};
-type SpeculativeSearchPrefetch = {
-  queryEmbedding?: SpeculativeQueryEmbeddingHandle;
-  scope?: PreResolvedQdrantSearchScope;
-};
-type SpeculativeSearchPrefetchSlot = {
-  prefetch?: SpeculativeSearchPrefetch;
-};
-const speculativePrefetchByPrepared = new WeakMap<
-  PreparedSearchRequest,
-  SpeculativeSearchPrefetch
->();
-const speculativePrefetchByPlan = new WeakMap<
-  CompiledSearchPlan,
-  SpeculativeSearchPrefetch
->();
-const suppressUnhandledRejection = <T>(promise: Promise<T>): Promise<T> => {
-  promise.catch(() => undefined);
-  return promise;
-};
 
 export type DeferredSearchChunkContexts = {
   chunkContextsByResultId: SearchContentRawOutput["chunkContextsByResultId"];
   chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
-};
-
-type TrackedPromise<T> = {
-  promise: Promise<T>;
-  getSettled: () => { settled: true; value: T } | { settled: false };
-};
-
-const trackPromiseSettlement = <T>(promise: Promise<T>): TrackedPromise<T> => {
-  let state: { settled: true; value: T } | { settled: false } = {
-    settled: false,
-  };
-  const tracked = promise.then((value) => {
-    state = { settled: true, value };
-    return value;
-  });
-  suppressUnhandledRejection(tracked);
-  return {
-    promise: tracked,
-    getSettled: () => state,
-  };
-};
-const normalizeSpeculativeEmbeddingQueryText = (text: string): string =>
-  text.trim().replace(/\s+/g, " ");
-type SemanticAnchorEmbeddingDebug = NonNullable<
-  SearchRetrievalDebug["semanticAnchorEmbeddings"]
->;
-type PlannedSemanticAnchorEmbeddingResult = {
-  anchorEmbeddings?: SearchAnchorEmbedding[];
-  debug?: SemanticAnchorEmbeddingDebug;
-};
-type PlannedSearchEmbeddingsResult = {
-  query: PlannedSemanticEmbeddingResult;
-  anchors: PlannedSemanticAnchorEmbeddingResult;
-  anchorEligibility: NonNullable<
-    SearchRetrievalDebug["semanticAnchorEligibility"]
-  >;
-  qualityDegraded: boolean;
-  strategy: NonNullable<
-    NonNullable<SearchRetrievalDebug["timings"]>["embeddingStrategy"]
-  >;
-  deferredAnchorInputs?: SemanticAnchorEmbeddingInput[];
 };
 
 export type HydratedPageEntry = {
@@ -464,715 +390,6 @@ async function awaitSessionBuild(
     if (onAbort) signal.removeEventListener("abort", onAbort);
   }
 }
-
-async function generatePlannedSemanticQueryEmbedding(params: {
-  compiledSearchPlan: CompiledSearchPlan;
-  deps: FunctionHandlerDeps;
-}): Promise<PlannedSemanticEmbeddingResult> {
-  const startedAt = Date.now();
-  const semanticQueryText = params.compiledSearchPlan.semanticQueryText?.trim();
-  if (!semanticQueryText) {
-    return {
-      requested: false,
-      generated: false,
-      durationMs: Date.now() - startedAt,
-      failureReason: "missing_semantic_query",
-    };
-  }
-
-  const reusedEmbedding = await readReusableQueryEmbedding({
-    semanticQueryText,
-    deps: params.deps,
-  });
-  if (reusedEmbedding) {
-    return {
-      requested: true,
-      generated: true,
-      durationMs: Date.now() - startedAt,
-      embedding: reusedEmbedding,
-    };
-  }
-
-  try {
-    const embedding = await params.deps.services.openRouter.generateEmbedding(
-      semanticQueryText,
-      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-        request: params.deps.request,
-        userId: params.deps.userId!,
-      }),
-    );
-    persistSearchQueryEmbedding({
-      semanticQueryText,
-      embedding,
-      deps: params.deps,
-    });
-    return {
-      requested: true,
-      generated: true,
-      durationMs: Date.now() - startedAt,
-      embedding,
-    };
-  } catch (error) {
-    if (isAiBillingError(error)) {
-      throw error;
-    }
-    const failureReason = getEmbeddingFailureReason(error);
-    if (failureReason === "generation_failed") {
-      params.deps.services.logger.warn(
-        "Failed to generate semantic query embedding; falling back to lexical retrieval",
-        { error },
-      );
-      params.deps.services.backendSentry.captureException(error, {
-        context: "search:semantic-query-embedding-lexical-fallback",
-      });
-    }
-    return {
-      requested: true,
-      generated: false,
-      durationMs: Date.now() - startedAt,
-      failureReason,
-    };
-  }
-}
-
-function startSpeculativeQueryEmbedding(params: {
-  semanticQueryText: string;
-  deps: FunctionHandlerDeps;
-}): SpeculativeQueryEmbeddingHandle {
-  const normalizedQueryText = normalizeSpeculativeEmbeddingQueryText(
-    params.semanticQueryText,
-  );
-  const startedAt = Date.now();
-  const promise: Promise<SpeculativeQueryEmbeddingOutcome> = (async () => {
-    let reusedEmbedding: number[] | undefined;
-    try {
-      reusedEmbedding = await readReusableQueryEmbedding({
-        semanticQueryText: normalizedQueryText,
-        deps: params.deps,
-      });
-    } catch (error) {
-      return {
-        ok: false,
-        stage: "cache_read" as const,
-        error,
-        durationMs: Date.now() - startedAt,
-      };
-    }
-    if (reusedEmbedding) {
-      return {
-        ok: true as const,
-        result: {
-          requested: true,
-          generated: true,
-          durationMs: Date.now() - startedAt,
-          embedding: reusedEmbedding,
-        },
-      };
-    }
-    if (params.deps.request?.signal?.aborted) {
-      return {
-        ok: false,
-        stage: "generate" as const,
-        error: params.deps.request.signal.reason,
-        durationMs: Date.now() - startedAt,
-      };
-    }
-    try {
-      const embedding = await params.deps.services.openRouter.generateEmbedding(
-        normalizedQueryText,
-        params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-          request: params.deps.request,
-          userId: params.deps.userId!,
-        }),
-      );
-      persistSearchQueryEmbedding({
-        semanticQueryText: normalizedQueryText,
-        embedding,
-        deps: params.deps,
-      });
-      return {
-        ok: true as const,
-        result: {
-          requested: true,
-          generated: true,
-          durationMs: Date.now() - startedAt,
-          embedding,
-        },
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        stage: "generate" as const,
-        error,
-        durationMs: Date.now() - startedAt,
-      };
-    }
-  })();
-
-  return {
-    normalizedQueryText,
-    promise,
-  };
-}
-
-async function consumeSpeculativeQueryEmbedding(params: {
-  handle: SpeculativeQueryEmbeddingHandle;
-  deps: FunctionHandlerDeps;
-}): Promise<PlannedSemanticEmbeddingResult> {
-  params.deps.request?.signal?.throwIfAborted();
-  const outcome = await params.handle.promise;
-  params.deps.request?.signal?.throwIfAborted();
-  if (outcome.ok) {
-    return outcome.result;
-  }
-  if (outcome.stage === "cache_read") {
-    throw outcome.error;
-  }
-  if (isAiBillingError(outcome.error)) {
-    throw outcome.error;
-  }
-  const failureReason = getEmbeddingFailureReason(outcome.error);
-  if (failureReason === "generation_failed") {
-    params.deps.services.logger.warn(
-      "Failed to generate semantic query embedding; falling back to lexical retrieval",
-      { error: outcome.error },
-    );
-    params.deps.services.backendSentry.captureException(outcome.error, {
-      context: "search:semantic-query-embedding-lexical-fallback",
-    });
-  }
-  return {
-    requested: true,
-    generated: false,
-    durationMs: outcome.durationMs,
-    failureReason,
-  };
-}
-
-const generateDeferredSemanticAnchorEmbeddings = async (params: {
-  inputs: SemanticAnchorEmbeddingInput[];
-  deps: FunctionHandlerDeps;
-}): Promise<{
-  result: PlannedSemanticAnchorEmbeddingResult;
-  qualityDegraded: boolean;
-}> => {
-  const texts = params.inputs.map((input) => input.text);
-  const startedAt = Date.now();
-
-  try {
-    const embeddings = await params.deps.services.openRouter.generateEmbeddings(
-      texts,
-      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-        request: params.deps.request,
-        userId: params.deps.userId!,
-      }),
-    );
-    const anchorEmbeddings = params.inputs.flatMap((input, index) => {
-      const embedding = embeddings[index];
-      return Array.isArray(embedding) && embedding.length > 0
-        ? [
-            {
-              key: input.key,
-              kind: input.kind,
-              text: input.text,
-              weight: input.weight,
-              embedding,
-            },
-          ]
-        : [];
-    });
-    const durationMs = Date.now() - startedAt;
-
-    return {
-      result: {
-        anchorEmbeddings,
-        debug: {
-          requested: true,
-          generated: anchorEmbeddings.length > 0,
-          count: anchorEmbeddings.length,
-          texts,
-          durationMs,
-          ...(anchorEmbeddings.length === 0
-            ? { failureReason: "generation_failed" as const }
-            : {}),
-        },
-      },
-      qualityDegraded: anchorEmbeddings.length === 0,
-    };
-  } catch (error) {
-    const failureReason = getEmbeddingFailureReason(error);
-    if (failureReason === "generation_failed") {
-      params.deps.services.logger.warn(
-        "Failed to generate escalated semantic anchor embeddings; preserving query-only retrieval",
-        { error },
-      );
-      params.deps.services.backendSentry.captureException(error, {
-        context:
-          "search:semantic-anchor-retrieval-confidence-generation-fallback",
-        extras: { anchorCount: params.inputs.length },
-      });
-    }
-
-    return {
-      result: {
-        debug: {
-          requested: true,
-          generated: false,
-          count: 0,
-          texts,
-          durationMs: Date.now() - startedAt,
-          failureReason,
-        },
-      },
-      qualityDegraded: true,
-    };
-  }
-};
-
-async function generatePlannedSearchEmbeddings(params: {
-  compiledSearchPlan: CompiledSearchPlan;
-  originalQueryText?: string;
-  strictIntentApplied?: boolean;
-  intentConfidence?: SearchIntentConfidence;
-  phraseGroups?: SearchPhraseGroup[];
-  forceSemanticAnchorsUpfront?: boolean;
-  speculativeQueryEmbedding?: SpeculativeQueryEmbeddingHandle;
-  deps: FunctionHandlerDeps;
-}): Promise<PlannedSearchEmbeddingsResult> {
-  const anchorCandidates =
-    params.strictIntentApplied === true
-      ? selectSemanticAnchorEmbeddingInputs({
-          phraseGroups: params.phraseGroups,
-        })
-      : [];
-  const anchorEligibility = resolveSemanticAnchorEligibility({
-    query: params.originalQueryText,
-    strictIntentApplied: params.strictIntentApplied,
-    intentConfidence: params.intentConfidence,
-    candidateCount: anchorCandidates.length,
-    mode: getSemanticAnchorEligibilityMode(),
-  });
-  const semanticQueryText = params.compiledSearchPlan.semanticQueryText?.trim();
-  if (!semanticQueryText) {
-    return {
-      query: {
-        requested: false,
-        generated: false,
-        durationMs: 0,
-        failureReason: "missing_semantic_query",
-      },
-      anchors: {},
-      anchorEligibility,
-      qualityDegraded: false,
-      strategy: "query_only",
-    };
-  }
-
-  const normalizedSemanticQueryText =
-    normalizeSpeculativeEmbeddingQueryText(semanticQueryText);
-  const matchingSpeculativeQueryEmbedding =
-    params.speculativeQueryEmbedding?.normalizedQueryText ===
-    normalizedSemanticQueryText
-      ? params.speculativeQueryEmbedding
-      : undefined;
-  const resolveQueryEmbedding = (): Promise<PlannedSemanticEmbeddingResult> =>
-    matchingSpeculativeQueryEmbedding
-      ? consumeSpeculativeQueryEmbedding({
-          handle: matchingSpeculativeQueryEmbedding,
-          deps: params.deps,
-        })
-      : generatePlannedSemanticQueryEmbedding({
-          compiledSearchPlan: params.compiledSearchPlan,
-          deps: params.deps,
-        });
-
-  const anchorInputs = anchorEligibility.eligible
-    ? anchorCandidates.slice(
-        0,
-        getSemanticAnchorEmbeddingLimit(anchorEligibility),
-      )
-    : [];
-  if (
-    params.forceSemanticAnchorsUpfront !== true &&
-    anchorEligibility.mode === "retrieval_confidence" &&
-    anchorEligibility.reason === "high_confidence_multi_concept" &&
-    anchorInputs.length > 0
-  ) {
-    const query = await resolveQueryEmbedding();
-    return {
-      query,
-      anchors: {},
-      anchorEligibility,
-      qualityDegraded: query.requested === true && query.generated === false,
-      strategy: "query_only",
-      deferredAnchorInputs: anchorInputs,
-    };
-  }
-  if (anchorInputs.length === 0) {
-    const query = await resolveQueryEmbedding();
-    return {
-      query,
-      anchors: {},
-      anchorEligibility,
-      qualityDegraded: query.requested === true && query.generated === false,
-      strategy: "query_only",
-    };
-  }
-
-  const anchorTexts = anchorInputs.map((input) => input.text);
-  if (matchingSpeculativeQueryEmbedding) {
-    params.deps.request?.signal?.throwIfAborted();
-    const uniqueAnchorTexts = [
-      ...new Set(
-        anchorTexts.filter(
-          (text) =>
-            normalizeSpeculativeEmbeddingQueryText(text) !==
-            normalizedSemanticQueryText,
-        ),
-      ),
-    ];
-    const anchorsStartedAt = Date.now();
-    const queryPromise = resolveQueryEmbedding();
-    const anchorEmbeddingsPromise: Promise<
-      | {
-          ok: true;
-          embeddingByText: Map<string, number[]>;
-          durationMs: number;
-        }
-      | { ok: false; error: unknown; durationMs: number }
-    > =
-      uniqueAnchorTexts.length === 0
-        ? Promise.resolve({
-            ok: true as const,
-            embeddingByText: new Map<string, number[]>(),
-            durationMs: 0,
-          })
-        : params.deps.services.openRouter
-            .generateEmbeddings(
-              uniqueAnchorTexts,
-              params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-                request: params.deps.request,
-                userId: params.deps.userId!,
-              }),
-            )
-            .then(
-              (embeddings) => ({
-                ok: true as const,
-                embeddingByText: new Map(
-                  uniqueAnchorTexts.map((text, index) => [
-                    text,
-                    embeddings[index],
-                  ]),
-                ),
-                durationMs: Date.now() - anchorsStartedAt,
-              }),
-              (error: unknown) => ({
-                ok: false as const,
-                error,
-                durationMs: Date.now() - anchorsStartedAt,
-              }),
-            );
-    const [queryOutcome, anchorOutcome] = await Promise.allSettled([
-      queryPromise,
-      anchorEmbeddingsPromise,
-    ]);
-    if (queryOutcome.status === "rejected") {
-      throw queryOutcome.reason;
-    }
-    const query = queryOutcome.value;
-    const anchorResult =
-      anchorOutcome.status === "fulfilled"
-        ? anchorOutcome.value
-        : {
-            ok: false as const,
-            error: anchorOutcome.reason,
-            durationMs: Date.now() - anchorsStartedAt,
-          };
-    if (!anchorResult.ok) {
-      if (isAiBillingError(anchorResult.error)) {
-        throw anchorResult.error;
-      }
-      const failureReason = getEmbeddingFailureReason(anchorResult.error);
-      if (failureReason === "generation_failed") {
-        params.deps.services.logger.warn(
-          "Failed to generate semantic anchor embeddings; falling back to query-only embedding",
-          { error: anchorResult.error },
-        );
-        params.deps.services.backendSentry.captureException(
-          anchorResult.error,
-          {
-            context: "search:combined-embedding-query-only-fallback",
-            extras: {
-              anchorCount: anchorInputs.length,
-              embeddingTextCount: uniqueAnchorTexts.length,
-            },
-          },
-        );
-      }
-      return {
-        query,
-        anchors: {
-          debug: {
-            requested: true,
-            generated: false,
-            count: 0,
-            texts: anchorTexts,
-            durationMs: anchorResult.durationMs,
-            failureReason,
-          },
-        },
-        anchorEligibility,
-        qualityDegraded: true,
-        strategy: query.generated ? "query_only" : "separate_parallel",
-      };
-    }
-    const anchorEmbeddings = anchorInputs.flatMap((input) => {
-      const embedding =
-        normalizeSpeculativeEmbeddingQueryText(input.text) ===
-        normalizedSemanticQueryText
-          ? query.embedding
-          : anchorResult.embeddingByText.get(input.text);
-      return Array.isArray(embedding) && embedding.length > 0
-        ? [
-            {
-              key: input.key,
-              kind: input.kind,
-              text: input.text,
-              weight: input.weight,
-              embedding,
-            },
-          ]
-        : [];
-    });
-    return {
-      query,
-      anchors: {
-        anchorEmbeddings,
-        debug: {
-          requested: true,
-          generated: anchorEmbeddings.length > 0,
-          count: anchorEmbeddings.length,
-          texts: anchorEmbeddings.map((anchor) => anchor.text),
-          durationMs: anchorResult.durationMs,
-          ...(anchorEmbeddings.length === 0
-            ? { failureReason: "generation_failed" as const }
-            : {}),
-        },
-      },
-      anchorEligibility,
-      qualityDegraded: !query.generated,
-      strategy: "separate_parallel",
-    };
-  }
-
-  const requestedTexts = [semanticQueryText, ...anchorTexts];
-  const uniqueTexts = [...new Set(requestedTexts)];
-  const startedAt = Date.now();
-
-  try {
-    const embeddings = await params.deps.services.openRouter.generateEmbeddings(
-      uniqueTexts,
-      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-        request: params.deps.request,
-        userId: params.deps.userId!,
-      }),
-    );
-    const durationMs = Date.now() - startedAt;
-    const embeddingByText = new Map(
-      uniqueTexts.map((text, index) => [text, embeddings[index]]),
-    );
-    const queryEmbedding = embeddingByText.get(semanticQueryText);
-    if (Array.isArray(queryEmbedding) && queryEmbedding.length > 0) {
-      persistSearchQueryEmbedding({
-        semanticQueryText,
-        embedding: queryEmbedding,
-        deps: params.deps,
-      });
-    }
-    const anchorEmbeddings = anchorInputs.flatMap((input) => {
-      const embedding = embeddingByText.get(input.text);
-      return Array.isArray(embedding) && embedding.length > 0
-        ? [
-            {
-              key: input.key,
-              kind: input.kind,
-              text: input.text,
-              weight: input.weight,
-              embedding,
-            },
-          ]
-        : [];
-    });
-
-    return {
-      query: {
-        requested: true,
-        generated: Array.isArray(queryEmbedding) && queryEmbedding.length > 0,
-        durationMs,
-        embedding:
-          Array.isArray(queryEmbedding) && queryEmbedding.length > 0
-            ? queryEmbedding
-            : undefined,
-        ...(!Array.isArray(queryEmbedding) || queryEmbedding.length === 0
-          ? { failureReason: "generation_failed" as const }
-          : {}),
-      },
-      anchors: {
-        anchorEmbeddings,
-        debug: {
-          requested: true,
-          generated: anchorEmbeddings.length > 0,
-          count: anchorEmbeddings.length,
-          texts: anchorEmbeddings.map((anchor) => anchor.text),
-          durationMs,
-          ...(anchorEmbeddings.length === 0
-            ? { failureReason: "generation_failed" as const }
-            : {}),
-        },
-      },
-      anchorEligibility,
-      qualityDegraded:
-        !Array.isArray(queryEmbedding) || queryEmbedding.length === 0,
-      strategy: "combined_batch",
-    };
-  } catch (error) {
-    if (isAiBillingError(error)) {
-      throw error;
-    }
-    const failureReason = getEmbeddingFailureReason(error);
-    if (failureReason === "generation_failed") {
-      params.deps.services.logger.warn(
-        "Failed to generate combined semantic search embeddings; falling back to query-only embedding",
-        { error },
-      );
-      params.deps.services.backendSentry.captureException(error, {
-        context: "search:combined-embedding-query-only-fallback",
-        extras: {
-          anchorCount: anchorInputs.length,
-          embeddingTextCount: uniqueTexts.length,
-        },
-      });
-    }
-
-    const query =
-      failureReason === "generation_failed"
-        ? await generatePlannedSemanticQueryEmbedding({
-            compiledSearchPlan: params.compiledSearchPlan,
-            deps: params.deps,
-          })
-        : {
-            requested: true,
-            generated: false,
-            durationMs: Date.now() - startedAt,
-            failureReason,
-          };
-
-    return {
-      query,
-      anchors: {
-        debug: {
-          requested: true,
-          generated: false,
-          count: 0,
-          texts: anchorTexts,
-          durationMs: Date.now() - startedAt,
-          failureReason,
-        },
-      },
-      anchorEligibility,
-      qualityDegraded: true,
-      strategy: query.generated ? "query_only" : "combined_batch",
-    };
-  }
-}
-
-const buildSpeculativeQdrantScopePayload = (params: {
-  userId: string;
-  filters: PreparedSearchRequest["searchParams"]["filters"];
-  namedEntityRetrieval?: PreparedSearchRequest["searchParams"]["namedEntityRetrieval"];
-}): Record<string, unknown> => ({
-  p_user_id: params.userId,
-  ...buildSearchFilterRpcParams(params.filters),
-  p_ranking_config: {
-    ...(params.filters.mediaIntent != null
-      ? { mediaIntent: params.filters.mediaIntent }
-      : {}),
-    ...(params.filters.siteDomains?.length
-      ? { siteDomains: params.filters.siteDomains }
-      : {}),
-    ...(params.namedEntityRetrieval?.entities.length
-      ? { namedEntityRetrieval: params.namedEntityRetrieval }
-      : {}),
-  },
-});
-
-const startSpeculativeQdrantSearchScope = (params: {
-  userId: string;
-  filters: PreparedSearchRequest["searchParams"]["filters"];
-  deps: FunctionHandlerDeps;
-  existingScope?: PreResolvedQdrantSearchScope;
-}): PreResolvedQdrantSearchScope | undefined => {
-  if (
-    (params.filters.namedEntityIds?.length ?? 0) > 0 ||
-    params.deps.storage?.searchQdrant == null ||
-    typeof params.deps.services?.search?.executeSearchRpc !== "function" ||
-    params.deps.request?.signal?.aborted ||
-    getEnv("MEMEX_SERVICE_ROLE_KEY").trim().length === 0 ||
-    resolveSearchRetrievalBackend(
-      params.userId,
-      getSearchRetrievalConfiguration(),
-    ) !== "qdrant"
-  ) {
-    return undefined;
-  }
-  const scopePayload = buildSpeculativeQdrantScopePayload({
-    userId: params.userId,
-    filters: params.filters,
-  });
-  if (
-    canUseDirectQdrantUserScope(scopePayload, {
-      enabled: params.deps.searchWorkflow.directQdrantUserScopeEnabled,
-    })
-  ) {
-    return undefined;
-  }
-  const scopeKey = buildQdrantSearchScopeKey(scopePayload);
-  if (params.existingScope?.scopeKey === scopeKey) {
-    return params.existingScope;
-  }
-  const authContext = getDirectRpcAuthContext(params.deps);
-  const outcomePromise: Promise<
-    { ok: true; scope: QdrantContentScope } | { ok: false; error: unknown }
-  > = params.deps.services.search
-    .executeSearchRpc({
-      apiUrl: getSearchRouting(params.deps).restUrl,
-      rpcName: "qdrant_search_content_scope_v1",
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      payload: { p_search_params: scopePayload },
-    })
-    .then(
-      (scopeMetadata) => ({
-        ok: true as const,
-        scope: compileQdrantSearchScope(scopeMetadata),
-      }),
-      (error: unknown) => ({
-        ok: false as const,
-        error,
-      }),
-    );
-
-  return {
-    scopeKey,
-    resolve: async () => {
-      const outcome = await outcomePromise;
-      if (!outcome.ok) {
-        throw outcome.error;
-      }
-      return outcome.scope;
-    },
-  };
-};
 
 export { normalizeSearchError };
 
@@ -1696,10 +913,7 @@ export function prepareSearchRequestEffect(
       if (options?.speculativePrefetchSlot) {
         options.speculativePrefetchSlot.prefetch = speculativePrefetch;
       }
-      speculativePrefetchByPrepared.set(preparedResult, speculativePrefetch);
-      if (compiledSearchPlan) {
-        speculativePrefetchByPlan.set(compiledSearchPlan, speculativePrefetch);
-      }
+      rememberSpeculativePrefetch(preparedResult, speculativePrefetch);
     }
 
     return preparedResult;
@@ -1797,11 +1011,7 @@ export function executePreparedSearchEffect(
       canSearchReturnRankingOnly(prepared, deps);
     const compiledSearchPlan = prepared.searchParams.compiledSearchPlan;
     const speculativePrefetch =
-      options?.speculativePrefetch ??
-      speculativePrefetchByPrepared.get(prepared) ??
-      (compiledSearchPlan
-        ? speculativePrefetchByPlan.get(compiledSearchPlan)
-        : undefined);
+      options?.speculativePrefetch ?? findSpeculativePrefetch(prepared);
 
     const executeHybridSearchEffect = (
       searchParams: PreparedSearchRequest["searchParams"],
