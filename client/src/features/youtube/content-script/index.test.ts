@@ -270,10 +270,10 @@ async function setupShortsPage(
   const pageInteractions = createPageInteractionsBackground(deps);
   const settings = new SettingsBackgroundLogic({
     ...deps,
-    localSettingsStorage: new SettingsLocalStorage(
-      webExtAPIs.storage.local,
-      window.localStorage,
-    ),
+    localSettingsStorage: new SettingsLocalStorage({
+      storage: webExtAPIs.storage.local,
+      originLocalStorage: window.localStorage,
+    }),
     extensionManagement: new ChromeExtensionManagementService({
       browser: webExtAPIs,
     }),

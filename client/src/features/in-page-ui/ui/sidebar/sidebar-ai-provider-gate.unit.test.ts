@@ -209,10 +209,10 @@ async function setupSidebarProviderGateTest() {
     services: bgServices,
     storage,
     ...rpc,
-    localSettingsStorage: new SettingsLocalStorage(
-      webExtAPIs.storage.local,
-      window.localStorage,
-    ),
+    localSettingsStorage: new SettingsLocalStorage({
+      storage: webExtAPIs.storage.local,
+      originLocalStorage: window.localStorage,
+    }),
     extensionManagement: {
       uninstallSelf: async () => {},
     },

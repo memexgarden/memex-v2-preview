@@ -70,10 +70,11 @@ export function setupCoreBackgroundModules(
     isObsidian: Boolean(import.meta.env.VITE_IS_OBSIDIAN),
   });
   const pageInteractions = createPageInteractionsBackground(deps);
-  const localSettingsStorage = new SettingsLocalStorage(
-    deps.webExtAPIs.storage.local,
-    typeof window === "undefined" ? null : window.localStorage,
-  );
+  const localSettingsStorage = new SettingsLocalStorage({
+    storage: deps.webExtAPIs.storage.local,
+    originLocalStorage:
+      typeof window === "undefined" ? null : window.localStorage,
+  });
 
   const onboarding = lazyBackgroundModule(
     errorHandling,

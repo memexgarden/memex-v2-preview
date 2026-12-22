@@ -123,15 +123,15 @@ export function setupSettingsBackgroundLogic(
       },
       aiModelCatalog: { listAvailableOpenRouterModels: listModels },
     },
-    localSettingsStorage: new SettingsLocalStorage(
-      {
+    localSettingsStorage: new SettingsLocalStorage({
+      storage: {
         get: async (key: string) => ({ [key]: localValues[key] }),
         set: async (values: Record<string, unknown>) => {
           Object.assign(localValues, values);
         },
       } as never,
-      { removeItem } as never,
-    ),
+      originLocalStorage: { removeItem } as never,
+    }),
     extensionManagement: { uninstallSelf },
     getCachedCurrentUser: async () => options.cached ?? null,
     updateCachedCurrentUserSettings: updateCachedSettings,

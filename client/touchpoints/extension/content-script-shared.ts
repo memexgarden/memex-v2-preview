@@ -242,7 +242,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
       const cleanupInstalledExtensionSelfUninstallBridge =
         setupInstalledExtensionSelfUninstallBridge({
           bgModules,
-          bridgeService: new ExtensionUninstallBridgeService(window),
+          bridgeService: new ExtensionUninstallBridgeService({ window }),
         });
       global["__memex_content_script_running"] = true;
       global["__memex_cleanup"] = () => {
@@ -459,7 +459,6 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   });
 
   cleanups.push(cleanupCommandBridge);
-  const isKindleImportDomain = isReadAmazonPage();
 
   const services = setupContentScriptServices({
     window,
@@ -793,7 +792,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   cleanups.push(() => siteTools.unmount());
   siteTools.mount();
 
-  if (isKindleImportDomain) {
+  if (isReadAmazonPage()) {
     await setupKindleImportInContentScript({
       globalLogic,
       runtimeConfig,

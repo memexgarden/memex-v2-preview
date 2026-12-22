@@ -85,7 +85,9 @@ export function buildSharedUIServices(deps: UIServicesDeps) {
         subscribeToMobileProxiedAssets,
       },
     }),
-    extensionUninstallBridge: new ExtensionUninstallBridgeService(deps.window),
+    extensionUninstallBridge: new ExtensionUninstallBridgeService({
+      window: deps.window,
+    }),
     browserLocation: new BrowserLocationService({ window: deps.window }),
     browserFile: new BrowserFileService({
       document: deps.document,

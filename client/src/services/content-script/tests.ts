@@ -78,7 +78,9 @@ export function setupContentScriptTestServices(
     substackImportBridge: new SubstackImportBridgeService({
       webExtension: sharedServices.webExtension,
     }),
-    extensionUninstallBridge: new ExtensionUninstallBridgeService(deps.window),
+    extensionUninstallBridge: new ExtensionUninstallBridgeService({
+      window: deps.window,
+    }),
     browserLocation: new BrowserLocationService({ window: deps.window }),
     browserFile: new BrowserFileService({
       document: deps.document,

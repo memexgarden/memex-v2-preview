@@ -1,18 +1,20 @@
 export class SettingsLocalStorage {
   constructor(
-    private readonly storage: Pick<typeof chrome.storage.local, "get" | "set">,
-    private readonly originLocalStorage: Storage | null,
+    private readonly deps: {
+      storage: Pick<typeof chrome.storage.local, "get" | "set">;
+      originLocalStorage: Storage | null;
+    },
   ) {}
   async set(key: string, value: unknown): Promise<void> {
-    await this.storage.set({
+    await this.deps.storage.set({
       [key]: value,
     });
   }
   async get(key: string): Promise<unknown> {
-    const result = await this.storage.get(key);
+    const result = await this.deps.storage.get(key);
     return result[key] ?? null;
   }
   clearLocalAuthToken(): void {
-    this.originLocalStorage?.removeItem("memex-127-auth-token");
+    this.deps.originLocalStorage?.removeItem("memex-127-auth-token");
   }
 }

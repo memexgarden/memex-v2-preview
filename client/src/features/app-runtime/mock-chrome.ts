@@ -166,9 +166,9 @@ export function setupMockChrome(options: {
 
     try {
       await requestInstalledExtensionSelfUninstall({
-        bridgeService: new ExtensionUninstallBridgeService(
-          typeof window === "undefined" ? undefined : window,
-        ),
+        bridgeService: new ExtensionUninstallBridgeService({
+          window: typeof window === "undefined" ? undefined : window,
+        }),
       });
     } catch (error) {
       logger.warn("Installed extension self-uninstall bridge unavailable", {

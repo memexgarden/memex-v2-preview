@@ -162,7 +162,10 @@ async function prefetchDashboardSearch(
     return;
   }
 
-  const settings = new SettingsLocalStorage(storageArea, window.localStorage);
+  const settings = new SettingsLocalStorage({
+    storage: storageArea,
+    originLocalStorage: window.localStorage,
+  });
   const params = await withExperimentalCoverageRanking(
     record?.params ?? buildDefaultLibrarySearch(),
     async () =>
