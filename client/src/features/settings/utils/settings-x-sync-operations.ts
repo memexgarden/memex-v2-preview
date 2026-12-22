@@ -1,10 +1,10 @@
 import type { SettingsOperationContext } from "./settings-operation-context";
-import type {
-  ManageXSyncInput,
-  XSyncImportFeed,
+import {
+  X_SYNC_OAUTH_SCOPES,
+  type ManageXSyncInput,
+  type XSyncImportFeed,
 } from "@app/common/features/x-sync/types";
 import type { XDeveloperCredentialInput } from "@app/common/features/twitter/types";
-import { getXSyncOAuthScopes } from "@/features/auth/services/oauth-scopes";
 import { showSavedMessage } from "./settings-route-operations";
 
 export async function refreshXDeveloperCredentialStatus(
@@ -83,7 +83,7 @@ export async function connectXSync(
   );
   // oxlint-disable-next-line architecture/logic-signal -- not a user write: this can redirect the tab after Settings closed; tracked in memex-1qt1.
   await ctx.deps.bgModules.auth.linkOAuthIdentity("twitter", {
-    scopes: getXSyncOAuthScopes(),
+    scopes: X_SYNC_OAUTH_SCOPES,
     redirectTo: redirectUrl.toString(),
   });
 }
