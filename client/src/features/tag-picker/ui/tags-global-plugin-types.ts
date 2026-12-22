@@ -24,7 +24,6 @@ type TagsPageInteractions = Pick<
   | "addTagRelationship"
   | "createNewTag"
   | "deleteTag"
-  | "generateTagId"
   | "getTagEntities"
   | "removeTagFromContentEntity"
   | "renameTag"

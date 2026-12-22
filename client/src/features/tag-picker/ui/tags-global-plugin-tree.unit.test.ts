@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ROOT,
   deferred,
@@ -7,6 +7,10 @@ import {
   setupLoaded,
   shownError,
 } from "./test-tags-global-plugin";
+
+vi.mock("@app/common/utils/generate-uuid", () => ({
+  generateUUID: () => "generated",
+}));
 
 describe("TagsGlobalLogicPlugin tag tree writes", () => {
   it("renames a tag and a folder in the cache before the request ends", async () => {

@@ -12,6 +12,7 @@ import type {
   SearchUserTagsResult,
 } from "../types";
 import { DEFAULT_SPACE_BETWEEN } from "../utils";
+import { generateUUID } from "@app/common/utils/generate-uuid";
 import { TaskQueue } from "@/utils/tasks";
 import { sleep } from "@/utils/sleep";
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
@@ -123,9 +124,7 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
   ): Promise<string> {
     return this.storageQueue.run(async () => {
       const userId = await this.requireCurrentUserId();
-      const tagId =
-        this.normalizeId(id) ??
-        (await this.deps.storage.pageInteractions.generateTagId());
+      const tagId = this.normalizeId(id) ?? generateUUID();
       assertUserCanWrite(userId);
 
       const now = Date.now();

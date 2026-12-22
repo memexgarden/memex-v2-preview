@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ROOT,
   deferred,
@@ -9,6 +9,10 @@ import {
   shownError,
   tag,
 } from "./test-tags-global-plugin";
+
+vi.mock("@app/common/utils/generate-uuid", () => ({
+  generateUUID: () => "generated",
+}));
 
 describe("TagsGlobalLogicPlugin cache", () => {
   it("keeps the tag map when no cached tag changes, and adds only changed tags", () => {

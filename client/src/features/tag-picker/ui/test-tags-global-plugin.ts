@@ -63,7 +63,6 @@ export function setup(overrides: Record<string, unknown> = {}) {
     addTagRelationship: vi.fn(async () => undefined),
     createNewTag: vi.fn(async ({ id }: { id: string }) => ({ tagId: id })),
     deleteTag: vi.fn(async () => undefined),
-    generateTagId: vi.fn(async () => "generated"),
     getTagEntities: vi.fn(async () => [tag("remote", "Remote")]),
     removeTagFromContentEntity: vi.fn(async () => undefined),
     renameTag: vi.fn(async () => undefined),

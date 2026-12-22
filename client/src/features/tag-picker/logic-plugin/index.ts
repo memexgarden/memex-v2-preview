@@ -1,3 +1,4 @@
+import { generateUUID } from "@app/common/utils/generate-uuid";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
@@ -194,7 +195,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
     try {
       let finalTagId = normalizeTagId(params.tagId);
       if (!finalTagId && params.name) {
-        finalTagId = await this.deps.pageInteractions.generateTagId();
+        finalTagId = generateUUID();
       }
 
       if (!finalTagId) {
@@ -539,9 +540,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
         throw new Error("No target folder available for creating tag/folder");
       }
 
-      const tagId =
-        normalizeTagId(params.id) ??
-        (await this.deps.pageInteractions.generateTagId());
+      const tagId = normalizeTagId(params.id) ?? generateUUID();
 
       this.setState(
         addNewItemToTagLibrary(this.state, {
