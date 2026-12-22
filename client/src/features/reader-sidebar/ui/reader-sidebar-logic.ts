@@ -22,14 +22,6 @@ import {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/page-interactions/utils/required-media-ready";
-import {
-  getInOrderTranscriptSegments,
-  type ContentProcessingTranscriptionProgress,
-  type TranscriptionProgressStage,
-} from "@app/common/features/media-transcription/transcription-progress";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
-import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
 import type { ReaderSidebarContent } from "../types";
 import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
@@ -46,12 +38,16 @@ import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/ut
 import { getReaderContentKey } from "../utils/reader-content-key";
 import { formatTranscriptForCopy } from "../utils/transcript-copy-format";
 import { buildTranscriptSegmentSelectors } from "../utils/transcript-segment-selectors";
+import {
+  stopTranscriptionWatch,
+  TranscriptionWatchCancelledError,
+  watchTranscriptionJob,
+  type TranscriptionWatchDeps,
+  type TranscriptionWatchHandle,
+} from "./transcription-job-watch";
 import { getAudioTranscriptionCostLabel } from "../utils/transcription-labels";
 import type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 export type { ReaderSidebarLogicState } from "./reader-sidebar-types";
-
-/** Progress is shown for the first video of the post. */
-const TRANSCRIPT_MEDIA_KEY = "0";
 
 /** How often the job transcribing a post is looked up by the post's id. */
 const POST_JOB_LOOKUP_INTERVAL_MS = 1_000;
@@ -65,8 +61,6 @@ const POST_JOB_LOOKUP_WINDOW_MS = 15 * 60_000;
 type PostSaveOutcome =
   | { ok: true; saved: SavedContentEntityWithJob }
   | { ok: false; error: unknown };
-
-class TranscriptionWatchCancelledError extends Error {}
 
 export interface ReaderSidebarLogicDependencies extends ExtUIContextType {
   readerContent?: ReaderSidebarContent;
@@ -104,7 +98,7 @@ export class ReaderSidebarLogic extends Logic<
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private videoTimeRequest = new LatestRequest(this.connectionSignal);
-  private cancelTranscriptionWatch: (() => void) | null = null;
+  private transcriptionWatch: TranscriptionWatchHandle = { cancel: null };
 
   constructor(
     deps: ReaderSidebarLogicDeps & {
@@ -217,7 +211,7 @@ export class ReaderSidebarLogic extends Logic<
 
     if (shouldReset) {
       this.contentRequest.cancel();
-      this.stopTranscriptionWatch();
+      stopTranscriptionWatch(this.transcriptionWatch);
       this.setState({
         content,
         contentKey,
@@ -251,7 +245,7 @@ export class ReaderSidebarLogic extends Logic<
     this.ready = false;
     this.contentRequest.cancel();
     this.connectionRequest.cancel();
-    this.stopTranscriptionWatch();
+    stopTranscriptionWatch(this.transcriptionWatch);
     this.stopVideoTimePolling();
     this.activePageVideoElement = null;
     this.unsubscribeUIEvents?.();
@@ -614,14 +608,17 @@ export class ReaderSidebarLogic extends Logic<
       );
       try {
         await Promise.race([
-          this.watchTranscriptionJob({ jobId, contentKey }),
+          watchTranscriptionJob(this.transcriptionWatchDeps(), {
+            jobId,
+            contentKey,
+          }),
           saveFailure,
         ]);
       } finally {
         isSaveFailureShownInPanel = false;
         // A newer load aborts this one and owns the current watch.
         if (!signal.aborted) {
-          this.stopTranscriptionWatch();
+          stopTranscriptionWatch(this.transcriptionWatch);
         }
       }
       if (signal.aborted) {
@@ -653,7 +650,10 @@ export class ReaderSidebarLogic extends Logic<
       return storedTranscript;
     }
 
-    await this.watchTranscriptionJob({ jobId: savedJobId, contentKey });
+    await watchTranscriptionJob(this.transcriptionWatchDeps(), {
+      jobId: savedJobId,
+      contentKey,
+    });
     if (signal.aborted) {
       return [];
     }
@@ -741,173 +741,13 @@ export class ReaderSidebarLogic extends Logic<
     });
   }
 
-  private stopTranscriptionWatch() {
-    this.cancelTranscriptionWatch?.();
-    this.cancelTranscriptionWatch = null;
-  }
-
-  /**
-   * Resolves once the job's enrichment (which includes transcription) has
-   * finished. Meanwhile shows the reported progress and, as chunks arrive,
-   * the transcript so far.
-   */
-  private watchTranscriptionJob(params: {
-    jobId: string;
-    contentKey: string | null;
-  }): Promise<void> {
-    const pageInteractions = this.deps.api.background.pageInteractions;
-    const subscriptionId = generateUUID();
-    this.stopTranscriptionWatch();
-    this.setState({
-      transcription: {
-        stage: null,
-        completedChunks: 0,
-        totalChunks: null,
-      },
-    });
-
-    return new Promise<void>((resolve, reject) => {
-      let isSettled = false;
-      let isRefreshing = false;
-      let isRefreshQueued = false;
-
-      const settle = (error?: Error) => {
-        if (isSettled) {
-          return;
-        }
-        isSettled = true;
-        unsubscribeEvents();
-        void pageInteractions
-          .unsubscribeFromContentProcessingRealtime({
-            subscriptionId,
-          })
-          .catch(() => undefined);
-        if (this.cancelTranscriptionWatch === cancel) {
-          this.cancelTranscriptionWatch = null;
-        }
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      };
-      const cancel = () => settle(new TranscriptionWatchCancelledError());
-
-      // Refreshes run one at a time so an older read can't overwrite a
-      // newer one; pings that arrive meanwhile trigger one more read.
-      const refresh = async () => {
-        if (isSettled || this.state.contentKey !== params.contentKey) {
-          return;
-        }
-        if (isRefreshing) {
-          isRefreshQueued = true;
-          return;
-        }
-        isRefreshing = true;
-        try {
-          do {
-            isRefreshQueued = false;
-            const [status, progress] = await Promise.all([
-              pageInteractions.getContentProcessingJobStatus({
-                jobId: params.jobId,
-              }),
-              pageInteractions.getContentProcessingTranscriptionProgress({
-                jobId: params.jobId,
-              }),
-            ]);
-            if (isSettled || this.state.contentKey !== params.contentKey) {
-              return;
-            }
-            if (progress) {
-              this.applyTranscriptionProgress(progress);
-            }
-            if (!status) {
-              settle(new Error("The transcription job was not found"));
-              return;
-            }
-            if (
-              status.enrichmentStatus === "completed" ||
-              status.enrichmentStatus === "skipped"
-            ) {
-              settle();
-              return;
-            }
-            if (
-              status.enrichmentStatus === "failed" ||
-              status.overallStatus === "failed"
-            ) {
-              settle(
-                new Error(status.error ?? "Transcribing this video failed"),
-              );
-              return;
-            }
-          } while (isRefreshQueued);
-        } catch (error) {
-          settle(error instanceof Error ? error : new Error(String(error)));
-        } finally {
-          isRefreshing = false;
-        }
-      };
-
-      const unsubscribeEvents = pageInteractions.events.listen(
-        (rawEvent: PageInteractionsEvent | RpcEvent) => {
-          const event = (
-            rawEvent.type === "RPC_EVENT" ? rawEvent.args[0] : rawEvent
-          ) as PageInteractionsEvent;
-          if (
-            !("subscriptionId" in event) ||
-            event.subscriptionId !== subscriptionId
-          ) {
-            return;
-          }
-          if (event.type === "contentProcessingRealtimeError") {
-            toastManager.add({
-              id: subscriptionId,
-              type: "error",
-              title: "Could not receive transcription updates",
-            });
-          } else if (
-            event.type === "contentProcessingRealtimeReady" ||
-            event.type === "contentProcessingRealtimeChanged" ||
-            event.type === "contentProcessingTranscriptionProgressChanged"
-          ) {
-            void refresh();
-          }
-        },
-      );
-      this.cancelTranscriptionWatch = cancel;
-
-      pageInteractions
-        .subscribeToContentProcessingRealtime({
-          subscriptionId,
-          jobId: params.jobId,
-        })
-        .then(() => refresh())
-        .catch((error: unknown) =>
-          settle(error instanceof Error ? error : new Error(String(error))),
-        );
-    });
-  }
-
-  private applyTranscriptionProgress(
-    progress: ContentProcessingTranscriptionProgress,
-  ) {
-    const mediaProgress =
-      progress.progressByMediaKey[TRANSCRIPT_MEDIA_KEY] ?? null;
-    const transcriptSoFar = getInOrderTranscriptSegments(
-      progress.chunks,
-      TRANSCRIPT_MEDIA_KEY,
-    );
-    this.setState({
-      transcription: {
-        stage: mediaProgress?.stage ?? null,
-        completedChunks: mediaProgress?.completedChunks ?? 0,
-        totalChunks: mediaProgress?.totalChunks ?? null,
-      },
-      ...(transcriptSoFar.length > 0
-        ? { transcript: transcriptSoFar, showTranscript: "success" }
-        : {}),
-    });
+  private transcriptionWatchDeps(): TranscriptionWatchDeps {
+    return {
+      pageInteractions: this.deps.api.background.pageInteractions,
+      handle: this.transcriptionWatch,
+      getState: () => this.state,
+      setState: (patch) => this.setState(patch),
+    };
   }
 
   handleSegmentClick = (segment: TranscriptSegment) => {
