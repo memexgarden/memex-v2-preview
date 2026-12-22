@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { createEmbedPdfViewerConfig } from "../ui/renderer";
+import { createEmbedPdfViewerConfig } from "./embedpdf-viewer-config";
 
 it("opens the document with Memex's zoom limits, author and hidden features", () => {
   const config = createEmbedPdfViewerConfig("blob:pdf");

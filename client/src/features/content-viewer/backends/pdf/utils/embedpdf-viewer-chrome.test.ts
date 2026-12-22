@@ -3,7 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import {
   hideEmbedPdfNativeMenuBar,
   shouldShowEmbedPdfNativeMenuBar,
-} from "../ui/renderer";
+} from "./embedpdf-viewer-chrome";
 import { createRegistry } from "./test-fixtures/embedpdf-fakes";
 
 afterEach(() => {

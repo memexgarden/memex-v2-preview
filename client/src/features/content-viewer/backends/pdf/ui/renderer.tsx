@@ -19,14 +19,12 @@ import {
   type DocumentManagerCapability,
   type FullscreenCapability,
   type HistoryCapability,
-  type MenuItem,
   PDFViewer,
   type PDFViewerConfig,
   type PluginRegistry,
   type PrintCapability,
   registerIcons,
   type RenderCapability,
-  type ResponsiveRules,
   type ScrollCapability,
   ScrollStrategy,
   type SearchCapability,
@@ -35,13 +33,11 @@ import {
   SpreadMode,
   type ThumbnailCapability,
   type TilingCapability,
-  type ToolbarItem,
   type TrackedAnnotation,
   type UICapability,
   type ViewportCapability,
   type ZoomCapability,
   type ZoomLevel,
-  ZoomMode,
 } from "@embedpdf/react-pdf-viewer";
 import {
   MatchFlag,
@@ -68,7 +64,6 @@ import { type FC, type MutableRefObject, useEffect } from "react";
 import type { CaptureCapability } from "@embedpdf/plugin-capture";
 import type { ScrollState } from "@embedpdf/plugin-scroll";
 import type { HighlightElement } from "@/features/annotations/highlighter";
-import embedPdfWasmUrl from "@embedpdf/snippet/dist/pdfium.wasm?url";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
@@ -88,7 +83,10 @@ import {
   getPdfTextSelectorMarkupType,
   nativeAnnotationToSelectors,
 } from "../embedpdf-annotations";
-import { readPdfNativeMenuPreference } from "../../../storage/pdf-native-menu-preference";
+import {
+  getEmbedPdfActiveDocumentId,
+  getEmbedPdfCapability,
+} from "../utils/embedpdf-capabilities";
 import {
   buildPdfUnsavedReference,
   getPdfSelectorTargetContentId,
@@ -99,35 +97,34 @@ import {
   type ViewerAnnotationIntegration,
   type ViewerRenderSelectorResult,
 } from "../../../annotation-integration";
-import {
-  clampPdfZoomPercent,
-  PDF_ZOOM_MAX_PERCENT,
-  PDF_ZOOM_MIN_PERCENT,
-} from "../utils/pdf-zoom-percent";
+import { clampPdfZoomPercent } from "../utils/pdf-zoom-percent";
 import {
   PdfDocumentRendererLogic,
   type PdfRendererViewerActions,
   type PdfViewerEvent,
 } from "../renderer-logic";
 import { locateTextChunkInPdf } from "../text-chunk-location";
+import {
+  closeEmbedPdfNativeMenuBarForDocument,
+  hideEmbedPdfNativeMenuBar,
+  liftEmbedPdfPageControls,
+  shouldShowEmbedPdfNativeMenuBar,
+} from "../utils/embedpdf-viewer-chrome";
 import { createPdfDocumentPagePart } from "../page-part";
+import {
+  PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS,
+  removeEmbedPdfUiCommands,
+} from "../utils/embedpdf-ui-commands";
 import {
   lockPdfDrawingScrollContainer,
   unlockPdfDrawingScrollContainer,
 } from "../utils/pdf-drawing-scroll-lock";
+import { createEmbedPdfViewerConfig } from "../utils/embedpdf-viewer-config";
 
 type PdfDocumentRendererProps = ViewerBackendRenderProps<
   PdfContentEntity,
   PdfViewerDocument
 >;
-const PDF_DISABLED_CATEGORIES = ["redaction", "form"];
-const PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS = [
-  "annotation:add-replace-text",
-  "annotation:add-comment",
-  "annotation:add-callout",
-  "annotation:add-ink-highlighter",
-  "capture:screenshot",
-];
 const PDF_MEMEX_SELECTION_COMMAND_IDS = {
   highlight: "memex:selection:highlight",
   note: "memex:selection:note",
@@ -224,10 +221,6 @@ const PDF_ANNOTATION_HISTORY_TOPIC = "annotations";
 const PDF_IMAGE_SELECTION_STROKE_WIDTH = 4;
 const PDF_IMAGE_SELECTION_OPACITY = 0.5;
 const PDF_TRANSPARENT_ANNOTATION_FILL = "transparent";
-const PDF_NATIVE_MENU_BAR_TOOLBAR_PLACEMENT = "top";
-const PDF_NATIVE_MENU_BAR_TOOLBAR_SLOT = "main";
-const PDF_NATIVE_MENU_BAR_QUERY_PARAM = "showEmbedPdfNativeMenuBar";
-const PDF_SHOW_EMBEDPDF_NATIVE_MENU_BAR = false;
 const PDF_LINK_CLICK_MAX_MOVEMENT_PX = 3;
 
 type PdfImageSelectionTarget = {
@@ -407,119 +400,6 @@ type EmbedPdfImageSnapshot = {
   width: number;
   height: number;
 };
-
-function getEmbedPdfCapability<TCapability>(
-  registry: PluginRegistry | null,
-  pluginId: string,
-): TCapability | null {
-  const plugin = registry?.getPlugin(pluginId);
-  return plugin?.provides?.() as TCapability | null;
-}
-
-function getEmbedPdfActiveDocumentId(params: {
-  documentManager?: DocumentManagerCapability | null;
-}): string | null {
-  const activeDocumentId = params.documentManager?.getActiveDocumentId();
-  if (activeDocumentId) {
-    return activeDocumentId;
-  }
-
-  const loadedDocument = params.documentManager
-    ?.getOpenDocuments()
-    .find((documentState) => documentState.status === "loaded");
-  if (loadedDocument?.id) {
-    return loadedDocument.id;
-  }
-
-  return params.documentManager?.getOpenDocuments()[0]?.id ?? null;
-}
-
-export function shouldShowEmbedPdfNativeMenuBar(): boolean {
-  if (PDF_SHOW_EMBEDPDF_NATIVE_MENU_BAR) {
-    return true;
-  }
-
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  try {
-    const searchParams = new URLSearchParams(window.location.search);
-    if (searchParams.get(PDF_NATIVE_MENU_BAR_QUERY_PARAM) === "1") {
-      return true;
-    }
-
-    return readPdfNativeMenuPreference(window);
-  } catch {
-    return false;
-  }
-}
-
-function closeEmbedPdfNativeMenuBarForDocument(params: {
-  documentId: string;
-  ui: UICapability | null;
-}): void {
-  params.ui
-    ?.forDocument(params.documentId)
-    .closeToolbarSlot(
-      PDF_NATIVE_MENU_BAR_TOOLBAR_PLACEMENT,
-      PDF_NATIVE_MENU_BAR_TOOLBAR_SLOT,
-    );
-}
-
-// EmbedPDF's default page counter sits 1.5rem above the viewer's bottom edge.
-const EMBED_PDF_PAGE_CONTROLS_OVERLAY_ID = "page-controls";
-const EMBED_PDF_PAGE_CONTROLS_DEFAULT_OFFSET = "1.5rem";
-
-/** Lifts EmbedPDF's page counter above a bar that covers the bottom edge. */
-function liftEmbedPdfPageControls(
-  registry: PluginRegistry | null,
-  bottomInset: string,
-): void {
-  const ui = getEmbedPdfCapability<UICapability>(registry, "ui");
-  const overlay =
-    ui?.getSchema().overlays?.[EMBED_PDF_PAGE_CONTROLS_OVERLAY_ID];
-  if (!ui || !overlay) {
-    return;
-  }
-  ui.mergeSchema({
-    overlays: {
-      [EMBED_PDF_PAGE_CONTROLS_OVERLAY_ID]: {
-        ...overlay,
-        position: {
-          ...overlay.position,
-          offset: {
-            ...overlay.position.offset,
-            bottom: `calc(${EMBED_PDF_PAGE_CONTROLS_DEFAULT_OFFSET} + ${bottomInset})`,
-          },
-        },
-      },
-    },
-  });
-}
-
-export function hideEmbedPdfNativeMenuBar(
-  registry: PluginRegistry | null,
-): void {
-  const ui = getEmbedPdfCapability<UICapability>(registry, "ui");
-  const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-    registry,
-    "document-manager",
-  );
-  const documentIds = new Set(
-    documentManager
-      ?.getOpenDocuments()
-      .map((documentState) => documentState.id),
-  );
-  const activeDocumentId = getEmbedPdfActiveDocumentId({ documentManager });
-  if (activeDocumentId) {
-    documentIds.add(activeDocumentId);
-  }
-
-  for (const documentId of documentIds) {
-    closeEmbedPdfNativeMenuBarForDocument({ documentId, ui });
-  }
-}
 
 function getHighlightColorValue(params: {
   color?: number;
@@ -1721,139 +1601,6 @@ function reportPdfViewerError(params: {
     type: "showError",
     errorCategory: "red",
     message: params.message,
-  });
-}
-
-function filterEmbedPdfResponsiveRules(
-  responsive: ResponsiveRules | undefined,
-  itemIds: Set<string>,
-): ResponsiveRules | undefined {
-  if (!responsive) {
-    return responsive;
-  }
-
-  return {
-    ...responsive,
-    breakpoints: Object.fromEntries(
-      Object.entries(responsive.breakpoints).map(
-        ([breakpointId, breakpoint]) => [
-          breakpointId,
-          {
-            ...breakpoint,
-            hide: breakpoint.hide?.filter((itemId) => !itemIds.has(itemId)),
-            show: breakpoint.show?.filter((itemId) => !itemIds.has(itemId)),
-          },
-        ],
-      ),
-    ),
-  };
-}
-
-function filterEmbedPdfToolbarItems(
-  items: ToolbarItem[],
-  commandIds: Set<string>,
-): ToolbarItem[] {
-  return items
-    .map((item) => {
-      if (item.type === "group") {
-        return {
-          ...item,
-          items: filterEmbedPdfToolbarItems(item.items, commandIds),
-        };
-      }
-      if (item.type === "tab-group") {
-        return {
-          ...item,
-          tabs: item.tabs.filter((tab) => !commandIds.has(tab.commandId)),
-        };
-      }
-      return item;
-    })
-    .filter((item) => {
-      if (item.type === "command-button") {
-        return !commandIds.has(item.commandId);
-      }
-      if (item.type === "group") {
-        return item.items.length > 0;
-      }
-      if (item.type === "tab-group") {
-        return item.tabs.length > 0;
-      }
-      return true;
-    });
-}
-
-function filterEmbedPdfMenuItems(
-  items: MenuItem[],
-  commandIds: Set<string>,
-): MenuItem[] {
-  return items
-    .map((item) => {
-      if (item.type === "section") {
-        return {
-          ...item,
-          items: filterEmbedPdfMenuItems(item.items, commandIds),
-        };
-      }
-      return item;
-    })
-    .filter((item) => {
-      if (item.type === "command") {
-        return !commandIds.has(item.commandId);
-      }
-      if (item.type === "section") {
-        return item.items.length > 0;
-      }
-      return true;
-    });
-}
-
-function getEmbedPdfHiddenToolbarItemIds(commandIds: string[]): Set<string> {
-  return new Set(
-    commandIds.flatMap((commandId) => [
-      commandId,
-      commandId.replace(/^annotation:/, ""),
-      commandId.replace(/:/g, "-"),
-    ]),
-  );
-}
-
-function removeEmbedPdfUiCommands(
-  registry: PluginRegistry | null,
-  commandIds: string[],
-): void {
-  const disabledCommandIds = new Set(commandIds);
-  const disabledToolbarItemIds = getEmbedPdfHiddenToolbarItemIds(commandIds);
-  const ui = getEmbedPdfCapability<UICapability>(registry, "ui");
-
-  const schema = ui?.getSchema();
-  if (!ui || !schema) {
-    return;
-  }
-
-  ui.mergeSchema({
-    toolbars: Object.fromEntries(
-      Object.entries(schema.toolbars).map(([toolbarId, toolbar]) => [
-        toolbarId,
-        {
-          ...toolbar,
-          responsive: filterEmbedPdfResponsiveRules(
-            toolbar.responsive,
-            disabledToolbarItemIds,
-          ),
-          items: filterEmbedPdfToolbarItems(toolbar.items, disabledCommandIds),
-        },
-      ]),
-    ),
-    menus: Object.fromEntries(
-      Object.entries(schema.menus).map(([menuId, menu]) => [
-        menuId,
-        {
-          ...menu,
-          items: filterEmbedPdfMenuItems(menu.items, disabledCommandIds),
-        },
-      ]),
-    ),
   });
 }
 
@@ -5326,74 +5073,6 @@ function applyEmbedPdfAnnotationColorDefaults(
       strokeColor: color,
     });
   }
-}
-
-export function createEmbedPdfViewerConfig(
-  pdfObjectUrl: string,
-): PDFViewerConfig {
-  return {
-    src: pdfObjectUrl,
-    wasmUrl: embedPdfWasmUrl,
-    worker: false,
-    tabBar: "never",
-    disabledCategories: PDF_DISABLED_CATEGORIES,
-    fonts: {
-      ui: null,
-      signature: null,
-    },
-    theme: {
-      preference: "system",
-    },
-    zoom: {
-      defaultZoomLevel: ZoomMode.FitWidth,
-      minZoom: PDF_ZOOM_MIN_PERCENT / 100,
-      maxZoom: PDF_ZOOM_MAX_PERCENT / 100,
-      zoomStep: 0.1,
-    },
-    annotations: {
-      annotationAuthor: "Memex",
-      autoCommit: true,
-      tools: [
-        {
-          id: "highlight",
-          behavior: {
-            deactivateToolAfterCreate: false,
-          },
-        },
-        {
-          id: "circle",
-          clickBehavior: {
-            enabled: false,
-            defaultSize: { width: 100, height: 100 },
-          },
-        },
-        {
-          id: "square",
-          clickBehavior: {
-            enabled: false,
-            defaultSize: { width: 100, height: 100 },
-          },
-        },
-        {
-          id: "line",
-          clickBehavior: {
-            enabled: false,
-            defaultLength: 100,
-          },
-        },
-        {
-          id: "lineArrow",
-          clickBehavior: {
-            enabled: false,
-            defaultLength: 100,
-          },
-        },
-      ],
-    },
-    pan: {
-      defaultMode: "mobile",
-    },
-  };
 }
 
 function buildEmbedPdfAnnotationColorPatch(
