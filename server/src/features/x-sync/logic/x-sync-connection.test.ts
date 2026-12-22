@@ -1,37 +1,43 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
-  connectionOf,
   createXSyncWorld,
-  NOW,
+  now,
   ownKeys,
+  seedConnection,
+  setupXSyncTests,
 } from "../utils/test-x-sync-world";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
-});
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+setupXSyncTests();
 
 const connect = {
   action: "connect",
   providerToken: "provider-token",
   providerRefreshToken: "provider-refresh",
 } as const;
+const ownUserAuth = { kind: "oauth1", ...ownKeys.keys.oauth1 };
+const ownAppAuth = { kind: "oauth2", accessToken: "own-bearer" };
+const X_EPOCH_MS = 1288834974657n;
+/** The time in an X post ID. */
+const timeOfPostId = (id: string | null | undefined) =>
+  new Date(Number((BigInt(id ?? 0) >> 22n) + X_EPOCH_MS)).toISOString();
 
 it("connects with the keys of Memex and listens for likes", async () => {
   const posts = (...ids: unknown[]) => ({
     posts: ids.map((id) => ({ id })),
     includes: {},
   });
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     enabled: ["like", "not-a-feed"],
     answers: {
       "services.xSync.listBookmarks": posts("b1", 7),
       "services.xSync.listLikedPosts": posts("l1", "l2"),
     },
   });
+  let tokenBeforeSubscription: string | null | undefined;
+  world.answers["services.xSync.createLikeSubscription"] = async () => {
+    tokenBeforeSubscription = (await world.connection())?.refreshToken;
+    return "subscription-1";
+  };
 
   const { status } = await world.manage(connect);
 
@@ -48,75 +54,45 @@ it("connects with the keys of Memex and listens for likes", async () => {
       "xUsername": "reader_x",
     }
   `);
-  expect(world.inputs("services.xSync.listBookmarks")).toMatchInlineSnapshot(`
+  expect(world.inputs("services.xSync.listBookmarks")).toEqual([
+    {
+      auth: { kind: "oauth2", accessToken: "provider-token" },
+      maxResults: 5,
+      xUserId: world.xUserId,
+    },
+  ]);
+  const connection = await world.connection();
+  expect(connection).toMatchObject({
+    x_user_id: world.xUserId,
+    x_username: "reader_x",
+    auth_mode: "memex",
+    status: "connected",
+    baseline_ids: { bookmark: ["b1"], like: ["l1", "l2"] },
+    refreshToken: "refresh-2",
+    like_subscription_id: "subscription-1",
+    own_webhook_id: null,
+    own_webhook_key: null,
+    connected_at: now(),
+    last_memex_active_at: now(),
+  });
+  expect(timeOfPostId(connection?.posts_since_id)).toBe(now());
+  // X accepts a refresh token one time, so the new one is stored first.
+  expect(tokenBeforeSubscription).toBe("refresh-2");
+  expect(world.xWrites()).toEqual([
+    ["refreshAccessToken", "provider-refresh"],
     [
+      "createLikeSubscription",
       {
-        "auth": {
-          "accessToken": "provider-token",
-          "kind": "oauth2",
-        },
-        "maxResults": 5,
-        "xUserId": "x-1",
+        auth: { kind: "oauth2", accessToken: "access-2" },
+        webhookId: "memex-webhook",
+        xUserId: world.xUserId,
       },
-    ]
-  `);
-  expect(world.writes()).toMatchInlineSnapshot(`
-    [
-      [
-        "saveConnection",
-        {
-          "authMode": "memex",
-          "baselineIds": {
-            "bookmark": [
-              "b1",
-            ],
-            "like": [
-              "l1",
-              "l2",
-            ],
-          },
-          "postsSinceId": "2027896597509046272",
-          "refreshToken": "provider-refresh",
-          "userId": "reader",
-          "xUserId": "x-1",
-          "xUsername": "reader_x",
-        },
-      ],
-      [
-        "refreshAccessToken",
-        "provider-refresh",
-      ],
-      [
-        "saveRefreshToken",
-        {
-          "refreshToken": "refresh-2",
-          "userId": "reader",
-        },
-      ],
-      [
-        "createLikeSubscription",
-        {
-          "auth": {
-            "accessToken": "access-2",
-            "kind": "oauth2",
-          },
-          "webhookId": "memex-webhook",
-          "xUserId": "x-1",
-        },
-      ],
-      [
-        "setLikeSubscriptionId",
-        {
-          "subscriptionId": "subscription-1",
-          "userId": "reader",
-        },
-      ],
-    ]
-  `);
+    ],
+  ]);
 });
 
 it("uses saved own keys and keeps the sign-in for later", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     access: ownKeys,
     enabled: ["like"],
     answers: {
@@ -125,90 +101,51 @@ it("uses saved own keys and keeps the sign-in for later", async () => {
       ],
     },
   });
-  vi.spyOn(crypto, "getRandomValues").mockImplementation((bytes) => {
-    (bytes as unknown as Uint8Array).fill(10);
-    return bytes;
-  });
+  let beforeWebhook: Awaited<ReturnType<typeof world.connection>> = null;
+  world.answers["services.xSync.createWebhook"] = async () => {
+    beforeWebhook = await world.connection();
+    return "webhook-1";
+  };
 
   const { status } = await world.manage(connect);
 
   expect(status).toMatchObject({ authMode: "own_keys", canImport: true });
-  expect(world.inputs("services.xSync.getAccount")).toEqual([
-    { kind: "oauth1", ...ownKeys.keys.oauth1 },
-  ]);
-  expect(world.writes()).toMatchInlineSnapshot(`
+  expect(world.inputs("services.xSync.getAccount")).toEqual([ownUserAuth]);
+  const connection = await world.connection();
+  expect(connection).toMatchObject({
+    auth_mode: "own_keys",
+    baseline_ids: { bookmark: [], like: [] },
+    refreshToken: "provider-refresh",
+    own_webhook_id: "webhook-1",
+    own_webhook_key: expect.stringMatching(/^[0-9a-f]{48}$/),
+    like_subscription_id: "subscription-1",
+  });
+  expect(timeOfPostId(connection?.posts_since_id)).toBe(now());
+  // X calls the address during the registration, so the key is stored first.
+  expect(beforeWebhook).toMatchObject({
+    own_webhook_id: null,
+    own_webhook_key: connection?.own_webhook_key,
+  });
+  expect(world.xWrites()).toEqual([
     [
-      [
-        "saveConnection",
-        {
-          "authMode": "own_keys",
-          "baselineIds": {
-            "bookmark": [],
-            "like": [],
-          },
-          "postsSinceId": "2027896597509046272",
-          "refreshToken": "provider-refresh",
-          "userId": "reader",
-          "xUserId": "x-1",
-          "xUsername": "reader_x",
-        },
-      ],
-      [
-        "setOwnWebhook",
-        {
-          "userId": "reader",
-          "webhookId": null,
-          "webhookKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-        },
-      ],
-      [
-        "createWebhook",
-        {
-          "appAuth": {
-            "accessToken": "own-bearer",
-            "kind": "oauth2",
-          },
-          "url": "https://memex.example/x-sync-webhook/0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-        },
-      ],
-      [
-        "setOwnWebhook",
-        {
-          "userId": "reader",
-          "webhookId": "webhook-1",
-          "webhookKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-        },
-      ],
-      [
-        "createLikeSubscription",
-        {
-          "auth": {
-            "accessToken": "token",
-            "accessTokenSecret": "token-secret",
-            "apiKey": "key",
-            "apiKeySecret": "key-secret",
-            "kind": "oauth1",
-          },
-          "webhookId": "webhook-1",
-          "xUserId": "x-1",
-        },
-      ],
-      [
-        "setLikeSubscriptionId",
-        {
-          "subscriptionId": "subscription-1",
-          "userId": "reader",
-        },
-      ],
-    ]
-  `);
+      "createWebhook",
+      {
+        appAuth: ownAppAuth,
+        url: `https://memex.example/x-sync-webhook/${connection?.own_webhook_key}`,
+      },
+    ],
+    [
+      "createLikeSubscription",
+      { auth: ownUserAuth, webhookId: "webhook-1", xUserId: world.xUserId },
+    ],
+  ]);
 });
 
 it("uses a webhook that already has the address", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     access: ownKeys,
     enabled: ["like"],
-    connection: connectionOf({ authMode: "own_keys", ownWebhookKey: "key-1" }),
+    connection: { auth_mode: "own_keys", own_webhook_key: "key-1" },
     answers: {
       "services.xSync.listWebhooks": [
         { id: "found", url: "https://memex.example/x-sync-webhook/key-1" },
@@ -219,26 +156,28 @@ it("uses a webhook that already has the address", async () => {
   await world.manage({ action: "settings-changed" });
 
   expect(world.names()).not.toContain("services.xSync.createWebhook");
-  expect(world.world.connection).toMatchObject({
-    ownWebhookId: "found",
-    ownWebhookKey: "key-1",
-    likeSubscriptionId: "subscription-1",
+  expect(await world.connection()).toMatchObject({
+    own_webhook_id: "found",
+    own_webhook_key: "key-1",
+    like_subscription_id: "subscription-1",
   });
 });
 
 it("refuses an X account of another reader", async () => {
-  const world = createXSyncWorld({
-    connection: connectionOf({ userId: "somebody-else" }),
-  });
+  const other = await createXSyncWorld({ connection: {} });
+  const world = await createXSyncWorld({ xUserId: other.xUserId });
+  const before = await other.connection();
 
   await expect(world.manage(connect)).rejects.toThrow(
     "This X account is already connected to another Memex account",
   );
-  expect(world.writes()).toEqual([]);
+  expect(world.xWrites()).toEqual([]);
+  expect(await world.connection()).toBeNull();
+  expect(await other.connection()).toEqual(before);
 });
 
 it("needs a signed-in reader and saved own keys", async () => {
-  const world = createXSyncWorld();
+  const world = await createXSyncWorld();
 
   await expect(
     world.logic.manage({
@@ -264,253 +203,185 @@ it("needs a signed-in reader and saved own keys", async () => {
 });
 
 const listening = {
-  authMode: "own_keys",
-  likeSubscriptionId: "subscription-9",
-  ownWebhookId: "webhook-9",
-  ownWebhookKey: "key-9",
+  auth_mode: "own_keys",
+  like_subscription_id: "subscription-9",
+  own_webhook_id: "webhook-9",
+  own_webhook_key: "key-9",
 } as const;
+const noListener = {
+  like_subscription_id: null,
+  own_webhook_id: null,
+  own_webhook_key: null,
+};
 
 it("removes the listener before a new connection and a disconnect", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     access: ownKeys,
-    connection: connectionOf(listening),
+    connection: listening,
   });
+  const removal = [
+    [
+      "deleteSubscription",
+      { appAuth: ownAppAuth, subscriptionId: "subscription-9" },
+    ],
+    ["deleteWebhook", { appAuth: ownAppAuth, webhookId: "webhook-9" }],
+  ];
+  const duringRemoval: unknown[] = [];
+  world.answers["services.xSync.deleteWebhook"] = async () => {
+    duringRemoval.push(await world.connection());
+  };
 
   await world.manage({ action: "connect-own-keys" });
-  const replaced = world.writes();
-  world.world.connection = connectionOf(listening);
+
+  expect(world.xWrites()).toEqual(removal);
+  const connection = await world.connection();
+  expect(connection).toMatchObject({
+    ...noListener,
+    auth_mode: "own_keys",
+    baseline_ids: { bookmark: [], like: [] },
+    refreshToken: null,
+    connected_at: now(),
+  });
+  expect(timeOfPostId(connection?.posts_since_id)).toBe(now());
+
+  await seedConnection(world.userId, listening);
   const { status } = await world.manage({ action: "disconnect" });
 
-  expect(replaced).toMatchInlineSnapshot(`
-    [
-      [
-        "deleteSubscription",
-        {
-          "appAuth": {
-            "accessToken": "own-bearer",
-            "kind": "oauth2",
-          },
-          "subscriptionId": "subscription-9",
-        },
-      ],
-      [
-        "setLikeSubscriptionId",
-        {
-          "subscriptionId": null,
-          "userId": "reader",
-        },
-      ],
-      [
-        "deleteWebhook",
-        {
-          "appAuth": {
-            "accessToken": "own-bearer",
-            "kind": "oauth2",
-          },
-          "webhookId": "webhook-9",
-        },
-      ],
-      [
-        "setOwnWebhook",
-        {
-          "userId": "reader",
-          "webhookId": null,
-          "webhookKey": null,
-        },
-      ],
-      [
-        "saveConnection",
-        {
-          "authMode": "own_keys",
-          "baselineIds": {
-            "bookmark": [],
-            "like": [],
-          },
-          "postsSinceId": "2027896597509046272",
-          "refreshToken": null,
-          "userId": "reader",
-          "xUserId": "x-1",
-          "xUsername": "reader_x",
-        },
-      ],
-    ]
-  `);
-  expect(
-    world
-      .writes()
-      .slice(replaced.length)
-      .map(([name]) => name),
-  ).toEqual([
-    "deleteSubscription",
-    "setLikeSubscriptionId",
-    "deleteWebhook",
-    "setOwnWebhook",
-    "deleteConnection",
-  ]);
+  expect(world.xWrites()).toEqual([...removal, ...removal]);
   expect(status.connected).toBe(false);
+  expect(await world.connection()).toBeNull();
+  // The old connection stays until X has removed the listener.
+  expect(duringRemoval).toMatchObject([
+    { own_webhook_id: "webhook-9", posts_since_id: "100" },
+    { own_webhook_id: "webhook-9", posts_since_id: "100" },
+  ]);
 });
 
 it("stops the listener when likes are off or the sync is paused", async () => {
-  const off = createXSyncWorld({
-    connection: connectionOf({ likeSubscriptionId: "subscription-9" }),
+  const off = await createXSyncWorld({
+    connection: { like_subscription_id: "subscription-9" },
   });
-  const paused = createXSyncWorld({
+  const paused = await createXSyncWorld({
     enabled: ["like"],
-    connection: connectionOf({
-      likeSubscriptionId: "subscription-9",
-      pausedAt: NOW,
-    }),
+    connection: { like_subscription_id: "subscription-9", paused_at: now() },
   });
 
-  await off.manage({ action: "settings-changed" });
-  await paused.manage({ action: "settings-changed" });
+  for (const world of [off, paused]) {
+    await world.manage({ action: "settings-changed" });
 
-  const writes = [
-    ["deleteSubscription", { subscriptionId: "subscription-9" }],
-    ["setLikeSubscriptionId", { userId: "reader", subscriptionId: null }],
-  ];
-  expect(off.writes()).toEqual(writes);
-  expect(paused.writes()).toEqual(writes);
+    expect(world.xWrites()).toEqual([
+      ["deleteSubscription", { subscriptionId: "subscription-9" }],
+    ]);
+    expect((await world.connection())?.like_subscription_id).toBeNull();
+  }
 });
 
 it("records a failed removal and lets the key change continue", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     access: ownKeys,
-    connection: connectionOf(listening),
+    connection: listening,
     answers: {
       "services.xSync.deleteSubscription": () =>
         Promise.reject(new Error("X is down")),
     },
   });
-
-  await world.logic.beforeOwnKeysChange("reader");
-  expect(world.inputs("storage.xSync.failSync")).toEqual([
-    {
-      userId: "reader",
-      errorMessage:
-        "Could not remove the likes listener from your X app: X is down",
-    },
-  ]);
-
-  const memex = createXSyncWorld({
-    connection: connectionOf({ likeSubscriptionId: "subscription-9" }),
+  const memex = await createXSyncWorld({
+    connection: { like_subscription_id: "subscription-9" },
   });
-  await memex.logic.beforeOwnKeysChange("reader");
-  expect(memex.writes()).toEqual([]);
+  const before = await memex.connection();
+
+  await world.logic.beforeOwnKeysChange(world.userId);
+  await memex.logic.beforeOwnKeysChange(memex.userId);
+
+  expect(await world.connection()).toMatchObject({
+    ...listening,
+    status: "failed",
+    last_error_message:
+      "Could not remove the likes listener from your X app: X is down",
+  });
+  expect(memex.xWrites()).toEqual([]);
+  expect(await memex.connection()).toEqual(before);
 });
 
 it("moves the connection to new own keys", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     access: ownKeys,
     enabled: ["like"],
-    connection: connectionOf({
-      likeSubscriptionId: "subscription-9",
-      ownWebhookKey: "key-1",
-    }),
+    connection: {
+      like_subscription_id: "subscription-9",
+      own_webhook_key: "key-1",
+    },
   });
 
-  await world.logic.afterOwnKeysChange("reader");
+  await world.logic.afterOwnKeysChange(world.userId);
 
-  expect(world.writes().map(([name]) => name)).toEqual([
+  // The old subscription belongs to the app of Memex.
+  expect(world.xWrites()[0]).toEqual([
     "deleteSubscription",
-    "setLikeSubscriptionId",
-    "setOwnWebhook",
-    "setAuthMode",
-    "setOwnWebhook",
-    "createWebhook",
-    "setOwnWebhook",
-    "createLikeSubscription",
-    "setLikeSubscriptionId",
+    { subscriptionId: "subscription-9" },
   ]);
-  expect(world.world.connection?.authMode).toBe("own_keys");
+  expect(world.xWrites().map(([name]) => name)).toEqual([
+    "deleteSubscription",
+    "createWebhook",
+    "createLikeSubscription",
+  ]);
+  expect(await world.connection()).toMatchObject({
+    auth_mode: "own_keys",
+    own_webhook_id: "webhook-1",
+    own_webhook_key: expect.stringMatching(/^[0-9a-f]{48}$/),
+    like_subscription_id: "subscription-1",
+  });
 });
 
 it("refuses own keys of a different X account", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     access: ownKeys,
-    connection: connectionOf({ xUserId: "x-2", xUsername: null }),
+    xUserId: "x-other",
+    connection: { x_username: null, like_subscription_id: "subscription-9" },
   });
 
-  await world.logic.afterOwnKeysChange("reader");
+  await world.logic.afterOwnKeysChange(world.userId);
 
-  expect(world.writes()).toEqual([
-    [
-      "failSync",
-      {
-        userId: "reader",
-        errorMessage:
-          "Your X API keys belong to @reader_x, but X sync is connected to @x-2. Disconnect X sync and connect again.",
-      },
-    ],
-  ]);
+  expect(world.xWrites()).toEqual([]);
+  expect(await world.connection()).toMatchObject({
+    auth_mode: "memex",
+    like_subscription_id: "subscription-9",
+    status: "failed",
+    last_error_message: `Your X API keys belong to @reader_x, but X sync is connected to @${world.xUserId}. Disconnect X sync and connect again.`,
+  });
 });
 
 it("returns to the keys of Memex when the own keys are gone", async () => {
-  const world = createXSyncWorld({
+  const world = await createXSyncWorld({
     enabled: ["like"],
-    connection: connectionOf(listening),
+    connection: listening,
   });
-  const withoutSignIn = createXSyncWorld({
-    connection: connectionOf({ ...listening, refreshToken: null }),
-  });
+  await world.logic.afterOwnKeysChange(world.userId);
 
-  await world.logic.afterOwnKeysChange("reader");
-  await withoutSignIn.logic.afterOwnKeysChange("reader");
-
-  expect(world.writes()).toMatchInlineSnapshot(`
+  // The keys that could remove the old listener are gone.
+  expect(world.xWrites()).toEqual([
+    ["refreshAccessToken", "refresh-1"],
     [
-      [
-        "setLikeSubscriptionId",
-        {
-          "subscriptionId": null,
-          "userId": "reader",
-        },
-      ],
-      [
-        "setOwnWebhook",
-        {
-          "userId": "reader",
-          "webhookId": null,
-          "webhookKey": null,
-        },
-      ],
-      [
-        "setAuthMode",
-        {
-          "authMode": "memex",
-          "userId": "reader",
-        },
-      ],
-      [
-        "refreshAccessToken",
-        "refresh-1",
-      ],
-      [
-        "saveRefreshToken",
-        {
-          "refreshToken": "refresh-2",
-          "userId": "reader",
-        },
-      ],
-      [
-        "createLikeSubscription",
-        {
-          "auth": {
-            "accessToken": "access-2",
-            "kind": "oauth2",
-          },
-          "webhookId": "memex-webhook",
-          "xUserId": "x-1",
-        },
-      ],
-      [
-        "setLikeSubscriptionId",
-        {
-          "subscriptionId": "subscription-1",
-          "userId": "reader",
-        },
-      ],
-    ]
-  `);
-  expect(withoutSignIn.writes()).toEqual([["deleteConnection", "reader"]]);
+      "createLikeSubscription",
+      {
+        auth: { kind: "oauth2", accessToken: "access-2" },
+        webhookId: "memex-webhook",
+        xUserId: world.xUserId,
+      },
+    ],
+  ]);
+  expect(await world.connection()).toMatchObject({
+    ...noListener,
+    auth_mode: "memex",
+    refreshToken: "refresh-2",
+    like_subscription_id: "subscription-1",
+  });
+
+  const withoutSignIn = await createXSyncWorld({
+    connection: { ...listening, refreshToken: null },
+  });
+  await withoutSignIn.logic.afterOwnKeysChange(withoutSignIn.userId);
+
+  expect(withoutSignIn.xWrites()).toEqual([]);
+  expect(await withoutSignIn.connection()).toBeNull();
 });

@@ -1,18 +1,25 @@
 import type { XSyncImportFeed } from "@app/common/features/x-sync/types";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
+import { expect, it } from "vitest";
 import {
-  connectionOf,
+  author,
+  createXSyncReader,
   createXSyncWorld,
-  NOW,
+  daysAgo,
+  now,
   ownKeys,
+  post,
+  postPage,
+  profile,
+  query,
+  setupXSyncTests,
+  xId,
+  type ConnectionSeed,
 } from "../utils/test-x-sync-world";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
+setupXSyncTests();
+
+type World = Awaited<ReturnType<typeof createXSyncWorld>>;
 
 const allFeeds = [
   "bookmark",
@@ -22,41 +29,42 @@ const allFeeds = [
   "following",
   "follower",
 ];
-const profile = (username: string) => ({ username });
 /** The feeds that X was asked for, in order. */
-const reads = (world: ReturnType<typeof createXSyncWorld>) =>
-  world
-    .names()
-    .filter((name) =>
-      /xSync\.list(Bookmarks|LikedPosts|OwnPosts|Follow)/.test(name),
+const reads = (world: World, xUserId = world.xUserId) =>
+  world.calls
+    .filter(
+      ({ path, args }) =>
+        /xSync\.list(Bookmarks|LikedPosts|OwnPosts|Follow)/.test(path) &&
+        (args[0] as { xUserId: string }).xUserId === xUserId,
     )
-    .map((name) => name.split(".list")[1]);
+    .map(({ path }) => path.split(".list")[1]);
+const today = () => now().slice(0, 10);
 
 it("sweeps the due connections and counts each failure", async () => {
-  const world = createXSyncWorld({
+  const second = await createXSyncReader({
+    enabled: allFeeds,
+    connection: { auth_mode: "own_keys" },
+  });
+  const checkedToday = await createXSyncReader({
+    enabled: allFeeds,
+    connection: { auth_mode: "own_keys", last_daily_check_on: today() },
+  });
+  const world = await createXSyncWorld({
     access: ownKeys,
     enabled: allFeeds,
-    connection: connectionOf({ authMode: "own_keys" }),
+    connection: {
+      auth_mode: "own_keys",
+      import_state: { follower: { status: "completed", processedCount: 1 } },
+    },
     answers: {
-      "storage.xSync.claimDueConnections": [
-        connectionOf({
-          authMode: "own_keys",
-          importState: { follower: { status: "completed", processedCount: 1 } },
-        }),
-        connectionOf({
-          userId: "second",
-          authMode: "own_keys",
-          xUserId: "bad",
-        }),
-      ],
       "services.xSync.listFollowers": {
         profiles: [profile("Newest"), profile("@Older")],
       },
       "services.xSync.listBookmarks": ({ xUserId }: { xUserId: string }) => {
-        if (xUserId === "bad") {
+        if (xUserId === second.xUserId) {
           throw new Error("X is down");
         }
-        return { posts: [], includes: {} };
+        return postPage();
       },
     },
   });
@@ -70,70 +78,96 @@ it("sweeps the due connections and counts each failure", async () => {
     savedItemCount: 2,
   });
   // Likes come by webhook, and following has no finished import.
-  expect(reads(world)).toEqual([
-    "Bookmarks",
-    "OwnPosts",
-    "Followers",
-    "Bookmarks",
-  ]);
-  expect(world.batches).toMatchInlineSnapshot(`
+  expect(reads(world)).toEqual(["Bookmarks", "OwnPosts", "Followers"]);
+  expect(reads(world, second.xUserId)).toEqual(["Bookmarks"]);
+  expect(reads(world, checkedToday.xUserId)).toEqual([]);
+  expect(world.batches).toEqual([
     [
-      [
-        {
-          "data": {
-            "author_handle": "@Older",
-            "external_id": "older",
-            "type": "twitterProfile",
-          },
-          "prefetchedXProfile": {
-            "username": "@Older",
-          },
-          "tag_ids": [
-            "tag-follower",
-          ],
+      {
+        data: {
+          type: "twitterProfile",
+          author_handle: xId("@Older"),
+          external_id: xId("older"),
         },
-        {
-          "data": {
-            "author_handle": "Newest",
-            "external_id": "newest",
-            "type": "twitterProfile",
-          },
-          "prefetchedXProfile": {
-            "username": "Newest",
-          },
-          "tag_ids": [
-            "tag-follower",
-          ],
+        prefetchedXProfile: profile("@Older"),
+        tag_ids: [expect.any(String)],
+      },
+      {
+        data: {
+          type: "twitterProfile",
+          author_handle: xId("Newest"),
+          external_id: xId("newest"),
         },
-      ],
-    ]
-  `);
+        prefetchedXProfile: profile("Newest"),
+        tag_ids: [expect.any(String)],
+      },
+    ],
+  ]);
+  expect(await world.library()).toEqual(["newest follower", "older follower"]);
   expect(world.calls.find(({ path }) => path.endsWith("warn"))?.args).toEqual([
     "[x-sync] Sync failed",
-    { userId: "second", error: "Error: X is down" },
+    { userId: second.userId, error: "Error: X is down" },
   ]);
-  expect(
-    world.calls.find(({ path }) => path.endsWith("DueConnections")),
-  ).toMatchObject({ args: [50] });
+  expect(await world.connection()).toMatchObject({
+    status: "connected",
+    last_success_at: now(),
+    lease_expires_at: null,
+  });
+  expect(await second.connection()).toMatchObject({
+    status: "failed",
+    last_error_message: "X is down",
+    lease_expires_at: null,
+  });
+});
+
+it("claims ten connections by default and never more than fifty", async () => {
+  const world = await createXSyncWorld({ access: ownKeys });
+  const readers = await query<{ id: string }>(
+    `insert into memex_auth."user" (name, email, "emailVerified")
+     select 'X sync reader', 'x-sync-' || gen_random_uuid() || '@example.com', true
+       from generate_series(1, 61)
+     returning id`,
+  );
+  const ids = readers.map(({ id }) => id);
+  try {
+    await query(
+      `insert into public.x_sync_connections (user_id, x_user_id, auth_mode)
+       select id, 'x-' || id, 'own_keys' from unnest($1::uuid[]) as id`,
+      [ids],
+    );
+
+    const first = await world.logic.sweep({}, world.save);
+    const next = await world.logic.sweep({ batchSize: 500 }, world.save);
+
+    expect(first.processedUserCount).toBe(10);
+    expect(next.processedUserCount).toBe(50);
+  } finally {
+    await query('delete from memex_auth."user" where id = any($1::uuid[])', [
+      ids,
+    ]);
+  }
 });
 
 it("pauses an inactive connection and resumes an active one", async () => {
-  const world = createXSyncWorld({
-    enabled: ["like", "bookmark"],
-    connection: connectionOf({ pausedAt: NOW }),
-    answers: {
-      "storage.xSync.listConnectionsToPause": [
-        connectionOf({
-          userId: "inactive",
-          likeSubscriptionId: "subscription-9",
-        }),
-      ],
-      "storage.xSync.listPausedConnections": [connectionOf({ pausedAt: NOW })],
-      "services.xSync.listLikedPosts": {
-        posts: [{ id: "l1" }],
-        includes: {},
-      },
+  const inactive = await createXSyncReader({
+    connection: {
+      like_subscription_id: "subscription-9",
+      last_memex_active_at: daysAgo(30, -1),
     },
+  });
+  const stillActive = await createXSyncReader({
+    connection: { last_memex_active_at: daysAgo(30) },
+  });
+  const world = await createXSyncWorld({
+    enabled: ["like", "bookmark"],
+    connection: {
+      paused_at: daysAgo(0.2),
+      last_memex_active_at: daysAgo(0.1),
+      // Without this check of today, the same sweep also claims the resumed
+      // connection as due and reads its feeds again.
+      last_daily_check_on: today(),
+    },
+    answers: { "services.xSync.listLikedPosts": postPage(post("l1")) },
   });
 
   const output = await world.logic.sweep({}, world.save);
@@ -144,66 +178,76 @@ it("pauses an inactive connection and resumes an active one", async () => {
     pausedUserCount: 1,
     savedItemCount: 1,
   });
-  expect(world.inputs("storage.xSync.listConnectionsToPause")).toEqual([
-    { limit: 10, cutoff: "2026-01-30T00:00:00.000Z" },
-  ]);
+  expect(await inactive.connection()).toMatchObject({
+    paused_at: now(),
+    like_subscription_id: null,
+  });
+  expect((await stillActive.connection())?.paused_at).toBeNull();
   expect(reads(world)).toEqual(["Bookmarks", "LikedPosts"]);
   expect(world.inputs("services.xSync.listLikedPosts")[0]).toMatchObject({
     maxResults: 5,
   });
-  expect(world.writes().map(([name]) => name)).toEqual([
+  expect(await world.library()).toEqual(["l1 like"]);
+  expect(await world.connection()).toMatchObject({
+    paused_at: null,
+    status: "connected",
+    last_success_at: now(),
+    refreshToken: "refresh-2",
+    like_subscription_id: "subscription-1",
+  });
+  expect(world.xWrites().map(([name]) => name)).toEqual([
     "deleteSubscription",
-    "setLikeSubscriptionId",
-    "setPaused",
-    "setPaused",
     "refreshAccessToken",
-    "saveRefreshToken",
-    "completeSync",
     "refreshAccessToken",
-    "saveRefreshToken",
     "createLikeSubscription",
-    "setLikeSubscriptionId",
   ]);
 });
 
 it("resumes only after activity and counts a failed resume", async () => {
-  let shouldResume: ((activity: object) => boolean) | undefined;
-  const world = createXSyncWorld({
+  const pausedAt = daysAgo(5);
+  const paused = (last_memex_active_at: string): ConnectionSeed => ({
+    paused_at: pausedAt,
+    last_memex_active_at,
+    last_daily_check_on: today(),
+  });
+  const world = await createXSyncWorld({
     enabled: ["like"],
-    connection: connectionOf(),
+    connection: paused(daysAgo(1)),
     answers: {
-      "storage.xSync.listPausedConnections": (params: {
-        shouldResume: typeof shouldResume;
-      }) => {
-        shouldResume = params.shouldResume;
-        return [connectionOf()];
-      },
       "services.xSync.listLikedPosts": () =>
         Promise.reject(new Error("X is down")),
     },
   });
+  const later = await createXSyncReader({ connection: paused(daysAgo(2)) });
+  const unused = await createXSyncReader({ connection: paused(pausedAt) });
 
+  // The smallest batch is one connection, the one with the latest use.
   const output = await world.logic.sweep({ batchSize: 0 }, world.save);
 
   expect(output).toMatchObject({ failedUserCount: 1, processedUserCount: 0 });
   expect(world.inputs("services.logger.warn")).toEqual([
     "[x-sync] Resume failed",
   ]);
-  expect(world.inputs("storage.xSync.listPausedConnections")).toMatchObject([
-    { limit: 1 },
-  ]);
-  const activity = { pausedAt: "2026-02-02", lastMemexActiveAt: "2026-02-03" };
-  expect(shouldResume?.(activity)).toBe(true);
-  expect(shouldResume?.({ ...activity, pausedAt: "2026-02-03" })).toBe(false);
-  expect(shouldResume?.({ ...activity, pausedAt: null })).toBe(false);
+  expect(await world.connection()).toMatchObject({
+    paused_at: null,
+    status: "failed",
+    last_error_message: "X is down",
+    like_subscription_id: null,
+  });
+  expect((await later.connection())?.paused_at).toBe(pausedAt);
+
+  await world.logic.sweep({}, world.save);
+
+  expect((await later.connection())?.paused_at).toBeNull();
+  expect((await unused.connection())?.paused_at).toBe(pausedAt);
 });
 
 it("estimates the import for hosted and self-hosted readers", async () => {
   const estimate = async (isSelfHosted: boolean) => {
-    const world = createXSyncWorld({
+    const world = await createXSyncWorld({
       isSelfHosted,
       access: ownKeys,
-      connection: connectionOf({ authMode: "own_keys" }),
+      connection: { auth_mode: "own_keys" },
     });
     return (await world.manage({ action: "get-import-estimate" })).estimate;
   };
@@ -254,30 +298,36 @@ it("estimates the import for hosted and self-hosted readers", async () => {
   ).toEqual([0, 0, 0, 0, 0]);
 });
 
+/** Keeps the import worker of the stack away from a queued import. */
+const leased = { import_lease_expires_at: daysAgo(-1) };
+
 it("queues an import only for own keys and known feeds", async () => {
-  const world = createXSyncWorld({
-    connection: connectionOf({
-      authMode: "own_keys",
-      importState: {
+  const world = await createXSyncWorld({
+    connection: {
+      ...leased,
+      auth_mode: "own_keys",
+      import_state: {
         post: { status: "completed", processedCount: 9 },
         like: { status: "failed", processedCount: 3, errorMessage: "old" },
       },
-    }),
+    },
   });
-  const memex = createXSyncWorld({ connection: connectionOf() });
+  const memex = await createXSyncWorld({ connection: {} });
   const start = (...feeds: XSyncImportFeed[]) =>
     ({ action: "start-import", feeds }) as const;
 
   const { status } = await world.manage(start("like", "following"));
 
-  expect(status.importState).toEqual({
+  const importState = {
     post: { status: "completed", processedCount: 9 },
     like: { status: "queued", processedCount: 0 },
     following: { status: "queued", processedCount: 0 },
-  });
+  };
+  expect(status.importState).toEqual(importState);
   await expect(world.manage(start("retweet" as never))).rejects.toThrow(
     "Unknown X import feed: retweet",
   );
+  expect((await world.connection())?.import_state).toEqual(importState);
   for (const input of [
     start("like"),
     { action: "get-import-estimate" } as const,
@@ -286,128 +336,117 @@ it("queues an import only for own keys and known feeds", async () => {
       "Importing requires your own X API keys",
     );
   }
+  expect((await memex.connection())?.import_state).toEqual({});
 });
 
 const importing = (
-  feed: XSyncImportFeed,
+  feed: string,
   options: Parameters<typeof createXSyncWorld>[0] = {},
-) => {
-  const connection = connectionOf({
-    authMode: "own_keys",
-    importState: { [feed]: { status: "queued", processedCount: 0 } },
-  });
-  return createXSyncWorld({
+) =>
+  createXSyncWorld({
     access: ownKeys,
-    connection,
+    connection: {
+      ...leased,
+      auth_mode: "own_keys",
+      import_state: { [feed]: { status: "queued", processedCount: 0 } },
+    },
     ...options,
-    answers: { "storage.xSync.claimImports": [connection], ...options.answers },
   });
+/** Ends the lease of the test, so that this step claims the import. */
+const runImportStep = async (world: World) => {
+  await query(
+    "update public.x_sync_connections set import_lease_expires_at = null where user_id = $1",
+    [world.userId],
+  );
+  return world.logic.runImportStep(world.save);
 };
-const importStates = (world: ReturnType<typeof createXSyncWorld>) =>
-  world.inputs("storage.xSync.saveImportState");
+const importOf = async (world: World) => {
+  const connection = await world.connection();
+  return {
+    state: connection?.import_state,
+    lease: connection?.import_lease_expires_at,
+  };
+};
+const storedSettings = async (world: World) =>
+  (
+    await query<{ x: unknown }>(
+      "select settings->'xIntegration' as x from public.user_profiles where id = $1",
+      [world.userId],
+    )
+  )[0]?.x;
 
 it("imports the profiles page by page and turns the feed on", async () => {
-  const world = importing("following", {
-    enabled: ["bookmark"],
-    answers: {
-      "services.xSync.listFollowing": ({
-        paginationToken,
-      }: {
-        paginationToken?: string;
-      }) =>
-        paginationToken
-          ? { profiles: [profile("second")] }
-          : { profiles: [profile("First")], nextToken: "next" },
-    },
-  });
+  const world = await importing("following", { enabled: ["bookmark"] });
+  await query(
+    `update public.user_profiles
+        set settings = jsonb_set(settings, '{xIntegration,enabled}', 'false')
+      where id = $1`,
+    [world.userId],
+  );
+  let duringSecondPage: Awaited<ReturnType<typeof importOf>> | undefined;
+  world.answers["services.xSync.listFollowing"] = async ({
+    paginationToken,
+  }: {
+    paginationToken?: string;
+  }) => {
+    if (!paginationToken) {
+      return { profiles: [profile("First")], nextToken: "next" };
+    }
+    duringSecondPage = await importOf(world);
+    return { profiles: [profile("second")] };
+  };
 
-  const output = await world.logic.runImportStep(world.save);
+  const output = await runImportStep(world);
 
   expect(output).toEqual({ claimed: true, processedCount: 2 });
-  expect(world.saved()).toEqual([
-    ["first tag-following"],
-    ["second tag-following"],
+  expect(world.batchIds()).toEqual([["first"], ["second"]]);
+  expect(await world.library()).toEqual([
+    "first following",
+    "second following",
   ]);
-  expect(importStates(world)).toMatchInlineSnapshot(`
-    [
-      {
-        "importState": {
-          "following": {
-            "paginationToken": "next",
-            "processedCount": 1,
-            "status": "running",
-          },
-        },
-        "userId": "reader",
+  // Each page is stored, so that a stopped import continues after it.
+  expect(duringSecondPage).toEqual({
+    state: {
+      following: {
+        status: "running",
+        paginationToken: "next",
+        processedCount: 1,
       },
-      {
-        "importState": {
-          "following": {
-            "paginationToken": undefined,
-            "processedCount": 2,
-            "status": "completed",
-          },
-        },
-        "userId": "reader",
-      },
-      {
-        "importState": {
-          "following": {
-            "paginationToken": undefined,
-            "processedCount": 2,
-            "status": "completed",
-          },
-        },
-        "releaseLease": true,
-        "userId": "reader",
-      },
-    ]
-  `);
-  expect(
-    world.calls.find(({ path }) => path.endsWith("updateUserSettings"))?.args,
-  ).toMatchInlineSnapshot(`
-    [
-      "reader",
-      {
-        "xIntegration": {
-          "config": {
-            "enabledSaveTypes": [
-              "bookmark",
-              "following",
-            ],
-            "other": "kept",
-          },
-          "mode": "kept",
-        },
-      },
-    ]
-  `);
+    },
+    lease: expect.any(String),
+  });
+  expect(await importOf(world)).toEqual({
+    state: { following: { status: "completed", processedCount: 2 } },
+    lease: null,
+  });
+  // The other X settings stay as they were.
+  expect(await storedSettings(world)).toEqual({
+    enabled: false,
+    enabledSaveTypes: ["bookmark", "following"],
+  });
 });
 
 it("does not turn a feed on twice", async () => {
-  const world = importing("follower", { enabled: ["follower"] });
+  const world = await importing("follower", { enabled: ["follower"] });
 
-  await world.logic.runImportStep(world.save);
+  await runImportStep(world);
 
-  expect(
-    world.calls.find(({ path }) => path.endsWith("updateUserSettings"))?.args,
-  ).toMatchObject([
-    "reader",
-    { xIntegration: { config: { enabledSaveTypes: ["follower"] } } },
-  ]);
+  expect(await storedSettings(world)).toMatchObject({
+    enabledSaveTypes: ["follower"],
+  });
 });
 
 it("imports each other feed with its tags", async () => {
   const retweet = {
-    id: "p2",
-    referenced_tweets: [{ type: "retweeted", id: "original" }],
+    ...post("p2"),
+    referenced_tweets: [{ type: "retweeted", id: xId("original") }],
   };
   const posts = {
-    posts: [{ id: "p1" }, retweet, { id: 3 }],
-    includes: { tweets: [{ id: "original" }] },
+    posts: [post("p1"), retweet, { ...post("number"), id: 3 }],
+    includes: { users: [author], tweets: [post("original")] },
   };
   const savedOf = async (feed: XSyncImportFeed) => {
-    const world = importing(feed, {
+    const world = await importing(feed, {
       answers: {
         "services.xSync.listBookmarks": posts,
         "services.xSync.listLikedPosts": posts,
@@ -415,119 +454,109 @@ it("imports each other feed with its tags", async () => {
         "services.xSync.listFollowers": { profiles: [profile("fan")] },
       },
     });
-    await world.logic.runImportStep(world.save);
-    return [reads(world), world.saved()];
+    await runImportStep(world);
+    return [reads(world), await world.library()];
   };
 
   expect(await savedOf("bookmark")).toEqual([
     ["Bookmarks"],
-    [["p1 tag-bookmark", "p2 tag-bookmark"]],
+    ["p1 bookmark", "p2 bookmark"],
   ]);
   expect(await savedOf("like")).toEqual([
     ["LikedPosts"],
-    [["p1 tag-like", "p2 tag-like"]],
+    ["p1 like", "p2 like"],
   ]);
   expect(await savedOf("post")).toEqual([
     ["OwnPosts"],
-    [["original tag-retweet", "p1 tag-post"]],
+    ["original retweet", "p1 post"],
   ]);
-  expect(await savedOf("follower")).toEqual([
-    ["Followers"],
-    [["fan tag-follower"]],
-  ]);
+  expect(await savedOf("follower")).toEqual([["Followers"], ["fan follower"]]);
 });
 
 it("reads at most ten pages for each claim", async () => {
-  const world = importing("bookmark", {
+  const world = await importing("bookmark", {
     answers: {
       "services.xSync.listBookmarks": {
-        posts: [{ id: "b1" }],
-        includes: {},
+        ...postPage(post("b1")),
         nextToken: "more",
       },
     },
   });
 
-  const output = await world.logic.runImportStep(world.save);
+  const output = await runImportStep(world);
 
   expect(output.processedCount).toBe(10);
-  expect(importStates(world).at(-1)).toEqual({
-    userId: "reader",
-    importState: {
+  expect(await importOf(world)).toEqual({
+    state: {
       bookmark: {
         status: "running",
         paginationToken: "more",
         processedCount: 10,
       },
     },
-    releaseLease: true,
+    lease: null,
   });
 });
 
 it("needs the credits for the whole page on a hosted server", async () => {
   const answers = {
-    "services.xSync.listBookmarks": {
-      posts: [{ id: "b1" }, { id: "b2" }],
-      includes: {},
-    },
+    "services.xSync.listBookmarks": postPage(post("b1"), post("b2")),
   };
-  const poor = importing("bookmark", { balanceMicros: 1, answers });
-  const selfHosted = importing("bookmark", {
-    balanceMicros: 1,
-    isSelfHosted: true,
-    answers,
-  });
+  const importWith = (balanceMicros: number, isSelfHosted = false) =>
+    importing("bookmark", {
+      balanceMicros,
+      isSelfHosted,
+      answers,
+      // The save of a self-hosted server has no charge, but this stack has one.
+      ...(isSelfHosted
+        ? { saveBatch: () => Promise.resolve({ results: [] }) }
+        : {}),
+    });
+  const poor = await importWith(2 * X_OWN_KEY_SAVE_USAGE_MICROS - 1);
 
-  expect(await poor.logic.runImportStep(poor.save)).toEqual({
+  expect(await runImportStep(poor)).toEqual({
     claimed: true,
     processedCount: 0,
   });
   expect(poor.batches).toEqual([]);
-  expect(importStates(poor)).toMatchInlineSnapshot(`
-    [
-      {
-        "importState": {
-          "bookmark": {
-            "errorMessage": "Your credits ran out, so X sync is paused until you add more",
-            "processedCount": 0,
-            "status": "failed",
-          },
-        },
-        "userId": "reader",
+  expect(await poor.library()).toEqual([]);
+  expect(await importOf(poor)).toEqual({
+    state: {
+      bookmark: {
+        errorMessage:
+          "Your credits ran out, so X sync is paused until you add more",
+        processedCount: 0,
+        status: "failed",
       },
-      {
-        "importState": {
-          "bookmark": {
-            "errorMessage": "Your credits ran out, so X sync is paused until you add more",
-            "processedCount": 0,
-            "status": "failed",
-          },
-        },
-        "releaseLease": true,
-        "userId": "reader",
-      },
-    ]
-  `);
-  await selfHosted.logic.runImportStep(selfHosted.save);
+    },
+    lease: null,
+  });
+
+  const selfHosted = await importWith(1, true);
+  await runImportStep(selfHosted);
   expect(selfHosted.batches).toHaveLength(1);
+  expect((await importOf(selfHosted)).state).toEqual({
+    bookmark: { status: "completed", processedCount: 2 },
+  });
 });
 
 it("releases a claim without queued feeds and reports no claim", async () => {
-  const world = importing("bookmark", {
-    answers: { "storage.xSync.claimImports": [connectionOf()] },
-  });
-  const empty = createXSyncWorld({
-    answers: { "storage.xSync.claimImports": [] },
-  });
+  // The database claims each queued feed, also one that has no import.
+  const world = await importing("retweet");
 
-  expect(await world.logic.runImportStep(world.save)).toEqual({
+  expect(await runImportStep(world)).toEqual({
     claimed: true,
     processedCount: 0,
   });
-  expect(importStates(world)).toEqual([
-    { userId: "reader", importState: {}, releaseLease: true },
+  expect(await importOf(world)).toEqual({
+    state: { retweet: { status: "queued", processedCount: 0 } },
+    lease: null,
+  });
+
+  await query("delete from public.x_sync_connections where user_id = $1", [
+    world.userId,
   ]);
-  expect(await empty.logic.runImportStep(empty.save)).toEqual({
+  expect(await world.logic.runImportStep(world.save)).toEqual({
     claimed: false,
     processedCount: 0,
   });
