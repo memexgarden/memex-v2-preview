@@ -26,7 +26,6 @@ import type {
 } from "./types";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
-import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 import {
   consumeXSyncConnectProviderToken,
@@ -54,6 +53,8 @@ import {
   signInWithPasswordOrChallenge,
   signInWithSecondFactor,
 } from "../utils/email-password-sign-in";
+import { AuthSessionPlugin } from "./auth-session-plugin";
+import { getCurrentAuthUser, startAuthSession } from "../utils/auth-session";
 import { CurrentUserPlugin } from "./current-user-plugin";
 import { getCurrentUser, refreshCurrentUser } from "../utils/get-current-user";
 import { hydrateCurrentUserBootBundle } from "../utils/hydrate-boot-bundle";
@@ -76,14 +77,11 @@ import {
   requestExtensionOAuth,
 } from "../utils/extension-oauth";
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
-import {
-  setupExtensionSessionLink,
-  unlinkExtensionSessionForSignOut,
-} from "../utils/extension-session-link";
-import { getExtensionSessionLinkSide } from "../utils/extension-session-link-side";
+import { unlinkExtensionSessionForSignOut } from "../utils/extension-session-link";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 declare const self: ServiceWorkerGlobalScope;
 type AuthBackgroundPlugins = {
+  authSession: AuthSessionPlugin;
   currentUser: CurrentUserPlugin;
   extensionOAuth: ExtensionOAuthPlugin;
   sessionLink: ExtensionSessionLinkPlugin;
@@ -97,8 +95,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   AuthBackgroundPlugins
 > {
   private isSyncSetup = false;
-  private currentAuthUser: AuthUser | null | undefined = undefined;
-  private hasCompletedInitialAuthRead = false;
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
@@ -263,7 +259,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     events: this.events,
   };
   async waitForSync() {
-    await (this.initialSyncPromise ?? Promise.resolve());
+    await (this.plugins.authSession.initialLinkRun ?? Promise.resolve());
   }
   constructor(
     deps: Deps,
@@ -280,6 +276,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         migrationState: "idle",
       },
       plugins: {
+        authSession: () => new AuthSessionPlugin(),
         currentUser: () => new CurrentUserPlugin({ currentUserCacheStorage }),
         extensionOAuth: () => new ExtensionOAuthPlugin(),
         sessionLink: () => new ExtensionSessionLinkPlugin(),
@@ -311,9 +308,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       events: this.events,
       callingTabId: this.rpcContext?.callingTabId,
       getCurrentAuthUser: () => this.getCurrentAuthUser(),
-      setCurrentAuthUser: (authUser) => {
-        this.currentAuthUser = authUser;
-      },
       getPendingOAuth: () => ({
         tabId: this.state.pendingOAuthTabId,
         provider: this.state.pendingOAuthProvider,
@@ -357,7 +351,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   consumeXSyncConnectProviderToken() {
     return consumeXSyncConnectProviderToken(this.authStorage);
   }
-  private initialSyncPromise: Promise<void> | null = null;
   protected async onInitialize() {
     // Client startup leaves migration runs to the server.
     void this.migrationBackground;
@@ -366,126 +359,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
     if (!this.isSyncSetup) {
       this.isSyncSetup = true;
-      if (this.deps.disableExtensionAuthSync) {
-        this.setState({
-          syncState: "success",
-        });
-        this.initialSyncPromise = Promise.resolve();
-      } else {
-        this.initialSyncPromise = timeDashboardLoad(
-          "auth.initialize:setup-extension-session-link",
-          () =>
-            setupExtensionSessionLink({
-              ...this.operationContext(),
-              registerCleanup: (cleanup) => this.registerCleanup(cleanup),
-            }),
-        );
-        // Captured in the run; waitForSync callers still see it.
-        this.initialSyncPromise.catch(() => undefined);
-      }
-      this.setupAuthChangeListener();
-      const hadBootstrappedUser = this.plugins.currentUser.user != null;
-      let initialAuthReadSucceeded = false;
-      try {
-        const authUser = await timeDashboardLoad(
-          "auth.initialize:get-current-user",
-          () => this.readAuthUserAfterInitialLinkRestore(),
-        );
-        this.currentAuthUser = authUser;
-        initialAuthReadSucceeded = true;
-      } catch (error) {
-        this.currentAuthUser = null;
-        this.deps.services.logger.error(
-          "Failed to read current auth user during auth bootstrap",
-          { error },
-        );
-      }
-      this.hasCompletedInitialAuthRead = true;
-      if (initialAuthReadSucceeded && this.currentAuthUser == null) {
-        await this.plugins.currentUser.clear().catch(() => undefined);
-        this.events.emitDetached({
-          type: "authStateChanged",
-          user: null,
-          hasAuthSession: false,
-        });
-      } else if (
-        hadBootstrappedUser &&
-        this.currentAuthUser != null &&
-        this.plugins.currentUser.user?.id !== this.currentAuthUser.uid
-      ) {
-        await this.plugins.currentUser.clear().catch(() => undefined);
-      }
+      await startAuthSession({
+        ...this.operationContext(),
+        registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+      });
     }
   }
-  private setupAuthChangeListener() {
-    const unsubscribe = this.deps.services.auth.onAuthStateChanged(
-      (authUser) => {
-        const nextAuthUserId = authUser?.uid ?? null;
-        const previousAuthUserId = this.currentAuthUser?.uid ?? null;
-        this.currentAuthUser = authUser;
-        if (
-          !this.hasCompletedInitialAuthRead ||
-          previousAuthUserId === nextAuthUserId
-        ) {
-          return;
-        }
-        if (previousAuthUserId !== nextAuthUserId) {
-          this.plugins.currentUser.setUser(
-            this.plugins.currentUser.user?.id === nextAuthUserId
-              ? this.plugins.currentUser.user
-              : null,
-          );
-          void this.plugins.currentUser.persist().catch(() => undefined);
-        }
-        void hydrateCurrentUser(this.operationContext(), authUser).catch(
-          (error) => {
-            this.deps.services.logger.error(
-              "Failed to hydrate user after auth change",
-              { error },
-            );
-            this.events.emitDetached({
-              type: "authStateChanged",
-              user: null,
-              hasAuthSession: authUser != null,
-            });
-          },
-        );
-      },
-    );
-    this.registerCleanup(unsubscribe);
-  }
-  async getCurrentAuthUser(): Promise<AuthUser | null> {
-    if (
-      this.hasCompletedInitialAuthRead &&
-      this.currentAuthUser !== undefined
-    ) {
-      return this.currentAuthUser;
-    }
-    const authUser = await this.readAuthUserAfterInitialLinkRestore();
-    if (this.hasCompletedInitialAuthRead) {
-      this.currentAuthUser = authUser;
-    }
-    return authUser;
-  }
-  /**
-   * In the web app without a session, the session this browser's sign-in
-   * link restores at startup still counts: the read waits for that restore
-   * before it reports no session, so a signed-in route never sends the
-   * person to sign in. The extension does not wait: holding its startup on
-   * that request kept it from opening the onboarding tab after install.
-   */
-  private async readAuthUserAfterInitialLinkRestore(): Promise<AuthUser | null> {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (
-      authUser != null ||
-      this.initialSyncPromise == null ||
-      getExtensionSessionLinkSide(this.deps) !== "web"
-    ) {
-      return authUser;
-    }
-    // A failed restore is captured in its run and kept in syncState.
-    await this.initialSyncPromise.catch(() => undefined);
-    return this.deps.services.auth.getCurrentUser();
+  getCurrentAuthUser(): Promise<AuthUser | null> {
+    return getCurrentAuthUser(this.operationContext());
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
     const authUser = await this.getCurrentAuthUser();
@@ -734,7 +615,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       return this.deps.services.auth.signInWithOAuth(provider, options);
       // In web mode, Memex Auth redirects the current window to the provider.
       // Auth completion and user initialization happen on the callback round-trip
-      // through setupAuthChangeListener().
+      // through the auth listener of startAuthSession().
     }
     return requestExtensionOAuth(this.operationContext(), provider, options);
   }

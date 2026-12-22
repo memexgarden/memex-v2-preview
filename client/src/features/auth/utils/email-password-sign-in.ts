@@ -16,7 +16,7 @@ import { readUserDoc, waitForUserDoc } from "./read-user-doc";
 import { redirectNewUser } from "./redirect-new-user";
 
 type EmailPasswordSignInContext = HydrationContext &
-  Pick<AuthOperationContext, "setCurrentAuthUser">;
+  Pick<AuthOperationContext, "authSession">;
 
 type SecondFactorSignInContext = EmailPasswordSignInContext &
   Pick<AuthOperationContext, "cloudFunctions" | "errorHandling">;
@@ -114,7 +114,7 @@ export async function convertAnonymousUserWithEmailAndPassword(
     email,
     isAnonymous: false,
   };
-  context.setCurrentAuthUser(hydratedAuthUser);
+  context.authSession.setAuthUser(hydratedAuthUser);
   const user =
     (await readUserDoc(context, hydratedAuthUser)) ??
     (await waitForUserDoc(context, hydratedAuthUser));
@@ -153,7 +153,7 @@ async function finishEmailPasswordSignIn(
     tabId: context.callingTabId,
     user,
   });
-  context.setCurrentAuthUser(authUser);
+  context.authSession.setAuthUser(authUser);
   await commitCurrentUser(context, {
     user,
     authUserId: authUser.uid,

@@ -1,4 +1,5 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
+import type { AuthSessionPlugin } from "../logic/auth-session-plugin";
 import type { CurrentUserPlugin } from "../logic/current-user-plugin";
 import type { ExtensionOAuthPlugin } from "../logic/extension-oauth-plugin";
 import type { ExtensionSessionLinkPlugin } from "../logic/extension-session-link-plugin";
@@ -32,6 +33,7 @@ export interface AuthOperationContext {
   isWebApp: Deps["isWebApp"];
   isObsidian: Deps["isObsidian"];
   disableExtensionAuthSync: Deps["disableExtensionAuthSync"];
+  authSession: AuthSessionPlugin;
   currentUser: CurrentUserPlugin;
   extensionOAuth: ExtensionOAuthPlugin;
   sessionLink: ExtensionSessionLinkPlugin;
@@ -41,7 +43,6 @@ export interface AuthOperationContext {
   callingTabId: number | undefined;
   /** The auth user since the start of the Logic. */
   getCurrentAuthUser(): Promise<AuthUser | null>;
-  setCurrentAuthUser(authUser: AuthUser): void;
   getPendingOAuth(): PendingOAuthRequest;
   setPendingOAuth(request: PendingOAuthRequest): void;
   setSyncState(syncState: AuthBackgroundState["syncState"]): void;

@@ -25,12 +25,14 @@ type ExtensionSessionLinkContext = HydrationContext &
     | "setSyncState"
   >;
 
+export type ExtensionSessionLinkSetupContext = ExtensionSessionLinkContext & {
+  registerCleanup(cleanup: () => void): void;
+};
+
 // The web app and the extension sign each other in through the
 // instance's sign-in link (see extension-session-link in common).
 export async function setupExtensionSessionLink(
-  context: ExtensionSessionLinkContext & {
-    registerCleanup(cleanup: () => void): void;
-  },
+  context: ExtensionSessionLinkSetupContext,
 ): Promise<void> {
   const { auth, setSyncState, registerCleanup } = context;
   const side = getExtensionSessionLinkSide(context);
