@@ -7,12 +7,7 @@ import type {
 } from "../types";
 import {
   DEFAULT_PDF_SOURCE_STORAGE_BUCKET,
-  DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
-  mapPdfContentIdDeterministicForWorker,
   normalizeError,
-  getCanonicalPdfSourceStoragePath,
-  isUniqueConstraintError,
-  contentEntityRowToPdfEntity,
   parsePdfMetadataExtractionResponse,
   buildPdfPageProcessingPlan,
 } from "../utils";
@@ -56,7 +51,6 @@ import type {
   PdfInitializeSourceResult,
   PdfIngestionOperationContext,
 } from "../utils/pdf-ingestion-logic-types";
-import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
 import {
   fetchPdfIngestionJob,
   fetchPendingPdfAutoTaggingRequests,
@@ -83,6 +77,7 @@ import {
   processPdfPagesWithLaneScheduler,
 } from "../utils/pdf-page-lanes";
 import { processSinglePdfPage } from "../utils/pdf-page-transcription";
+import { initializePdfSource } from "../utils/pdf-source-initialization";
 import {
   uploadPdfSourceBytes,
   downloadPdfSourceStorageBytes,
@@ -249,219 +244,8 @@ export class PdfIngestionLogic extends Logic<
     return createPdfIngestionJobForInitialize(this.operationContext, input);
   }
 
-  async initializePdfSource({
-    triggerIndexContent = (input) => this.triggerIndexContentBestEffort(input),
-    triggerAutoTagContent = (input) =>
-      this.triggerAutoTagContentBestEffort(input),
-    payload,
-    pageJobMaxAttempts = DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
-  }: PdfInitializeSourceOptions): Promise<PdfInitializeSourceResult> {
-    const userId =
-      typeof payload?.userId === "string" ? payload.userId.trim() : "";
-    if (!userId) {
-      throw new Error("PDF initialization requires a userId");
-    }
-
-    const loadedSource = await this.loadInitializePdfSourceBytes({
-      payload,
-    });
-    const openedDocument = await this.openPdfSourceDocumentBytes({
-      sourceBytes: loadedSource.sourceBytes,
-    });
-    try {
-      const { sourceFingerprint, pdfMetadataPatch, sourceBytes } =
-        openedDocument;
-      const contentEntityId = mapPdfContentIdDeterministicForWorker({
-        fingerprint: sourceFingerprint,
-      });
-      const existingEntity = await this.findPdfContentEntityByFingerprint({
-        finalContentEntityId: contentEntityId,
-        fingerprint: sourceFingerprint,
-      });
-
-      if (existingEntity?.id) {
-        const existingIsIndexed =
-          existingEntity.lifecycle_status === "indexing-done";
-        const existingActiveJob = existingIsIndexed
-          ? null
-          : await this.deps.storage.pdfIngestion.findActiveIngestionJob(
-              existingEntity.id,
-            );
-        if (!existingIsIndexed && !existingActiveJob?.id) {
-          let sourceStoragePath = getCanonicalPdfSourceStoragePath({
-            contentEntityId: existingEntity.id,
-          });
-          const sourceFileName = `${existingEntity.id}.pdf`;
-          if (loadedSource.sourceKind === "storage") {
-            sourceStoragePath =
-              await this.canonicalizePdfSourceObjectBestEffort({
-                userId,
-                fromPath: loadedSource.sourceStorage.storagePath,
-                toPath: sourceStoragePath,
-                bytes: sourceBytes,
-                bucket: loadedSource.sourceStorage.bucket,
-                jobId: "initialize",
-              });
-          } else {
-            await this.uploadPdfSourceBytes({
-              userId,
-              sourceStoragePath,
-              bytes: sourceBytes,
-            });
-          }
-          const jobId = await this.createPdfIngestionJobForInitialize({
-            contentEntityId: existingEntity.id,
-            userId,
-            sourceStoragePath,
-            sourceUrl: loadedSource.sourceUrl,
-            sourceFileName,
-            processingRequestId:
-              typeof payload?.processingRequestId === "string"
-                ? payload.processingRequestId
-                : undefined,
-          });
-          const initialization = await this.initializePdfIngestionJob({
-            jobId,
-            pageJobMaxAttempts,
-            openJobDocument: async () => openedDocument,
-            ownsJobDocument: false,
-          });
-          if (!initialization.success) {
-            throw new Error(initialization.message);
-          }
-          const refreshedEntity = await this.loadPdfContentEntityForInitialize({
-            contentEntityId: existingEntity.id,
-          });
-          return {
-            entity: refreshedEntity,
-            contentEntityId: existingEntity.id,
-            fingerprint: sourceFingerprint,
-            isNew: false,
-            jobId,
-            sourceStoragePath,
-          };
-        }
-        if (loadedSource.sourceKind === "storage") {
-          await this.removePdfSourceObjectBestEffort({
-            bucket: loadedSource.sourceStorage.bucket,
-            storagePath: loadedSource.sourceStorage.storagePath,
-            context: "existing-pdf-initialize",
-          });
-        }
-        return {
-          entity: contentEntityRowToPdfEntity(existingEntity),
-          contentEntityId: existingEntity.id,
-          fingerprint: sourceFingerprint,
-          isNew: false,
-        };
-      }
-
-      const maxBillablePages = Number(payload?.maxBillablePages);
-      if (
-        payload?.maxBillablePages != null &&
-        Number.isFinite(maxBillablePages) &&
-        Number(pdfMetadataPatch?.page_count ?? 0) > maxBillablePages
-      ) {
-        if (loadedSource.sourceKind === "storage") {
-          await this.removePdfSourceObjectBestEffort({
-            bucket: loadedSource.sourceStorage.bucket,
-            storagePath: loadedSource.sourceStorage.storagePath,
-            context: "insufficient-credits-pdf-initialize",
-          });
-        }
-        throw new PdfInsufficientCreditsError();
-      }
-
-      let sourceStoragePath = getCanonicalPdfSourceStoragePath({
-        contentEntityId,
-      });
-      const sourceFileName = `${contentEntityId}.pdf`;
-      if (loadedSource.sourceKind === "storage") {
-        sourceStoragePath = await this.canonicalizePdfSourceObjectBestEffort({
-          userId,
-          fromPath: loadedSource.sourceStorage.storagePath,
-          toPath: sourceStoragePath,
-          bytes: sourceBytes,
-          bucket: loadedSource.sourceStorage.bucket,
-          jobId: "initialize",
-        });
-      } else {
-        await this.uploadPdfSourceBytes({
-          userId,
-          sourceStoragePath,
-          bytes: sourceBytes,
-        });
-      }
-
-      try {
-        await this.insertCanonicalPdfContentEntity({
-          contentEntityId,
-          fingerprint: sourceFingerprint,
-          payload,
-          pdfMetadataPatch,
-          sourceUrl: loadedSource.sourceUrl,
-        });
-        await this.savePdfCoverImageBestEffort({
-          contentEntityId,
-          renderCoverImage: () => openedDocument.renderer.renderCover(),
-          jobId: "initialize",
-          patchMetadata: false,
-        });
-      } catch (error) {
-        if (!isUniqueConstraintError(error)) {
-          throw error;
-        }
-        const racedEntity = await this.findPdfContentEntityByFingerprint({
-          finalContentEntityId: contentEntityId,
-          fingerprint: sourceFingerprint,
-        });
-        if (!racedEntity?.id) {
-          throw error;
-        }
-        return {
-          entity: contentEntityRowToPdfEntity(racedEntity),
-          contentEntityId: racedEntity.id,
-          fingerprint: sourceFingerprint,
-          isNew: false,
-        };
-      }
-
-      const jobId = await this.createPdfIngestionJobForInitialize({
-        contentEntityId,
-        userId,
-        sourceStoragePath,
-        sourceUrl: loadedSource.sourceUrl,
-        sourceFileName,
-        processingRequestId:
-          typeof payload?.processingRequestId === "string"
-            ? payload.processingRequestId
-            : undefined,
-      });
-      const initialization = await this.initializePdfIngestionJob({
-        jobId,
-        pageJobMaxAttempts,
-        openJobDocument: async () => openedDocument,
-        ownsJobDocument: false,
-      });
-      if (!initialization.success) {
-        throw new Error(initialization.message);
-      }
-
-      const entity = await this.loadPdfContentEntityForInitialize({
-        contentEntityId,
-      });
-
-      return {
-        entity,
-        contentEntityId,
-        fingerprint: sourceFingerprint,
-        isNew: true,
-        jobId,
-        sourceStoragePath,
-      };
-    } finally {
-      await openedDocument.renderer.destroy();
-    }
+  initializePdfSource(input: PdfInitializeSourceOptions) {
+    return initializePdfSource(this.operationContext, input);
   }
 
   linkUserToFinalPdfEntity(input: InputOf<typeof linkUserToFinalPdfEntity>) {
