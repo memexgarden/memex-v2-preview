@@ -1,8 +1,19 @@
-import { useEffect, type FC, type MutableRefObject } from "react";
-import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
-import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
-
+import {
+  type AnnotationEntity,
+  type ContentEntity,
+  type ContentEntityReference,
+  type DrawingSelectorEntity,
+  filterContentEntityReferences,
+  getContentEntityReferenceIds,
+  type ImageContentEntity,
+  type ImageSelectorEntity,
+  type PdfContentEntity,
+  type PdfDrawingStroke,
+  type SelectorEntity,
+  type TextChunkSelectorEntity,
+  type TextSelectorEntity,
+  toContentEntityReferences,
+} from "@app/common/features/page-interactions/types";
 import {
   type AnnotationCapability,
   type DocumentManagerCapability,
@@ -10,17 +21,18 @@ import {
   type HistoryCapability,
   type MenuItem,
   PDFViewer,
-  type PrintCapability,
   type PDFViewerConfig,
   type PluginRegistry,
-  type ResponsiveRules,
+  type PrintCapability,
+  registerIcons,
   type RenderCapability,
+  type ResponsiveRules,
   type ScrollCapability,
   ScrollStrategy,
-  type SelectionCapability,
   type SearchCapability,
-  SpreadMode,
+  type SelectionCapability,
   type SpreadCapability,
+  SpreadMode,
   type ThumbnailCapability,
   type TilingCapability,
   type ToolbarItem,
@@ -30,97 +42,84 @@ import {
   type ZoomCapability,
   type ZoomLevel,
   ZoomMode,
-  registerIcons,
 } from "@embedpdf/react-pdf-viewer";
-import type { CaptureCapability } from "@embedpdf/plugin-capture";
-import type { Command, CommandsCapability } from "@embedpdf/plugin-commands";
-import type { ScrollState } from "@embedpdf/plugin-scroll";
 import {
   MatchFlag,
   PdfAnnotationBorderStyle,
-  PdfAnnotationSubtype,
-  type PdfLinkAnnoObject,
   type PdfAnnotationObject,
+  PdfAnnotationSubtype,
   type PdfEngineError,
+  type PdfLinkAnnoObject,
   type Rect,
 } from "@embedpdf/models";
-import embedPdfWasmUrl from "@embedpdf/snippet/dist/pdfium.wasm?url";
-import type { HighlightElement } from "@/features/annotations/highlighter";
-import type { Selector } from "@/features/annotations/types/api";
-import type {
-  ContentEntity,
-  AnnotationEntity,
-  DrawingSelectorEntity,
-  ImageContentEntity,
-  ImageSelectorEntity,
-  PdfContentEntity,
-  PdfDrawingStroke,
-  SelectorEntity,
-  TextChunkSelectorEntity,
-  TextSelectorEntity,
-  ContentEntityReference,
-} from "@app/common/features/page-interactions/types";
-import {
-  filterContentEntityReferences,
-  getContentEntityReferenceIds,
-  toContentEntityReferences,
-} from "@app/common/features/page-interactions/types";
+import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
+import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
+import type { JSONContent } from "@tiptap/core";
 import { getAnnotationReferenceContentIds } from "@app/common/features/annotations/util/reference-content-ids";
 import {
   isUuidString,
   mapImageContentIdDeterministic,
 } from "@app/common/features/page-interactions/id-policy";
-import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
-import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { JSONContent } from "@tiptap/core";
+import type { Command, CommandsCapability } from "@embedpdf/plugin-commands";
+import type { Selector } from "@/features/annotations/types/api";
+import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { type FC, type MutableRefObject, useEffect } from "react";
+import type { CaptureCapability } from "@embedpdf/plugin-capture";
+import type { ScrollState } from "@embedpdf/plugin-scroll";
+import type { HighlightElement } from "@/features/annotations/highlighter";
+import embedPdfWasmUrl from "@embedpdf/snippet/dist/pdfium.wasm?url";
+import { useLogic } from "@/features/core/logic/use-logic";
+import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
+import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
+import { cn } from "@/features/core/ui/coss/lib/utils";
 import type {
   PdfTextMarkupStyle,
   PdfToolbarControls,
   PdfToolbarTool,
   ViewerBackendRenderProps,
 } from "../../../types";
-import {
-  registerViewerAnnotationIntegration,
-  type ViewerRenderSelectorResult,
-  type ViewerAnnotationIntegration,
-  unregisterViewerAnnotationIntegration,
-} from "../../../annotation-integration";
+import type { PdfViewerDocument } from "../resolve";
 import {
   buildEmbedPdfAnnotationsFromMemexSelector,
   buildEmbedPdfHighlightAnnotationsFromMemexSelector,
-  buildMemexPdfTextSelectorFromEmbedPdfSelection,
+  type EmbedPdfTextSelectionData,
   getPdfExternalId,
   getPdfTextSelectorMarkupType,
   nativeAnnotationToSelectors,
-  type EmbedPdfTextSelectionData,
 } from "../embedpdf-annotations";
-import type { PdfViewerDocument } from "../resolve";
-import { locateTextChunkInPdf } from "../text-chunk-location";
+import { readPdfNativeMenuPreference } from "../../../storage/pdf-native-menu-preference";
 import {
   buildPdfUnsavedReference,
   getPdfSelectorTargetContentId,
 } from "../unsaved-reference";
-import { readPdfNativeMenuPreference } from "../../../storage/pdf-native-menu-preference";
-import { useLogic } from "@/features/core/logic/use-logic";
-import { createPdfDocumentPagePart } from "../page-part";
+import {
+  registerViewerAnnotationIntegration,
+  unregisterViewerAnnotationIntegration,
+  type ViewerAnnotationIntegration,
+  type ViewerRenderSelectorResult,
+} from "../../../annotation-integration";
+import {
+  clampPdfZoomPercent,
+  PDF_ZOOM_MAX_PERCENT,
+  PDF_ZOOM_MIN_PERCENT,
+} from "../utils/pdf-zoom-percent";
 import {
   PdfDocumentRendererLogic,
   type PdfRendererViewerActions,
   type PdfViewerEvent,
 } from "../renderer-logic";
+import { locateTextChunkInPdf } from "../text-chunk-location";
+import { createPdfDocumentPagePart } from "../page-part";
+import {
+  lockPdfDrawingScrollContainer,
+  unlockPdfDrawingScrollContainer,
+} from "../utils/pdf-drawing-scroll-lock";
 
 type PdfDocumentRendererProps = ViewerBackendRenderProps<
   PdfContentEntity,
   PdfViewerDocument
 >;
-
-const PDF_ZOOM_MIN_PERCENT = 25;
-const PDF_ZOOM_MAX_PERCENT = 400;
-const PDF_ZOOM_DEFAULT_PERCENT = 100;
-const PDF_CANVAS_MAX_DIMENSION = 4096;
-const PDF_CANVAS_MAX_PIXELS = PDF_CANVAS_MAX_DIMENSION ** 2;
 const PDF_DISABLED_CATEGORIES = ["redaction", "form"];
 const PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS = [
   "annotation:add-replace-text",
@@ -230,53 +229,10 @@ const PDF_NATIVE_MENU_BAR_TOOLBAR_SLOT = "main";
 const PDF_NATIVE_MENU_BAR_QUERY_PARAM = "showEmbedPdfNativeMenuBar";
 const PDF_SHOW_EMBEDPDF_NATIVE_MENU_BAR = false;
 const PDF_LINK_CLICK_MAX_MOVEMENT_PX = 3;
-type PdfCanvasOutputScale = {
-  sx: number;
-  sy: number;
-  transform?: [number, 0, 0, number, 0, 0];
-};
-
-type PdfViewportPoint = {
-  x: number;
-  y: number;
-};
-
-type PdfViewportRect = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-};
-
-type PdfRect = {
-  left: number;
-  right: number;
-  bottom: number;
-  top: number;
-};
-
-type PdfViewportLike = {
-  convertToPdfPoint(x: number, y: number): [number, number];
-  convertToViewportPoint(x: number, y: number): [number, number];
-};
-
-type ManualImageSelectionMoveLock = {
-  width: number;
-  height: number;
-  pointerOffset: PdfViewportPoint;
-};
 
 type PdfImageSelectionTarget = {
   targetElement: HTMLElement;
   cleanup?: () => void;
-};
-
-type PdfDrawingScrollLockSnapshot = {
-  element: HTMLElement;
-  overflowY: string;
-  overscrollBehavior: string;
-  touchAction: string;
-  hadLockAttribute: boolean;
 };
 
 type EmbedPdfGeometryRect = {
@@ -5619,167 +5575,6 @@ function applyEmbedPdfZoomPercent(
   zoom?.requestZoom(clampPdfZoomPercent(zoomPercent) / 100);
 }
 
-export function padPdfViewportRect(
-  rect: PdfViewportRect,
-  padding: number,
-): PdfViewportRect {
-  const normalizedPadding =
-    Number.isFinite(padding) && padding > 0 ? padding : 0;
-
-  return {
-    left: rect.left - normalizedPadding,
-    top: rect.top - normalizedPadding,
-    width: rect.width + normalizedPadding * 2,
-    height: rect.height + normalizedPadding * 2,
-  };
-}
-
-export function getManualImageSelectionRect(params: {
-  startPoint: PdfViewportPoint;
-  currentPoint: PdfViewportPoint;
-  moveLock?: ManualImageSelectionMoveLock | null;
-}): PdfViewportRect {
-  if (params.moveLock) {
-    return {
-      left: params.currentPoint.x - params.moveLock.pointerOffset.x,
-      top: params.currentPoint.y - params.moveLock.pointerOffset.y,
-      width: params.moveLock.width,
-      height: params.moveLock.height,
-    };
-  }
-
-  const left = Math.min(params.startPoint.x, params.currentPoint.x);
-  const top = Math.min(params.startPoint.y, params.currentPoint.y);
-
-  return {
-    left,
-    top,
-    width: Math.abs(params.currentPoint.x - params.startPoint.x),
-    height: Math.abs(params.currentPoint.y - params.startPoint.y),
-  };
-}
-
-export function getMovedManualImageSelectionRect(params: {
-  currentPoint: PdfViewportPoint;
-  pointerOffset: PdfViewportPoint;
-  width: number;
-  height: number;
-  pageWidth: number;
-  pageHeight: number;
-}): PdfViewportRect {
-  const left = params.currentPoint.x - params.pointerOffset.x;
-  const top = params.currentPoint.y - params.pointerOffset.y;
-  const maxLeft = Math.max(0, params.pageWidth - params.width);
-  const maxTop = Math.max(0, params.pageHeight - params.height);
-
-  return {
-    left: Math.min(maxLeft, Math.max(0, left)),
-    top: Math.min(maxTop, Math.max(0, top)),
-    width: params.width,
-    height: params.height,
-  };
-}
-
-export function clampPdfZoomPercent(value: number): number {
-  if (!Number.isFinite(value)) {
-    return PDF_ZOOM_DEFAULT_PERCENT;
-  }
-  return Math.min(
-    PDF_ZOOM_MAX_PERCENT,
-    Math.max(PDF_ZOOM_MIN_PERCENT, Math.round(value)),
-  );
-}
-
-export function parsePdfZoomPercentInput(value: string): number | null {
-  const normalized = value.replace("%", "").trim();
-  if (!normalized) {
-    return null;
-  }
-  const parsed = Number.parseFloat(normalized);
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-  return clampPdfZoomPercent(parsed);
-}
-
-export function getPdfCanvasOutputScale(params: {
-  viewportWidth: number;
-  viewportHeight: number;
-  devicePixelRatio?: number;
-}): PdfCanvasOutputScale {
-  const devicePixelRatio = Math.max(
-    1,
-    Number.isFinite(params.devicePixelRatio ?? NaN)
-      ? params.devicePixelRatio!
-      : window.devicePixelRatio || 1,
-  );
-  const maxPixelScale =
-    params.viewportWidth > 0 && params.viewportHeight > 0
-      ? Math.sqrt(
-          PDF_CANVAS_MAX_PIXELS /
-            (params.viewportWidth * params.viewportHeight),
-        )
-      : devicePixelRatio;
-  const maxDimensionScale =
-    params.viewportWidth > 0 && params.viewportHeight > 0
-      ? Math.min(
-          PDF_CANVAS_MAX_DIMENSION / params.viewportWidth,
-          PDF_CANVAS_MAX_DIMENSION / params.viewportHeight,
-        )
-      : devicePixelRatio;
-  const scale = Math.min(devicePixelRatio, maxPixelScale, maxDimensionScale);
-
-  return {
-    sx: scale,
-    sy: scale,
-    transform: scale === 1 ? undefined : [scale, 0, 0, scale, 0, 0],
-  };
-}
-
-export function shouldUpdatePdfContainerWidth(
-  currentWidth: number | null,
-  nextWidth: number,
-): boolean {
-  return (
-    Number.isFinite(nextWidth) &&
-    (currentWidth == null || Math.abs(currentWidth - nextWidth) >= 1)
-  );
-}
-
-export function isPdfResizeLayoutLocked(element: Element): boolean {
-  return element.closest("[data-pdf-resize-locked='true']") != null;
-}
-
-export function lockPdfDrawingScrollContainer(
-  element: HTMLElement,
-): PdfDrawingScrollLockSnapshot {
-  const lock = {
-    element,
-    overflowY: element.style.overflowY,
-    overscrollBehavior: element.style.overscrollBehavior,
-    touchAction: element.style.touchAction,
-    hadLockAttribute: element.dataset.pdfDrawingScrollLocked === "true",
-  };
-
-  element.style.overflowY = "hidden";
-  element.style.overscrollBehavior = "contain";
-  element.style.touchAction = "none";
-  element.dataset.pdfDrawingScrollLocked = "true";
-
-  return lock;
-}
-
-export function unlockPdfDrawingScrollContainer(
-  lock: PdfDrawingScrollLockSnapshot,
-): void {
-  lock.element.style.overflowY = lock.overflowY;
-  lock.element.style.overscrollBehavior = lock.overscrollBehavior;
-  lock.element.style.touchAction = lock.touchAction;
-  if (!lock.hadLockAttribute) {
-    delete lock.element.dataset.pdfDrawingScrollLocked;
-  }
-}
-
 export function markPdfImageSelectionSaved(
   selection: PdfImageSelectionTarget,
   selectorId: string,
@@ -5794,171 +5589,6 @@ export function markPdfImageSelectionSaveFailed(
   selection: PdfImageSelectionTarget,
 ): void {
   selection.targetElement.dataset.saveState = "error";
-}
-
-export function convertPdfRectToViewportRect(
-  rect: PdfRect,
-  viewport: PdfViewportLike,
-): PdfViewportRect {
-  const [firstX, firstY] = viewport.convertToViewportPoint(rect.left, rect.top);
-  const [secondX, secondY] = viewport.convertToViewportPoint(
-    rect.right,
-    rect.bottom,
-  );
-  const left = Math.min(firstX, secondX);
-  const top = Math.min(firstY, secondY);
-  const right = Math.max(firstX, secondX);
-  const bottom = Math.max(firstY, secondY);
-
-  return {
-    left,
-    top,
-    width: right - left,
-    height: bottom - top,
-  };
-}
-
-export function convertViewportRectToPdfRect(
-  rect: PdfViewportRect,
-  viewport: PdfViewportLike,
-): PdfRect {
-  const [firstX, firstY] = viewport.convertToPdfPoint(rect.left, rect.top);
-  const [secondX, secondY] = viewport.convertToPdfPoint(
-    rect.left + rect.width,
-    rect.top + rect.height,
-  );
-
-  return {
-    left: Math.min(firstX, secondX),
-    right: Math.max(firstX, secondX),
-    bottom: Math.min(firstY, secondY),
-    top: Math.max(firstY, secondY),
-  };
-}
-
-function isPointInsideRect(params: {
-  point: PdfViewportPoint;
-  width: number;
-  height: number;
-  tolerancePx?: number;
-}): boolean {
-  const tolerancePx = params.tolerancePx ?? 0;
-
-  return (
-    params.point.x >= -tolerancePx &&
-    params.point.y >= -tolerancePx &&
-    params.point.x <= params.width + tolerancePx &&
-    params.point.y <= params.height + tolerancePx
-  );
-}
-
-export function getPointerPointInPage(
-  event: Pick<PointerEvent, "clientX" | "clientY" | "offsetX" | "offsetY">,
-  pageElement: HTMLElement,
-  pointElement: HTMLElement = pageElement,
-): PdfViewportPoint {
-  const pageRect = pageElement.getBoundingClientRect();
-  const pageWidth = pageElement.offsetWidth || pageRect.width;
-  const pageHeight = pageElement.offsetHeight || pageRect.height;
-  const clientPoint = {
-    x: event.clientX,
-    y: event.clientY,
-  };
-  if (
-    Number.isFinite(clientPoint.x) &&
-    Number.isFinite(clientPoint.y) &&
-    pageRect.width > 0 &&
-    pageRect.height > 0 &&
-    pageWidth > 0 &&
-    pageHeight > 0 &&
-    isPointInsideRect({
-      point: {
-        x: clientPoint.x - pageRect.left,
-        y: clientPoint.y - pageRect.top,
-      },
-      width: pageRect.width,
-      height: pageRect.height,
-      tolerancePx: 8,
-    })
-  ) {
-    return {
-      x: ((clientPoint.x - pageRect.left) * pageWidth) / pageRect.width,
-      y: ((clientPoint.y - pageRect.top) * pageHeight) / pageRect.height,
-    };
-  }
-
-  const pointElementRect = pointElement.getBoundingClientRect();
-  const pointElementWidth = pointElement.offsetWidth || pointElementRect.width;
-  const pointElementHeight =
-    pointElement.offsetHeight || pointElementRect.height;
-  const offsetPoint = {
-    x: event.offsetX,
-    y: event.offsetY,
-  };
-  if (
-    Number.isFinite(offsetPoint.x) &&
-    Number.isFinite(offsetPoint.y) &&
-    pointElementWidth > 0 &&
-    pointElementHeight > 0 &&
-    pageRect.width > 0 &&
-    pageRect.height > 0 &&
-    isPointInsideRect({
-      point: offsetPoint,
-      width: pointElementWidth,
-      height: pointElementHeight,
-      tolerancePx: 8,
-    })
-  ) {
-    return {
-      x:
-        offsetPoint.x +
-        ((pointElementRect.left - pageRect.left) * pageWidth) / pageRect.width,
-      y:
-        offsetPoint.y +
-        ((pointElementRect.top - pageRect.top) * pageHeight) / pageRect.height,
-    };
-  }
-
-  return {
-    x: event.clientX - pageRect.left,
-    y: event.clientY - pageRect.top,
-  };
-}
-
-function isNodeInsideElement(node: Node | null, element: Element): boolean {
-  if (!node) {
-    return false;
-  }
-  if (node === element) {
-    return true;
-  }
-  return element.contains(node);
-}
-
-export function clonePdfTextSelectionRange(
-  root: Element = document.body,
-  selection: Selection | null = window.getSelection(),
-): Range | null {
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-    return null;
-  }
-
-  const range = selection.getRangeAt(0);
-  const commonElement =
-    range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-      ? (range.commonAncestorContainer as Element)
-      : range.commonAncestorContainer.parentElement;
-  const textLayer = commonElement?.closest(".textLayer");
-  if (
-    !textLayer ||
-    !root.contains(textLayer) ||
-    !isNodeInsideElement(range.startContainer, textLayer) ||
-    !isNodeInsideElement(range.endContainer, textLayer)
-  ) {
-    return null;
-  }
-
-  return range.cloneRange();
 }
 
 function handlePdfKeyDown(

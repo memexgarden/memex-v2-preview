@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
-import { clonePdfTextSelectionRange } from "../ui/renderer";
+import { clonePdfTextSelectionRange } from "./pdf-dom-text-selection";
 
 beforeEach(() => {
   document.body.innerHTML =

@@ -7,7 +7,7 @@ import {
   getMovedManualImageSelectionRect,
   getPointerPointInPage,
   padPdfViewportRect,
-} from "../ui/renderer";
+} from "./pdf-viewport-geometry";
 
 function pageElement(rect: {
   left: number;

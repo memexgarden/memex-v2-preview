@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { clampPdfZoomPercent, parsePdfZoomPercentInput } from "../ui/renderer";
+import {
+  clampPdfZoomPercent,
+  parsePdfZoomPercentInput,
+} from "./pdf-zoom-percent";
 
 it("keeps the zoom between 25 and 400 percent", () => {
   expect(clampPdfZoomPercent(10)).toBe(25);

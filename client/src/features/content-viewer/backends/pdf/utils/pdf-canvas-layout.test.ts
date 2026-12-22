@@ -4,7 +4,7 @@ import {
   getPdfCanvasOutputScale,
   isPdfResizeLayoutLocked,
   shouldUpdatePdfContainerWidth,
-} from "../ui/renderer";
+} from "./pdf-canvas-layout";
 
 describe("PDF canvas layout", () => {
   it("uses the device pixel ratio for a small page", () => {

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import {
   lockPdfDrawingScrollContainer,
   unlockPdfDrawingScrollContainer,
-} from "../ui/renderer";
+} from "./pdf-drawing-scroll-lock";
 
 it("locks the scroll container and restores its own styles", () => {
   const element = document.createElement("div");
