@@ -1,3 +1,4 @@
+import type { BackgroundModuleDeps } from "@/background-worker/common";
 import {
   isMemexGetStartedPage,
   isMemexUrl,
@@ -89,7 +90,7 @@ function resolvePdfSourceUrlFromTabUrl(tabUrl: string): string | null {
   return null;
 }
 
-export function resolvePdfViewerRedirectUrlForAction(params: {
+function resolvePdfViewerRedirectUrlForAction(params: {
   tabUrl?: string;
 }): string | null {
   const trimmedUrl = params.tabUrl?.trim();
@@ -117,4 +118,48 @@ export function resolvePdfViewerRedirectUrlForAction(params: {
   return getMemexUrl(
     buildSharedExternalUrlPath({ url: pdfSourceUrl, mode: "notes" }),
   );
+}
+
+/** Handles a click on the extension button in the browser toolbar. */
+export async function openFromExtensionAction({
+  tab,
+  onboardingUrl,
+  auth,
+  webExtAPIs,
+  contentScriptRpcClient,
+}: {
+  tab: chrome.tabs.Tab;
+  onboardingUrl: string;
+  auth: Pick<BackgroundModuleDeps["services"]["auth"], "getCurrentUser">;
+} & Pick<
+  BackgroundModuleDeps,
+  "webExtAPIs" | "contentScriptRpcClient"
+>): Promise<void> {
+  const user = await auth.getCurrentUser();
+  if (!user) {
+    await webExtAPIs.tabs.create({ url: onboardingUrl });
+    return;
+  }
+
+  if (!tab.id) {
+    return;
+  }
+
+  const viewerRedirectUrl = resolvePdfViewerRedirectUrlForAction({
+    tabUrl: tab.url ?? tab.pendingUrl,
+  });
+  if (viewerRedirectUrl) {
+    await webExtAPIs.tabs.update(tab.id, {
+      url: viewerRedirectUrl,
+    });
+    return;
+  }
+
+  contentScriptRpcClient({ tabId: tab.id })
+    .ui.toggleSidebar({
+      forceOpen: true,
+    })
+    .catch(() => {
+      // Ignore errors if content script is not ready or tab is not accessible
+    });
 }

@@ -1,28 +1,20 @@
 import type { BackgroundModuleDeps } from "@/background-worker/common";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import { sleep } from "@/utils/sleep";
-import { isMemexPage, getMemexUrl } from "@/utils/memex-url-utils";
-import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
+import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
 import {
   applyOnboardingContentSavedEvent,
-  applyOnboardingQuestionnaire,
   applyOnboardingActionEvent,
   applyOnboardingAnnotationEvent,
   applyOnboardingOfferAction,
   applyOnboardingSummarizeEvent,
   completeOnboardingSubsteps,
-  ONBOARDING_OVERLAY_PAUSED_PROGRESS_ID,
-  resolveOnboardingState,
-  validateOnboardingQuestionnaire,
 } from "@app/common/features/onboarding/flow";
 import type {
   OnboardingContentType,
   OnboardingPathDoc,
   OnboardingSubstepId,
 } from "@app/common/features/onboarding/types";
-import { getOnboardingContentTypesForSelection } from "@app/common/features/onboarding/content-types";
-import type { UserDoc } from "@app/common/features/users/types";
 import { resolveOnboardingFlowTargetFromUrl } from "../flow-definitions";
 import type {
   OnboardingBackgroundEvent,
@@ -30,7 +22,29 @@ import type {
   OnboardingBackgroundState,
 } from "./types";
 import type { OnboardingStorage } from "../storage/onboarding-storage";
-import { resolvePdfViewerRedirectUrlForAction } from "../utils/extension-action-navigation";
+import { applyAnnotationSaveProgress } from "../utils/annotation-save-progress";
+import {
+  createSelectionContextMenus,
+  runContextMenuAction,
+} from "../utils/context-menu-actions";
+import {
+  updateCurrentOnboardingPath,
+  type CurrentPathUpdate,
+} from "../utils/current-path-update";
+import { openFromExtensionAction } from "../utils/extension-action-navigation";
+import {
+  injectMissingContentScript,
+  replaceContentScripts,
+} from "../utils/extension-content-scripts";
+import {
+  openAutoUpdatePermissionPopup,
+  openOptionsTab,
+} from "../utils/extension-options-windows";
+import {
+  getPendingContentSave,
+  keepRecordedProgress,
+  startExtensionTutorialPath,
+} from "../utils/onboarding-path-updates";
 
 export interface Deps extends BackgroundModuleDeps {
   onboardingStorage: OnboardingStorage;
@@ -84,33 +98,10 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
 
     const user = await this.deps.storage.user.getUser(userId);
     const path = user?.onboardingPath;
-    if (
-      path == null ||
-      path.status !== "in_progress" ||
-      path.progress.onboarding_complete != null ||
-      path.progress.questionnaire == null ||
-      path.progress["extension-tutorial-started"] == null
-    ) {
-      return path ?? null;
-    }
-
-    const resolved = resolveOnboardingState({ path });
-    const step =
-      resolved.currentStepId == null
-        ? null
-        : resolved.steps[resolved.currentStepId];
-    const contentType = step?.contentType;
-    if (
-      contentType == null ||
-      !step?.substeps.some((substep) => substep.id.startsWith("save-content-"))
-    ) {
-      return path;
-    }
-
-    const startedAt = Date.parse(path.progress["extension-tutorial-started"]);
-    if (!Number.isFinite(startedAt)) return path;
-    const contentTypes = getOnboardingContentTypesForSelection(contentType);
-    if (contentTypes.length === 0) return path;
+    if (path == null) return null;
+    const pendingSave = getPendingContentSave(path);
+    if (pendingSave == null) return path;
+    const { contentType, contentTypes, startedAt } = pendingSave;
     const savedContent =
       await this.deps.storage.pageInteractions.getLatestContentEntities(
         {
@@ -127,67 +118,26 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     return (await this.trackContentSaved({ contentType })) ?? path;
   };
 
-  private withCurrentOnboardingPath = async <T>(params: {
-    update: (context: {
-      userId: string;
-      path: OnboardingPathDoc;
-      entitlements: UsageEntitlement | null;
-    }) => Promise<{
-      path: OnboardingPathDoc;
-      entitlements?: UsageEntitlement | null;
-      result: T;
-    } | null>;
-  }): Promise<T | null> => {
+  private withCurrentOnboardingPath = async <T>(
+    params: Pick<CurrentPathUpdate<T>, "update">,
+  ): Promise<T | null> => {
     const update = this.pendingPathUpdate
       .catch(() => undefined)
-      .then(() => this.updateCurrentOnboardingPath(params));
+      .then(() =>
+        updateCurrentOnboardingPath({
+          update: params.update,
+          auth: this.deps.services.auth,
+          users: this.deps.storage.user,
+          updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
+          onPathChanged: (onboardingPath) =>
+            this.events.emitDetached({
+              type: "onboardingPathChanged",
+              onboardingPath,
+            }),
+        }),
+      );
     this.pendingPathUpdate = update;
     return update;
-  };
-
-  private updateCurrentOnboardingPath = async <T>(params: {
-    update: (context: {
-      userId: string;
-      path: OnboardingPathDoc;
-      entitlements: UsageEntitlement | null;
-    }) => Promise<{
-      path: OnboardingPathDoc;
-      entitlements?: UsageEntitlement | null;
-      result: T;
-    } | null>;
-  }): Promise<T | null> => {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser?.uid) {
-      throw new Error("User ID is required");
-    }
-
-    const user = await this.deps.storage.user.getUser(authUser.uid);
-    if (!user?.onboardingPath) {
-      return null;
-    }
-
-    const updateResult = await params.update({
-      userId: authUser.uid,
-      path: user.onboardingPath,
-      entitlements: user.entitlements ?? null,
-    });
-    if (!updateResult) {
-      return null;
-    }
-
-    const updates: Partial<UserDoc> = {
-      onboardingPath: updateResult.path,
-    };
-    if (updateResult.entitlements !== undefined) {
-      updates.entitlements = updateResult.entitlements ?? undefined;
-    }
-    await this.deps.storage.user.updateUser(authUser.uid, updates);
-    await this.deps.updateCachedCurrentUserOnboardingPath(updateResult.path);
-    this.events.emitDetached({
-      type: "onboardingPathChanged",
-      onboardingPath: updateResult.path,
-    });
-    return updateResult.result;
   };
 
   saveCurrentOnboardingPath = (
@@ -214,23 +164,10 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     }
 
     const currentUser = await this.deps.storage.user.getUser(userId);
-    const currentProgress = currentUser?.onboardingPath?.progress ?? {};
-    // UI contexts can hold a stale path (e.g. a poll that resolved after a save), so
-    // recorded progress is never dropped. Only the pause flag is meant to be removed.
-    const preservedProgress = Object.fromEntries(
-      Object.entries(currentProgress).filter(
-        ([progressId, completedAt]) =>
-          progressId !== ONBOARDING_OVERLAY_PAUSED_PROGRESS_ID &&
-          completedAt != null &&
-          path.progress[progressId as keyof typeof path.progress] == null,
-      ),
-    );
-    if (Object.keys(preservedProgress).length > 0) {
-      path = {
-        ...path,
-        progress: { ...path.progress, ...preservedProgress },
-      };
-    }
+    path = keepRecordedProgress({
+      path,
+      recordedProgress: currentUser?.onboardingPath?.progress ?? {},
+    });
 
     await this.deps.storage.user.updateUser(userId, {
       onboardingPath: path,
@@ -273,75 +210,12 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
       update: async ({ path, userId }) => {
-        let nextPath = path;
-
-        for (const selector of params.newSelectors) {
-          const selectorType =
-            typeof selector.metadata.selector_type === "string"
-              ? selector.metadata.selector_type
-              : null;
-          const [targetEntityByContentId] =
-            await this.deps.storage.pageInteractions.getContentEntitiesByIds(
-              [selector.targetContentId],
-              { user_id: userId },
-            );
-          const targetEntity =
-            targetEntityByContentId ??
-            (await this.deps.storage.pageInteractions.getContentEntityByUserLibraryId(
-              selector.targetContentId,
-              userId,
-            ));
-          const targetUrl =
-            targetEntity && "url" in targetEntity
-              ? String(targetEntity.url ?? "")
-              : "";
-
-          if (
-            selectorType === "text_selector" &&
-            resolveOnboardingFlowTargetFromUrl(targetUrl) === "web"
-          ) {
-            nextPath = applyOnboardingAnnotationEvent({
-              path: nextPath,
-              event: {
-                kind: "page-highlight",
-                url: targetUrl,
-              },
-              now: new Date().toISOString(),
-            });
-            continue;
-          }
-
-          if (selectorType === "media_range") {
-            nextPath = applyOnboardingAnnotationEvent({
-              path: nextPath,
-              event: {
-                kind: "youtube-note",
-                selectorType: "media_range",
-                startTime:
-                  typeof selector.metadata.start_time === "number"
-                    ? selector.metadata.start_time
-                    : undefined,
-                endTime:
-                  typeof selector.metadata.end_time === "number"
-                    ? selector.metadata.end_time
-                    : null,
-              },
-              now: new Date().toISOString(),
-            });
-            continue;
-          }
-
-          if (selectorType === "video_screenshot") {
-            nextPath = applyOnboardingAnnotationEvent({
-              path: nextPath,
-              event: {
-                kind: "youtube-note",
-                selectorType: "video_screenshot",
-              },
-              now: new Date().toISOString(),
-            });
-          }
-        }
+        const nextPath = await applyAnnotationSaveProgress({
+          path,
+          userId,
+          selectors: params.newSelectors,
+          pageInteractions: this.deps.storage.pageInteractions,
+        });
 
         return {
           path: nextPath,
@@ -401,24 +275,10 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
         ) {
           return null;
         }
-        const now = new Date().toISOString();
-        const completedQuestionnairePath = validateOnboardingQuestionnaire(
-          path.questionnaire,
-        ).isValid
-          ? applyOnboardingQuestionnaire({
-              path,
-              questionnaire: path.questionnaire,
-              now,
-            })
-          : path;
-        const nextPath = {
-          ...completedQuestionnairePath,
-          progress: {
-            ...completedQuestionnairePath.progress,
-            "extension-tutorial-started":
-              path.progress["extension-tutorial-started"] ?? now,
-          },
-        };
+        const nextPath = startExtensionTutorialPath({
+          path,
+          now: new Date().toISOString(),
+        });
         return { path: nextPath, result: nextPath };
       },
     });
@@ -551,37 +411,6 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       return result;
     };
 
-  private async handleActionClick(tab: chrome.tabs.Tab, onboardingUrl: string) {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      await this.deps.webExtAPIs.tabs.create({ url: onboardingUrl });
-      return;
-    }
-
-    if (!tab.id) {
-      return;
-    }
-
-    const viewerRedirectUrl = resolvePdfViewerRedirectUrlForAction({
-      tabUrl: tab.url ?? tab.pendingUrl,
-    });
-    if (viewerRedirectUrl) {
-      await this.deps.webExtAPIs.tabs.update(tab.id, {
-        url: viewerRedirectUrl,
-      });
-      return;
-    }
-
-    this.deps
-      .contentScriptRpcClient({ tabId: tab.id })
-      .ui.toggleSidebar({
-        forceOpen: true,
-      })
-      .catch(() => {
-        // Ignore errors if content script is not ready or tab is not accessible
-      });
-  }
-
   private setupUpdateManagement() {
     const { webExtAPIs } = this.deps;
     const backgroundEvent1 = webExtAPIs.runtime.onUpdateAvailable;
@@ -636,53 +465,13 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     reason?: "update" | "updateAnnouncement";
   }) {
     const { webExtAPIs, contentScriptRpcClient, services } = this.deps;
-    const hasPermissions = await services.permissions.hasScriptingAccess();
-    const windows = await webExtAPIs.windows.getAll({ populate: true });
-    const tabs = windows.flatMap((win) => win.tabs || []);
-    const version =
-      params.newVersion || webExtAPIs.runtime.getManifest().version;
-
-    await Promise.allSettled(
-      tabs.map(async (tab) => {
-        const url = tab.url || tab.pendingUrl;
-        if (
-          tab.id &&
-          url &&
-          !url.startsWith("chrome://") &&
-          !url.startsWith("about:") &&
-          !url.startsWith("edge://") &&
-          !url.startsWith("https://chrome.google.com/webstore") &&
-          !isMemexPage(url)
-        ) {
-          try {
-            await contentScriptRpcClient({
-              tabId: tab.id,
-              timeoutMs: 1000,
-              extraRetries: 0,
-            }).lifecycle.unload({
-              newVersion: version,
-              canReinject: hasPermissions,
-            });
-          } catch (e) {
-            // Script might already be invalidated or not present
-          }
-
-          if (hasPermissions) {
-            try {
-              await webExtAPIs.scripting.executeScript({
-                target: { tabId: tab.id },
-                files: ["content-script.js"],
-              });
-            } catch (error) {
-              this.deps.services.logger.error(
-                "Failed to reinject content script into tab",
-                { tabId: tab.id, error },
-              );
-            }
-          }
-        }
-      }),
-    );
+    await replaceContentScripts({
+      newVersion: params.newVersion,
+      webExtAPIs,
+      contentScriptRpcClient,
+      permissions: services.permissions,
+      logger: services.logger,
+    });
 
     if (params.reason === "updateAnnouncement") {
       webExtAPIs.runtime.reload();
@@ -696,7 +485,14 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       return;
     }
 
-    const run = this.runCheckAndInject(tabId);
+    const { webExtAPIs, contentScriptRpcClient, services } = this.deps;
+    const run = injectMissingContentScript({
+      tabId,
+      webExtAPIs,
+      contentScriptRpcClient,
+      permissions: services.permissions,
+      logger: services.logger,
+    });
     this.inFlightInjectChecks.set(tabId, run);
     try {
       await run;
@@ -705,63 +501,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     }
   }
 
-  private async runCheckAndInject(tabId: number) {
-    const { webExtAPIs, services, contentScriptRpcClient } = this.deps;
-    try {
-      const [hasPermissions, tab] = await Promise.all([
-        services.permissions.hasScriptingAccess(),
-        webExtAPIs.tabs.get(tabId).catch(() => null),
-      ]);
-
-      if (!hasPermissions || !tab) {
-        return;
-      }
-
-      const url = tab.url || tab.pendingUrl;
-      if (
-        !url ||
-        url.startsWith("chrome://") ||
-        url.startsWith("about:") ||
-        url.startsWith("edge://") ||
-        url.startsWith("https://chrome.google.com/webstore") ||
-        isMemexPage(url)
-      ) {
-        return;
-      }
-
-      try {
-        // Allow for occasional startup delays before deciding the script is missing.
-        await contentScriptRpcClient({
-          tabId,
-          timeoutMs: 1500,
-          extraRetries: 1,
-        }).lifecycle.checkLoaded();
-        return; // Script is already loaded and responsive, stop here.
-      } catch (e) {
-        // If the check fails, we proceed to inject the script.
-        // This covers cases where the script is missing, the port is disconnected,
-        // or the extension context was invalidated.
-      }
-
-      await webExtAPIs.scripting.executeScript({
-        target: { tabId },
-        files: ["content-script.js"],
-      });
-    } catch (e) {
-      this.deps.services.logger.error(
-        "Failed to inject content script into tab",
-        { tabId, error: e },
-      );
-    }
-  }
-
   async openOptionsPage(params: { requestAutoUpdate?: boolean }) {
-    const { webExtAPIs } = this.deps;
-    let url = webExtAPIs.runtime.getURL("options.html");
-    if (params.requestAutoUpdate) {
-      url += "?request_auto_update=true";
-    }
-    await webExtAPIs.tabs.create({ url });
+    await openOptionsTab({
+      webExtAPIs: this.deps.webExtAPIs,
+      requestAutoUpdate: params.requestAutoUpdate,
+    });
   }
 
   async getTabId() {
@@ -778,21 +522,9 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
   };
 
   requestAutoUpdatePermission = async () => {
-    const { webExtAPIs } = this.deps;
-    const tabId = this.rpcContext?.callingTabId;
-    let url = webExtAPIs.runtime.getURL(
-      "options.html?request_permissions=auto-update",
-    );
-    if (tabId) {
-      url += `&tabId=${tabId}`;
-    }
-
-    await webExtAPIs.windows.create({
-      url,
-      type: "popup",
-      width: 450,
-      height: 350,
-      focused: true,
+    await openAutoUpdatePermissionPopup({
+      webExtAPIs: this.deps.webExtAPIs,
+      tabId: this.rpcContext?.callingTabId,
     });
   };
 
@@ -861,37 +593,20 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     const backgroundEvent2 = webExtAPIs.action.onClicked;
     const backgroundListener2: Parameters<
       NonNullable<typeof backgroundEvent2>["addListener"]
-    >[0] = (tab) => this.handleActionClick(tab, onboardingUrl);
+    >[0] = (tab) =>
+      openFromExtensionAction({
+        tab,
+        onboardingUrl,
+        auth: this.deps.services.auth,
+        webExtAPIs,
+        contentScriptRpcClient: this.deps.contentScriptRpcClient,
+      });
     backgroundEvent2.addListener(backgroundListener2);
     this.registerCleanup(() =>
       backgroundEvent2.removeListener(backgroundListener2),
     );
 
-    webExtAPIs.contextMenus.removeAll(() => {
-      webExtAPIs.contextMenus.create({
-        id: "memex-add-highlight",
-        title: "Add highlight",
-        contexts: ["selection"],
-      });
-
-      webExtAPIs.contextMenus.create({
-        id: "memex-add-note",
-        title: "Add Note",
-        contexts: ["selection"],
-      });
-
-      webExtAPIs.contextMenus.create({
-        id: "memex-ask-ai",
-        title: "Ask AI",
-        contexts: ["selection"],
-      });
-
-      webExtAPIs.contextMenus.create({
-        id: "memex-save-image",
-        title: "Save Image",
-        contexts: ["image", "selection"],
-      });
-    });
+    createSelectionContextMenus(webExtAPIs.contextMenus);
 
     const backgroundEvent3 = webExtAPIs.contextMenus.onClicked;
     const backgroundListener3: Parameters<
@@ -900,23 +615,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       if (!tab?.id) {
         return;
       }
-      const csRpcClient = this.deps.contentScriptRpcClient({
-        tabId: tab.id,
+      runContextMenuAction({
+        info,
+        contextMenu: this.deps.contentScriptRpcClient({ tabId: tab.id })
+          .contextMenu,
       });
-
-      if (info.menuItemId === "memex-add-highlight") {
-        csRpcClient.contextMenu.addHighlight();
-      } else if (info.menuItemId === "memex-add-note") {
-        csRpcClient.contextMenu.addNote();
-      } else if (info.menuItemId === "memex-ask-ai") {
-        csRpcClient.contextMenu.askAI();
-      } else if (info.menuItemId === "memex-save-image") {
-        if (info.srcUrl) {
-          csRpcClient.contextMenu.saveImage({ imageUrl: info.srcUrl });
-        }
-      } else {
-        return;
-      }
     };
     backgroundEvent3.addListener(backgroundListener3);
     this.registerCleanup(() =>
