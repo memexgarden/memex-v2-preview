@@ -63,6 +63,15 @@ if (action === "start") {
       ) + "\n",
     );
   }
+} else if (action === "clean") {
+  const { clean } = await import("./change-clean.ts");
+  try {
+    clean(process.argv.slice(3));
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
 } else {
-  fail("Usage: pnpm run change start <name> [base] | status | require");
+  fail(
+    "Usage: pnpm run change start <name> [base] | status | require | clean [--apply] [worktree...]",
+  );
 }
