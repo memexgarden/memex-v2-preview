@@ -34,6 +34,8 @@ describe("follow links in the in-app browser", () => {
     await expect
       .poll(() => browser.wikipediaHeaderClearance())
       .toBeGreaterThanOrEqual(0);
+    // The header can render before the article's text does.
+    await expect(browser.pageLink(LINK_TEXT)).toBeVisible({ timeout: 30_000 });
     await browser.pageLink(LINK_TEXT).tap();
 
     await expect(browser.page(LINKED_PAGE)).toBeVisible({ timeout: 60_000 });

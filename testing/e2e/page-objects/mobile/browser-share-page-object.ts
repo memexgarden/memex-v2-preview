@@ -106,10 +106,11 @@ export class BrowserSharePageObject {
 
   async #openIosShareSheet(): Promise<void> {
     // On a fresh iOS 26 simulator, Safari's first open shows a popover
-    // ("View Bookmarks, Share Menu and Open Tabs") that hides the toolbar.
+    // ("View Bookmarks, Share Menu and Open Tabs", in US English with a comma
+    // before "and") that hides the toolbar.
     const tipClose = this.#device
       .locator("role=window")
-      .filter({ hasText: /View Bookmarks, Share Menu and Open Tabs/ })
+      .filter({ hasText: /View Bookmarks, Share Menu,? and Open Tabs/ })
       .getByRole("button", { name: "Close", exact: true });
     // On iOS 26 Share lives under "More" ("Page Menu" opens PageFormatMenu
     // without Share); on iOS 27 there is no "More" button and Share lives

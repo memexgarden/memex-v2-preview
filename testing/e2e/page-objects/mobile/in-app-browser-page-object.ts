@@ -59,9 +59,11 @@ export class InAppBrowserPageObject {
   }
 
   get moreSheet(): Locator {
-    // iOS WebKit exposes role="dialog" aria-label="More" as other "More, web dialogue".
+    // iOS WebKit exposes role="dialog" aria-label="More" as other "More, web
+    // dialog", or "web dialogue" on a simulator set to British spelling.
     return this.#screen
       .getByRole("dialog", { name: "More", exact: true })
+      .or(this.#device.locator('role=other label="More, web dialog"').last())
       .or(this.#device.locator('role=other label="More, web dialogue"').last());
   }
 

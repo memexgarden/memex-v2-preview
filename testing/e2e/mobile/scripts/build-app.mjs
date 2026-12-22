@@ -79,8 +79,9 @@ const namespaceFile = path.join(
 );
 const stack = JSON.parse(readFileSync(namespaceFile, "utf8"));
 const envFile = readFileSync(stack.envFile, "utf8");
-const publishableKey = /^MEMEX_PUBLISHABLE_KEY=(.*)$/m
-  .exec(envFile)?.[1]
+// The backend takes the last value of a repeated name, so this does too.
+const publishableKey = [...envFile.matchAll(/^MEMEX_PUBLISHABLE_KEY=(.*)$/gm)]
+  .at(-1)?.[1]
   ?.trim()
   .replace(/^(['"])(.*)\1$/, "$2");
 if (!publishableKey) {
