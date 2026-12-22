@@ -2,12 +2,11 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import type { MemexEditorContextValue } from "./contexts";
+import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
 import {
   ReferencePopoutPlugin,
-  type ReferenceMouseEvent,
   type ReferencePopoutDeps,
-} from "./nodes-logic";
+} from "./reference-popout-plugin";
 import {
   closeMobileSidebarBeforeReferenceNavigation,
   type ReferenceMediaNavigation,

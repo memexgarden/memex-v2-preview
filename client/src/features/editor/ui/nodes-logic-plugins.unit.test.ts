@@ -4,11 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { referencePopoutEvents } from "../reference-popout-events";
-import {
-  ImageReferencePillLogic,
-  ReferencePopoutLogic,
-  type ReferenceMouseEvent,
-} from "./nodes-logic";
+import type { ReferenceMouseEvent } from "./contexts";
+import { ImageReferencePillLogic, ReferencePopoutLogic } from "./nodes-logic";
 import type { ReferenceNavigation } from "./reference-navigation";
 
 const runtimeConfig = {} as ImageUrlRuntimeConfig;

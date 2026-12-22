@@ -19,6 +19,8 @@ export type MemexReferenceActivation = {
   attrs: Record<string, unknown>;
 };
 
+export type ReferenceMouseEvent = MemexReferenceActivation["event"];
+
 export type MemexEditorContextValue = {
   assetUserId?: string;
   currentContentEntityId?: string;

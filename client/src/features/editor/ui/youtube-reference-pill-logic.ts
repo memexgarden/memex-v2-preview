@@ -11,7 +11,7 @@ import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/ut
 import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/utils";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import type { MemexEditorContextValue } from "./contexts";
+import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
 import {
   buildYoutubeVideoUrl,
   waitForVideoFrameAtTime,
@@ -24,10 +24,7 @@ import {
   seekTranscriptReferenceOnCurrentPage,
   type ReferenceMediaNavigation,
 } from "./reference-navigation";
-import {
-  ImageReferencePillPlugin,
-  type ReferenceMouseEvent,
-} from "./nodes-logic";
+import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
 
 export interface YoutubeReferencePillInputs {
   editor: ReferenceNodeViewEditor;

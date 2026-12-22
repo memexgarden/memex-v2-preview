@@ -7,7 +7,7 @@ import { type YoutubeReferencePillLogic } from "./youtube-reference-pill-logic";
 import {
   type ImageReferencePillPlugin,
   type ImageReferencePillState,
-} from "./nodes-logic";
+} from "./image-reference-pill-plugin";
 
 export const YoutubeScreenshotFrame: FC<{
   imageLogic: ImageReferencePillPlugin;
