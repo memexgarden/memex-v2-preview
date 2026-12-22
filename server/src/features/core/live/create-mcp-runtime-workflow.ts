@@ -1,6 +1,7 @@
 import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-action-discovery-logic";
 import { runAgentAction } from "./run-agent-action";
 import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
+import { resolveAuthenticatedRequestUser } from "~/features/mcp-server/utils/oauth";
 import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
 import { listSharedLibraryEntryLinks } from "~/features/sharing/handlers/list-shared-library-entry-links";
 import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
@@ -53,6 +54,12 @@ export function createMcpRuntimeWorkflow({
     listActiveClientSourcesForUser: (userId) =>
       mcpClientSources.listActiveClientSourcesForUser(userId),
     listSharedLibraryEntryLinks,
+    resolveServerVerifiedRequestUser: ({ request, deps }) =>
+      resolveAuthenticatedRequestUser({
+        request,
+        deps,
+        requireServerVerifiedAuth: true,
+      }),
     searchContentApi,
     updateSharedLibraryEntryLinkPermission,
   };

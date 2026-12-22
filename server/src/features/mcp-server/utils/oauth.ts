@@ -19,29 +19,11 @@ import {
 import { jsonResponse } from "./oauth-responses";
 import { hasRequiredScope, parseScopes } from "./oauth-scopes";
 import type { McpServerStorageInterface } from "../storage/types";
+import type { AuthResolution } from "../types";
 
 type WrapperDeps = FunctionHandlerDeps;
 
 type McpAuthContext = OAuthResourceContext;
-
-export type AuthResolution =
-  | {
-      ok: true;
-      userId: string;
-      authType: "session" | "oauth" | "apiKey" | "runtime";
-      grantedScopes: string[] | null;
-      authClaims?: Record<string, unknown> | null;
-      clientId?: string;
-      resource?: string;
-      clientName?: string;
-      runtimeExecutionId?: string;
-    }
-  | {
-      ok: false;
-      invalidToken: boolean;
-      insufficientScope: boolean;
-      requiredScope: string | null;
-    };
 
 export function buildApiAuthContext(request: Request): OAuthResourceContext {
   const baseContext = buildBaseAuthContext(request);

@@ -32,3 +32,30 @@ export type McpRuntimeContext = {
 export interface McpServerLogicInterface {
   execute(payload: unknown): Promise<Response>;
 }
+
+export type AuthResolution =
+  | {
+      ok: true;
+      userId: string;
+      authType: "session" | "oauth" | "apiKey" | "runtime";
+      grantedScopes: string[] | null;
+      authClaims?: Record<string, unknown> | null;
+      clientId?: string;
+      resource?: string;
+      clientName?: string;
+      runtimeExecutionId?: string;
+    }
+  | {
+      ok: false;
+      invalidToken: boolean;
+      insufficientScope: boolean;
+      requiredScope: string | null;
+    };
+
+export type McpRequestAuthOperations = {
+  /** Accepts only a session that the auth server verifies now. */
+  resolveServerVerifiedRequestUser: (params: {
+    request: Request;
+    deps: FunctionHandlerDeps;
+  }) => Promise<AuthResolution>;
+};

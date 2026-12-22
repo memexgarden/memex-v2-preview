@@ -37,8 +37,11 @@ export function createAgentReferenceContextRequestLogic(): FunctionHandlerDeps["
 export function createAuthRequestLogic(): FunctionHandlerDeps["authWorkflow"] {
   return {
     createLogic: async (deps) => {
-      const { AuthLogic } = await import("~/features/auth/logic/auth-logic");
-      return new AuthLogic(deps);
+      const [{ AuthLogic }, { resolvePublicSharedInvite }] = await Promise.all([
+        import("~/features/auth/logic/auth-logic"),
+        import("~/features/sharing/utils/sharing-utils"),
+      ]);
+      return new AuthLogic({ requestDeps: deps, resolvePublicSharedInvite });
     },
   };
 }

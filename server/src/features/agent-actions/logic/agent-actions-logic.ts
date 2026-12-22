@@ -5,7 +5,6 @@ import type {
   ExecuteMemexActionOutput,
 } from "@app/common/features/agent-actions";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { resolveAuthenticatedRequestUser } from "../../mcp-server/utils/oauth";
 import {
   executeAccountActionWorkflow,
   isAccountActionId,
@@ -34,10 +33,9 @@ export class AgentActionsLogic extends Logic<
       ) {
         const auth = yield* Effect.tryPromise({
           try: () =>
-            resolveAuthenticatedRequestUser({
+            this.deps.mcpRuntimeWorkflow.resolveServerVerifiedRequestUser({
               request: this.deps.request,
               deps: this.deps,
-              requireServerVerifiedAuth: true,
             }),
           catch: (error) => error,
         });

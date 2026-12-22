@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { resolvePublicSharedInvite } from "../../sharing/utils/sharing-utils";
+import type { SharedInviteOperations } from "../../sharing/types";
 import { resolveAuthUserEmailForProfile } from "../utils/anonymous-email";
 import type { InitializeUserOutput, InitializeUserPayload } from "../types";
 
@@ -85,18 +85,22 @@ function getSignupIpAddress(request: Request): {
   return { ipAddress: null, source: null };
 }
 
-export class AuthLogic extends Logic<
-  FunctionHandlerDeps,
-  Record<string, never>
-> {
-  constructor(deps: FunctionHandlerDeps) {
+type AuthLogicDeps = {
+  /** The dependencies of the request that this Logic serves. */
+  requestDeps: FunctionHandlerDeps;
+  resolvePublicSharedInvite: SharedInviteOperations["resolvePublicSharedInvite"];
+};
+
+export class AuthLogic extends Logic<AuthLogicDeps, Record<string, never>> {
+  constructor(deps: AuthLogicDeps) {
     super({ deps, initialState: {} });
   }
 
   async initializeUser(
     payload: InitializeUserPayload | undefined,
   ): Promise<InitializeUserOutput | Response> {
-    const { storage, services, userId } = this.deps;
+    const { requestDeps } = this.deps;
+    const { storage, services, userId } = requestDeps;
     if (!userId) throw new Error("Authentication required");
 
     const { user, error } = await services.authAdmin.getUserById(userId);
@@ -116,7 +120,7 @@ export class AuthLogic extends Logic<
     const clientTimeZone =
       normalizeTimeZone(payload?.clientTimeZone) ??
       normalizeTimeZone(metadata.memex_client_time_zone);
-    const signupIpAddress = getSignupIpAddress(this.deps.request);
+    const signupIpAddress = getSignupIpAddress(requestDeps.request);
     const providerId = normalizeXProviderId(payload?.providerId);
     const providerToken =
       providerId === "twitter" && typeof payload?.providerToken === "string"
@@ -128,7 +132,7 @@ export class AuthLogic extends Logic<
         : "";
 
     const initializeUserPromise =
-      this.deps.userInitializationWorkflow.initializeUser({
+      requestDeps.userInitializationWorkflow.initializeUser({
         storage,
         services,
         email,
@@ -141,17 +145,18 @@ export class AuthLogic extends Logic<
         signupIpAddress: signupIpAddress.ipAddress,
         signupIpAddressSource: signupIpAddress.source,
         xProfileSetup: {
-          apply: (input) => this.deps.usersWorkflow.xProfileSetup.apply(input),
+          apply: (input) =>
+            requestDeps.usersWorkflow.xProfileSetup.apply(input),
           providerId,
           providerToken,
         },
-        backgroundTaskTracker: this.deps.backgroundTaskTracker,
+        backgroundTaskTracker: requestDeps.backgroundTaskTracker,
       });
     const sharedInvitePromise = sharedInviteKey
       ? (async () => {
-          const sharedInvite = await resolvePublicSharedInvite({
+          const sharedInvite = await this.deps.resolvePublicSharedInvite({
             publicToken: sharedInviteKey,
-            deps: this.deps,
+            deps: requestDeps,
             createGrantForRequester: true,
           });
 

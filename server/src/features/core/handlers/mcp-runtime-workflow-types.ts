@@ -1,6 +1,9 @@
 import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
 import type { ContentBillingWorkflow as ContentBillingMethods } from "../../entitlements/types";
-import type { McpOAuthClientSource } from "../../mcp-server/types";
+import type {
+  McpOAuthClientSource,
+  McpRequestAuthOperations,
+} from "../../mcp-server/types";
 import type { FunctionHandlerDeps } from "./types";
 import type { YoutubeTranscriptDataLogicInterface } from "../../youtube/types";
 import type {
@@ -50,6 +53,7 @@ export type McpRuntimeWorkflow = {
   ) => Promise<YoutubeContentEntity>;
   isFeatureEnabledForUser: FeatureFlagOperations["isFeatureEnabledForUser"];
   listSharedLibraryEntryLinks: SharedLibraryEntryLinkOperations["listSharedLibraryEntryLinks"];
+  resolveServerVerifiedRequestUser: McpRequestAuthOperations["resolveServerVerifiedRequestUser"];
   searchContentApi: SearchContentApiLogicInterface["execute"];
   updateSharedLibraryEntryLinkPermission: SharedLibraryEntryLinkOperations["updateSharedLibraryEntryLinkPermission"];
 };
