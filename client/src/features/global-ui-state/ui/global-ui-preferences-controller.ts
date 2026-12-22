@@ -15,7 +15,7 @@ import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
   createMobileShellColorThemeChangedMessage,
   isMobileShellColorThemeSyncMessage,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
+} from "@/features/mobile-browser/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIPreferencesControllerDeps = Pick<

@@ -24,8 +24,24 @@ export {
   type PageHelperAllowedModule,
 } from "@app/common/features/mobile-browser/page-bridge-protocol";
 export {
+  MOBILE_BROWSER_ACTION_SIDEBAR_WIDTH_PX,
+  MOBILE_BROWSER_HEADER_HEIGHT_PX,
+  MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
+  MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
+  MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE,
+  MOBILE_DASHBOARD_BACK_STATE_MESSAGE_TYPE,
+  MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
+  MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
+  MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
+  createMobileShellColorThemeChangedMessage,
+  isMobileShellColorThemeSyncMessage,
   isMobileSidebarDrawerAction,
   type MobileBrowserActionSidebarVisibilityMessage,
+  type MobileDashboardBackRequestMessage,
+  type MobileDashboardBackStateMessage,
+  type MobileOverlayBackRequestMessage,
+  type MobileOverlayBackStateMessage,
 } from "@app/common/features/mobile-browser/mobile-browser-messages";
 import type { MobileBrowserActionSidebarVisibilityMessage } from "@app/common/features/mobile-browser/mobile-browser-messages";
 
