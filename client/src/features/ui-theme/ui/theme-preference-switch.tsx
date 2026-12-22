@@ -4,14 +4,16 @@ import {
   type SegmentedControlSize,
 } from "@/features/core/ui/coss/segmented-control";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { SourceIcon } from "@/features/core/ui/components/source-icon";
-import type { IconSource } from "@/features/icons/types";
+import {
+  SourceIcon,
+  type SourceIconProps,
+} from "@/features/core/ui/components/source-icon";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import { MonitorIcon, MoonIcon, SunIcon } from "@/features/icons";
 
 const THEME_PREFERENCE_OPTIONS: {
   value: UIThemePreference;
-  icon: IconSource;
+  icon: SourceIconProps["icon"];
   label: string;
 }[] = [
   { value: "light", icon: SunIcon, label: "Light theme" },

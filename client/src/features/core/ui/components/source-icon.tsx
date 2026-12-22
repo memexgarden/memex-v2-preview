@@ -2,7 +2,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import Icon, { type IconProps } from "./icon";
 import type { IconSource } from "@/features/icons/types";
 
-type SourceIconProps = Omit<IconProps, "icon" | "filePath"> & {
+export type SourceIconProps = Omit<IconProps, "icon" | "filePath"> & {
   icon: IconSource;
   /** Fills an interface icon with the text colour; brand logos ignore it. */
   filled?: boolean;
