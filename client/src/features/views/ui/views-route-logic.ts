@@ -1,8 +1,5 @@
 export type { ViewsCreateDraft } from "../types";
-import type {
-  TaskName,
-  TaskState,
-} from "@app/common/features/core/logic/logic";
+import type { TaskName } from "@app/common/features/core/logic/logic";
 import { TaskQueue } from "@/utils/tasks";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
@@ -22,10 +19,7 @@ import { collectViewExpressionAiFilterIds } from "@app/common/features/views/typ
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import type {
-  SharedResourceAccessMode,
-  SharedSearchScopeDefinition,
-} from "@app/common/features/sharing/types";
+import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
 import { buildSharedViewPath } from "@app/common/features/sharing/shared-link-url";
 import { getMemexUrl } from "@/utils/memex-url-utils";
@@ -35,52 +29,14 @@ import {
 } from "@/features/core/ui/components/rules-designer/expression";
 import type { ViewsCreateDraft, ViewsRouteOpenRequest } from "../types";
 import {
+  getInitialViewsRouteState,
+  type ViewsRouteState,
+} from "../utils/views-route-state";
+import {
   rulesFromCreateDraft,
   rulesToViewExpression,
   viewExpressionToRules,
 } from "./view-rules-draft";
-
-export interface ViewsRouteState {
-  loadState: TaskState;
-  loadError: string | null;
-  deleteViewState: TaskState;
-  deleteViewError: string | null;
-  deleteSharedViewLinkState: TaskState;
-  deleteSharedViewLinkError: string | null;
-  sharingIdentityState: TaskState;
-  sharingIdentityError: string | null;
-  copySharedLinkState: TaskState;
-  copySharedLinkError: string | null;
-  views: ViewListItem[];
-  isCreateModalOpen: boolean;
-  createState: TaskState;
-  createError: string | null;
-  createInitialSnapshot: string | null;
-  titleDraft: string;
-  descriptionDraft: string;
-  faviconDraft: string;
-  rulesExpression: RuleExpression | null;
-  /** The parse error of the rule text field, which blocks saving. */
-  rulesTextError: string | null;
-  editingViewId: string | null;
-  deletingViewId: string | null;
-  isShareModalOpen: boolean;
-  sharingViewId: string | null;
-  shareAccessMode: Extract<
-    SharedResourceAccessMode,
-    "public_link" | "public_link_contribute"
-  >;
-  shareUrl?: string;
-  shareCreationState: TaskState;
-  shareCreationError: string | null;
-  isSharingViewPublic: boolean;
-  sharePublicAccessState: TaskState;
-  sharePublicAccessError: string | null;
-  deletingSharedViewLinkId: string | null;
-  copiedSharedViewLinkId: string | null;
-  isShareDisplayNameGateOpen: boolean;
-  faviconPickerTarget: HTMLElement | null;
-}
 
 export type ViewsRouteDependencies = Pick<
   ExtUIContextType,
@@ -254,43 +210,7 @@ export class ViewsRouteLogic extends Logic<
   ) {
     super({
       deps,
-      initialState: {
-        loadState: "pristine",
-        loadError: null,
-        deleteViewState: "pristine",
-        deleteViewError: null,
-        deleteSharedViewLinkState: "pristine",
-        deleteSharedViewLinkError: null,
-        sharingIdentityState: "pristine",
-        sharingIdentityError: null,
-        copySharedLinkState: "pristine",
-        copySharedLinkError: null,
-        views: [],
-        isCreateModalOpen: false,
-        createState: "pristine",
-        createError: null,
-        createInitialSnapshot: null,
-        titleDraft: "",
-        descriptionDraft: "",
-        faviconDraft: "",
-        rulesExpression: null,
-        rulesTextError: null,
-        editingViewId: null,
-        deletingViewId: null,
-        isShareModalOpen: false,
-        sharingViewId: null,
-        shareAccessMode: "public_link",
-        shareUrl: undefined,
-        shareCreationState: "pristine",
-        shareCreationError: null,
-        isSharingViewPublic: false,
-        sharePublicAccessState: "pristine",
-        sharePublicAccessError: null,
-        deletingSharedViewLinkId: null,
-        copiedSharedViewLinkId: null,
-        isShareDisplayNameGateOpen: false,
-        faviconPickerTarget: null,
-      },
+      initialState: getInitialViewsRouteState(),
       plugins: {
         confirmation: () => new ConfirmationDialogLogic({}),
       },
@@ -734,6 +654,7 @@ export class ViewsRouteLogic extends Logic<
         this.discardCreateModal();
         await this.loadViews({ force: true });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's view deletion is reported also after the views page closes.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -906,6 +827,7 @@ export class ViewsRouteLogic extends Logic<
           isPublic,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's change of access without a key is reported also after the views page closes.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -998,6 +920,7 @@ export class ViewsRouteLogic extends Logic<
           this.markSharedViewLinkCopied("created-link");
         }
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's share link creation is reported also after the views page closes.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -1009,6 +932,7 @@ export class ViewsRouteLogic extends Logic<
         if (isCurrentModal()) {
           throw new Error(normalizeErrorMessage(error));
         }
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sees the failure of the share link creation also after the share modal or the views page closed.
         this.deps.events.emitDetached({
           type: "showError",
           errorCategory: "red",

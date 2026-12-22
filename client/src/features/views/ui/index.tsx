@@ -34,7 +34,8 @@ import { ViewShareModal } from "./view-share-modal";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import type { ShareDisplayNameGateOverlayProps } from "@/features/user-profile/ui/share-display-name-gate/types";
 import type { ViewsRouteProps } from "../types";
-import { ViewsRouteLogic, type ViewsRouteState } from "./views-route-logic";
+import { ViewsRouteLogic } from "./views-route-logic";
+import type { ViewsRouteState } from "../utils/views-route-state";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   CheckIcon,
