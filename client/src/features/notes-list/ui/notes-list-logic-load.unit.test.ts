@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import type {
+  ContentEntity,
+  ContentReferences,
+} from "@app/common/features/page-interactions/types";
 import {
   buildAnnotationEntity,
   buildPageEntity,
@@ -255,7 +258,7 @@ describe("NotesListLogic notes reload", () => {
     const { logic, globalLogic, logger } = await setupNotesListLogicTest();
     const older = buildSharedSource("shared-1");
     const newer = buildSharedSource("shared-2");
-    let finishFirst = (_references: unknown) => {};
+    let finishFirst = (_references: ContentReferences) => {};
     let failSecond = (_error: Error) => {};
     globalLogic.loadNotesForContentId
       .mockImplementationOnce(
@@ -315,7 +318,7 @@ describe("NotesListLogic notes reload", () => {
     const { logic, globalLogic, logger } = await setupNotesListLogicTest();
     const older = buildSharedSource("shared-1");
     const newer = buildSharedSource("shared-2");
-    let finishFirst = (_references: unknown) => {};
+    let finishFirst = (_references: ContentReferences) => {};
     let failSecond = (_error: Error) => {};
     globalLogic.loadNotesForContentId
       .mockImplementationOnce(
