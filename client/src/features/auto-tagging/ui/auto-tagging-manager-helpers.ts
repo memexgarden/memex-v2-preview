@@ -4,10 +4,17 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import {
   collectRuleConditions,
+  findIncompleteRuleCondition,
   type RuleConditionKind,
   type RuleExpression,
 } from "@/features/core/ui/components/rules-designer/expression";
-import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
+import { collectAutoTaggingAiPrompts } from "@/features/auto-tagging/primary-prompt";
+import { FolderIcon, HeartIcon } from "@/features/icons";
+import type {
+  AutoTaggingManagerState,
+  AutoTaggingSaveMenuItem,
+} from "./auto-tagging-manager-state";
+import { rulesToAutoTagging } from "./rule-expression-conversion";
 
 export const MISSING_TAG_ENABLE_MESSAGE =
   "This rule lost its tag. Choose a tag for it before you switch it on.";
@@ -82,4 +89,89 @@ export function doesRuleUseAi(rulesExpression: RuleExpression | null): boolean {
     (condition) =>
       condition.type === "ai" && condition.prompt.trim().length > 0,
   );
+}
+
+/** Whether the draft has an AI condition, also one without a prompt. */
+export function hasAiCondition(
+  rulesExpression: RuleExpression | null,
+): boolean {
+  return collectRuleConditions(rulesExpression).some(
+    (condition) => condition.type === "ai",
+  );
+}
+
+export function toggleTagId(tagIds: string[], tagId: string): string[] {
+  const selected = new Set(tagIds);
+  if (selected.has(tagId)) {
+    selected.delete(tagId);
+  } else {
+    selected.add(tagId);
+  }
+  return [...selected];
+}
+
+/** Why the draft rule cannot be saved, or null. */
+export function getRuleDraftError(
+  draft: Pick<AutoTaggingManagerState, "rulesExpression" | "rulesTextError">,
+  addTagIds: string[],
+): string | null {
+  if (addTagIds.length === 0) return "Choose at least one tag to add.";
+  return draft.rulesTextError
+    ? "Fix the rule text before saving."
+    : findIncompleteRuleCondition(draft.rulesExpression);
+}
+
+/** The draft rule as the write input that a create or an update sends. */
+export function buildAutoTaggingRuleData(
+  draft: Pick<AutoTaggingManagerState, "rulesExpression" | "enabled">,
+  addTagIds: string[],
+) {
+  const conditionExpression = rulesToAutoTagging(draft.rulesExpression);
+  const ruleConditions = collectRuleConditions(draft.rulesExpression);
+  return {
+    tag_id: addTagIds[0],
+    add_tag_ids: addTagIds,
+    enabled: draft.enabled,
+    text_queries: ruleConditions.flatMap((condition) =>
+      condition.type === "keyword" && condition.text.trim()
+        ? [condition.text.trim()]
+        : [],
+    ),
+    ai_prompt:
+      collectAutoTaggingAiPrompts(conditionExpression).join("\n\n") || null,
+    content_types: [
+      ...new Set(
+        ruleConditions.flatMap((condition) =>
+          condition.type === "contentType" ? [condition.contentType] : [],
+        ),
+      ),
+    ],
+    condition_expression: conditionExpression,
+  };
+}
+
+export function buildSaveMenuItems(
+  state: Pick<
+    AutoTaggingManagerState,
+    "fullLibraryScanCount" | "fullLibraryScanCountState"
+  >,
+  actions: { onFutureSaves: () => void; onFullLibrary: () => void },
+): AutoTaggingSaveMenuItem[] {
+  return [
+    {
+      id: "future-saves",
+      label: "Only future saves",
+      icon: HeartIcon,
+      onClick: actions.onFutureSaves,
+    },
+    {
+      id: "full-library",
+      label: "Apply to full library",
+      icon: FolderIcon,
+      disabled:
+        state.fullLibraryScanCountState !== "ready" ||
+        state.fullLibraryScanCount === 0,
+      onClick: actions.onFullLibrary,
+    },
+  ];
 }
