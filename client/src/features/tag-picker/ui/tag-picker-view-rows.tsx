@@ -4,7 +4,7 @@ import {
   type ResourceRowMenuAction,
 } from "@/features/core/ui/components/resource-row";
 import { TreeItemExpander } from "@/features/core/ui/project-registry/tree/tree";
-import { renderViewRowTitle } from "@/features/resource-picker/ui";
+import { renderViewRowTitle } from "@/features/resource-picker/ui/resource-picker-row";
 import { BotIcon, DotIcon, ListPlusIcon } from "@/features/icons";
 import type { ViewListItem } from "@app/common/features/views/types";
 import { SharedTagOwnerAvatar } from "./tag-picker-shared-tag-owner-avatar";

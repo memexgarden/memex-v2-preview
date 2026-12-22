@@ -12,13 +12,12 @@ import {
 vi.mock("@/ui-scripts/context-provider", () => {
   const context = {
     bgModules: { errorHandling: { events: { emitDetached: () => undefined } } },
+    services: { runtimeConfig: { mediaBaseUrl: "https://media.test" } },
   };
   return { useUIContext: () => context };
 });
-vi.mock("./resource-row-images", () => ({
-  ViewWriterAvatar: (props: { grant: { userId: string } }) => (
-    <i>{props.grant.userId}</i>
-  ),
+vi.mock("@/features/image-support/ui/use-resolved-image-candidate", () => ({
+  useResolvedImageCandidateWithBgModules: () => ({ resolvedSrc: undefined }),
 }));
 
 type App = Parameters<typeof FrontendAppProvider>[0]["app"];
@@ -142,6 +141,9 @@ describe("ResourcePickerList", () => {
     await act(async () => expander?.click());
     expect(rowIds()).toEqual(["v", "t", "empty", "folder"]);
     expect(rowElement("v").getAttribute("aria-expanded")).toBe("true");
+    const level = (rowId: string) =>
+      Number(rowElement(rowId).getAttribute("aria-level"));
+    expect(level("t")).toBe(level("v") + 1);
   });
 
   it("puts the emoji of a view in the icon slot when the list reserves it", async () => {
@@ -230,7 +232,10 @@ describe("ResourcePickerList", () => {
   });
 
   it("shows at most three writers of a view, or the row's own content", async () => {
-    const grants = ["u1", "u2", "u3", "u4"].map((userId) => ({ userId }));
+    const grants = ["Ann", "Bob", "Cid", "Dan"].map((name) => ({
+      userId: name,
+      name,
+    }));
     const { rowElement } = await render({
       rows: [
         row("v", { type: "view", writerGrants: grants as never }),
@@ -240,7 +245,7 @@ describe("ResourcePickerList", () => {
     const writers = rowElement("v").querySelector(
       '[aria-label="Write access"]',
     );
-    expect(writers?.textContent).toBe("u1u2u3");
+    expect(writers?.textContent).toBe("ANBOCI");
     expect(rowElement("own").querySelector("b")?.textContent).toBe("7");
     expect(rowElement("own").querySelector("u")?.textContent).toBe("i");
   });
