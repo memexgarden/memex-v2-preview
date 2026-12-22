@@ -1,16 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   AiExecution,
   AiExecutionEvent,
-  AiExecutionEventPayload,
   AiExecutionRequest,
   AiExecutionSessionBinding,
-  AiExecutionStatus,
   AiExecutionResult,
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
-  AiExecutionApprovalDecision,
 } from "../../core/types";
 import type { AgentRunEvent } from "@app/common/features/agent-runs/types";
 import type {
@@ -55,16 +51,7 @@ import {
   getTaskSelectionContext,
   putTaskPreference,
 } from "./task-preference-storage";
-import {
-  getRecord,
-  mapEncryptedConnectionCredential,
-  mapEvent,
-  mapExecution,
-  mapSession,
-  requiredData,
-  timestamp,
-  type DatabaseRow,
-} from "../utils/ai-runtime-rows";
+import { getRecord, requiredData, timestamp } from "../utils/ai-runtime-rows";
 import type {
   AiRuntimeConnectionCredential,
   AiRuntimeEncryptedConnectionCredential,
@@ -84,7 +71,50 @@ import type {
   RequireReauthenticationParams,
   TaskPreferenceKey,
   PutTaskPreferenceParams,
+  SessionRequestParams,
+  ResolveConversationRestartParams,
+  RestartConversationParams,
+  RecentCheckpointsParams,
+  CommitCheckpointParams,
+  SessionLeaseParams,
+  CreateExecutionParams,
+  UpdateExecutionParams,
+  StartExecutionAttemptParams,
+  IssueMcpTokenParams,
+  TerminalEventParams,
+  AppendEventParams,
+  CreateApprovalParams,
+  DecideApprovalParams,
+  CreateArtifactParams,
 } from "../types";
+import {
+  createSession,
+  resolveConversationRestart,
+  restartConversation,
+  resolveSession,
+  getThreadSessionConnectionId,
+  getSession,
+  getRecentConnectionCheckpoints,
+  commitCheckpoint,
+  releaseSessionLease,
+} from "./session-storage";
+import {
+  getExecutionIfExists,
+  createExecution,
+  getExecution,
+  updateExecution,
+  startExecutionAttempt,
+  issueMcpToken,
+  revokeMcpTokens,
+} from "./execution-storage";
+import {
+  listEvents,
+  hasTerminalEventThrough,
+  appendEvent,
+  createApproval,
+  decideApproval,
+  createArtifact,
+} from "./execution-event-storage";
 
 const HISTORY_PAGE_SIZE = 500;
 
@@ -278,236 +308,45 @@ export class AiRuntimeStorage {
     return setConnectionValidation(this.db, params);
   }
 
-  async createSession(params: {
-    userId: string;
-    connection: AiRuntimeConnection;
-    request: AiExecutionRequest;
-  }): Promise<AiExecutionSessionBinding> {
-    const { data, error } = await this.db
-      .from("ai_runtime_sessions")
-      .insert({
-        user_id: params.userId,
-        connection_id: params.connection.id,
-        memex_thread_id:
-          typeof params.request.metadata?.memexThreadId === "string"
-            ? params.request.metadata.memexThreadId
-            : null,
-        task_kind: params.request.taskKind,
-        status: "ready",
-        state_mode: params.connection.capabilities.sessionStateMode,
-        state_generation: 0,
-        runtime_version: params.connection.capabilities.runtimeVersion,
-        adapter_version: params.connection.capabilities.adapterVersion,
-        capability_snapshot: params.connection.capabilities,
-      })
-      .select("*")
-      .single();
-    return mapSession(requiredData(data, error), params.connection);
+  createSession(
+    params: SessionRequestParams,
+  ): Promise<AiExecutionSessionBinding> {
+    return createSession(this.db, params);
   }
 
-  async resolveConversationRestart(params: {
-    userId: string;
-    connectionId: string;
-    threadId: string;
-    messageId: string;
-    expectedRevision?: number;
-  }): Promise<ConversationRestartTarget> {
-    const { data, error } = await this.db.rpc(
-      "resolve_ai_runtime_conversation_restart",
-      {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_memex_thread_id: params.threadId,
-        p_restart_message_id: params.messageId,
-        p_expected_revision: params.expectedRevision,
-      },
-    );
-    const record = getRecord(requiredData(data, error));
-    const checkpoint = getRecord(record.checkpoint);
-    return {
-      currentSessionId:
-        typeof record.currentSessionId === "string"
-          ? record.currentSessionId
-          : undefined,
-      conversationRevision: Number(record.conversationRevision),
-      ...(record.checkpoint
-        ? {
-            checkpoint: {
-              executionId: String(checkpoint.executionId),
-              nativeSessionId:
-                typeof checkpoint.nativeSessionId === "string"
-                  ? checkpoint.nativeSessionId
-                  : undefined,
-              stateBundleId:
-                typeof checkpoint.stateBundleId === "string"
-                  ? checkpoint.stateBundleId
-                  : undefined,
-              stateBundleChecksum:
-                typeof checkpoint.stateBundleChecksum === "string"
-                  ? checkpoint.stateBundleChecksum
-                  : undefined,
-              stateGeneration: Number(checkpoint.stateGeneration),
-              workspaceId: String(checkpoint.workspaceId),
-              runtimeVersion: String(checkpoint.runtimeVersion),
-              adapterVersion: String(checkpoint.adapterVersion),
-              capabilities:
-                checkpoint.capabilities as AiRuntimeCapabilitySnapshot,
-            },
-          }
-        : {}),
-    };
+  resolveConversationRestart(
+    params: ResolveConversationRestartParams,
+  ): Promise<ConversationRestartTarget> {
+    return resolveConversationRestart(this.db, params);
   }
 
-  async restartConversation(params: {
-    userId: string;
-    connection: AiRuntimeConnection;
-    request: AiExecutionRequest;
-    currentSessionId?: string;
-  }): Promise<{
+  restartConversation(params: RestartConversationParams): Promise<{
     session: AiExecutionSessionBinding;
     execution: AiExecution;
     created: boolean;
   }> {
-    const { data, error } = await this.db.rpc(
-      "restart_ai_runtime_conversation",
-      {
-        p_user_id: params.userId,
-        p_connection_id: params.connection.id,
-        p_request: params.request as never,
-        p_expected_session_id: params.currentSessionId,
-      },
-    );
-    const record = getRecord(requiredData(data, error));
-    return {
-      session: mapSession(getRecord(record.session), params.connection),
-      execution: mapExecution(
-        getRecord(record.execution),
-        params.connection.capabilities,
-      ),
-      created: record.created === true,
-    };
+    return restartConversation(this.db, params);
   }
 
-  async getExecutionIfExists(
+  getExecutionIfExists(
     userId: string,
     executionId: string,
     capabilities: AiRuntimeCapabilitySnapshot,
   ): Promise<AiExecution | undefined> {
-    const { data, error } = await this.db
-      .from("ai_runtime_executions")
-      .select("*")
-      .eq("id", executionId)
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    return data ? mapExecution(data, capabilities) : undefined;
+    return getExecutionIfExists(this.db, userId, executionId, capabilities);
   }
 
-  async resolveSession(params: {
-    userId: string;
-    connection: AiRuntimeConnection;
-    request: AiExecutionRequest;
-  }): Promise<AiExecutionSessionBinding> {
-    if (params.request.metadata?.restartProviderSession === true) {
-      if (params.request.sessionBindingId) {
-        throw new Error(
-          "Provider session restart cannot target an explicit session binding",
-        );
-      }
-      const memexThreadId =
-        typeof params.request.metadata.memexThreadId === "string"
-          ? params.request.metadata.memexThreadId
-          : undefined;
-      if (!memexThreadId) {
-        throw new Error("Provider session restart requires a Memex thread ID");
-      }
-      const restartFromExecutionId =
-        typeof params.request.metadata.restartFromExecutionId === "string"
-          ? params.request.metadata.restartFromExecutionId
-          : undefined;
-      return this.restartThreadSession(
-        params,
-        memexThreadId,
-        restartFromExecutionId,
-      );
-    }
-
-    if (params.request.sessionBindingId) {
-      const session = await this.getSession(
-        params.userId,
-        params.request.sessionBindingId,
-        params.connection.capabilities,
-      );
-      if (session.connectionId !== params.connection.id) {
-        throw new Error("Session is pinned to a different connection");
-      }
-      return session;
-    }
-
-    const memexThreadId =
-      typeof params.request.metadata?.memexThreadId === "string"
-        ? params.request.metadata.memexThreadId
-        : undefined;
-    if (memexThreadId) {
-      const { data, error } = await this.db
-        .from("ai_runtime_sessions")
-        .select("*")
-        .eq("user_id", params.userId)
-        .eq("memex_thread_id", memexThreadId)
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (data) {
-        // The chat moved to another provider: its session starts
-        // anew there and gets the earlier turns as text.
-        if (String(data.connection_id) !== params.connection.id) {
-          return this.restartThreadSession(params, memexThreadId);
-        }
-        return mapSession(data, params.connection);
-      }
-    }
-    return this.createSession(params);
-  }
-
-  private async restartThreadSession(
-    params: {
-      userId: string;
-      connection: AiRuntimeConnection;
-      request: AiExecutionRequest;
-    },
-    memexThreadId: string,
-    restartFromExecutionId?: string,
+  resolveSession(
+    params: SessionRequestParams,
   ): Promise<AiExecutionSessionBinding> {
-    const { data, error } = await this.db.rpc("restart_ai_runtime_session", {
-      p_user_id: params.userId,
-      p_connection_id: params.connection.id,
-      p_memex_thread_id: memexThreadId,
-      p_task_kind: params.request.taskKind,
-      p_state_mode: params.connection.capabilities.sessionStateMode,
-      p_runtime_version: params.connection.capabilities.runtimeVersion,
-      p_adapter_version: params.connection.capabilities.adapterVersion,
-      p_capability_snapshot: params.connection.capabilities,
-      p_restart_from_execution_id: restartFromExecutionId ?? null,
-    });
-    const sessionId = String(requiredData(data, error));
-    return this.getSession(
-      params.userId,
-      sessionId,
-      params.connection.capabilities,
-    );
+    return resolveSession(this.db, params);
   }
 
-  async getThreadSessionConnectionId(
+  getThreadSessionConnectionId(
     userId: string,
     memexThreadId: string,
   ): Promise<string | undefined> {
-    const { data, error } = await this.db
-      .from("ai_runtime_sessions")
-      .select("connection_id")
-      .eq("user_id", userId)
-      .eq("memex_thread_id", memexThreadId)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    return data ? String(data.connection_id) : undefined;
+    return getThreadSessionConnectionId(this.db, userId, memexThreadId);
   }
 
   /**
@@ -550,28 +389,15 @@ export class AiRuntimeStorage {
     return turns;
   }
 
-  async getSession(
+  getSession(
     userId: string,
     sessionId: string,
     capabilities: AiRuntimeCapabilitySnapshot,
   ): Promise<AiExecutionSessionBinding> {
-    const { data, error } = await this.db
-      .from("ai_runtime_sessions")
-      .select("*")
-      .eq("id", sessionId)
-      .eq("user_id", userId)
-      .single();
-    return mapSession(requiredData(data, error), {
-      capabilities,
-    } as AiRuntimeConnection);
+    return getSession(this.db, userId, sessionId, capabilities);
   }
 
-  async getRecentConnectionCheckpoints(params: {
-    userId: string;
-    connectionId: string;
-    updatedAfter: string;
-    limit?: number;
-  }): Promise<
+  getRecentConnectionCheckpoints(params: RecentCheckpointsParams): Promise<
     Array<{
       sessionId: string;
       checkpoint: {
@@ -581,209 +407,37 @@ export class AiRuntimeStorage {
       };
     }>
   > {
-    const { data, error } = await this.db
-      .from("ai_runtime_sessions")
-      .select("id, state_bundle_path, state_bundle_checksum, state_generation")
-      .eq("user_id", params.userId)
-      .eq("connection_id", params.connectionId)
-      .eq("status", "ready")
-      .not("state_bundle_path", "is", null)
-      .gt("updated_at", params.updatedAfter)
-      .order("updated_at", { ascending: false })
-      .limit(params.limit ?? 5);
-    return requiredData(data, error).flatMap((row) => {
-      if (!row.state_bundle_path) return [];
-      return [
-        {
-          sessionId: row.id,
-          checkpoint: {
-            objectPath: row.state_bundle_path,
-            generation: row.state_generation,
-            ...(row.state_bundle_checksum
-              ? { checksum: row.state_bundle_checksum }
-              : {}),
-          },
-        },
-      ];
-    });
+    return getRecentConnectionCheckpoints(this.db, params);
   }
 
-  async createExecution(params: {
-    request: AiExecutionRequest;
-    connection: AiRuntimeConnection;
-    session: AiExecutionSessionBinding;
-  }): Promise<AiExecution> {
-    const now = new Date().toISOString();
-    const { data, error } = await this.db
-      .from("ai_runtime_executions")
-      .insert({
-        id: params.request.executionId,
-        user_id: params.request.userId,
-        connection_id: params.connection.id,
-        session_id: params.session.id,
-        task_kind: params.request.taskKind,
-        status: "queued",
-        expected_state_generation:
-          params.request.expectedStateGeneration ??
-          params.session.stateGeneration,
-        // Audit/input snapshot only. Durable thread source context must
-        // come from content relationships, never this request payload.
-        input: params.request,
-        policy_snapshot: {
-          toolPolicy: params.request.toolPolicy,
-          mcpPolicy: params.request.mcpPolicy,
-        },
-        runtime_version: params.connection.capabilities.runtimeVersion,
-        adapter_version: params.connection.capabilities.adapterVersion,
-      })
-      .select("*")
-      .single();
-    const execution = mapExecution(
-      requiredData(data, error),
-      params.connection.capabilities,
-    );
-    return { ...execution, createdAt: execution.createdAt || now };
+  createExecution(params: CreateExecutionParams): Promise<AiExecution> {
+    return createExecution(this.db, params);
   }
 
-  async getExecution(
+  getExecution(
     userId: string,
     executionId: string,
     options: { includeLastEventSequence?: boolean } = {},
   ): Promise<AiExecution> {
-    const { data, error } = await this.db
-      .from("ai_runtime_executions")
-      .select("*, ai_runtime_connections(capabilities)")
-      .eq("id", executionId)
-      .eq("user_id", userId)
-      .single();
-    const row = requiredData(data, error);
-    const connection = row.ai_runtime_connections as DatabaseRow | undefined;
-    const execution = mapExecution(
-      row,
-      (connection?.capabilities ?? {}) as AiRuntimeCapabilitySnapshot,
-    );
-    if (options.includeLastEventSequence === false) return execution;
-    const { data: latestEvent, error: latestEventError } = await this.db
-      .from("ai_runtime_events")
-      .select("sequence")
-      .eq("execution_id", executionId)
-      .eq("user_id", userId)
-      .order("sequence", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (latestEventError) throw new Error(latestEventError.message);
-    return {
-      ...execution,
-      lastEventSequence: Number(latestEvent?.sequence ?? 0),
-    };
+    return getExecution(this.db, userId, executionId, options);
   }
 
-  async updateExecution(params: {
-    userId: string;
-    executionId: string;
-    status: AiExecutionStatus;
-    expectedStatuses?: AiExecutionStatus[];
-    error?: AiExecution["error"];
-    result?: AiExecution["result"];
-  }): Promise<void> {
-    const terminal = [
-      "completed",
-      "failed",
-      "cancelled",
-      "interrupted",
-      "outcome_unknown",
-    ].includes(params.status);
-    const update = this.db
-      .from("ai_runtime_executions")
-      .update({
-        status: params.status,
-        error: params.error,
-        result: params.result,
-        started_at:
-          params.status === "running" ? new Date().toISOString() : undefined,
-        completed_at: terminal ? new Date().toISOString() : undefined,
-      })
-      .eq("id", params.executionId)
-      .eq("user_id", params.userId)
-      .neq("status", "interrupted");
-    if (params.expectedStatuses) {
-      const { data, error } = await update
-        .in("status", params.expectedStatuses)
-        .select("id")
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) throw new Error("Execution status changed");
-      return;
-    }
-    const { error } = await update;
-    if (error) throw new Error(error.message);
+  updateExecution(params: UpdateExecutionParams): Promise<void> {
+    return updateExecution(this.db, params);
   }
 
-  async startExecutionAttempt(params: {
-    userId: string;
-    connectionId: string;
-    sessionId: string;
-    executionId: string;
-    expectedGeneration: number;
-    leaseToken: string;
-  }): Promise<AiRuntimeEncryptedConnectionCredential> {
-    const { data, error } = await this.db
-      .rpc("start_ai_runtime_execution_attempt", {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_session_id: params.sessionId,
-        p_execution_id: params.executionId,
-        p_expected_generation: params.expectedGeneration,
-        p_lease_token: params.leaseToken,
-      })
-      .single<DatabaseRow>();
-    return mapEncryptedConnectionCredential(requiredData(data, error));
+  startExecutionAttempt(
+    params: StartExecutionAttemptParams,
+  ): Promise<AiRuntimeEncryptedConnectionCredential> {
+    return startExecutionAttempt(this.db, params);
   }
 
-  async commitCheckpoint(params: {
-    sessionId: string;
-    executionId: string;
-    expectedGeneration: number;
-    leaseToken: string;
-    nativeSessionId?: string;
-    stateBundlePath?: string;
-    stateBundleChecksum?: string;
-    lastSequence: number;
-  }): Promise<void> {
-    const { error } = await this.db.rpc(
-      "commit_ai_runtime_session_checkpoint",
-      {
-        p_session_id: params.sessionId,
-        p_execution_id: params.executionId,
-        p_expected_generation: params.expectedGeneration,
-        p_lease_token: params.leaseToken,
-        p_provider_session_id: params.nativeSessionId,
-        p_state_bundle_path: params.stateBundlePath,
-        p_state_bundle_checksum: params.stateBundleChecksum,
-        p_last_committed_sequence: params.lastSequence,
-        p_status: "ready",
-      },
-    );
-    if (error) throw new Error(error.message);
+  commitCheckpoint(params: CommitCheckpointParams): Promise<void> {
+    return commitCheckpoint(this.db, params);
   }
 
-  async releaseSessionLease(params: {
-    sessionId: string;
-    executionId: string;
-    leaseToken: string;
-  }): Promise<void> {
-    const { error } = await this.db
-      .from("ai_runtime_sessions")
-      .update({
-        lease_token: null,
-        lease_execution_id: null,
-        lease_expires_at: null,
-        status: "ready",
-      })
-      .eq("id", params.sessionId)
-      .eq("lease_execution_id", params.executionId)
-      .eq("lease_token", params.leaseToken);
-    if (error) throw new Error(error.message);
+  releaseSessionLease(params: SessionLeaseParams): Promise<void> {
+    return releaseSessionLease(this.db, params);
   }
 
   getTaskPreference(
@@ -806,159 +460,40 @@ export class AiRuntimeStorage {
     return deleteTaskPreference(this.db, params);
   }
 
-  async listEvents(
+  listEvents(
     userId: string,
     executionId: string,
     after: number,
   ): Promise<AiExecutionEvent[]> {
-    const events: AiExecutionEvent[] = [];
-    let cursor = after;
-    while (true) {
-      const { data, error } = await this.db
-        .from("ai_runtime_events")
-        .select("*")
-        .eq("execution_id", executionId)
-        .eq("user_id", userId)
-        .gt("sequence", cursor)
-        .order("sequence")
-        .limit(HISTORY_PAGE_SIZE);
-      const rows = requiredData(data, error);
-      for (const row of rows) {
-        const event = mapEvent(row);
-        events.push(event);
-        cursor = event.sequence;
-      }
-      if (rows.length === 0) return events;
-    }
+    return listEvents(this.db, userId, executionId, after);
   }
 
-  async hasTerminalEventThrough(params: {
-    userId: string;
-    executionId: string;
-    sequence: number;
-  }): Promise<boolean> {
-    const { data, error } = await this.db
-      .from("ai_runtime_events")
-      .select("sequence")
-      .eq("execution_id", params.executionId)
-      .eq("user_id", params.userId)
-      .lte("sequence", params.sequence)
-      .in("event_type", ["completed", "error"])
-      .limit(1);
-    return requiredData(data, error).length > 0;
+  hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean> {
+    return hasTerminalEventThrough(this.db, params);
   }
 
-  async appendEvent(params: {
-    execution: AiExecution;
-    payload: AiExecutionEventPayload;
-    providerEventId?: string;
-  }): Promise<AiExecutionEvent> {
-    const { type, ...payload } = params.payload;
-    const { data, error } = await this.db.rpc("append_ai_runtime_event", {
-      p_execution_id: params.execution.id,
-      p_user_id: params.execution.userId,
-      p_provider: params.execution.provider,
-      p_event_type: type,
-      p_payload: payload,
-      p_provider_event_id: params.providerEventId,
-      p_schema_version: 1,
-    });
-    return mapEvent(requiredData(data, error));
+  appendEvent(params: AppendEventParams): Promise<AiExecutionEvent> {
+    return appendEvent(this.db, params);
   }
 
-  async createApproval(params: {
-    execution: AiExecution;
-    sessionGeneration: number;
-    approval: Extract<
-      AiExecutionEventPayload,
-      { type: "approval_requested" }
-    >["approval"];
-  }): Promise<void> {
-    const nativeRequestId = params.approval.metadata?.nativeRequestId;
-    const { error } = await this.db.from("ai_runtime_approvals").upsert(
-      {
-        id: params.approval.id,
-        execution_id: params.execution.id,
-        user_id: params.execution.userId,
-        tool_call_id: params.approval.toolCallId ?? params.approval.id,
-        provider_correlation_id:
-          typeof nativeRequestId === "string" ? nativeRequestId : undefined,
-        session_generation: params.sessionGeneration,
-        policy_snapshot: params.execution.request.toolPolicy,
-        request: params.approval,
-        status: "pending",
-        expires_at: params.approval.expiresAt,
-      },
-      { onConflict: "id" },
-    );
-    if (error) throw new Error(error.message);
+  createApproval(params: CreateApprovalParams): Promise<void> {
+    return createApproval(this.db, params);
   }
 
-  async decideApproval(params: {
-    executionId: string;
-    userId: string;
-    decision: import("../../core/types").AiExecutionApprovalDecision;
-  }): Promise<void> {
-    const { error } = await this.db
-      .from("ai_runtime_approvals")
-      .update({
-        status:
-          params.decision.decision === "approved" ? "approved" : "rejected",
-        decision: params.decision,
-        decided_at: params.decision.decidedAt,
-      })
-      .eq("id", params.decision.approvalId)
-      .eq("execution_id", params.executionId)
-      .eq("user_id", params.userId);
-    if (error) throw new Error(error.message);
+  decideApproval(params: DecideApprovalParams): Promise<void> {
+    return decideApproval(this.db, params);
   }
 
-  async createArtifact(params: {
-    execution: AiExecution;
-    artifact: Extract<
-      AiExecutionEventPayload,
-      { type: "artifact_created" }
-    >["artifact"];
-  }): Promise<void> {
-    const { error } = await this.db.from("ai_runtime_artifacts").upsert({
-      id: params.artifact.id,
-      execution_id: params.execution.id,
-      user_id: params.execution.userId,
-      title: params.artifact.title,
-      artifact_type: params.artifact.type,
-      payload: params.artifact,
-      storage_path: params.artifact.storageObjectId,
-    });
-    if (error) throw new Error(error.message);
+  createArtifact(params: CreateArtifactParams): Promise<void> {
+    return createArtifact(this.db, params);
   }
 
-  async issueMcpToken(params: {
-    execution: AiExecution;
-    scopes: string[];
-    ttlMs?: number;
-  }): Promise<string> {
-    const token = `memex_run_${randomBytes(32).toString("base64url")}`;
-    const tokenHash = createHash("sha256").update(token).digest("base64url");
-    const { error } = await this.db.from("ai_runtime_mcp_tokens").insert({
-      token_hash: tokenHash,
-      execution_id: params.execution.id,
-      user_id: params.execution.userId,
-      scopes: params.scopes,
-      expires_at: new Date(
-        Date.now() + (params.ttlMs ?? 60 * 60_000),
-      ).toISOString(),
-    });
-    if (error) throw new Error(error.message);
-    return token;
+  issueMcpToken(params: IssueMcpTokenParams): Promise<string> {
+    return issueMcpToken(this.db, params);
   }
 
-  async revokeMcpTokens(executionId: string): Promise<void> {
-    const { error } = await this.db
-      .from("ai_runtime_mcp_tokens")
-      .update({ revoked_at: new Date().toISOString() })
-      .eq("execution_id", executionId)
-      .is("revoked_at", null);
-    if (error) throw new Error(error.message);
+  revokeMcpTokens(executionId: string): Promise<void> {
+    return revokeMcpTokens(this.db, executionId);
   }
 
   async persistChatExecution(params: {

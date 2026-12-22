@@ -6,6 +6,11 @@ import type {
   AiRuntimeJsonObject,
   AiRuntimeJsonValue,
   AiRuntimeProvider,
+  AiExecution,
+  AiExecutionApprovalDecision,
+  AiExecutionEventPayload,
+  AiExecutionSessionBinding,
+  AiExecutionStatus,
 } from "../core/types";
 
 export interface AiRuntimeConnectionCredential {
@@ -148,4 +153,117 @@ export interface PutTaskPreferenceParams {
   connectionId: string | null;
   modelId?: string | null;
   betaEnabled: boolean;
+}
+
+/** What a connection could do when its session or execution started. */
+export type ConnectionCapabilities = AiRuntimeConnection["capabilities"];
+
+export interface SessionRequestParams {
+  userId: string;
+  connection: AiRuntimeConnection;
+  request: AiExecutionRequest;
+}
+
+export interface ResolveConversationRestartParams {
+  userId: string;
+  connectionId: string;
+  threadId: string;
+  messageId: string;
+  expectedRevision?: number;
+}
+
+export interface RestartConversationParams {
+  userId: string;
+  connection: AiRuntimeConnection;
+  request: AiExecutionRequest;
+  currentSessionId?: string;
+}
+
+export interface RecentCheckpointsParams {
+  userId: string;
+  connectionId: string;
+  updatedAfter: string;
+  limit?: number;
+}
+
+export interface CommitCheckpointParams {
+  sessionId: string;
+  executionId: string;
+  expectedGeneration: number;
+  leaseToken: string;
+  nativeSessionId?: string;
+  stateBundlePath?: string;
+  stateBundleChecksum?: string;
+  lastSequence: number;
+}
+
+export interface SessionLeaseParams {
+  sessionId: string;
+  executionId: string;
+  leaseToken: string;
+}
+
+export interface CreateExecutionParams {
+  request: AiExecutionRequest;
+  connection: AiRuntimeConnection;
+  session: AiExecutionSessionBinding;
+}
+
+export interface UpdateExecutionParams {
+  userId: string;
+  executionId: string;
+  status: AiExecutionStatus;
+  expectedStatuses?: AiExecutionStatus[];
+  error?: AiExecution["error"];
+  result?: AiExecution["result"];
+}
+
+export interface StartExecutionAttemptParams {
+  userId: string;
+  connectionId: string;
+  sessionId: string;
+  executionId: string;
+  expectedGeneration: number;
+  leaseToken: string;
+}
+
+export interface IssueMcpTokenParams {
+  execution: AiExecution;
+  scopes: string[];
+  ttlMs?: number;
+}
+
+export interface TerminalEventParams {
+  userId: string;
+  executionId: string;
+  sequence: number;
+}
+
+export interface AppendEventParams {
+  execution: AiExecution;
+  payload: AiExecutionEventPayload;
+  providerEventId?: string;
+}
+
+export interface CreateApprovalParams {
+  execution: AiExecution;
+  sessionGeneration: number;
+  approval: Extract<
+    AiExecutionEventPayload,
+    { type: "approval_requested" }
+  >["approval"];
+}
+
+export interface DecideApprovalParams {
+  executionId: string;
+  userId: string;
+  decision: AiExecutionApprovalDecision;
+}
+
+export interface CreateArtifactParams {
+  execution: AiExecution;
+  artifact: Extract<
+    AiExecutionEventPayload,
+    { type: "artifact_created" }
+  >["artifact"];
 }
