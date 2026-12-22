@@ -180,7 +180,7 @@ export type MemexInstanceDiscovery = z.infer<
   typeof memexInstanceDiscoverySchema
 >;
 
-export const memexClientTypeSchema = z.enum(MEMEX_CLIENT_TYPES);
+const memexClientTypeSchema = z.enum(MEMEX_CLIENT_TYPES);
 
 export const memexClientDescriptorSchema = z
   .object({

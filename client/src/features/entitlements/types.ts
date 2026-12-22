@@ -6,7 +6,6 @@ export {
   MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
   MOBILE_UPGRADE_RESULT_EVENT_TYPE,
   type MobileUpgradeBridgeResult,
-  type MobileUpgradeResultStatus,
 } from "@app/common/features/entitlements/mobile-upgrade-bridge";
 
 export interface UpgradeFlowRequest {

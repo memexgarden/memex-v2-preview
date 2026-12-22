@@ -262,7 +262,3 @@ export function createInstanceSetupRuntime(params: {
     },
   };
 }
-
-export type InstanceSetupRuntime = ReturnType<
-  typeof createInstanceSetupRuntime
->;

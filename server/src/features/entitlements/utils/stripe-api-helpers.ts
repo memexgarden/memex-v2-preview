@@ -1,4 +1,4 @@
-export interface StripeErrorResponse {
+interface StripeErrorResponse {
   error?: {
     message?: string;
   };

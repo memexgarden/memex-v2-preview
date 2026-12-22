@@ -7,7 +7,7 @@ import {
   getPendingCheckoutVariantId,
 } from "@/features/auth";
 
-export interface CheckoutRouteLogicInputs {
+interface CheckoutRouteLogicInputs {
   search: string;
 }
 

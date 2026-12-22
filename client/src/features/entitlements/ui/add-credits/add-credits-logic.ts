@@ -69,8 +69,7 @@ function getCreditPackOptions(isNativePurchase: boolean): CreditPackOption[] {
  * - `waiting`: the payment runs, or the Stripe tab is open.
  * - `success`: the credits were added.
  */
-export type AddCreditsStep =
-  "packs" | "confirm" | "checkout" | "waiting" | "success";
+type AddCreditsStep = "packs" | "confirm" | "checkout" | "waiting" | "success";
 
 export interface AddCreditsLogicState {
   step: AddCreditsStep;
@@ -88,7 +87,7 @@ export interface AddCreditsLogicState {
   usageBalanceMicros: number | null;
 }
 
-export interface AddCreditsLogicInputs {
+interface AddCreditsLogicInputs {
   /** Leaves the Add Credits view for the menu. */
   onBack?: () => void;
   onPaid?: () => void;

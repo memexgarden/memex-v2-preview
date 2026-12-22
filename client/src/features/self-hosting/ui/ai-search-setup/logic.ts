@@ -19,13 +19,9 @@ import type {
 import type { FeatureSettingsReader } from "../../types";
 import { MemexGardenFramePlugin } from "../memex-account/frame-plugin";
 import { waitForRestartEffect } from "../wait-for-restart";
-import type {
-  AiSearchPayment,
-  AiSearchSetupState,
-  AiSearchSetupStep,
-} from "./types";
+import type { AiSearchPayment, AiSearchSetupState } from "./types";
 
-export type { AiSearchPayment, AiSearchSetupState, AiSearchSetupStep };
+export type { AiSearchPayment, AiSearchSetupState };
 
 type Inputs = {
   /** What was missing for the last AI search. */

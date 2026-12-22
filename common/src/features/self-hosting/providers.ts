@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const memexSocialOperationSchema = z.enum([
+const memexSocialOperationSchema = z.enum([
   "youtube-transcript",
   "youtube-video",
   "youtube-audio",
@@ -48,7 +48,7 @@ export type MemexSocialProviderCapabilities = z.infer<
   typeof memexSocialProviderCapabilitiesSchema
 >;
 
-export const memexSocialProviderErrorSchema = z.object({
+const memexSocialProviderErrorSchema = z.object({
   error: z.literal("memex_social_provider_error"),
   code: z.enum([
     "not_configured",

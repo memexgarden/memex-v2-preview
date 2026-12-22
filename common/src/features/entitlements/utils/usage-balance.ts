@@ -4,7 +4,6 @@ import {
   normalizeUsageMicros,
   USD_MICROS_PER_USD,
   USAGE_BALANCE_EPSILON_MICROS,
-  usdToUsageMicros,
 } from "@app/common/features/usage-pricing/types";
 
 export {
@@ -12,9 +11,9 @@ export {
   usdToUsageMicros,
 } from "@app/common/features/usage-pricing/types";
 
-export const USAGE_MICROS_PER_USD = USD_MICROS_PER_USD;
+const USAGE_MICROS_PER_USD = USD_MICROS_PER_USD;
 
-export interface PlanUsageEconomics {
+interface PlanUsageEconomics {
   managedAiMarkupMultiplier: number;
   managedAiMarkupRate: number;
 }
@@ -24,7 +23,7 @@ const PLAN_INDEPENDENT_USAGE_ECONOMICS: PlanUsageEconomics = {
   managedAiMarkupRate: MODEL_CREDIT_MARKUP_MULTIPLIER,
 };
 
-export const PLAN_USAGE_ECONOMICS_BY_TIER = {
+const PLAN_USAGE_ECONOMICS_BY_TIER = {
   starter: PLAN_INDEPENDENT_USAGE_ECONOMICS,
   reader: PLAN_INDEPENDENT_USAGE_ECONOMICS,
   unlimited: PLAN_INDEPENDENT_USAGE_ECONOMICS,
@@ -36,7 +35,7 @@ export const PLAN_USAGE_ECONOMICS_BY_TIER = {
   selfhost: PLAN_INDEPENDENT_USAGE_ECONOMICS,
 } as const satisfies Record<BillingPlanTierId, PlanUsageEconomics>;
 
-export const DEFAULT_USAGE_BALANCE_TIER_ID: BillingPlanTierId = "starter";
+const DEFAULT_USAGE_BALANCE_TIER_ID: BillingPlanTierId = "starter";
 
 export function getTotalUsageBalanceMicros(
   balance:
@@ -68,21 +67,6 @@ export function hasSufficientUsageBalanceMicros(
   );
 }
 
-export function subtractUsageBalanceMicros(
-  balanceMicros: number | null | undefined,
-  chargeMicros: number | null | undefined,
-): number {
-  const normalizedBalance = normalizeUsageMicros(balanceMicros);
-  const normalizedCharge = normalizeUsageMicros(chargeMicros);
-
-  if (normalizedCharge === 0) {
-    return normalizedBalance;
-  }
-
-  const remaining = normalizedBalance - normalizedCharge;
-  return remaining > USAGE_BALANCE_EPSILON_MICROS ? remaining : 0;
-}
-
 export function resolveBillingPlanTierIdFromPlanId(
   planId?: BillingPlanId | null,
 ): BillingPlanTierId {
@@ -102,24 +86,8 @@ export function resolveBillingPlanTierIdFromPlanId(
   return isBillingPlanTierId(tierId) ? tierId : DEFAULT_USAGE_BALANCE_TIER_ID;
 }
 
-export function getPlanUsageEconomics(
-  tierId?: BillingPlanTierId | null,
-): PlanUsageEconomics {
-  return PLAN_USAGE_ECONOMICS_BY_TIER[tierId ?? DEFAULT_USAGE_BALANCE_TIER_ID];
-}
-
-export function getPlanUsageEconomicsForPlanId(
-  planId?: BillingPlanId | null,
-): PlanUsageEconomics {
-  return getPlanUsageEconomics(resolveBillingPlanTierIdFromPlanId(planId));
-}
-
 export function usageMicrosToUsd(micros: number): number {
   return normalizeUsageMicros(micros) / USAGE_MICROS_PER_USD;
-}
-
-export function getUsageBalanceGrantMicros(amountUsd: number): number {
-  return usdToUsageMicros(amountUsd);
 }
 
 // One credit is one US cent of usage balance.
@@ -157,36 +125,6 @@ export function formatCreditsCompact(micros: number): string {
   }).format(usageMicrosToCredits(micros));
 }
 
-export function calculateRegularUsageChargeMicros(params: {
-  listPriceMicros: number;
-  tierId?: BillingPlanTierId | null;
-}): number {
-  const listPriceMicros = normalizeUsageMicros(params.listPriceMicros);
-  if (listPriceMicros === 0) {
-    return 0;
-  }
-
-  return listPriceMicros;
-}
-
-export function formatAiModelUsageMarkupMultiplier(
-  markupMultiplier: number,
-): string {
-  const normalizedMultiplier =
-    normalizeAiModelMarkupMultiplier(markupMultiplier);
-  const formattedMultiplier = Number.isInteger(normalizedMultiplier)
-    ? normalizedMultiplier
-    : normalizedMultiplier.toFixed(1);
-
-  return `${formattedMultiplier}x`;
-}
-
-export function isAiModelSelectionAvailableForPlanId(
-  _planId?: BillingPlanId | null,
-): boolean {
-  return true;
-}
-
 export function formatUsageBalanceUsd(
   micros: number,
   options?: {
@@ -207,8 +145,4 @@ function isBillingPlanTierId(value: string): value is BillingPlanTierId {
     PLAN_USAGE_ECONOMICS_BY_TIER,
     value,
   );
-}
-
-function normalizeAiModelMarkupMultiplier(value: number): number {
-  return Number.isFinite(value) && value > 0 ? value : 1;
 }

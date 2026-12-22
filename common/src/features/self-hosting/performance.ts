@@ -2,16 +2,12 @@ import { z } from "zod";
 
 export const MEMEX_PERFORMANCE_SETTINGS_VERSION = 1;
 
-export const memexPerformancePresetIdSchema = z.enum([
-  "eco",
-  "normal",
-  "poweruser",
-]);
+const memexPerformancePresetIdSchema = z.enum(["eco", "normal", "poweruser"]);
 export type MemexPerformancePresetId = z.infer<
   typeof memexPerformancePresetIdSchema
 >;
 
-export const memexPerformanceSelectionIdSchema = z.enum([
+const memexPerformanceSelectionIdSchema = z.enum([
   "eco",
   "normal",
   "poweruser",
@@ -30,32 +26,22 @@ export type MemexPerformanceSettingValue = z.infer<
   typeof memexPerformanceSettingValueSchema
 >;
 
-export const memexPerformancePresetSchema = z.object({
+const memexPerformancePresetSchema = z.object({
   id: memexPerformancePresetIdSchema,
   label: z.string().min(1),
   description: z.string().min(1),
   ramBudget: z.string().min(1),
   monthlyCost: z.string().min(1),
 });
-export type MemexPerformancePreset = z.infer<
-  typeof memexPerformancePresetSchema
->;
-
-export const memexPerformanceGroupSchema = z.object({
+const memexPerformanceGroupSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
 });
-export type MemexPerformanceGroup = z.infer<typeof memexPerformanceGroupSchema>;
-
-export const memexPerformanceSettingOptionSchema = z.object({
+const memexPerformanceSettingOptionSchema = z.object({
   value: z.string().min(1),
   label: z.string().min(1),
 });
-export type MemexPerformanceSettingOption = z.infer<
-  typeof memexPerformanceSettingOptionSchema
->;
-
-export const memexPerformanceSettingDefinitionSchema = z.object({
+const memexPerformanceSettingDefinitionSchema = z.object({
   id: z.string().min(1),
   group: z.string().min(1),
   label: z.string().min(1),
@@ -98,7 +84,7 @@ export type MemexPerformanceSettingsDocument = z.infer<
   typeof memexPerformanceSettingsDocumentSchema
 >;
 
-export const memexPerformancePendingRequestSchema = z.object({
+const memexPerformancePendingRequestSchema = z.object({
   requestId: z.string().min(1),
   requestedAt: z.string().datetime(),
   changedSettingIds: z.array(z.string().min(1)),
@@ -108,7 +94,7 @@ export type MemexPerformancePendingRequest = z.infer<
   typeof memexPerformancePendingRequestSchema
 >;
 
-export const memexPerformanceOperationResultSchema = z.object({
+const memexPerformanceOperationResultSchema = z.object({
   requestId: z.string().min(1),
   status: z.enum(["complete", "failed"]),
   finishedAt: z.string().datetime(),
@@ -118,7 +104,7 @@ export type MemexPerformanceOperationResult = z.infer<
   typeof memexPerformanceOperationResultSchema
 >;
 
-export const memexPerformanceStatusResponseSchema = z.object({
+const memexPerformanceStatusResponseSchema = z.object({
   catalogue: memexPerformanceCatalogueSchema,
   current: memexPerformanceSettingsDocumentSchema.nullable(),
   pending: memexPerformancePendingRequestSchema.nullable(),

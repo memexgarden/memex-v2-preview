@@ -11,9 +11,6 @@ import type {
   BillingPlanId,
 } from "@app/common/features/entitlements/types";
 
-export { BILLING_PLAN_CATALOG };
-export type { BillingPlanCatalogEntry as StripePriceEntitlementCatalogEntry } from "@app/common/features/entitlements/plan-catalog";
-
 // Stripe price ids belong to the operator's Stripe account, so they come
 // from the deployment: STRIPE_PRICE_IDS is a JSON object of catalog plan id
 // to its price ids. A credit pack's checkout uses its first id; every id

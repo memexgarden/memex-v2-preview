@@ -32,9 +32,6 @@ export const IDLE_WAKER_WORKER_CHANNELS = [
   "ai_runtime_connection_connected",
 ] as const;
 
-export type IdleWakerWorkerChannel =
-  (typeof IDLE_WAKER_WORKER_CHANNELS)[number];
-
 /**
  * The first wall-clock slot of a schedule after `nowMs`. Slots are the
  * multiples of `intervalMs` since the Unix epoch, so every process that hosts
@@ -68,14 +65,14 @@ export type IdleWakerStartupCheck = {
   onlyIfSql?: string;
 };
 
-export type IdleWakerCaptureErrorOptions = {
+type IdleWakerCaptureErrorOptions = {
   context: string;
   extras?: Record<string, string | number | boolean | null | undefined>;
   fingerprint?: string[];
   tags?: Record<string, string>;
 };
 
-export type IdleWakerCaptureError = (
+type IdleWakerCaptureError = (
   error: unknown,
   options: IdleWakerCaptureErrorOptions,
 ) => void | Promise<unknown>;

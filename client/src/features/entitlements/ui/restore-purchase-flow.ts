@@ -54,7 +54,7 @@ async function postRestorePurchaseRequest(
   throw new Error("Mobile app bridge unavailable");
 }
 
-export function isIOSMobileAppWebView(windowObject: Window): boolean {
+function isIOSMobileAppWebView(windowObject: Window): boolean {
   return isNativeHostCapabilityAvailable(
     windowObject,
     "nativeRestorePurchases",

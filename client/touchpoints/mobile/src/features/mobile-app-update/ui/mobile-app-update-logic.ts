@@ -55,7 +55,7 @@ function compareNativeAppVersions(
   return 0;
 }
 
-export type NativeAppUpdateAvailableState = Extract<
+type NativeAppUpdateAvailableState = Extract<
   NativeAppUpdateCheckResult,
   { status: "available" }
 >;

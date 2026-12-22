@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  MEMEX_EXTENSION_PAIRING_MESSAGE,
-  MEMEX_EXTENSION_PROFILE_MESSAGE,
-} from "./pairing-protocol";
+import { MEMEX_EXTENSION_PAIRING_MESSAGE } from "./pairing-protocol";
 
 export * from "./pairing-protocol";
 
@@ -16,18 +13,12 @@ export const memexPendingPairingSchema = z.object({
   expiresAt: z.number().int().positive(),
 });
 
-export type MemexPendingPairing = z.infer<typeof memexPendingPairingSchema>;
-
 export const memexExtensionPairingMessageSchema = z.object({
   type: z.literal(MEMEX_EXTENSION_PAIRING_MESSAGE),
   instanceId: z.string().uuid(),
   nonce: z.string().min(32).max(256),
   code: z.string().min(32).max(512),
 });
-
-export type MemexExtensionPairingMessage = z.infer<
-  typeof memexExtensionPairingMessageSchema
->;
 
 export const memexCreatePairingCodeRequestSchema = z.object({
   extensionId: z.string().regex(/^[a-p]{32}$/),

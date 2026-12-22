@@ -9,23 +9,9 @@ import type {
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { isFreeTrialActive } from "@app/common/features/entitlements/free-trial";
 
-export type PricingMode = "payg" | "subscription";
-export type BillingPeriod = "monthly" | "yearly";
 export type PublicPlanSelection = "trial" | "we-host" | "self-host";
 export type HostedBillingPeriod = "monthly" | "yearly" | "lifetime";
 
-export type PlanType =
-  | "starter"
-  | "reader"
-  | "unlimited"
-  | "analyst"
-  | "creator"
-  | "lifetime"
-  | "byok"
-  | "byok-lifetime"
-  | "starter-lifetime"
-  | "reader-lifetime"
-  | "analyst-lifetime";
 export interface CheckoutOption {
   variantId: string;
   productId?: string | number;
@@ -40,36 +26,6 @@ export function getCheckoutOption(
   return {
     variantId: String(plan.variantId),
     productId: plan.productId,
-  };
-}
-
-export function resolveCheckoutCatalogOption(params: {
-  availablePlans?: AvailablePlansOutput | null;
-  plan: PlanType;
-  pricingMode: PricingMode;
-  billingPeriod: BillingPeriod;
-}): CheckoutOption | null {
-  const targetBillingPeriod =
-    params.pricingMode === "payg" ? "one_time" : params.billingPeriod;
-  const matchingPlan = params.availablePlans?.plans.find(
-    (availablePlan) =>
-      availablePlan.tierId === params.plan &&
-      availablePlan.pricingMode === params.pricingMode &&
-      availablePlan.billingPeriod === targetBillingPeriod,
-  );
-
-  if (matchingPlan == null) {
-    return null;
-  }
-
-  const variantId = String(matchingPlan.variantId).trim();
-  if (!variantId) {
-    return null;
-  }
-
-  return {
-    variantId,
-    productId: matchingPlan.productId,
   };
 }
 

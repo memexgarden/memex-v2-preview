@@ -2,11 +2,11 @@ import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
 
 export { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
 
-export const MODEL_CREDIT_MARKUP_BASIS_POINTS = 1_500;
+const MODEL_CREDIT_MARKUP_BASIS_POINTS = 1_500;
 export const MODEL_CREDIT_MARKUP_MULTIPLIER =
   1 + MODEL_CREDIT_MARKUP_BASIS_POINTS / 10_000;
 
-export const MODEL_CREDIT_TOP_UP_PRESETS_USD = [10, 25, 50, 100] as const;
+const MODEL_CREDIT_TOP_UP_PRESETS_USD = [10, 25, 50, 100] as const;
 
 export type ModelCreditTopUpUsd =
   (typeof MODEL_CREDIT_TOP_UP_PRESETS_USD)[number];
@@ -142,7 +142,7 @@ export const AI_PROVIDER_GATEWAY_HEADERS = {
   processingJobId: "x-memex-processing-job-id",
 } as const;
 
-export const AI_PROVIDER_GATEWAY_ERROR_CODES = [
+const AI_PROVIDER_GATEWAY_ERROR_CODES = [
   "provider_key_missing",
   "provider_key_invalid",
 ] as const;

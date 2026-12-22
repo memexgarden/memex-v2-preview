@@ -19,7 +19,7 @@ const STRIPE_MODEL_CREDIT_DISPUTE_EVENT_TYPES = new Set([
   "charge.dispute.closed",
 ]);
 
-export function isModelCreditTopUpUsd(
+function isModelCreditTopUpUsd(
   amountUsd: unknown,
 ): amountUsd is ModelCreditTopUpUsd {
   return (
@@ -44,7 +44,7 @@ function assertValidModelCreditTopUp(metadata: ModelCreditTopUpMetadata): void {
   }
 }
 
-export function assertPaidModelCreditCheckout(params: {
+function assertPaidModelCreditCheckout(params: {
   resource: StripeModelCreditWebhookResource;
   metadata: ModelCreditTopUpMetadata;
 }): void {

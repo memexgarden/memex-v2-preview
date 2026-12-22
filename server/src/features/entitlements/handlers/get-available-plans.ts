@@ -3,12 +3,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import {
-  resolveAvailablePlanById,
-  resolveBillingCatalog,
-} from "../utils/billing-catalog";
-
-export { resolveAvailablePlanById, resolveBillingCatalog };
 
 export async function getAvailablePlans(
   _payload: Record<string, never>,

@@ -12,9 +12,6 @@ export const DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN = `http://localhost:${DEFAULT_LO
 export const MEMEX_API_KEY_HEADER = "x-memex-key";
 /** The query parameter that carries a Memex project key where a header cannot (WebSocket URLs). */
 export const MEMEX_API_KEY_QUERY_PARAM = "key";
-export const MEMEX_PUBLISHABLE_KEY_PREFIX = "mx_publishable_";
-export const MEMEX_SECRET_KEY_PREFIX = "mx_secret_";
-
 export interface MemexPublicEndpoints {
   publicOrigin: string;
   dashboardUrl: string;

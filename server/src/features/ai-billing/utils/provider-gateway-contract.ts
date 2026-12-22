@@ -1,6 +1,5 @@
 import {
   AI_PROVIDER_GATEWAY_HEADERS,
-  isAiProviderGatewayErrorCode,
   type AIModelSelection,
   type AiBillingScope,
   type AiProviderGatewayErrorCode,
@@ -123,8 +122,6 @@ export function parseAiProviderGatewayRequestContext(params: {
     },
   };
 }
-
-export { isAiProviderGatewayErrorCode };
 
 export function createAiProviderGatewayErrorResponse(
   error: AiProviderGatewayError,

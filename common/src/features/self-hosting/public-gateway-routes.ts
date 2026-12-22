@@ -4,30 +4,25 @@ import {
   STORAGE_PUBLIC_OBJECT_PATH,
 } from "./types";
 
-export {
-  STORAGE_PUBLIC_IMAGE_RENDER_PATH,
-  STORAGE_PUBLIC_OBJECT_PATH,
-} from "./types";
-
 export const PUBLIC_GATEWAY_API_PREFIX = "/api";
-export const PUBLIC_GATEWAY_MEDIA_PREFIX = "/media";
+const PUBLIC_GATEWAY_MEDIA_PREFIX = "/media";
 export const PUBLIC_GATEWAY_MODEL_PREFIX = "/models/parakeet/";
-export const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_API_PATH =
+const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_API_PATH =
   "/.well-known/oauth-authorization-server/api";
-export const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_ROOT_PATH =
+const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_ROOT_PATH =
   "/.well-known/oauth-authorization-server";
-export const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_UPSTREAM_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/mcp-server/.well-known/oauth-authorization-server`;
-export const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_FORWARDED_PATH =
+const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_UPSTREAM_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/mcp-server/.well-known/oauth-authorization-server`;
+const PUBLIC_GATEWAY_OAUTH_AUTHORIZATION_SERVER_FORWARDED_PATH =
   "/api/.well-known/oauth-authorization-server";
-export const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_ROOT_PATH =
+const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_ROOT_PATH =
   "/.well-known/oauth-protected-resource";
-export const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_MCP_PATH =
+const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_MCP_PATH =
   "/.well-known/oauth-protected-resource/api/mcp";
-export const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_ROOT_UPSTREAM_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/mcp-server/.well-known/oauth-protected-resource`;
-export const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_ROOT_FORWARDED_PATH =
+const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_ROOT_UPSTREAM_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/mcp-server/.well-known/oauth-protected-resource`;
+const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_ROOT_FORWARDED_PATH =
   "/api/.well-known/oauth-protected-resource";
-export const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_MCP_UPSTREAM_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/mcp-server/.well-known/oauth-protected-resource/mcp`;
-export const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_MCP_FORWARDED_PATH =
+const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_MCP_UPSTREAM_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/mcp-server/.well-known/oauth-protected-resource/mcp`;
+const PUBLIC_GATEWAY_OAUTH_PROTECTED_RESOURCE_MCP_FORWARDED_PATH =
   "/api/.well-known/oauth-protected-resource/mcp";
 
 export type PublicGatewayOAuthWellKnownRoute = {
@@ -73,7 +68,7 @@ export const resolvePublicGatewayOAuthWellKnownRoute = (
 
 export type MemexFunctionTier = "always-on" | "serverless";
 
-export const ALWAYS_ON_FUNCTION_SLUGS: ReadonlySet<string> = new Set([
+const ALWAYS_ON_FUNCTION_SLUGS: ReadonlySet<string> = new Set([
   "stream-search",
   "search",
   "search-content",
@@ -102,7 +97,7 @@ export const extractPublicGatewayFunctionSlug = (pathname: string): string =>
 
 const PUBLIC_IMAGE_PATH_PREFIX = "/image/";
 
-export const IMAGE_TRANSFORM_QUERY_KEYS = new Set([
+const IMAGE_TRANSFORM_QUERY_KEYS = new Set([
   "width",
   "height",
   "resize",
@@ -110,7 +105,7 @@ export const IMAGE_TRANSFORM_QUERY_KEYS = new Set([
   "format",
 ]);
 
-export const PARAKEET_MODEL_ARTIFACTS: Record<
+const PARAKEET_MODEL_ARTIFACTS: Record<
   string,
   { repository: string; revision: string; files: ReadonlySet<string> }
 > = {
@@ -164,7 +159,7 @@ export const isPublicGatewayPathAtOrBelow = (
   prefix: string,
 ): boolean => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
-export const stripPublicGatewayPathPrefix = (
+const stripPublicGatewayPathPrefix = (
   pathname: string,
   prefix: string,
 ): string => pathname.slice(prefix.length) || "/";

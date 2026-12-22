@@ -8,14 +8,12 @@ import {
 
 export const MEMEX_BACKEND_PROFILE_STORAGE_KEY =
   "memex-self-hosting:backend-profiles:v1";
-export const MEMEX_ACTIVE_BACKEND_PROFILE_STORAGE_KEY =
-  "memex-self-hosting:active-backend-profile:v1";
 export const MEMEX_PENDING_PAIRING_STORAGE_KEY =
   "memex-self-hosting:pending-pairing:v1";
 export const MEMEX_COMPATIBILITY_STORAGE_KEY =
   "memex-self-hosting:compatibility:v1";
 
-export const memexBackendProfileSchema = z.object({
+const memexBackendProfileSchema = z.object({
   id: z.string().uuid(),
   kind: z.enum(["hosted", "self-hosted"]),
   discovery: memexInstanceDiscoverySchema,

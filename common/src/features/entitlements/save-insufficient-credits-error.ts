@@ -1,4 +1,4 @@
-export const SAVE_INSUFFICIENT_CREDITS_ERROR =
+const SAVE_INSUFFICIENT_CREDITS_ERROR =
   "You are out of credits. Add credits to keep saving.";
 export const SAVE_INSUFFICIENT_CREDITS_ERROR_CODE =
   "SAVE_CONTENT_INSUFFICIENT_CREDITS";

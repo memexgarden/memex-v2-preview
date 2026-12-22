@@ -2,17 +2,12 @@ import type { ContentType } from "../page-interactions/types";
 import type { ContentApiContentType } from "../content-api/types";
 import {
   USAGE_LIST_PRICE_MICROS,
-  USAGE_PRICE_USD,
   usdToUsageMicros,
 } from "@app/common/features/usage-pricing/types";
 
-export {
-  TRANSCRIPTION_BILLING_INTERVAL_SECONDS,
-  USAGE_LIST_PRICE_MICROS,
-  USAGE_PRICE_USD,
-} from "@app/common/features/usage-pricing/types";
+export { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
 
-export const AUTO_TAG_AI_PROMPT_BILLING_INTERVAL_CHARACTERS = 500;
+const AUTO_TAG_AI_PROMPT_BILLING_INTERVAL_CHARACTERS = 500;
 export const PDF_PAGES_PER_BILLING_BLOCK = 5;
 export const NEW_USER_TRIAL_USAGE_BALANCE_MICROS = usdToUsageMicros(1);
 export const LOW_CREDIT_REMINDER_THRESHOLDS_MICROS = [
@@ -107,42 +102,7 @@ export function getPdfSaveUsageMicros(pageCount: number): number {
   );
 }
 
-export const USAGE_PRICE_DISPLAY_ITEMS: Array<{
-  title: string;
-  subtext?: string;
-  variableName: UsageListPriceKey;
-}> = [
-  {
-    title: "Saved item",
-    subtext:
-      "Web pages, videos, images and most posts. The X post list price is twice the rate shown. Notes are free.",
-    variableName: "SAVED_PAGE",
-  },
-  {
-    title: "PDF",
-    subtext: `Per ${PDF_PAGES_PER_BILLING_BLOCK} pages`,
-    variableName: "PDF_PER_PAGE_BLOCK",
-  },
-  {
-    title: "Transcription per hour",
-    variableName: "TRANSCRIPTION_PER_HOUR",
-  },
-  {
-    title: "Premium transcription per hour",
-    variableName: "TRANSCRIPTION_PREMIUM_PER_HOUR",
-  },
-];
-
 export const AI_MANAGED_CHAT_MIN_START_USAGE_MICROS =
   USAGE_LIST_PRICE_MICROS.AI_CHAT_THREAD;
 
 export const CLIENT_ACTION_MIN_START_USAGE_MICROS = usdToUsageMicros(0.01);
-
-const WEBSITE_AI_SUMMARY_OR_CHAT_TURN_AVERAGE_TOKENS = 5000;
-
-export const WEBSITE_AI_SUMMARY_OR_CHAT_TURN_PRICE_USD =
-  ((WEBSITE_AI_SUMMARY_OR_CHAT_TURN_AVERAGE_TOKENS * 2) / 1000) *
-  USAGE_PRICE_USD.AI_USAGE_PER_1000_TOKENS;
-
-export const WEBSITE_AI_SUMMARY_OR_CHAT_TURN_USAGE_LIST_PRICE_MICROS =
-  usdToUsageMicros(WEBSITE_AI_SUMMARY_OR_CHAT_TURN_PRICE_USD);

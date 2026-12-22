@@ -109,7 +109,7 @@ function writeUpdate(update: MemexServerUpdate): Promise<void> {
   });
 }
 
-export async function isServerUpdateRequired(
+async function isServerUpdateRequired(
   profile: MemexBackendProfile,
 ): Promise<boolean> {
   if (profile.kind !== "self-hosted") return false;

@@ -7,12 +7,12 @@ import {
   type AIThinkingLevel,
 } from "@app/common/features/prompt-templates/storage/types";
 
-export const MEMEX_INSUFFICIENT_CREDITS_ERROR =
+const MEMEX_INSUFFICIENT_CREDITS_ERROR =
   "Insufficient Usage balance for AI chat. Please top up.";
-export const AI_CHAT_INSUFFICIENT_CREDITS_ERROR_CODE = "INSUFFICIENT_CREDITS";
-export const USER_OPENROUTER_INSUFFICIENT_CREDITS_ERROR =
+const AI_CHAT_INSUFFICIENT_CREDITS_ERROR_CODE = "INSUFFICIENT_CREDITS";
+const USER_OPENROUTER_INSUFFICIENT_CREDITS_ERROR =
   "Your OpenRouter key is out of credits. Add funds in OpenRouter or switch back to Auto.";
-export const USER_OPENROUTER_INVALID_KEY_ERROR =
+const USER_OPENROUTER_INVALID_KEY_ERROR =
   "Your OpenRouter API key is invalid. Update it and try again.";
 
 const DEPRECATED_AI_CHAT_MODEL_REPLACEMENTS: Record<string, string> = {
@@ -81,12 +81,6 @@ export function resolveAIThinkingConfig(options: {
     thinkingLevel,
     reasoning: options.mode === "deep",
   };
-}
-
-export function isFirstAIChatTurn(
-  messages: ReadonlyArray<{ role: string }>,
-): boolean {
-  return messages.filter((message) => message.role === "user").length === 1;
 }
 
 export function normalizeAIChatOpenRouterError(

@@ -9,9 +9,9 @@ import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "./runtime-config-global";
 
 export { MEMEX_RUNTIME_CONFIG_GLOBAL };
 
-export const MEMEX_RUNTIME_CONFIG_SCHEMA_VERSION = 2;
+const MEMEX_RUNTIME_CONFIG_SCHEMA_VERSION = 2;
 
-export const memexWebRuntimeConfigSchema = z.object({
+const memexWebRuntimeConfigSchema = z.object({
   schemaVersion: z.literal(MEMEX_RUNTIME_CONFIG_SCHEMA_VERSION),
   instanceId: z.string().uuid(),
   displayName: z.string().trim().min(1),

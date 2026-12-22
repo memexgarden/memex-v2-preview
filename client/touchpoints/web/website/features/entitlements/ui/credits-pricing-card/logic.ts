@@ -17,7 +17,7 @@ export interface CreditsPricingStop {
   variantId: string | null;
 }
 
-export interface CreditsPricingLogicInputs {
+interface CreditsPricingLogicInputs {
   stops: CreditsPricingStop[];
   startFree: () => Promise<void>;
 }

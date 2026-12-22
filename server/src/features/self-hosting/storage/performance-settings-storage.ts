@@ -29,7 +29,7 @@ const performanceOperationRequestSchema = z.object({
   restartServices: z.array(z.string().min(1)),
 });
 
-export type PerformanceOperationRequestDocument = z.infer<
+type PerformanceOperationRequestDocument = z.infer<
   typeof performanceOperationRequestSchema
 >;
 

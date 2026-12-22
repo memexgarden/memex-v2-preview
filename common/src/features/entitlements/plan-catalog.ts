@@ -37,8 +37,8 @@ export function isCreditPackPlanId(id?: BillingPlanId | null): boolean {
   return CREDIT_PACK_PLAN_IDS.some((planId) => planId === id);
 }
 
-export const PRO_MONTHLY_CREDITS = 2000;
-export const LIFETIME_TRANSITION_CREDITS = 100_000;
+const PRO_MONTHLY_CREDITS = 2000;
+const LIFETIME_TRANSITION_CREDITS = 100_000;
 
 export interface BillingPlanCatalogEntry {
   id: BillingPlanId;
@@ -229,12 +229,6 @@ export function resolveBillingPlanCatalogEntry(
 
 export function isLifetimeBillingPlan(planId?: BillingPlanId | null): boolean {
   return resolveBillingPlanCatalogEntry(planId)?.pricingMode === "lifetime";
-}
-
-export function hasFreeImportsBillingPlan(
-  planId?: BillingPlanId | null,
-): boolean {
-  return resolveBillingPlanCatalogEntry(planId)?.hasFreeImports === true;
 }
 
 export function getBillingPlanIncludedUsageBalanceMicros(
