@@ -7,10 +7,10 @@ import {
 } from "../testing/fixtures";
 import {
   mapReddit3PostToEntity,
-  mapSubredditAboutToEntity,
   parseReddit3RateLimitInfo,
-  RedditService,
-} from "./reddit-service";
+} from "../utils/reddit-post-mapping";
+import { mapSubredditAboutToEntity } from "../utils/subreddit-mapping";
+import { RedditService } from "./reddit-service";
 
 vi.mock("node:dns/promises", () => ({
   lookup: async () => [{ address: "151.101.1.140", family: 4 }],

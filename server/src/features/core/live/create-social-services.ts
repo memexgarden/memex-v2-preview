@@ -170,8 +170,15 @@ export function createRedditService({
   config: SocialContentProviderConfig;
 }): RedditServiceInterface {
   const getReddit = memoizeAsyncFactory(async () => {
-    const { RedditService, mapReddit3PostToEntity, mapSubredditAboutToEntity } =
-      await import("../../reddit/services/reddit-service.js");
+    const [
+      { RedditService },
+      { mapReddit3PostToEntity },
+      { mapSubredditAboutToEntity },
+    ] = await Promise.all([
+      import("../../reddit/services/reddit-service.js"),
+      import("../../reddit/utils/reddit-post-mapping.js"),
+      import("../../reddit/utils/subreddit-mapping.js"),
+    ]);
     return wrapRedditService({
       acquire,
       config,

@@ -6,11 +6,11 @@ import type {
   Reddit60SubredditAboutResponse,
   RedditServiceInterface,
 } from "../../reddit/types";
+import { mapSubredditAboutToEntity } from "../../reddit/utils/subreddit-mapping";
 import {
-  mapSubredditAboutToEntity,
   mapReddit3PostToEntity,
   parseReddit3RateLimitInfo,
-} from "../../reddit/services/reddit-service";
+} from "../../reddit/utils/reddit-post-mapping";
 import { loadRedditFixture } from "../../reddit/testing/fixtures";
 import {
   ONE_PIXEL_GIF_DATA_URL,
