@@ -14,7 +14,7 @@ import {
 } from "@app/common/features/mobile-browser/mobile-browser-messages";
 import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-session-bridge";
 import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-state-bridge";
-import { buildMobileNativeBridgeDispatchScript } from "../utils/screen-helpers";
+import { buildMobileNativeBridgeDispatchScript } from "../utils/native-dispatch-scripts";
 import {
   emptyShareIntent,
   setupWelcomeScreenTest,

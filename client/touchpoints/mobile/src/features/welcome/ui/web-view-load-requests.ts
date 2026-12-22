@@ -8,8 +8,8 @@ import {
   isInternalWebViewUrl,
   isSameOriginAsDashboard,
   isTopFrameNavigation,
-  MobileBrowserWebViewSurface,
-} from "../utils/screen-helpers";
+} from "../utils/web-view-urls";
+import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { requestAuthFromWebViewSurface } from "./auth-prompt";

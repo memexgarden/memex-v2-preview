@@ -6,12 +6,12 @@ import {
   createSavedChildWebViewState,
   shouldSkipMobileSharePageTools,
 } from "./mobile-save-url-state";
+import { buildMobileSavedUrlInjectionScript } from "../utils/content-script-injection-scripts";
 import {
-  buildMobileSavedUrlInjectionScript,
   createMobileSaveUrlRequestId,
   MOBILE_SAVE_URL_SENT_PILL_MS,
   SaveUrlRequestState,
-} from "../utils/screen-helpers";
+} from "../utils/save-url-request-values";
 import type { WelcomeScreenState } from "./welcome-screen-state";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import { shouldRefreshNativeAuthSessionBeforeSave } from "./welcome-screen-helpers";

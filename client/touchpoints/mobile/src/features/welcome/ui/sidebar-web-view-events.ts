@@ -45,7 +45,7 @@ import {
   isInternalWebViewUrl,
   isMobileSidebarPageUrl,
   isTopFrameNavigation,
-} from "../utils/screen-helpers";
+} from "../utils/web-view-urls";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import {

@@ -7,8 +7,8 @@ import {
   buildMobileSidebarChunksFailureScript,
   buildMobileSidebarChunksInjectionScript,
   MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS,
-  shouldInjectMobileContentScriptIntoUrl,
-} from "../utils/screen-helpers";
+} from "../utils/content-script-injection-scripts";
+import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { logMobileShareStartup } from "./mobile-share-startup-log";

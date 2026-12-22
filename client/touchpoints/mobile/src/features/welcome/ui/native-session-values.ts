@@ -4,10 +4,8 @@ import {
   type NativeMobileDeviceType,
 } from "@app/common/features/ui-environment/viewport-size";
 import { extractOAuthCallbackUrl } from "../utils/auth-callback-routing";
-import {
-  doesAuthSessionMatchApiUrl,
-  getFirstParamValue,
-} from "../utils/screen-helpers";
+import { doesAuthSessionMatchApiUrl } from "../utils/mobile-auth-urls";
+import { getFirstParamValue } from "../utils/web-view-urls";
 import { getWelcomeScreenWebViewUrl } from "./welcome-screen-launch";
 import type {
   WelcomeScreenLogicProps,

@@ -41,7 +41,7 @@ import {
   resolveMobileViewerDestinationUrl,
   updateMobileDashboardReturnState,
 } from "./mobile-navigation-stack";
-import { isYouTubeUrl } from "../utils/screen-helpers";
+import { isYouTubeUrl } from "../utils/web-view-urls";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { dispatchBrowserBridgeMessageToWebView } from "./web-view-surface-scripts";

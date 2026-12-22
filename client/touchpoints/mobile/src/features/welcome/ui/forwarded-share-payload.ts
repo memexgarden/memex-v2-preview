@@ -1,10 +1,10 @@
 import { getJwtSubject } from "~/utils/jwt";
 import {
   buildMobileSharedPayload,
-  buildOriginGuardedScript,
-  createMobileSaveUrlRequestId,
   MobileSharedPayloadItem,
-} from "../utils/screen-helpers";
+} from "../utils/mobile-share-payload";
+import { buildOriginGuardedScript } from "../utils/web-view-injected-scripts";
+import { createMobileSaveUrlRequestId } from "../utils/save-url-request-values";
 import type {
   WelcomeScreenState,
   ForwardedImageShare,

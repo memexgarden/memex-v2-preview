@@ -25,7 +25,7 @@ import {
   type MobileWebViewDocumentStartedMessage,
   shouldOpenUrlInMobileWebViewBrowser,
 } from "./mobile-webview-bridge";
-import { shouldInjectMobileContentScriptIntoUrl } from "../utils/screen-helpers";
+import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import { isAllowedPageHelperMessage } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";

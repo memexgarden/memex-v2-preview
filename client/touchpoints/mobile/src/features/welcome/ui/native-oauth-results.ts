@@ -1,10 +1,8 @@
 import { type MobileOAuthBridgeResult } from "@app/common/features/auth/mobile-oauth-bridge";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import {
-  buildMobileOAuthResultDispatchScript,
-  buildWebOAuthCompletionUrl,
-  MobileBrowserWebViewSurface,
-} from "../utils/screen-helpers";
+import { buildMobileOAuthResultDispatchScript } from "../utils/native-dispatch-scripts";
+import { buildWebOAuthCompletionUrl } from "../utils/mobile-auth-urls";
+import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import {
   getMobileAuthUrl,

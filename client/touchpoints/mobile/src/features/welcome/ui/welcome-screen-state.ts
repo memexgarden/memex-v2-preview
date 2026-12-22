@@ -20,10 +20,12 @@ import {
   ChildWebViewState,
   MainWebViewErrorState,
   MobileOAuthOverlayState,
-  MobileSharedPayloadItem,
+} from "../utils/web-view-state-types";
+import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
+import {
   SaveUrlRequestFailureState,
   SaveUrlSentPillState,
-} from "../utils/screen-helpers";
+} from "../utils/save-url-request-values";
 
 import type { WelcomeScreenSearchParams } from "../types";
 export type { WelcomeScreenSearchParams } from "../types";

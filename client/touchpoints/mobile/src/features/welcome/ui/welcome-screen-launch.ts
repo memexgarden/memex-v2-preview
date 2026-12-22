@@ -8,12 +8,10 @@ import {
   createInitialSharedUrlChildWebViewState,
   shouldSkipMobileSharePageTools,
 } from "./mobile-save-url-state";
-import {
-  createMobileSaveUrlRequestId,
-  getFirstParamValue,
-  getMobileContentScriptSourceKey,
-  resolveInitialWelcomeWebViewUrl,
-} from "../utils/screen-helpers";
+import { createMobileSaveUrlRequestId } from "../utils/save-url-request-values";
+import { getFirstParamValue } from "../utils/web-view-urls";
+import { getMobileContentScriptSourceKey } from "../utils/content-script-injection-scripts";
+import { resolveInitialWelcomeWebViewUrl } from "../utils/mobile-auth-urls";
 import type {
   WelcomeScreenLogicDeps,
   WelcomeScreenLogicProps,

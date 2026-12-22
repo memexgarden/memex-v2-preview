@@ -3,13 +3,15 @@ import { getMobileDashboardUrl } from "./native-session-values";
 import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
   buildMobileNativeBridgeDispatchScript,
-  buildNativeSafeAreaInsetScript,
   buildMobileShellColorThemeSyncDispatchScript,
+  type MobileNativeDispatchMessage,
+} from "../utils/native-dispatch-scripts";
+import {
+  buildNativeSafeAreaInsetScript,
   buildMobileWebViewLoadingOverlayRemovalScript,
   buildOriginGuardedScript,
-  MobileBrowserWebViewSurface,
-  type MobileNativeDispatchMessage,
-} from "../utils/screen-helpers";
+} from "../utils/web-view-injected-scripts";
+import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 export const removeChildWebViewLoadingOverlay = (
   base: OperationBase<"getInputs">,
 ) => {

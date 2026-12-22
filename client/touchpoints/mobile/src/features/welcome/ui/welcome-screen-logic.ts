@@ -8,10 +8,12 @@ import {
   buildInjectedJavaScriptBeforeContentLoaded,
   buildNativeSafeAreaInsetScript,
   buildOriginGuardedScript,
+} from "../utils/web-view-injected-scripts";
+import {
   getFailedPageOpenTarget,
-  getMobileBrowserUserAgentForUrl,
   isSameOriginAsDashboard,
-} from "../utils/screen-helpers";
+} from "../utils/web-view-urls";
+import { getMobileBrowserUserAgentForUrl } from "../utils/browser-user-agent";
 import { createWelcomeScreenInitialState } from "./welcome-screen-launch";
 import type {
   WelcomeScreenLogicDeps,

@@ -4,12 +4,12 @@ import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile
 import { applySaveUrlResultToChildWebViewState } from "./mobile-save-url-state";
 import {
   createSaveUrlSentPillState,
-  doesAuthSessionMatchApiUrl,
   MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS,
   MOBILE_SAVE_URL_SENT_PILL_FALLBACK_MS,
   MOBILE_SAVE_URL_SENT_PILL_MS,
   SaveUrlRequestState,
-} from "../utils/screen-helpers";
+} from "../utils/save-url-request-values";
+import { doesAuthSessionMatchApiUrl } from "../utils/mobile-auth-urls";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import {

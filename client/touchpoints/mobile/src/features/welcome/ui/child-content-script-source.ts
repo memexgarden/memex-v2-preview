@@ -1,7 +1,5 @@
-import {
-  MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS,
-  shouldInjectMobileContentScriptIntoUrl,
-} from "../utils/screen-helpers";
+import { MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS } from "../utils/content-script-injection-scripts";
+import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { logMobileShareStartup } from "./mobile-share-startup-log";

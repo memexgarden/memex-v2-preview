@@ -15,14 +15,14 @@ import {
 } from "./mobile-webview-bridge";
 import { resolveMobileViewerDestinationUrl } from "./mobile-navigation-stack";
 import { keepSaveUrlRequestPending } from "./mobile-save-url-state";
+import { buildMobileNativeBridgeDispatchScript } from "../utils/native-dispatch-scripts";
+import { buildDocumentGuardedScript } from "../utils/web-view-injected-scripts";
 import {
-  buildMobileNativeBridgeDispatchScript,
-  buildDocumentGuardedScript,
   isHttpUrl,
   isMobileSidebarPageUrl,
   isSameOriginAsDashboard,
   isYouTubeUrl,
-} from "../utils/screen-helpers";
+} from "../utils/web-view-urls";
 import type { MobileSidebarRelayMessage } from "./welcome-screen-state";
 import {
   MOBILE_SIDEBAR_QUEUE_MAX_LENGTH,

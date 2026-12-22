@@ -4,12 +4,9 @@ import {
   createMobileDashboardReturnState,
   isMobileDashboardUrl,
 } from "./mobile-navigation-stack";
-import {
-  isHttpUrl,
-  isSameOriginAsDashboard,
-  MainWebViewErrorState,
-  withoutAuthSessionFragment,
-} from "../utils/screen-helpers";
+import { isHttpUrl, isSameOriginAsDashboard } from "../utils/web-view-urls";
+import { MainWebViewErrorState } from "../utils/web-view-state-types";
+import { withoutAuthSessionFragment } from "../utils/mobile-auth-urls";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import {
   getMobileAuthUrl,

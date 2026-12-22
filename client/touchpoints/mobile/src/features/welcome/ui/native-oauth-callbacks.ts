@@ -7,8 +7,8 @@ import {
 import {
   buildWebOAuthCompletionUrl,
   isNativeOAuthCallbackUrl,
-  isTopFrameNavigation,
-} from "../utils/screen-helpers";
+} from "../utils/mobile-auth-urls";
+import { isTopFrameNavigation } from "../utils/web-view-urls";
 import { nativeOAuthFailure } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import {

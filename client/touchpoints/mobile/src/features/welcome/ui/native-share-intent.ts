@@ -8,11 +8,9 @@ import {
   createInitialSharedUrlChildWebViewState,
   shouldSkipMobileSharePageTools,
 } from "./mobile-save-url-state";
-import {
-  createMobileSaveUrlRequestId,
-  getFirstParamValue,
-  MobileSharedPayloadItem,
-} from "../utils/screen-helpers";
+import { createMobileSaveUrlRequestId } from "../utils/save-url-request-values";
+import { getFirstParamValue } from "../utils/web-view-urls";
+import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 import { extractForwardableShareItems } from "./shared-file";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import {

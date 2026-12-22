@@ -10,7 +10,7 @@ import {
   buildMobileSelectInstanceResultDispatchScript,
   buildMobileShareResultDispatchScript,
   buildMobileUpgradeResultDispatchScript,
-} from "../utils/screen-helpers";
+} from "../utils/native-dispatch-scripts";
 import {
   setupWelcomeScreenTest,
   webViewMessage,

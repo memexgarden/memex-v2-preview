@@ -1,4 +1,4 @@
-import { getMobileContentScriptSourceKey } from "../utils/screen-helpers";
+import { getMobileContentScriptSourceKey } from "../utils/content-script-injection-scripts";
 import type {
   StateUpdate,
   WelcomeScreenState,

@@ -19,7 +19,7 @@ import {
   resolveMobileViewerDestinationUrl,
   updateMobileDashboardReturnState,
 } from "./mobile-navigation-stack";
-import { isSameOriginAsDashboard } from "../utils/screen-helpers";
+import { isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";

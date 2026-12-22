@@ -21,14 +21,14 @@ import {
   updateMobileDashboardReturnState,
 } from "./mobile-navigation-stack";
 import { resolvePendingSaveUrlForNavigation } from "./mobile-save-url-state";
+import { ChildWebViewState } from "../utils/web-view-state-types";
 import {
-  ChildWebViewState,
   isInternalWebViewUrl,
   isSameOriginAsDashboard,
   isTopFrameNavigation,
   isXTwitterUrl,
   shouldInjectMobileContentScriptIntoUrl,
-} from "../utils/screen-helpers";
+} from "../utils/web-view-urls";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";

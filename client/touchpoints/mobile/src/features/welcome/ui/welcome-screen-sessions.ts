@@ -2,10 +2,12 @@ import { type MobileBrowserNavigationStateMessage } from "@app/common/features/m
 import {
   PendingExternalOAuthState,
   MobileBrowserWebViewSurface,
-  SaveUrlRequestState,
   ChildContentScriptInjectionAttempt,
+} from "../utils/web-view-state-types";
+import {
+  SaveUrlRequestState,
   FeaturebaseJwtRequestState,
-} from "../utils/screen-helpers";
+} from "../utils/save-url-request-values";
 import type {
   ForwardedImageShare,
   MobileSidebarRelayMessage,

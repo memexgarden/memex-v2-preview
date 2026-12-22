@@ -16,10 +16,10 @@ import {
 import { type SupportedMobileOAuthProvider } from "./mobile-webview-bridge";
 import {
   MOBILE_SAVE_URL_SENT_PILL_MS,
-  MobileBrowserWebViewSurface,
-  MobileSharedPayloadItem,
   SaveUrlRequestState,
-} from "../utils/screen-helpers";
+} from "../utils/save-url-request-values";
+import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
+import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 import type {
   WelcomeScreenState,
   WelcomeScreenOperationBase,

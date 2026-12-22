@@ -19,11 +19,8 @@ import {
   MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import { parseMobileWebViewBridgeMessage } from "./mobile-webview-bridge";
-import {
-  isHttpUrl,
-  hasAuthSessionFragment,
-  isSameOriginAsDashboard,
-} from "../utils/screen-helpers";
+import { isHttpUrl, isSameOriginAsDashboard } from "../utils/web-view-urls";
+import { hasAuthSessionFragment } from "../utils/mobile-auth-urls";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import {

@@ -1,9 +1,7 @@
 import type { WebViewMessageEvent } from "react-native-webview/lib/WebViewTypes";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import {
-  isSameOriginAsDashboard,
-  MobileBrowserWebViewSurface,
-} from "../utils/screen-helpers";
+import { isSameOriginAsDashboard } from "../utils/web-view-urls";
+import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 import type { StateUpdate, WelcomeScreenState } from "./welcome-screen-state";
 import { resolveStateUpdate } from "./welcome-screen-state-updates";
 import {

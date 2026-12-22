@@ -3,7 +3,7 @@ import {
   createMobileDashboardReturnState,
   resolveMobileBackAction,
 } from "./mobile-navigation-stack";
-import { isSameOriginAsDashboard } from "../utils/screen-helpers";
+import { isSameOriginAsDashboard } from "../utils/web-view-urls";
 import type { WelcomeScreenState } from "./welcome-screen-state";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";

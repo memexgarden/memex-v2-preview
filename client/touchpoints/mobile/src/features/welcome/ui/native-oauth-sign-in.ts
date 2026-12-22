@@ -1,10 +1,8 @@
 import { type MobileOAuthBridgeRequest } from "@app/common/features/auth/mobile-oauth-bridge";
 import { type SupportedMobileOAuthProvider } from "./mobile-webview-bridge";
 import { isMatchingOAuthCallbackUrl } from "../utils/auth-callback-routing";
-import {
-  MobileBrowserWebViewSurface,
-  shouldUseEmbeddedOAuthOverlay,
-} from "../utils/screen-helpers";
+import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
+import { shouldUseEmbeddedOAuthOverlay } from "../utils/mobile-auth-urls";
 import { nativeOAuthFailure } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import { getMobileOAuthCallbackUrl } from "./native-session-values";

@@ -1,5 +1,5 @@
 import { getJwtSubject } from "~/utils/jwt";
-import { MobileSharedPayloadItem } from "../utils/screen-helpers";
+import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 import type { ForwardedImageShare } from "./welcome-screen-state";
 import { shouldRefreshNativeAuthSessionBeforeSave } from "./welcome-screen-helpers";
 import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
