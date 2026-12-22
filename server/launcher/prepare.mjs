@@ -8,6 +8,7 @@ import path from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildPostgresPerformanceArgs } from "./performance.mjs";
+import { smallWal } from "./postgres-performance.mjs";
 import { resolveInstalledBinaries } from "./services.mjs";
 import { makeSocketDir } from "./state-dirs.mjs";
 import { assertPortAvailable, readServiceState } from "./supervisor.mjs";
@@ -121,6 +122,7 @@ async function ensurePostgresCluster(config, initdbBin, log) {
       "--locale=C",
       "--pwfile",
       pwFile,
+      ...(smallWal(config.env) ? ["--wal-segsize=1"] : []),
     ]);
     return true;
   } finally {

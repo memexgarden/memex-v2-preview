@@ -16,6 +16,7 @@ import path from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { parseEnvFile } from "./env-file.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "../../..");
@@ -31,26 +32,6 @@ export function seedCatalogHash(catalog = loadSeedCatalog()) {
     .update(JSON.stringify(catalog))
     .digest("hex")
     .slice(0, 16);
-}
-
-function parseEnvFile(text) {
-  const values = {};
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    let value = trimmed.slice(eq + 1);
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    }
-    values[trimmed.slice(0, eq)] = value;
-  }
-  return values;
 }
 
 export function namespaceSeedStatus(home) {

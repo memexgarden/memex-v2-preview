@@ -87,8 +87,8 @@ A namespace is a full native-launcher stack (Postgres, PostgREST, Realtime,
 Qdrant, object storage, core with auth, storage, functions and the self-hosted
 web server, gateway, workers, provider runtime) with its own home in
 `.cache/e2e/<ns>`, its own ports and its own copy of the runtime and web
-builds. Program binaries are read from `.cache/native-backend/programs`. A
-namespace never touches the developer's stack or `dist/`.
+builds. Program binaries are read from `.cache/native-backend/programs`, of the
+primary checkout when a worktree has none. A namespace never touches the developer's stack or `dist/`.
 
 ```sh
 pnpm run e2e:ns up <ns> --port-offset <N>   # create on first use, then start (and seed)
@@ -197,22 +197,12 @@ pnpm run e2e:ns down $NS && pnpm run e2e:ns up $NS --port-offset <N>
 
 ### Seeded test accounts
 
-When `STRIPE_SECRET_KEY` and `OPENROUTER_API_KEY` are present in
-`provider-keys.env`, `e2e:ns up` seeds a small set of reusable accounts once
-per namespace (`testing/e2e/seed-catalog.json` via
-`testing/e2e/scripts/seed-namespace.mjs`), saving real public pages through the
-app's own APIs and writing credentials and IDs to `.cache/e2e/<ns>/seed.json`
-(mode `0600`). Subsequent `up` runs skip seeding once the catalog hash matches.
-
-- Seed an already-running namespace (e.g. after adding `provider-keys.env`):
-  `pnpm run e2e:ns seed <ns>`
-- Recreate all seeded accounts from scratch:
-  `pnpm run e2e:ns seed <ns> --reseed` (or `e2e:ns up <ns> --reseed`)
-- Skip seeding during `up`: `pnpm run e2e:ns up <ns> --no-seed`
-- `up` and `seed` seed every preset, including those marked `"lazy": true`
-  (such as `libraryPdf` and `librarySixteen`), so no test spends its timeout
-  on seeding. A preset missing from `seed.json` (for example after
-  `up --no-seed`) still seeds on first use under `.cache/e2e/<ns>/seed.lock`.
+With `STRIPE_SECRET_KEY` and `OPENROUTER_API_KEY` in `provider-keys.env`, `up`
+gives each namespace a small set of reusable accounts
+(`testing/e2e/seed-catalog.json`), with credentials and IDs in
+`.cache/e2e/<ns>/seed.json`. On macOS a new namespace starts from a shared copy
+of that data. **Use `up --reseed` when you changed how pages are saved or
+indexed.** Details: [seeded-data.md](seeded-data.md).
 
 ### Sentry
 
