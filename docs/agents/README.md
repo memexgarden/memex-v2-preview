@@ -39,7 +39,7 @@ documents in `project/` belong to Memex alone (`personOnly` in
   run them. Read before writing or changing a test.
 - [Decisions](decisions.md): the choices of Memex and their reasons.
 - [Automated release pipeline](release-pipeline.md): what a merge into `main`
-  ships, the ledger, the rollout switch and the setup.
+  ships, the ledger and the setup.
 - [Mobile release pipeline](release-pipeline-mobile.md): over-the-air updates,
   store builds and the local mobile review.
 - [CI](ci.md): what the checks of a pull request do, and why. Read before

@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  formatGithubOutputs,
-  parseReleaseTargets,
-  planRelease,
-} from "./deploy/release/plan.mjs";
+import { formatGithubOutputs, planRelease } from "./deploy/release/plan.mjs";
 import { RELEASE_TARGET_IDS } from "./deploy/release/targets.mjs";
 
 const ALL_HASHES = Object.fromEntries(
   RELEASE_TARGET_IDS.map((id, index) => [id, `hash-${index}-new`]),
 );
 
-test("empty RELEASE_TARGETS schedules nothing", () => {
-  const plan = planRelease({
-    currentHashes: ALL_HASHES,
-    ledger: {},
-    releaseTargets: "",
-  });
+function liveLedger(): Record<string, { hash: string; sha: string }> {
+  return Object.fromEntries(
+    RELEASE_TARGET_IDS.map((id) => [id, { hash: ALL_HASHES[id], sha: "111" }]),
+  );
+}
+
+test("schedules nothing when every target matches the ledger", () => {
+  const ledger = liveLedger();
+  const plan = planRelease({ currentHashes: ALL_HASHES, ledger });
   assert.deepEqual(plan.scheduled, {});
   assert.deepEqual(plan.dropped, []);
   for (const map of Object.values(plan.workflows)) {
@@ -24,17 +23,11 @@ test("empty RELEASE_TARGETS schedules nothing", () => {
   }
 });
 
-test("schedules only targets listed in RELEASE_TARGETS whose hash changed", () => {
-  const ledger = {
-    backend: { hash: ALL_HASHES.backend, sha: "111" },
-    sdk: { hash: "old-sdk-hash", sha: "111" },
-    "plugin-claude": { hash: ALL_HASHES["plugin-claude"], sha: "111" },
-  };
-  const plan = planRelease({
-    currentHashes: ALL_HASHES,
-    ledger,
-    releaseTargets: "backend, sdk, plugin-claude, plugin-chatgpt",
-  });
+test("schedules every target whose hash changed", () => {
+  const ledger = liveLedger();
+  ledger.sdk = { hash: "old-sdk-hash", sha: "111" };
+  delete ledger["plugin-chatgpt"];
+  const plan = planRelease({ currentHashes: ALL_HASHES, ledger });
 
   assert.deepEqual(plan.workflows.backend, {});
   assert.deepEqual(plan.workflows.sdk, { sdk: ALL_HASHES.sdk });
@@ -52,12 +45,7 @@ test("drops mobile-ota-<platform> when mobile-native-<platform> ships", () => {
       sha: "111",
     },
   };
-  const plan = planRelease({
-    currentHashes: ALL_HASHES,
-    ledger,
-    releaseTargets:
-      "mobile-native-ios,mobile-ota-ios,mobile-native-android,mobile-ota-android",
-  });
+  const plan = planRelease({ currentHashes: ALL_HASHES, ledger });
 
   // The native job also records the bundle it ships for the update target.
   assert.deepEqual(plan.workflows.mobileNative, {
@@ -72,33 +60,10 @@ test("drops mobile-ota-<platform> when mobile-native-<platform> ships", () => {
   ]);
 });
 
-test("keeps mobile-ota-ios when mobile-native-ios changed but is not enabled", () => {
-  const plan = planRelease({
-    currentHashes: ALL_HASHES,
-    ledger: {},
-    releaseTargets: "mobile-ota-ios",
-  });
-
-  assert.deepEqual(plan.workflows.mobileNative, {});
-  assert.deepEqual(plan.workflows.mobileOta, {
-    "mobile-ota-ios": ALL_HASHES["mobile-ota-ios"],
-  });
-  assert.deepEqual(plan.dropped, []);
-});
-
-test("rejects unknown target IDs in RELEASE_TARGETS", () => {
-  assert.throws(
-    () => parseReleaseTargets("sdk,not-a-target"),
-    /Unknown release target "not-a-target"/,
-  );
-});
-
 test("formats workflow outputs for GITHUB_OUTPUT", () => {
-  const plan = planRelease({
-    currentHashes: ALL_HASHES,
-    ledger: {},
-    releaseTargets: "backend,extension,plugin-grok",
-  });
+  const ledger = liveLedger();
+  for (const id of ["backend", "extension", "plugin-grok"]) delete ledger[id];
+  const plan = planRelease({ currentHashes: ALL_HASHES, ledger });
   const lines = formatGithubOutputs({ plan, currentHashes: ALL_HASHES });
   const map = Object.fromEntries(
     lines.map((line) => {
@@ -116,16 +81,4 @@ test("formats workflow outputs for GITHUB_OUTPUT", () => {
     "plugin-grok": ALL_HASHES["plugin-grok"],
   });
   assert.deepEqual(JSON.parse(map.hashes), ALL_HASHES);
-});
-
-test("a store build does not record the update target when updates are switched off", () => {
-  const plan = planRelease({
-    currentHashes: ALL_HASHES,
-    ledger: {},
-    releaseTargets: "mobile-native-ios",
-  });
-
-  assert.deepEqual(plan.workflows.mobileNative, {
-    "mobile-native-ios": ALL_HASHES["mobile-native-ios"],
-  });
 });

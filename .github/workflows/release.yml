@@ -71,7 +71,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TARGETS: ${{ vars.RELEASE_TARGETS }}
         run: |
           set -euo pipefail
           SHA=$(git rev-parse --verify HEAD)
@@ -85,7 +84,6 @@ jobs:
           node scripts/deploy/release/plan.mjs \
             --hashes-file "$HASHES_FILE" \
             --ledger-file "$LEDGER_FILE" \
-            --release-targets "${RELEASE_TARGETS:-}" \
             --github-output "$GITHUB_OUTPUT"
 
   backend:

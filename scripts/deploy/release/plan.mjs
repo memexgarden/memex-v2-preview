@@ -2,51 +2,25 @@
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  assertKnownTargetId,
-  RELEASE_TARGET_IDS,
-  WORKFLOW_TARGETS,
-} from "./targets.mjs";
+import { RELEASE_TARGET_IDS, WORKFLOW_TARGETS } from "./targets.mjs";
 
 const NATIVE_TO_OTA_PAIR = [
   ["mobile-native-ios", "mobile-ota-ios"],
   ["mobile-native-android", "mobile-ota-android"],
 ];
 
-export function parseReleaseTargets(releaseTargets) {
-  if (releaseTargets == null) {
-    return new Set();
-  }
-  const items =
-    typeof releaseTargets === "string"
-      ? releaseTargets.split(",")
-      : [...releaseTargets];
-  const parsed = new Set();
-  for (const raw of items) {
-    const id = String(raw).trim();
-    if (!id) continue;
-    assertKnownTargetId(id);
-    parsed.add(id);
-  }
-  return parsed;
-}
-
-export function planRelease({ currentHashes, ledger = {}, releaseTargets }) {
+export function planRelease({ currentHashes, ledger = {} }) {
   if (!currentHashes || typeof currentHashes !== "object") {
     throw new Error("currentHashes must be an object mapping targetId to hash");
   }
-  const enabledTargets = parseReleaseTargets(releaseTargets);
   const scheduled = {};
   const dropped = [];
 
   for (const targetId of RELEASE_TARGET_IDS) {
-    if (!enabledTargets.has(targetId)) {
-      continue;
-    }
     const nextHash = currentHashes[targetId];
     if (typeof nextHash !== "string" || nextHash.length === 0) {
       throw new Error(
-        `Missing computed hash for enabled release target "${targetId}"`,
+        `Missing computed hash for release target "${targetId}"`,
       );
     }
     const liveHash = ledger?.[targetId]?.hash ?? null;
@@ -67,9 +41,7 @@ export function planRelease({ currentHashes, ledger = {}, releaseTargets }) {
         reason: `superseded by ${nativeTarget}`,
       });
     }
-    if (enabledTargets.has(otaTarget)) {
-      bundledUpdates[otaTarget] = currentHashes[otaTarget];
-    }
+    bundledUpdates[otaTarget] = currentHashes[otaTarget];
   }
 
   const workflows = {};
@@ -121,7 +93,6 @@ function parseCliArgs(argv) {
     hashesJson: null,
     ledgerFile: null,
     ledgerJson: null,
-    releaseTargets: process.env.RELEASE_TARGETS ?? "",
     githubOutput: null,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -134,13 +105,11 @@ function parseCliArgs(argv) {
       parsed.ledgerFile = argv[++index] ?? null;
     } else if (arg === "--ledger") {
       parsed.ledgerJson = argv[++index] ?? null;
-    } else if (arg === "--release-targets") {
-      parsed.releaseTargets = argv[++index] ?? "";
     } else if (arg === "--github-output") {
       parsed.githubOutput = argv[++index] ?? null;
     } else if (arg === "--help" || arg === "-h") {
       console.error(
-        "Usage: node scripts/deploy/release/plan.mjs --hashes-file <path> --ledger-file <path> [--release-targets <csv>] [--github-output <path>]",
+        "Usage: node scripts/deploy/release/plan.mjs --hashes-file <path> --ledger-file <path> [--github-output <path>]",
       );
       process.exit(0);
     } else {
@@ -169,11 +138,7 @@ if (isMain) {
 
   const currentHashes = JSON.parse(hashesRaw);
   const ledger = JSON.parse(ledgerRaw);
-  const plan = planRelease({
-    currentHashes,
-    ledger,
-    releaseTargets: args.releaseTargets,
-  });
+  const plan = planRelease({ currentHashes, ledger });
 
   if (args.githubOutput) {
     const lines = formatGithubOutputs({ plan, currentHashes });
