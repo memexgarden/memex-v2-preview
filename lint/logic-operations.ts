@@ -93,6 +93,9 @@ const constantKind = (kind: Kind | undefined, name: string) => {
 const keyOf = (node: { computed?: boolean; key?: { name?: string } }) =>
   node.computed ? "[]" : (node.key?.name ?? "[]");
 
+const memberName = ({ computed, property }: AstNode) =>
+  computed ? "[]" : (property?.name ?? "[]");
+
 /** The keys from a pattern down to a name: `a`, `b` for `x` in `{ a: { b: x } }`. */
 const patternKeys = ({ name, node: owner }: Definition) => {
   const keys: string[] = [];
@@ -138,7 +141,11 @@ export const operationFunctions = (sourceCode: SourceCode) => {
     if (definition.type !== "Variable") {
       return undefined;
     }
-    const kind = kindOf(definition.node.init);
+    const init = unwrap(definition.node.init);
+    const kind =
+      init?.type === "MemberExpression"
+        ? constantKind(kindOf(init.object), memberName(init))
+        : kindOf(init);
     return kind === "outside" ? undefined : keys.reduce(constantKind, kind);
   };
 
@@ -148,10 +155,7 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       case "ChainExpression":
         return kindOf(expression.expression);
       case "MemberExpression":
-        return memberKind(
-          kindOf(expression.object),
-          expression.computed ? "[]" : (expression.property?.name ?? "[]"),
-        );
+        return memberKind(kindOf(expression.object), memberName(expression));
       case "CallExpression":
         return kindOf(expression.callee) === "getInputs" ? "inputs" : undefined;
       case "Identifier": {
