@@ -572,11 +572,10 @@ export class EnrichYoutubeContentLogic extends Logic<
     payload: EnrichYoutubeContentInput,
     request: FunctionRequestContext,
   ): ReturnType<typeof executeEnrichYoutubeContent> {
-    const { ports, ...appDeps } = this.deps;
     return executeEnrichYoutubeContent({
       payload,
-      deps: { ...appDeps, ...request },
-      ports,
+      deps: { ...this.deps, ...request },
+      ports: this.deps.ports,
     });
   }
 }
