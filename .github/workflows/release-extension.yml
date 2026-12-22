@@ -9,6 +9,10 @@ on:
       targets:
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -97,7 +101,20 @@ jobs:
       - name: Package production extension
         run: node scripts/build-tools/package-extension-production.mjs
 
+      - name: Check Chrome Web Store access
+        if: ${{ inputs.rehearsal }}
+        env:
+          CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID || vars.CHROME_WEB_STORE_EXTENSION_ID }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID || vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_API_VERSION: ${{ vars.CHROME_WEB_STORE_API_VERSION }}
+          CHROME_WEB_STORE_DEPLOY_PERCENTAGE: ${{ vars.CHROME_WEB_STORE_DEPLOY_PERCENTAGE }}
+          CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+          CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+          CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+        run: node scripts/deploy/release/chrome-web-store.mjs --check-access
+
       - name: Upload and publish to Chrome Web Store
+        if: ${{ !inputs.rehearsal }}
         env:
           CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID || vars.CHROME_WEB_STORE_EXTENSION_ID }}
           CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID || vars.CHROME_WEB_STORE_PUBLISHER_ID }}
@@ -113,6 +130,7 @@ jobs:
             --zip dist/release/extension/extension-production.zip
 
       - name: Record extension release in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

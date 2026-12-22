@@ -11,6 +11,10 @@ on:
         description: JSON object mapping scheduled mobile OTA target IDs to hashes
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -161,7 +165,39 @@ jobs:
             echo "cert_created=${cert_created}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check Expo access and update signing
+        if: ${{ inputs.rehearsal }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
+        run: |
+          eas whoami
+          key=$(openssl pkey -in "$PRIVATE_KEY_PATH" -pubout)
+          cert=$(openssl x509 -in client/touchpoints/mobile/certs/certificate.pem -pubkey -noout)
+          if [ "$key" != "$cert" ]; then
+            echo "::error::The update signing key does not match its certificate"
+            exit 1
+          fi
+          echo "Update signing key matches its certificate"
+
+      # Exports the bundle as eas update would: with the production env
+      # profile and the variables of the EAS production environment.
+      - name: Build the production update bundle (${{ matrix.platform }})
+        if: ${{ inputs.rehearsal }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_MOBILE_APP_PLATFORM: ${{ matrix.platform }}
+          EXPO_PUBLIC_USE_PRODUCTION_BACKEND: "1"
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          node client/touchpoints/mobile/scripts/run-eas-command.mjs \
+            --production-env \
+            env:exec production \
+            "pnpm exec expo export --platform $PLATFORM --output-dir $RUNNER_TEMP/update-$PLATFORM" \
+            --non-interactive
+
       - name: Publish EAS update (${{ matrix.platform }})
+        if: ${{ !inputs.rehearsal }}
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_MOBILE_APP_PLATFORM: ${{ matrix.platform }}
@@ -181,6 +217,7 @@ jobs:
             --non-interactive
 
       - name: Record shipped target in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}

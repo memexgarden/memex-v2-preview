@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Effect } from "effect";
 import {
   API_ROOT,
   TOKEN_URL,
@@ -13,6 +14,7 @@ import {
   buildSetDeployPercentageRequest,
   buildTokenRequest,
   buildUploadRequest,
+  checkAccessEffect,
   parseCliArgs,
   resolveConfig,
   validateDeployPercentage,
@@ -29,6 +31,7 @@ const BASE_ENV = {
 test("parseCliArgs reads flags and env defaults", () => {
   assert.deepEqual(parseCliArgs([], {}), {
     publish: false,
+    checkAccess: false,
     skipBuild: false,
     zipPath: null,
     deployPercentage: null,
@@ -42,6 +45,7 @@ test("parseCliArgs reads flags and env defaults", () => {
     ),
     {
       publish: true,
+      checkAccess: false,
       skipBuild: true,
       zipPath: "custom.zip",
       deployPercentage: "25",
@@ -49,6 +53,7 @@ test("parseCliArgs reads flags and env defaults", () => {
     },
   );
 
+  assert.equal(parseCliArgs(["--check-access"], {}).checkAccess, true);
   assert.equal(
     parseCliArgs(["--no-publish"], { CHROME_WEB_STORE_PUBLISH: "true" }).publish,
     false,
@@ -309,4 +314,38 @@ test("waitForAsyncUpload polls v2 fetchStatus without network until terminal sta
       }),
     /Chrome Web Store async upload failed/,
   );
+});
+
+test("checkAccessEffect signs in and reads the item without uploading", async () => {
+  const calls = [];
+  const fakeFetch = async (url, options) => {
+    calls.push({ url, method: options.method });
+    const body = url === TOKEN_URL ? { access_token: "tok" } : { id: "ext-1" };
+    return {
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      text: async () => JSON.stringify(body),
+    };
+  };
+  const v2 = resolveConfig({
+    ...BASE_ENV,
+    CHROME_WEB_STORE_PUBLISHER_ID: "pub-1",
+  });
+  const v1 = resolveConfig(BASE_ENV);
+
+  assert.deepEqual(await Effect.runPromise(checkAccessEffect(v2, fakeFetch)), {
+    id: "ext-1",
+  });
+  await Effect.runPromise(checkAccessEffect(v1, fakeFetch));
+
+  assert.deepEqual(calls, [
+    { url: TOKEN_URL, method: "POST" },
+    { url: `${API_ROOT}/${v2.itemName}:fetchStatus`, method: "GET" },
+    { url: TOKEN_URL, method: "POST" },
+    {
+      url: `${V1_API_ROOT}/items/${BASE_ENV.CHROME_WEB_STORE_EXTENSION_ID}?projection=DRAFT`,
+      method: "GET",
+    },
+  ]);
 });

@@ -9,6 +9,10 @@ on:
       targets:
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +29,7 @@ jobs:
       RELEASE_REPO: ${{ github.repository_owner }}/memex-claude
       TARGET_HASH: ${{ fromJSON(inputs.targets)['plugin-claude'] }}
       TARGET_SHA: ${{ inputs.sha }}
+      REHEARSAL: ${{ inputs.rehearsal }}
 
     steps:
       - name: Check required secrets
@@ -100,6 +105,11 @@ jobs:
           GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          if [ "$REHEARSAL" = "true" ]; then
+            git -C claude-release-repo push --dry-run origin HEAD:main
+            echo "Rehearsal: stopping before the push and the GitHub release."
+            exit 0
+          fi
           SHORT_SHA="$(git rev-parse --short=7 "${TARGET_SHA}")"
           (
             cd claude-release-repo
@@ -125,6 +135,7 @@ jobs:
           fi
 
       - name: Record Claude plugin release in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -144,6 +155,7 @@ jobs:
       RELEASE_REPO: ${{ github.repository_owner }}/memex-chatgpt
       TARGET_HASH: ${{ fromJSON(inputs.targets)['plugin-chatgpt'] }}
       TARGET_SHA: ${{ inputs.sha }}
+      REHEARSAL: ${{ inputs.rehearsal }}
 
     steps:
       - name: Check required secrets
@@ -219,6 +231,11 @@ jobs:
           GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          if [ "$REHEARSAL" = "true" ]; then
+            git -C chatgpt-release-repo push --dry-run origin HEAD:main
+            echo "Rehearsal: stopping before the push and the GitHub release."
+            exit 0
+          fi
           SHORT_SHA="$(git rev-parse --short=7 "${TARGET_SHA}")"
           (
             cd chatgpt-release-repo
@@ -244,6 +261,7 @@ jobs:
           fi
 
       - name: Write OpenAI plugin directory upload reminder
+        if: ${{ !inputs.rehearsal }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -259,6 +277,7 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Record ChatGPT plugin release in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -278,6 +297,7 @@ jobs:
       RELEASE_REPO: ${{ github.repository_owner }}/memex-grok
       TARGET_HASH: ${{ fromJSON(inputs.targets)['plugin-grok'] }}
       TARGET_SHA: ${{ inputs.sha }}
+      REHEARSAL: ${{ inputs.rehearsal }}
 
     steps:
       - name: Check required secrets
@@ -345,6 +365,11 @@ jobs:
           GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          if [ "$REHEARSAL" = "true" ]; then
+            git -C grok-release-repo push --dry-run origin HEAD:main
+            echo "Rehearsal: stopping before the push and the GitHub release."
+            exit 0
+          fi
           SHORT_SHA="$(git rev-parse --short=7 "${TARGET_SHA}")"
           (
             cd grok-release-repo
@@ -372,6 +397,7 @@ jobs:
           fi
 
       - name: Bump pinned SHA in xAI plugin marketplace
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           XAI_MARKETPLACE_PR_TOKEN: ${{ secrets.XAI_MARKETPLACE_PR_TOKEN }}
@@ -384,6 +410,7 @@ jobs:
             --version "${VERSION}"
 
       - name: Record Grok plugin release in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

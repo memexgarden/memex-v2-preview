@@ -38,6 +38,25 @@ test("schedules every target whose hash changed", () => {
   assert.deepEqual(plan.workflows.obsidian, {});
 });
 
+test("a rehearsal schedules every target on its own, even when live", () => {
+  const plan = planRelease({
+    currentHashes: ALL_HASHES,
+    ledger: liveLedger(),
+    rehearsal: true,
+  });
+
+  assert.deepEqual(plan.scheduled, ALL_HASHES);
+  assert.deepEqual(plan.dropped, []);
+  assert.deepEqual(plan.workflows.mobileNative, {
+    "mobile-native-ios": ALL_HASHES["mobile-native-ios"],
+    "mobile-native-android": ALL_HASHES["mobile-native-android"],
+  });
+  assert.deepEqual(plan.workflows.mobileOta, {
+    "mobile-ota-ios": ALL_HASHES["mobile-ota-ios"],
+    "mobile-ota-android": ALL_HASHES["mobile-ota-android"],
+  });
+});
+
 test("drops mobile-ota-<platform> when mobile-native-<platform> ships", () => {
   const ledger = {
     "mobile-native-android": {

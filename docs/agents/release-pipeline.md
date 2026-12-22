@@ -1,8 +1,9 @@
 # Automated release pipeline
 
-Every merge into `main` runs `.github/workflows/release.yml`. It ships only the
-targets whose inputs changed since their last successful release. The merged
-pull request is the approval: no release step waits for a person.
+Every merge into `main` runs `.github/workflows/release.yml`, which calls
+`release-pipeline.yml`. It ships only the targets whose inputs changed since
+their last successful release. The merged pull request is the approval: no
+release step waits for a person.
 
 Mobile releases and the local mobile review are in
 [Mobile release pipeline](release-pipeline-mobile.md).
@@ -39,6 +40,21 @@ Mobile releases and the local mobile review are in
    `/.github/workflows/`, `/scripts/deploy/` and `CODEOWNERS` itself. Release
    jobs run on GitHub-hosted runners only.
 
+## Rehearsal
+
+`release-rehearsal.yml` runs the same pipeline on request
+(`gh workflow run release-rehearsal.yml`, optionally with `-f sha=<commit>`).
+It schedules every target, each on its own, and runs each job up to its publish
+step. In place of each publish step it makes a read-only check of the
+credentials: the backend dry run signs in to the Railway MCP and builds every
+service archive, the stores and Expo are read, the update bundle is exported
+and release repositories get a `git push --dry-run`. `npm publish --dry-run`
+checks the SDK package but not the npm trusted publisher. A rehearsal changes
+no store, repository, deployment or ledger entry.
+
+To pause automatic releases, disable the Release workflow
+(`gh workflow disable release.yml`). Rehearsals keep working.
+
 ## Targets
 
 | Target                  | Ships to                                          | Workflow                       |
@@ -58,7 +74,7 @@ Mobile releases and the local mobile review are in
 ## Backend
 
 The ops workflow checks that the product commit is on `main`, joins the
-tailnet as `tag:memex-release-ci`, and runs `pnpm run deploy:backend -- --ci`.
+tailnet as `tag:memex-release-ci`, and runs `pnpm run deploy:backend --ci`.
 The deploy script signs in to the Railway MCP with a GitHub OIDC token
 (audience `railway-ops-mcp`) instead of Touch ID. The MCP accepts that token
 only from the ops repository's release workflow on `main` and only for the
@@ -98,10 +114,11 @@ Secrets go in the Actions secrets of the product repository.
 
 Repository variables: `OPS_REPOSITORY`, and optionally
 `CHROME_WEB_STORE_PUBLISHER_ID`, `CHROME_WEB_STORE_API_VERSION` and
-`CHROME_WEB_STORE_DEPLOY_PERCENTAGE`. The SDK needs no secret: register the
-release workflow as a trusted publisher of `memex-sdk` on npm, and make
-`repository.url` in `client/touchpoints/sdk/package.json` name this
-repository.
+`CHROME_WEB_STORE_DEPLOY_PERCENTAGE`. The SDK needs no secret: register this
+repository and `release.yml` as a trusted publisher of `memex-sdk` on npm. npm
+checks the workflow that starts the release, not the one that publishes. The
+job sets `repository.url` to the publishing repository, which npm provenance
+requires.
 
 The operations repository needs `PRODUCT_REPOSITORY`, `RAILWAY_OPS_MCP_URL`,
 `MEMEX_PUBLIC_HEALTH_URL`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`,

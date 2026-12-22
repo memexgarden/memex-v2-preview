@@ -9,6 +9,10 @@ on:
       targets:
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -119,7 +123,10 @@ jobs:
       - name: Commit and push release repo changes
         env:
           OBSIDIAN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.OBSIDIAN_RELEASE_REPO_PUSH_TOKEN }}
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
+          DRY_RUN=""
+          if [ "$REHEARSAL" = "true" ]; then DRY_RUN="--dry-run"; fi
           VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; console.log(JSON.parse(readFileSync('config/release-version.json', 'utf8')).obsidian.version);")"
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           AUTH_HEADER="$(printf 'x-access-token:%s' "${OBSIDIAN_RELEASE_REPO_PUSH_TOKEN}" | base64 | tr -d '\n')"
@@ -132,14 +139,15 @@ jobs:
             git add -A
             git commit -m "Sync ${VERSION} from memex ${SHORT_SHA}"
             git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
-              push origin main
+              push $DRY_RUN origin main
           fi
 
           git tag -f "${VERSION}"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
-            push origin "refs/tags/${VERSION}" --force
+            push $DRY_RUN origin "refs/tags/${VERSION}" --force
 
       - name: Create or update GitHub release
+        if: ${{ !inputs.rehearsal }}
         env:
           GH_TOKEN: ${{ secrets.OBSIDIAN_RELEASE_REPO_PUSH_TOKEN }}
         run: |
@@ -172,6 +180,7 @@ jobs:
           fi
 
       - name: Record Obsidian release in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

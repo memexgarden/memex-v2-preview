@@ -1,4 +1,5 @@
 /* oxlint-disable no-console -- CLI release script writes upload and publish status to stdout. */
+import { Effect } from "effect";
 import { execFileSync } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -37,6 +38,7 @@ function readFlagValue(args, index, flagName) {
 export function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
   const parsed = {
     publish: env.CHROME_WEB_STORE_PUBLISH === "true",
+    checkAccess: false,
     skipBuild: false,
     zipPath: null,
     deployPercentage: env.CHROME_WEB_STORE_DEPLOY_PERCENTAGE ?? null,
@@ -58,6 +60,11 @@ export function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
 
     if (arg === "--no-publish") {
       parsed.publish = false;
+      continue;
+    }
+
+    if (arg === "--check-access") {
+      parsed.checkAccess = true;
       continue;
     }
 
@@ -102,6 +109,7 @@ Optional environment variables:
 Options:
   --publish                    Submit the uploaded package for review.
   --no-publish                 Upload only. Default unless CHROME_WEB_STORE_PUBLISH=true.
+  --check-access               Sign in and read the item's status, then stop without uploading.
   --skip-build                 Upload an existing zip instead of running pnpm run package:ext.
   --zip <path>                 Path to the packaged extension zip (defaults to dist/release/extension/extension-production.zip).
   --deploy-percentage <1-100>  Optional staged rollout percentage after publish.
@@ -483,6 +491,44 @@ export async function setDeployPercentage(params, fetchImpl = fetch) {
   return requestJson(url, options, fetchImpl);
 }
 
+export function buildAccessCheckRequest({ accessToken, config }) {
+  if (config.apiVersion === "v2") {
+    return buildFetchStatusRequest({ accessToken, itemName: config.itemName });
+  }
+  return {
+    url: `${V1_API_ROOT}/items/${encodeURIComponent(config.extensionId)}?projection=DRAFT`,
+    options: {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  };
+}
+
+/** Signs in and reads the item, which proves the credentials can reach it. */
+export function checkAccessEffect(config, fetchImpl = fetch) {
+  return Effect.gen(function* () {
+    const accessToken = yield* Effect.tryPromise({
+      try: () =>
+        getAccessToken(
+          {
+            clientId: config.clientId,
+            clientSecret: config.clientSecret,
+            refreshToken: config.refreshToken,
+          },
+          fetchImpl,
+        ),
+      catch: (error) => error,
+    });
+    const { url, options } = buildAccessCheckRequest({ accessToken, config });
+    return yield* Effect.tryPromise({
+      try: (signal) => requestJson(url, { ...options, signal }, fetchImpl),
+      catch: (error) => error,
+    });
+  });
+}
+
 async function main() {
   const args = parseCliArgs();
   if (args.help) {
@@ -495,6 +541,12 @@ async function main() {
   const config = resolveConfig(process.env);
   if (args.deployPercentage != null && args.deployPercentage !== "") {
     validateDeployPercentage(args.deployPercentage);
+  }
+
+  if (args.checkAccess) {
+    const item = await Effect.runPromise(checkAccessEffect(config));
+    console.log(`Chrome Web Store access confirmed: ${JSON.stringify(item)}`);
+    return;
   }
 
   const zipPath = args.skipBuild

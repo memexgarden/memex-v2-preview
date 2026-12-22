@@ -266,6 +266,7 @@
     "@typescript/native": "npm:typescript@7.0.2",
     "clsx": "2.1.1",
     "e2e": "0.24.0",
+    "effect": "4.2.1",
     "esbuild": "0.28.1",
     "eslint-plugin-react-compiler": "19.1.0-rc.2",
     "javascript-obfuscator": "^5.4.3",
