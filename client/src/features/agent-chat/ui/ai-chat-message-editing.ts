@@ -5,10 +5,8 @@ import {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
-import {
-  copyEditorContent,
-  type EditorCopyFormat,
-} from "@/features/editor-copy/serialization";
+import { copyEditorContent } from "@/features/editor-copy/serialization";
+import type { EditorCopyFormat } from "@/features/editor-copy/types";
 import { getMessageMarkdown } from "./timeline/message-text";
 import { isEmptyJsonDoc } from "./chat-content-helpers";
 import { convertPromptTextToHtml } from "./chat-message-helpers";

@@ -3,7 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type { ExtDependencies } from "@/types";
-import type { EditorCopyFormat } from "../serialization";
+import type { EditorCopyFormat } from "../types";
 
 type StopPropagationEvent = {
   stopPropagation: () => void;

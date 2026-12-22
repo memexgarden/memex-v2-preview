@@ -10,7 +10,7 @@ import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-m
 
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import type { EditorCopyFormat } from "../serialization";
+import type { EditorCopyFormat } from "../types";
 import { EditorCopyLogic } from "./editor-copy-logic";
 import { CheckIcon, CopyIcon } from "@/features/icons";
 

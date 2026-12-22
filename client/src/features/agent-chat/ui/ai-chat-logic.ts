@@ -16,7 +16,7 @@ import {
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
-import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
+import type { EditorCopyFormat } from "@/features/editor-copy/types";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
 import { EditorVoiceInputCollectionLogic } from "@/features/voice-input/ui/editor-voice-input/logic";

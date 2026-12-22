@@ -4,8 +4,7 @@ import { marked } from "marked";
 import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
 import { requestShareFlow } from "@/features/mobile-share/ui/share-flow";
 import type { ClipboardServiceInterface } from "@/services/clipboard";
-
-export type EditorCopyFormat = "markdown" | "html" | "rich-text";
+import type { EditorCopyFormat } from "./types";
 
 type EditorCopyReference = {
   label: string;
