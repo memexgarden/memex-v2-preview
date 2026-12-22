@@ -20,7 +20,6 @@ import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { saveContentEntityFunction } from "./save-content-entity-logic";
 
 type InlineMark = NonNullable<JSONContent["marks"]>[number];
 
@@ -431,7 +430,11 @@ async function saveUrlTarget(params: {
   if (params.waitForIndexing !== undefined) {
     input.waitForIndexing = params.waitForIndexing;
   }
-  const result = await saveContentEntityFunction(input, params.deps);
+  const result =
+    await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
+      input,
+      params.deps,
+    );
   return {
     contentId: getReturnedContentEntityId(result.entity),
     entity: result.entity,
@@ -650,7 +653,11 @@ export class PageInteractionsLogic {
       saveInput.waitForIndexing = input.waitForIndexing;
     }
 
-    const result = await saveContentEntityFunction(saveInput, deps);
+    const result =
+      await deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
+        saveInput,
+        deps,
+      );
     const entityIds = new Set<string>();
     const entities = [...result.entities];
     for (const entity of entities) {
