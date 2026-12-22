@@ -41,7 +41,7 @@ function getMobileBridge(): WindowWithMobileBridge["ReactNativeWebView"] {
   return (window as WindowWithMobileBridge).ReactNativeWebView;
 }
 
-export function isMobileAssetProxyAvailable(): boolean {
+function isMobileAssetProxyAvailable(): boolean {
   return typeof getMobileBridge()?.postMessage === "function";
 }
 

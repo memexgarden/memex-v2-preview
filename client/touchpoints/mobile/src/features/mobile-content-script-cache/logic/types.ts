@@ -33,9 +33,6 @@ export interface MobileContentScriptBackgroundRemoteInterface {
   subscribe(listener: MobileContentScriptCacheListener): () => void;
 }
 
-export type MobileContentScriptBackgroundInterface =
-  MobileContentScriptBackgroundRemoteInterface;
-
 interface MobileContentScriptBackgroundBaseDeps {
   service: MobileContentScriptServiceInterface;
   errorHandling: ErrorHandlingServiceInterface;
@@ -46,12 +43,12 @@ interface MobileContentScriptBackgroundBaseDeps {
   diagnosticsLabel?: string;
 }
 
-export interface MobileContentScriptCachedBackgroundDeps extends MobileContentScriptBackgroundBaseDeps {
+interface MobileContentScriptCachedBackgroundDeps extends MobileContentScriptBackgroundBaseDeps {
   mode?: "cached";
   storage: MobileContentScriptStorageInterface;
 }
 
-export interface MobileContentScriptNetworkOnlyBackgroundDeps extends MobileContentScriptBackgroundBaseDeps {
+interface MobileContentScriptNetworkOnlyBackgroundDeps extends MobileContentScriptBackgroundBaseDeps {
   mode: "network-only";
   bundleDisplayName?: string;
 }

@@ -51,7 +51,6 @@ import { getFirstStageManifest } from "../utils/stage-manifest";
 
 export type {
   MobileContentScriptBackgroundDeps,
-  MobileContentScriptBackgroundInterface,
   MobileContentScriptBackgroundRemoteInterface,
 } from "./types";
 

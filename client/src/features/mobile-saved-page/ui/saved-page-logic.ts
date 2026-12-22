@@ -9,11 +9,11 @@ import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmat
 import { LatestRequest } from "@/features/cancellation";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 
-export interface SavedPageLogicDeps {
+interface SavedPageLogicDeps {
   bridge: MobileSavedPageNativeBridgeServiceInterface;
 }
 
-export interface SavedPageLogicInputs {
+interface SavedPageLogicInputs {
   processingRequestId: string | null;
 }
 

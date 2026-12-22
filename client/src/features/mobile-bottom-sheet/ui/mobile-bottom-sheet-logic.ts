@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { PointerTrackingServiceInterface } from "@/features/ui-environment/services/types";
 
-export type MobileSheetPosition = "bottom" | "top";
+type MobileSheetPosition = "bottom" | "top";
 
 function resolveSheetPosition(
   pointerTracking: PointerTrackingServiceInterface,
@@ -14,7 +14,7 @@ function resolveSheetPosition(
   return centerY != null && centerY >= 0 && centerY < 0.2 ? "top" : "bottom";
 }
 
-export interface MobileBottomSheetInputs {
+interface MobileBottomSheetInputs {
   onClose?: () => void;
   /** Set by an owner that keeps the sheet mounted while it is closed. */
   isOpen?: boolean;
