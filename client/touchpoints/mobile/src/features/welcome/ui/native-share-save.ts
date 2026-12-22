@@ -1,4 +1,4 @@
-import type { SavedPageContext } from "../logic/saved-page-background-logic";
+import type { SavedPageContext } from "../logic/types";
 import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
   applySaveUrlResultToChildWebViewState,

@@ -35,5 +35,3 @@ export class WelcomeBackgroundLogic {
     };
   }
 }
-
-export type { WelcomeBackgroundRemoteInterface } from "./types";

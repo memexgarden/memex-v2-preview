@@ -23,20 +23,22 @@ import {
   type MobileSavedPageNativeActions,
   type MobileSavedPageNativeMessage,
 } from "@app/common/features/mobile-saved-page/bridge-protocol";
-import type { SavedPageBackgroundRemoteInterface } from "../../../logic/saved-page-background-logic";
-import type { LinkSaveQueueSnapshot } from "../../../logic/link-save-queue-background-logic";
+import type {
+  LinkSaveQueueSnapshot,
+  SavedPageBackgroundRemoteInterface,
+} from "../../../logic/types";
 import { buildDocumentGuardedScript } from "../../../utils/web-view-injected-scripts";
 import {
   isHttpUrl,
   isSameOriginAsDashboard,
   isTopFrameNavigation,
 } from "../../../utils/web-view-urls";
-import type { SavedPageHostLogic } from "./saved-page-host-logic";
+import type { SavedPageHostRemoteInterface } from "./types";
 
 interface SavedPageRendererDeps {
   savedPage: SavedPageBackgroundRemoteInterface;
   errorHandling: ErrorHandlingServiceInterface;
-  host: SavedPageHostLogic["remoteInterface"];
+  host: SavedPageHostRemoteInterface;
 }
 
 export interface SavedPageRendererInputs {

@@ -1,45 +1,9 @@
-import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import type {
-  AnnotationEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
+import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { WelcomeCloudServiceInterface } from "../services/types";
-
-export interface SavedPageContext {
-  userId: string;
-  apiUrl: string;
-  functionsUrl: string;
-  publishableKey: string;
-  authSession: AuthSessionPayload;
-}
-
-export interface SavedPageBackgroundRemoteInterface {
-  loadSavedPage(
-    context: SavedPageContext,
-    processingRequestId: string,
-  ): Promise<{
-    contentId: string;
-    tagIds: string[];
-  }>;
-  loadSavedPageTags(context: SavedPageContext): Promise<TagEntity[]>;
-  savePageTags(
-    context: SavedPageContext,
-    params: {
-      contentId: string;
-      addedTagIds: string[];
-      removedTagIds: string[];
-    },
-  ): Promise<void>;
-  savePageNote(
-    context: SavedPageContext,
-    params: {
-      contentId: string;
-      note: string;
-      annotationId: string;
-      annotation: AnnotationEntity | null;
-    },
-  ): Promise<AnnotationEntity>;
-}
+import type {
+  SavedPageBackgroundRemoteInterface,
+  SavedPageContext,
+} from "./types";
 
 export class SavedPageBackgroundLogic {
   readonly remoteInterface: SavedPageBackgroundRemoteInterface = {

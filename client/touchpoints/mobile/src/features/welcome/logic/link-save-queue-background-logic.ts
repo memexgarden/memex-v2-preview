@@ -7,11 +7,12 @@ import {
 import { getJwtIssuer, getJwtSubject } from "~/utils/jwt";
 import type { QueuedLinkSave } from "../storage/save-queue";
 import type { WelcomeStorageInterface } from "../storage/welcome-storage";
-
-export interface LinkSaveQueueSnapshot {
-  items: QueuedLinkSave[];
-  error: string | null;
-}
+import type {
+  LinkSaveQueueAuth,
+  LinkSaveQueueEvent,
+  LinkSaveQueueRemoteInterface,
+  LinkSaveQueueSnapshot,
+} from "./types";
 
 function sameQueueItems(left: QueuedLinkSave[], right: QueuedLinkSave[]) {
   return (
@@ -19,27 +20,6 @@ function sameQueueItems(left: QueuedLinkSave[], right: QueuedLinkSave[]) {
     (left.length === right.length &&
       left.every((item, index) => item === right[index]))
   );
-}
-
-type QueueEvent =
-  | { type: "changed" }
-  | { type: "sent"; id: string; processingRequestId: string };
-
-interface QueueAuth {
-  getSession(): AuthSessionPayload | null;
-  acceptRefresh(
-    previous: AuthSessionPayload,
-    refreshed: AuthSessionPayload,
-  ): boolean;
-}
-
-export interface LinkSaveQueueRemoteInterface {
-  enqueue(params: { id: string; url: string }): Promise<void>;
-  retry(id: string): Promise<void>;
-  resume(): void;
-  configureAuth(auth: QueueAuth | null): void;
-  getSnapshot(): LinkSaveQueueSnapshot;
-  subscribe(listener: (event: QueueEvent) => void): () => void;
 }
 
 interface LinkSaveQueueBackgroundDependencies {
@@ -85,11 +65,11 @@ export class LinkSaveQueueBackgroundLogic {
   private loaded = false;
   private writes: Promise<void> = Promise.resolve();
   private running = false;
-  private auth: QueueAuth | null = null;
+  private auth: LinkSaveQueueAuth | null = null;
   private authConnectionPromise: Promise<void> | null = null;
   private resolveAuthConnection: (() => void) | null = null;
   private error: string | null = null;
-  private listeners = new Set<(event: QueueEvent) => void>();
+  private listeners = new Set<(event: LinkSaveQueueEvent) => void>();
   private readonly apiUrl: string;
 
   constructor(private readonly deps: LinkSaveQueueBackgroundDependencies) {
@@ -99,7 +79,7 @@ export class LinkSaveQueueBackgroundLogic {
     deps.services.appLifecycle.subscribeWhenActive(() => this.resume());
   }
 
-  private emit(event: QueueEvent) {
+  private emit(event: LinkSaveQueueEvent) {
     for (const listener of this.listeners) listener(event);
   }
 

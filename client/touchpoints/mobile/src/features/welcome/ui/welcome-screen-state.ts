@@ -6,7 +6,7 @@ import type { AppContextType } from "~/features/global-ui-state/types";
 import type { ShareIntent } from "expo-share-intent";
 import type { NativeTokens } from "~/features/core/ui/tokens";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import type { LinkSaveQueueSnapshot } from "../logic/link-save-queue-background-logic";
+import type { LinkSaveQueueSnapshot } from "../logic/types";
 import {
   type MobileContentScriptRpcEventMessage,
   type MobileContentScriptRpcRequestMessage,

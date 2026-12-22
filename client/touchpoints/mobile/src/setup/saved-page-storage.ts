@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage";
 import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
 import type { CommonDatabase } from "@app/common/storage/database-client-types";
-import type { SavedPageContext } from "~/features/welcome/logic/saved-page-background-logic";
+import type { SavedPageContext } from "~/features/welcome/logic/types";
 import { SavedPageStorage } from "~/features/welcome/storage/saved-page";
 
 export function createSavedPageStorage(context: SavedPageContext) {
