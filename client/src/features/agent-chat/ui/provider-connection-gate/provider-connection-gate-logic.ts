@@ -432,6 +432,35 @@ export class ProviderConnectionGateLogic extends Logic<
     }
   };
 
+  /** Shows each update of a sign-in, and returns the last one that it got. */
+  private async followCeremony({
+    provider,
+    ceremony,
+    attemptId,
+    signal,
+  }: {
+    provider: AiRuntimeProvider;
+    ceremony: AiRuntimeSubscriptionCeremony;
+    attemptId: number;
+    signal: AbortSignal;
+  }): Promise<AiRuntimeSubscriptionCeremony> {
+    let latestCeremony = ceremony;
+    for await (const update of this.deps.bgModules.aiExecutions.streamSubscription(
+      ceremony.id,
+      { timeoutMs: 0 },
+    )) {
+      if (signal.aborted || attemptId !== this.connectionAttemptId) break;
+      latestCeremony = update;
+      this.setState({
+        ceremonies: {
+          ...this.state.ceremonies,
+          [provider]: update,
+        },
+      });
+    }
+    return latestCeremony;
+  }
+
   private async connectSubscription(
     provider: AiRuntimeProvider,
   ): Promise<void> {
@@ -453,22 +482,12 @@ export class ProviderConnectionGateLogic extends Logic<
         ceremonies: { ...this.state.ceremonies, [provider]: ceremony },
       });
 
-      let latestCeremony = ceremony;
-      // oxlint-disable-next-line architecture/logic-signal -- The check above guards this call: the wait that the rule sees is the cancellation in its branch, which returns.
-      for await (const update of this.deps.bgModules.aiExecutions.streamSubscription(
-        ceremony.id,
-        { timeoutMs: 0 },
-      )) {
-        if (signal.aborted || attemptId !== this.connectionAttemptId) return;
-        latestCeremony = update;
-        this.setState({
-          ceremonies: {
-            ...this.state.ceremonies,
-            [provider]: update,
-          },
-        });
-      }
-
+      const latestCeremony = await this.followCeremony({
+        provider,
+        ceremony,
+        attemptId,
+        signal,
+      });
       if (signal.aborted || attemptId !== this.connectionAttemptId) return;
       if (latestCeremony.status !== "completed") {
         throw new Error(

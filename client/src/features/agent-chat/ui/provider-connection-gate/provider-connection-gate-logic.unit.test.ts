@@ -26,10 +26,12 @@ async function setup() {
       streamedIds.push(id);
       yield CEREMONY;
       await streamEnd.promise;
+      yield { ...CEREMONY, status: "completed" as const };
     },
     submitSubscriptionCode: vi.fn(() => codeSubmission.promise),
     cancelSubscription: vi.fn(async (_id: string) => {}),
   };
+  const onConnected = vi.fn(async () => {});
   const streamedIds: string[] = [];
   const reportedContexts: (string | undefined)[] = [];
   const bgModules = {
@@ -44,7 +46,7 @@ async function setup() {
   const logic = new ProviderConnectionGateLogic({
     bgModules,
     services: {} as ProviderConnectionGateLogicIdentityDependencies["services"],
-    initialInputs: { onConnected: async () => {} },
+    initialInputs: { onConnected },
   });
   await logic.initialize();
   onTestFinished(async () => {
@@ -56,6 +58,8 @@ async function setup() {
     aiExecutions,
     started,
     codeSubmission,
+    streamEnd,
+    onConnected,
     streamedIds,
     reportedContexts,
   };
@@ -70,6 +74,34 @@ describe("ProviderConnectionGateLogic when the gate closes", () => {
 
     expect(test.streamedIds).toEqual([CEREMONY.id]);
     expect(test.logic.state.ceremonies.claude).toEqual(CEREMONY);
+  });
+
+  it("connects when the sign-in completes", async () => {
+    const test = await setup();
+    test.logic.chooseSubscription("claude");
+    test.started.resolve(CEREMONY);
+    await flush();
+    test.streamEnd.resolve();
+    await flush();
+
+    expect(test.logic.state.ceremonies.claude?.status).toBe("completed");
+    expect(test.onConnected).toHaveBeenCalledOnce();
+    expect(test.logic.state.connectionState).toBe("success");
+  });
+
+  it("ignores a sign-in that completes after the gate closed and opened again", async () => {
+    const test = await setup();
+    test.logic.chooseSubscription("claude");
+    test.started.resolve(CEREMONY);
+    await flush();
+    await test.logic.cleanup();
+    await test.logic.initialize();
+    const ceremonies = test.logic.state.ceremonies;
+    test.streamEnd.resolve();
+    await flush();
+
+    expect(test.logic.state.ceremonies).toEqual(ceremonies);
+    expect(test.onConnected).not.toHaveBeenCalled();
   });
 
   it("cancels a sign-in that starts after the gate closed and opened again", async () => {
