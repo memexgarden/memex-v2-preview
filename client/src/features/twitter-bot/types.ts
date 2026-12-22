@@ -23,3 +23,12 @@ export type TwitterBotDashboardViewerState =
       isReadOnly: true;
       message?: string;
     };
+
+export function getInactiveTwitterBotDashboardViewerState(): TwitterBotDashboardViewerState {
+  return {
+    status: "inactive",
+    requestedTid: null,
+    twitterHandle: null,
+    isReadOnly: false,
+  };
+}

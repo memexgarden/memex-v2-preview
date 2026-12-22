@@ -14,7 +14,7 @@ import { resolvePostAuthUser } from "@/features/auth/utils/post-auth-routing";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
 import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/utils/open-in-viewer";
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
-import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
 import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/config";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";

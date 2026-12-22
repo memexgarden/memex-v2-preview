@@ -40,7 +40,7 @@ import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
