@@ -79,7 +79,7 @@ export interface AutoTaggingSaveMenuItem {
   onClick: () => void;
 }
 
-export function getDefaultAutoTaggingManagerState(): AutoTaggingManagerState {
+function getDefaultAutoTaggingManagerState(): AutoTaggingManagerState {
   return {
     loadState: "pristine",
     loadError: null,

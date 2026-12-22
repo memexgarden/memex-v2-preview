@@ -1,7 +1,3 @@
-import type {
-  ListAutoTaggingBackfillQueueInput,
-  ListAutoTaggingBackfillQueueOutput,
-} from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerOptions } from "../../core/handlers/types";
 import { listAutoTaggingBackfillQueue } from "../utils/backfill";
 
@@ -10,8 +6,3 @@ export const listAutoTaggingBackfillQueueOptions: FunctionHandlerOptions = {
 };
 
 export { listAutoTaggingBackfillQueue };
-
-export type {
-  ListAutoTaggingBackfillQueueInput,
-  ListAutoTaggingBackfillQueueOutput,
-};

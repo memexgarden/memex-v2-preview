@@ -51,7 +51,7 @@ export interface PromptTemplatesState {
   } | null;
 }
 
-export interface PromptTemplateDragRow {
+interface PromptTemplateDragRow {
   id: string;
   centerY: number;
   height: number;
@@ -65,7 +65,7 @@ export interface PromptTemplateDragSession {
   rows: PromptTemplateDragRow[];
 }
 
-export interface Dependencies extends ExtUIContextType {
+interface Dependencies extends ExtUIContextType {
   promptTemplateCollectionId?: PromptTemplateCollectionId;
   promptTemplateDefaults?: PromptTemplateDefaults;
   showTemplateSearch?: boolean;
@@ -73,7 +73,7 @@ export interface Dependencies extends ExtUIContextType {
   onDefaultTemplateChange?: (template: PromptTemplate | null) => void;
 }
 
-export type PromptTemplatesLogicIdentityDependencies = Pick<
+type PromptTemplatesLogicIdentityDependencies = Pick<
   Dependencies,
   "services" | "globalLogic" | "bgModules" | "storage"
 >;

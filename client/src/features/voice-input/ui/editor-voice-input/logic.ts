@@ -12,7 +12,7 @@ import type { GlobalUIReader } from "@/features/global-ui-state/types";
 const VOICE_WAVEFORM_MAX_SAMPLES = 360;
 const VOICE_WAVEFORM_SAMPLE_INTERVAL_MS = 80;
 export type EditorVoiceInputAction = "stop" | "rewrite" | "send";
-export type EditorVoiceInputProcessingStage =
+type EditorVoiceInputProcessingStage =
   "transcribing" | "transcribing-and-cleaning";
 export interface EditorVoiceInputLogicState {
   isRecording: boolean;
@@ -29,7 +29,7 @@ export interface EditorVoiceInputController {
   cancelRecording: () => Promise<void>;
   dismissError: () => void;
 }
-export interface EditorVoiceInputLogicInputs {
+interface EditorVoiceInputLogicInputs {
   editorRef?: { current: MemexEditorRef | null };
   modelSelection: AIModelSelection;
   disabled?: boolean;

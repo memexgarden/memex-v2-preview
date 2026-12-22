@@ -1,8 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  SelectorEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
 import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
@@ -72,27 +69,6 @@ export class ReferencePopoutLogic extends Logic<
       plugins: { popout: (deps) => new ReferencePopoutPlugin(deps) },
     });
   }
-}
-
-export class AddContentTagReferenceLogic extends Logic<
-  object,
-  { hovered: boolean; selectedTagEntitiesById: Record<string, TagEntity> }
-> {
-  constructor(deps: object) {
-    super({
-      deps,
-      initialState: { hovered: false, selectedTagEntitiesById: {} },
-    });
-  }
-
-  setHovered = (hovered: boolean) => this.setState({ hovered });
-  rememberTag = (tag: TagEntity) =>
-    this.setState({
-      selectedTagEntitiesById: {
-        ...this.state.selectedTagEntitiesById,
-        [tag.id]: tag,
-      },
-    });
 }
 
 export interface TextSelectorPillInputs {

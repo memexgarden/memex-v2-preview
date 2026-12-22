@@ -12,9 +12,7 @@ import {
 } from "../t3-composer-keyboard";
 import { markAsCompositionReplace } from "../t3-composer-undo-grouping";
 
-export { INLINE_CHIP_NODE_NAMES } from "../t3-composer-keyboard";
-
-export const INLINE_CHIP_RANGE_SELECTED_CLASS = "memex-chip-range-selected";
+const INLINE_CHIP_RANGE_SELECTED_CLASS = "memex-chip-range-selected";
 
 const inlineChipSelectionPluginKey = new PluginKey<DecorationSet>(
   "memexInlineChipSelection",

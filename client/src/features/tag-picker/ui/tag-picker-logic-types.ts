@@ -11,7 +11,7 @@ import type { TagPickerSearchHandle } from "../types";
 
 export type TagPickerListMode = "lastUsed" | "favourites";
 
-export interface TagPickerFrozenListOrder {
+interface TagPickerFrozenListOrder {
   recentTagIds: string[];
   pinnedSelectedTagIds: string[];
 }
@@ -21,7 +21,7 @@ export type TagPickerTagEntity = TagEntity & {
   location?: Array<{ parent_id: string; position: number }>;
 };
 
-export interface TagPickerContentEntityCache {
+interface TagPickerContentEntityCache {
   resolveCurrentContentEntity?: () => ContentEntity | undefined;
   buildLoadedContentEntityCacheEntries: (
     entities: ContentEntity[],

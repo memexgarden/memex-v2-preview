@@ -29,7 +29,7 @@ import { ResourcePickerListLogic } from "./resource-picker-list-logic";
 import type { ResourcePickerRowIdentity } from "./row-identity";
 import type { ResourcePickerRowListProps } from "./row-list-props";
 import type { ResourcePickerRow, ResourcePickerVariant } from "../types";
-export type { ResourcePickerRow, ResourcePickerRowType } from "../types";
+export type { ResourcePickerRow } from "../types";
 import {
   measureShownRow,
   observeScrollElementOffset,
@@ -41,9 +41,9 @@ import { SearchIcon } from "@/features/icons";
 const RESOURCE_PICKER_ROW_ESTIMATE_PX = 40;
 const RESOURCE_PICKER_VIRTUAL_OVERSCAN = 8;
 
-export type ResourcePickerMode =
+type ResourcePickerMode =
   "filter" | "favorite-add" | "content-add" | "readonly";
-export interface ResourcePickerSwitcherConfig {
+interface ResourcePickerSwitcherConfig {
   content: ReactNode;
 }
 export interface ResourcePickerListProps {

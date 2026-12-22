@@ -1,13 +1,9 @@
-export interface Orderable {
-  order: number;
-}
-
 export interface OrderedItem {
   key: number;
   id: string | number;
 }
 
-export type OrderedItemChange = OrderedItem;
+type OrderedItemChange = OrderedItem;
 export interface OrderedItemChanges {
   create: OrderedItemChange;
   update: OrderedItemChange[];
@@ -15,11 +11,11 @@ export interface OrderedItemChanges {
 
 // The default starting key leaves room for 1,048,576 more pushes.
 export const DEFAULT_SPACE_BETWEEN = 2 ** 32;
-export const MAX_KEY = Number.MAX_SAFE_INTEGER;
-export const MIN_KEY = 0;
+const MAX_KEY = Number.MAX_SAFE_INTEGER;
+const MIN_KEY = 0;
 export const DEFAULT_KEY = Math.floor(MAX_KEY / 2);
 
-export class ItemOrderError extends Error {
+class ItemOrderError extends Error {
   type = "item-order" as const;
 }
 
@@ -87,25 +83,4 @@ export function insertOrderedItemBeforeIndex(
     );
   }
   return createKey(newKey, id);
-}
-
-export function defaultOrderableSorter<T extends Orderable>(
-  a: T,
-  b: T,
-): number {
-  return a.order - b.order;
-}
-
-export function recalculateOrders<T extends Orderable>(
-  _items: T[],
-  spaceBetween = DEFAULT_SPACE_BETWEEN,
-  middleKey = DEFAULT_KEY,
-): T[] {
-  const items = [..._items].sort(defaultOrderableSorter);
-  const middleIdx = Math.floor(items.length / 2);
-  for (let idx = 0; idx < items.length; idx++) {
-    const orderOffest = (idx - middleIdx) * spaceBetween;
-    items[idx].order = idx === middleIdx ? middleKey : middleKey + orderOffest;
-  }
-  return items;
 }

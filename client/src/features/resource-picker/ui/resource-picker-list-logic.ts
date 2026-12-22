@@ -19,7 +19,7 @@ export interface ResourcePickerListState {
   scrollMargin: number;
 }
 
-export interface ResourcePickerListDependencies extends ResourcePickerListProps {}
+interface ResourcePickerListDependencies extends ResourcePickerListProps {}
 
 function rowMatchesQuery(row: ResourcePickerRow, query: string): boolean {
   const normalizedQuery = query.trim().toLowerCase();

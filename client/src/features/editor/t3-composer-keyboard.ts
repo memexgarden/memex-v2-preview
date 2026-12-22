@@ -168,7 +168,7 @@ function styledEdge(state: EditorState) {
   };
 }
 
-export function stepCaretAcrossStyledEdge(
+function stepCaretAcrossStyledEdge(
   state: EditorState,
   direction: -1 | 1,
 ): Transaction | null {

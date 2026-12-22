@@ -45,9 +45,7 @@ const isPromptTemplateInCollection = (
   collectionId: PromptTemplateCollectionId,
 ) => getPromptTemplateCollectionId(row.data) === collectionId;
 
-export const toPromptTemplateStorageData = (
-  template: PromptTemplate,
-): CommonJson => {
+const toPromptTemplateStorageData = (template: PromptTemplate): CommonJson => {
   const data = {
     id: template.id,
     collectionId:

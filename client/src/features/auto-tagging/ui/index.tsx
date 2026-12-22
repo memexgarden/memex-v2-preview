@@ -48,7 +48,6 @@ import {
   AutoTaggingManagerLogic,
 } from "./logic";
 import { AutoTaggingRuleList } from "./rule-list";
-export { AutoTaggingRuleList };
 import { TagSelector } from "./tag-selector";
 import { ReadOnlyTagList } from "./read-only-rule-conditions";
 import type { AutoTaggingTagPickerRenderer } from "./tag-picker-renderer";

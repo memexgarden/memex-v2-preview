@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import type { MemexEditorRef } from "@/features/editor/types";
 
-export interface PromptTemplateComposerDependencies {
+interface PromptTemplateComposerDependencies {
   editorId: string;
   content?: JSONContent;
   forwardedRef:

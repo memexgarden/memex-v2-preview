@@ -199,32 +199,6 @@ export function isAutoTaggingConditionExpression(
   );
 }
 
-export function collectAutoTaggingConditionTagIds(
-  expression: AutoTaggingConditionExpression | null | undefined,
-): string[] {
-  const tagIds = new Set<string>();
-
-  const visit = (node: AutoTaggingConditionExpression): void => {
-    if (node.type === "tag") {
-      tagIds.add(node.tagId);
-      return;
-    }
-    if (node.type === "not") {
-      visit(node.child);
-      return;
-    }
-    if (node.type === "group") {
-      node.children.forEach(visit);
-    }
-  };
-
-  if (expression) {
-    visit(expression);
-  }
-
-  return [...tagIds];
-}
-
 export type ListAutoTaggingRulesInput = Record<string, never>;
 
 export type AutoTaggingRule = {

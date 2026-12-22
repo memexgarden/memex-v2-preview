@@ -1,7 +1,7 @@
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import type { PromptTemplate } from "./storage/types";
 
-export const EMPTY_PROMPT_TEMPLATE_CONTENT: JSONContent = {
+const EMPTY_PROMPT_TEMPLATE_CONTENT: JSONContent = {
   type: "doc",
   content: [],
 };

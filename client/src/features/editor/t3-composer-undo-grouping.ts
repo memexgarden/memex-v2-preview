@@ -52,7 +52,7 @@ function changeKindOf(transaction: Transaction): ComposerChangeKind | null {
   return kind;
 }
 
-export function groupUndoByChangeKind(
+function groupUndoByChangeKind(
   transaction: Transaction,
   previous: ComposerChangeKind | null,
 ): ComposerChangeKind | null {

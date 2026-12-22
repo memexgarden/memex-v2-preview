@@ -34,7 +34,6 @@ import {
   getEditSnapshot,
   getInitialAutoTaggingManagerLogicState,
   getRuleListState,
-  type AutoTaggingManagerDependencies,
   type AutoTaggingManagerLogicDeps,
   type AutoTaggingManagerState,
   type AutoTaggingSaveMenuItem,
@@ -57,11 +56,7 @@ import {
 } from "./auto-tagging-manager-helpers";
 
 export { AUTO_TAGGING_RULE_KINDS, getExistingAddTagIds };
-export type {
-  AutoTaggingManagerDependencies,
-  AutoTaggingManagerState,
-  AutoTaggingSaveMenuItem,
-};
+export type { AutoTaggingManagerState, AutoTaggingSaveMenuItem };
 
 type GlobalUILogic = ExtUIContextType["globalLogic"];
 type AutoTaggingPluginState = GlobalUILogic["plugins"]["autoTagging"]["state"];

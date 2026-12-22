@@ -114,7 +114,7 @@ export class ScriptedProviderRuntimeService extends ProviderRuntimeService {
   }
 }
 
-export class RecordingSentryService implements BackendSentryServiceInterface {
+class RecordingSentryService implements BackendSentryServiceInterface {
   readonly captured: {
     error: unknown;
     options: BackendSentryCaptureOptions;

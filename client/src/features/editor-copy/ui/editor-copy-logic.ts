@@ -11,7 +11,7 @@ type StopPropagationEvent = {
 
 const COPIED_RESET_DELAY_MS = 2_000;
 
-export interface EditorCopyLogicProps {
+interface EditorCopyLogicProps {
   onCopy: (format: EditorCopyFormat) => void | Promise<void>;
 }
 

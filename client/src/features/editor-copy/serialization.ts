@@ -7,18 +7,18 @@ import type { ClipboardServiceInterface } from "@/services/clipboard";
 
 export type EditorCopyFormat = "markdown" | "html" | "rich-text";
 
-export type EditorCopyReference = {
+type EditorCopyReference = {
   label: string;
   url: string;
   markdownLabel: string;
 };
 
-export type EditorCopyReferenceResolver = (
+type EditorCopyReferenceResolver = (
   attrs: Record<string, unknown>,
 ) => EditorCopyReference | Promise<EditorCopyReference>;
 
 /** A string is Markdown, as an assistant chat reply stores it. */
-export type EditorCopyContent = string | JSONContent;
+type EditorCopyContent = string | JSONContent;
 
 export type EditorCopyOptions = {
   content: EditorCopyContent;
@@ -203,7 +203,7 @@ async function traverseJSONContent(
   }
 }
 
-export async function formatEditorContentToMarkdown(params: {
+async function formatEditorContentToMarkdown(params: {
   content: EditorCopyContent;
   resolveReference: EditorCopyReferenceResolver;
 }): Promise<string> {
@@ -252,7 +252,7 @@ export async function formatEditorContentToMarkdown(params: {
   return markdown.trim().replace(/\n{3,}/g, "\n\n");
 }
 
-export async function formatEditorContentToHtml(params: {
+async function formatEditorContentToHtml(params: {
   content: EditorCopyContent;
   resolveReference: EditorCopyReferenceResolver;
   options?: HtmlFormatOptions;

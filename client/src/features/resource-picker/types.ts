@@ -6,7 +6,7 @@ import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { SharedResourceGrantListItem } from "@app/common/features/sharing/types";
 import type { ViewListItem } from "@app/common/features/views/types";
 
-export type ResourcePickerRowType =
+type ResourcePickerRowType =
   | "folder"
   | "tag"
   | "view"

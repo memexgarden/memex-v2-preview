@@ -19,7 +19,7 @@ type AutoTaggingPageInteractions = Pick<
   | "deleteAutoTaggingRule"
 >;
 
-export interface AutoTaggingGlobalLogicPluginDependencies {
+interface AutoTaggingGlobalLogicPluginDependencies {
   pageInteractions: AutoTaggingPageInteractions;
 }
 

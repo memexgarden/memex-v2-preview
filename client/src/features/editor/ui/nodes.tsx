@@ -1,4 +1,3 @@
-import { TextSelectorMarkdownQuote } from "./text-selector-markdown";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import {
@@ -9,11 +8,6 @@ import {
 } from "./mention-node-schema";
 import { InlineUserLabel } from "./inline-user-label";
 
-export { TextSelectorMarkdownQuote };
-export {
-  getAnnotationScrollTargetId,
-  seekTranscriptReferenceOnCurrentPage,
-} from "./reference-navigation";
 import { useContext, useSyncExternalStore, type FC } from "react";
 import { NodeViewWrapper } from "@tiptap/react";
 import {

@@ -49,21 +49,17 @@ import {
 } from "./prompt-templates-state";
 
 import type {
-  Dependencies,
   PromptTemplateDefaults,
   PromptTemplateDraft,
   PromptTemplatesLogicDeps,
-  PromptTemplatesLogicIdentityDependencies,
   PromptTemplatesLogicProps,
   PromptTemplatesState,
   SettingsPluginState,
 } from "./prompt-templates-logic-types";
 
 export type {
-  Dependencies,
   PromptTemplateDefaults,
   PromptTemplateDraft,
-  PromptTemplatesLogicIdentityDependencies,
   PromptTemplatesLogicProps,
 };
 

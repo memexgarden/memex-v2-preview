@@ -1,7 +1,4 @@
-import {
-  getAutoTagPromptUsageMicros,
-  USAGE_LIST_PRICE_MICROS,
-} from "@app/common/features/entitlements/constants";
+import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/entitlements/constants";
 import type { AutoTaggingAiPromptApplyTo } from "@app/common/features/auto-tagging/types";
 import type { AutoTagContentContext } from "../storage/auto-tagging-storage";
 import { pickMetadataText } from "./content-context";
@@ -70,18 +67,6 @@ export function buildAiContext(params: {
   }
 
   return text;
-}
-
-export function getPromptUsageMicrosForTasks(tasks: AiPromptTask[]): number {
-  const totalPromptChars = tasks.reduce(
-    (total, task) => total + task.prompt.length,
-    0,
-  );
-  if (totalPromptChars === 0) {
-    return 0;
-  }
-
-  return getAutoTagPromptUsageMicros(totalPromptChars);
 }
 
 function estimateTokenCount(text: string): number {

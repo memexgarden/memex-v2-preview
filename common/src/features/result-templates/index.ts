@@ -2,15 +2,12 @@ import type { ResultTemplateMetadata } from "./types";
 import { isRecord } from "./utils/is-record";
 
 export {
-  type ResultTemplateContentType,
   type ResultTemplateMode,
   type ResultTemplateSetting,
   type ResultTemplateSettings,
   type ResultTemplatesConfig,
   type ResultTemplateMetadata,
-  DEFAULT_RESULT_TEMPLATE_SETTING,
   isResultTemplateContentType,
-  normalizeResultTemplateSetting,
   normalizeResultTemplateSettings,
   getResultTemplateSetting,
 } from "./types";

@@ -27,9 +27,7 @@ import {
 
 export { EditorVoiceInputLogic } from "./logic";
 export type {
-  EditorVoiceInputAction,
   EditorVoiceInputController,
-  EditorVoiceInputLogicDependencies,
   EditorVoiceInputLogicProps,
   EditorVoiceInputLogicState,
 } from "./logic";
