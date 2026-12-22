@@ -14,10 +14,6 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { IconsContext } from "@/features/core/ui/icons-context";
 import { ThemeProviderLogic } from "./logic";
-const ThemeStateContext = createContext<ThemeStateContextType | undefined>(
-  undefined,
-);
-const ThemeContext = ThemeStateContext;
 const ThemeLogicContext = createContext<
   | {
       logic: ThemeProviderLogic;
@@ -58,7 +54,6 @@ export const ThemeProvider: FC<
     </ThemeLogicContext.Provider>
   );
 };
-export { ThemeContext, ThemeStateContext };
 export function useThemeState(): ThemeStateContextType {
   const context = useContext(ThemeLogicContext);
   if (context == null)

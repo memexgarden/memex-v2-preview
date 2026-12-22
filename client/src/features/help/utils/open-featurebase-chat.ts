@@ -4,7 +4,7 @@ import type { FeaturebaseConfig } from "@/features/help/featurebase-sdk";
 import { getFeaturebaseHelpUrl } from "./featurebase-url";
 import { scheduleFeaturebaseOverlayLayerRefresh } from "./featurebase-overlay-layer";
 
-export type FeaturebaseUser = {
+type FeaturebaseUser = {
   id?: string;
   email?: string;
   featurebaseJwtToken?: string | null;
@@ -146,7 +146,7 @@ function observeFeaturebaseScriptLoad(script: HTMLScriptElement): void {
   );
 }
 
-export function ensureFeaturebaseScriptLoaded(
+function ensureFeaturebaseScriptLoaded(
   priority: "auto" | "low" = "auto",
 ): void {
   const existingScript = document.getElementById(FEATUREBASE_SDK_ID);

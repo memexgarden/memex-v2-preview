@@ -1,5 +1,1 @@
-export {
-  FontLoader,
-  getLocalFontFacesCss,
-  resolveExtensionResourceUrl,
-} from "./ui/font-loader";
+export { FontLoader, resolveExtensionResourceUrl } from "./ui/font-loader";

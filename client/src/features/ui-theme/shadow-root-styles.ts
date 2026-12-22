@@ -210,24 +210,3 @@ export function attachUiStylesToDocument(targetDocument: Document): void {
   targetDocument.head.prepend(style);
   followChunkSheets(targetDocument);
 }
-
-/** Resolves a stock token for APIs on host pages without styling that page. */
-export function readUiCssVariable(
-  name: string,
-  targetDocument: Document,
-): string {
-  const host = targetDocument.createElement("div");
-  host.hidden = true;
-  const shadow = host.attachShadow({ mode: "closed" });
-  // Only the tokens are read, which the foundation holds.
-  attachFoundationToShadowRoot(shadow);
-  targetDocument.documentElement.append(host);
-  try {
-    return targetDocument
-      .defaultView!.getComputedStyle(host)
-      .getPropertyValue(name)
-      .trim();
-  } finally {
-    host.remove();
-  }
-}
