@@ -207,6 +207,8 @@ it("shows the controller only over a video that is large enough", async () => {
   const small = addVideo({ left: 10, top: 20, width: 219, height: 600 });
   const wide = addVideo({ left: 0, top: 0, width: 1000, height: 400 });
   const outside = addVideo({ left: 0, top: -600, width: 400, height: 600 });
+  const shifted = addVideo({ left: 300, top: 0, width: 400, height: 400 });
+  place(shifted.host, { left: 0, top: 0, width: 500, height: 400 });
   await start();
   const boxOf = ({ host }: { host: Element }) => {
     const { left, top, width, display } = controllerOf(host)!.root.style;
@@ -219,6 +221,10 @@ it("shows the controller only over a video that is large enough", async () => {
   expect(boxOf(wide)).toEqual(["flex", "180px", "352px", "640px"]);
   expect(boxOf(small)[0]).toBe("none");
   expect(boxOf(outside)[0]).toBe("none");
+  point(10, -1);
+  expect(boxOf(outside)[0]).toBe("none");
+  point(300, 20);
+  expect(boxOf(shifted)).toEqual(["flex", "110px", "352px", "380px"]);
   point(9, 20);
   expect(boxOf(large)[0]).toBe("none");
   expect(boxOf(wide)[0]).toBe("flex");
@@ -307,6 +313,9 @@ it("opens one panel at a time and closes it after a delay", async () => {
   expect(shown()).toEqual([true, false]);
   move("mouseenter", volumeButton);
   expect(shown()).toEqual([false, true]);
+  move("mouseenter", speedPanel);
+  expect(shown()).toEqual([true, false]);
+  move("mouseenter", volumeButton);
   move("mouseleave", volumeButton);
   vi.advanceTimersByTime(499);
   move("mouseenter", volumePanel);
