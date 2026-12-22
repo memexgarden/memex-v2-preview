@@ -255,6 +255,7 @@ export class ContentPageSiteToolsLogic extends Logic<
     // The server fetches and transcribes remote media URLs; only
     // page-local blob: sources are extracted in the browser.
     const audioUrl =
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the agent that called the tool still waits for this transcription after the tools unmount.
       await this.deps.services.audioExtraction.getServerTranscriptionUrl(
         video,
         metadata,
@@ -262,6 +263,7 @@ export class ContentPageSiteToolsLogic extends Logic<
     const audioBase64 =
       audioUrl == null
         ? await blobToBase64(
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the agent that called the tool still waits for this transcription after the tools unmount.
             (
               await this.deps.services.audioExtraction.extractAudioFromVideo(
                 video,
@@ -270,6 +272,7 @@ export class ContentPageSiteToolsLogic extends Logic<
             this.deps.services.browserFile,
           )
         : null;
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the transcription that the agent asked for runs to its result also after the tools unmount.
     return this.deps.bgModules.mediaTranscription.transcribeMedia(
       audioBase64,
       metadata,
