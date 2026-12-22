@@ -1,13 +1,4 @@
 import type {
-  ContentEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
-import type {
-  SearchResultProjection,
-  PreparedSearchRequest,
-} from "@app/common/features/search/logic";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
-import type {
   SearchContentRawOutput,
   SearchChunkMatchContextsByResultId,
   SearchIncludeNotesOption,
@@ -17,6 +8,16 @@ import type {
   SearchRetrievalDebug,
   SearchQualityWarning,
 } from "@app/common/features/cloud-functions/services/types";
+import type { SearchServerPhaseTimings } from "./search-server-timing";
+import type {
+  ContentEntity,
+  TagEntity,
+} from "@app/common/features/page-interactions/types";
+import type {
+  SearchResultProjection,
+  PreparedSearchRequest,
+} from "@app/common/features/search/logic";
+import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import type { SearchChunkMatch } from "./search-execution-types";
 import type { SearchRewriteMetadata } from "./search-request-types";
 import type { SearchPageRerankModelSelection } from "./rerank-search-page";
@@ -95,4 +96,14 @@ export type SearchSessionSnapshotPayloadV2 = {
   searchQualityWarning?: SearchQualityWarning;
   rerankModelSelection?: SearchPageRerankModelSelection;
   retrievalDebug?: SearchRetrievalDebug;
+};
+
+export type SearchFlowOutput = SearchContentRawOutput & {
+  meta: SearchContentRawOutput["meta"] & { searchSessionRebuilt?: boolean };
+};
+export type SharedSearchExecution = {
+  output: SearchFlowOutput;
+  afterResponse?: () => Promise<void>;
+  chunks?: Promise<DeferredSearchChunkContexts>;
+  timings?: SearchServerPhaseTimings;
 };

@@ -318,3 +318,5 @@ export function prepareSearchFlow(
     { signal: deps.request?.signal },
   );
 }
+
+export type SearchFlowContext = Awaited<ReturnType<typeof prepareSearchFlow>>;

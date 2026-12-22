@@ -2,8 +2,8 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   HydratedPageEntry,
   SearchSessionSnapshotPayloadV2,
+  SharedSearchExecution,
 } from "./search-session-types";
-import type { SharedSearchExecution } from "./search-workflow";
 
 const MAX_SESSIONS_PER_USER = 4;
 const MAX_ENTRIES = 2_000;
@@ -423,3 +423,6 @@ export class SearchSessionStore {
     return listener;
   }
 }
+
+/** Shows whether a search can still store its result. */
+export type SearchSessionWriter = ReturnType<SearchSessionStore["beginWrite"]>;

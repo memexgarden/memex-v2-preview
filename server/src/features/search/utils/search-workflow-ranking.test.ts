@@ -1,3 +1,4 @@
+import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchFlowInput } from "./search-request-types";
@@ -6,10 +7,7 @@ import {
   rerankSearchResultPage,
   rerankSearchResultsWithLLM,
 } from "./rerank-search-page";
-import {
-  resolveInitialSearchPaginationMeta,
-  runSearchFlow,
-} from "./search-workflow";
+import { runSearchFlow } from "./search-workflow";
 import {
   contentIdOf,
   createSearchWorld,

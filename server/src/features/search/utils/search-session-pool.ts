@@ -21,6 +21,11 @@ import {
 import { executePreparedSearch } from "./execute-prepared-search";
 import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "./search-session-pages";
 
+// The most chunks per retrieval channel the list is ranked from, and with
+// that the most results it can hold. A query with more matches has an
+// incomplete list, and requests past its end run fresh searches.
+export const SEARCH_SESSION_CANDIDATE_LIMIT = 1000;
+export const FIRST_PAGE_CANDIDATE_LIMIT = 512;
 const SEARCH_SESSION_CHUNK_MATCHES_PER_RESULT = MAX_STREAM_RESULT_CHUNK_MATCHES;
 
 type ExecutedSearch = Awaited<ReturnType<typeof executePreparedSearch>>;

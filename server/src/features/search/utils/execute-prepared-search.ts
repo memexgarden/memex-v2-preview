@@ -96,7 +96,7 @@ type ExecutePreparedSearchOptions = {
   speculativePrefetch?: SpeculativeSearchPrefetch;
 };
 
-type ExecutedPreparedSearchOutput = {
+export type ExecutedPreparedSearchOutput = {
   results: SearchResultEntity[];
   extraEntities: ContentEntity[];
   referencedEntities: ContentEntity[];
