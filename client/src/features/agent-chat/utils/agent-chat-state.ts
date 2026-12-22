@@ -16,7 +16,7 @@ import {
   getPendingApproval,
 } from "./agent-run-event-payload";
 
-export type AgentChatConnectionStatus =
+type AgentChatConnectionStatus =
   | "idle"
   | "starting"
   | "streaming"
@@ -160,21 +160,6 @@ export function getFailedSendAgentChatState(
   return state.connectionStatus === "starting" && state.run == null
     ? { ...getAgentChatState(state), connectionStatus: "error" }
     : getAgentChatState(state);
-}
-
-export function isAgentChatAcceptingPrompt(
-  status: AgentChatConnectionStatus,
-  pendingApprovals: AgentRunApproval[],
-): boolean {
-  return (
-    pendingApprovals.length === 0 &&
-    status !== "starting" &&
-    status !== "streaming" &&
-    status !== "reconnecting" &&
-    status !== "waiting_for_approval" &&
-    status !== "waiting_for_billing" &&
-    status !== "cost_capture_failed"
-  );
 }
 
 function getLaterIsoTimestamp(
