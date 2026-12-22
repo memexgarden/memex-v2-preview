@@ -16,7 +16,7 @@ import { functionTypes, unwrap, type FunctionNode } from "./react-render.ts";
 interface Definition {
   type: string;
   name: AstNode;
-  node: AstNode & { init?: AstNode | null };
+  node: AstNode & { id?: AstNode | null; init?: AstNode | null };
 }
 
 interface Scope {
@@ -218,6 +218,23 @@ export const operationFunctions = (sourceCode: SourceCode) => {
     return names;
   };
 
+  /** The parameter behind a name: `ctx` itself, or `b` in `const a = ctx, b = a`. */
+  const parameterOf = (
+    identifier: AstNode,
+    seen: Definition[] = [],
+  ): Definition | undefined => {
+    const definition = definitionOf(sourceCode, identifier);
+    if (!definition || definition.type === "Parameter") {
+      return definition;
+    }
+    const init = unwrap(definition.node.init);
+    return definition.node.id?.type === "Identifier" &&
+      init?.type === "Identifier" &&
+      !seen.includes(definition)
+      ? parameterOf(init, [...seen, definition])
+      : undefined;
+  };
+
   return {
     readMember({ object, property, computed }: MemberExpression) {
       if (
@@ -242,9 +259,9 @@ export const operationFunctions = (sourceCode: SourceCode) => {
     /** Adds what the functions read from their parameters. Call it once, after the visit. */
     resolveReads() {
       for (const { object, names } of reads) {
-        const definition = definitionOf(sourceCode, object);
-        if (definition?.type === "Parameter") {
-          const received = namesOf(definition.node);
+        const parameter = parameterOf(object);
+        if (parameter) {
+          const received = namesOf(parameter.node);
           names.forEach((name) => received.add(name));
         }
       }
