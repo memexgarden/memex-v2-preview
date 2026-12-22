@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   compactStreamChunkMatchContextsByResultId,
   filterDefinedChunkContextsByResultId,
@@ -356,8 +357,10 @@ export async function streamSearch(
   });
 }
 
-export class StreamSearchLogic {
-  constructor(private readonly deps: SearchLogicDeps) {}
+export class StreamSearchLogic extends Logic<SearchLogicDeps, object> {
+  constructor(deps: SearchLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(input: StreamSearchInput, request: SearchRequest) {
     return streamSearch(input, { ...request, ...this.deps });

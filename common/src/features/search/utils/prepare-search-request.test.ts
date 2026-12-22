@@ -1,12 +1,8 @@
 import { expect, test } from "vitest";
-import {
-  PreparedSearchStreamLogic,
-  SearchRequestPreparationLogic,
-} from "../logic";
+import { prepareSearchRequestBase } from "./prepare-search-request";
+import { streamPreparedSearchEvents } from "./stream-prepared-search-events";
 
-type Input = Parameters<
-  SearchRequestPreparationLogic["prepareSearchRequestBase"]
->[0];
+type Input = Parameters<typeof prepareSearchRequestBase>[1];
 
 const TAGS = [
   { id: "tag-1", name: "Baking" },
@@ -23,10 +19,13 @@ const prepare = (
   input: Input,
   getTags: typeof getTagIdsByName = getTagIdsByName,
 ) =>
-  new SearchRequestPreparationLogic({
-    userId: "user",
-    getTagIdsByName: getTags,
-  }).prepareSearchRequestBase(input);
+  prepareSearchRequestBase(
+    {
+      userId: "user",
+      getTagIdsByName: getTags,
+    },
+    input,
+  );
 
 test("reads tags, people and sites from the words of a query", async () => {
   const prepared = await prepare({
@@ -101,20 +100,23 @@ test("streams the results and then the end of the page", async () => {
   const prepared = await prepare({ query: "bread", offset: 20, limit: 10 });
   const options: unknown[] = [];
   const events = [];
-  for await (const event of new PreparedSearchStreamLogic({
-    executePreparedSearch: async (_prepared, searchOptions) => {
-      options.push(searchOptions);
-      return {
-        results: [{ id: "a" }, { id: "b" }] as never,
-        extraEntities: [],
-        referencesByContentEntityId: {
-          a: { contentEntityIds: [{ id: "note" }], tagIds: ["tag-1"] },
-        },
-        chunkMatches: [],
-        nextLibraryBrowseCursor: "next",
-      };
+  for await (const event of streamPreparedSearchEvents(
+    {
+      executePreparedSearch: async (_prepared, searchOptions) => {
+        options.push(searchOptions);
+        return {
+          results: [{ id: "a" }, { id: "b" }] as never,
+          extraEntities: [],
+          referencesByContentEntityId: {
+            a: { contentEntityIds: [{ id: "note" }], tagIds: ["tag-1"] },
+          },
+          chunkMatches: [],
+          nextLibraryBrowseCursor: "next",
+        };
+      },
     },
-  }).streamPreparedSearchEvents(prepared)) {
+    prepared,
+  )) {
     events.push(event);
   }
 

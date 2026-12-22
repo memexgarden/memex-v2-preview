@@ -1,13 +1,11 @@
+import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import { Effect } from "effect";
 import {
   type NamedEntityQueryMention,
   normalizeNamedEntityQueryMentions,
   NAMED_ENTITY_QUERY_POLICY_VERSION,
 } from "@app/common/features/named-entities/query";
-import {
-  type PreparedSearchRequest,
-  SearchRequestPreparationLogic,
-} from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import { intersectSearchDateFilter } from "@app/common/features/search/utils/query-date-filter";
 import {
@@ -73,11 +71,17 @@ export const prepareLexicalSearchRequest = async (
   namedEntityIndexingEnabled: boolean | undefined,
 ): Promise<PreparedSearchRequest> => {
   const { requiresServerSideSearchPrep: _, ...prepared } =
-    await new SearchRequestPreparationLogic({
-      userId,
-      getTagIdsByName: (resolvedUserId, tagNames) =>
-        deps.storage.pageInteractions.getTagIdsByName(resolvedUserId, tagNames),
-    }).prepareSearchRequestBase(input);
+    await prepareSearchRequestBase(
+      {
+        userId,
+        getTagIdsByName: (resolvedUserId, tagNames) =>
+          deps.storage.pageInteractions.getTagIdsByName(
+            resolvedUserId,
+            tagNames,
+          ),
+      },
+      input,
+    );
   if (!namedEntityIndexingEnabled) {
     prepared.searchParams.peopleSearchTerms = [];
   }
@@ -113,11 +117,17 @@ function prepareSearchRequestEffect(
     const basePreparationStartedAt = Date.now();
     const basePrepared = yield* Effect.tryPromise({
       try: () =>
-        new SearchRequestPreparationLogic({
-          userId,
-          getTagIdsByName: (resolvedUserId, tagNames) =>
-            storage.pageInteractions.getTagIdsByName(resolvedUserId, tagNames),
-        }).prepareSearchRequestBase(input),
+        prepareSearchRequestBase(
+          {
+            userId,
+            getTagIdsByName: (resolvedUserId, tagNames) =>
+              storage.pageInteractions.getTagIdsByName(
+                resolvedUserId,
+                tagNames,
+              ),
+          },
+          input,
+        ),
       catch: (error) => error,
     });
     basePrepared.searchParams.filters = yield* Effect.tryPromise({

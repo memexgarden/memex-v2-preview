@@ -1,3 +1,4 @@
+import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import {
@@ -14,10 +15,7 @@ import {
   serializeCompactTagEntity,
   type CompactTagEntity,
 } from "@app/common/features/page-interactions/utils/compact-tag";
-import {
-  SearchRequestPreparationLogic,
-  buildSearchMeta,
-} from "@app/common/features/search/logic";
+import { buildSearchMeta } from "@app/common/features/search/logic";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import {
   buildSearchRetrievalRpcPayload,
@@ -221,14 +219,17 @@ export async function streamLibraryBrowse(
   const preparationStartedAt = Date.now();
   const authContext = resolveBrowseAuthContext(deps, userId);
   const { directQueries } = deps.storage.search;
-  const prepared = await new SearchRequestPreparationLogic({
-    userId,
-    getTagIdsByName: (resolvedUserId, tagNames) =>
-      directQueries.callGetTagIdsByNameDirect(
-        { userId: resolvedUserId, tagNames },
-        authContext,
-      ),
-  }).prepareSearchRequestBase(input);
+  const prepared = await prepareSearchRequestBase(
+    {
+      userId,
+      getTagIdsByName: (resolvedUserId, tagNames) =>
+        directQueries.callGetTagIdsByNameDirect(
+          { userId: resolvedUserId, tagNames },
+          authContext,
+        ),
+    },
+    input,
+  );
   if (prepared.requiresServerSideSearchPrep)
     throw new Error("Library browse requires an empty query");
   const resolvedFilters =

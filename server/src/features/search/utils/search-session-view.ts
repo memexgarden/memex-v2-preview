@@ -1,7 +1,5 @@
-import {
-  type PreparedSearchRequest,
-  SearchRequestPreparationLogic,
-} from "@app/common/features/search/logic";
+import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
+import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -41,14 +39,17 @@ export const prepareSearchSessionFilters = async (params: {
   userId: string;
 }): Promise<PreparedSearchRequest["searchParams"]["filters"]> =>
   (
-    await new SearchRequestPreparationLogic({
-      userId: params.userId,
-      getTagIdsByName: (resolvedUserId, tagNames) =>
-        params.deps.storage.pageInteractions.getTagIdsByName(
-          resolvedUserId,
-          tagNames,
-        ),
-    }).prepareSearchRequestBase(params.input)
+    await prepareSearchRequestBase(
+      {
+        userId: params.userId,
+        getTagIdsByName: (resolvedUserId, tagNames) =>
+          params.deps.storage.pageInteractions.getTagIdsByName(
+            resolvedUserId,
+            tagNames,
+          ),
+      },
+      params.input,
+    )
   ).searchParams.filters;
 
 /**
