@@ -147,7 +147,7 @@ export function downloadHlsSegmentToFileEffect(params) {
  * disk instead of fetching each segment over the network one after another.
  * The first failed download aborts the rest of this call's downloads.
  */
-export function downloadHlsSegmentsToLocalPlaylistEffect({
+function downloadHlsSegmentsToLocalPlaylistEffect({
   directory,
   fetchRemote,
   mediaSequence,
@@ -235,7 +235,7 @@ export function downloadHlsSegmentsToLocalPlaylistEffect({
 
 // Remote segments are downloaded by the worker, many at once and through the
 // outbound URL policy; ffmpeg then reads only the local copies.
-export function buildSegmentHlsFfmpegInputEffect({
+function buildSegmentHlsFfmpegInputEffect({
   buildHlsFfmpegInput,
   directory,
   isFixtureFileUrl,

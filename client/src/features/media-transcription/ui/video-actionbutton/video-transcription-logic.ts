@@ -20,8 +20,6 @@ import {
 } from "../../utils/social-post-video";
 import { buildVideoTimestampSelector } from "../../utils/video-timestamp-note";
 
-export type { VideoMetadata };
-
 const VIDEO_OVERLAY_SIZE_PX = 32;
 const VIDEO_OVERLAY_INSET_PX = 10;
 const VIDEO_OVERLAY_ICON_SIZE_PX = 18;

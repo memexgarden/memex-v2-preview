@@ -6,17 +6,6 @@ export interface FaviconFetchResult {
   faviconData: string | null;
 }
 
-export interface FaviconStorageItem {
-  domain: string;
-  blob: string | null;
-  mimeType: string | null;
-  fetchedAt: number;
-}
-
-export interface FaviconFetchRequest {
-  domain: string;
-}
-
 let faviconDiscoveryService: FaviconDiscoveryService | null = null;
 
 /** Favicon URLs come from fetched pages, so the caller supplies a fetch that vets destinations. */
@@ -29,14 +18,6 @@ function getFaviconDiscoveryService(): FaviconDiscoveryService {
     throw new Error("setFaviconFetch must run before fetching favicons");
   }
   return faviconDiscoveryService;
-}
-
-export function faviconToDataUrl(item: FaviconStorageItem): string | undefined {
-  if (item.blob) {
-    const mimeType = item.mimeType ?? "image/png";
-    return `data:${mimeType};base64,${item.blob}`;
-  }
-  return undefined;
 }
 
 export function inferMimeTypeFromUrl(
@@ -61,12 +42,6 @@ function hasKnownImageFileExtension(url: string): boolean {
   } catch {
     return /\.(ico|svg|png|jpe?g|gif|webp)(?:[?#]|$)/i.test(url);
   }
-}
-
-export function toTopLevelDomain(domain: string): string {
-  const parts = domain.split(".").filter(Boolean);
-  if (parts.length <= 2) return domain;
-  return parts.slice(-2).join(".");
 }
 
 export interface FaviconExhaustiveOptions {
@@ -161,7 +136,7 @@ async function externalFallback(
 /**
  * Updated extractFaviconFromHTML without CORS mode and with retry
  */
-export async function extractFaviconFromHTML(
+async function extractFaviconFromHTML(
   domain: string,
   signal?: AbortSignal,
 ): Promise<FaviconFetchResult> {
@@ -307,7 +282,7 @@ export async function fetchFaviconData(
 /**
  * Validates a domain string to prevent SSRF attacks
  */
-export function validateDomain(domain: string): boolean {
+function validateDomain(domain: string): boolean {
   if (!domain || typeof domain !== "string") {
     return false;
   }
@@ -361,7 +336,7 @@ export function validateDomain(domain: string): boolean {
 /**
  * Validates a URL to prevent SSRF attacks
  */
-export function validateUrl(url: string): boolean {
+function validateUrl(url: string): boolean {
   if (!url || typeof url !== "string") {
     return false;
   }
@@ -415,7 +390,7 @@ export function validateUrl(url: string): boolean {
 /**
  * Updated verifyFaviconUrl with retry and no CORS
  */
-export async function verifyFaviconUrl(
+async function verifyFaviconUrl(
   url: string,
   signal?: AbortSignal,
 ): Promise<boolean> {
@@ -592,7 +567,3 @@ function isPrivateIP(ip: string): boolean {
 
   return false;
 }
-
-export const getDomainFromUrl = (url: string): string => {
-  return new URL(url).hostname;
-};

@@ -1,4 +1,4 @@
-export const ARXIV_HOSTNAME = "arxiv.org";
+const ARXIV_HOSTNAME = "arxiv.org";
 
 export function isArxivHost(
   location: Pick<Location, "protocol" | "hostname">,

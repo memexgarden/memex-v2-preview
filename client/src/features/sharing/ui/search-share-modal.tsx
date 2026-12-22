@@ -31,7 +31,6 @@ import {
 } from "./search-share-summary";
 import { CheckIcon, PenIcon, XIcon } from "@/features/icons";
 
-export { buildSearchShareSummary } from "./search-share-summary";
 export type ShareCreationState = "idle" | "running" | "success" | "error";
 export const SearchShareModal: FC<{
   isOpen: boolean;

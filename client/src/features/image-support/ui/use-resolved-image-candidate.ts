@@ -10,11 +10,7 @@ import {
   type ResolvedImageCandidateChange,
 } from "./resolved-image-candidate-logic";
 
-export type {
-  ResolvedImageCandidateChange,
-  ResolvedImageCandidateStatus,
-  UnavailableImageRetryOptions,
-};
+export type { ResolvedImageCandidateStatus, UnavailableImageRetryOptions };
 
 export type { ResolvedImageCandidateOptions };
 

@@ -24,8 +24,6 @@ import {
   refreshUserNamedEntityRollupsForContent,
 } from "../utils/named-entities-persistence";
 
-export type { NamedEntityCandidate } from "../utils/named-entities-resolution-types";
-
 type NamedEntitiesLogicProps = BackendLogicProps<
   "namedEntities" | "namedEntitiesQdrant",
   "openRouter" | "logger"

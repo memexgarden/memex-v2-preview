@@ -47,7 +47,7 @@ function normalizeIsbn13(value: string): string | null {
   return checkDigit === Number(normalized[12]) ? normalized : null;
 }
 
-export function isbn10ToIsbn13(isbn10: string): string | null {
+function isbn10ToIsbn13(isbn10: string): string | null {
   const normalized = normalizeIsbn10(isbn10);
   if (!normalized) {
     return null;
@@ -62,7 +62,7 @@ export function isbn10ToIsbn13(isbn10: string): string | null {
   return `${body}${checkDigit}`;
 }
 
-export function normalizeIsbnToIsbn13(value: string): string | null {
+function normalizeIsbnToIsbn13(value: string): string | null {
   return normalizeIsbn13(value) ?? isbn10ToIsbn13(value);
 }
 
@@ -108,7 +108,7 @@ export function normalizeKindleBookId(value: string): string {
   return normalized.toUpperCase();
 }
 
-export function buildKindleBookExternalId(params: {
+function buildKindleBookExternalId(params: {
   marketplaceDomain: string;
   kindleId: string;
 }): string {

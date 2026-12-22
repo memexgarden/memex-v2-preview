@@ -22,7 +22,6 @@ import {
   getSharedResourceErrorMessage,
   SharedResourcePageLogic,
 } from "./shared-resource-page-logic";
-export { getSharedResourceErrorMessage } from "./shared-resource-page-logic";
 export interface SharedResourcePageProps {
   Dashboard: ComponentType<DashboardProps>;
   SharedViewWelcome: ComponentType<{

@@ -1,4 +1,1 @@
-export {
-  KindleClippingsToolStorage,
-  type KindleClippingsToolStorageInterface,
-} from "./kindle-clippings-tool-storage";
+export { KindleClippingsToolStorage } from "./kindle-clippings-tool-storage";

@@ -368,7 +368,7 @@ function roundTimestamp(seconds) {
   return Math.round(seconds * 1000) / 1000;
 }
 
-export function buildSegmentsFromWords(words) {
+function buildSegmentsFromWords(words) {
   if (!Array.isArray(words) || words.length === 0) return [];
 
   const segments = [];

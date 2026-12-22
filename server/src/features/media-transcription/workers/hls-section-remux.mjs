@@ -21,11 +21,11 @@ function tryPromise(tryFn) {
   });
 }
 
-export function formatSeconds(ms) {
+function formatSeconds(ms) {
   return (Math.max(0, ms) / 1000).toFixed(3);
 }
 
-export function parseProgressTimeMs(rawValue) {
+function parseProgressTimeMs(rawValue) {
   const match = String(rawValue ?? "")
     .trim()
     .match(/^(\d+):(\d+):(\d+(?:\.\d+)?)$/);
@@ -37,7 +37,7 @@ export function parseProgressTimeMs(rawValue) {
   return Number.isFinite(totalSeconds) ? Math.round(totalSeconds * 1000) : null;
 }
 
-export function attachStderrLineReader(stream, onLine) {
+function attachStderrLineReader(stream, onLine) {
   let buffer = "";
   stream.on("data", (chunk) => {
     buffer += chunk.toString("utf8");

@@ -1,7 +1,7 @@
 import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
 import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 
-export type { BookMetadataPatch, BookProviderMatchConfidence } from "../types";
+export type { BookMetadataPatch } from "../types";
 
 export type OpenLibraryEditionDoc = {
   key?: string;

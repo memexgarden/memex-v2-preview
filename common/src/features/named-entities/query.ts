@@ -5,12 +5,11 @@ import {
   type NamedEntityQueryRole,
 } from "./types";
 
-export type { NamedEntityQueryMention, NamedEntityQueryRole } from "./types";
+export type { NamedEntityQueryMention } from "./types";
 
 export const NAMED_ENTITY_QUERY_POLICY_VERSION = "named-entity-query-v1";
 
-export type NamedEntityQueryMatchMethod =
-  "exact" | "prefix" | "fuzzy" | "contextual";
+type NamedEntityQueryMatchMethod = "exact" | "prefix" | "fuzzy" | "contextual";
 
 export type ResolvedNamedEntityQueryEntity = {
   namedEntityId: string;

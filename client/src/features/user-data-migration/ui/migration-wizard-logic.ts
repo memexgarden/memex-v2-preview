@@ -12,7 +12,7 @@ import {
   markV1MigrationStarted,
 } from "../local-storage";
 
-export type MigrationWizardStep =
+type MigrationWizardStep =
   | "loading"
   | "v1-auth"
   | "v1-checking"
@@ -32,7 +32,7 @@ export interface MigrationWizardState {
   transitionError: string | null;
 }
 
-export interface MigrationWizardLogicDeps extends ExtUIContextType {
+interface MigrationWizardLogicDeps extends ExtUIContextType {
   navigate: (path: string, options?: { replace?: boolean }) => void;
 }
 

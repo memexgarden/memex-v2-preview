@@ -1,9 +1,6 @@
 import type { ImageContentEntity } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import {
   createDeferredEnrichContentResult,
@@ -167,7 +164,3 @@ export async function enrichImageContent(
     backgroundResult: backgroundPromise,
   });
 }
-
-export const enrichImageContentOptions: FunctionHandlerOptions = {
-  requiresAuth: false,
-};

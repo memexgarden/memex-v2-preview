@@ -11,7 +11,7 @@ import { buildInvitePath } from "../utils/invite-url";
 
 const SHARED_SEARCH_TAG_ROOT_ID = "shared-search-root";
 
-export interface SharedResourcePageLogicDependencies {
+interface SharedResourcePageLogicDependencies {
   search: OptionsContextType["bgModules"]["search"];
   globalLogic: OptionsContextType["globalLogic"];
   hasAuthSession: OptionsContextType["globalState"]["hasAuthSession"];

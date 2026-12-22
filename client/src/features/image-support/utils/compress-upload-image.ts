@@ -110,10 +110,4 @@ export async function compressUploadImage(file: File): Promise<File> {
   });
 }
 
-export async function compressUploadImageInput(
-  input: UploadImageFileInput,
-): Promise<File> {
-  return compressUploadImage(createUploadImageFile(input));
-}
-
 export type { UploadImageFileInput } from "@app/common/features/image-compression/config";

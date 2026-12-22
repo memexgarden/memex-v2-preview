@@ -9,8 +9,8 @@ export type BookContentEntityRow = {
   metadata: unknown;
 };
 
-export type BookIdentityAliasSource = "isbn" | "google_books" | "kindle";
-export type BookIdentityAliasConfidence = "high" | "medium" | "low";
+type BookIdentityAliasSource = "isbn" | "google_books" | "kindle";
+type BookIdentityAliasConfidence = "high" | "medium" | "low";
 
 export type BookIdentityAliasInput = {
   aliasKey: string;

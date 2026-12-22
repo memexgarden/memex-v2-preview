@@ -9,7 +9,7 @@ function tryPromise(tryFn) {
 
 // Each redirect hop is resolved and checked again, so a public URL cannot
 // redirect to a private address.
-export function fetchPublicRemoteUrlEffect(
+function fetchPublicRemoteUrlEffect(
   rawUrl,
   init,
   resolveDestination,

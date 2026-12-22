@@ -163,7 +163,7 @@ function runHlsSectionEffect({
   );
 }
 
-export function transcribeHlsStreamWithGroqEffect({
+function transcribeHlsStreamWithGroqEffect({
   downloadConcurrency,
   effectiveUploadBudgetBytes,
   forceChunking = false,

@@ -1,15 +1,9 @@
-import allowedRemoteImageHostPatternsJson from "./allowed-remote-image-host-patterns.json";
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
 import type { GlobalWithMemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
 import {
   HOSTED_MEMEX_PUBLIC_ORIGIN,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
-
-type HostPattern = {
-  protocol: "http:" | "https:";
-  host: string;
-};
 
 function getRuntimeControlledOrigins(): Set<string> {
   const config = (globalThis as GlobalWithMemexWebRuntimeConfig)[
@@ -33,19 +27,6 @@ function getRuntimeControlledOrigins(): Set<string> {
   }
   return origins;
 }
-
-const FAVICON_PATH_CANDIDATES = new Set([
-  "/favicon.ico",
-  "/favicon.png",
-  "/favicon.svg",
-  "/apple-touch-icon.png",
-  "/apple-touch-icon.svg",
-  "/icon.png",
-  "/icon.svg",
-]);
-
-export const ALLOWED_REMOTE_IMAGE_HOST_PATTERNS =
-  allowedRemoteImageHostPatternsJson as string[];
 
 function isLocalPublicImageUrl(url: URL): boolean {
   return (
@@ -122,64 +103,11 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
   );
 }
 
-function parseHostPattern(pattern: string): HostPattern | null {
-  try {
-    const parsed = new URL(pattern);
-    return {
-      protocol: parsed.protocol as HostPattern["protocol"],
-      host: parsed.hostname.toLowerCase(),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function matchesHostPattern(hostname: string, patternHost: string): boolean {
-  if (!patternHost.startsWith("*.")) {
-    return hostname === patternHost;
-  }
-
-  const suffix = patternHost.slice(2);
-  return hostname === suffix || hostname.endsWith(`.${suffix}`);
-}
-
-export function getAllowedRemoteImageCspOrigins(): string[] {
-  return ALLOWED_REMOTE_IMAGE_HOST_PATTERNS.map((pattern) =>
-    pattern.replace(/\/\*$/, ""),
-  );
-}
-
-export function isAllowlistedRemoteImageUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-
-  if (
-    (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
-    isPrivateOrLocalHostname(parsed.hostname)
-  ) {
-    return false;
-  }
-
-  const normalizedHostname = parsed.hostname.toLowerCase();
-  return ALLOWED_REMOTE_IMAGE_HOST_PATTERNS.some((pattern) => {
-    const parsedPattern = parseHostPattern(pattern);
-    return (
-      parsedPattern != null &&
-      parsed.protocol === parsedPattern.protocol &&
-      matchesHostPattern(normalizedHostname, parsedPattern.host)
-    );
-  });
-}
-
 export function isDirectUiSafeImageUrl(url: string): boolean {
   return url.startsWith("data:") || url.startsWith("blob:");
 }
 
-export function isControlledAssetImageUrl(url: string): boolean {
+function isControlledAssetImageUrl(url: string): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -217,20 +145,5 @@ export function isBackgroundFetchableImageUrl(url: string): boolean {
   return (
     (parsed.protocol === "https:" || parsed.protocol === "http:") &&
     !isPrivateOrLocalHostname(parsed.hostname)
-  );
-}
-
-export function isPublicWebsiteFaviconCandidateUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-
-  return (
-    (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-    !isPrivateOrLocalHostname(parsed.hostname) &&
-    FAVICON_PATH_CANDIDATES.has(parsed.pathname.toLowerCase())
   );
 }

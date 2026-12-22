@@ -9,7 +9,7 @@ export type TranscriptionBillingOptions = {
   transcriptionQuality?: TranscriptionQuality;
 };
 
-export function getTranscriptionQuality(
+function getTranscriptionQuality(
   options?: TranscriptionBillingOptions | null,
 ): TranscriptionQuality {
   if (

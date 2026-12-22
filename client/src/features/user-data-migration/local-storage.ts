@@ -1,6 +1,6 @@
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
 
-export const V1_MIGRATION_STARTED_STORAGE_KEY = "memex:v1-migration-started";
+const V1_MIGRATION_STARTED_STORAGE_KEY = "memex:v1-migration-started";
 
 function canUseMigrationLocalStorage(): boolean {
   if (typeof window === "undefined") {

@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-export { KindleClippingsLogic } from "../logic/kindle-clippings-logic";
 
 export async function enrichKindleClippingsBooks(
   payload: EnrichKindleClippingsBooksInput,

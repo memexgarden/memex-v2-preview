@@ -1,8 +1,8 @@
 import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
 
-export type SubstackImportStatus = "pristine" | "running" | "success" | "error";
+type SubstackImportStatus = "pristine" | "running" | "success" | "error";
 
-export interface SubstackImportProgressCounts {
+interface SubstackImportProgressCounts {
   discovered: number;
   attempted: number;
   imported: number;

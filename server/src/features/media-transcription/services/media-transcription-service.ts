@@ -3,10 +3,7 @@ import type { TranscriptionProvider } from "@app/common/features/transcription/t
 
 import type { MediaTranscriptionResponse } from "../types";
 
-export type {
-  MediaTranscriptionResponse,
-  MediaTranscriptionSegment,
-} from "../types";
+export type { MediaTranscriptionResponse } from "../types";
 
 export interface MediaTranscriptionTestModeOptions {
   enabled: true;

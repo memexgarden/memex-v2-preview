@@ -7,7 +7,7 @@ function tryPromise(tryFn) {
   });
 }
 
-export function transcribeChunkBufferWithGroqRetryEffect({
+function transcribeChunkBufferWithGroqRetryEffect({
   audioBuffer,
   backpressureStatuses,
   chunkIndex,

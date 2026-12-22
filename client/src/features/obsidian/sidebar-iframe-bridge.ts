@@ -2,29 +2,25 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import { DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN } from "@app/common/features/self-hosting/endpoints";
 
 export const OBSIDIAN_SIDEBAR_BRIDGE_VERSION = 1;
-export const OBSIDIAN_SIDEBAR_DASHBOARD_PATH = "/dashboard";
+const OBSIDIAN_SIDEBAR_DASHBOARD_PATH = "/dashboard";
 import {
   OBSIDIAN_SIDEBAR_HOST_QUERY_PARAM,
   OBSIDIAN_SIDEBAR_HOST_QUERY_VALUE,
   isObsidianHostedDashboard,
 } from "./hosted-dashboard";
-export {
-  OBSIDIAN_SIDEBAR_HOST_QUERY_PARAM,
-  OBSIDIAN_SIDEBAR_HOST_QUERY_VALUE,
-  isObsidianHostedDashboard,
-} from "./hosted-dashboard";
-export const OBSIDIAN_OAUTH_CALLBACK_URL = "obsidian://memex-auth";
+export { isObsidianHostedDashboard } from "./hosted-dashboard";
+const OBSIDIAN_OAUTH_CALLBACK_URL = "obsidian://memex-auth";
 const DEFAULT_OBSIDIAN_SIDEBAR_DEV_BASE_URL =
   DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN;
 const DEFAULT_OBSIDIAN_SIDEBAR_PROD_BASE_URL = "https://memex.garden";
 
-export interface ObsidianSidebarBridgeFeatureFlags {
+interface ObsidianSidebarBridgeFeatureFlags {
   localMarkdownRendering: boolean;
   localEditorDropHandling: boolean;
   localInlineSearchRendering: boolean;
 }
 
-export interface MemexHostInitMessage {
+interface MemexHostInitMessage {
   type: "memex:host:init";
   bridgeVersion: number;
   theme: "light" | "dark";
@@ -39,7 +35,7 @@ export interface MemexHostAuthSessionMessage {
   session: AuthSessionPayload | null;
 }
 
-export interface MemexHostEventMessage {
+interface MemexHostEventMessage {
   type: "memex:host:event";
   bridgeVersion: number;
   event:
@@ -57,30 +53,30 @@ export interface MemexHostEventMessage {
 export type MemexSidebarHostMessage =
   MemexHostInitMessage | MemexHostAuthSessionMessage | MemexHostEventMessage;
 
-export interface MemexIframeReadyMessage {
+interface MemexIframeReadyMessage {
   type: "memex:iframe:ready";
   bridgeVersion: number;
 }
 
-export interface MemexIframeRequestAuthMessage {
+interface MemexIframeRequestAuthMessage {
   type: "memex:iframe:request-auth";
   bridgeVersion: number;
 }
 
-export interface MemexIframeOpenExternalUrlMessage {
+interface MemexIframeOpenExternalUrlMessage {
   type: "memex:iframe:open-external-url";
   bridgeVersion: number;
   url: string;
 }
 
-export interface MemexIframeNativeActionMessage {
+interface MemexIframeNativeActionMessage {
   type: "memex:iframe:native-action";
   bridgeVersion: number;
   action: string;
   payload?: unknown;
 }
 
-export interface MemexIframeTelemetryMessage {
+interface MemexIframeTelemetryMessage {
   type: "memex:iframe:telemetry";
   bridgeVersion: number;
   name: string;

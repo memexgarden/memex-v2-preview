@@ -20,7 +20,7 @@ import {
 } from "../utils/pdf-raster-images";
 import { PDF_COVER_MAX_TOP_OFFSET_RATIO } from "../utils/pdf-cover-constants";
 
-export interface PdfNativeDocumentServiceInterface {
+interface PdfNativeDocumentServiceInterface {
   openDocument(sourceBytes: Uint8Array): Promise<PdfNativeDocument>;
 }
 

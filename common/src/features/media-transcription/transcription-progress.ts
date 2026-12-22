@@ -2,9 +2,7 @@ import type { TranscriptSegment } from "../transcript-display/types";
 import type { TranscriptionProgressChunk } from "./types";
 
 export {
-  parseContentProcessingTranscriptionProgress,
   type ContentProcessingTranscriptionProgress,
-  type MediaTranscriptionProgress,
   type TranscriptionProgressChunk,
   type TranscriptionProgressStage,
 } from "./types";

@@ -6,25 +6,23 @@ import {
 } from "../services/types";
 
 import { ImageRenderError } from "../utils/image-render-error";
-export const IMAGE_SIZE_LIMITS = { min: 1, max: 2000 } as const;
-export const IMAGE_QUALITY_LIMITS = { min: 1, max: 100 } as const;
-export const DEFAULT_IMAGE_QUALITY = 80;
-export const MAX_SRC_RESOLUTION_MEGAPIXELS = 16.8;
-export const MAX_SRC_RESOLUTION_PIXELS = Math.floor(
+const IMAGE_SIZE_LIMITS = { min: 1, max: 2000 } as const;
+const IMAGE_QUALITY_LIMITS = { min: 1, max: 100 } as const;
+const DEFAULT_IMAGE_QUALITY = 80;
+const MAX_SRC_RESOLUTION_MEGAPIXELS = 16.8;
+const MAX_SRC_RESOLUTION_PIXELS = Math.floor(
   MAX_SRC_RESOLUTION_MEGAPIXELS * 1_000_000,
 );
-export const MAX_ANIMATED_TOTAL_MEGAPIXELS = 100;
-export const MAX_ANIMATED_TOTAL_PIXELS =
-  MAX_ANIMATED_TOTAL_MEGAPIXELS * 1_000_000;
-export const DEFAULT_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
-export const DEFAULT_SOURCE_FETCH_TIMEOUT_MS = 30_000;
+const MAX_ANIMATED_TOTAL_MEGAPIXELS = 100;
+const MAX_ANIMATED_TOTAL_PIXELS = MAX_ANIMATED_TOTAL_MEGAPIXELS * 1_000_000;
+const DEFAULT_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
+const DEFAULT_SOURCE_FETCH_TIMEOUT_MS = 30_000;
 
-export type SupportedResizeMode = "cover" | "contain" | "fill";
-export type SupportedOutputFormat =
-  "jpeg" | "png" | "webp" | "avif" | "gif" | "tiff";
-export type RequestedImageFormat = "origin" | SupportedOutputFormat;
+type SupportedResizeMode = "cover" | "contain" | "fill";
+type SupportedOutputFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "tiff";
+type RequestedImageFormat = "origin" | SupportedOutputFormat;
 
-export type NormalizedImageTransform = {
+type NormalizedImageTransform = {
   width?: number;
   height?: number;
   resize: SupportedResizeMode;
@@ -32,7 +30,7 @@ export type NormalizedImageTransform = {
   format?: RequestedImageFormat;
 };
 
-export type ImageRenderRequest = {
+type ImageRenderRequest = {
   sourceUrl: string;
   sourceETag?: string;
   sourceLastModified?: string;
@@ -179,7 +177,7 @@ function parseFormat(value: unknown): RequestedImageFormat | undefined {
   return mapped;
 }
 
-export function parseImageRenderRequest(payload: unknown): ImageRenderRequest {
+function parseImageRenderRequest(payload: unknown): ImageRenderRequest {
   if (!isPlainRecord(payload)) {
     throw new ImageRenderError(
       400,
@@ -279,7 +277,7 @@ export function parseImageRenderRequest(payload: unknown): ImageRenderRequest {
   };
 }
 
-export function acceptsWebp(acceptHeader: string | undefined): boolean {
+function acceptsWebp(acceptHeader: string | undefined): boolean {
   if (!acceptHeader) return false;
   for (const part of acceptHeader.split(",")) {
     const [rawMediaType, ...params] = part.split(";");
@@ -310,7 +308,7 @@ function normalizeETagForComparison(tag: string): string {
     : trimmed;
 }
 
-export function ifNoneMatchMatches(
+function ifNoneMatchMatches(
   ifNoneMatch: string | undefined,
   etag: string,
 ): boolean {
@@ -325,7 +323,7 @@ export function ifNoneMatchMatches(
   return false;
 }
 
-export function computeRenditionETag(params: {
+function computeRenditionETag(params: {
   sourceETag: string;
   transform: NormalizedImageTransform;
   autoWebp: boolean;
@@ -385,7 +383,7 @@ function resolveOrientedDimensions(metadata: Metadata): {
  * - cover (imgproxy fill): cover & center-crop to min(target, source) bounds without enlargement
  * - fill (imgproxy force): exact resize ignoring aspect ratio, scaled down by min(1, srcW/w, srcH/h) without enlargement
  */
-export function buildSharpResizeOptions(params: {
+function buildSharpResizeOptions(params: {
   transform: NormalizedImageTransform;
   sourceWidth: number;
   sourceHeight: number;

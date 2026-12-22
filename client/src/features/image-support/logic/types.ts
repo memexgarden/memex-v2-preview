@@ -51,14 +51,6 @@ export interface UploadImageResult {
   entity: UploadImageOutput["entity"];
 }
 
-export interface ResolveImageDownloadUrlParams {
-  storageUrl: string;
-}
-
-export interface ResolveImageDownloadUrlResult {
-  downloadUrl: string;
-}
-
 export interface FetchImageParams {
   url: string;
   profile?: ImageRenderProfileId;

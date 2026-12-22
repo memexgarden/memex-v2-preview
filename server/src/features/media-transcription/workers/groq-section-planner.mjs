@@ -1,7 +1,7 @@
-export const SECTION_MIN_DURATION_MS = 60_000;
+const SECTION_MIN_DURATION_MS = 60_000;
 export const SECTION_MAX_DURATION_MS = 120_000;
 export const SECTION_OVERLAP_MS = 3_000;
-export const SECTION_TAIL_MERGE_MAX_MS = 10_000;
+const SECTION_TAIL_MERGE_MAX_MS = 10_000;
 
 export function parseSilenceDetectionLine(line) {
   if (typeof line !== "string") {

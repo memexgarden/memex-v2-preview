@@ -223,7 +223,7 @@ function cutLocalAudioSectionEffect({
   });
 }
 
-export function transcribeLocalMediaWithGroqEffect({
+function transcribeLocalMediaWithGroqEffect({
   createStageError,
   localMediaInputArgs,
   logStage,

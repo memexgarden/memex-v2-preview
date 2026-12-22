@@ -18,7 +18,7 @@ type SaveStateIconRowConfig = {
   gap: string;
 };
 
-export const createSaveStateIconMarqueeConfig = (
+const createSaveStateIconMarqueeConfig = (
   rowCount: number,
 ): SaveStateIconRowConfig[] =>
   Array.from({ length: rowCount }, (_, rowIndex) => {
@@ -142,9 +142,9 @@ const SaveStateIconMarquee: FC<{
   </div>
 );
 
-export const SaveStateIconMarqueePlaceholder: FC<
-  HTMLAttributes<HTMLDivElement>
-> = (props) => (
+const SaveStateIconMarqueePlaceholder: FC<HTMLAttributes<HTMLDivElement>> = (
+  props,
+) => (
   <div
     {...props}
     className={
