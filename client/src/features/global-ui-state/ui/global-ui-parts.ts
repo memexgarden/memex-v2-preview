@@ -25,6 +25,7 @@ import { GlobalUIPreferencesController } from "./global-ui-preferences-controlle
 import { GlobalUIViewerController } from "./global-ui-viewer-controller";
 import { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controller";
 import { GlobalUITabGuardsController } from "./global-ui-tab-guards-controller";
+import { GlobalUIImageUploadController } from "./global-ui-image-upload-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -54,6 +55,7 @@ export type GlobalUIParts = {
   viewer: GlobalUIViewerController;
   hostUpdates: GlobalUIHostUpdatesController;
   tabGuards: GlobalUITabGuardsController;
+  imageUpload: GlobalUIImageUploadController;
 };
 
 /**
@@ -222,6 +224,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     viewer: new GlobalUIViewerController(deps),
     hostUpdates: new GlobalUIHostUpdatesController(deps),
     tabGuards: new GlobalUITabGuardsController(deps),
+    imageUpload: new GlobalUIImageUploadController(deps),
   };
   return parts;
 }

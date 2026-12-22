@@ -23,12 +23,10 @@ import type {
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { fileToBase64 } from "@/features/images/utils/file-to-base64";
 import type {
   AnnotationEntity,
   ContentEntity,
   ContentType,
-  ImageContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/ui-scripts/types";
@@ -407,6 +405,7 @@ export abstract class BaseGlobalUILogic<
   readonly handleBeforeUnload = this.parts.tabGuards.handleBeforeUnload;
   readonly runWithTabBlocking = this.parts.tabGuards.runWithTabBlocking;
   readonly checkExtensionValidity = this.parts.tabGuards.checkExtensionValidity;
+  readonly uploadImage = this.parts.imageUpload.uploadImage;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -984,105 +983,6 @@ export abstract class BaseGlobalUILogic<
       this.externalCurrentPage?.url ??
         this.deps.services.globalUIBrowser.getCurrentUrl(),
     );
-  };
-
-  uploadImage = async (params: {
-    imageId: ContentEntity["id"];
-    file?: File;
-    base64String?: string;
-    mimeType?: string;
-    description?: string;
-    originalUrl?: string;
-    isReference?: boolean;
-    sourceUrl?: string;
-    sourceTitle?: string;
-    progressEventId?: string;
-  }): Promise<void> => {
-    if (!this.parts.tabGuards.ensureValidContext()) {
-      return;
-    }
-    let previousImage: CachedContentEntity | undefined;
-    let optimisticImage: ImageContentEntity | undefined;
-    try {
-      return await this.parts.tabGuards.withTabBlocking(async () => {
-        let base64String =
-          params.base64String ??
-          (params.file ? await fileToBase64(params.file) : undefined);
-
-        if (!base64String) {
-          throw new Error("No base64 string provided");
-        }
-
-        let mimeType = params.mimeType || params.file?.type || "image/webp";
-
-        if (base64String.startsWith("data:")) {
-          const matches = base64String.match(/^data:([^;]+);base64,(.+)$/);
-          if (matches) {
-            mimeType = matches[1];
-            base64String = matches[2];
-          } else {
-            throw new Error("Invalid data URL format");
-          }
-        }
-
-        previousImage = this.state.contentEntities[params.imageId];
-        optimisticImage = {
-          id: params.imageId,
-          type: "image",
-          userId: this.state.user?.id || "",
-          originalUrl: params.base64String ?? undefined,
-          description: params.description ?? "",
-          sourceUrl: params.sourceUrl,
-          sourceTitle: params.sourceTitle,
-          tag_ids: [],
-          created_at: Date.now(),
-          updated_at: Date.now(),
-        } as ImageContentEntity;
-        this.setSharedState({
-          contentEntities: {
-            ...this.state.contentEntities,
-            [params.imageId]: optimisticImage,
-          },
-        });
-
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user uploads this image, so the upload must finish after cleanup.
-        await this.deps.bgModules.imageSupport.uploadImage({
-          id: params.imageId,
-          bytes: base64String,
-          mimeType,
-          fileName: params.file?.name ?? "uploaded-image",
-          description: params.description ?? "",
-          originalUrl: params.originalUrl ?? "",
-          isReference: params.isReference ?? false,
-          sourceUrl: params.sourceUrl,
-          sourceTitle: params.sourceTitle,
-          progressEventId: params.progressEventId,
-        });
-      });
-    } catch (error) {
-      this.reportContentProcessingError(error, "upload-image");
-      if (this.signal.aborted) throw error;
-      if (
-        optimisticImage != null &&
-        this.state.contentEntities[params.imageId] === optimisticImage
-      ) {
-        const contentEntities: ExtGlobalUIState["contentEntities"] = {
-          ...this.state.contentEntities,
-        };
-        if (previousImage) {
-          contentEntities[params.imageId] = previousImage;
-        } else {
-          delete contentEntities[params.imageId];
-        }
-        this.setSharedState({ contentEntities });
-      }
-      this.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Error uploading image: " + (error as Error).message,
-      } as EventType);
-      throw error;
-    }
   };
 
   protected resolveCurrentContentEntity(): CachedContentEntity | undefined {
