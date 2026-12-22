@@ -42,6 +42,8 @@ type GlobalUIHarnessOptions = {
   initialUser?: UserDoc;
   /** Extra Logic inputs, for example `deferBootBundleUntilSearchSettled`. */
   initialInputs?: Partial<GlobalUIHarnessInputs>;
+  /** Runs the Logic as the mobile page helper's sidebar view. */
+  pageHelperMode?: boolean;
 };
 
 export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
@@ -105,6 +107,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
     services,
     bgModules,
     rpcTransport: logicRpcTransport,
+    ...(options?.pageHelperMode ? { pageHelperMode: true } : {}),
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,
