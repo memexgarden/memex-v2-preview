@@ -62,7 +62,7 @@ export const effectReason: Rule = {
   },
   create(context) {
     const file = describeFile(context.filename ?? context.getFilename());
-    if (!file || file.isTestFile || !file.workspace.endsWith("/client")) {
+    if (!file || file.isTest || !file.workspace.endsWith("/client")) {
       return {};
     }
     const { sourceCode } = context as unknown as CommentContext;
