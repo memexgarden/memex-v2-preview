@@ -22,12 +22,14 @@ import {
   buildApiAuthContext,
   buildMcpAuthContext,
   ensureAuthenticatedMcpUser,
-  handleAuthorizationClientLookup,
   handleAuthorizationComplete,
-  handleAuthorizationRequest,
   handleTokenExchange,
   handleTokenRevocation,
 } from "../utils/oauth";
+import {
+  handleAuthorizationClientLookup,
+  handleAuthorizationRequest,
+} from "../utils/oauth-authorization-request";
 import { handleDynamicClientRegistration } from "../utils/oauth-client-registration";
 import {
   handleAuthorizationServerMetadata,
