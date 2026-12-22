@@ -73,6 +73,8 @@ export interface UIServicesDeps {
   bgModules: BackgroundModuleRemoteInterfaces;
   runtimeConfig: ClientRuntimeConfig;
   inlineIcons?: Record<string, string>;
+  /** For a runtime that already has one, such as the web app. */
+  adminUpdate?: SharedServices["adminUpdate"];
   getServices(): UIServices;
 }
 

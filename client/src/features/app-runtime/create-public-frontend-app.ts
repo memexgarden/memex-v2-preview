@@ -1,6 +1,7 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { createBrowserFileService } from "./create-browser-file-service";
 import {
   composeFrontendApp,
@@ -19,6 +20,7 @@ export function createPublicFrontendApp(deps: {
       runtimeConfig: deps.runtimeConfig,
       logger: deps.logger ?? new ConsoleLoggerService({ minLevel: "info" }),
       browserFile: createBrowserFileService(),
+      adminUpdate: new AdminUpdateService(),
       createConnectInstanceApproval: deps.createConnectInstanceApproval,
     },
     null,

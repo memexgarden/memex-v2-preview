@@ -29,13 +29,6 @@ vi.mock("@/setup/api-url", async (importActual) => ({
   getMemexWebRuntimeConfig: () => setup.instance,
 }));
 
-vi.mock("@/features/self-hosting/services/admin-update-service", () => ({
-  AdminUpdateService: class {
-    setupState = setup.setupState;
-    createSetupAdmin = setup.createSetupAdmin;
-  },
-}));
-
 const toastAdd = vi.hoisted(() => vi.fn());
 vi.mock("@/features/core/ui/coss/toast", () => ({
   toastManager: { add: toastAdd },
@@ -180,7 +173,7 @@ describe("auth page provider sign-in", () => {
   });
 
   it("makes one login service for each offered subscription provider", () => {
-    const { logic } = createAuthPageLogic({
+    const { logic, subscriptionLogins } = createAuthPageLogic({
       subscriptionOAuthProviders: ["chatgpt", "grok"],
     });
     const props = logic.getAuthPageProps();
@@ -189,6 +182,14 @@ describe("auth page provider sign-in", () => {
     expect(props.claudeLogin).toBeUndefined();
     expect(props.grokLogin).toBeDefined();
     expect(logic.getAuthPageProps().chatgptLogin).toBe(props.chatgptLogin);
+    const deps = { origin: "https://provider.example.com" };
+    expect(
+      subscriptionLogins.createChatgptLogin,
+    ).toHaveBeenCalledExactlyOnceWith(deps);
+    expect(subscriptionLogins.createClaudeLogin).not.toHaveBeenCalled();
+    expect(subscriptionLogins.createGrokLogin).toHaveBeenCalledExactlyOnceWith(
+      deps,
+    );
   });
 });
 
@@ -244,7 +245,7 @@ describe("auth page admin setup", () => {
   it("reads the setup state and creates the account of this instance", async () => {
     setup.instance = { publicOrigin: instanceOrigin, capabilities: {} };
     setup.setupState.mockResolvedValue({ needsAdmin: true });
-    const { logic } = createAuthPageLogic();
+    const { logic } = createAuthPageLogic({ adminUpdate: setup });
     const { instanceAdminSetup } = logic.getAuthPageProps();
 
     expect(await instanceAdminSetup!.needsAdmin()).toBe(true);
@@ -264,7 +265,9 @@ describe("auth page admin setup", () => {
     setup.instance = { publicOrigin: instanceOrigin, capabilities: {} };
     setup.setupState.mockRejectedValue(new Error("Offline"));
     setup.createSetupAdmin.mockRejectedValue("Refused");
-    const { logic, captureError } = createAuthPageLogic();
+    const { logic, captureError } = createAuthPageLogic({
+      adminUpdate: setup,
+    });
     const { instanceAdminSetup } = logic.getAuthPageProps();
     await logic.initialize();
 

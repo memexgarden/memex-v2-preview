@@ -5,6 +5,7 @@ import {
   type UserSettings,
 } from "@app/common/features/users/types";
 import { serializeUserSettingsForStorage } from "@app/common/features/users/settings-storage";
+import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { SettingsLogic } from "./logic";
@@ -158,6 +159,7 @@ export function createSettingsLogic(
     logger: { error: vi.fn(), warn: vi.fn() },
     runtimeConfig,
     kindleImportBridge: {},
+    adminUpdate: new AdminUpdateService(),
   };
   const events = new EventEmitter<ExtUIEvent>();
   const userProfileImageService = {

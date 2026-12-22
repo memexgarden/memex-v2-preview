@@ -1,5 +1,10 @@
 import { vi } from "vitest";
 
+import type { AdminUpdateServiceInterface } from "@/features/self-hosting/services/types";
+import { ChatgptLoginService } from "../services/chatgpt-login-service";
+import { ClaudeLoginService } from "../services/claude-login-service";
+import { GrokLoginService } from "../services/grok-login-service";
+import type { SubscriptionLoginFactories } from "../services/types";
 import { AuthPageLogic } from "./auth-page-logic";
 import type { AuthPageLogicDependencies } from "./auth-page-logic-types";
 
@@ -20,6 +25,10 @@ export function createAuthPageLogic({
   isWebApp = true,
   subscriptionOAuthProviders = [] as string[],
   inputs = {} as Partial<AuthPageLogicDependencies>,
+  adminUpdate = {} as Pick<
+    AdminUpdateServiceInterface,
+    "setupState" | "createSetupAdmin"
+  >,
 } = {}) {
   const authListeners = new Set<(event: AuthEvent) => void>();
   const auth = {
@@ -58,6 +67,11 @@ export function createAuthPageLogic({
     },
     setPreference: vi.fn(async () => {}),
   };
+  const subscriptionLogins = {
+    createChatgptLogin: vi.fn((deps) => new ChatgptLoginService(deps)),
+    createClaudeLogin: vi.fn((deps) => new ClaudeLoginService(deps)),
+    createGrokLogin: vi.fn((deps) => new GrokLoginService(deps)),
+  } satisfies SubscriptionLoginFactories;
   const logic = new AuthPageLogic({
     services: {
       logger: {},
@@ -65,6 +79,8 @@ export function createAuthPageLogic({
       runtimeConfig: { isEmulator: false },
       authPageBuildConfig: { subscriptionOAuthProviders, isWebApp },
       nativeAuthBridge: { postMessage },
+      adminUpdate,
+      subscriptionLogins,
     },
     bgModules: {
       auth,
@@ -97,6 +113,7 @@ export function createAuthPageLogic({
     onSuccess,
     openSupportChat,
     themePreference,
+    subscriptionLogins,
     emitAuthEvent: (event: AuthEvent) =>
       authListeners.forEach((listener) => listener(event)),
     emitThemeChange: () => themeListeners.forEach((listener) => listener()),

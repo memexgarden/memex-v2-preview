@@ -384,6 +384,7 @@ async function createWebPlatformContext(
     bgModules: bgModulesRpcClient,
     runtimeConfig: bgServices.runtimeConfig,
     inlineIcons: options?.inlineIcons,
+    adminUpdate: bgServices.adminUpdate,
   });
   // The icons service initializes synchronously.
   // Icon URLs fall back to their paths, so a failure is reported only.
@@ -412,6 +413,7 @@ async function createWebPlatformContext(
     }),
     runtimeConfig: bgServices.runtimeConfig,
     browserFile: uiServices.browserFile,
+    adminUpdate: uiServices.adminUpdate,
     createConnectInstanceApproval: (authStorage) =>
       new ConnectInstanceApprovalBackgroundLogic({ storage: authStorage }),
   });

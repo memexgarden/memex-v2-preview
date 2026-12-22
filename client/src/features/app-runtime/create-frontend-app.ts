@@ -8,7 +8,6 @@ import { BrowserConnectionService } from "@/features/connection/services/browser
 import { BrowserWindowScrollService } from "@/features/window-scroll/services/browser-window-scroll-service";
 import { BrowserPointerTrackingService } from "@/features/ui-environment/services/browser-pointer-tracking-service";
 import { BrowserNavigationService } from "@/features/search/services/browser-navigation-service";
-import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { AuthStorage } from "@/features/auth/storage/auth-storage";
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/types";
 
@@ -19,6 +18,8 @@ export interface FrontendAppDependencies {
   logger: LoggerServiceInterface;
   runtimeConfig: RuntimeConfig;
   browserFile: App["services"]["browserFile"];
+  /** The instance that the other Services of this runtime use. */
+  adminUpdate: App["services"]["adminUpdate"];
   /**
    * Only the web app has the connect page that approves an instance, so only
    * the web app gives this. Other runtimes do not bundle the approval.
@@ -45,7 +46,11 @@ export function createFrontendApp(
 export function composeFrontendApp(
   deps: Pick<
     FrontendAppDependencies,
-    "logger" | "runtimeConfig" | "browserFile" | "createConnectInstanceApproval"
+    | "logger"
+    | "runtimeConfig"
+    | "browserFile"
+    | "adminUpdate"
+    | "createConnectInstanceApproval"
   >,
   background: App["api"]["background"],
   auth: App["services"]["auth"],
@@ -72,7 +77,7 @@ export function composeFrontendApp(
       browserFile: deps.browserFile,
       pointerTracking: new BrowserPointerTrackingService(),
       browserNavigation: new BrowserNavigationService(),
-      adminUpdate: new AdminUpdateService(),
+      adminUpdate: deps.adminUpdate,
     },
     api: {
       background,

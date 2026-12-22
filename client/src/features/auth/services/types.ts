@@ -178,6 +178,16 @@ export interface GrokLoginServiceInterface {
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 
+/**
+ * Each call makes the Service for one sign-in page, because the Service keeps
+ * the login that this page started.
+ */
+export interface SubscriptionLoginFactories {
+  createChatgptLogin(deps: { origin: string }): ChatgptLoginServiceInterface;
+  createClaudeLogin(deps: { origin: string }): ClaudeLoginServiceInterface;
+  createGrokLogin(deps: { origin: string }): GrokLoginServiceInterface;
+}
+
 export interface AuthPageBuildConfig {
   readonly isWebApp: boolean;
   readonly subscriptionOAuthProviders: readonly SubscriptionOAuthProvider[];

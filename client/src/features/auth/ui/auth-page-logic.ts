@@ -34,11 +34,7 @@ import {
   requestMobileOAuth,
 } from "./mobile-oauth-operations";
 import { toError } from "@/features/auth/utils/to-error";
-import { ChatgptLoginService } from "../services/chatgpt-login-service";
-import { ClaudeLoginService } from "../services/claude-login-service";
-import { GrokLoginService } from "../services/grok-login-service";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
-import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import type {
   AuthPageLogicDependencies,
   AuthPageLogicState,
@@ -70,15 +66,21 @@ export class AuthPageLogic extends Logic<
   private readonly chatgptLogin = this.subscriptionOAuthProviders.includes(
     "chatgpt",
   )
-    ? new ChatgptLoginService({ origin: this.endpoints.providerRuntimeUrl })
+    ? this.deps.services.subscriptionLogins.createChatgptLogin({
+        origin: this.endpoints.providerRuntimeUrl,
+      })
     : undefined;
   private readonly claudeLogin = this.subscriptionOAuthProviders.includes(
     "claude",
   )
-    ? new ClaudeLoginService({ origin: this.endpoints.providerRuntimeUrl })
+    ? this.deps.services.subscriptionLogins.createClaudeLogin({
+        origin: this.endpoints.providerRuntimeUrl,
+      })
     : undefined;
   private readonly grokLogin = this.subscriptionOAuthProviders.includes("grok")
-    ? new GrokLoginService({ origin: this.endpoints.providerRuntimeUrl })
+    ? this.deps.services.subscriptionLogins.createGrokLogin({
+        origin: this.endpoints.providerRuntimeUrl,
+      })
     : undefined;
   constructor(deps: AuthPageRuntimeDependencies) {
     super({
@@ -212,7 +214,7 @@ export class AuthPageLogic extends Logic<
     this.selfHostedRuntime &&
     this.selfHostedRuntime.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN
       ? createInstanceAdminSetup({
-          service: new AdminUpdateService(),
+          service: this.deps.services.adminUpdate,
           publicOrigin: this.selfHostedRuntime.publicOrigin,
           getSignal: () => this.signal,
           reportError: (error, context) => this.reportError(error, context),

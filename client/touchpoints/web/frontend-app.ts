@@ -118,6 +118,7 @@ function getWebsiteRuntime(context: OptionsContextType): WebsiteRuntime {
         logger: previous.services.logger,
         runtimeConfig: previous.services.runtimeConfig,
         browserFile: previous.services.browserFile,
+        adminUpdate: previous.services.adminUpdate,
       });
     }
     entry = {

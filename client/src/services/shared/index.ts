@@ -7,6 +7,9 @@ import { UserProfileImageService } from "@/features/user-profile/services/user-p
 import { FirebaseMigrationAuthService } from "@/features/user-data-migration/services/firebase-migration-auth-service";
 import { LocalStorageStorage } from "@/features/local-storage/storage";
 import type { SubscriptionOAuthProvider } from "@/features/auth/services/types";
+import { ChatgptLoginService } from "@/features/auth/services/chatgpt-login-service";
+import { ClaudeLoginService } from "@/features/auth/services/claude-login-service";
+import { GrokLoginService } from "@/features/auth/services/grok-login-service";
 import { NativeAuthBridgeService } from "@/features/auth/services/native-auth-bridge-service";
 import { BrowserGlobalUIService } from "@/features/global-ui-state/services/browser-global-ui-service";
 import { createUpgradeFlowService } from "@/features/app-runtime/create-upgrade-flow-service";
@@ -39,6 +42,11 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
     authPageBuildConfig: {
       isWebApp: Boolean(environment.VITE_IS_WEB_APP),
       subscriptionOAuthProviders,
+    },
+    subscriptionLogins: {
+      createChatgptLogin: (loginDeps) => new ChatgptLoginService(loginDeps),
+      createClaudeLogin: (loginDeps) => new ClaudeLoginService(loginDeps),
+      createGrokLogin: (loginDeps) => new GrokLoginService(loginDeps),
     },
     nativeAuthBridge: new NativeAuthBridgeService({
       getWindow: () => (typeof window === "undefined" ? undefined : window),

@@ -34,6 +34,7 @@ export function getUIFrontendRuntime(context: ExtDependencies) {
       {
         runtimeConfig: context.services.runtimeConfig,
         browserFile: context.services.browserFile,
+        adminUpdate: context.services.adminUpdate,
         logger: new DiagnosticLoggerService({
           consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
           errorHandling: {

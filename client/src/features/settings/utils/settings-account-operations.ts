@@ -5,7 +5,6 @@ import {
   forceKindleImportSync,
   startKindleImportLoginFlow,
 } from "@/features/kindle-import/ui/start-login-flow";
-import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
   getCurrentRouteSettings,
@@ -29,7 +28,7 @@ export async function checkInstanceAdminAccess(
   try {
     const session = await ctx.deps.bgModules.auth.refreshIdToken();
     if (signal.aborted) return;
-    const status = await new AdminUpdateService().status({
+    const status = await ctx.deps.services.adminUpdate.status({
       publicOrigin: context.publicOrigin,
       accessToken: session.accessToken,
       signal,

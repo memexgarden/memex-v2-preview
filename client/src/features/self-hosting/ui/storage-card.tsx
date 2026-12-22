@@ -1,5 +1,6 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type { InstanceStorageMode } from "@app/common/features/self-hosting/storage-settings";
+import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
@@ -26,9 +27,13 @@ export function StorageCard(props: {
   publicOrigin: string;
   errorHandling: ErrorHandlingBackgroundRemoteInterface;
 }) {
+  const { services } = useUIContext();
   const { logic, state } = useLogic({
     LogicClass: StorageCardLogic,
-    deps: { errorHandling: props.errorHandling },
+    deps: {
+      adminUpdate: services.adminUpdate,
+      errorHandling: props.errorHandling,
+    },
     inputs: { auth: props.auth, publicOrigin: props.publicOrigin },
   });
   const { settings, mode, fields, loadError, saveError, saveState } = state;

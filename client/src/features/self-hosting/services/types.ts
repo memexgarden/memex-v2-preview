@@ -1,3 +1,7 @@
+import type {
+  InstanceStorageSettings,
+  InstanceStorageUpdate,
+} from "@app/common/features/self-hosting/storage-settings";
 import type { Effect } from "effect";
 import type { MemexPrices } from "@app/common/features/memex-services/prices";
 import type {
@@ -95,6 +99,12 @@ export interface AdminUpdateServiceInterface {
       payload: MemexPerformanceUpdatePayload;
     },
   ): Promise<MemexPerformanceStatusResponse>;
+  getStorage(
+    params: AdminUpdateCredentials & { signal: AbortSignal },
+  ): Promise<InstanceStorageSettings>;
+  saveStorage(
+    params: AdminUpdateCredentials & { payload: InstanceStorageUpdate },
+  ): Promise<InstanceStorageSettings>;
   getBackups(
     params: AdminUpdateCredentials & { signal: AbortSignal },
   ): Promise<InstanceBackupsResponse>;
@@ -153,6 +163,12 @@ export interface AdminUpdateServiceInterface {
   saveSetupFeatures(
     params: AdminUpdateCredentials & { features: InstanceSetupFeatures },
   ): Promise<{ restarting: boolean }>;
+  /** Creates the first admin account of an instance that has none. */
+  createSetupAdmin(params: {
+    publicOrigin: string;
+    email: string;
+    password: string;
+  }): Promise<void>;
 }
 
 export interface ExtensionUpdateServiceInterface {

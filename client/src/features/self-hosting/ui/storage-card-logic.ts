@@ -7,7 +7,7 @@ import type {
 } from "@app/common/features/self-hosting/storage-settings";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
-import { AdminUpdateService } from "../services/admin-update-service";
+import type { AdminUpdateServiceInterface } from "../services/types";
 
 type Inputs = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -30,6 +30,7 @@ type State = {
 };
 
 type Dependencies = {
+  adminUpdate: Pick<AdminUpdateServiceInterface, "getStorage" | "saveStorage">;
   errorHandling: ErrorHandlingBackgroundRemoteInterface;
   initialInputs: Inputs;
 };
@@ -103,7 +104,7 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
       try {
         const session = await auth.refreshIdToken();
         if (signal.aborted || this.signal.aborted) return;
-        const settings = await new AdminUpdateService().getStorage({
+        const settings = await this.deps.adminUpdate.getStorage({
           publicOrigin,
           accessToken: session.accessToken,
           signal,
@@ -139,7 +140,8 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
     await this.executeTask("save", async () => {
       try {
         const session = await auth.refreshIdToken();
-        const saved = await new AdminUpdateService().saveStorage({
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the admin saved these storage settings, so the save must finish after the card closes.
+        const saved = await this.deps.adminUpdate.saveStorage({
           publicOrigin,
           accessToken: session.accessToken,
           payload: update,
