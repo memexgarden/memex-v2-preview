@@ -7,11 +7,6 @@ export const PLAYER_BUTTON_WRAPPER_ID = "memex-youtube-player-button-wrapper";
 export const MOBILE_SPEED_CONTROL_CONTAINER_ID = "memex-youtube-speed-control";
 export const CHAPTER_SUMMARIZE_CONTAINER_ID = "memex-youtube-chapter-summarize";
 
-export const STORAGE_KEYS = {
-  isInterfaceVisible: "memex-youtube-interface-visible",
-  playbackSpeed: "memex-youtube-playback-speed",
-};
-
 export const YOUTUBE_RUNTIME_VERSION_ATTRIBUTE =
   "data-memex-youtube-runtime-version";
 export const ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP =

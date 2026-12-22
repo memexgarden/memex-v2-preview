@@ -1,7 +1,8 @@
 import type { VideoPlayer } from "@/features/video/types";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
 import { normalizePlaybackSpeed } from "../../utils/youtube-injection-surface";
-import { DEFAULT_PLAYBACK_SPEED, STORAGE_KEYS } from "./constants";
+import { YOUTUBE_STORAGE_KEYS } from "../../types";
+import { DEFAULT_PLAYBACK_SPEED } from "./constants";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 
@@ -118,14 +119,14 @@ export function createYoutubePlayerSettings(
         const storedInterfaceVisible = ctx.page.isMobile()
           ? true
           : await settingsModule.getLocalSetting(
-              STORAGE_KEYS.isInterfaceVisible,
+              YOUTUBE_STORAGE_KEYS.isInterfaceVisible,
             );
         if (signal.aborted || !ctx.isCurrentGeneration(generation)) {
           return false;
         }
 
         const storedPlaybackSpeed = await settingsModule.getLocalSetting(
-          STORAGE_KEYS.playbackSpeed,
+          YOUTUBE_STORAGE_KEYS.playbackSpeed,
         );
         if (
           !ctx.isCurrentGeneration(generation) ||
@@ -203,7 +204,7 @@ export function createYoutubePlayerSettings(
       applyToPlayer({ forcePageSync: true });
       ctx.findPlayerIfDisconnected();
       void settingsModule.setLocalSetting(
-        STORAGE_KEYS.playbackSpeed,
+        YOUTUBE_STORAGE_KEYS.playbackSpeed,
         steppedSpeed,
       );
     },
@@ -216,7 +217,7 @@ export function createYoutubePlayerSettings(
       const isInterfaceVisible = !ctx.getState().isInterfaceVisible;
       ctx.setState({ isInterfaceVisible });
       void settingsModule.setLocalSetting(
-        STORAGE_KEYS.isInterfaceVisible,
+        YOUTUBE_STORAGE_KEYS.isInterfaceVisible,
         isInterfaceVisible,
       );
     },
@@ -263,7 +264,7 @@ export function createYoutubePlayerSettings(
       lastSyncedPageRate = steppedSpeed;
       ctx.setState({ playbackSpeed: steppedSpeed });
       void settingsModule.setLocalSetting(
-        STORAGE_KEYS.playbackSpeed,
+        YOUTUBE_STORAGE_KEYS.playbackSpeed,
         steppedSpeed,
       );
     },
