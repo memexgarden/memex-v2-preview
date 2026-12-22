@@ -156,6 +156,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
         .mobileShare()
         .importSharedUrls(importableQueryUrls)
         .catch((error) => {
+          // Rule W: a failure is reported also when the page has closed.
           ctx.deps.services.logger.error("Failed to import shared URLs", {
             error,
           });
