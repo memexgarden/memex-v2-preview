@@ -9,7 +9,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   LINKEDIN_TAG_PICKER_OVERLAY_Z_INDEX,
-  LinkedInPostTagPickerBridgeLogic,
+  PostTagPickerBridgeLogic,
 } from "./post-tag-picker-bridge-logic";
 interface LinkedInPostTagPickerBridgeProps {
   bgModules: BackgroundModuleRemoteInterfaces;
@@ -24,7 +24,7 @@ export const LinkedInPostTagPickerBridge = (
       ? context.shadowRoot.host
       : null;
   const { logic, state } = useLogic({
-    LogicClass: LinkedInPostTagPickerBridgeLogic,
+    LogicClass: PostTagPickerBridgeLogic,
     deps: {
       storage: {},
       services: { logger: context.services.logger },

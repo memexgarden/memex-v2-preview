@@ -39,7 +39,7 @@ interface LinkedInPostTagPickerBridgeLogicInputs {
   overlayHost: HTMLElement | null;
 }
 
-export class LinkedInPostTagPickerBridgeLogic extends LogicWithRPC<
+export class PostTagPickerBridgeLogic extends LogicWithRPC<
   LinkedInPostTagPickerBridgeLogicDeps & {
     initialInputs: LinkedInPostTagPickerBridgeLogicInputs;
   },
