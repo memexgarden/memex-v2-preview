@@ -93,6 +93,11 @@ const AgentPluginSetup = lazySurface(
   async () => (await lazyAgentPluginSetup.load()).AppAgentPluginSetup,
 );
 
+const AiSearchSetup = lazySurface(
+  async () =>
+    (await import("@/features/self-hosting/ui/ai-search-setup")).AiSearchSetup,
+);
+
 const ViewsRoute = lazy(() =>
   import("@/features/app-runtime/views-route").then((module) => ({
     default: module.AppViewsRoute,
@@ -232,6 +237,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     dispatchOptimisticNavigation: dispatchOptimisticSharedNavigation,
   },
   externalAgents: { AgentPluginSetup },
+  selfHosting: { AiSearchSetup },
   onboarding: { ResumeOverlay: OnboardingResumeOverlay },
   autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,

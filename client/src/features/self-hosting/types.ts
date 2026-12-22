@@ -1,4 +1,8 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
+import type { SearchQualityWarning } from "@app/common/features/search/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type { AdminUpdateServiceInterface } from "./services/types";
 import type { FeatureSettingsGlobalPlugin } from "./ui/feature-settings-global-plugin";
 
 export type FeatureSettingsReader = FeatureSettingsGlobalPlugin["reader"];
@@ -21,4 +25,18 @@ export interface ExtensionPairingServiceInterface {
       "accessToken" | "refreshToken" | "expiresAt"
     >;
   }): Promise<{ code: string; expiresAt: number }>;
+}
+
+export interface AiSearchSetupProps {
+  services: { adminUpdate: AdminUpdateServiceInterface };
+  bgModules: {
+    auth: Pick<AuthServiceInterface, "refreshIdToken">;
+    errorHandling: ErrorHandlingBackgroundRemoteInterface;
+  };
+  /** What was missing for the last AI search. Each kind opens the setup once. */
+  warning?: SearchQualityWarning;
+  /** The setup opens also each time this number goes up from 0. */
+  openRequest?: number;
+  /** AI search works from now on, or more items were indexed. */
+  onReady: () => void;
 }

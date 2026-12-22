@@ -16,19 +16,14 @@ import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../../services/types";
-import type { FeatureSettingsReader } from "../../types";
+import type { AiSearchSetupProps, FeatureSettingsReader } from "../../types";
 import { MemexGardenFramePlugin } from "../memex-account/frame-plugin";
 import { waitForRestartEffect } from "../wait-for-restart";
 import type { AiSearchPayment, AiSearchSetupState } from "./types";
 
 export type { AiSearchPayment, AiSearchSetupState };
 
-type Inputs = {
-  /** What was missing for the last AI search. */
-  warning?: SearchQualityWarning;
-  /** AI search works from now on, or more items were indexed. */
-  onReady: () => void;
-};
+type Inputs = Pick<AiSearchSetupProps, "warning" | "openRequest" | "onReady">;
 
 type Dependencies = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -49,6 +44,7 @@ export class AiSearchSetupLogic extends Logic<
   private readonly loadRequest = new LatestRequest(this.signal);
   private readonly prompted = new Set<SearchQualityWarning>();
   private settings: InstanceFeatureSettings | null = null;
+  private handledOpenRequest = 0;
   private releasePricesHold: (() => void) | null = null;
 
   constructor(deps: Dependencies) {
@@ -91,10 +87,19 @@ export class AiSearchSetupLogic extends Logic<
         this.setState(cachedPrices(this.deps.features)),
       ),
     );
+    this.openOnInputs();
   }
 
   protected onInputsChange(): void {
-    const { warning } = this.currentInputs;
+    this.openOnInputs();
+  }
+
+  private openOnInputs(): void {
+    const { warning, openRequest = 0 } = this.currentInputs;
+    if (openRequest !== this.handledOpenRequest) {
+      this.handledOpenRequest = openRequest;
+      this.open();
+    }
     if (
       (warning !== "openrouter_key_missing" &&
         warning !== "memex_credits_exhausted") ||

@@ -39,7 +39,6 @@ import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-d
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
@@ -55,11 +54,6 @@ import { useEffect, type ReactNode } from "react";
 
 export { buildSharedSearchDefinitionFromState } from "../../utils/search-shared-definition";
 export { type SearchNotesViewState } from "./search-logic-types";
-const AiSearchSetupDialog = lazySurface(
-  async () =>
-    (await import("@/features/self-hosting/ui/ai-search-setup/dialog"))
-      .AiSearchSetupDialog,
-);
 export { SEARCH_CENTER_COLUMN_MAX_WIDTH } from "./constants";
 export const FILTER_WIDTH = SEARCH_FILTER_SIDEBAR_WIDTH;
 const EMPTY_GLOBAL_VIEWS: ViewListItem[] = [];
@@ -346,8 +340,8 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
   );
   const { isOverlaySelect, isMobilePhoneDashboard } = layout;
   const { isUnifiedComposerActive } = surfaceFlags;
-  const { state, aiSearchSetupState, aiSearchSetup } = core;
-  const { sharing } = props.uiCapabilities;
+  const { state, aiSearchSetupState, aiSearchSetupWarning } = core;
+  const { selfHosting, sharing } = props.uiCapabilities;
   const {
     currentSharedDefinition,
     canShareCurrentSearch,
@@ -474,7 +468,15 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
           errorMessage={state.shareCreationError}
         />
       )}
-      {aiSearchSetupState.open && <AiSearchSetupDialog logic={aiSearchSetup} />}
+      {aiSearchSetupState.isNeeded && (
+        <selfHosting.AiSearchSetup
+          services={props.services}
+          bgModules={props.bgModules}
+          warning={aiSearchSetupWarning}
+          openRequest={aiSearchSetupState.openRequest}
+          onReady={logic.refreshContentFromPullGesture}
+        />
+      )}
       <ConfirmationDialog logic={logic.plugins.confirmation} />
     </>
   );

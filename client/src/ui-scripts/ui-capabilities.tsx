@@ -48,6 +48,7 @@ import type {
 } from "@/features/sharing/types";
 import type { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { AgentPluginSetupProps } from "@/features/external-agent-handoff/types";
+import type { AiSearchSetupProps } from "@/features/self-hosting/types";
 import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
 import type { SaveNotificationProps } from "@/features/in-page-ui/types";
 import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
@@ -159,6 +160,7 @@ export type ExtUICapabilities = {
     dispatchOptimisticNavigation: typeof dispatchOptimisticSharedNavigation;
   };
   externalAgents: { AgentPluginSetup: ComponentType<AgentPluginSetupProps> };
+  selfHosting: { AiSearchSetup: ComponentType<AiSearchSetupProps> };
   onboarding: { ResumeOverlay: ComponentType<OnboardingResumeOverlayProps> };
   autoTagging: {
     ManagerOverlay: ComponentType<AutoTaggingManagerOverlayProps>;

@@ -10,7 +10,7 @@ import { SearchResultsPaneInputsLogic } from "./search-results-pane-inputs-logic
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { useAiSearchSetup } from "@/features/self-hosting/ui/ai-search-setup/use-ai-search-setup";
+import { AiSearchSetupRequestLogic } from "./ai-search-setup-request-logic";
 import { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useRef } from "react";
@@ -84,16 +84,15 @@ export const useSearchComponentInnerCore = ({
     deps: { services, bgModules, globalLogic },
     inputs: logicInputs8,
   });
-  const { logic: aiSearchSetup, state: aiSearchSetupState } = useAiSearchSetup(
-    { services, bgModules },
-    {
-      warning:
-        props.displayContext === "dashboard" && props.sharedSearchScope == null
-          ? state.searchQualityWarning
-          : undefined,
-      onReady: logic.refreshContentFromPullGesture,
-    },
-  );
+  const aiSearchSetupWarning =
+    props.displayContext === "dashboard" && props.sharedSearchScope == null
+      ? state.searchQualityWarning
+      : undefined;
+  const { logic: aiSearchSetup, state: aiSearchSetupState } = useLogic({
+    LogicClass: AiSearchSetupRequestLogic,
+    deps: {},
+    inputs: { warning: aiSearchSetupWarning },
+  });
   const {
     logic: resultsPaneInputsLogic,
     state: { resultsQuery },
@@ -225,5 +224,6 @@ export const useSearchComponentInnerCore = ({
     resultsQuery,
     navigationScrollRequest,
     aiSearchSetupState,
+    aiSearchSetupWarning,
   };
 };
