@@ -64,6 +64,17 @@ export interface WelcomeScreenStateAccess {
   setState: (updates: Partial<WelcomeScreenState>) => void;
 }
 
+/**
+ * What every operation that `WelcomeScreenLogic` calls may read. The Logic
+ * gives accessors: inputs and the signal change while it runs.
+ */
+export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
+  services: WelcomeScreenLogicDeps["services"];
+  globalLogic: WelcomeScreenLogicDeps["globalLogic"];
+  getInputs: () => WelcomeScreenLogicProps;
+  getSignal: () => AbortSignal;
+}
+
 type SavePageLoadingState = "saving" | "saved";
 
 export type MobileImageFullscreenState = Pick<

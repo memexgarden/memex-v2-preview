@@ -90,7 +90,6 @@ import {
   MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
   MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
   MOBILE_WEBVIEW_READY_MESSAGE_TYPE,
-  createMobileShellColorThemeSyncMessage,
   createMobileSelectorScrollRequestMessage,
   isMobileShellColorThemeChangedEvent,
   type MobileBrowserNavigationStateMessage,
@@ -148,14 +147,12 @@ import {
   buildMobileOAuthResultDispatchScript,
   buildMobileRestorePurchaseResultDispatchScript,
   buildMobileSharedPayload,
-  buildMobileShellColorThemeSyncDispatchScript,
   buildMobileShareResultDispatchScript,
   buildMobileSelectInstanceResultDispatchScript,
   buildMobileUpgradeResultDispatchScript,
   buildMobileSavedUrlInjectionScript,
   buildMobileSidebarChunksFailureScript,
   buildMobileSidebarChunksInjectionScript,
-  buildMobileWebViewLoadingOverlayRemovalScript,
   buildDocumentGuardedScript,
   buildOriginGuardedScript,
   buildWebOAuthCompletionUrl,
@@ -186,7 +183,6 @@ import {
   MOBILE_SAVE_URL_SENT_PILL_MS,
   MOBILE_SAVE_URL_TOP_UP_SOURCE,
   MobileBrowserWebViewSurface,
-  type MobileNativeDispatchMessage,
   MobileSharedPayloadItem,
   PendingExternalOAuthState,
   SaveUrlRequestState,
@@ -206,7 +202,7 @@ import type {
   WelcomeScreenLogicProps,
   StateUpdate,
   WelcomeScreenState,
-  WelcomeScreenStateAccess,
+  WelcomeScreenOperationBase,
   WelcomeScreenReactionSnapshot,
   MobileSidebarRelayMessage,
   PendingChildWebViewOpen,
@@ -231,6 +227,14 @@ import {
   setSaveUrlRequestFailureState,
   setSaveUrlSentPillState,
 } from "./welcome-screen-state-updates";
+import { getMobileDashboardUrl } from "./native-session-values";
+import {
+  dispatchBrowserBridgeMessageToWebView,
+  injectJavaScriptIntoWebViewSurface,
+  removeChildWebViewLoadingOverlay,
+  syncNativeSafeAreaInsetToWebViews,
+  syncShellThemeToWebViews,
+} from "./web-view-surface-scripts";
 import {
   CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX,
   CHILD_ERROR_REPORTS_PER_MINUTE,
@@ -255,10 +259,15 @@ export class WelcomeScreenLogic extends Logic<
   private readonly sidebarVisibilityRequest = new LatestRequest(this.signal);
   private readonly shareIntentRequest = new LatestRequest(this.signal);
   /** The live state that the extracted operations read and write. */
-  private readonly base: WelcomeScreenStateAccess = {
+  private readonly base: WelcomeScreenOperationBase = {
+    services: this.deps.services,
+    globalLogic: this.deps.globalLogic,
+    getInputs: () => this.currentInputs,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
+    getSignal: () => this.signal,
   };
+  syncShellThemeToWebViews = () => syncShellThemeToWebViews(this.base);
   private get services() {
     return this.deps.services;
   }
@@ -948,7 +957,7 @@ export class WelcomeScreenLogic extends Logic<
     if (
       previous.nativeBottomSafeAreaInset !== inputs.nativeBottomSafeAreaInset
     ) {
-      this.syncNativeSafeAreaInsetToWebViews();
+      syncNativeSafeAreaInsetToWebViews(this.base);
     }
     this.scheduleStateReactions();
   }
@@ -1443,7 +1452,7 @@ export class WelcomeScreenLogic extends Logic<
   private handleHardwareBackPress = (): boolean => {
     if (this.state.childWebViewState && this.state.sidebarPanel.isOpen) {
       if (this.isSidebarViewReady && this.sidebarViewHasOpenOverlay) {
-        this.dispatchBrowserBridgeMessageToWebView("sidebar", {
+        dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
           type: MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
         });
       } else {
@@ -1457,7 +1466,7 @@ export class WelcomeScreenLogic extends Logic<
         ? this.childWebViewHasOpenOverlay
         : this.mainWebViewHasOpenOverlay;
     if (hasOpenOverlay) {
-      this.dispatchBrowserBridgeMessageToWebView(surface, {
+      dispatchBrowserBridgeMessageToWebView(this.base, surface, {
         type: MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
       });
       return true;
@@ -1558,7 +1567,7 @@ export class WelcomeScreenLogic extends Logic<
     };
   }
   private get mobileDashboardUrl() {
-    return getWelcomeScreenWebViewUrl(this.services, "/dashboard");
+    return getMobileDashboardUrl(this.base);
   }
   private get mobileAuthUrl() {
     return getWelcomeScreenWebViewUrl(this.services, "/auth");
@@ -1696,11 +1705,6 @@ export class WelcomeScreenLogic extends Logic<
     this.failedChildContentScriptInjection = null;
     this.childContentScriptInjectionAttempt = null;
     setChildRuntimeErrorMessage(this.base, null);
-  };
-  removeChildWebViewLoadingOverlay = () => {
-    this.childWebViewRef.current?.injectJavaScript(
-      buildMobileWebViewLoadingOverlayRemovalScript(),
-    );
   };
   private getAuthSessionCompletionKey = (session: AuthSessionPayload): string =>
     `${session.accessToken}:${session.refreshToken}:${session.expiresAt ?? ""}`;
@@ -2065,50 +2069,12 @@ export class WelcomeScreenLogic extends Logic<
     }
     setChildRuntimeErrorMessage(this.base, MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE);
   };
-  injectJavaScriptIntoWebViewSurface = (
-    target: MobileBrowserWebViewSurface,
-    script: string,
-  ) => {
-    const targetWebView =
-      target === "child"
-        ? this.childWebViewRef.current
-        : target === "auth"
-          ? this.authWebViewRef.current
-          : target === "sidebar"
-            ? this.sidebarWebViewRef.current
-            : target === "bridge"
-              ? null
-              : this.webViewRef.current;
-    targetWebView?.injectJavaScript(script);
-  };
-  /** Memex pages in the main and sidebar web views lift their bottom bars above the Android navigation bar. */
-  private syncNativeSafeAreaInsetToWebViews = () => {
-    const script = buildOriginGuardedScript(
-      new URL(this.mobileDashboardUrl).origin,
-      buildNativeSafeAreaInsetScript(
-        this.currentInputs.nativeBottomSafeAreaInset,
-      ),
-    );
-    this.webViewRef.current?.injectJavaScript(script);
-    this.sidebarWebViewRef.current?.injectJavaScript(script);
-  };
-  syncShellThemeToWebViews = () => {
-    if (this.globalState.colorThemePreference !== "system") {
-      return;
-    }
-
-    const script = buildMobileShellColorThemeSyncDispatchScript(
-      createMobileShellColorThemeSyncMessage(this.globalState.colorTheme),
-    );
-    this.webViewRef.current?.injectJavaScript(script);
-    this.childWebViewRef.current?.injectJavaScript(script);
-    this.sidebarWebViewRef.current?.injectJavaScript(script);
-  };
   dispatchOAuthResult = (
     result: MobileOAuthBridgeResult,
     target: MobileBrowserWebViewSurface = "main",
   ) => {
-    this.injectJavaScriptIntoWebViewSurface(
+    injectJavaScriptIntoWebViewSurface(
+      this.base,
       target,
       buildMobileOAuthResultDispatchScript(
         result,
@@ -2550,7 +2516,8 @@ export class WelcomeScreenLogic extends Logic<
       };
     }
     if (signal.aborted) return;
-    this.injectJavaScriptIntoWebViewSurface(
+    injectJavaScriptIntoWebViewSurface(
+      this.base,
       target,
       buildMobileUpgradeResultDispatchScript(result),
     );
@@ -2578,7 +2545,8 @@ export class WelcomeScreenLogic extends Logic<
       };
     }
     if (signal.aborted) return;
-    this.injectJavaScriptIntoWebViewSurface(
+    injectJavaScriptIntoWebViewSurface(
+      this.base,
       target,
       buildMobileRestorePurchaseResultDispatchScript(result),
     );
@@ -2612,7 +2580,8 @@ export class WelcomeScreenLogic extends Logic<
       };
     }
     if (signal.aborted) return;
-    this.injectJavaScriptIntoWebViewSurface(
+    injectJavaScriptIntoWebViewSurface(
+      this.base,
       target,
       buildMobileShareResultDispatchScript(result),
     );
@@ -2644,7 +2613,8 @@ export class WelcomeScreenLogic extends Logic<
     error: string,
     target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
   ) => {
-    this.injectJavaScriptIntoWebViewSurface(
+    injectJavaScriptIntoWebViewSurface(
+      this.base,
       target,
       buildMobileSelectInstanceResultDispatchScript(
         { requestId, error },
@@ -2712,15 +2682,6 @@ export class WelcomeScreenLogic extends Logic<
         throw error;
       }
     });
-  dispatchBrowserBridgeMessageToWebView = (
-    target: MobileBrowserWebViewSurface,
-    message: MobileNativeDispatchMessage,
-  ) => {
-    this.injectJavaScriptIntoWebViewSurface(
-      target,
-      buildMobileNativeBridgeDispatchScript(message),
-    );
-  };
   handleSaveUrlRequestFailure = (params: {
     requestId: string;
     url: string;
@@ -2790,7 +2751,7 @@ export class WelcomeScreenLogic extends Logic<
         });
         return;
       }
-      this.dispatchBrowserBridgeMessageToWebView("sidebar", {
+      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
         type: MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
         requestId,
         url: pendingRequest.url,
@@ -2913,7 +2874,7 @@ export class WelcomeScreenLogic extends Logic<
       errorCode: params.errorCode,
       errorMessage: params.errorMessage,
     });
-    this.dispatchBrowserBridgeMessageToWebView("sidebar", {
+    dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
       type: MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
       requestId: params.requestId,
       url: savedUrl,
@@ -3656,7 +3617,7 @@ export class WelcomeScreenLogic extends Logic<
       dashboardCanConsumeBack: this.dashboardCanConsumeBack,
     });
     if (action === "dashboard") {
-      this.dispatchBrowserBridgeMessageToWebView("main", {
+      dispatchBrowserBridgeMessageToWebView(this.base, "main", {
         type: MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE,
       });
       return true;
@@ -3954,7 +3915,8 @@ export class WelcomeScreenLogic extends Logic<
       this.isMainWebViewBridgeReady = true;
       const latestNavigationState = this.latestMainNavigationState;
       if (latestNavigationState) {
-        this.dispatchBrowserBridgeMessageToWebView(
+        dispatchBrowserBridgeMessageToWebView(
+          this.base,
           "main",
           latestNavigationState,
         );
@@ -4385,14 +4347,16 @@ export class WelcomeScreenLogic extends Logic<
           }
         : null);
     if (latestNavigationState) {
-      this.dispatchBrowserBridgeMessageToWebView(
+      dispatchBrowserBridgeMessageToWebView(
+        this.base,
         "child",
         this.buildChildNavigationStateForContentScript(latestNavigationState),
       );
     }
     const selectorId = this.state.childWebViewState?.selectorId;
     if (selectorId) {
-      this.dispatchBrowserBridgeMessageToWebView(
+      dispatchBrowserBridgeMessageToWebView(
+        this.base,
         "child",
         createMobileSelectorScrollRequestMessage(selectorId),
       );
@@ -4499,7 +4463,8 @@ export class WelcomeScreenLogic extends Logic<
       state: this.dashboardReturnState,
       navigationUrl: navigationState.url,
     });
-    this.dispatchBrowserBridgeMessageToWebView(
+    dispatchBrowserBridgeMessageToWebView(
+      this.base,
       "child",
       this.buildChildNavigationStateForContentScript(message),
     );
@@ -4593,8 +4558,9 @@ export class WelcomeScreenLogic extends Logic<
       }
       return state;
     });
-    this.removeChildWebViewLoadingOverlay();
-    this.dispatchBrowserBridgeMessageToWebView(
+    removeChildWebViewLoadingOverlay(this.base);
+    dispatchBrowserBridgeMessageToWebView(
+      this.base,
       "child",
       this.buildChildNavigationStateForContentScript(message),
     );
@@ -4913,7 +4879,7 @@ export class WelcomeScreenLogic extends Logic<
     length: number,
   ) {
     if (this.isSidebarViewReady) {
-      this.dispatchBrowserBridgeMessageToWebView("sidebar", message);
+      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", message);
       return;
     }
     if (
@@ -4955,7 +4921,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     this.lastSentSidebarPageContext = serializedContext;
-    this.dispatchBrowserBridgeMessageToWebView("sidebar", {
+    dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
       type: MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
       context,
     });
@@ -4973,7 +4939,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     this.syncSidebarPageContext();
-    this.dispatchBrowserBridgeMessageToWebView("sidebar", {
+    dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
       type: MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
       documentKey: this.childDocumentKey,
     });
@@ -4986,7 +4952,7 @@ export class WelcomeScreenLogic extends Logic<
     const pendingMessages = this.pendingSidebarMessages;
     this.clearPendingSidebarMessages();
     for (const message of pendingMessages) {
-      this.dispatchBrowserBridgeMessageToWebView("sidebar", message);
+      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", message);
     }
   }
   /** A sidebar view that is not loaded or not open, and its queue. */
@@ -5034,7 +5000,7 @@ export class WelcomeScreenLogic extends Logic<
     const panel = this.state.sidebarPanel;
     this.setState({ sidebarPanel: { ...panel, isOpen: false } });
     if (this.isSidebarViewReady && panel.layout) {
-      this.dispatchBrowserBridgeMessageToWebView("sidebar", {
+      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
         type: MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
         request: "close",
         layout: panel.layout,
@@ -5069,7 +5035,7 @@ export class WelcomeScreenLogic extends Logic<
     } catch {
       return;
     }
-    this.injectJavaScriptIntoWebViewSurface("child", script);
+    injectJavaScriptIntoWebViewSurface(this.base, "child", script);
   }
   /** Links from the sidebar view open in the website view, or Memex viewer links in the main view. */
   private openUrlFromSidebarView(params: {
