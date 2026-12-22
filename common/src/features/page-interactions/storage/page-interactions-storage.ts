@@ -18,7 +18,6 @@ import type {
   ChatThreadEntity,
   ChatThreadsForContentIdResult,
   ContentProcessingAiConnectionUnavailable,
-  FailedUrlInboxEntry,
   SearchResultNotePresence,
   SearchResultNotePresenceByContentEntityId,
   ContentReferenceSharedNoteSource,
@@ -45,7 +44,6 @@ import type {
   SearchRankingDebug,
   SearchRetrievalDebugResultScore,
 } from "@app/common/features/cloud-functions/services/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import {
   type SearchAnchorEmbedding,
@@ -62,7 +60,6 @@ import {
   buildSearchRetrievalRpcPayload,
   canonicalizeSearchFilters,
 } from "@app/common/features/search/utils/retrieval-rpc-payload";
-import { detectContentType } from "@app/common/features/page-interactions/utils";
 import {
   isUuidString,
   mapAnnotationTextChunkSelectorContentIdDeterministic,
@@ -232,6 +229,16 @@ import {
   getPdfDocumentData,
   getPdfSearchSnippets,
 } from "./pdf-document-storage";
+import {
+  listFailedUrlInboxEntries,
+  upsertFailedUrlInboxEntry,
+  deleteFailedUrlInboxEntry,
+  deleteFailedUrlInboxEntryByNormalizedUrl,
+  getFailedUrlInboxEntrySavePayload,
+  type ContentProcessingRequestRow,
+  getProcessingRequestErrorCode,
+  getRecordValue,
+} from "./failed-url-inbox-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -555,41 +562,9 @@ interface SelectorTargetRelationshipRow {
   source_id: string;
   target_id: string;
 }
-const FAILED_URL_INBOX_SOURCES: FailedUrlInboxEntry["source"][] = [
-  "mobile-share",
-  "dashboard-manual",
-  "dashboard-bridge",
-  "in-page-save",
-];
 const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE = "save-content-bulk-import-item";
-const normalizeFailedUrlInboxSource = (
-  source: string,
-): FailedUrlInboxEntry["source"] =>
-  FAILED_URL_INBOX_SOURCES.includes(source as FailedUrlInboxEntry["source"])
-    ? (source as FailedUrlInboxEntry["source"])
-    : "dashboard-manual";
-
-type ContentProcessingRequestRow =
-  CommonDatabase["public"]["Tables"]["content_processing_requests"]["Row"];
 export type ContentProcessingWaitStatusRow =
   CommonDatabase["public"]["Functions"]["get_content_processing_wait_status"]["Returns"][number];
-type FailedSaveProcessingRequestRow = Pick<
-  ContentProcessingRequestRow,
-  | "content_type"
-  | "created_at"
-  | "fetch_error"
-  | "fetch_status"
-  | "id"
-  | "last_error_message"
-  | "last_error_stage"
-  | "original_payload"
-  | "overall_status"
-  | "parent_request_id"
-  | "result_payload"
-  | "source"
-  | "updated_at"
-  | "user_id"
->;
 type SaveContentBulkImportProgressRow = Pick<
   ContentProcessingRequestRow,
   | "content_entity_id"
@@ -601,17 +576,6 @@ type SaveContentBulkImportProgressRow = Pick<
   | "overall_status"
   | "result_payload"
 >;
-
-function getProcessingRequestErrorCode(resultPayload: unknown): string | null {
-  const errorCode =
-    resultPayload != null &&
-    typeof resultPayload === "object" &&
-    !Array.isArray(resultPayload)
-      ? (resultPayload as Record<string, unknown>).errorCode
-      : undefined;
-
-  return typeof errorCode === "string" ? errorCode : null;
-}
 
 function getSaveContentBulkImportProgressStatus(
   row: SaveContentBulkImportProgressRow,
@@ -644,140 +608,6 @@ function getSaveContentBulkImportProgressUrl(payload: CommonJson): string {
   const url = (data as { url?: unknown }).url;
   return typeof url === "string" ? url : "";
 }
-const FAILED_SAVE_PROCESSING_REQUEST_SELECT =
-  "content_type,created_at,fetch_error,fetch_status,id,last_error_message,last_error_stage,original_payload,overall_status,parent_request_id,result_payload,source,updated_at,user_id" as const;
-
-const getRecordValue = (value: unknown): Record<string, unknown> | null =>
-  value != null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-
-const getSaveProcessingRequestPayloadData = (
-  payload: unknown,
-): Record<string, unknown> | null => {
-  const payloadRecord = getRecordValue(payload);
-  return getRecordValue(payloadRecord?.data);
-};
-
-const getFailedSaveProcessingRequestUrl = (
-  row: Pick<FailedSaveProcessingRequestRow, "original_payload">,
-): string | null => {
-  const data = getSaveProcessingRequestPayloadData(row.original_payload);
-  const url = data?.url;
-  return typeof url === "string" && url.trim().length > 0 ? url.trim() : null;
-};
-
-const getFailedSaveProcessingRequestContentType = (
-  row: Pick<
-    FailedSaveProcessingRequestRow,
-    "content_type" | "original_payload"
-  >,
-): string => {
-  if (typeof row.content_type === "string" && row.content_type.length > 0) {
-    return row.content_type;
-  }
-
-  const data = getSaveProcessingRequestPayloadData(row.original_payload);
-  const payloadType = data?.type;
-  if (typeof payloadType === "string" && payloadType.length > 0) {
-    return payloadType;
-  }
-
-  const url = getFailedSaveProcessingRequestUrl(row);
-  return url ? detectContentType(url) : "web";
-};
-
-const isDisplayableFailedSaveProcessingRequest = (
-  row: FailedSaveProcessingRequestRow,
-): boolean => {
-  if (
-    row.source !== "save-content-entity" ||
-    row.user_id == null ||
-    row.parent_request_id != null ||
-    row.overall_status !== "failed" ||
-    row.fetch_status !== "failed" ||
-    row.last_error_stage !== "fetch"
-  ) {
-    return false;
-  }
-
-  return getFailedSaveProcessingRequestContentType(row) !== "selector";
-};
-
-const mapFailedSaveProcessingRequestToInboxEntry = (
-  row: FailedSaveProcessingRequestRow,
-): FailedUrlInboxEntry | null => {
-  if (!isDisplayableFailedSaveProcessingRequest(row)) {
-    return null;
-  }
-
-  const url = getFailedSaveProcessingRequestUrl(row);
-  if (!url) {
-    return null;
-  }
-
-  return {
-    id: row.id,
-    ...mapTimestamps(row),
-    user_id: row.user_id,
-    url,
-    normalized_url: normalizeUrl(url),
-    content_type: getFailedSaveProcessingRequestContentType(row),
-    source: "dashboard-manual",
-    failure_code:
-      getProcessingRequestErrorCode(row.result_payload) ?? "fetch-failed",
-    failure_message:
-      row.fetch_error ??
-      row.last_error_message ??
-      "Failed to fetch saved content",
-  };
-};
-
-// The failed-saves list loads only what it shows: the URL and the error
-// message, plus the id, dates and type. The full row holds the saved page's
-// HTML in `original_payload` and the error text twice.
-const FAILED_URL_INBOX_LIST_SELECT =
-  "id,created_at,updated_at,user_id,content_type,last_error_message,url:original_payload->data->>url,payload_type:original_payload->data->>type,error_code:result_payload->>errorCode" as const;
-
-type FailedUrlInboxListRow = Pick<
-  ContentProcessingRequestRow,
-  | "id"
-  | "created_at"
-  | "updated_at"
-  | "user_id"
-  | "content_type"
-  | "last_error_message"
-> & {
-  url: string | null;
-  payload_type: string | null;
-  error_code: string | null;
-};
-
-const mapFailedUrlInboxListRow = (
-  row: FailedUrlInboxListRow,
-): FailedUrlInboxEntry | null => {
-  const url = row.url?.trim();
-  if (!url) {
-    return null;
-  }
-  const contentType =
-    row.content_type || row.payload_type || detectContentType(url);
-  if (contentType === "selector") {
-    return null;
-  }
-
-  return {
-    id: row.id,
-    ...mapTimestamps(row),
-    user_id: row.user_id,
-    url,
-    normalized_url: normalizeUrl(url),
-    content_type: contentType,
-    source: "dashboard-manual",
-    failure_code: row.error_code ?? "fetch-failed",
-    failure_message: row.last_error_message ?? "Failed to fetch saved content",
-  };
-};
 
 /**
  * Search result type that includes the entity plus search scores.
@@ -2200,119 +2030,15 @@ export class PageInteractionsStorage {
 
   getPageInfo = this.withDb(getPageInfo);
 
-  listFailedUrlInboxEntries = async (
-    userId: string,
-  ): Promise<FailedUrlInboxEntry[]> => {
-    const { data, error } = await this.deps.storage
-      .from("content_processing_requests")
-      .select(FAILED_URL_INBOX_LIST_SELECT)
-      .eq("user_id", userId)
-      // The list shows saves of a URL only. Failed saves of X posts,
-      // profiles or recordings have no URL in their payload.
-      .not("original_payload->data->>url", "is", null)
-      .eq("source", "save-content-entity")
-      .eq("overall_status", "failed")
-      .eq("current_stage", "fetch")
-      .eq("fetch_status", "failed")
-      .eq("last_error_stage", "fetch")
-      .is("parent_request_id", null)
-      .order("updated_at", { ascending: false });
+  listFailedUrlInboxEntries = this.withDb(listFailedUrlInboxEntries);
 
-    if (error) {
-      throw error;
-    }
+  upsertFailedUrlInboxEntry = upsertFailedUrlInboxEntry;
 
-    return ((data ?? []) as FailedUrlInboxListRow[]).flatMap((row) => {
-      const entry = mapFailedUrlInboxListRow(row);
-      return entry ? [entry] : [];
-    });
-  };
+  deleteFailedUrlInboxEntry = this.withDb(deleteFailedUrlInboxEntry);
 
-  upsertFailedUrlInboxEntry = async (params: {
-    userId: string;
-    url: string;
-    normalized_url: string;
-    content_type: FailedUrlInboxEntry["content_type"];
-    source: FailedUrlInboxEntry["source"];
-    failure_code?: string;
-    failure_message: string;
-  }): Promise<FailedUrlInboxEntry> => {
-    return {
-      id: params.normalized_url,
-      created_at: Date.now(),
-      updated_at: Date.now(),
-      user_id: params.userId,
-      url: params.url,
-      normalized_url: params.normalized_url,
-      content_type: params.content_type,
-      source: normalizeFailedUrlInboxSource(params.source),
-      failure_code: params.failure_code,
-      failure_message: params.failure_message,
-    };
-  };
-
-  deleteFailedUrlInboxEntry = async (params: {
-    id: string;
-    userId: string;
-  }): Promise<void> => {
-    const { data, error } = await this.deps.storage
-      .from("content_processing_requests")
-      .delete()
-      .eq("id", params.id)
-      .eq("user_id", params.userId)
-      .eq("source", "save-content-entity")
-      .eq("overall_status", "failed")
-      .eq("current_stage", "fetch")
-      .eq("fetch_status", "failed")
-      .eq("last_error_stage", "fetch")
-      .is("parent_request_id", null)
-      .select("id");
-
-    if (error) {
-      throw error;
-    }
-    if ((data?.length ?? 0) === 0) {
-      // A previous DELETE may have succeeded even if its response was lost.
-      const { data: remainingEntry, error: lookupError } =
-        await this.deps.storage
-          .from("content_processing_requests")
-          .select("id")
-          .eq("id", params.id)
-          .eq("user_id", params.userId)
-          .maybeSingle();
-
-      if (lookupError) {
-        throw lookupError;
-      }
-      if (remainingEntry) {
-        throw new Error("Failed URL inbox entry was not deleted");
-      }
-    }
-  };
-
-  deleteFailedUrlInboxEntryByNormalizedUrl = async (params: {
-    normalizedUrl: string;
-    userId: string;
-  }): Promise<void> => {
-    const entries = await this.listFailedUrlInboxEntries(params.userId);
-    const ids = entries
-      .filter((entry) => entry.normalized_url === params.normalizedUrl)
-      .map((entry) => entry.id);
-
-    if (ids.length === 0) {
-      return;
-    }
-
-    const { error } = await this.deps.storage
-      .from("content_processing_requests")
-      .delete()
-      .eq("user_id", params.userId)
-      .in("id", ids);
-
-    if (error) {
-      throw error;
-    }
-  };
+  deleteFailedUrlInboxEntryByNormalizedUrl = this.withDb(
+    deleteFailedUrlInboxEntryByNormalizedUrl,
+  );
 
   getSaveContentBulkImportProgress = async (params: {
     processingRequestIds: string[];
@@ -2476,37 +2202,9 @@ export class PageInteractionsStorage {
       : parseContentProcessingTranscriptionProgress(data);
   };
 
-  getFailedUrlInboxEntrySavePayload = async (params: {
-    id: string;
-    userId: string;
-  }): Promise<CommonJson | null> => {
-    const { data, error } = await this.deps.storage
-      .from("content_processing_requests")
-      .select(FAILED_SAVE_PROCESSING_REQUEST_SELECT)
-      .eq("id", params.id)
-      .eq("user_id", params.userId)
-      .eq("source", "save-content-entity")
-      .eq("overall_status", "failed")
-      .eq("current_stage", "fetch")
-      .eq("fetch_status", "failed")
-      .eq("last_error_stage", "fetch")
-      .is("parent_request_id", null)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-    if (!data) {
-      return null;
-    }
-
-    const row = data as FailedSaveProcessingRequestRow;
-    if (!mapFailedSaveProcessingRequestToInboxEntry(row)) {
-      return null;
-    }
-
-    return row.original_payload;
-  };
+  getFailedUrlInboxEntrySavePayload = this.withDb(
+    getFailedUrlInboxEntrySavePayload,
+  );
 
   private getTagIdsFromEntity(entity: ContentEntity): string[] {
     return Array.isArray(entity.tag_ids)
