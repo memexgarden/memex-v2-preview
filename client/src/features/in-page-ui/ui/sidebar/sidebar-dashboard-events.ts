@@ -31,7 +31,7 @@ export type SidebarDashboardEventDeps = {
 };
 
 /** The sidebar inputs that its UI event handling reads. */
-export type SidebarEventInputs = Pick<
+type SidebarEventInputs = Pick<
   SidebarLogicDependencies,
   | "events"
   | "defaultQueryMode"
