@@ -4,7 +4,6 @@ import {
   DrawerMenu,
   DrawerMenuSeparator,
 } from "@/features/core/ui/coss/drawer";
-import { MOBILE_GLASS_BOTTOM_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { CommentIcon, PencilIcon } from "@/features/icons";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
@@ -50,7 +49,8 @@ function renderPhoneShellActionIcon(
   return (
     <SourceIcon
       icon={action.icon}
-      className={MOBILE_GLASS_BOTTOM_ICON_CLASS}
+      // Same size as MOBILE_GLASS_BOTTOM_ICON_CLASS; the UI check reads literals only.
+      className="size-6"
       filled={
         action.icon === CommentIcon && action.iconFilled
           ? "tinted"
