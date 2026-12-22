@@ -1,5 +1,7 @@
-import type { MobileUpgradeBridgeResult } from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import type { MobileRestorePurchaseBridgeResult } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+import type {
+  MobileUpgradeBridgeResult,
+  MobileRestorePurchaseBridgeResult,
+} from "@app/common/features/entitlements/types";
 
 export interface RevenueCatServiceInterface {
   configure(): Promise<void>;

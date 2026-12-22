@@ -13,11 +13,9 @@ import {
 import {
   parseMobileUpgradeBridgeRequest,
   type MobileUpgradeBridgeRequest,
-} from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import {
   parseMobileRestorePurchaseBridgeRequest,
   type MobileRestorePurchaseBridgeRequest,
-} from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+} from "@app/common/features/entitlements/types";
 import {
   parseMobileOnboardingCompleteBridgeRequest,
   type MobileOnboardingCompleteBridgeRequest,

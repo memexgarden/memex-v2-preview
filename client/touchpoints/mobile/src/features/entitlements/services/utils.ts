@@ -1,4 +1,4 @@
-import type { MobileUpgradeBridgeResult } from "@app/common/features/entitlements/mobile-upgrade-bridge";
+import type { MobileUpgradeBridgeResult } from "@app/common/features/entitlements/types";
 
 export type RevenueCatOfferResult =
   "NOT_PRESENTED" | "ERROR" | "CANCELLED" | "PURCHASED" | "RESTORED";

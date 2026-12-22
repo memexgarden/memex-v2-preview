@@ -33,8 +33,10 @@ import {
   MOBILE_HOTKEY_DIAGNOSTIC_MESSAGE_TYPE,
   MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/services/types";
-import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+import {
+  MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
+  MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
+} from "@app/common/features/entitlements/types";
 import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
 import {
   parseMobileWebViewBridgeMessage,

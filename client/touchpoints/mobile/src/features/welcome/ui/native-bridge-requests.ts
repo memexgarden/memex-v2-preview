@@ -1,6 +1,8 @@
 import { getJwtSubject } from "~/utils/jwt";
-import { type MobileUpgradeBridgeResult } from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import { type MobileRestorePurchaseBridgeResult } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+import type {
+  MobileUpgradeBridgeResult,
+  MobileRestorePurchaseBridgeResult,
+} from "@app/common/features/entitlements/types";
 import { type MobileShareBridgeResult } from "@app/common/features/mobile-share/mobile-share-bridge";
 import { type MobileSelectInstanceBridgeRequest } from "@app/common/features/self-hosting/mobile-instance-bridge";
 import { normalizeMemexInstanceOriginInput } from "@app/common/features/self-hosting/endpoints";

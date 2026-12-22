@@ -9,11 +9,9 @@ import {
 import {
   MOBILE_UPGRADE_RESULT_EVENT_TYPE,
   type MobileUpgradeBridgeResult,
-} from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import {
   MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
   type MobileRestorePurchaseBridgeResult,
-} from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+} from "@app/common/features/entitlements/types";
 import {
   MOBILE_SHARE_RESULT_EVENT_TYPE,
   type MobileShareBridgeResult,

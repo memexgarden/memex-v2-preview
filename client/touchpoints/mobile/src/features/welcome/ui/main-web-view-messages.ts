@@ -6,8 +6,10 @@ import {
   MOBILE_AUTH_REQUIRED_MESSAGE_TYPE,
   MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
 } from "@app/common/features/auth/types";
-import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+import {
+  MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
+  MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
+} from "@app/common/features/entitlements/types";
 import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
 import { MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE } from "@app/common/features/self-hosting/mobile-instance-bridge";
 import {
