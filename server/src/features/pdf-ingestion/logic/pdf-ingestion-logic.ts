@@ -1,12 +1,9 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
-  PdfMetadata,
   PdfLlmUsage,
   PdfOpenedJobDocument,
-  PdfIngestionJobRow,
   PdfFailedPageUpdate,
   PdfPageJobRow,
-  PdfIngestionStageResult,
   PdfPageBatchResult,
   PdfIngestionRunnerConfig,
   PdfIngestionRunPayload,
@@ -19,24 +16,16 @@ import {
   DEFAULT_PDF_SOURCE_STORAGE_BUCKET,
   PDF_PAGE_LANE_ACTIVE_LIMIT,
   DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
-  PDF_METADATA_EXTRACTION_PAGE_LIMIT,
   emptyPdfLlmUsage,
   mapPdfContentIdDeterministicForWorker,
-  mapUserLibraryIdDeterministicForWorker,
-  getErrorMessage,
   normalizeError,
-  throwIfDatabaseError,
-  getPdfIngestionJobOptions,
   getCanonicalPdfSourceStoragePath,
   isUniqueConstraintError,
-  mergeSourceUrls,
   contentEntityRowToPdfEntity,
   parsePdfMetadataExtractionResponse,
   buildPdfPageProcessingPlan,
-  addPdfUsage,
   addUsageToMap,
   normalizeClaimedPageRow,
-  pdfMetadataObject,
 } from "../utils";
 import {
   triggerIndexContentBestEffort,
@@ -57,6 +46,10 @@ import {
   savePdfCoverImageBestEffort,
   saveRenderedPdfCoverImageBestEffort,
 } from "../utils/pdf-cover-saving";
+import {
+  linkUserToFinalPdfEntity,
+  resolvePdfContentIdentity,
+} from "../utils/pdf-identity-resolution";
 import { saveExtractedPdfImageSelector } from "../utils/pdf-image-selector";
 import type {
   PdfAutoTagContentDispatch,
@@ -75,6 +68,17 @@ import type {
   PdfIngestionOperationContext,
 } from "../utils/pdf-ingestion-logic-types";
 import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
+import {
+  fetchPdfIngestionJob,
+  fetchPendingPdfAutoTaggingRequests,
+  finalizePdfIngestionJob,
+} from "../utils/pdf-job-finalization";
+import {
+  markPdfIngestionJobFailed,
+  initializePdfIngestionJob,
+  processPdfIngestionJob,
+  createPdfIngestionJobForInitialize,
+} from "../utils/pdf-job-initialization";
 import {
   enrichPdfMetadataFromFirstPages,
   enrichPdfMetadataFromFirstPagesBestEffort,
@@ -246,46 +250,10 @@ export class PdfIngestionLogic extends Logic<
     return insertCanonicalPdfContentEntity(this.operationContext, input);
   }
 
-  async createPdfIngestionJobForInitialize({
-    contentEntityId,
-    userId,
-    sourceStoragePath,
-    sourceUrl,
-    sourceFileName,
-    processingRequestId,
-  }: {
-    contentEntityId: string;
-    userId: string;
-    sourceStoragePath: string;
-    sourceUrl?: string | null | undefined;
-    sourceFileName: string;
-    processingRequestId?: string | undefined;
-  }) {
-    const storage = this.deps.storage.pdfIngestion;
-    const existingJob = await storage.findActiveIngestionJob(contentEntityId);
-    if (existingJob?.id) {
-      return existingJob.id;
-    }
-
-    const insertedJob = await storage.insertIngestionJob({
-      content_entity_id: contentEntityId,
-      user_id: userId,
-      status: "pending",
-      model: DEFAULT_PDF_VISION_MODEL,
-      transcription_prompt: DEFAULT_PDF_VISION_PROMPT,
-      source_storage_path: sourceStoragePath,
-      include_extracted_images: true,
-      options: {
-        source_url: sourceUrl ?? null,
-        source_file_name: sourceFileName,
-        canonical_content_entity_id: contentEntityId,
-        processing_request_id: processingRequestId ?? null,
-      },
-    });
-    if (!insertedJob?.id) {
-      throw new Error("Failed to create PDF ingestion job");
-    }
-    return insertedJob.id;
+  createPdfIngestionJobForInitialize(
+    input: InputOf<typeof createPdfIngestionJobForInitialize>,
+  ) {
+    return createPdfIngestionJobForInitialize(this.operationContext, input);
   }
 
   async initializePdfSource({
@@ -503,183 +471,12 @@ export class PdfIngestionLogic extends Logic<
     }
   }
 
-  async linkUserToFinalPdfEntity({
-    userId,
-    finalContentEntityId,
-  }: {
-    userId: string;
-    finalContentEntityId: string;
-  }) {
-    const { saveContentEntityDeps } = this.deps;
-    const userLibraryId = mapUserLibraryIdDeterministicForWorker({
-      userId,
-      contentId: finalContentEntityId,
-    });
-    await this.deps.storage.pdfIngestion.linkUserContent({
-      id: userLibraryId,
-      user_id: userId,
-      content_id: finalContentEntityId,
-    });
-    try {
-      await saveContentEntityDeps.searchWorkflow.syncSearchContentUserIds({
-        deps: saveContentEntityDeps,
-        contentId: finalContentEntityId,
-      });
-    } catch (error) {
-      saveContentEntityDeps.services.backendSentry.captureException(error, {
-        context: "pdf-ingestion:link-user-to-final-pdf:qdrant-sync",
-        extras: {
-          userId,
-          contentId: finalContentEntityId,
-        },
-      });
-      throw error;
-    }
+  linkUserToFinalPdfEntity(input: InputOf<typeof linkUserToFinalPdfEntity>) {
+    return linkUserToFinalPdfEntity(this.operationContext, input);
   }
 
-  async resolvePdfContentIdentity({
-    jobRow,
-    sourceFingerprint,
-    pdfMetadataPatch,
-    sourceBytes,
-  }: {
-    jobRow: PdfIngestionJobRow;
-    sourceFingerprint: string;
-    pdfMetadataPatch: PdfMetadata;
-    sourceBytes: Uint8Array;
-  }) {
-    const storage = this.deps.storage.pdfIngestion;
-    const { saveContentEntityDeps } = this.deps;
-    const provisionalContentEntityId = jobRow.content_entity_id;
-    const finalContentEntityId = mapPdfContentIdDeterministicForWorker({
-      fingerprint: sourceFingerprint,
-    });
-    const canonicalSourceStoragePath = getCanonicalPdfSourceStoragePath({
-      contentEntityId: finalContentEntityId,
-    });
-    const sourceStoragePath = await this.canonicalizePdfSourceObjectBestEffort({
-      userId: jobRow.user_id,
-      fromPath: jobRow.source_storage_path,
-      toPath: canonicalSourceStoragePath,
-      bytes: sourceBytes,
-      jobId: jobRow.id,
-    });
-
-    const finalExisting = await this.findPdfContentEntityByFingerprint({
-      finalContentEntityId,
-      fingerprint: sourceFingerprint,
-    });
-    const provisionalMetadata = await this.loadContentEntityMetadata({
-      contentEntityId: provisionalContentEntityId,
-    });
-    const identityOptions = {
-      ...getPdfIngestionJobOptions(jobRow),
-      provisional_content_entity_id: provisionalContentEntityId,
-      final_content_entity_id: finalContentEntityId,
-      canonical_source_storage_path: sourceStoragePath,
-    };
-
-    if (!finalExisting || finalExisting.id === provisionalContentEntityId) {
-      const metadata = {
-        ...provisionalMetadata,
-        ...(pdfMetadataPatch ?? {}),
-        canonical_fingerprint: sourceFingerprint,
-        pdf_source_fingerprint: sourceFingerprint,
-      };
-      const { error: updateEntityError } = await storage.updateContentEntity(
-        provisionalContentEntityId,
-        {
-          id: finalContentEntityId,
-          external_id: sourceFingerprint,
-          metadata,
-        },
-        "Failed to rekey provisional PDF entity",
-      );
-      throwIfDatabaseError(
-        updateEntityError,
-        "Failed to rekey provisional PDF entity",
-      );
-
-      await storage.updateIngestionJob(
-        jobRow.id,
-        {
-          content_entity_id: finalContentEntityId,
-          source_storage_path: sourceStoragePath,
-          options: {
-            ...identityOptions,
-            identity_status: "resolved",
-          },
-        },
-        "Failed to patch PDF job identity resolution",
-      );
-
-      return {
-        contentEntityId: finalContentEntityId,
-        sourceStoragePath,
-        identityStatus: "resolved",
-      };
-    }
-
-    const finalMetadata = pdfMetadataObject(finalExisting.metadata);
-    await this.patchContentEntityMetadata({
-      contentEntityId: finalExisting.id,
-      metadataPatch: {
-        ...provisionalMetadata,
-        ...finalMetadata,
-        ...(pdfMetadataPatch ?? {}),
-        canonical_fingerprint: sourceFingerprint,
-        pdf_source_fingerprint: sourceFingerprint,
-        source_urls: mergeSourceUrls(
-          provisionalMetadata.source_urls,
-          finalMetadata.source_urls,
-        ),
-      },
-    });
-    if (jobRow.user_id) {
-      await this.linkUserToFinalPdfEntity({
-        userId: jobRow.user_id,
-        finalContentEntityId: finalExisting.id,
-      });
-    }
-
-    await storage.updateIngestionJob(
-      jobRow.id,
-      {
-        content_entity_id: finalExisting.id,
-        source_storage_path: sourceStoragePath,
-        status: "cancelled",
-        finished_at: new Date().toISOString(),
-        options: {
-          ...identityOptions,
-          final_content_entity_id: finalExisting.id,
-          identity_status: "superseded",
-        },
-      },
-      "Failed to supersede duplicate PDF job",
-    );
-
-    await storage.deleteContentEntity(provisionalContentEntityId);
-    try {
-      await saveContentEntityDeps.searchWorkflow.deleteSearchContentPoints({
-        deps: saveContentEntityDeps,
-        contentId: provisionalContentEntityId,
-      });
-    } catch (error) {
-      saveContentEntityDeps.services.backendSentry.captureException(error, {
-        context: "pdf-ingestion:delete-provisional-pdf:qdrant-sync",
-        extras: {
-          jobId: jobRow.id,
-          contentId: provisionalContentEntityId,
-        },
-      });
-      throw error;
-    }
-
-    return {
-      contentEntityId: finalExisting.id,
-      sourceStoragePath,
-      identityStatus: "superseded",
-    };
+  resolvePdfContentIdentity(input: InputOf<typeof resolvePdfContentIdentity>) {
+    return resolvePdfContentIdentity(this.operationContext, input);
   }
 
   enrichPdfMetadataFromFirstPages(
@@ -717,25 +514,14 @@ export class PdfIngestionLogic extends Logic<
     return processSinglePdfPage(this.operationContext, input);
   }
 
-  async fetchPdfIngestionJob({ jobId }: { jobId: string }) {
-    return this.deps.storage.pdfIngestion.getIngestionJob(jobId);
+  fetchPdfIngestionJob(input: InputOf<typeof fetchPdfIngestionJob>) {
+    return fetchPdfIngestionJob(this.operationContext, input);
   }
 
-  async fetchPendingPdfAutoTaggingRequests({
-    contentEntityId,
-  }: {
-    contentEntityId: string;
-  }) {
-    const data =
-      await this.deps.storage.pdfIngestion.listPendingAutoTaggingRequests(
-        contentEntityId,
-      );
-    return data.filter(
-      (request): request is { id: string; user_id: string } =>
-        typeof request.id === "string" &&
-        typeof request.user_id === "string" &&
-        request.user_id.trim().length > 0,
-    );
+  fetchPendingPdfAutoTaggingRequests(
+    input: InputOf<typeof fetchPendingPdfAutoTaggingRequests>,
+  ) {
+    return fetchPendingPdfAutoTaggingRequests(this.operationContext, input);
   }
 
   openPdfIngestionJobDocument(input: PdfOpenJobOptions) {
@@ -754,208 +540,12 @@ export class PdfIngestionLogic extends Logic<
     return patchPdfFileMetadataBestEffort(this.operationContext, input);
   }
 
-  async markPdfIngestionJobFailed({
-    jobRow,
-    message,
-  }: {
-    jobRow: PdfIngestionJobRow;
-    message: string;
-  }) {
-    await this.deps.storage.pdfIngestion.updateIngestionJob(
-      jobRow.id,
-      {
-        status: "failed",
-        error_message: message,
-        finished_at: new Date().toISOString(),
-      },
-      "Failed to mark PDF ingestion job as failed",
-    );
-
-    await this.patchContentEntityMetadata({
-      contentEntityId: jobRow.content_entity_id,
-      metadataPatch: {
-        status: "failed",
-        ingestion_error: message,
-      },
-    });
+  markPdfIngestionJobFailed(input: InputOf<typeof markPdfIngestionJobFailed>) {
+    return markPdfIngestionJobFailed(this.operationContext, input);
   }
 
-  async initializePdfIngestionJob({
-    triggerIndexContent = (input) => this.triggerIndexContentBestEffort(input),
-    triggerAutoTagContent = (input) =>
-      this.triggerAutoTagContentBestEffort(input),
-    jobId,
-    pageJobMaxAttempts,
-    openJobDocument = this.openPdfIngestionJobDocument.bind(this),
-    ownsJobDocument = true,
-    finalizeJob = this.finalizePdfIngestionJob.bind(this),
-  }: PdfInitializeJobOptions): Promise<PdfIngestionStageResult> {
-    const storage = this.deps.storage.pdfIngestion;
-    const startedAt = Date.now();
-    this.deps.services.logger.info(
-      "[pdf-ingestion-runner] Parent initialization started",
-      { jobId },
-    );
-    const jobRow = await this.fetchPdfIngestionJob({ jobId });
-    if (!jobRow) {
-      this.deps.services.logger.info(
-        "[pdf-ingestion-runner] Skipping parent initialization because the job is missing",
-        { jobId },
-      );
-      return { success: true, status: "noop", message: "Job not found" };
-    }
-    if (jobRow.status === "completed") {
-      this.deps.services.logger.info(
-        "[pdf-ingestion-runner] Skipping parent initialization because the job is complete",
-        { jobId },
-      );
-      return {
-        success: true,
-        status: "noop",
-        message: "Job already completed",
-      };
-    }
-    if (jobRow.status === "failed" || jobRow.status === "cancelled") {
-      return {
-        success: true,
-        status: "noop",
-        message: `Job already finalized with status ${jobRow.status}`,
-      };
-    }
-
-    if (jobRow.status === "running" && jobRow.total_pages > 0) {
-      return {
-        success: true,
-        status: "noop",
-        message: "Job already initialized",
-      };
-    }
-
-    const runningPatch: {
-      status: string;
-      finished_at: null;
-      error_message: null;
-      started_at?: string;
-    } = {
-      status: "running",
-      finished_at: null,
-      error_message: null,
-    };
-    if (!jobRow.started_at) {
-      runningPatch.started_at = new Date().toISOString();
-    }
-
-    await storage.updateIngestionJob(
-      jobRow.id,
-      runningPatch,
-      "Failed to mark PDF ingestion job as running",
-    );
-
-    let openedDocument;
-    try {
-      openedDocument = await openJobDocument({
-        jobRow,
-      });
-      const { totalPages, pdfMetadataPatch, sourceFingerprint, sourceBytes } =
-        openedDocument;
-      const shouldResolveProvisionalIdentity = Boolean(
-        getPdfIngestionJobOptions(jobRow).provisional_content_entity_id,
-      );
-      const identityResolution = shouldResolveProvisionalIdentity
-        ? await this.resolvePdfContentIdentity({
-            jobRow,
-            sourceFingerprint,
-            pdfMetadataPatch,
-            sourceBytes,
-          })
-        : {
-            contentEntityId: jobRow.content_entity_id,
-            sourceStoragePath: jobRow.source_storage_path,
-            identityStatus: "legacy",
-          };
-      jobRow.content_entity_id = identityResolution.contentEntityId;
-      jobRow.source_storage_path = identityResolution.sourceStoragePath;
-
-      await storage.updateIngestionJob(
-        jobRow.id,
-        { total_pages: totalPages },
-        "Failed to update PDF ingestion total page count",
-      );
-
-      if (!shouldResolveProvisionalIdentity) {
-        await this.patchPdfFileMetadataBestEffort({
-          contentEntityId: jobRow.content_entity_id,
-          metadataPatch: {
-            ...(pdfMetadataPatch ?? {}),
-            ...(sourceFingerprint
-              ? {
-                  canonical_fingerprint: sourceFingerprint,
-                  pdf_source_fingerprint: sourceFingerprint,
-                }
-              : {}),
-          },
-          jobId: jobRow.id,
-        });
-
-        if (sourceFingerprint) {
-          await this.patchPdfSourceFingerprintBestEffort({
-            contentEntityId: jobRow.content_entity_id,
-            fingerprint: sourceFingerprint,
-            jobId: jobRow.id,
-          });
-        }
-      }
-
-      if (identityResolution.identityStatus === "superseded") {
-        return {
-          success: true,
-          status: "noop",
-          message: "PDF already exists; provisional job superseded",
-          contentEntityId: identityResolution.contentEntityId,
-        };
-      }
-
-      await storage.seedPageJobs({
-        p_ingestion_job_id: jobRow.id,
-        p_total_pages: totalPages,
-        p_default_max_attempts: Math.max(1, pageJobMaxAttempts),
-        p_completed_pages: Math.max(0, jobRow.processed_pages ?? 0),
-      });
-
-      await storage.syncPageJobsFromPages(jobRow.id);
-
-      await finalizeJob({
-        triggerIndexContent,
-        triggerAutoTagContent,
-        jobId: jobRow.id,
-        usageDelta: emptyPdfLlmUsage(),
-      });
-
-      this.deps.services.logger.info(
-        "[pdf-ingestion-runner] Parent initialization completed",
-        { jobId, totalPages, durationMs: Date.now() - startedAt },
-      );
-
-      return {
-        success: true,
-        status: "running",
-        message: `Initialized ${totalPages} PDF pages`,
-        ...(shouldResolveProvisionalIdentity
-          ? { contentEntityId: identityResolution.contentEntityId }
-          : {}),
-      };
-    } catch (error) {
-      const message = getErrorMessage(error);
-      await this.markPdfIngestionJobFailed({ jobRow, message });
-
-      return {
-        success: false,
-        status: "failed",
-        message,
-      };
-    } finally {
-      if (ownsJobDocument) await openedDocument?.renderer.destroy();
-    }
+  initializePdfIngestionJob(input: PdfInitializeJobOptions) {
+    return initializePdfIngestionJob(this.operationContext, input);
   }
 
   async applyPdfPageOutcome({
@@ -1152,208 +742,12 @@ export class PdfIngestionLogic extends Logic<
     };
   }
 
-  async finalizePdfIngestionJob({
-    jobId,
-    usageDelta = emptyPdfLlmUsage(),
-    triggerIndexContent = (input) => this.triggerIndexContentBestEffort(input),
-    triggerAutoTagContent = (input) =>
-      this.triggerAutoTagContentBestEffort(input),
-  }: PdfFinalizeJobOptions): Promise<PdfIngestionStageResult> {
-    const storage = this.deps.storage.pdfIngestion;
-    const jobRow = await this.fetchPdfIngestionJob({ jobId });
-    if (!jobRow) {
-      return { success: true, status: "noop", message: "Job not found" };
-    }
-    if (jobRow.status === "completed") {
-      return {
-        success: true,
-        status: "completed",
-        message: "Job already completed",
-      };
-    }
-    if (jobRow.status === "failed" || jobRow.status === "cancelled") {
-      return {
-        success: true,
-        status: jobRow.status,
-        message: `Job already finalized with status ${jobRow.status}`,
-      };
-    }
-
-    const summaryRows = await storage.summarizePageJobs(jobRow.id);
-
-    const summary = summaryRows?.[0] ?? {
-      total_count: 0,
-      completed_count: 0,
-      pending_count: 0,
-      running_count: 0,
-      failed_count: 0,
-      first_failed_error: null,
-    };
-    const totalPages = Math.max(jobRow.total_pages ?? 0, summary.total_count);
-    let usage = addPdfUsage(pdfMetadataObject(jobRow.usage), usageDelta);
-
-    if (summary.failed_count > 0) {
-      const failureMessage =
-        summary.first_failed_error ||
-        "One or more PDF pages exceeded max attempts";
-      await storage.updateIngestionJob(
-        jobRow.id,
-        {
-          status: "failed",
-          error_message: failureMessage,
-          finished_at: new Date().toISOString(),
-          processed_pages: summary.completed_count,
-          usage,
-        },
-        "Failed to mark PDF ingestion job as failed",
-      );
-
-      await this.patchContentEntityMetadata({
-        contentEntityId: jobRow.content_entity_id,
-        metadataPatch: {
-          status: "failed",
-          ingestion_error: failureMessage,
-        },
-      });
-
-      return {
-        success: false,
-        status: "failed",
-        message: failureMessage,
-      };
-    }
-
-    const metadataEnrichment =
-      await this.enrichPdfMetadataFromFirstPagesBestEffort({
-        contentEntityId: jobRow.content_entity_id,
-        model: jobRow.model?.trim() || DEFAULT_PDF_VISION_MODEL,
-        totalPages,
-        jobId,
-      });
-    usage = addPdfUsage(usage, metadataEnrichment.usage);
-
-    // Start indexing after at least two pages are complete, while more
-    // pages remain. The metadata step above handles the abstract.
-    if (
-      summary.completed_count >= PDF_METADATA_EXTRACTION_PAGE_LIMIT &&
-      summary.completed_count < totalPages
-    ) {
-      void triggerIndexContent({
-        contentEntityId: jobRow.content_entity_id,
-      }).catch((error) => {
-        this.deps.services.logger.error(
-          "[pdf-ingestion-runner] Early summary index dispatch threw",
-          { contentEntityId: jobRow.content_entity_id, error },
-        );
-      });
-    }
-
-    if (summary.completed_count < totalPages) {
-      await storage.updateIngestionJob(
-        jobRow.id,
-        {
-          status: "running",
-          finished_at: null,
-          error_message: null,
-          processed_pages: summary.completed_count,
-          usage,
-        },
-        "Failed to mark PDF ingestion job as running",
-      );
-
-      return {
-        success: true,
-        status: "running",
-        message: `Processed ${summary.completed_count} of ${totalPages} pages`,
-      };
-    }
-
-    await this.patchContentEntityMetadata({
-      contentEntityId: jobRow.content_entity_id,
-      metadataPatch: {
-        status: "indexing-done",
-        last_ingested_at: new Date().toISOString(),
-        ingestion_error: null,
-      },
-    });
-
-    await storage.updateIngestionJob(
-      jobRow.id,
-      {
-        status: "completed",
-        finished_at: new Date().toISOString(),
-        total_pages: totalPages,
-        processed_pages: summary.completed_count,
-        error_message: null,
-        usage,
-      },
-      "Failed to mark PDF ingestion job as completed",
-    );
-
-    const pendingAutoTaggingRequests =
-      await this.fetchPendingPdfAutoTaggingRequests({
-        contentEntityId: jobRow.content_entity_id,
-      });
-
-    // Dispatch indexing and pending auto-tagging after ingestion completes.
-    // A dispatch failure here does not change the completed ingestion status.
-    void triggerIndexContent({
-      contentEntityId: jobRow.content_entity_id,
-    }).catch((error) => {
-      this.deps.services.logger.error(
-        "[pdf-ingestion-runner] Index-content dispatch threw",
-        { contentEntityId: jobRow.content_entity_id, error },
-      );
-    });
-    await Promise.all(
-      pendingAutoTaggingRequests.map((request) =>
-        triggerAutoTagContent({
-          contentEntityId: jobRow.content_entity_id,
-          userId: request.user_id,
-          processingRequestId: request.id,
-        }).catch((error) => {
-          this.deps.services.logger.error(
-            "[pdf-ingestion-runner] Auto-tag-content dispatch threw",
-            {
-              contentEntityId: jobRow.content_entity_id,
-              processingRequestId: request.id,
-              error,
-            },
-          );
-        }),
-      ),
-    );
-
-    this.deps.services.logger.info("[pdf-ingestion-runner] Job completed", {
-      jobId,
-      totalPages,
-      pendingAutoTaggingRequests: pendingAutoTaggingRequests.length,
-    });
-
-    return {
-      success: true,
-      status: "completed",
-    };
+  finalizePdfIngestionJob(input: PdfFinalizeJobOptions) {
+    return finalizePdfIngestionJob(this.operationContext, input);
   }
 
-  async processPdfIngestionJob({
-    triggerIndexContent = (input) => this.triggerIndexContentBestEffort(input),
-    triggerAutoTagContent = (input) =>
-      this.triggerAutoTagContentBestEffort(input),
-    jobId,
-    pageJobMaxAttempts,
-  }: {
-    triggerIndexContent?: PdfIndexContentDispatch;
-    triggerAutoTagContent?: PdfAutoTagContentDispatch;
-    jobId: string;
-    pageJobMaxAttempts: number;
-  }): Promise<PdfIngestionStageResult> {
-    return this.initializePdfIngestionJob({
-      triggerIndexContent,
-      triggerAutoTagContent,
-      jobId,
-      pageJobMaxAttempts,
-    });
+  processPdfIngestionJob(input: InputOf<typeof processPdfIngestionJob>) {
+    return processPdfIngestionJob(this.operationContext, input);
   }
 
   createPdfIngestionRunner({
