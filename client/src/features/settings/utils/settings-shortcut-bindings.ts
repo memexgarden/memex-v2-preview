@@ -11,7 +11,7 @@ type ShortcutPageDeps = Pick<
   "browserLocation" | "isPageReadyForStorageOps"
 >;
 
-export function getShortcutBindingOptions(actionId: ShortcutActionId) {
+function getShortcutBindingOptions(actionId: ShortcutActionId) {
   if (
     actionId !== "search" &&
     actionId !== "askAi" &&
@@ -141,4 +141,21 @@ export function rebindSettingsShortcuts({
     }
   }
   return nextShortcutsAllowed;
+}
+
+/** Unbinds the enabled shortcut actions of the settings. */
+export function unbindSettingsShortcuts(
+  keyboardShortcuts: SettingsGlobalLogicPluginDependencies["keyboardShortcuts"],
+  settings: UserSettings | undefined,
+): void {
+  if (settings?.shortcuts?.actions) {
+    for (const action of settings.shortcuts.actions) {
+      if (action.config.enabled) {
+        keyboardShortcuts.unbindShortcut(
+          action.config.shortcut,
+          getShortcutBindingOptions(action.id),
+        );
+      }
+    }
+  }
 }

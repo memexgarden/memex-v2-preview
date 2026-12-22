@@ -66,7 +66,7 @@ export function upsertAiProviderConnectionSummary(
   return nextConnections;
 }
 
-export function haveAiProviderConnectionSummariesChanged(
+function haveAiProviderConnectionSummariesChanged(
   currentConnections: AiProviderConnectionSummary[],
   connections: AiProviderConnectionSummary[],
 ): boolean {
@@ -83,4 +83,23 @@ export function haveAiProviderConnectionSummariesChanged(
       );
     })
   );
+}
+
+/**
+ * Returns the settings with the given connection summaries, or null when
+ * the summaries did not change.
+ */
+export function withAiProviderConnectionSummaries(
+  settings: UserSettings,
+  connections: AiProviderConnectionSummary[],
+): UserSettings | null {
+  if (
+    !haveAiProviderConnectionSummariesChanged(
+      getAiRuntimeConnectionSummaries(settings),
+      connections,
+    )
+  ) {
+    return null;
+  }
+  return applyAiProviderConnectionSummaries(settings, connections);
 }

@@ -2,20 +2,15 @@ import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/ui/base-logic";
 import { createReader } from "@/features/core/logic/global-reader";
-import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import type {
   AiProviderConnectionSummary,
   AiRuntimeConnection,
 } from "@app/common/features/ai-runtime";
 import {
-  isOpenRouterKeyStatusConnection,
-  sanitizeUserSettingsForProfileCache,
-} from "@app/common/features/users/settings-storage";
-import {
   applyAiProviderConnectionSummaries,
   getAiRuntimeConnectionSummaries,
-  haveAiProviderConnectionSummariesChanged,
   upsertAiProviderConnectionSummary,
+  withAiProviderConnectionSummaries,
 } from "../utils/ai-provider-connection-summaries";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type {
@@ -24,9 +19,15 @@ import type {
   UserSettings,
 } from "@app/common/features/users/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
-import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
+import {
+  listenToAiProviderConnectionChanges,
+  listenToUserSettingsChanges,
+} from "../utils/settings-background-listeners";
 import { backfillSettings } from "../utils/settings-backfill";
+import {
+  getSettingsFromChangedEvent,
+  getSettingsFromUserProfile,
+} from "../utils/incoming-user-settings";
 import {
   mergeStoredSettingConfig,
   patchStoredHighlightColorsConfig,
@@ -40,8 +41,8 @@ import {
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
 import {
-  getShortcutBindingOptions,
   rebindSettingsShortcuts,
+  unbindSettingsShortcuts,
 } from "../utils/settings-shortcut-bindings";
 
 export type {
@@ -120,56 +121,32 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       aiProviderConnectionsLoadError: null,
     });
     if (user) {
-      this.unsubscribeSettingsListener =
-        this.dependencies.settings.events.listen(
-          async (rpcEvent: SettingsBackgroundEvent | RpcEvent) => {
-            const event = (
-              rpcEvent.type === "RPC_EVENT" ? rpcEvent.args[0] : rpcEvent
-            ) as SettingsBackgroundEvent;
-            if (
-              event.type === "settingsChanged" &&
-              event.userId === this.dependencies.getUser()?.id
-            ) {
-              const incomingRuntimeConnections =
-                event.settings.aiChat.config.aiProviderConnections.filter(
-                  (connection) => !isOpenRouterKeyStatusConnection(connection),
-                );
-              const nextState = backfillSettings(event.settings);
-              const currentRuntimeConnections = getAiRuntimeConnectionSummaries(
-                this.state.settings,
-              );
-              const settingsWithAiProviderConnections =
-                applyAiProviderConnectionSummaries(
-                  nextState,
-                  incomingRuntimeConnections.length > 0
-                    ? incomingRuntimeConnections
-                    : currentRuntimeConnections,
-                );
-              this.rebindShortcutsForNextState(nextState);
-              this.syncParentUserSettings(settingsWithAiProviderConnections);
-              this.setState({
-                settings: settingsWithAiProviderConnections,
-              });
-            }
-          },
-        );
+      this.unsubscribeSettingsListener = listenToUserSettingsChanges({
+        deps: this.dependencies,
+        onSettingsChanged: (eventSettings) => {
+          const { backfilledSettings, settings } = getSettingsFromChangedEvent(
+            eventSettings,
+            this.state.settings,
+          );
+          this.rebindShortcutsForNextState(backfilledSettings);
+          this.syncParentUserSettings(settings);
+          this.setState({ settings });
+        },
+      });
       this.unsubscribeAiExecutionsListener =
-        this.dependencies.aiExecutions.events.listen(
-          (rpcEvent: AiExecutionsBackgroundEvent | RpcEvent) => {
-            const event = (
-              rpcEvent.type === "RPC_EVENT" ? rpcEvent.args[0] : rpcEvent
-            ) as AiExecutionsBackgroundEvent;
-            if (event.type === "connectionChanged") {
-              this.aiProviderConnectionsRevision++;
-              this.upsertAiProviderConnection(event.connection);
-              void this.refreshSettingsAfterConnectionChange();
-            } else if (event.type === "connectionDeleted") {
-              this.aiProviderConnectionsRevision++;
-              this.removeAiProviderConnection(event.connectionId);
-              void this.refreshSettingsAfterConnectionChange();
-            }
+        listenToAiProviderConnectionChanges({
+          deps: this.dependencies,
+          onConnectionChanged: (connection) => {
+            this.aiProviderConnectionsRevision++;
+            this.upsertAiProviderConnection(connection);
+            void this.refreshSettingsAfterConnectionChange();
           },
-        );
+          onConnectionDeleted: (connectionId) => {
+            this.aiProviderConnectionsRevision++;
+            this.removeAiProviderConnection(connectionId);
+            void this.refreshSettingsAfterConnectionChange();
+          },
+        });
     }
     const settingsRefreshAttempt = ++this.settingsRefreshAttempt;
     this.deferredSettingsRefresh = null;
@@ -248,19 +225,22 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         ) {
           return;
         }
-        if (this.deferredSettingsRefresh?.attempt === settingsRefreshAttempt) {
-          this.deferredSettingsRefresh.promise = undefined;
-        }
-        this.setState({
-          aiProviderConnectionsLoadState: "error",
-          aiProviderConnectionsLoadError:
-            error instanceof Error ? error.message : String(error),
-        });
-        this.captureSettingsRefreshError(error);
+        this.failSettingsRefresh(settingsRefreshAttempt, error);
       },
     );
   }
-  private captureSettingsRefreshError(error: unknown): void {
+  private failSettingsRefresh(
+    settingsRefreshAttempt: number,
+    error: unknown,
+  ): void {
+    if (this.deferredSettingsRefresh?.attempt === settingsRefreshAttempt) {
+      this.deferredSettingsRefresh.promise = undefined;
+    }
+    this.setState({
+      aiProviderConnectionsLoadState: "error",
+      aiProviderConnectionsLoadError:
+        error instanceof Error ? error.message : String(error),
+    });
     this.dependencies.errorHandling.events.emitDetached({
       type: "captureError",
       error,
@@ -297,17 +277,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       return;
     }
     if (result.status === "error") {
-      if (this.deferredSettingsRefresh?.attempt === settingsRefreshAttempt) {
-        this.deferredSettingsRefresh.promise = undefined;
-      }
-      this.setState({
-        aiProviderConnectionsLoadState: "error",
-        aiProviderConnectionsLoadError:
-          result.error instanceof Error
-            ? result.error.message
-            : String(result.error),
-      });
-      this.captureSettingsRefreshError(result.error);
+      this.failSettingsRefresh(settingsRefreshAttempt, result.error);
       return;
     }
     const settings =
@@ -340,18 +310,10 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     this.unsubscribeAiExecutionsListener = null;
     this.settingsRefreshAttempt++;
     this.aiProviderConnectionsRevision = 0;
-    const { settings } = this.state;
-    const { keyboardShortcuts } = this.dependencies;
-    if (settings?.shortcuts?.actions) {
-      for (const action of settings.shortcuts.actions) {
-        if (action.config.enabled) {
-          keyboardShortcuts.unbindShortcut(
-            action.config.shortcut,
-            getShortcutBindingOptions(action.id),
-          );
-        }
-      }
-    }
+    unbindSettingsShortcuts(
+      this.dependencies.keyboardShortcuts,
+      this.state.settings,
+    );
     this.shortcutsAllowedForPage = false;
   }
   async syncFromUserProfile(
@@ -359,31 +321,9 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     fetchedSettings?: UserSettings | null,
   ): Promise<void> {
     if (this.signal.aborted) return;
-    const storedSettings =
-      fetchedSettings !== undefined ? fetchedSettings : user?.settings;
-    const storedRuntimeConnections =
-      storedSettings?.aiChat.config.aiProviderConnections.filter(
-        (connection) => !isOpenRouterKeyStatusConnection(connection),
-      ) ?? [];
-    const sanitizedStoredSettings = storedSettings
-      ? sanitizeUserSettingsForProfileCache(storedSettings)
-      : storedSettings;
-    const nextSettings = user
-      ? backfillSettings(sanitizedStoredSettings)
-      : backfillSettings(undefined);
-    const currentRuntimeConnections = getAiRuntimeConnectionSummaries(
-      this.state.settings,
+    const settingsWithCurrentAiProviderConnections = getSettingsFromUserProfile(
+      { user, fetchedSettings, currentSettings: this.state.settings },
     );
-    const settingsWithCurrentAiProviderConnections = !user
-      ? nextSettings
-      : applyAiProviderConnectionSummaries(
-          nextSettings,
-          fetchedSettings !== undefined
-            ? storedRuntimeConnections
-            : currentRuntimeConnections.length > 0
-              ? currentRuntimeConnections
-              : storedRuntimeConnections,
-        );
     try {
       this.rebindShortcutsForNextState(
         settingsWithCurrentAiProviderConnections,
@@ -440,21 +380,11 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     connections: AiProviderConnectionSummary[],
   ): void {
     const settings = this.state.settings;
-    if (!settings) {
+    const nextSettings =
+      settings && withAiProviderConnectionSummaries(settings, connections);
+    if (!nextSettings) {
       return;
     }
-    if (
-      !haveAiProviderConnectionSummariesChanged(
-        getAiRuntimeConnectionSummaries(settings),
-        connections,
-      )
-    ) {
-      return;
-    }
-    const nextSettings = applyAiProviderConnectionSummaries(
-      settings,
-      connections,
-    );
     this.dependencies.updateUserSettings(nextSettings);
     this.setState({
       settings: nextSettings,

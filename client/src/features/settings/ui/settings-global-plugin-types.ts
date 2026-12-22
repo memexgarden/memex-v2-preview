@@ -8,7 +8,7 @@ import type { KeyboardShortcutsServiceInterface } from "@/features/keyboard-shor
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { BrowserLocationServiceInterface } from "../services/types";
 
-export type SettingsPluginEvent = Extract<
+type SettingsPluginEvent = Extract<
   ExtUIEvent,
   | {
       type: "highlightColorSettingChange";
