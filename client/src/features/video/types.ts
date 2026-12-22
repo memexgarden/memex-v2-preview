@@ -40,6 +40,13 @@ export interface YoutubeIframeApiPlayerOptions {
   };
 }
 
+export interface YoutubeIframeApiNamespace {
+  Player: new (
+    element: HTMLElement,
+    options: YoutubeIframeApiPlayerOptions,
+  ) => YoutubeIframeApiPlayer;
+}
+
 export interface VideoService {
   createYoutubeIframeApiPlayer(input: {
     element: HTMLElement;
