@@ -6,6 +6,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ffmpegStatic from "ffmpeg-static";
 import { transcribeMediaUrlDirect } from "../server.mjs";
 import { mapWithConcurrency } from "../map-with-concurrency.mjs";
+import {
+  extractAudioAssetUrls,
+  resolveAudioPlaylistUrl,
+  rewriteAudioPlaylistContents,
+} from "./fixture-source-playlists.mjs";
+import {
+  buildSyntheticAudioPlaylist,
+  buildSyntheticMasterPlaylist,
+  buildSyntheticSilenceWindowsFromChunks,
+} from "./fixture-synthetic-hls.mjs";
 
 const TARGET_AUDIO_BITRATE_BITS_PER_SECOND = 64 * 1024;
 const SOURCE_FETCH_MAX_ATTEMPTS = 5;
@@ -13,7 +23,6 @@ const RETRYABLE_SOURCE_FETCH_STATUSES = new Set([
   408, 425, 429, 500, 502, 503, 504,
 ]);
 const DEFAULT_SYNTHETIC_SEGMENT_DURATION_MS = 3_000;
-const DEFAULT_BOUNDARY_SILENCE_RADIUS_MS = 10_000;
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_ROOT_DIR = resolve(SCRIPT_DIR, "..", "test-fixtures");
@@ -25,158 +34,6 @@ if (
   ffmpegStatic.trim().length > 0
 ) {
   process.env.FFMPEG_BIN = ffmpegStatic.trim();
-}
-
-function parseM3u8AttributeList(rawValue) {
-  if (typeof rawValue !== "string" || rawValue.trim().length === 0) {
-    return {};
-  }
-
-  const attributes = {};
-  const matcher = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/gi;
-  let match;
-  while ((match = matcher.exec(rawValue)) !== null) {
-    const [, key, rawAttrValue] = match;
-    const normalizedValue = rawAttrValue.startsWith('"')
-      ? rawAttrValue.slice(1, -1)
-      : rawAttrValue;
-    attributes[key] = normalizedValue;
-  }
-
-  return attributes;
-}
-
-function parseAudioBitrate(value) {
-  if (typeof value !== "string" || value.length === 0) {
-    return 0;
-  }
-
-  const direct = value.match(/(?:^|[_/-])(32000|64000|128000)(?:[_/.?-]|$)/);
-  if (direct?.[1]) {
-    return Number.parseInt(direct[1], 10);
-  }
-
-  const viaGroup = value.match(/audio-(\d{4,6})/);
-  if (viaGroup?.[1]) {
-    return Number.parseInt(viaGroup[1], 10);
-  }
-
-  return 0;
-}
-
-function selectPreferredAudioRendition(
-  candidates,
-  targetAudioBitrateBitsPerSecond,
-) {
-  return candidates.reduce((best, candidate) => {
-    if (!best) {
-      return candidate;
-    }
-
-    const bestDistance = Math.abs(
-      (best.bitrate || 0) - targetAudioBitrateBitsPerSecond,
-    );
-    const candidateDistance = Math.abs(
-      (candidate.bitrate || 0) - targetAudioBitrateBitsPerSecond,
-    );
-    if (candidateDistance !== bestDistance) {
-      return candidateDistance < bestDistance ? candidate : best;
-    }
-
-    return (candidate.bitrate || 0) < (best.bitrate || 0) ? candidate : best;
-  }, null);
-}
-
-function resolveAudioPlaylistUrl({
-  masterUrl,
-  masterContents,
-  targetAudioBitrateBitsPerSecond,
-}) {
-  const lines = masterContents
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-
-  if (lines.some((line) => line.startsWith("#EXTINF:"))) {
-    return masterUrl;
-  }
-
-  const mediaCandidates = [];
-  for (const line of lines) {
-    if (!line.startsWith("#EXT-X-MEDIA:")) {
-      continue;
-    }
-    const attributes = parseM3u8AttributeList(
-      line.slice("#EXT-X-MEDIA:".length),
-    );
-    if (
-      String(attributes.TYPE ?? "").toUpperCase() !== "AUDIO" ||
-      typeof attributes.URI !== "string" ||
-      attributes.URI.trim().length === 0
-    ) {
-      continue;
-    }
-    const absoluteUrl = new URL(attributes.URI, masterUrl).toString();
-    mediaCandidates.push({
-      bitrate: parseAudioBitrate(
-        `${absoluteUrl}|${String(attributes["GROUP-ID"] ?? "")}`,
-      ),
-      url: absoluteUrl,
-    });
-  }
-
-  if (mediaCandidates.length > 0) {
-    return (
-      selectPreferredAudioRendition(
-        mediaCandidates,
-        targetAudioBitrateBitsPerSecond,
-      )?.url ?? mediaCandidates[0].url
-    );
-  }
-
-  const inlineVariant = lines.find((line) => !line.startsWith("#"));
-  if (inlineVariant && /\.m3u8(?:$|\?)/i.test(inlineVariant)) {
-    return new URL(inlineVariant, masterUrl).toString();
-  }
-
-  return masterUrl;
-}
-
-function extractAudioAssetUrls(audioPlaylistUrl, playlistContents) {
-  const lines = playlistContents
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  const urls = [];
-  let expectingSegmentUrl = false;
-
-  for (const line of lines) {
-    if (line.startsWith("#EXT-X-MAP:")) {
-      const attributes = parseM3u8AttributeList(
-        line.slice("#EXT-X-MAP:".length),
-      );
-      if (typeof attributes.URI === "string" && attributes.URI.length > 0) {
-        urls.push(new URL(attributes.URI, audioPlaylistUrl).toString());
-      }
-      continue;
-    }
-
-    if (line.startsWith("#EXTINF:")) {
-      expectingSegmentUrl = true;
-      continue;
-    }
-
-    if (line.startsWith("#")) {
-      continue;
-    }
-
-    if (expectingSegmentUrl || line.length > 0) {
-      urls.push(new URL(line, audioPlaylistUrl).toString());
-      expectingSegmentUrl = false;
-    }
-  }
-
-  return [...new Set(urls)];
 }
 
 function inferFixtureIdFromUrl(url) {
@@ -328,71 +185,6 @@ async function fetchWithRetry(url) {
   throw lastError ?? new Error(`Failed to fetch URL ${url}`);
 }
 
-function rewriteAudioPlaylistContents({
-  originalContents,
-  audioPlaylistUrl,
-  localPathByAssetUrl,
-}) {
-  const inputLines = originalContents.split("\n");
-  const outputLines = [];
-  let expectingSegmentUrl = false;
-
-  for (const rawLine of inputLines) {
-    const line = rawLine.trim();
-    if (line.length === 0) {
-      outputLines.push(rawLine);
-      continue;
-    }
-
-    if (line.startsWith("#EXT-X-MAP:")) {
-      const attributes = parseM3u8AttributeList(
-        line.slice("#EXT-X-MAP:".length),
-      );
-      if (typeof attributes.URI === "string") {
-        const absoluteUrl = new URL(
-          attributes.URI,
-          audioPlaylistUrl,
-        ).toString();
-        const localPath = localPathByAssetUrl.get(absoluteUrl);
-        if (localPath) {
-          outputLines.push(
-            rawLine.replace(
-              /URI="[^"]*"/,
-              `URI="${localPath.replace(/\\/g, "/")}"`,
-            ),
-          );
-          continue;
-        }
-      }
-
-      outputLines.push(rawLine);
-      continue;
-    }
-
-    if (line.startsWith("#EXTINF:")) {
-      expectingSegmentUrl = true;
-      outputLines.push(rawLine);
-      continue;
-    }
-
-    if (line.startsWith("#")) {
-      outputLines.push(rawLine);
-      continue;
-    }
-
-    if (expectingSegmentUrl) {
-      const absoluteUrl = new URL(line, audioPlaylistUrl).toString();
-      outputLines.push(localPathByAssetUrl.get(absoluteUrl) ?? rawLine);
-      expectingSegmentUrl = false;
-      continue;
-    }
-
-    outputLines.push(rawLine);
-  }
-
-  return outputLines.join("\n");
-}
-
 async function loadManifest() {
   try {
     const parsed = JSON.parse(await readFile(FIXTURE_MANIFEST_PATH, "utf8"));
@@ -412,104 +204,6 @@ async function loadManifest() {
 async function saveManifest(manifest) {
   await mkdir(FIXTURE_ROOT_DIR, { recursive: true });
   await writeFile(FIXTURE_MANIFEST_PATH, JSON.stringify(manifest, null, 2));
-}
-
-function buildSyntheticSilenceWindowsFromChunks(chunks, totalDurationMs) {
-  const rawWindows = chunks
-    .slice(0, -1)
-    .map((chunk) => Number(chunk.endMs))
-    .filter((boundaryMs) => Number.isFinite(boundaryMs))
-    .map((boundaryMs) => [
-      boundaryMs - DEFAULT_BOUNDARY_SILENCE_RADIUS_MS,
-      boundaryMs + DEFAULT_BOUNDARY_SILENCE_RADIUS_MS,
-    ])
-    .map(([rawStartMs, rawEndMs]) => [
-      Math.max(0, Math.min(rawStartMs, totalDurationMs)),
-      Math.max(0, Math.min(rawEndMs, totalDurationMs)),
-    ])
-    .filter(([startMs, endMs]) => endMs > startMs)
-    .sort((left, right) => left[0] - right[0]);
-
-  const mergedWindows = [];
-  for (const windowValue of rawWindows) {
-    const previous = mergedWindows.at(-1);
-    if (!previous || windowValue[0] > previous[1]) {
-      mergedWindows.push(windowValue);
-      continue;
-    }
-
-    previous[1] = Math.max(previous[1], windowValue[1]);
-  }
-
-  return mergedWindows.map(([startMs, endMs]) => [
-    Math.round(startMs),
-    Math.round(endMs),
-  ]);
-}
-
-function shouldUseSilencePrimitiveForSegment({
-  segmentStartMs,
-  segmentEndMs,
-  silenceWindowsMs,
-}) {
-  return silenceWindowsMs.some(
-    (windowValue) =>
-      segmentStartMs < windowValue[1] && segmentEndMs > windowValue[0],
-  );
-}
-
-function buildSyntheticAudioPlaylist({
-  segmentDurationMs,
-  silenceWindowsMs,
-  totalDurationMs,
-}) {
-  const segmentCount = Math.max(
-    1,
-    Math.ceil(totalDurationMs / segmentDurationMs),
-  );
-  const lines = [
-    "#EXTM3U",
-    "#EXT-X-VERSION:7",
-    "#EXT-X-PLAYLIST-TYPE:VOD",
-    "#EXT-X-INDEPENDENT-SEGMENTS",
-    `#EXT-X-TARGETDURATION:${Math.max(1, Math.ceil(segmentDurationMs / 1000))}`,
-    '#EXT-X-MAP:URI="../primitives/init.mp4"',
-  ];
-
-  for (let segmentIndex = 0; segmentIndex < segmentCount; segmentIndex += 1) {
-    const segmentStartMs = segmentIndex * segmentDurationMs;
-    const segmentEndMs = Math.min(
-      totalDurationMs,
-      segmentStartMs + segmentDurationMs,
-    );
-    const resolvedSegmentDurationMs = Math.max(
-      1,
-      segmentEndMs - segmentStartMs,
-    );
-    const segmentFileName = shouldUseSilencePrimitiveForSegment({
-      segmentStartMs,
-      segmentEndMs,
-      silenceWindowsMs,
-    })
-      ? "../primitives/silence.m4s"
-      : "../primitives/sound.m4s";
-    lines.push(`#EXTINF:${(resolvedSegmentDurationMs / 1000).toFixed(3)},`);
-    lines.push(segmentFileName);
-  }
-
-  lines.push("#EXT-X-ENDLIST");
-  return lines.join("\n");
-}
-
-function buildSyntheticMasterPlaylist() {
-  return [
-    "#EXTM3U",
-    "#EXT-X-VERSION:7",
-    "#EXT-X-INDEPENDENT-SEGMENTS",
-    '#EXT-X-MEDIA:NAME="Audio",TYPE=AUDIO,GROUP-ID="audio-fixture",AUTOSELECT=YES,URI="audio.m3u8"',
-    '#EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS="mp4a.40.2",AUDIO="audio-fixture"',
-    "audio.m3u8",
-  ].join("\n");
 }
 
 async function recordFixture() {
