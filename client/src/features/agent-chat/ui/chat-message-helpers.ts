@@ -376,7 +376,7 @@ export function isUserOpenRouterCreditError(errorText: string): boolean {
     .includes("your openrouter key is out of credits");
 }
 
-export function escapeHtml(value: string): string {
+function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

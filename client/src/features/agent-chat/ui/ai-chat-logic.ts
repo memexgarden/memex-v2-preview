@@ -184,7 +184,6 @@ import {
   deriveReferenceMap,
   editorNodeHasStructuredReferences,
   ensureTrailingDraftMessage,
-  escapeHtml,
   estimateOpenRouterMessageTokens,
   extractPlainTextFromEditorNode,
   getInitialReferenceCounter,
@@ -239,14 +238,6 @@ const SUBSCRIBER_PREMIUM_MODEL_PROVIDER_MESSAGE =
   "Add your AI provider to use premium models.";
 const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
 
-const EVERYTHING_MEMEX_SEARCH_LIMIT = 10;
-const MAX_PAGE_REFERENCE_SELECTORS = 24;
-const THREAD_TITLE_MAX_INPUT_LENGTH = 1200;
-const THREAD_TITLE_MAX_REFERENCE_SUMMARIES = 4;
-const THREAD_TITLE_MAX_SUMMARY_TEXT_LENGTH = 140;
-const THREAD_TITLE_REFERENCE_INSTRUCTION =
-  "In the following messages are the references I want you utilise and reference back in your responses:";
-
 export class AIChatLogic extends Logic<
   AIChatLogicIdentityDependencies & { initialInputs: AIChatLogicProps },
   AIChatState,
@@ -300,8 +291,6 @@ export class AIChatLogic extends Logic<
   private lastHighlightedMessageId: number | null = null;
   private hasAnimatedVanillaChatEntry = false;
   private previousLatestSentUserMessageId: number | null = null;
-  private previousExternalHistorySidebarHoverOpenRequestKey?: number;
-  private previousExternalHistorySidebarToggleRequestKey?: number;
 
   protected onInputsChange(previous: AIChatLogicProps): void {
     this.applyChatInputs(previous);
@@ -6537,26 +6526,6 @@ export class AIChatLogic extends Logic<
     });
   }
 
-  private reportReferencePersistenceError(
-    error: unknown,
-    context: string,
-  ): void {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context,
-        errorClass: "red",
-      },
-    });
-    const message = error instanceof Error ? error.message : String(error);
-    emitErrorToContentScript({
-      logger: this.deps.services.logger,
-      events: this.currentInputs.events,
-      message: `Failed to persist AI chat references: ${message}`,
-    });
-  }
-
   async buildConversationContext(
     messages: ChatMessageEntity[],
   ): Promise<OpenRouterMessage[]> {
@@ -7545,253 +7514,6 @@ export class AIChatLogic extends Logic<
       }
     }
     return { label, url, markdownLabel };
-  }
-
-  private parseAndProcessHtml(
-    content: string,
-    processor: (
-      doc: Document,
-      el: Element,
-      reference: { label: string; url: string; markdownLabel: string },
-    ) => void,
-  ): Document {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(content, "text/html");
-    const mentionElements = doc.querySelectorAll(".memex-reference");
-    for (const el of Array.from(mentionElements)) {
-      processor(
-        doc,
-        el,
-        this.resolveReference({
-          tagId: el.getAttribute("tagid") ?? el.getAttribute("data-tag-id"),
-          contentId:
-            el.getAttribute("contentid") ?? el.getAttribute("data-content-id"),
-          label: el.textContent,
-        }),
-      );
-    }
-    return doc;
-  }
-
-  private traverseJSONContent(
-    content: JSONContent,
-    handlers: {
-      text: (text: string) => void;
-      reference: (reference: {
-        label: string;
-        url: string;
-        markdownLabel: string;
-      }) => void;
-      paragraph: (content: () => void, isInsideList: boolean) => void;
-      list: (items: { content: () => void }[], isOrdered: boolean) => void;
-      heading: (level: number, content: () => void) => void;
-      other: (node: JSONContent, traverse: (n: JSONContent) => void) => void;
-    },
-  ) {
-    const traverse = (node: JSONContent, isInsideList = false) => {
-      if (node.type === "text") {
-        handlers.text(node.text || "");
-      } else if (
-        node.type === "mention" ||
-        node.type === "memex-reference" ||
-        node.type === "memex-inline-reference" ||
-        node.type === "memex-block-reference"
-      ) {
-        handlers.reference(this.resolveReference(node.attrs || {}));
-      } else if (node.type === "paragraph") {
-        handlers.paragraph(() => {
-          if (node.content) {
-            node.content.forEach((c) => traverse(c, isInsideList));
-          }
-        }, isInsideList);
-      } else if (node.type === "bulletList" || node.type === "orderedList") {
-        const isOrdered = node.type === "orderedList";
-        if (node.content) {
-          const items = node.content.map((item) => ({
-            content: () => {
-              if (item.content) {
-                item.content.forEach((c) => traverse(c, true));
-              }
-            },
-          }));
-          handlers.list(items, isOrdered);
-        }
-      } else if (node.type === "heading") {
-        const level = node.attrs?.level || 1;
-        handlers.heading(level, () => {
-          if (node.content) {
-            node.content.forEach((c) => traverse(c, false));
-          }
-        });
-      } else {
-        handlers.other(node, (n) => traverse(n, isInsideList));
-      }
-    };
-    content.content?.forEach((c) => traverse(c, false));
-  }
-
-  private formatMessageToMarkdown(message: ChatMessageEntity): string {
-    const content = this.getMessageContentForCopy(message);
-    let markdown = "";
-
-    if (typeof content === "string") {
-      const doc = this.parseAndProcessHtml(content, (_doc, el, reference) => {
-        el.textContent = reference.url
-          ? `[${reference.markdownLabel}](${reference.url})`
-          : reference.label;
-      });
-
-      const walk = (node: Node) => {
-        if (node.nodeType === Node.TEXT_NODE) {
-          markdown += node.textContent;
-        } else if (node.nodeType === Node.ELEMENT_NODE) {
-          const el = node as HTMLElement;
-          const name = el.nodeName;
-          if (name === "P") {
-            Array.from(el.childNodes).forEach(walk);
-            markdown += "\n\n";
-          } else if (name === "BR") {
-            markdown += "\n";
-          } else if (name === "UL" || name === "OL") {
-            const isOrdered = name === "OL";
-            Array.from(el.querySelectorAll(":scope > li")).forEach((li, i) => {
-              markdown += isOrdered ? `${i + 1}. ` : "* ";
-              Array.from(li.childNodes).forEach(walk);
-              if (!markdown.endsWith("\n")) {
-                markdown += "\n";
-              }
-            });
-            markdown += "\n";
-          } else if (name.startsWith("H") && name.length === 2) {
-            const level = parseInt(name[1]);
-            markdown += "#".repeat(level) + " ";
-            Array.from(el.childNodes).forEach(walk);
-            markdown += "\n\n";
-          } else {
-            Array.from(el.childNodes).forEach(walk);
-          }
-        }
-      };
-      Array.from(doc.body.childNodes).forEach(walk);
-    } else {
-      this.traverseJSONContent(content, {
-        text: (text) => {
-          markdown += text;
-        },
-        reference: ({ label, url, markdownLabel }) => {
-          markdown += url ? `[${markdownLabel}](${url})` : label;
-        },
-        paragraph: (traverse, isInsideList) => {
-          traverse();
-          markdown += isInsideList ? "\n" : "\n\n";
-        },
-        list: (items, isOrdered) => {
-          items.forEach((item, index) => {
-            markdown += isOrdered ? `${index + 1}. ` : "* ";
-            item.content();
-            if (!markdown.endsWith("\n")) {
-              markdown += "\n";
-            }
-          });
-          markdown += "\n";
-        },
-        heading: (level, traverse) => {
-          markdown += `${"#".repeat(level)} `;
-          traverse();
-          markdown += "\n\n";
-        },
-        other: (node, traverse) => {
-          if (node.content) {
-            node.content.forEach(traverse);
-          }
-        },
-      });
-    }
-
-    return markdown.trim().replace(/\n{3,}/g, "\n\n");
-  }
-
-  private formatMessageToHtml(
-    message: ChatMessageEntity,
-    options?: { linkBracketedReferenceNumberOnly?: boolean },
-  ): string {
-    const content = this.getMessageContentForCopy(message);
-    let html = "";
-
-    if (typeof content === "string") {
-      const doc = this.parseAndProcessHtml(content, (doc, el, reference) => {
-        if (
-          reference.url &&
-          options?.linkBracketedReferenceNumberOnly &&
-          /^\[\d+\]$/.test(reference.label)
-        ) {
-          const fragment = doc.createDocumentFragment();
-          fragment.appendChild(doc.createTextNode("["));
-          const a = doc.createElement("a");
-          a.href = reference.url;
-          a.textContent = reference.markdownLabel;
-          fragment.appendChild(a);
-          fragment.appendChild(doc.createTextNode("]"));
-          el.parentNode?.replaceChild(fragment, el);
-        } else if (reference.url) {
-          const a = doc.createElement("a");
-          a.href = reference.url;
-          a.textContent = reference.label;
-          el.parentNode?.replaceChild(a, el);
-        } else {
-          el.textContent = reference.label;
-        }
-      });
-      html = doc.body.innerHTML;
-    } else {
-      this.traverseJSONContent(content, {
-        text: (text) => {
-          html += escapeHtml(text);
-        },
-        reference: ({ label, url, markdownLabel }) => {
-          if (
-            url &&
-            options?.linkBracketedReferenceNumberOnly &&
-            /^\[\d+\]$/.test(label)
-          ) {
-            html += `[<a target="_blank" href="${url}">${escapeHtml(
-              markdownLabel,
-            )}</a>]`;
-          } else if (url) {
-            html += `<a target="_blank" href="${url}">${escapeHtml(label)}</a>`;
-          } else {
-            html += escapeHtml(label);
-          }
-        },
-        paragraph: (traverse) => {
-          html += "<p>";
-          traverse();
-          html += "</p>";
-        },
-        list: (items, isOrdered) => {
-          const tag = isOrdered ? "ol" : "ul";
-          html += `<${tag}>`;
-          items.forEach((item) => {
-            html += "<li>";
-            item.content();
-            html += "</li>";
-          });
-          html += `</${tag}>`;
-        },
-        heading: (level, traverse) => {
-          html += `<h${level}>`;
-          traverse();
-          html += `</h${level}>`;
-        },
-        other: (node, traverse) => {
-          if (node.content) {
-            node.content.forEach(traverse);
-          }
-        },
-      });
-    }
-
-    return html;
   }
 
   get externalReferenceCounters(): Record<string, number> {
