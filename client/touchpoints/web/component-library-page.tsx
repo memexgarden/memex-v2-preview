@@ -12,7 +12,7 @@ import { ComponentLibraryPage } from "@/features/component-library/ui/component-
 import { LazyTooltipExamples } from "@/features/core/ui/components/lazy-tooltip/examples";
 import { ResponsiveMenuExamples } from "@/features/core/ui/components/responsive-menu/examples";
 import { ResponsiveSelectExamples } from "@/features/core/ui/components/responsive-select/examples";
-import { WebAppWrapper } from "./app-routes";
+import { WebAppWrapper } from "./web-platform-boot-boundary";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { SettingsExamples } from "./component-settings";
 

@@ -1,5 +1,4 @@
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   Menu,
   MenuPopup,
@@ -7,15 +6,8 @@ import {
 } from "@/features/core/ui/components/responsive-menu";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Button } from "@/features/core/ui/coss/button";
-import { Card } from "@/features/core/ui/coss/card";
-import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
-import {
-  type TutorialOption,
-  type OverlayCardPosition,
-  ONBOARDING_PROGRESS_OVERLAY_Z_INDEX,
-  getDefaultExpandedOptionId,
-} from "./resume-overlay-layout";
-import type { FC, ReactNode } from "react";
+import { ONBOARDING_PROGRESS_OVERLAY_Z_INDEX } from "./resume-overlay-layout";
+import type { FC } from "react";
 import ReactDOM from "react-dom";
 
 import {
@@ -28,7 +20,6 @@ import {
   isOnboardingYoutubeUrl,
 } from "@app/common/features/onboarding/constants";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import type { OnboardingTutorialStepIcon } from "@app/common/features/onboarding/types";
 import {
   getNextOnboardingStepId,
   getPreviousOnboardingStepId,
@@ -37,60 +28,38 @@ import {
   resolveOnboardingState,
 } from "@app/common/features/onboarding/flow";
 import Icon from "@/features/icons/icon";
-import { SourceIcon } from "@/features/icons/source-icon";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 
-import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
 import { useUIContext } from "@/ui-scripts/context-provider";
 
 import { getMemexUrl, isMemexGetStartedPage } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { DraggableOverlayLogic } from "./draggable-overlay-logic";
-import { OnboardingOverlayCardLogic } from "./onboarding-overlay-card-logic";
 import {
   OnboardingResumeOverlayLogic,
   ONBOARDING_RUNTIME,
   type TutorialStepId,
-  doesCurrentPageMatchTutorialUrl,
   getOnboardingTutorialUrlForRuntime,
   isTutorialStepId,
-  type OnboardingCardAnchorPosition,
 } from "./resume-overlay-logic";
 import {
   getDisplayStepForPage,
   hasVisibleTutorialSubsteps,
   isOnDisplayTutorialPage,
 } from "./tutorial-display-step";
+import { XIcon } from "@/features/icons";
 import {
-  BookmarkIcon,
-  HashIcon,
-  HeartIcon,
-  SearchIcon,
-  XIcon,
-} from "@/features/icons";
-import type { IconSource } from "@/features/icons/types";
+  OnboardingOverlayCard,
+  type OnboardingCardConfig,
+} from "./onboarding-overlay-card";
+import { PausedReminderOverlayCard } from "./paused-reminder-overlay-card";
+import { renderInlineIconText } from "./tutorial-inline-icon-text";
 
 type Props = {
   showActivationIntro?: boolean;
   suppressProgressCard?: boolean;
   showPausedReminder?: boolean;
   portalRoot?: HTMLElement;
-};
-
-type OnboardingCardAction = {
-  label: string;
-  variant: "primary" | "secondary";
-  size?: "xs" | "sm" | "md" | "lg";
-  disabled?: boolean;
-  loading?: boolean;
-  onClick: () => void;
-};
-
-type OnboardingCardConfig = {
-  options: TutorialOption[];
-  actions: OnboardingCardAction[];
-  actionAlign?: "spread" | "right";
 };
 
 function getShortcutKeys(
@@ -108,253 +77,6 @@ function getShortcutKeys(
 
   return shortcut ? [...shortcut] : [];
 }
-
-/** The onboarding flow (shared with the server) names its step icons by key. */
-const TUTORIAL_STEP_ICONS: Record<OnboardingTutorialStepIcon, IconSource> = {
-  heartEmpty: HeartIcon,
-  bookmark: BookmarkIcon,
-  hashtag: HashIcon,
-  searchIcon: SearchIcon,
-  memexLogo: "memexLogo",
-};
-
-function renderInlineIconText(params: {
-  description: string;
-  icon: OnboardingTutorialStepIcon;
-}) {
-  const firstQuoteIndex = params.description.indexOf('"');
-  if (firstQuoteIndex < 0) {
-    return params.description;
-  }
-
-  const secondQuoteIndex = params.description.indexOf('"', firstQuoteIndex + 1);
-  if (secondQuoteIndex < 0) {
-    return params.description;
-  }
-
-  const prefix = params.description.slice(0, firstQuoteIndex);
-  const suffix = params.description.slice(secondQuoteIndex + 1);
-
-  return (
-    <>
-      {prefix}
-      <span className="inline-flex items-center justify-center mx-0.5">
-        <SourceIcon icon={TUTORIAL_STEP_ICONS[params.icon]} size="14px" />
-      </span>
-      {suffix}
-    </>
-  );
-}
-
-const OnboardingOverlayCard: FC<{
-  config: OnboardingCardConfig;
-  currentHref: string;
-  headerAction: ReactNode;
-  actionError?: string | null;
-  position?: OverlayCardPosition;
-  anchorPosition?: OnboardingCardAnchorPosition | null;
-}> = ({
-  config,
-  currentHref,
-  headerAction,
-  actionError,
-  position = "bottom-left",
-  anchorPosition,
-}) => {
-  const { logic: dragLogic, state: dragState } = useLogic({
-    LogicClass: DraggableOverlayLogic,
-    deps: { browserWindow: typeof window === "undefined" ? null : window },
-  });
-  const optionStateSignature = config.options
-    .map((option) => `${option.id}:${option.state}:${option.url}`)
-    .join("|");
-  const { logic: cardLogic, state: cardState } = useLogic({
-    LogicClass: OnboardingOverlayCardLogic,
-    deps: {},
-    inputs: { currentHref, optionStateSignature },
-  });
-  const resolvedExpandedOptionId =
-    config.options.find((option) => option.id === cardState.expandedOptionId)
-      ?.id ?? getDefaultExpandedOptionId(config.options);
-
-  return (
-    <Card
-      className={cn(
-        "fixed bottom-12.5 w-90",
-        position === "bottom-right" ? "right-5" : "left-5",
-      )}
-      onMouseDown={dragLogic.handleMouseDown}
-      style={{
-        maxWidth: "calc(100vw - 40px)",
-        zIndex: ONBOARDING_PROGRESS_OVERLAY_Z_INDEX,
-        ...(anchorPosition != null
-          ? {
-              left: anchorPosition.left,
-              right: "auto",
-              top: anchorPosition.top ?? "auto",
-              bottom: anchorPosition.bottom ?? "auto",
-            }
-          : {}),
-        transform: `translate(${dragState.offsetX}px, ${-dragState.offsetY}px)`,
-      }}
-    >
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <div className="flex flex-col pl-1">
-          <h3 className="m-0 text-xl">Memex Onboarding</h3>
-        </div>
-        {headerAction}
-      </div>
-      <div className="flex flex-col gap-2.5 mb-4">
-        {config.options.map((option) => {
-          const isCompleted = option.state === "completed";
-          const isExpanded = resolvedExpandedOptionId === option.id;
-          const isCurrentPage = doesCurrentPageMatchTutorialUrl({
-            currentHref,
-            tutorialUrl: option.url,
-          });
-
-          return (
-            <Card className="" data-drag-exclude="true" key={option.id}>
-              <Button
-                variant="ghost"
-                className="w-full justify-between mb-2"
-                aria-label={`Show ${option.title} instructions`}
-                aria-expanded={isExpanded}
-                onClick={() => cardLogic.expandOption(option.id)}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "size-2.5 shrink-0 rounded-full",
-                      isCompleted
-                        ? "bg-primary"
-                        : option.state === "in_progress"
-                          ? "bg-primary"
-                          : "bg-muted",
-                    )}
-                    aria-label={
-                      isCompleted
-                        ? "Done"
-                        : option.state === "in_progress"
-                          ? "In progress"
-                          : "Upcoming"
-                    }
-                  />
-                  <h4 className="m-0 text-sm">{option.title}</h4>
-                </div>
-                {(isExpanded || isCompleted) &&
-                  option.hotkey != null &&
-                  option.hotkey.length > 0 && (
-                    <KeyDisplay keys={option.hotkey} />
-                  )}
-              </Button>
-              {isExpanded && (
-                <div className="flex flex-col gap-2.5">
-                  <div className="m-0">{option.instruction}</div>
-                  {!isCurrentPage && (
-                    <div className="flex justify-end">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          window.location.assign(option.url);
-                        }}
-                      >
-                        {"Open"}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
-      {actionError && (
-        <Alert variant="error">
-          <AlertDescription>{actionError}</AlertDescription>
-        </Alert>
-      )}
-      <div
-        className="flex justify-between items-center gap-2.5 mt-3 empty:hidden *:flex-none"
-        data-drag-exclude="true"
-      >
-        {config.actions.map((action) => (
-          <div
-            className={cn(
-              "flex flex-1",
-              action.label === "Previous" ? "justify-start" : "justify-end",
-            )}
-            key={action.label}
-          >
-            <Button
-              className="cursor-pointer"
-              variant={action.variant === "primary" ? "default" : "outline"}
-              size={action.size === "md" ? "default" : action.size}
-              disabled={action.disabled}
-              loading={action.loading}
-              onClick={action.onClick}
-            >
-              {action.label}
-            </Button>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-};
-
-const PausedReminderOverlayCard: FC<{
-  onFinish: () => void;
-  onContinue: () => void;
-  isFinishing: boolean;
-  finishError: string | null;
-}> = ({ onFinish, onContinue, isFinishing, finishError }) => {
-  const { logic: dragLogic, state: dragState } = useLogic({
-    LogicClass: DraggableOverlayLogic,
-    deps: { browserWindow: typeof window === "undefined" ? null : window },
-  });
-
-  return (
-    <Card
-      className="fixed right-5 bottom-19 w-80 z-10003 flex flex-col"
-      onMouseDown={dragLogic.handleMouseDown}
-      style={{
-        maxWidth: "calc(100vw - 40px)",
-        transform: `translate(${dragState.offsetX}px, ${-dragState.offsetY}px)`,
-      }}
-    >
-      <span className="text-xs text-muted-foreground">Onboarding paused</span>
-      <h4 className="m-0">Your Memex setup is still waiting</h4>
-      <p className="m-0">
-        Finish onboarding to unlock every feature and pick up right where you
-        left off.
-      </p>
-      {finishError && (
-        <Alert variant="error">
-          <AlertDescription>{finishError}</AlertDescription>
-        </Alert>
-      )}
-      <div
-        className="flex items-center justify-end gap-2 self-end"
-        data-drag-exclude="true"
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          loading={isFinishing}
-          onClick={onFinish}
-        >
-          {"Finish"}
-        </Button>
-        <Button variant="default" size="sm" onClick={onContinue}>
-          {"Continue"}
-        </Button>
-      </div>
-    </Card>
-  );
-};
 
 export const OnboardingResumeOverlay: FC<Props> = ({
   showActivationIntro = false,

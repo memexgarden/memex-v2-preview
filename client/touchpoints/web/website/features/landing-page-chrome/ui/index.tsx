@@ -6,21 +6,17 @@ import {
   MenuLinkItem,
   MenuGroup,
 } from "@/features/core/ui/coss/menu";
-import memexLogoUrl from "@/files/icons/memexlogosolid.svg";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
-import { Toolbar, ToolbarButton } from "@/features/core/ui/coss/toolbar";
 import {
   forwardRef,
   useContext,
-  useEffect,
   type Dispatch,
   type FC,
   type HTMLAttributes,
   type ReactNode,
   type SetStateAction,
 } from "react";
-import Icon from "@/features/icons/icon";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { CHANGELOG_URL } from "../../../constants";
 import type { ThemeType } from "@/features/ui-theme/types";
@@ -28,18 +24,16 @@ import { ExtUIContext } from "@/ui-scripts/context-provider";
 import { useThemeState } from "@/features/ui-theme/provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
-  useLogicState,
-  type LogicStateStore,
-} from "@/features/core/logic/use-logic-state";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import {
   LANDING_PAGE_FEATURE_DROPDOWN_ITEMS,
   LANDING_PAGE_POPOUT_CONTEXT_FALLBACK,
   LANDING_PAGE_THEME_MODE_GROUPS,
-  getLandingPageChromeActiveSectionId,
-  getLandingPageChromeHeaderVisible,
   LandingPageChromeLogic,
 } from "./landing-page-chrome-logic";
+import { LandingPageFooterBar } from "./landing-page-footer-bar";
+import { LandingPageHeaderBrand } from "./landing-page-header-brand";
+import { LandingPageHeaderToolbar } from "./landing-page-header-toolbar";
+import { useContextColorTheme } from "./landing-page-context-color-theme";
+import { useLandingPageHeaderScrollVisibility } from "./use-landing-page-header-scroll-visibility";
 import { LandingPageFooterLogic } from "./landing-page-footer-logic";
 import {
   FooterLink,
@@ -53,32 +47,12 @@ import {
 } from "./footer-links";
 import {
   CheckIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   MenuIcon,
   MoonIcon,
   SunIcon,
   XIcon,
 } from "@/features/icons";
-
-type ContextThemeState = { colorTheme?: ThemeType };
-
-const noContextTheme: LogicStateStore<ContextThemeState> = {
-  state: {},
-  subscribe: () => () => undefined,
-};
-
-function useContextColorTheme(
-  context: ExtUIContextType | null,
-): ThemeType | undefined {
-  const globalLogic = context?.globalLogic;
-  const { colorTheme } = useLogicState<ContextThemeState>(
-    typeof globalLogic?.subscribe === "function" ? globalLogic : noContextTheme,
-  );
-  return colorTheme === "light" || colorTheme === "dark"
-    ? colorTheme
-    : undefined;
-}
 
 export const LandingPageChrome: FC<{
   heroHeaderVisible?: boolean;
@@ -149,94 +123,10 @@ export const LandingPageChrome: FC<{
   const assignFooterRef = (node: HTMLElement | null) => {
     footerSectionRef?.(node);
   };
-  const windowHeaderHideThresholdRatio = 0.1;
-  const landingViewportHeaderHideThresholdRatio = 0.3;
-  // Effect: Track header visibility on scroll and rebind the listener when the landing viewport mounts.
-  useEffect(() => {
-    if (heroHeaderVisible != null) {
-      return;
-    }
-    const getLandingViewport = () =>
-      typeof document === "undefined"
-        ? null
-        : document.querySelector<HTMLElement>(
-            '[data-landing-scroll-viewport="true"]',
-          );
-    let scrollTarget: HTMLElement | Window | null = null;
-    const updateVisibility = () => {
-      const landingViewport = getLandingViewport();
-      if (landingViewport != null) {
-        const sections = Array.from(
-          landingViewport.querySelectorAll<HTMLElement>(
-            '[data-landing-section="true"]',
-          ),
-        ).map((section) => ({
-          id: section.id,
-          top: section.offsetTop,
-          height: section.offsetHeight,
-        }));
-        if (sections.length === 0) {
-          setIsAutoHeroHeaderVisible(
-            landingViewport.scrollTop <=
-              Math.max(1, landingViewport.clientHeight) *
-                landingViewportHeaderHideThresholdRatio,
-          );
-          return;
-        }
-        const activeSectionId = getLandingPageChromeActiveSectionId({
-          sections,
-          scrollTop: landingViewport.scrollTop,
-          viewportHeight: landingViewport.clientHeight,
-        });
-        setIsAutoHeroHeaderVisible(
-          getLandingPageChromeHeaderVisible({
-            activeSectionId,
-            scrollTop: landingViewport.scrollTop,
-            viewportHeight: landingViewport.clientHeight,
-          }),
-        );
-        return;
-      }
-      const viewportHeight =
-        typeof window === "undefined" ? 900 : Math.max(1, window.innerHeight);
-      const shouldShow =
-        window.scrollY <= viewportHeight * windowHeaderHideThresholdRatio;
-      setIsAutoHeroHeaderVisible(shouldShow);
-    };
-    const bindScrollTarget = () => {
-      const nextScrollTarget = getLandingViewport() ?? window;
-      if (scrollTarget === nextScrollTarget) {
-        updateVisibility();
-        return;
-      }
-      scrollTarget?.removeEventListener("scroll", updateVisibility);
-      scrollTarget = nextScrollTarget;
-      scrollTarget.addEventListener("scroll", updateVisibility, {
-        passive: true,
-      });
-      updateVisibility();
-    };
-    bindScrollTarget();
-    const mutationObserver =
-      typeof MutationObserver === "undefined" ||
-      typeof document === "undefined" ||
-      document.body == null
-        ? null
-        : new MutationObserver(bindScrollTarget);
-    mutationObserver?.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-    return () => {
-      mutationObserver?.disconnect();
-      scrollTarget?.removeEventListener("scroll", updateVisibility);
-    };
-  }, [
+  useLandingPageHeaderScrollVisibility({
     heroHeaderVisible,
-    landingViewportHeaderHideThresholdRatio,
     setIsAutoHeroHeaderVisible,
-    windowHeaderHideThresholdRatio,
-  ]);
+  });
   const resolvedHeroHeaderVisible =
     heroHeaderVisible == null ? isAutoHeroHeaderVisible : heroHeaderVisible;
   const websiteOverlay1 = useOverlay({
@@ -280,53 +170,17 @@ export const LandingPageChrome: FC<{
         )}
       >
         <div className="relative mx-auto flex w-full max-w-(--width-page) items-center justify-between gap-4 px-4 py-2 sm:px-8 sm:pt-4 sm:pb-3 xl:px-0">
-          <Button
-            variant="ghost"
-            size="lg"
-            render={<a href="/" aria-label="Memex home" />}
-            aria-label="Memex home"
-            className="px-0 hover:bg-transparent max-sm:size-7"
-          >
-            <img
-              src={memexLogoUrl}
-              alt=""
-              aria-hidden="true"
-              className="size-6 sm:size-7"
-            />
-            <span className="font-heading text-3xl font-bold max-sm:hidden">
-              memex
-            </span>
-          </Button>
+          <LandingPageHeaderBrand />
           <nav
             aria-label="Primary navigation"
             className="absolute left-1/2 -translate-x-1/2 max-sm:hidden"
           >
-            <Toolbar>
-              <ToolbarButton
-                render={<Button variant="ghost" />}
-                onClick={goToPricing}
-              >
-                Pricing
-              </ToolbarButton>
-              <ToolbarButton
-                render={<Button variant="ghost" />}
-                onClick={() => {
-                  window.location.href = CHANGELOG_URL;
-                }}
-              >
-                Changelog
-              </ToolbarButton>
-              <ToolbarButton
-                ref={setFeatureDropdownButtonElement}
-                render={<Button variant="ghost" />}
-                onClick={() => setIsFeatureDropdownOpen((isOpen) => !isOpen)}
-                aria-expanded={isFeatureDropdownOpen}
-                aria-haspopup="menu"
-              >
-                Features
-                <ChevronDownIcon />
-              </ToolbarButton>
-            </Toolbar>
+            <LandingPageHeaderToolbar
+              goToPricing={goToPricing}
+              setFeatureDropdownButtonElement={setFeatureDropdownButtonElement}
+              isFeatureDropdownOpen={isFeatureDropdownOpen}
+              setIsFeatureDropdownOpen={setIsFeatureDropdownOpen}
+            />
             {isFeatureDropdownOpen ? (
               <ExtUIContext.Provider value={popoutContext}>
                 <Menu {...websiteOverlay1.rootProps} modal={false}>
@@ -631,51 +485,7 @@ export const LandingPageFooter = forwardRef<
               </Menu>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-6">
-            <div aria-label="Memex" className="flex items-center gap-3">
-              <img
-                src={memexLogoUrl}
-                alt=""
-                aria-hidden="true"
-                className="size-8 sm:size-14"
-              />
-              <span className="font-heading text-3xl font-bold sm:text-6xl">
-                memex
-              </span>
-            </div>
-            <nav
-              aria-label="Footer navigation"
-              className="flex items-center gap-2"
-            >
-              <Button
-                size="icon"
-                variant="ghost"
-                render={
-                  <a
-                    href="https://x.com/memexgarden"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Memex on X"
-                  />
-                }
-                aria-label="Memex on X"
-              >
-                <Icon icon="xLogo" size="18px" />
-              </Button>
-              <Button
-                variant="ghost"
-                render={<a href="/privacy" aria-label="Privacy" />}
-              >
-                Privacy
-              </Button>
-              <Button
-                variant="ghost"
-                render={<a href="/terms" aria-label="Terms" />}
-              >
-                Terms
-              </Button>
-            </nav>
-          </div>
+          <LandingPageFooterBar />
         </div>
       </footer>
     );
