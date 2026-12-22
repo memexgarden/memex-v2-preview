@@ -10,11 +10,11 @@ import {
   XIcon,
 } from "@/features/icons";
 import { SharedTagOwnerAvatar } from "./tag-picker-shared-tag-owner-avatar";
+import type { TagPickerLogic } from "./tag-picker-logic";
 import type {
-  TagPickerLogic,
   TagPickerLogicState,
   TagPickerTreeNode,
-} from "./tag-picker-logic";
+} from "./tag-picker-logic-types";
 import type { TagPickerRenderSnapshot } from "./tree-model";
 
 export function buildTagNodeRowDetails({

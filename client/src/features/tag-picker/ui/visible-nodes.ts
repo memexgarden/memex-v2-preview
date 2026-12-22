@@ -1,6 +1,6 @@
 import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { TagPickerTreeNode } from "./tag-picker-logic";
+import type { TagPickerTreeNode } from "./tag-picker-logic-types";
 import {
   shouldEnableListModeToggle,
   getVisibleLastUsedNodes,

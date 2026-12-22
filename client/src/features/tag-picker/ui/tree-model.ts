@@ -12,7 +12,7 @@ import type {
   TagPickerLogicDependencies,
   TagPickerTreeNode,
   TagPickerTagEntity,
-} from "./tag-picker-logic";
+} from "./tag-picker-logic-types";
 
 export const TAG_PICKER_RECENT_TAG_LIMIT = 50;
 

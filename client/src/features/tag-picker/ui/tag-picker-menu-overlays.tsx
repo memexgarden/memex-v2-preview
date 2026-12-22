@@ -15,7 +15,8 @@ import type { ResourcePickerRow } from "@/features/resource-picker/ui";
 import type { IconSource } from "@/features/icons/types";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { TagPickerLogic, TagPickerLogicState } from "./tag-picker-logic";
+import type { TagPickerLogic } from "./tag-picker-logic";
+import type { TagPickerLogicState } from "./tag-picker-logic-types";
 import { TagPickerFavoriteAddPanel } from "./tag-picker-favorite-add-panel";
 
 type ListMenuItem = {

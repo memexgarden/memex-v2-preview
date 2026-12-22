@@ -16,7 +16,8 @@ import {
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { TagPickerFavoriteAddPanel } from "./tag-picker-favorite-add-panel";
-import type { TagPickerLogic, TagPickerLogicState } from "./tag-picker-logic";
+import type { TagPickerLogic } from "./tag-picker-logic";
+import type { TagPickerLogicState } from "./tag-picker-logic-types";
 import type { TagPickerProps } from "./tag-picker-props";
 
 const TAG_PICKER_LOADING_SKELETON_ROWS = [

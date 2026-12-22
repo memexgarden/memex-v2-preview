@@ -5,7 +5,8 @@ import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CheckIcon, Trash2Icon, XIcon } from "@/features/icons";
-import type { TagPickerLogic, TagPickerLogicState } from "./tag-picker-logic";
+import type { TagPickerLogic } from "./tag-picker-logic";
+import type { TagPickerLogicState } from "./tag-picker-logic-types";
 
 export type TagPickerEditNode = Parameters<
   TagPickerLogic["deleteOrRemoveNode"]

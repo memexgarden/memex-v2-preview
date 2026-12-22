@@ -3,11 +3,11 @@ import type { ResourcePickerRow } from "@/features/resource-picker/ui";
 import { TagPickerEditRow } from "./edit-row";
 import { buildTagNodeResourceRow } from "./resource-row-mapper";
 import { buildTagNodeRowDetails } from "./tag-picker-row-details";
+import type { TagPickerLogic } from "./tag-picker-logic";
 import type {
-  TagPickerLogic,
   TagPickerLogicState,
   TagPickerTreeNode,
-} from "./tag-picker-logic";
+} from "./tag-picker-logic-types";
 import type { TagPickerRenderSnapshot } from "./tree-model";
 
 export function buildTagPickerResourceRows({

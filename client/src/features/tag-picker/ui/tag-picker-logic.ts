@@ -1,11 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  ContentEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
+import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
-import type { Placement } from "@/features/core/ui/components/overlay";
 import type {
   TaskName,
   TaskState,
@@ -39,7 +35,6 @@ import {
   parseSearchResultDragPayload,
 } from "@/features/tag-picker/drag-drop";
 import type { FolderMemberType } from "@app/common/features/tag-picker/types";
-import type { TagPickerSearchHandle } from "../types";
 import {
   shouldEnableListModeToggle,
   getAvailableTagFolders,
@@ -67,179 +62,16 @@ const TAG_PICKER_SCROLL_LOAD_MORE_THRESHOLD_PX = 64;
 import type { TagPickerRenderSnapshot } from "./tree-model";
 import { TAG_PICKER_RECENT_TAG_LIMIT } from "./tree-model";
 import { BotIcon, SquarePenIcon } from "@/features/icons";
-
-export type TagPickerListMode = "lastUsed" | "favourites";
-
-export interface TagPickerFrozenListOrder {
-  recentTagIds: string[];
-  pinnedSelectedTagIds: string[];
-}
-
-export type TagPickerTagEntity = TagEntity & {
-  type?: "tag" | "folder";
-  location?: Array<{ parent_id: string; position: number }>;
-};
-
-export interface TagPickerContentEntityCache {
-  resolveCurrentContentEntity?: () => ContentEntity | undefined;
-  buildLoadedContentEntityCacheEntries: (
-    entities: ContentEntity[],
-  ) => Array<[string, ContentEntity]>;
-}
-
-export interface TagPickerTreeNode {
-  id: string;
-  rowId: string;
-  name: string;
-  type: "tag" | "folder" | "view" | "create-tag" | "create-folder";
-  user_id?: string;
-  isExpanded: boolean;
-  isEmpty?: boolean;
-  depth: number;
-  parent_id: string;
-  position: number;
-  /** Tag on the content being tagged, shown above the favourites tree it is not part of. */
-  isPinnedSelection?: boolean;
-}
-
-export interface TagPickerLogicState {
-  /** The text in the search field. It is ahead of `query` until the typed text is painted. */
-  searchText: string;
-  /** The text the list filters by. */
-  query: string;
-  loadState: TaskState;
-  loadError: string | null;
-  /** Ordered tag IDs returned by `search_user_tags` for the current query. */
-  serverTagIds: string[] | null;
-  /** Whether `search_user_tags` has more pages for the current query. */
-  serverTagsHasMore: boolean;
-  /** Load state for paginated/searched tag fetches (`search_user_tags`). */
-  serverTagsLoadState: TaskState;
-  /** User-facing error message when `search_user_tags` fails. */
-  serverTagsLoadError: string | null;
-  isLoadingMoreServerTags: boolean;
-  viewLoadState: TaskState;
-  viewLoadError: string | null;
-  preferencesState: TaskState;
-  preferencesError: string | null;
-  assignTagsState: TaskState;
-  assignTagsError: string | null;
-  mutateFolderState: TaskState;
-  mutateFolderError: string | null;
-  savePreferencesState: TaskState;
-  savePreferencesError: string | null;
-  persistState: TaskState;
-  persistError: string | null;
-  mutateTreeState: TaskState;
-  mutateTreeError: string | null;
-  pickerMode: "tags" | "views";
-  listMode: TagPickerListMode;
-  recentTagIds: string[];
-  /**
-   * The list order as it was before the first tag change since the picker
-   * opened or the search was cleared. Selecting a tag keeps its row in place.
-   */
-  frozenListOrder: TagPickerFrozenListOrder | null;
-  views: ViewListItem[];
-  isMobileEditMode: boolean;
-  rowMenuRowId?: string;
-  rowMenuTarget?: HTMLElement;
-  editingTagId?: string;
-  editingRowId?: string;
-  editingTagName?: string;
-  expandedFolders: Record<string, boolean>;
-  expandedViewRows: Record<string, boolean>;
-  draggedItem?: {
-    id: string;
-    name: string;
-    parent_id: string;
-    type: "tag" | "folder" | "view" | "create-tag" | "create-folder";
-  };
-  dropTargetRowId?: string;
-  dropPosition?: "inside" | "before" | "after";
-  dropDepth?: number;
-  creatingInFolderId?: string;
-  creatingType?: "tag" | "folder";
-  creatingAtTop?: boolean;
-  newEntryName?: string;
-  focusedRowId?: string;
-  openPlusMenuFolderIds: Set<string>;
-  favoriteAddMode?: "tag" | "view";
-  favoriteAddMenuTarget?: HTMLElement;
-  favoriteAddPopoutTarget?: HTMLElement;
-  favoriteAddFolderId?: string;
-  autoTaggingManagerInitialAddTagId: string | null;
-  isCopying: boolean;
-  dragPosition?: { x: number; y: number };
-  pendingDeleteItem?: {
-    id: string;
-    name: string;
-    type: "tag" | "folder";
-    folderId?: string;
-  };
-  deletePendingItemState: TaskState;
-  deletePendingItemError: string | null;
-}
-
-export type TagPickerLogicDependencies = Pick<
-  ExtUIContextType,
-  "services" | "globalLogic" | "bgModules" | "storage"
->;
-
-export interface TagPickerLogicProps extends Omit<
-  ExtUIContextType,
-  "services" | "globalLogic" | "globalState" | "bgModules" | "storage"
-> {
-  contentEntityCache?: TagPickerContentEntityCache;
-  contentIds?: string[];
-  onEscape?: () => void;
-  onSelect?: (tag: TagEntity) => void;
-  displayContext?: "editor" | "editorFooter" | "searchFilters";
-  readOnly?: boolean;
-  editorInstanceId?: string;
-  initialQuery?: string;
-  /** Search text owned by a consumer with its own search field; it follows this value. */
-  query?: string;
-  /** Reports every change of the search text, also the picker's own resets. */
-  onQueryChange?: (query: string) => void;
-  /** Hands a consumer with its own search field the handle that drives the picker, and `null` on cleanup. */
-  onSearchHandleChange?: (handle: TagPickerSearchHandle | null) => void;
-  /** Reports whether the root "add favourite" menu or popout is open, so the owner keeps its add control visible. */
-  onFavoriteAddPinnedChange?: (pinned: boolean) => void;
-  targetRef?: HTMLElement | null;
-  virtualReference?: { getBoundingClientRect: () => DOMRect };
-  placement?: Placement;
-  onNavigate?: (key: string) => void;
-  libraryResources?: LibraryResourceSnapshot;
-  tagEntities?: Record<string, TagPickerTagEntity>;
-  selectedTagIds?: string[];
-  selectedViewId?: string;
-  selectCreatedTags?: boolean;
-  showListModeToggle?: boolean;
-  forcedListMode?: TagPickerListMode;
-  onEditTag?: (tag: TagEntity) => void;
-  onSelectViewId?: (viewId: string) => void | Promise<void>;
-  onAddViewToAIChat?: (view: ViewListItem) => void;
-  onEditView?: (view: ViewListItem) => void;
-  onDropSearchResultOnTag?: (params: {
-    contentId: string;
-    tagId: string;
-    tagName: string;
-  }) => void | Promise<void>;
-  onDropSearchResultOnTags?: (params: {
-    contentId: string;
-    tagIds: string[];
-    viewId?: string;
-  }) => void | Promise<void>;
-  hideFolders?: boolean;
-  favoriteAddViews?: ViewListItem[];
-  initialFavoriteAddMode?: TagPickerLogicState["favoriteAddMode"];
-  initialFavoriteAddFolderId?: string;
-  onFavoriteAddComplete?: () => void;
-  canUseNamedEntities?: boolean;
-  fullscreen?: boolean;
-  onAddAutoTagRule?: (tagId: string) => void;
-}
+import type {
+  TagPickerContentEntityCache,
+  TagPickerFrozenListOrder,
+  TagPickerListMode,
+  TagPickerLogicDependencies,
+  TagPickerLogicProps,
+  TagPickerLogicState,
+  TagPickerTagEntity,
+  TagPickerTreeNode,
+} from "./tag-picker-logic-types";
 
 interface TagPickerMobileDragState {
   pointerId: number;
@@ -539,6 +371,7 @@ export class TagPickerLogic extends Logic<
     void this.runQueuedTask(this.preferencesSaveQueue, "savePreferences", () =>
       this.deps.bgModules.tagPicker.setListMode({ listMode }),
     ).catch((error) =>
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed preference save is logged also when the page has closed.
       this.deps.services.logger.warn("Failed to persist tag picker mode", {
         error,
       }),
@@ -960,6 +793,7 @@ export class TagPickerLogic extends Logic<
       this.refreshTree({ force: false }),
       this.loadViews(),
     ]).catch((error) => {
+      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: an initialization failure is logged also when the page has closed.
       this.deps.services.logger.error("Failed to initialize tag picker", {
         error,
       });
@@ -1024,6 +858,7 @@ export class TagPickerLogic extends Logic<
           recentTagIds: preferences.recentTagIds,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed preferences read is logged also when the page has closed.
         this.deps.services.logger.warn(
           "Failed to load tag picker preferences",
           { error },
@@ -1312,6 +1147,7 @@ export class TagPickerLogic extends Logic<
         tagIds: recentTagIds,
       }),
     ).catch((error) =>
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed preference save is logged also when the page has closed.
       this.deps.services.logger.warn("Failed to persist recent tag IDs", {
         error,
       }),
@@ -1365,6 +1201,7 @@ export class TagPickerLogic extends Logic<
         for (const contentId of contentIds) {
           for (const tagId of uniqueTagIds) {
             try {
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag write must finish also when the page has closed.
               await this.deps.globalLogic.plugins.tags.persistTagForContentEntity(
                 {
                   tagId,
@@ -1372,6 +1209,7 @@ export class TagPickerLogic extends Logic<
                 },
               );
             } catch (error) {
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
               this.deps.services.logger.warn(
                 "Tag assignment failed, reconciling...",
                 { error },
@@ -1383,6 +1221,7 @@ export class TagPickerLogic extends Logic<
         }
       })
       .catch((error) =>
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
         this.deps.services.logger.warn("Failed to assign tags", {
           error,
         }),
@@ -1739,6 +1578,7 @@ export class TagPickerLogic extends Logic<
         }),
       )
       .catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
         this.deps.services.logger.error("Tag rename failed", { error });
       });
   };
@@ -2604,6 +2444,7 @@ export class TagPickerLogic extends Logic<
       })
       .catch((error) => {
         // This also logs errors from the queue callback itself.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
         this.deps.services.logger.error("Tag creation failed", {
           error,
         });
@@ -2728,6 +2569,7 @@ export class TagPickerLogic extends Logic<
         await Promise.all([createTagPromise, assignToContentPromise]);
       })
       .catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
         this.deps.services.logger.error("Tag creation in folder failed", {
           error,
         });
@@ -3040,6 +2882,7 @@ export class TagPickerLogic extends Logic<
       .run(async () => {
         for (const contentId of contentIds) {
           try {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag write must finish also when the page has closed.
             await this.deps.globalLogic.plugins.tags.persistTagForContentEntity(
               {
                 tagId: tagNode.id,
@@ -3047,6 +2890,7 @@ export class TagPickerLogic extends Logic<
               },
             );
           } catch (error) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
             this.deps.services.logger.warn(
               "Tag assignment failed, reconciling...",
               { error },
@@ -3057,6 +2901,7 @@ export class TagPickerLogic extends Logic<
         }
       })
       .catch((error) =>
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
         this.deps.services.logger.warn("Failed to assign tag", {
           error,
         }),
@@ -3096,6 +2941,7 @@ export class TagPickerLogic extends Logic<
       .run(async () => {
         for (const contentId of contentIds) {
           try {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag removal must finish also when the page has closed.
             await this.deps.globalLogic.plugins.tags.persistTagRemovalForContentEntity(
               {
                 tagId: tagNode.id,
@@ -3103,6 +2949,7 @@ export class TagPickerLogic extends Logic<
               },
             );
           } catch (error) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
             this.deps.services.logger.warn(
               "Tag removal failed, reconciling...",
               { error },
@@ -3113,6 +2960,7 @@ export class TagPickerLogic extends Logic<
         }
       })
       .catch((error) =>
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
         this.deps.services.logger.warn("Failed to unselect tag", {
           error,
         }),
@@ -3130,8 +2978,10 @@ export class TagPickerLogic extends Logic<
           contentIds,
         });
 
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache must match the server after a failed tag write, also when the page has closed.
       this.deps.globalLogic.reconcileContentEntityTagCache(tagsByContentId);
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed reconcile is reported also when the page has closed.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -3140,6 +2990,7 @@ export class TagPickerLogic extends Logic<
           errorClass: "yellow",
         },
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed reconcile is logged also when the page has closed.
       this.deps.services.logger.error(
         "Failed to reconcile content entity tags",
         { error },
@@ -3431,6 +3282,7 @@ export class TagPickerLogic extends Logic<
           memberId: node.id,
           folderId: node.parent_id,
         }).catch(() => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure report of a user write must reach the user after the picker closes.
           this.currentInputs.events.emitDetached({
             type: "showError",
             errorCategory: "red",

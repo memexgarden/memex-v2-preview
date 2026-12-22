@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { TagPickerLogic } from "./tag-picker-logic";
-import type { TagPickerLogicProps } from "./tag-picker-logic";
+import type { TagPickerLogicProps } from "./tag-picker-logic-types";
 
 export const ROOT = "root";
 

@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { ConfirmationDialogView } from "@/features/core/ui/components/confirmation-dialog";
-import type { TagPickerLogic, TagPickerLogicState } from "./tag-picker-logic";
+import type { TagPickerLogic } from "./tag-picker-logic";
+import type { TagPickerLogicState } from "./tag-picker-logic-types";
 
 export function TagPickerItemConfirmation({
   state,

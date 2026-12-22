@@ -8,7 +8,8 @@ import { renderViewRowTitle } from "@/features/resource-picker/ui";
 import { BotIcon, DotIcon, ListPlusIcon } from "@/features/icons";
 import type { ViewListItem } from "@app/common/features/views/types";
 import { SharedTagOwnerAvatar } from "./tag-picker-shared-tag-owner-avatar";
-import type { TagPickerLogic, TagPickerLogicState } from "./tag-picker-logic";
+import type { TagPickerLogic } from "./tag-picker-logic";
+import type { TagPickerLogicState } from "./tag-picker-logic-types";
 import type { TagPickerRenderSnapshot } from "./tree-model";
 
 export type TagPickerViewRowContext = {

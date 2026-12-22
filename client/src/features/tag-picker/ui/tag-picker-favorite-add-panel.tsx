@@ -2,7 +2,8 @@ import { Empty } from "@/features/core/ui/coss/empty";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ViewOptionsList } from "@/features/views/ui/view-options-list";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { TagPickerLogic, TagPickerLogicState } from "./tag-picker-logic";
+import type { TagPickerLogic } from "./tag-picker-logic";
+import type { TagPickerLogicState } from "./tag-picker-logic-types";
 
 export function TagPickerFavoriteAddPanel({
   mode,

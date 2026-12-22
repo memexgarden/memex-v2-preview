@@ -1,6 +1,6 @@
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { ResourcePickerListProps } from "@/features/resource-picker/ui";
-import type { TagPickerLogicProps } from "./tag-picker-logic";
+import type { TagPickerLogicProps } from "./tag-picker-logic-types";
 
 export interface TagPickerProps extends Omit<
   TagPickerLogicProps,
