@@ -5,7 +5,7 @@ import { generateUUID } from "@app/common/utils/generate-uuid";
 import {
   buildXLinkAuthRelayUrl,
   X_LINK_START_QUERY_PARAM,
-} from "@/features/auth/ui/hosted-oauth-popup";
+} from "@/features/auth/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { consumeOAuthRelayProviderTokenFromWindow } from "@/features/auth/utils/oauth-relay-provider-token";
 import {

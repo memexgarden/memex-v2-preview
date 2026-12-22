@@ -46,3 +46,22 @@ export type TwitterClaimDashboardNotice =
       expectedTwitterHandle: string;
       authenticatedTwitterHandle: string | null;
     };
+
+/**
+ * A dashboard URL with this parameter starts an X link from that page, so the
+ * web auth client stores the sign-in and later takes its callback.
+ */
+export const X_LINK_START_QUERY_PARAM = "startXLink";
+
+/** The dashboard page that relays the linked session to the opener. */
+export function buildXLinkAuthRelayUrl(
+  dashboardUrl: string,
+  requestId: string,
+): string {
+  const relayUrl = new URL(dashboardUrl);
+  relayUrl.search = "";
+  relayUrl.hash = "";
+  relayUrl.searchParams.set("mode", "auth");
+  relayUrl.searchParams.set("requestId", requestId);
+  return relayUrl.toString();
+}

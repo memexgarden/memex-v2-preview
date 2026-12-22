@@ -1,9 +1,8 @@
+import { notifyHostedOAuthOpener } from "@/features/auth/ui/hosted-oauth-popup";
 import {
   buildXLinkAuthRelayUrl,
-  notifyHostedOAuthOpener,
   X_LINK_START_QUERY_PARAM,
-  type HostedOAuthTokenMessage,
-} from "@/features/auth/ui/hosted-oauth-popup";
+} from "@/features/auth/types";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/options-script/types";
@@ -533,12 +532,11 @@ export class WebAppInnerLogic extends Logic<
     const requestId = authSyncConfig.requestId!;
     const handleAuthRelay = async () => {
       const session = await auth.refreshIdToken();
-      const message: HostedOAuthTokenMessage = {
+      notifyHostedOAuthOpener(window, {
         type: "MEMEX_AUTH_TOKEN",
         requestId,
         session: applyOAuthRelayProviderToken(session, requestId),
-      };
-      notifyHostedOAuthOpener(window, message);
+      });
       setTimeout(() => {
         window.close();
       }, 1000);
