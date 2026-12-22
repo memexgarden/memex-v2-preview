@@ -32,6 +32,7 @@ import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
 
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import { ContentViewerFilesStorage } from "@/features/content-viewer/storage";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
 import { ErrorBox } from "@/features/in-page-ui/ui/error-box";
 import { OptionsContextProvider } from "@/options-script/context-provider";
@@ -113,13 +114,17 @@ function createOptionsDependencies() {
     bgModules,
     runtimeConfig: createAppRuntimeConfig(),
   });
-  return { rpcTransport, bgModules, services };
+  const contentViewerFilesStorage = new ContentViewerFilesStorage({
+    logger: services.logger,
+  });
+  return { rpcTransport, bgModules, services, contentViewerFilesStorage };
 }
 
 const App = ({
   rpcTransport,
   bgModules,
   services,
+  contentViewerFilesStorage,
 }: ReturnType<typeof createOptionsDependencies>) => {
   const { logic: pageLogic, state: pageState } = useLogic({
     LogicClass: OptionsPageLogic,
@@ -146,8 +151,6 @@ const App = ({
     deps: { services, bgModules, rpcTransport },
     inputs: inputs1,
   });
-
-  const contentViewerFilesStorage = globalLogic.contentViewerFilesStorage;
 
   const isSystemDarkMode =
     window.matchMedia &&

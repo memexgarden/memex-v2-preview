@@ -22,7 +22,6 @@ import type {
   ExtUIPlugins,
 } from "./global-ui-logic-types";
 import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
-import { ContentViewerFilesStorage } from "@/features/content-viewer/storage";
 
 export interface OptionsScriptGlobalUIState extends ExtGlobalUIState {}
 
@@ -61,9 +60,6 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     };
   }
 
-  readonly contentViewerFilesStorage = new ContentViewerFilesStorage({
-    logger: this.deps.services.logger,
-  });
   private currentPdfUnsavedReferenceProvider: PdfUnsavedReferenceProvider;
 
   constructor(deps: Dependencies & { initialInputs: Props }) {
