@@ -58,6 +58,12 @@ export type WelcomeScreenLogicProps = Omit<
 
 export type StateUpdate<T> = T | ((current: T) => T);
 
+/** Live reads and writes of `WelcomeScreenLogic` state for the functions it calls. */
+export interface WelcomeScreenStateAccess {
+  getState: () => Readonly<WelcomeScreenState>;
+  setState: (updates: Partial<WelcomeScreenState>) => void;
+}
+
 type SavePageLoadingState = "saving" | "saved";
 
 export type MobileImageFullscreenState = Pick<

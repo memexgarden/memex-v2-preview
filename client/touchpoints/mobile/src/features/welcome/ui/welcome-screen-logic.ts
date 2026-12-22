@@ -169,7 +169,6 @@ import {
   getFailedPageOpenTarget,
   getFirstParamValue,
   getMobileBrowserUserAgentForUrl,
-  getMobileContentScriptSourceKey,
   isHttpUrl,
   isInternalWebViewUrl,
   hasAuthSessionFragment,
@@ -207,11 +206,31 @@ import type {
   WelcomeScreenLogicProps,
   StateUpdate,
   WelcomeScreenState,
+  WelcomeScreenStateAccess,
   WelcomeScreenReactionSnapshot,
   MobileSidebarRelayMessage,
   PendingChildWebViewOpen,
   ForwardedImageShare,
 } from "./welcome-screen-state";
+import {
+  resolveStateUpdate,
+  setChildRuntimeErrorMessage,
+  setChildWebViewState,
+  setCurrentWebViewUrl,
+  setHasResolvedInitialAuthState,
+  setImageFullscreenState,
+  setIsMainWebViewLoading,
+  setIsWebViewLoaded,
+  setMainWebViewError,
+  setMobileActionSidebarVisible,
+  setMobileContentScriptManifestRuntimeVersion,
+  setMobileContentScriptSource,
+  setNativeShareSavePageLoadingState,
+  setOAuthOverlayState,
+  setPendingSharedSaveUrl,
+  setSaveUrlRequestFailureState,
+  setSaveUrlSentPillState,
+} from "./welcome-screen-state-updates";
 import {
   CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX,
   CHILD_ERROR_REPORTS_PER_MINUTE,
@@ -235,6 +254,11 @@ export class WelcomeScreenLogic extends Logic<
 > {
   private readonly sidebarVisibilityRequest = new LatestRequest(this.signal);
   private readonly shareIntentRequest = new LatestRequest(this.signal);
+  /** The live state that the extracted operations read and write. */
+  private readonly base: WelcomeScreenStateAccess = {
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+  };
   private get services() {
     return this.deps.services;
   }
@@ -625,37 +649,10 @@ export class WelcomeScreenLogic extends Logic<
       initialChildWebViewUrl: this.initialNativeShareSaveUrl,
     });
   };
-  private resolveStateUpdate = <T>(current: T, value: StateUpdate<T>): T => {
-    return typeof value === "function"
-      ? (value as (current: T) => T)(current)
-      : value;
-  };
-  private setResolvedStateValue = <Key extends keyof WelcomeScreenState>(
-    key: Key,
-    value: StateUpdate<WelcomeScreenState[Key]>,
-  ) => {
-    const nextValue = this.resolveStateUpdate(this.state[key], value);
-    if (Object.is(this.state[key], nextValue)) {
-      return;
-    }
-    this.setState({
-      [key]: nextValue,
-    } as Partial<WelcomeScreenState>);
-  };
-  private setOAuthOverlayState = (
-    value: StateUpdate<WelcomeScreenState["oauthOverlayState"]>,
-  ) => {
-    this.setState({
-      oauthOverlayState: this.resolveStateUpdate(
-        this.state.oauthOverlayState,
-        value,
-      ),
-    });
-  };
   private setAuthWebViewState = (
     value: StateUpdate<WelcomeScreenState["authWebViewState"]>,
   ) => {
-    const authWebViewState = this.resolveStateUpdate(
+    const authWebViewState = resolveStateUpdate(
       this.state.authWebViewState,
       value,
     );
@@ -664,137 +661,6 @@ export class WelcomeScreenLogic extends Logic<
       this.authWebViewNavigationUrl = null;
     }
     this.setState({ authWebViewState });
-  };
-  private setImageFullscreenState = (
-    value: StateUpdate<WelcomeScreenState["imageFullscreenState"]>,
-  ) => {
-    this.setState({
-      imageFullscreenState: this.resolveStateUpdate(
-        this.state.imageFullscreenState,
-        value,
-      ),
-    });
-  };
-  private setCurrentWebViewUrl = (
-    value: StateUpdate<WelcomeScreenState["currentWebViewUrl"]>,
-  ) => {
-    this.setResolvedStateValue("currentWebViewUrl", value);
-  };
-  private setMobileContentScriptSource = (
-    value: StateUpdate<WelcomeScreenState["mobileContentScriptSource"]>,
-  ) => {
-    const source = this.resolveStateUpdate(
-      this.state.mobileContentScriptSource,
-      value,
-    );
-    if (source === this.state.mobileContentScriptSource) {
-      return;
-    }
-    // The only place that hashes the source: the key is kept next to it.
-    this.setState({
-      mobileContentScriptSource: source,
-      mobileContentScriptSourceKey: getMobileContentScriptSourceKey(source),
-    });
-  };
-  private setMobileContentScriptManifestRuntimeVersion = (
-    value: StateUpdate<
-      WelcomeScreenState["mobileContentScriptManifestRuntimeVersion"]
-    >,
-  ) => {
-    this.setResolvedStateValue(
-      "mobileContentScriptManifestRuntimeVersion",
-      value,
-    );
-  };
-  private setMainWebViewError = (
-    value: StateUpdate<WelcomeScreenState["mainWebViewError"]>,
-  ) => {
-    this.setState({
-      mainWebViewError: this.resolveStateUpdate(
-        this.state.mainWebViewError,
-        value,
-      ),
-    });
-  };
-  private setPendingSharedSaveUrl = (
-    value: StateUpdate<WelcomeScreenState["pendingSharedSaveUrl"]>,
-  ) => {
-    this.setState({
-      pendingSharedSaveUrl: this.resolveStateUpdate(
-        this.state.pendingSharedSaveUrl,
-        value,
-      ),
-    });
-  };
-  private setNativeShareSavePageLoadingState = (
-    value: StateUpdate<WelcomeScreenState["nativeShareSavePageLoadingState"]>,
-  ) => {
-    this.setState({
-      nativeShareSavePageLoadingState: this.resolveStateUpdate(
-        this.state.nativeShareSavePageLoadingState,
-        value,
-      ),
-    });
-  };
-  private setChildRuntimeErrorMessage = (
-    value: StateUpdate<WelcomeScreenState["childRuntimeErrorMessage"]>,
-  ) => {
-    this.setState({
-      childRuntimeErrorMessage: this.resolveStateUpdate(
-        this.state.childRuntimeErrorMessage,
-        value,
-      ),
-    });
-  };
-  private setSaveUrlRequestFailureState = (
-    value: StateUpdate<WelcomeScreenState["saveUrlRequestFailureState"]>,
-  ) => {
-    this.setState({
-      saveUrlRequestFailureState: this.resolveStateUpdate(
-        this.state.saveUrlRequestFailureState,
-        value,
-      ),
-    });
-  };
-  private setSaveUrlSentPillState = (
-    value: StateUpdate<WelcomeScreenState["saveUrlSentPillState"]>,
-  ) => {
-    this.setState({
-      saveUrlSentPillState: this.resolveStateUpdate(
-        this.state.saveUrlSentPillState,
-        value,
-      ),
-    });
-  };
-  private setChildWebViewState = (
-    value: StateUpdate<WelcomeScreenState["childWebViewState"]>,
-  ) => {
-    this.setState({
-      childWebViewState: this.resolveStateUpdate(
-        this.state.childWebViewState,
-        value,
-      ),
-    });
-  };
-  private setIsWebViewLoaded = (
-    value: StateUpdate<WelcomeScreenState["isWebViewLoaded"]>,
-  ) => {
-    this.setResolvedStateValue("isWebViewLoaded", value);
-  };
-  private setIsMainWebViewLoading = (
-    value: StateUpdate<WelcomeScreenState["isMainWebViewLoading"]>,
-  ) => {
-    this.setResolvedStateValue("isMainWebViewLoading", value);
-  };
-  private setHasResolvedInitialAuthState = (
-    value: StateUpdate<WelcomeScreenState["hasResolvedInitialAuthState"]>,
-  ) => {
-    this.setResolvedStateValue("hasResolvedInitialAuthState", value);
-  };
-  private setMobileActionSidebarVisible = (
-    value: StateUpdate<WelcomeScreenState["mobileActionSidebarVisible"]>,
-  ) => {
-    this.setResolvedStateValue("mobileActionSidebarVisible", value);
   };
   private clearMainWebViewReadyFallbackTimeout = () => {
     if (this.mainWebViewReadyFallbackTimeout) {
@@ -873,7 +739,7 @@ export class WelcomeScreenLogic extends Logic<
         ) {
           return;
         }
-        this.setMobileContentScriptManifestRuntimeVersion(runtimeVersion);
+        setMobileContentScriptManifestRuntimeVersion(this.base, runtimeVersion);
         if (this.state.childWebViewState) {
           this.loadMobileContentScriptSource({ reload: true });
         }
@@ -934,18 +800,18 @@ export class WelcomeScreenLogic extends Logic<
         this.showChildRuntimeSourceUnavailable();
         return;
       }
-      this.setMobileContentScriptManifestRuntimeVersion(runtime.version);
+      setMobileContentScriptManifestRuntimeVersion(this.base, runtime.version);
       this.setState({ loadContentScriptState: "success" });
       // Without a child web view the source stays on disk; opening one
       // reads it again.
       if (this.state.childWebViewState) {
-        this.setMobileContentScriptSource(runtime.source);
+        setMobileContentScriptSource(this.base, runtime.source);
         // A later refresh brought the runtime the reader was missing.
         if (
           this.state.childRuntimeErrorMessage ===
           MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE
         ) {
-          this.setChildRuntimeErrorMessage(null);
+          setChildRuntimeErrorMessage(this.base, null);
         }
       }
     })()
@@ -1049,7 +915,7 @@ export class WelcomeScreenLogic extends Logic<
     this.mobileContentScriptSourceLoad += 1;
     this.isLoadingMobileContentScriptSource = false;
     if (this.state.mobileContentScriptSource) {
-      this.setMobileContentScriptSource(null);
+      setMobileContentScriptSource(this.base, null);
     }
   };
   private handleMainWebViewStartupFailure = (
@@ -1057,8 +923,8 @@ export class WelcomeScreenLogic extends Logic<
     _reason: string,
   ) => {
     this.clearMainWebViewReadyFallbackTimeout();
-    this.setMainWebViewError(errorState);
-    this.setIsMainWebViewLoading(false);
+    setMainWebViewError(this.base, errorState);
+    setIsMainWebViewLoading(this.base, false);
   };
   private nativeShareIntentHandledForWebViewUrl: string | null | undefined =
     undefined;
@@ -1392,12 +1258,12 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (!this.effectiveNativeAuthSession) {
-      this.setNativeShareSavePageLoadingState(null);
+      setNativeShareSavePageLoadingState(this.base, null);
       this.openAuthWebView("native-share-save-missing-shell-session", "child");
       return;
     }
     const sharedSaveUrl = this.state.pendingSharedSaveUrl;
-    this.setPendingSharedSaveUrl(null);
+    setPendingSharedSaveUrl(this.base, null);
     void this.startNativeShareSaveRequest(sharedSaveUrl);
   };
   private injectChildContentScriptWhenReady = (): void => {
@@ -1468,7 +1334,7 @@ export class WelcomeScreenLogic extends Logic<
     ) {
       return;
     }
-    this.setChildWebViewState((state) =>
+    setChildWebViewState(this.base, (state) =>
       state ? { ...state, isPageRevealed: true } : state,
     );
   };
@@ -1613,7 +1479,7 @@ export class WelcomeScreenLogic extends Logic<
           return;
         }
         if (isVisible != null) {
-          this.setMobileActionSidebarVisible(isVisible);
+          setMobileActionSidebarVisible(this.base, isVisible);
         }
         this.setState({ loadSidebarVisibilityState: "success" });
       })
@@ -1829,7 +1695,7 @@ export class WelcomeScreenLogic extends Logic<
     this.lastChildContentScriptInjection = null;
     this.failedChildContentScriptInjection = null;
     this.childContentScriptInjectionAttempt = null;
-    this.setChildRuntimeErrorMessage(null);
+    setChildRuntimeErrorMessage(this.base, null);
   };
   removeChildWebViewLoadingOverlay = () => {
     this.childWebViewRef.current?.injectJavaScript(
@@ -1929,7 +1795,7 @@ export class WelcomeScreenLogic extends Logic<
   prepareChildRuntimeForUrl = (url: string) => {
     this.startMobileContentScriptCache();
     this.resetChildContentScriptInjectionState();
-    this.setChildRuntimeErrorMessage(null);
+    setChildRuntimeErrorMessage(this.base, null);
     this.refreshMobileContentScriptForChildUrl(url);
   };
   forwardSharedItems = (
@@ -2049,25 +1915,25 @@ export class WelcomeScreenLogic extends Logic<
     this.pendingChildWebViewOpen = null;
     this.dashboardReturnState = null;
     this.latestMainNavigationState = null;
-    this.setPendingSharedSaveUrl(null);
-    this.setNativeShareSavePageLoadingState(null);
-    this.setSaveUrlRequestFailureState(null);
-    this.setSaveUrlSentPillState(null);
-    this.setChildWebViewState(null);
-    this.setMainWebViewError(null);
-    this.setIsWebViewLoaded(false);
-    this.setCurrentWebViewUrl(null);
-    this.setIsMainWebViewLoading(true);
+    setPendingSharedSaveUrl(this.base, null);
+    setNativeShareSavePageLoadingState(this.base, null);
+    setSaveUrlRequestFailureState(this.base, null);
+    setSaveUrlSentPillState(this.base, null);
+    setChildWebViewState(this.base, null);
+    setMainWebViewError(this.base, null);
+    setIsWebViewLoaded(this.base, false);
+    setCurrentWebViewUrl(this.base, null);
+    setIsMainWebViewLoading(this.base, true);
   };
   openDashboardForForwardedShareFiles = () => {
     this.pendingChildWebViewOpen = null;
     this.dashboardReturnState = null;
-    this.setPendingSharedSaveUrl(null);
-    this.setNativeShareSavePageLoadingState(null);
-    this.setSaveUrlRequestFailureState(null);
-    this.setSaveUrlSentPillState(null);
-    this.setChildWebViewState(null);
-    this.setMainWebViewError(null);
+    setPendingSharedSaveUrl(this.base, null);
+    setNativeShareSavePageLoadingState(this.base, null);
+    setSaveUrlRequestFailureState(this.base, null);
+    setSaveUrlSentPillState(this.base, null);
+    setChildWebViewState(this.base, null);
+    setMainWebViewError(this.base, null);
     if (this.isMainWebViewOnDashboard()) {
       return;
     }
@@ -2088,12 +1954,12 @@ export class WelcomeScreenLogic extends Logic<
     if (shouldSkipMobileSharePageTools(url)) {
       this.dashboardReturnState = null;
       this.resetChildContentScriptInjectionState();
-      this.setNativeShareSavePageLoadingState("saving");
-      this.setChildRuntimeErrorMessage(null);
-      this.setSaveUrlRequestFailureState(null);
-      this.setSaveUrlSentPillState(null);
-      this.setChildWebViewState(null);
-      this.setMainWebViewError(null);
+      setNativeShareSavePageLoadingState(this.base, "saving");
+      setChildRuntimeErrorMessage(this.base, null);
+      setSaveUrlRequestFailureState(this.base, null);
+      setSaveUrlSentPillState(this.base, null);
+      setChildWebViewState(this.base, null);
+      setMainWebViewError(this.base, null);
       if (!this.isMainWebViewOnDashboard()) {
         this.latestMainNavigationState = null;
         this.openDashboardInMainWebView();
@@ -2105,9 +1971,9 @@ export class WelcomeScreenLogic extends Logic<
       openedUrl: url,
       returnToDashboard: true,
     });
-    this.setNativeShareSavePageLoadingState("saving");
-    this.setSaveUrlRequestFailureState(null);
-    this.setSaveUrlSentPillState(null);
+    setNativeShareSavePageLoadingState(this.base, "saving");
+    setSaveUrlRequestFailureState(this.base, null);
+    setSaveUrlSentPillState(this.base, null);
     this.childMainFrameUrl = null;
     this.childMainFrameTitle = null;
     this.setState({
@@ -2116,7 +1982,7 @@ export class WelcomeScreenLogic extends Logic<
       shouldMountChildWebView: false,
     });
     this.prepareChildRuntimeForUrl(url);
-    this.setMainWebViewError(null);
+    setMainWebViewError(this.base, null);
   };
   scheduleSaveUrlSentPillDismiss = (
     id: string,
@@ -2126,7 +1992,7 @@ export class WelcomeScreenLogic extends Logic<
       clearTimeout(this.saveUrlSentPillTimeout);
     }
     this.saveUrlSentPillTimeout = setTimeout(() => {
-      this.setSaveUrlSentPillState((state) =>
+      setSaveUrlSentPillState(this.base, (state) =>
         state?.id === id ? null : state,
       );
       this.saveUrlSentPillTimeout = null;
@@ -2138,7 +2004,7 @@ export class WelcomeScreenLogic extends Logic<
       clearTimeout(this.saveUrlSentPillTimeout);
       this.saveUrlSentPillTimeout = null;
     }
-    this.setSaveUrlSentPillState(nextState);
+    setSaveUrlSentPillState(this.base, nextState);
     this.scheduleSaveUrlSentPillDismiss(
       nextState.id,
       MOBILE_SAVE_URL_SENT_PILL_FALLBACK_MS,
@@ -2167,7 +2033,7 @@ export class WelcomeScreenLogic extends Logic<
         hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
       });
       this.nativeShareSaveReturnTimeout = null;
-      this.setNativeShareSavePageLoadingState(null);
+      setNativeShareSavePageLoadingState(this.base, null);
     }, MOBILE_SAVE_URL_SENT_PILL_MS);
   };
   failSavedChildRuntime = (errorMessage: string) => {
@@ -2183,7 +2049,7 @@ export class WelcomeScreenLogic extends Logic<
       childNavigationUrl: this.state.childWebViewState.navigationState?.url,
       hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
     });
-    this.setChildRuntimeErrorMessage(errorMessage);
+    setChildRuntimeErrorMessage(this.base, errorMessage);
   };
   /** The reader opened without its sidebar runtime: tell the person, in the share flow as before. */
   private showChildRuntimeSourceUnavailable = () => {
@@ -2197,7 +2063,7 @@ export class WelcomeScreenLogic extends Logic<
     if (!this.state.childWebViewState) {
       return;
     }
-    this.setChildRuntimeErrorMessage(MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE);
+    setChildRuntimeErrorMessage(this.base, MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE);
   };
   injectJavaScriptIntoWebViewSurface = (
     target: MobileBrowserWebViewSurface,
@@ -2253,7 +2119,7 @@ export class WelcomeScreenLogic extends Logic<
   closeOAuthOverlay = (error?: string) => {
     const overlayState = this.state.oauthOverlayState;
     if (!overlayState) return;
-    this.setOAuthOverlayState(null);
+    setOAuthOverlayState(this.base, null);
     this.nativeSignInInFlight = false;
     if (error && overlayState.mode === "bridge" && overlayState.requestId) {
       this.dispatchOAuthResult(
@@ -2334,7 +2200,7 @@ export class WelcomeScreenLogic extends Logic<
     if (!overlayState) {
       return;
     }
-    this.setOAuthOverlayState(null);
+    setOAuthOverlayState(this.base, null);
     if (overlayState.mode === "bridge" && overlayState.requestId) {
       const signal = this.signal;
       void this.completeNativeOAuthSession(callbackUrl)
@@ -2485,7 +2351,7 @@ export class WelcomeScreenLogic extends Logic<
           this.services.nativeRuntime.platform,
         )
       ) {
-        this.setOAuthOverlayState({
+        setOAuthOverlayState(this.base, {
           mode: "bridge",
           provider: request.provider,
           requestId: request.requestId,
@@ -2593,7 +2459,7 @@ export class WelcomeScreenLogic extends Logic<
         this.services.nativeRuntime.platform,
       )
     ) {
-      this.setOAuthOverlayState({
+      setOAuthOverlayState(this.base, {
         mode: "fallback",
         provider: params.provider,
         callbackUrl: this.mobileOAuthCallbackUrl,
@@ -2916,7 +2782,7 @@ export class WelcomeScreenLogic extends Logic<
       delete this.saveUrlRequests[requestId];
       delete this.saveUrlRequestTimeouts[requestId];
       if (pendingRequest.source === "native-share") {
-        this.setNativeShareSavePageLoadingState(null);
+        setNativeShareSavePageLoadingState(this.base, null);
         this.handleSaveUrlRequestFailure({
           requestId,
           url: pendingRequest.url,
@@ -2931,7 +2797,7 @@ export class WelcomeScreenLogic extends Logic<
         ok: false,
         error: "Saving this shared URL timed out.",
       });
-      this.setChildWebViewState((state) =>
+      setChildWebViewState(this.base, (state) =>
         applySaveUrlResultToChildWebViewState(state, {
           url: pendingRequest.url,
           ok: false,
@@ -2960,7 +2826,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     delete this.saveUrlRequests[requestId];
-    this.setNativeShareSavePageLoadingState(null);
+    setNativeShareSavePageLoadingState(this.base, null);
     this.handleSaveUrlRequestFailure({
       requestId,
       url: request.url,
@@ -2989,9 +2855,9 @@ export class WelcomeScreenLogic extends Logic<
       clearTimeout(this.nativeShareSaveReturnTimeout);
       this.nativeShareSaveReturnTimeout = null;
     }
-    this.setChildRuntimeErrorMessage(null);
-    this.setNativeShareSavePageLoadingState("saved");
-    this.setChildWebViewState(null);
+    setChildRuntimeErrorMessage(this.base, null);
+    setNativeShareSavePageLoadingState(this.base, "saved");
+    setChildWebViewState(this.base, null);
   };
   buildChildNavigationStateForContentScript = (
     message: MobileBrowserNavigationStateMessage,
@@ -3057,9 +2923,9 @@ export class WelcomeScreenLogic extends Logic<
     if (!saveSucceeded) {
       const finishFailure = () => {
         if (shouldDriveSavePageLoadingState) {
-          this.setNativeShareSavePageLoadingState(null);
+          setNativeShareSavePageLoadingState(this.base, null);
         }
-        this.setChildWebViewState((state) =>
+        setChildWebViewState(this.base, (state) =>
           applySaveUrlResultToChildWebViewState(state, {
             url: savedUrl,
             ok: false,
@@ -3088,12 +2954,12 @@ export class WelcomeScreenLogic extends Logic<
         this.nativeShareSaveCompletedForCurrentChild = true;
       }
       if (shouldDriveSavePageLoadingState) {
-        this.setNativeShareSavePageLoadingState("saved");
+        setNativeShareSavePageLoadingState(this.base, "saved");
         if (this.state.childWebViewState?.isRuntimeReady === true) {
           this.scheduleNativeShareSaveReturn();
         }
       }
-      this.setChildWebViewState((state) =>
+      setChildWebViewState(this.base, (state) =>
         state
           ? applySaveUrlResultToChildWebViewState(state, {
               url: savedUrl,
@@ -3170,9 +3036,9 @@ export class WelcomeScreenLogic extends Logic<
         sharedSavePage: { ...this.state.sharedSavePage, requestId },
       });
     }
-    this.setNativeShareSavePageLoadingState("saving");
-    this.setSaveUrlRequestFailureState(null);
-    this.setChildRuntimeErrorMessage(null);
+    setNativeShareSavePageLoadingState(this.base, "saving");
+    setSaveUrlRequestFailureState(this.base, null);
+    setChildRuntimeErrorMessage(this.base, null);
     this.registerSaveUrlRequest({
       requestId,
       url,
@@ -3182,7 +3048,8 @@ export class WelcomeScreenLogic extends Logic<
     this.nativeShareSaveStartedAt = Date.now();
     if (!shouldSkipMobileSharePageTools(url)) {
       this.startMobileContentScriptCache();
-      this.setChildWebViewState(
+      setChildWebViewState(
+        this.base,
         (state) => state ?? createInitialSharedUrlChildWebViewState(url),
       );
     }
@@ -3431,7 +3298,7 @@ export class WelcomeScreenLogic extends Logic<
     this.lastChildContentScriptInjection = injectionKey;
     this.injectedChildDocumentKey = injectionKey;
     this.failedChildContentScriptInjection = null;
-    this.setChildRuntimeErrorMessage(null);
+    setChildRuntimeErrorMessage(this.base, null);
     const shouldCleanupExistingRuntime = attempt.reportedStalled;
     console.log("[mobile-share-startup] child runtime injecting", {
       url,
@@ -3472,15 +3339,15 @@ export class WelcomeScreenLogic extends Logic<
     this.mainWebViewHasOpenOverlay = false;
     this.isMainWebViewBridgeReady = false;
     this.mainWebViewNativeUrl = null;
-    this.setMainWebViewError(null);
-    this.setIsWebViewLoaded(false);
-    this.setIsMainWebViewLoading(true);
-    this.setCurrentWebViewUrl(url);
+    setMainWebViewError(this.base, null);
+    setIsWebViewLoaded(this.base, false);
+    setIsMainWebViewLoading(this.base, true);
+    setCurrentWebViewUrl(this.base, url);
   };
   private handleMainWebViewReady = () => {
     this.clearMainWebViewReadyFallbackTimeout();
-    this.setIsWebViewLoaded(true);
-    this.setIsMainWebViewLoading(false);
+    setIsWebViewLoaded(this.base, true);
+    setIsMainWebViewLoading(this.base, false);
     this.refreshDashboardAfterLinkSave();
   };
   handleWebViewLoadEnd = (
@@ -3507,7 +3374,7 @@ export class WelcomeScreenLogic extends Logic<
       state: this.dashboardReturnState,
       navigationUrl: loadedUrl,
     });
-    this.setIsWebViewLoaded(true);
+    setIsWebViewLoaded(this.base, true);
     const isErrorEvent = "code" in event.nativeEvent;
     const shouldWaitForWebFirstPaint =
       !isErrorEvent &&
@@ -3517,12 +3384,12 @@ export class WelcomeScreenLogic extends Logic<
       if (this.mainWebViewReadyFallbackTimeout == null) {
         this.mainWebViewReadyFallbackTimeout = setTimeout(() => {
           this.mainWebViewReadyFallbackTimeout = null;
-          this.setIsMainWebViewLoading(false);
+          setIsMainWebViewLoading(this.base, false);
         }, MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS);
       }
     } else {
       this.clearMainWebViewReadyFallbackTimeout();
-      this.setIsMainWebViewLoading(false);
+      setIsMainWebViewLoading(this.base, false);
     }
     this.refreshDashboardAfterLinkSave();
   };
@@ -3627,8 +3494,8 @@ export class WelcomeScreenLogic extends Logic<
     this.dashboardCanConsumeBack = false;
     this.mainWebViewHasOpenOverlay = false;
     this.isMainWebViewBridgeReady = false;
-    this.setIsWebViewLoaded(false);
-    this.setIsMainWebViewLoading(true);
+    setIsWebViewLoaded(this.base, false);
+    setIsMainWebViewLoading(this.base, true);
     webView.reload();
   };
   isMainWebViewOnDashboard = () => {
@@ -3641,7 +3508,7 @@ export class WelcomeScreenLogic extends Logic<
     );
   };
   returnToDashboardFromSaveFailure = () => {
-    this.setSaveUrlRequestFailureState(null);
+    setSaveUrlRequestFailureState(this.base, null);
     this.closeChildWebView();
     this.ensureDashboardInMainWebView();
   };
@@ -3805,7 +3672,7 @@ export class WelcomeScreenLogic extends Logic<
     return options.consumeUnhandled !== false;
   };
   updateMobileActionSidebarVisibility = (isVisible: boolean) => {
-    this.setMobileActionSidebarVisible(isVisible);
+    setMobileActionSidebarVisible(this.base, isVisible);
     this.background.welcome
       .setMobileActionSidebarVisibility(isVisible)
       .catch((error) => {
@@ -3818,7 +3685,7 @@ export class WelcomeScreenLogic extends Logic<
   handleImageFullscreenRequest = (
     message: MobileImageFullscreenRequestMessage,
   ) => {
-    this.setImageFullscreenState({
+    setImageFullscreenState(this.base, {
       url: message.url,
       altText: message.altText,
     });
@@ -3861,7 +3728,7 @@ export class WelcomeScreenLogic extends Logic<
       { type: typeof MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE }
     >,
   ) {
-    this.setHasResolvedInitialAuthState(true);
+    setHasResolvedInitialAuthState(this.base, true);
     if (
       !message.session &&
       this.shouldIgnoreStaleEmptyAuthSessionSync(message.reason)
@@ -3921,7 +3788,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE) {
-      this.setHasResolvedInitialAuthState(true);
+      setHasResolvedInitialAuthState(this.base, true);
       void this.globalLogic.plugins.auth.setWebAuthState({
         hasAuthSession: message.hasAuthSession,
         userId: message.userId ?? null,
@@ -4483,8 +4350,8 @@ export class WelcomeScreenLogic extends Logic<
       childNavigationUrl: this.state.childWebViewState?.navigationState?.url,
       savePageState: this.state.nativeShareSavePageLoadingState,
     });
-    this.setChildRuntimeErrorMessage(null);
-    this.setChildWebViewState((state) =>
+    setChildRuntimeErrorMessage(this.base, null);
+    setChildWebViewState(this.base, (state) =>
       state
         ? {
             ...state,
@@ -4529,7 +4396,7 @@ export class WelcomeScreenLogic extends Logic<
         "child",
         createMobileSelectorScrollRequestMessage(selectorId),
       );
-      this.setChildWebViewState((state) =>
+      setChildWebViewState(this.base, (state) =>
         state && state.selectorId === selectorId
           ? {
               ...state,
@@ -4550,7 +4417,7 @@ export class WelcomeScreenLogic extends Logic<
       currentAttempt.reportedStalled = true;
       currentAttempt.lastAttemptAt = Date.now();
     }
-    this.setChildWebViewState((state) =>
+    setChildWebViewState(this.base, (state) =>
       state
         ? {
             ...state,
@@ -4636,7 +4503,7 @@ export class WelcomeScreenLogic extends Logic<
       "child",
       this.buildChildNavigationStateForContentScript(message),
     );
-    this.setChildWebViewState((state) => {
+    setChildWebViewState(this.base, (state) => {
       const resolvedState =
         state === this.state.childWebViewState
           ? pendingSaveResolution.state
@@ -4650,7 +4517,7 @@ export class WelcomeScreenLogic extends Logic<
         : resolvedState;
     });
     if (pendingSaveResolution.saveUrl) {
-      this.setPendingSharedSaveUrl(pendingSaveResolution.saveUrl);
+      setPendingSharedSaveUrl(this.base, pendingSaveResolution.saveUrl);
     }
   };
   handleChildWebViewLoadStart = (event: WebViewNavigationEvent) => {
@@ -4718,9 +4585,9 @@ export class WelcomeScreenLogic extends Logic<
       this.state.nativeShareSavePageLoadingState !== "saving" &&
       this.state.nativeShareSavePageLoadingState !== "saved"
     ) {
-      this.setNativeShareSavePageLoadingState(null);
+      setNativeShareSavePageLoadingState(this.base, null);
     }
-    this.setSaveUrlSentPillState((state) => {
+    setSaveUrlSentPillState(this.base, (state) => {
       if (state && this.state.childWebViewState?.openedUrl === state.url) {
         this.scheduleSaveUrlSentPillDismiss(state.id);
       }
@@ -4742,7 +4609,7 @@ export class WelcomeScreenLogic extends Logic<
             isRuntimeReady: state.isRuntimeReady || !shouldWaitForChildRuntime,
           }
         : state;
-    this.setChildWebViewState((state) => {
+    setChildWebViewState(this.base, (state) => {
       const resolvedState =
         state === this.state.childWebViewState
           ? pendingSaveResolution.state
@@ -4750,7 +4617,7 @@ export class WelcomeScreenLogic extends Logic<
       return applyLoadedNavigationState(resolvedState);
     });
     if (pendingSaveResolution.saveUrl) {
-      this.setPendingSharedSaveUrl(pendingSaveResolution.saveUrl);
+      setPendingSharedSaveUrl(this.base, pendingSaveResolution.saveUrl);
     }
   };
   captureMobileWebViewError = (context: string, error: unknown) => {
@@ -4764,7 +4631,7 @@ export class WelcomeScreenLogic extends Logic<
       `child-webview:error:${event.nativeEvent.code}`,
       new Error("Child WebView error"),
     );
-    this.setChildWebViewState((state) =>
+    setChildWebViewState(this.base, (state) =>
       state
         ? {
             ...state,
@@ -4783,7 +4650,7 @@ export class WelcomeScreenLogic extends Logic<
       `child-webview:http-error:${event.nativeEvent.statusCode}`,
       new Error("Child WebView HTTP error"),
     );
-    this.setChildWebViewState((state) =>
+    setChildWebViewState(this.base, (state) =>
       state
         ? {
             ...state,
@@ -4844,7 +4711,7 @@ export class WelcomeScreenLogic extends Logic<
       `child-webview:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
       new Error("Child WebView render process gone"),
     );
-    this.setChildWebViewState((state) =>
+    setChildWebViewState(this.base, (state) =>
       state
         ? {
             ...state,
@@ -5001,13 +4868,13 @@ export class WelcomeScreenLogic extends Logic<
     this.setAuthWebViewState(null);
   };
   closeImageFullscreen = () => {
-    this.setImageFullscreenState(null);
+    setImageFullscreenState(this.base, null);
   };
   handleOAuthOverlayClose = () => {
     this.closeOAuthOverlay("OAuth login cancelled");
   };
   handleOAuthOverlayError = (description: string) => {
-    this.setOAuthOverlayState((currentState) =>
+    setOAuthOverlayState(this.base, (currentState) =>
       currentState
         ? {
             ...currentState,
@@ -5243,7 +5110,7 @@ export class WelcomeScreenLogic extends Logic<
       source: "child-runtime",
       phase: "sent",
     });
-    this.setChildWebViewState((state) =>
+    setChildWebViewState(this.base, (state) =>
       keepSaveUrlRequestPending(state, params.url, "child-runtime"),
     );
     void (async () => {
