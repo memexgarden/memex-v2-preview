@@ -11,14 +11,16 @@ export interface InstagramContentRow {
 
 export class InstagramStorage {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async getContentEntity(
     entityId: string,
   ): Promise<InstagramContentRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, external_id, metadata, user_id")
       .eq("id", entityId)
@@ -35,7 +37,7 @@ export class InstagramStorage {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: `images/${params.assetPath}`,
       body: params.bytes,

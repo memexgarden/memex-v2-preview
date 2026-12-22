@@ -14,15 +14,17 @@ export type YoutubeContentEntityRow = {
 
 export class YoutubeStorage {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
-    private readonly contentBodies: ContentBodyStorage,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+      contentBodies: ContentBodyStorage;
+    },
   ) {}
 
   async getContentEntity(
     entityId: string,
   ): Promise<YoutubeContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, external_id, metadata, lifecycle_status")
       .eq("id", entityId)
@@ -43,11 +45,11 @@ export class YoutubeStorage {
     lifecycleStatus?: string;
   }): Promise<void> {
     // Transcripts go to object storage; metadata keeps their references.
-    const metadata = await this.contentBodies.offloadMetadataBodies(
+    const metadata = await this.deps.contentBodies.offloadMetadataBodies(
       params.id,
       params.metadata,
     );
-    const { error } = await this.db.from("content_entities").upsert({
+    const { error } = await this.deps.db.from("content_entities").upsert({
       id: params.id,
       type: params.type,
       external_id: params.externalId,
@@ -63,7 +65,7 @@ export class YoutubeStorage {
   }
 
   async hasImageAsset(assetPath: string): Promise<boolean> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: "images",
       path: `images/${assetPath}`,
     });
@@ -79,7 +81,7 @@ export class YoutubeStorage {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: `images/${params.assetPath}`,
       body: params.bytes,

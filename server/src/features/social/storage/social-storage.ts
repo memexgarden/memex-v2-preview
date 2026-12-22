@@ -10,13 +10,15 @@ function getStoragePath(assetPath: string): string {
 }
 
 export class SocialStorage implements SocialStorageInterface {
-  constructor(private readonly objectStorage: ObjectStorageServiceInterface) {}
+  constructor(
+    private readonly deps: { objectStorage: ObjectStorageServiceInterface },
+  ) {}
 
   async hasImageAsset(params: {
     assetPath: string;
     contentType?: string;
   }): Promise<boolean> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: "images",
       path: getStoragePath(params.assetPath),
     });
@@ -37,7 +39,7 @@ export class SocialStorage implements SocialStorageInterface {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: getStoragePath(params.assetPath),
       body: params.bytes,
@@ -54,7 +56,7 @@ export class SocialStorage implements SocialStorageInterface {
     assetPath: string;
     transform: SocialImageAssetTransform;
   }): Promise<Uint8Array> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: "images",
       path: getStoragePath(params.assetPath),
       transform: params.transform,

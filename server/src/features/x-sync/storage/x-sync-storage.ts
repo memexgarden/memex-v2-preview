@@ -97,12 +97,14 @@ const TABLE = "x_sync_connections";
 
 export class XSyncStorage {
   constructor(
-    private readonly client: BackendDatabaseClient,
-    private readonly encryptionKey: string,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      encryptionKey: string;
+    },
   ) {}
 
   private get db(): XSyncDb {
-    return this.client as unknown as XSyncDb;
+    return this.deps.db as unknown as XSyncDb;
   }
 
   private async mapRow(row: ConnectionRow): Promise<XSyncConnection> {
@@ -118,7 +120,7 @@ export class XSyncStorage {
                 ciphertext: row.refresh_token_ciphertext,
                 iv: row.refresh_token_iv,
               },
-              { ...TOKEN_ENCRYPTION, secret: this.encryptionKey },
+              { ...TOKEN_ENCRYPTION, secret: this.deps.encryptionKey },
             )
           : null,
       status: row.status,
@@ -145,7 +147,7 @@ export class XSyncStorage {
     const encrypted = await encryptToken({
       token: refreshToken,
       ...TOKEN_ENCRYPTION,
-      secret: this.encryptionKey,
+      secret: this.deps.encryptionKey,
     });
     return {
       refresh_token_ciphertext: encrypted.ciphertext,

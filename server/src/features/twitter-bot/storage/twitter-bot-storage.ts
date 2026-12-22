@@ -36,12 +36,12 @@ function mapMentionRow(
 }
 
 export class TwitterBotStorage implements TwitterBotStorageInterface {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async loadMentionReceipt(
     tweetId: string,
   ): Promise<TwitterBotMentionReceiptRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("twitter_bot_mentions")
       .select(
         "id, mention_text, in_reply_to_tweet_id, twitter_user_id, twitter_handle",
@@ -58,10 +58,12 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     input: MentionInsert,
     options: { ignoreDuplicates: boolean },
   ): Promise<void> {
-    const { error } = await this.db.from("twitter_bot_mentions").upsert(input, {
-      onConflict: "tweet_id",
-      ignoreDuplicates: options.ignoreDuplicates,
-    });
+    const { error } = await this.deps.db
+      .from("twitter_bot_mentions")
+      .upsert(input, {
+        onConflict: "tweet_id",
+        ignoreDuplicates: options.ignoreDuplicates,
+      });
     if (error) {
       throw error;
     }
@@ -71,7 +73,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     mentionId: string,
     updates: MentionUpdate,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("twitter_bot_mentions")
       .update(updates)
       .eq("id", mentionId);
@@ -81,7 +83,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   }
 
   async loadMention(tweetId: string): Promise<TwitterBotMentionRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("twitter_bot_mentions")
       .select(MENTION_SELECT)
       .eq("tweet_id", tweetId)
@@ -96,7 +98,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     mentionId: string,
     updates: MentionUpdate,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("twitter_bot_mentions")
       .update(updates)
       .eq("id", mentionId);
@@ -109,10 +111,12 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     input: MentionInsert,
     options?: { ignoreDuplicates?: boolean },
   ): Promise<void> {
-    const { error } = await this.db.from("twitter_bot_mentions").upsert(input, {
-      onConflict: "tweet_id",
-      ...(options?.ignoreDuplicates ? { ignoreDuplicates: true } : {}),
-    });
+    const { error } = await this.deps.db
+      .from("twitter_bot_mentions")
+      .upsert(input, {
+        onConflict: "tweet_id",
+        ...(options?.ignoreDuplicates ? { ignoreDuplicates: true } : {}),
+      });
     if (error) {
       throw error;
     }
@@ -121,7 +125,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   async claimMentionForProcessing(
     tweetId: string,
   ): Promise<TwitterBotMentionRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("twitter_bot_mentions")
       .update({ status: "processing", failure_reason: null })
       .eq("tweet_id", tweetId)
@@ -138,7 +142,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     mentionId: string;
     updatedAt: string;
   }): Promise<TwitterBotMentionRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("twitter_bot_mentions")
       .update({ status: "received", failure_reason: null })
       .eq("id", params.mentionId)
@@ -156,7 +160,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     tweetId: string,
     reason: string,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("twitter_bot_mentions")
       .update({ status: "failed", failure_reason: reason })
       .eq("tweet_id", tweetId)
@@ -169,7 +173,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   async listPlaceholderLibraryEntries(
     userId: string,
   ): Promise<TwitterBotPlaceholderLibraryRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_content_entities")
       .select("id, content_id, created_at")
       .eq("user_id", userId)
@@ -185,7 +189,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     contentEntityId?: string;
     libraryId?: string;
   }): Promise<{ id: string } | null> {
-    let query = this.db
+    let query = this.deps.db
       .from("user_content_entities")
       .select("id")
       .eq("user_id", params.userId);
@@ -206,7 +210,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     userId: string,
     contentEntityIds: string[],
   ): Promise<TwitterBotContentTagRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_content_entity_tags")
       .select("content_entity_id, tag_id")
       .eq("user_id", userId)
@@ -221,7 +225,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     userId: string,
     tagIds: string[],
   ): Promise<TwitterBotTagRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_tags")
       .select("id, name, special_type")
       .eq("user_id", userId)
@@ -237,7 +241,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     name: string;
     specialType: string | null;
   }): Promise<{ id: string } | null> {
-    let query = this.db
+    let query = this.deps.db
       .from("user_tags")
       .select("id")
       .eq("user_id", params.userId);
@@ -256,7 +260,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     currentUserId: string;
     nextUserId: string;
   }): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("user_tags")
       .update({ user_id: params.nextUserId })
       .eq("id", params.tagId)
@@ -274,7 +278,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
       >
     >,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("user_content_entity_tags")
       .upsert(input, { onConflict: "user_library_id,tag_id" });
     if (error) {
@@ -285,7 +289,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   async listMentionsByUser(
     userId: string,
   ): Promise<TwitterBotMentionOwnershipRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("twitter_bot_mentions")
       .select("id, target_user_library_id, reply_user_library_id")
       .eq("user_id", userId);
@@ -301,7 +305,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     targetUserLibraryId: string | null;
     replyUserLibraryId: string | null;
   }): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("twitter_bot_mentions")
       .update({
         user_id: params.userId,
@@ -320,7 +324,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     TwitterBotContentEntityRow,
     "id" | "metadata" | "lifecycle_status"
   > | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, metadata, lifecycle_status")
       .eq("id", contentEntityId)
@@ -332,7 +336,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   }
 
   async findTweetContentEntityId(tweetId: string): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id")
       .eq("type", "twitter")
@@ -347,7 +351,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   async loadYoutubeContentEntity(
     contentEntityId: string,
   ): Promise<TwitterBotYoutubeContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, external_id, metadata, type")
       .eq("id", contentEntityId)
@@ -361,7 +365,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   async findYoutubeContentEntity(
     youtubeVideoId: string,
   ): Promise<TwitterBotYoutubeContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, external_id, metadata, type")
       .eq("type", "youtube")
@@ -376,7 +380,7 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
   async findTwitterProfileContentEntity(
     twitterHandle: string,
   ): Promise<TwitterBotProfileContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, external_id, created_at, updated_at, metadata")
       .eq("type", "twitterProfile")

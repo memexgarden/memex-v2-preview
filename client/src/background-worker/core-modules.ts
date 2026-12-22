@@ -322,7 +322,7 @@ export function setupCoreBackgroundModules(
         return new InstagramBackgroundLogic({
           ...deps,
           videoMutedPreferenceStorage: new InstagramVideoMutedPreferenceStorage(
-            deps.webExtAPIs.scripting,
+            { scripting: deps.webExtAPIs.scripting },
           ),
         });
       },
