@@ -32,7 +32,7 @@ export function resolveNotesContentEntity(
 }
 
 /** The cache keys under which the references of a content can be. */
-export function getContentReferenceCacheKeys(
+function getContentReferenceCacheKeys(
   contentId: string,
   contentEntity: ContentEntity | null,
 ): string[] {
