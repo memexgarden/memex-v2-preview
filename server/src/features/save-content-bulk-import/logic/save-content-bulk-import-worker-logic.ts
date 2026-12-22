@@ -1,7 +1,7 @@
 import type {
   SaveContentBulkImportQueuedItem,
   SaveContentBulkImportWorkerServiceInterface,
-} from "../services/save-content-bulk-import-worker-service";
+} from "../services/types";
 
 export type SaveContentBulkImportDrainInput = {
   parentRequestId?: string;

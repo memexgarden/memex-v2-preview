@@ -32,7 +32,7 @@ import {
   type SmallScreenSidebarShellProps,
 } from "@/features/contextual-actions/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ContentEntityNotesOverlayLogic } from "./overlays-logic";
+import { ContentEntityNotesOverlayLogic } from "./content-entity-notes-overlay-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 
