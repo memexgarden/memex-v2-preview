@@ -51,7 +51,6 @@ import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import { getImportableWebUrls } from "./web-url-import";
 import { SearchPerformanceTracker } from "./search-performance-tracker";
 import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
-import { waitForNextPaint } from "@/utils/wait-for-next-paint";
 import {
   DEFAULT_TAG_FILTER_MATCH_MODE,
   getNextTagFilterMatchMode,
@@ -66,17 +65,14 @@ import {
   DEFAULT_COLLAPSED_FILTER_GROUPS,
   getDashboardViewFilterScope,
   getCollapsedFilterSectionsForSelectedView,
-  getRelativeSearchFilterTimeRange,
 } from "./filter-sidebar-model";
 import type {
   FilterSectionKey,
-  SearchFilterRelativeTimeRange,
   DashboardContentScope,
 } from "./filter-sidebar-model";
 import type {
   SearchLogicEvents,
   SearchLogicState,
-  SearchFilterCommitStateUpdates,
   SearchFilterSearchMode,
   DashboardFilterSidebarMode,
   SearchNotesViewState,
@@ -85,7 +81,6 @@ import type {
 } from "./search-logic-types";
 import {
   PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS,
-  TIME_RANGE_SEARCH_DEBOUNCE_MS,
   DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX,
 } from "./search-logic-constants";
 import {
@@ -143,6 +138,7 @@ import { createSearchFilterOptions } from "./search-filter-options";
 import { createSearchPostInitialLoads } from "./search-post-initial-loads";
 import { createSearchTopBar } from "./search-top-bar";
 import { createSearchLoadTriggers } from "./search-load-triggers";
+import { createSearchFilterUpdates } from "./search-filter-updates";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -226,7 +222,7 @@ export class SearchLogic extends Logic<
     handleSelectSummary: (...args) => this.handleSelectSummary(...args),
     handleSelect: (...args) => this.handleSelect(...args),
     applySearchFilterUpdates: (...args) =>
-      this.applySearchFilterUpdates(...args),
+      this.filterUpdates.applySearchFilterUpdates(...args),
     persist: () => this.persist,
   });
   private readonly related = createSearchRelatedContent({
@@ -315,7 +311,7 @@ export class SearchLogic extends Logic<
     ...this.core,
     runtime: this.runtime,
     applySearchFilterUpdates: (...args) =>
-      this.applySearchFilterUpdates(...args),
+      this.filterUpdates.applySearchFilterUpdates(...args),
   });
   private readonly postInitial = createSearchPostInitialLoads({
     ...this.core,
@@ -331,7 +327,7 @@ export class SearchLogic extends Logic<
     setQuery: (...args) => this.setQuery(...args),
     persist: () => this.persist,
     runLatestFilterSidebarSearchAfterUiPaint: (...args) =>
-      this.runLatestFilterSidebarSearchAfterUiPaint(...args),
+      this.filterUpdates.runLatestFilterSidebarSearchAfterUiPaint(...args),
     loadContent: (...args) => this.loadContent(...args),
     postInitial: () => this.postInitial,
   });
@@ -347,6 +343,15 @@ export class SearchLogic extends Logic<
     resolveInitialDashboardView: (...args) =>
       this.resolveInitialDashboardView(...args),
     postInitial: () => this.postInitial,
+  });
+  private readonly filterUpdates = createSearchFilterUpdates({
+    ...this.core,
+    runtime: this.runtime,
+    loadContent: (...args) => this.loadContent(...args),
+    selection: () => this.selection,
+    persist: () => this.persist,
+    topBar: () => this.topBar,
+    filterOptions: () => this.filterOptions,
   });
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
   private unresolvedDashboardViewDeepLinkId: string | undefined;
@@ -1011,7 +1016,7 @@ export class SearchLogic extends Logic<
       searchMode: dashboardSearchState.searchMode,
       searchDepthMode: "thorough",
     });
-    await this.applySearchFilterUpdates(
+    await this.filterUpdates.applySearchFilterUpdates(
       {
         query,
         draftQuery: query,
@@ -1088,7 +1093,7 @@ export class SearchLogic extends Logic<
           !shouldForceClosedOnMobileDashboard &&
           typeof isFiltersOpen === "boolean"
         ) {
-          this.notifyFiltersOpenChange(isFiltersOpen);
+          this.filterUpdates.notifyFiltersOpenChange(isFiltersOpen);
           this.setState({ isFiltersOpen });
         }
 
@@ -1661,7 +1666,7 @@ export class SearchLogic extends Logic<
         }
       }
       if (event.type === "sidebarClose") {
-        this.notifyFiltersOpenChange(false);
+        this.filterUpdates.notifyFiltersOpenChange(false);
         this.setState({
           isFiltersOpen: false,
         });
@@ -1713,9 +1718,6 @@ export class SearchLogic extends Logic<
     return this.selection.setDragSelection(selection);
   }
   private libraryBrowseCursor?: string;
-  private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
-    null;
-  private latestFilterSidebarSearchRequestId = 0;
   private hasPendingDraftQuerySubmit = false;
   dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
   setMultiSelectActionMenuOpen = this.selection.setMultiSelectActionMenuOpen;
@@ -1773,12 +1775,12 @@ export class SearchLogic extends Logic<
     this.runtime.pendingExternalAgentRequest = null;
     // Invalidate callbacks that are waiting for a paint or a background
     // response before disposing this logic instance.
-    this.latestFilterSidebarSearchRequestId += 1;
+    this.runtime.latestFilterSidebarSearchRequestId += 1;
     this.runtime.latestNamedEntityFilterSearchRequestId += 1;
     this.runtime.latestWebDomainFilterSearchRequestId += 1;
-    if (this.pendingTimeRangeSearchTimeout != null) {
-      window.clearTimeout(this.pendingTimeRangeSearchTimeout);
-      this.pendingTimeRangeSearchTimeout = null;
+    if (this.runtime.pendingTimeRangeSearchTimeout != null) {
+      window.clearTimeout(this.runtime.pendingTimeRangeSearchTimeout);
+      this.runtime.pendingTimeRangeSearchTimeout = null;
     }
     if (this.runtime.pendingNamedEntityFilterSearchTimeout != null) {
       window.clearTimeout(this.runtime.pendingNamedEntityFilterSearchTimeout);
@@ -1792,142 +1794,6 @@ export class SearchLogic extends Logic<
     this.runtime.unobserveContainerResize?.();
     this.runtime.unobserveContainerResize = null;
     await this.streams.abortActiveSearchStreams();
-  }
-
-  private scheduleTimeRangeSearch = () => {
-    if (this.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(this.pendingTimeRangeSearchTimeout);
-    }
-
-    this.pendingTimeRangeSearchTimeout = setTimeout(() => {
-      this.pendingTimeRangeSearchTimeout = null;
-      void this.runLatestFilterSidebarSearchAfterUiPaint(() =>
-        this.loadContent({ reuseSearchSession: true }),
-      );
-    }, TIME_RANGE_SEARCH_DEBOUNCE_MS);
-  };
-
-  private async waitForFilterSidebarUiPaint(): Promise<void> {
-    if (this.signal.aborted) {
-      return;
-    }
-
-    await waitForNextPaint(this.signal);
-  }
-
-  private async runLatestFilterSidebarSearchAfterUiPaint(
-    runSearch: () => Promise<void>,
-  ): Promise<void> {
-    const signal = this.signal;
-    const requestId = ++this.latestFilterSidebarSearchRequestId;
-    await this.waitForFilterSidebarUiPaint();
-
-    if (
-      signal.aborted ||
-      requestId !== this.latestFilterSidebarSearchRequestId
-    ) {
-      return;
-    }
-
-    await runSearch();
-  }
-
-  private applySearchFilterStateUpdates(
-    updates: SearchFilterCommitStateUpdates,
-    options: {
-      resetSelectionView?: boolean;
-    } = {},
-  ): void {
-    if (options.resetSelectionView === true) {
-      this.selection.setSelectionViewActive(false);
-    }
-
-    if (updates.isFiltersOpen != null) {
-      this.notifyFiltersOpenChange(updates.isFiltersOpen);
-    }
-
-    const { collapsedFilterGroups, collapsedFilterSections, ...stateUpdates } =
-      updates;
-    if (collapsedFilterGroups != null || collapsedFilterSections != null) {
-      this.plugins.filterFolding.setFolding({
-        ...(collapsedFilterGroups != null
-          ? { collapsedGroups: collapsedFilterGroups }
-          : {}),
-        ...(collapsedFilterSections != null
-          ? { collapsedSections: collapsedFilterSections }
-          : {}),
-      });
-    }
-    if (
-      stateUpdates.selectedContentScope != null ||
-      stateUpdates.selectedViewId != null
-    ) {
-      this.runtime.hasUserChangedContentScope = true;
-    }
-    if (
-      stateUpdates.selectedContentScope != null &&
-      isPersistedDashboardContentScope(stateUpdates.selectedContentScope)
-    ) {
-      this.runtime.lastNonPageContentScope = stateUpdates.selectedContentScope;
-    }
-    this.setState(stateUpdates);
-    this.events.emitDetached({ type: "stateChanged", state: this.state });
-    this.persist.persistDashboardSearchState();
-    if (
-      updates.isFiltersOpen != null ||
-      collapsedFilterGroups != null ||
-      collapsedFilterSections != null
-    ) {
-      this.persist.persistDashboardFilterSidebarState();
-    }
-  }
-
-  private notifyFiltersOpenChange(isFiltersOpen: boolean): void {
-    if (this.state.isFiltersOpen === isFiltersOpen) {
-      return;
-    }
-
-    this.currentInputs.onFiltersToggle?.(isFiltersOpen);
-  }
-
-  private async applySearchFilterUpdates(
-    updates: SearchFilterCommitStateUpdates,
-    options: {
-      beforeSearch?: () => Promise<void>;
-      resetSelectionView?: boolean;
-      runSearch?: () => Promise<void>;
-      searchMode?: SearchFilterSearchMode;
-    } = {},
-  ): Promise<void> {
-    const signal = this.signal;
-    // Search-affecting filter controls should pass through this path so
-    // the control state can paint before result-list work starts.
-    this.applySearchFilterStateUpdates(updates, {
-      resetSelectionView: options.resetSelectionView,
-    });
-
-    const searchMode = options.searchMode ?? "deferred";
-    if (searchMode === "none") {
-      return;
-    }
-    this.searchPerformance.noteFilterChange();
-
-    if (options.beforeSearch != null) {
-      await options.beforeSearch();
-    }
-    if (signal.aborted) {
-      return;
-    }
-
-    if (searchMode === "debounced") {
-      this.scheduleTimeRangeSearch();
-      return;
-    }
-
-    await this.runLatestFilterSidebarSearchAfterUiPaint(
-      options.runSearch ??
-        (() => this.loadContent({ reuseSearchSession: true })),
-    );
   }
 
   private async startStreamedSearch(
@@ -2999,7 +2865,7 @@ export class SearchLogic extends Logic<
       });
       const { collapsedSections } = this.plugins.filterFolding.state;
 
-      await this.applySearchFilterUpdates(
+      await this.filterUpdates.applySearchFilterUpdates(
         {
           query: sharedState?.query ?? "",
           draftQuery: sharedState?.query ?? "",
@@ -3049,7 +2915,7 @@ export class SearchLogic extends Logic<
       this.state.searchMode === "hybrid" && query.trim() !== "";
     const { collapsedSections } = this.plugins.filterFolding.state;
 
-    await this.applySearchFilterUpdates(
+    await this.filterUpdates.applySearchFilterUpdates(
       {
         selectedContentScope: "views",
         selectedViewId: view.id,
@@ -3114,7 +2980,7 @@ export class SearchLogic extends Logic<
         ? this.state.draftQuery
         : this.state.query;
 
-    await this.applySearchFilterUpdates({
+    await this.filterUpdates.applySearchFilterUpdates({
       query: nextQuery,
       draftQuery: this.state.draftQuery,
       selectedIndex: undefined,
@@ -3140,214 +3006,15 @@ export class SearchLogic extends Logic<
         this.plugins.filterFolding.state.collapsedSections,
     });
   };
-
-  private isDateOutsideSelectedViewBounds(params: {
-    startDate?: number;
-    endDate?: number;
-  }): boolean {
-    const bounds = this.state.selectedViewScope?.timeRange;
-    if (!bounds) {
-      return false;
-    }
-
-    return (
-      (bounds.start != null &&
-        params.startDate != null &&
-        params.startDate < bounds.start) ||
-      (bounds.end != null &&
-        params.endDate != null &&
-        params.endDate > bounds.end)
-    );
-  }
-
-  private getViewTimeRangeErrorMessage(): string {
-    return "Search timeframe is outside the selected view.";
-  }
-
-  private getInvalidTimeRangeErrorMessage(): string {
-    return "From must be before Until.";
-  }
-
-  setStartDate = async (startDate?: number) => {
-    if (this.state.isSharedStartDateLocked) {
-      return;
-    }
-    if (
-      startDate != null &&
-      this.state.endDate != null &&
-      startDate > this.state.endDate
-    ) {
-      this.setState({
-        startDate,
-        relativeTimeRange: "all-time",
-        viewTimeRangeErrorMessage: this.getInvalidTimeRangeErrorMessage(),
-      });
-      return;
-    }
-    if (
-      this.isDateOutsideSelectedViewBounds({
-        startDate,
-        endDate: this.state.endDate,
-      })
-    ) {
-      this.setState({
-        startDate,
-        relativeTimeRange: "all-time",
-        viewTimeRangeErrorMessage: this.getViewTimeRangeErrorMessage(),
-      });
-      return;
-    }
-    await this.applySearchFilterUpdates(
-      {
-        startDate,
-        relativeTimeRange: "all-time",
-        viewTimeRangeErrorMessage: null,
-      },
-      { searchMode: "debounced" },
-    );
-  };
-
-  setEndDate = async (endDate?: number) => {
-    if (this.state.isSharedEndDateLocked) {
-      return;
-    }
-    if (
-      this.state.startDate != null &&
-      endDate != null &&
-      endDate < this.state.startDate
-    ) {
-      this.setState({
-        endDate,
-        relativeTimeRange: "all-time",
-        viewTimeRangeErrorMessage: this.getInvalidTimeRangeErrorMessage(),
-      });
-      return;
-    }
-    if (
-      this.isDateOutsideSelectedViewBounds({
-        startDate: this.state.startDate,
-        endDate,
-      })
-    ) {
-      this.setState({
-        endDate,
-        relativeTimeRange: "all-time",
-        viewTimeRangeErrorMessage: this.getViewTimeRangeErrorMessage(),
-      });
-      return;
-    }
-    await this.applySearchFilterUpdates(
-      {
-        endDate,
-        relativeTimeRange: "all-time",
-        viewTimeRangeErrorMessage: null,
-      },
-      { searchMode: "debounced" },
-    );
-  };
-
-  setRelativeTimeRange = async (
-    relativeTimeRange: SearchFilterRelativeTimeRange,
-  ) => {
-    if (
-      this.state.isSharedStartDateLocked ||
-      this.state.isSharedEndDateLocked
-    ) {
-      return;
-    }
-
-    const timeRange = getRelativeSearchFilterTimeRange(relativeTimeRange);
-    if (
-      this.isDateOutsideSelectedViewBounds({
-        startDate: timeRange.start,
-        endDate: timeRange.end,
-      })
-    ) {
-      this.setState({
-        startDate: timeRange.start,
-        endDate: timeRange.end,
-        relativeTimeRange,
-        viewTimeRangeErrorMessage: this.getViewTimeRangeErrorMessage(),
-      });
-      return;
-    }
-    await this.applySearchFilterUpdates({
-      startDate: timeRange.start,
-      endDate: timeRange.end,
-      relativeTimeRange,
-      viewTimeRangeErrorMessage: null,
-    });
-  };
-
-  resetSearchFilters = async () => {
-    if (this.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(this.pendingTimeRangeSearchTimeout);
-      this.pendingTimeRangeSearchTimeout = null;
-    }
-    if (this.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-      clearTimeout(this.runtime.pendingNamedEntityFilterSearchTimeout);
-      this.runtime.pendingNamedEntityFilterSearchTimeout = null;
-    }
-    if (this.runtime.pendingWebDomainFilterSearchTimeout != null) {
-      clearTimeout(this.runtime.pendingWebDomainFilterSearchTimeout);
-      this.runtime.pendingWebDomainFilterSearchTimeout = null;
-    }
-    this.runtime.latestNamedEntityFilterSearchRequestId += 1;
-    this.runtime.latestWebDomainFilterSearchRequestId += 1;
-
-    const sharedState = getInitialSharedSearchState({
-      ...this.deps,
-      ...this.currentInputs,
-    });
-    this.setDashboardMobileSearchState("vanilla");
-
-    await this.applySearchFilterUpdates(
-      {
-        query: sharedState?.query ?? "",
-        draftQuery: sharedState?.query ?? "",
-        selectedIndex: undefined,
-        isVectorSearchRequired: false,
-        relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
-        startDate: sharedState?.startDate,
-        endDate: sharedState?.endDate,
-        relativeTimeRange: "all-time",
-        contentTypes: sharedState?.contentTypes ?? [],
-        excludedContentTypes: sharedState
-          ? []
-          : getDefaultDashboardExcludedContentTypes(),
-        selectedTagIds: sharedState?.selectedTagIds ?? [],
-        selectedNamedEntityIds: [],
-        selectedDomains: [],
-        domainFilterQuery: "",
-        domainFilterOptions: [],
-        domainFilterHasMore: false,
-        domainFiltersLoadState: this.currentInputs.sharedSearchScope
-          ? "success"
-          : "pristine",
-        domainFiltersLoadError: null,
-        namedEntityFilterQuery: "",
-        namedEntityFilterOptions: [],
-        namedEntityFilterHasMore: false,
-        namedEntityFilterCursor: undefined,
-        loadMoreNamedEntityFiltersState: "pristine",
-        loadMoreNamedEntityFiltersError: null,
-        tagFilterMode:
-          sharedState?.tagFilterMode ?? DEFAULT_TAG_FILTER_MATCH_MODE,
-        sortBy: sharedState?.sortBy,
-        selectedViewId: undefined,
-        selectedContentScope: "library",
-        selectedViewScope: undefined,
-        viewTimeRangeErrorMessage: null,
-      },
-      { resetSelectionView: true },
-    );
-    void this.filterOptions.loadWebDomainFilterOptions("");
-  };
+  setStartDate = this.filterUpdates.setStartDate;
+  setEndDate = this.filterUpdates.setEndDate;
+  setRelativeTimeRange = this.filterUpdates.setRelativeTimeRange;
+  resetSearchFilters = this.filterUpdates.resetSearchFilters;
 
   clearFilterSelections = async () => {
-    if (this.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(this.pendingTimeRangeSearchTimeout);
-      this.pendingTimeRangeSearchTimeout = null;
+    if (this.runtime.pendingTimeRangeSearchTimeout != null) {
+      clearTimeout(this.runtime.pendingTimeRangeSearchTimeout);
+      this.runtime.pendingTimeRangeSearchTimeout = null;
     }
 
     const sharedState = getInitialSharedSearchState({
@@ -3355,7 +3022,7 @@ export class SearchLogic extends Logic<
       ...this.currentInputs,
     });
 
-    await this.applySearchFilterUpdates(
+    await this.filterUpdates.applySearchFilterUpdates(
       {
         selectedIndex: undefined,
         relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
@@ -3381,9 +3048,9 @@ export class SearchLogic extends Logic<
 
   /** Resets the filters that the sidebar's Filters section shows; the selected view and the library source stay. */
   clearFilterSectionSelections = async () => {
-    if (this.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(this.pendingTimeRangeSearchTimeout);
-      this.pendingTimeRangeSearchTimeout = null;
+    if (this.runtime.pendingTimeRangeSearchTimeout != null) {
+      clearTimeout(this.runtime.pendingTimeRangeSearchTimeout);
+      this.runtime.pendingTimeRangeSearchTimeout = null;
     }
 
     const sharedState = getInitialSharedSearchState({
@@ -3391,7 +3058,7 @@ export class SearchLogic extends Logic<
       ...this.currentInputs,
     });
 
-    await this.applySearchFilterUpdates({
+    await this.filterUpdates.applySearchFilterUpdates({
       selectedIndex: undefined,
       startDate: sharedState?.startDate,
       endDate: sharedState?.endDate,
@@ -3423,11 +3090,11 @@ export class SearchLogic extends Logic<
 
     switch (section) {
       case "timeRange":
-        if (this.pendingTimeRangeSearchTimeout != null) {
-          clearTimeout(this.pendingTimeRangeSearchTimeout);
-          this.pendingTimeRangeSearchTimeout = null;
+        if (this.runtime.pendingTimeRangeSearchTimeout != null) {
+          clearTimeout(this.runtime.pendingTimeRangeSearchTimeout);
+          this.runtime.pendingTimeRangeSearchTimeout = null;
         }
-        await this.applySearchFilterUpdates({
+        await this.filterUpdates.applySearchFilterUpdates({
           selectedIndex: undefined,
           startDate: sharedState?.startDate,
           endDate: sharedState?.endDate,
@@ -3436,7 +3103,7 @@ export class SearchLogic extends Logic<
         });
         return;
       case "contentTypes":
-        await this.applySearchFilterUpdates({
+        await this.filterUpdates.applySearchFilterUpdates({
           selectedIndex: undefined,
           contentTypes: sharedState?.contentTypes ?? [],
           excludedContentTypes: sharedState
@@ -3445,13 +3112,13 @@ export class SearchLogic extends Logic<
         });
         return;
       case "domains":
-        await this.applySearchFilterUpdates({
+        await this.filterUpdates.applySearchFilterUpdates({
           selectedIndex: undefined,
           selectedDomains: [],
         });
         return;
       case "namedEntities":
-        await this.applySearchFilterUpdates({
+        await this.filterUpdates.applySearchFilterUpdates({
           selectedIndex: undefined,
           selectedNamedEntityIds: [],
         });
@@ -3460,7 +3127,7 @@ export class SearchLogic extends Logic<
         if (this.state.isSharedTagsLocked) {
           return;
         }
-        await this.applySearchFilterUpdates({
+        await this.filterUpdates.applySearchFilterUpdates({
           selectedIndex: undefined,
           selectedTagIds: sharedState?.selectedTagIds ?? [],
           tagFilterMode:
@@ -3504,7 +3171,7 @@ export class SearchLogic extends Logic<
     } else {
       excludedContentTypes.splice(excludedIndex, 1);
     }
-    await this.applySearchFilterUpdates({
+    await this.filterUpdates.applySearchFilterUpdates({
       contentTypes,
       excludedContentTypes,
     });
@@ -3522,7 +3189,7 @@ export class SearchLogic extends Logic<
     } else {
       selectedTagIds.splice(index, 1);
     }
-    await this.applySearchFilterUpdates({
+    await this.filterUpdates.applySearchFilterUpdates({
       selectedTagIds,
       selectedContentScope: "library",
       selectedViewId: undefined,
@@ -3542,7 +3209,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    await this.applySearchFilterUpdates({
+    await this.filterUpdates.applySearchFilterUpdates({
       selectedTagIds: [...this.state.selectedTagIds, tagId],
       contentTypes: this.state.contentTypes.includes("twitter")
         ? this.state.contentTypes
@@ -3566,7 +3233,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    await this.applySearchFilterUpdates({
+    await this.filterUpdates.applySearchFilterUpdates({
       tagFilterMode: getNextTagFilterMatchMode(this.state.tagFilterMode),
     });
   };
@@ -3582,7 +3249,7 @@ export class SearchLogic extends Logic<
     }
     const wasFiltersOpen = this.state.isFiltersOpen;
     this.postInitial.releaseDeferredFilterSidebarData();
-    await this.applySearchFilterUpdates(
+    await this.filterUpdates.applySearchFilterUpdates(
       {
         selectedTagIds,
         isFiltersOpen: true,
@@ -3605,7 +3272,7 @@ export class SearchLogic extends Logic<
 
   toggleFilters = () => {
     const nextIsOpen = !this.state.isFiltersOpen;
-    this.notifyFiltersOpenChange(nextIsOpen);
+    this.filterUpdates.notifyFiltersOpenChange(nextIsOpen);
     this.setState({
       isFiltersOpen: nextIsOpen,
     });
@@ -3627,7 +3294,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    this.notifyFiltersOpenChange(true);
+    this.filterUpdates.notifyFiltersOpenChange(true);
     this.setState({
       isFiltersOpen: true,
     });
@@ -3668,13 +3335,15 @@ export class SearchLogic extends Logic<
   hideNotes = this.view.hideNotes;
 
   setRelevanceThreshold = (threshold: number) => {
-    this.applySearchFilterStateUpdates({ relevanceThreshold: threshold });
+    this.filterUpdates.applySearchFilterStateUpdates({
+      relevanceThreshold: threshold,
+    });
   };
 
   confirmRelevanceThreshold = () => {
     if (this.state.query.trim()) {
       this.searchPerformance.noteFilterChange();
-      void this.runLatestFilterSidebarSearchAfterUiPaint(() =>
+      void this.filterUpdates.runLatestFilterSidebarSearchAfterUiPaint(() =>
         this.runHybridSearch({ performance: "filter-change" }),
       );
     }
