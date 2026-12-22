@@ -1,4 +1,4 @@
-import type { HighlightHoverUser } from "@/features/annotations/ui/highlight-user-bubbles";
+import type { HighlightHoverUser } from "@/features/annotations/types";
 import type { HighlightAnchoringGlobalState } from "../ui/highlight-anchoring-types";
 import {
   findAnnotationsBySelectorId,

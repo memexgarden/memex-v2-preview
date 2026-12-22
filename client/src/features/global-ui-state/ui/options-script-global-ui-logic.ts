@@ -1,5 +1,5 @@
 import { getUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
-import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highlight-user-bubbles";
+import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import { isEmulator } from "@/utils/env";
 import type { OptionsScriptEvent } from "@/options-script/events";

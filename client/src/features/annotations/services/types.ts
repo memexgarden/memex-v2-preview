@@ -11,7 +11,7 @@ import type { Selector } from "@/features/annotations/types/api";
 import type {
   HighlightHoverUser,
   HighlightUserBubbleContext,
-} from "@/features/annotations/ui/highlight-user-bubbles";
+} from "@/features/annotations/types";
 
 export interface AnnotationBrowserServiceInterface {
   getPageUrl(): string | null;

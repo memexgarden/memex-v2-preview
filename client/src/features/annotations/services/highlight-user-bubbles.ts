@@ -4,7 +4,7 @@ import type {
   HighlightHoverUser,
   HighlightUserBubbleContext,
   HighlightUserBubblesMountParams,
-} from "@/features/annotations/ui/highlight-user-bubbles";
+} from "@/features/annotations/types";
 /**
  * Loads the module that mounts the avatars of a shared highlight's authors.
  * A runtime without it renders highlights without avatars and never bundles

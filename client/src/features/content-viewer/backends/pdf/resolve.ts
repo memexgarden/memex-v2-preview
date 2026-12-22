@@ -3,7 +3,7 @@ import type {
   PdfDocumentPage,
 } from "@app/common/features/page-interactions/types";
 import { mapPdfContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { extractPdfXmpMetadataFromBytes } from "@/features/pdf-metadata/logic/logic";
+import { extractPdfXmpMetadataFromBytes } from "@/features/core/utils/pdf-xmp";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type {
@@ -15,7 +15,7 @@ import {
   type CachedContentViewerFile,
   type ContentViewerFilesStorageInterface,
 } from "../../storage";
-import type { PdfSourceServiceInterface } from "../../services/pdf-source";
+import type { PdfSourceServiceInterface } from "../../services/types";
 
 type PdfMetadataResult = {
   info: Record<string, string | undefined>;

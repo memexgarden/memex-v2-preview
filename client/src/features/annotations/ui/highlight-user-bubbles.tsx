@@ -1,4 +1,3 @@
-import type { App } from "@/features/core/types";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import noteIconSvg from "@/files/icons/note.svg?raw";
 import { Button } from "@/features/core/ui/coss/button";
@@ -13,35 +12,16 @@ import {
 import type { ComponentType } from "react";
 import type { ProfileCardTriggerProps } from "@/features/profile-card/types";
 import { useResolvedImageCandidate } from "@/features/image-support/ui/use-resolved-image-candidate";
-import {
-  ExtUIContextProvider,
-  type ExtUIContextProviderProps,
-} from "@/ui-scripts/context-provider";
+import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
 import { CommentIcon } from "@/features/icons";
+import type {
+  HighlightHoverUser,
+  HighlightUserBubbleContext,
+  HighlightUserBubblesMountParams,
+} from "../types";
 
-export type HighlightHoverUser = {
-  id: string;
-  name?: string | null;
-  annotationId?: string;
-  hasAnnotationNote?: boolean;
-};
-export type HighlightUserBubbleContext = Pick<
-  ExtUIContextProviderProps,
-  "services" | "bgModules" | "events" | "globalLogic" | "globalState"
-> &
-  // The bubbles do not read the capabilities, but the UI context needs
-  // them; a host without the full app UI gives none and gets the static
-  // avatars.
-  Pick<Partial<ExtUIContextProviderProps>, "shadowRoot" | "uiCapabilities"> & {
-    app: App;
-  };
 const getUserAvatarInitial = (user: HighlightHoverUser): string =>
   user.name?.trim().split(/\s+/)[0]?.charAt(0).toUpperCase() || "?";
-export type HighlightUserBubblesMountParams = {
-  container: HTMLElement;
-  users: HighlightHoverUser[];
-  context?: HighlightUserBubbleContext;
-};
 
 export function mountHighlightUserBubbles(
   params: HighlightUserBubblesMountParams & {

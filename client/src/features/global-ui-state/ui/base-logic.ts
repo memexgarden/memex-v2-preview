@@ -5,7 +5,7 @@ import type {
   LogicPluginFactories,
   TaskName,
 } from "@app/common/features/core/logic/logic";
-import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highlight-user-bubbles";
+import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { ExtGlobalUIState } from "../types";

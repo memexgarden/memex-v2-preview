@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { getUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
-import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highlight-user-bubbles";
+import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import type { ContentScriptEvent } from "@/content-script/events";
 import { BaseGlobalUILogic } from "./base-logic";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
