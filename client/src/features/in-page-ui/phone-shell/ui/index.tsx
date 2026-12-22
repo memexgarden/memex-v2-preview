@@ -5,7 +5,6 @@ import {
   DrawerMenuSeparator,
 } from "@/features/core/ui/coss/drawer";
 import { MOBILE_GLASS_BOTTOM_ICON_CLASS } from "@/features/core/ui/mobile-glass";
-import { cn } from "@/features/core/ui/coss/lib/utils";
 import { CommentIcon, PencilIcon } from "@/features/icons";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
@@ -51,11 +50,12 @@ function renderPhoneShellActionIcon(
   return (
     <SourceIcon
       icon={action.icon}
-      className={cn(
-        MOBILE_GLASS_BOTTOM_ICON_CLASS,
-        action.icon === CommentIcon && action.iconFilled && "fill-current/30",
-      )}
-      filled={action.iconFilled}
+      className={MOBILE_GLASS_BOTTOM_ICON_CLASS}
+      filled={
+        action.icon === CommentIcon && action.iconFilled
+          ? "tinted"
+          : action.iconFilled
+      }
     />
   );
 }

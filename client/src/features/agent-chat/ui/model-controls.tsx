@@ -324,42 +324,45 @@ export const AIChatModelSelectorDropdown: FC<
                         ) : null}
                         {props.onToggleFavoriteModel &&
                         model.id !== props.defaultOption?.id ? (
-                          <LazyTooltip
-                            content={`${
-                              isFavorite
-                                ? "Remove from favourites"
-                                : "Add to favourites"
-                            } (${state.modKeyLabel}D)`}
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={
-                                  isFavorite
-                                    ? "Remove from favourites"
-                                    : "Add to favourites"
-                                }
-                                aria-keyshortcuts={
-                                  state.modKeyLabel === "⌘"
-                                    ? "Meta+D"
-                                    : "Control+D"
-                                }
-                                aria-pressed={isFavorite}
-                                className={cn(
-                                  "ms-2",
-                                  !isFavorite &&
-                                    "opacity-0 group-hover:opacity-100 group-data-highlighted:opacity-100",
-                                )}
-                                onClick={(event) =>
-                                  logic.handleFavoriteClick(event, model.id)
-                                }
-                              />
-                            }
+                          <div
+                            className={cn(
+                              "ms-2 flex shrink-0",
+                              !isFavorite &&
+                                "opacity-0 group-hover:opacity-100 group-data-highlighted:opacity-100",
+                            )}
                           >
-                            <StarIcon
-                              className={cn(isFavorite && "fill-current")}
-                            />
-                          </LazyTooltip>
+                            <LazyTooltip
+                              content={`${
+                                isFavorite
+                                  ? "Remove from favourites"
+                                  : "Add to favourites"
+                              } (${state.modKeyLabel}D)`}
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  aria-label={
+                                    isFavorite
+                                      ? "Remove from favourites"
+                                      : "Add to favourites"
+                                  }
+                                  aria-keyshortcuts={
+                                    state.modKeyLabel === "⌘"
+                                      ? "Meta+D"
+                                      : "Control+D"
+                                  }
+                                  aria-pressed={isFavorite}
+                                  onClick={(event) =>
+                                    logic.handleFavoriteClick(event, model.id)
+                                  }
+                                />
+                              }
+                            >
+                              <StarIcon
+                                className={cn(isFavorite && "fill-current")}
+                              />
+                            </LazyTooltip>
+                          </div>
                         ) : null}
                         {isFavorite &&
                         !shouldRenderAsMobileSheet &&

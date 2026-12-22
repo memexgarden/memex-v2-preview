@@ -228,11 +228,10 @@ export const SidebarActionRibbon = ({
                     <SourceIcon
                       icon={moreConfig.icon}
                       size="16px"
-                      filled={moreConfig.iconFilled}
-                      className={
+                      filled={
                         moreConfig.icon === CommentIcon && moreConfig.iconFilled
-                          ? "fill-current/30"
-                          : undefined
+                          ? "tinted"
+                          : moreConfig.iconFilled
                       }
                     />
                     {moreConfig.label}

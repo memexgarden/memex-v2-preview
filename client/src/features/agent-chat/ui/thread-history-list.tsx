@@ -218,21 +218,26 @@ function ThreadHistoryRow(props: {
           </span>
         </span>
       </button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Actions for ${title}`}
-        disabled={props.isBusy}
+      <div
         className={cn(
-          "absolute end-1.5 top-2",
+          "absolute end-1.5 top-2 flex",
+          // A busy row keeps the dimmed button visible.
           !props.touchMode &&
             !props.menuOpen &&
+            !props.isBusy &&
             "opacity-0 group-hover/thread-row:opacity-100 group-focus-within/thread-row:opacity-100",
         )}
-        onClick={(event) => props.onOpenMenu(event.currentTarget)}
       >
-        <EllipsisIcon />
-      </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Actions for ${title}`}
+          disabled={props.isBusy}
+          onClick={(event) => props.onOpenMenu(event.currentTarget)}
+        >
+          <EllipsisIcon />
+        </Button>
+      </div>
     </div>
   );
 }
