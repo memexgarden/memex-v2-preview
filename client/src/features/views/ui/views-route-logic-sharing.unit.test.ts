@@ -107,6 +107,25 @@ describe("ViewsRouteLogic share link creation", () => {
     });
   });
 
+  it("adds the new link to the views of the reader cache", async () => {
+    const listViews = async () => {
+      throw new Error("The cache has the views");
+    };
+    const { logic, cachedViews } = await setupViewsRouteLogicTest({
+      readerViews: [buildView("a"), buildView("b")],
+      remote: { search: { listViews, shareView: shareView().shareView } },
+    });
+    logic.openShareModal(logic.state.views[0]!);
+
+    await logic.createSharedViewLink();
+
+    expect(cachedViews).toHaveLength(1);
+    expect(
+      cachedViews[0]?.map((view) => view.sharing?.links?.length ?? 0),
+    ).toEqual([1, 0]);
+    expect(logic.getSharingLinks()).toHaveLength(1);
+  });
+
   it("shows the link without the copied mark when the copy fails", async () => {
     const { logic } = await setupViewsRouteLogicTest({
       views: [buildView("a")],

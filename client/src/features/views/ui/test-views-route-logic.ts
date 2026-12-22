@@ -56,6 +56,8 @@ export function buildView(
  */
 export async function setupViewsRouteLogicTest(options?: {
   views?: ViewListItem[];
+  /** Views that the reader cache already loaded. */
+  readerViews?: ViewListItem[];
   remote?: Remote;
   user?: { id: string; name?: string | null } | null;
   publicUserProfilesById?: Record<string, PublicUserProfile>;
@@ -129,7 +131,9 @@ export async function setupViewsRouteLogicTest(options?: {
       hydrateCurrentUserPublicProfile: options?.hydrateCurrentUserPublicProfile,
     },
     viewsReader: {
-      state: { loadState: "pristine", views: [] },
+      state: options?.readerViews
+        ? { loadState: "success", views: options.readerViews }
+        : { loadState: "pristine", views: [] },
       setCachedViews: (views: ViewListItem[]) => {
         cachedViews.push(views);
       },

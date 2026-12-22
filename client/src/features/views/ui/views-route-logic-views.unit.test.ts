@@ -254,6 +254,31 @@ describe("ViewsRouteLogic view editor", () => {
     });
   });
 
+  it("runs the waiting open request for the view that the save creates", async () => {
+    const handled: unknown[] = [];
+    const openRequest = {
+      viewAction: { id: 1, type: "share" as const, viewId: "new" },
+    };
+    const { logic } = await setupViewsRouteLogicTest({
+      remote: {
+        search: {
+          createView: async (input) => ({ view: savedView(input, "new") }),
+        },
+      },
+      inputs: {
+        openRequest,
+        onOpenRequestHandled: (request) => handled.push(request),
+      },
+    });
+    expect(logic.state.sharingViewId).toBeNull();
+    logic.openCreateModal({ titleDraft: "Reading" });
+
+    await logic.createView();
+
+    expect(logic.state.sharingViewId).toBe("new");
+    expect(handled).toEqual([openRequest]);
+  });
+
   it("creates a view of the whole library without rules", async () => {
     const created: CreateViewInput[] = [];
     const { logic } = await setupViewsRouteLogicTest({
