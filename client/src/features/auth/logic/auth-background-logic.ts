@@ -35,31 +35,15 @@ import {
   MEMEX_OFFSCREEN_AUTH_START,
   type OffscreenAuthStartResponse,
 } from "../offscreen-messages";
-import {
-  getMemexUrl,
-  isMemexGetStartedPage,
-  isMemexPage,
-  isMemexUrl,
-} from "@/utils/memex-url-utils";
 import { getNewUserLandingUrl } from "../utils/new-user-onboarding-url";
 import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
-import {
-  EXTENSION_ONBOARDING_QUERY_PARAM,
-  EXTENSION_ONBOARDING_STARTED_PROGRESS_ID,
-} from "@app/common/features/onboarding/extension-progress";
 import {
   LANDING_DEMO_DEFAULT_SLUG,
   isDemoUserId,
 } from "@app/common/features/demo-mode/types";
-import {
-  attachExtensionSessionLinkNavigationListener,
-  type ExtensionSessionLinkNavigation,
-} from "../utils/extension-session-link-navigation";
 import type { AuthBrowserWindow } from "../services/types";
-import { getApiUrl } from "@/setup/api-url";
 import {
   getClientTimeZone,
-  isLinkableAuthUser,
   isRecentlyCreatedAuthUser,
 } from "../utils/auth-user-checks";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
@@ -86,10 +70,17 @@ import {
   updateStoredUserSettings,
 } from "../utils/update-stored-user";
 import { withUserHydrationTimeout } from "../utils/user-hydration-timeout";
+import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
+import {
+  setupExtensionSessionLink,
+  unlinkExtensionSessionForSignOut,
+} from "../utils/extension-session-link";
+import { getExtensionSessionLinkSide } from "../utils/extension-session-link-side";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 declare const self: ServiceWorkerGlobalScope;
 type AuthBackgroundPlugins = {
   currentUser: CurrentUserPlugin;
+  sessionLink: ExtensionSessionLinkPlugin;
   userInitialization: UserInitializationPlugin;
 };
 export class AuthBackgroundLogic extends LogicWithRPC<
@@ -106,7 +97,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   private isSyncSetup = false;
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private hasCompletedInitialAuthRead = false;
-  private extensionOnboardingHandoffInProgress = false;
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
@@ -417,6 +407,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       },
       plugins: {
         currentUser: () => new CurrentUserPlugin({ currentUserCacheStorage }),
+        sessionLink: () => new ExtensionSessionLinkPlugin(),
         userInitialization: (pluginDeps) =>
           new UserInitializationPlugin(pluginDeps),
       },
@@ -427,20 +418,27 @@ export class AuthBackgroundLogic extends LogicWithRPC<
    * receiver has the tab of the call.
    */
   private operationContext(): AuthOperationContext {
-    const { services, storage, extensionBrowser, isWebApp } = this.deps;
+    const { services, storage } = this.deps;
     return {
       auth: services.auth,
       cloudFunctions: services.cloudFunctions,
       logger: services.logger,
       userStorage: storage.user,
-      extensionBrowser,
-      isWebApp,
+      errorHandling: services.errorHandling,
+      extensionSessionLinkStorage: this.deps.extensionSessionLinkStorage,
+      extensionBrowser: this.deps.extensionBrowser,
+      isWebApp: this.deps.isWebApp,
+      isObsidian: this.deps.isObsidian,
+      disableExtensionAuthSync: this.deps.disableExtensionAuthSync,
       ...this.plugins,
       events: this.events,
       callingTabId: this.rpcContext?.callingTabId,
       getCurrentAuthUser: () => this.getCurrentAuthUser(),
       setCurrentAuthUser: (authUser) => {
         this.currentAuthUser = authUser;
+      },
+      setSyncState: (syncState) => {
+        this.setState({ syncState });
       },
     };
   }
@@ -487,7 +485,11 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       } else {
         this.initialSyncPromise = timeDashboardLoad(
           "auth.initialize:setup-extension-session-link",
-          () => this.setupExtensionSessionLink(),
+          () =>
+            setupExtensionSessionLink({
+              ...this.operationContext(),
+              registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+            }),
         );
         // Captured in the run; waitForSync callers still see it.
         this.initialSyncPromise.catch(() => undefined);
@@ -588,7 +590,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     if (
       authUser != null ||
       this.initialSyncPromise == null ||
-      this.getExtensionSessionLinkSide() !== "web"
+      getExtensionSessionLinkSide(this.deps) !== "web"
     ) {
       return authUser;
     }
@@ -1069,28 +1071,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async signOut() {
-    await this.unlinkExtensionSessionForSignOut();
+    await unlinkExtensionSessionForSignOut(this.operationContext());
     await this.plugins.currentUser.clear();
     await this.deps.services.auth.signOut();
-  }
-  // The other side of this browser keeps its own session but must not
-  // sign this side in again.
-  private async unlinkExtensionSessionForSignOut(): Promise<void> {
-    if (!this.getExtensionSessionLinkSide()) {
-      return;
-    }
-    try {
-      const authUser = await this.deps.services.auth.getCurrentUser();
-      if (authUser && isLinkableAuthUser(authUser)) {
-        await this.deps.services.auth.unlinkExtensionSession();
-      }
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "Sign out: remove the extension sign-in link",
-        errorClass: "red",
-      });
-      throw error;
-    }
   }
   async deleteAccount() {
     await this.deps.services.cloudFunctions.call("delete-user-account", {});
@@ -1323,468 +1306,5 @@ export class AuthBackgroundLogic extends LogicWithRPC<
           "The extension authentication runtime did not respond.",
       );
     }
-  }
-  private getExtensionSessionLinkSide(): "web" | "extension" | null {
-    if (this.deps.disableExtensionAuthSync) {
-      return null;
-    }
-    if (this.deps.isWebApp) {
-      // The link cookie is first-party: the web app uses it only where
-      // it shares the instance origin (hosted and self-hosted, not a
-      // local dev server on another port).
-      return typeof window !== "undefined" &&
-        new URL(getApiUrl()).origin === window.location.origin
-        ? "web"
-        : null;
-    }
-    if (this.deps.isObsidian) {
-      return null;
-    }
-    return this.deps.extensionBrowser.hasCompletedNavigationEvent()
-      ? "extension"
-      : null;
-  }
-  // The web app and the extension sign each other in through the
-  // instance's sign-in link (see extension-session-link in common).
-  private async setupExtensionSessionLink(): Promise<void> {
-    const side = this.getExtensionSessionLinkSide();
-    if (!side) {
-      this.setState({
-        syncState: "success",
-      });
-      return;
-    }
-    if (side === "extension") {
-      const detach = attachExtensionSessionLinkNavigationListener(
-        (navigation) => {
-          void this.handleExtensionSessionLinkNavigation(navigation);
-        },
-      );
-      if (detach) {
-        this.registerCleanup(detach);
-      }
-    }
-    this.registerCleanup(
-      this.deps.services.auth.onAuthStateChanged(() => {
-        // Failures are captured and kept in syncState.
-        void this.reconcileExtensionSessionLink().catch(() => undefined);
-      }),
-    );
-    await this.reconcileExtensionSessionLink();
-  }
-  private async handleExtensionSessionLinkNavigation(
-    navigation: ExtensionSessionLinkNavigation,
-  ): Promise<void> {
-    try {
-      const { getActiveBackendProfile } =
-        await import("@/features/self-hosting/extension/backend-profiles");
-      const { discovery } = await getActiveBackendProfile();
-      const origin = new URL(navigation.url).origin;
-      if (
-        origin !== new URL(discovery.publicOrigin).origin &&
-        origin !== new URL(discovery.appUrl).origin
-      ) {
-        return;
-      }
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "Extension sign-in link: match instance navigation",
-        errorClass: "yellow",
-      });
-      return;
-    }
-    // Failures are captured and kept in syncState.
-    await this.reconcileExtensionSessionLink(navigation).catch(() => undefined);
-  }
-  private extensionSessionLinkRun: Promise<void> | null = null;
-  private isExtensionSessionLinkRunRequested = false;
-  private pendingExtensionSessionLinkNavigation: ExtensionSessionLinkNavigation | null =
-    null;
-  /** Runs one reconciliation at a time, and once more for requests made meanwhile. */
-  private reconcileExtensionSessionLink(
-    navigation: ExtensionSessionLinkNavigation | null = null,
-  ): Promise<void> {
-    this.isExtensionSessionLinkRunRequested = true;
-    this.pendingExtensionSessionLinkNavigation =
-      navigation ?? this.pendingExtensionSessionLinkNavigation;
-    if (!this.extensionSessionLinkRun) {
-      this.extensionSessionLinkRun = (async () => {
-        let failure: { error: unknown } | null = null;
-        try {
-          while (this.isExtensionSessionLinkRunRequested) {
-            this.isExtensionSessionLinkRunRequested = false;
-            const nextNavigation = this.pendingExtensionSessionLinkNavigation;
-            this.pendingExtensionSessionLinkNavigation = null;
-            try {
-              await this.runExtensionSessionLinkReconciliation(nextNavigation);
-              failure = null;
-            } catch (error) {
-              failure = { error };
-            }
-          }
-        } finally {
-          this.extensionSessionLinkRun = null;
-        }
-        if (failure) {
-          throw failure.error;
-        }
-      })();
-    }
-    return this.extensionSessionLinkRun;
-  }
-  /**
-   * Without a session, sign in through this browser's link. With a session
-   * this client has not linked yet (a new sign-in), record it as the link.
-   */
-  private async runExtensionSessionLinkReconciliation(
-    navigation: ExtensionSessionLinkNavigation | null,
-  ): Promise<void> {
-    const { auth } = this.deps.services;
-    this.setState({
-      syncState: "running",
-    });
-    try {
-      const sessionId = await auth.getCurrentSessionId();
-      if (!sessionId) {
-        const restored = await auth.restoreLinkedExtensionSession();
-        if (restored) {
-          const restoredSessionId = await auth.getCurrentSessionId();
-          if (restoredSessionId) {
-            await this.deps.extensionSessionLinkStorage.setLinkedSessionId(
-              restoredSessionId,
-            );
-          }
-          await this.plugins.userInitialization.initializeOnce({
-            userId: restored.user.uid,
-            accessToken: restored.session.accessToken,
-          });
-          if (navigation) {
-            await this.activateExistingGetStartedTab({
-              sourceTabId: navigation.tabId,
-              sourceTabUrl: navigation.url,
-            });
-          }
-        }
-      } else if (
-        sessionId !==
-        (await this.deps.extensionSessionLinkStorage.getLinkedSessionId())
-      ) {
-        const authUser = await auth.getCurrentUser();
-        if (authUser && isLinkableAuthUser(authUser)) {
-          await auth.linkExtensionSession();
-        }
-        await this.deps.extensionSessionLinkStorage.setLinkedSessionId(
-          sessionId,
-        );
-        if (
-          this.getExtensionSessionLinkSide() === "extension" &&
-          authUser &&
-          isLinkableAuthUser(authUser)
-        ) {
-          await this.handoffExtensionOnboardingTabsAfterExtensionSignIn();
-        }
-      }
-      this.setState({
-        syncState: "success",
-      });
-    } catch (error) {
-      this.setState({
-        syncState: "error",
-      });
-      this.deps.services.errorHandling.captureError(error, {
-        context: "Extension sign-in link",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
-  }
-  private async handoffExtensionOnboardingTabsAfterExtensionSignIn(): Promise<void> {
-    if (
-      !this.deps.extensionBrowser.hasTabs() ||
-      !this.deps.extensionBrowser.hasTabMethod("query") ||
-      !this.deps.extensionBrowser.hasTabMethod("update") ||
-      this.extensionOnboardingHandoffInProgress
-    ) {
-      return;
-    }
-    const onboardingTabs = (
-      await this.deps.extensionBrowser.queryTabs()
-    ).filter((tab) => {
-      const tabUrl = tab.url ?? tab.pendingUrl;
-      return (
-        tab.id != null &&
-        typeof tabUrl === "string" &&
-        (isMemexPage(tabUrl) || isMemexGetStartedPage(tabUrl)) &&
-        this.isExtensionOnboardingEntryUrl(tabUrl)
-      );
-    });
-    if (onboardingTabs.length === 0) {
-      return;
-    }
-    this.extensionOnboardingHandoffInProgress = true;
-    try {
-      const handoff = await this.resolveOnboardingHandoff();
-      if (!handoff.url) {
-        return;
-      }
-      const [primaryTab, ...extraTabs] = onboardingTabs;
-      if (primaryTab?.id != null) {
-        await this.deps.extensionBrowser.updateTab(primaryTab.id, {
-          url: handoff.url,
-        });
-      }
-      if (
-        this.deps.extensionBrowser.hasTabMethod("remove") &&
-        extraTabs.length > 0
-      ) {
-        await Promise.allSettled(
-          extraTabs
-            .filter((tab): tab is typeof tab & { id: number } => tab.id != null)
-            .map((tab) => this.deps.extensionBrowser.removeTab(tab.id)),
-        );
-      }
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "Extension onboarding tab handoff after sign-in",
-        errorClass: "yellow",
-      });
-    } finally {
-      this.extensionOnboardingHandoffInProgress = false;
-    }
-  }
-  private async activateExistingGetStartedTab(params: {
-    sourceTabId: number | null;
-    sourceTabUrl: string | null;
-  }) {
-    const sourceTabId = params.sourceTabId;
-    if (
-      sourceTabId == null ||
-      !this.deps.extensionBrowser.hasTabs() ||
-      !this.deps.extensionBrowser.hasTabMethod("query") ||
-      !this.deps.extensionBrowser.hasTabMethod("remove")
-    ) {
-      return;
-    }
-    let sourceTabUrl = params.sourceTabUrl;
-    if (this.deps.extensionBrowser.hasTabMethod("get")) {
-      let sourceTab: {
-        url?: string;
-        pendingUrl?: string;
-      } | null = null;
-      try {
-        sourceTab = await this.deps.extensionBrowser.getTab(sourceTabId);
-      } catch {
-        return;
-      }
-      sourceTabUrl = sourceTab?.url ?? sourceTab?.pendingUrl ?? sourceTabUrl;
-    }
-    if (
-      !sourceTabUrl ||
-      (!isMemexPage(sourceTabUrl) && !isMemexGetStartedPage(sourceTabUrl))
-    ) {
-      return;
-    }
-    const getStartedTabs = (
-      await this.deps.extensionBrowser.queryTabs()
-    ).filter((tab) => {
-      const tabUrl = tab.url ?? tab.pendingUrl;
-      return (
-        tab.id != null &&
-        typeof tabUrl === "string" &&
-        isMemexGetStartedPage(tabUrl)
-      );
-    });
-    const extensionOnboardingRequested =
-      this.isExtensionOnboardingEntryUrl(sourceTabUrl) ||
-      getStartedTabs.some((tab) =>
-        this.isExtensionOnboardingEntryUrl(tab.url ?? tab.pendingUrl ?? ""),
-      );
-    if (
-      !extensionOnboardingRequested ||
-      this.extensionOnboardingHandoffInProgress
-    ) {
-      return;
-    }
-    this.extensionOnboardingHandoffInProgress = true;
-    try {
-      const handoff = await this.resolveOnboardingHandoff();
-      if (!handoff.url) {
-        return;
-      }
-      if (handoff.keepGetStartedTab) {
-        const getStartedTab =
-          getStartedTabs.find((tab) => tab.id === sourceTabId) ??
-          getStartedTabs.find((tab) =>
-            this.isExtensionOnboardingEntryUrl(tab.url ?? tab.pendingUrl ?? ""),
-          ) ??
-          getStartedTabs[0];
-        const targetTabId = getStartedTab?.id ?? sourceTabId;
-        if (this.deps.extensionBrowser.hasTabMethod("update")) {
-          await this.deps.extensionBrowser.updateTab(targetTabId, {
-            active: true,
-            ...(getStartedTab != null &&
-            this.isExtensionOnboardingEntryUrl(
-              getStartedTab.url ?? getStartedTab.pendingUrl ?? "",
-            )
-              ? {}
-              : {
-                  url: handoff.url,
-                }),
-          });
-          if (
-            getStartedTab?.windowId != null &&
-            this.deps.extensionBrowser.hasWindowUpdate()
-          ) {
-            await this.deps.extensionBrowser
-              .updateWindow(getStartedTab.windowId, {
-                focused: true,
-              })
-              .catch(() => {});
-          }
-        }
-        const tabsToClose =
-          targetTabId === sourceTabId ||
-          !this.isExtensionOnboardingEntryUrl(sourceTabUrl)
-            ? []
-            : [sourceTabId];
-        await Promise.allSettled(
-          tabsToClose.map((tabId) =>
-            this.deps.extensionBrowser.removeTab(tabId),
-          ),
-        );
-        return;
-      }
-      if (!this.deps.extensionBrowser.hasTabMethod("create")) {
-        return;
-      }
-      const onboardingTab = await this.deps.extensionBrowser.createTab({
-        url: handoff.url,
-        active: true,
-      });
-      if (
-        onboardingTab.windowId != null &&
-        this.deps.extensionBrowser.hasWindowUpdate()
-      ) {
-        await this.deps.extensionBrowser
-          .updateWindow(onboardingTab.windowId, {
-            focused: true,
-          })
-          .catch(() => {});
-      }
-      const tabsToClose = new Set<number>();
-      for (const tab of getStartedTabs) {
-        if (
-          tab.id != null &&
-          this.isExtensionOnboardingEntryUrl(tab.url ?? tab.pendingUrl ?? "")
-        ) {
-          tabsToClose.add(tab.id);
-        }
-      }
-      if (this.isExtensionOnboardingEntryUrl(sourceTabUrl)) {
-        tabsToClose.add(sourceTabId);
-      }
-      await Promise.allSettled(
-        [...tabsToClose].map((tabId) =>
-          this.deps.extensionBrowser.removeTab(tabId),
-        ),
-      );
-    } catch (error) {
-      this.deps.services.logger.error(
-        "Failed to open onboarding handoff tab after auth sync",
-        { error },
-      );
-    } finally {
-      this.extensionOnboardingHandoffInProgress = false;
-    }
-  }
-  private isExtensionOnboardingEntryUrl(url: string): boolean {
-    try {
-      return (
-        new URL(url).searchParams.get(EXTENSION_ONBOARDING_QUERY_PARAM) === "1"
-      );
-    } catch {
-      return false;
-    }
-  }
-  private async resolveOnboardingHandoff(): Promise<{
-    url: string | null;
-    keepGetStartedTab: boolean;
-  }> {
-    const user = await this.refreshCurrentUser();
-    const onboardingPath = user?.onboardingPath;
-    if (!user || !onboardingPath) {
-      return {
-        url: getMemexUrl(`/get-started?${EXTENSION_ONBOARDING_QUERY_PARAM}=1`),
-        keepGetStartedTab: true,
-      };
-    }
-    const now = new Date().toISOString();
-    const { syncOnboardingExtensionState } =
-      await import("@app/common/features/onboarding/flow");
-    const syncedPath = syncOnboardingExtensionState({
-      path: onboardingPath,
-      extensionInstalled: true,
-      now,
-    });
-    if (
-      syncedPath.status === "in_progress" &&
-      syncedPath.progress.onboarding_complete == null
-    ) {
-      syncedPath.progress[EXTENSION_ONBOARDING_STARTED_PROGRESS_ID] ??= now;
-    }
-    const didSync =
-      JSON.stringify(syncedPath) !== JSON.stringify(onboardingPath);
-    if (didSync) {
-      await this.deps.storage.user.updateUser(user.id, {
-        onboardingPath: syncedPath,
-      });
-      const syncedUser = {
-        ...user,
-        onboardingPath: syncedPath,
-      };
-      await commitCurrentUser(this.operationContext(), {
-        user: syncedUser,
-      });
-    }
-    const nextPath = didSync ? syncedPath : onboardingPath;
-    return {
-      url: await this.resolveOnboardingPathUrl(nextPath),
-      keepGetStartedTab: this.shouldKeepGetStartedTab(nextPath),
-    };
-  }
-  private async resolveOnboardingPathUrl(
-    path: OnboardingPathDoc,
-  ): Promise<string | null> {
-    if (this.shouldKeepGetStartedTab(path)) {
-      return getMemexUrl(`/get-started?${EXTENSION_ONBOARDING_QUERY_PARAM}=1`);
-    }
-    if (
-      path.status !== "in_progress" ||
-      path.progress.onboarding_complete != null
-    ) {
-      return getMemexUrl("/dashboard");
-    }
-    const runtime = {
-      platform: "desktop" as const,
-      extensionInstalled: true,
-    };
-    const { getCurrentOnboardingStepId, getOnboardingStepEntryUrl } =
-      await import("@app/common/features/onboarding/flow");
-    const currentStepId = getCurrentOnboardingStepId(path, runtime);
-    const entryUrl = getOnboardingStepEntryUrl(path, currentStepId, runtime);
-    if (entryUrl == null) {
-      return getMemexUrl("/dashboard");
-    }
-    const target = new URL(entryUrl, getMemexUrl("/"));
-    return isMemexUrl(target.toString())
-      ? getMemexUrl(`${target.pathname}${target.search}${target.hash}`)
-      : target.toString();
-  }
-  private shouldKeepGetStartedTab(path: OnboardingPathDoc): boolean {
-    return (
-      path.status === "in_progress" &&
-      path.progress.onboarding_complete == null &&
-      path.progress.questionnaire == null
-    );
   }
 }
