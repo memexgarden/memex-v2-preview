@@ -1,5 +1,4 @@
 import { type PageNoteLoad } from "./page-note-load";
-import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
 import type {
@@ -14,7 +13,6 @@ import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
-import type { ContentEntityTags } from "@/features/page-interactions/logic/types";
 import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 import type { UserDoc } from "@app/common/features/users/types";
@@ -32,35 +30,16 @@ import type {
   ContentType,
   ImageContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import {
-  SettingsGlobalLogicPlugin,
-  SettingsGlobalLogicPluginState,
-} from "@/features/settings/logic-plugin";
-import {
-  TagsGlobalLogicPlugin,
-  TagsGlobalLogicPluginState,
-} from "@/features/tag-picker/logic-plugin";
-import {
-  ViewsGlobalLogicPlugin,
-  type ViewsGlobalLogicPluginState,
-} from "@/features/views/logic-plugin";
-import {
-  AutoTaggingGlobalLogicPlugin,
-  type AutoTaggingGlobalLogicPluginState,
-} from "@/features/auto-tagging/logic-plugin";
+import { SettingsGlobalLogicPlugin } from "@/features/settings/logic-plugin";
+import { TagsGlobalLogicPlugin } from "@/features/tag-picker/logic-plugin";
+import { ViewsGlobalLogicPlugin } from "@/features/views/logic-plugin";
+import { AutoTaggingGlobalLogicPlugin } from "@/features/auto-tagging/logic-plugin";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
 import type { IconKeys, IconSource } from "@/features/icons/types";
-import {
-  HighlightAnchoringGlobalLogicPlugin,
-  HighlightAnchoringGlobalLogicPluginState,
-} from "@/features/annotations/global-logic-plugin";
-import {
-  OnboardingGlobalLogicPlugin,
-  type OnboardingGlobalLogicPluginState,
-} from "@/features/onboarding/logic-plugin";
+import { HighlightAnchoringGlobalLogicPlugin } from "@/features/annotations/global-logic-plugin";
+import { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import {
@@ -389,6 +368,19 @@ export abstract class BaseGlobalUILogic<
   readonly importDashboardUrls = this.parts.urlImports.importDashboardUrls;
   readonly loadPersistedUIState = this.parts.preferences.loadPersistedUIState;
   readonly toggleColorTheme = this.parts.preferences.toggleColorTheme;
+  readonly registerReaderDocumentPagePart =
+    this.parts.viewer.registerReaderDocumentPagePart;
+  readonly getReaderDocumentPagePart =
+    this.parts.viewer.getReaderDocumentPagePart;
+  readonly reconcileContentEntityTagCache =
+    this.parts.viewer.reconcileContentEntityTagCache;
+  readonly activateViewerContent = this.parts.viewer.activateViewerContent;
+  readonly setViewerStorageReady = this.parts.viewer.setViewerStorageReady;
+  readonly removeViewerSelectorFromCache =
+    this.parts.viewer.removeViewerSelectorFromCache;
+  readonly applyViewerBridgeState = this.parts.viewer.applyViewerBridgeState;
+  readonly applyViewerBridgePluginState =
+    this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
     this.parts.preferences.setColorThemePreference;
   readonly refreshContentEntities =
@@ -867,56 +859,6 @@ export abstract class BaseGlobalUILogic<
     this.setSharedState({ isSidebarOpen });
   }
 
-  // Kept on the host instance, never in the state shared with a page.
-  private readerDocument: {
-    getPageId: () => string | undefined;
-    part: ReaderDocumentPagePart;
-  } | null = null;
-
-  registerReaderDocumentPagePart(
-    getPageId: () => string | undefined,
-    part: ReaderDocumentPagePart,
-  ): () => void {
-    const document = { getPageId, part };
-    this.readerDocument = document;
-    const unsubscribe = this.events.listen((event) => {
-      if (
-        event.type !== "scrollToHighlight" ||
-        this.readerDocument !== document
-      )
-        return;
-      const signal = this.signal;
-      void part
-        .anchorAndScrollToSelector({ contentId: event.contentId })
-        .catch((error: unknown) => {
-          if (this.readerDocument !== document || signal.aborted) return;
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Reader scroll to highlight",
-              errorClass: "yellow",
-            },
-          });
-          this.events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Could not scroll to this highlight.",
-          } as EventType);
-        });
-    });
-    return () => {
-      unsubscribe();
-      if (this.readerDocument === document) this.readerDocument = null;
-    };
-  }
-
-  getReaderDocumentPagePart(pageId: string): ReaderDocumentPagePart | null {
-    return this.readerDocument?.getPageId() === pageId
-      ? this.readerDocument.part
-      : null;
-  }
-
   private externalCurrentPage: ExternalCurrentPage | null = null;
 
   /** Set by a host whose own document is not the page the UI works on. */
@@ -962,116 +904,6 @@ export abstract class BaseGlobalUILogic<
 
   dismissKindleImportLoginComplete(): void {
     this.setSharedState({ kindleImportLoginCompleteOverlay: null });
-  }
-
-  reconcileContentEntityTagCache(
-    tagsByContentId: Record<string, ContentEntityTags>,
-  ): void {
-    const currentContentEntities = this.state.contentEntities;
-    const nextContentEntities: Record<string, CachedContentEntity> = {
-      ...currentContentEntities,
-    };
-    let hasMatchedEntry = false;
-
-    for (const [contentId, tags] of Object.entries(tagsByContentId)) {
-      const existing = currentContentEntities[contentId];
-      if (!existing) {
-        continue;
-      }
-      hasMatchedEntry = true;
-      nextContentEntities[contentId] = {
-        ...existing,
-        tag_ids: tags.tagIds,
-        tag_ratings: tags.tagRatings,
-      };
-    }
-
-    if (!hasMatchedEntry) {
-      return;
-    }
-
-    const reconciled = keepUnchangedCacheEntries(
-      currentContentEntities,
-      nextContentEntities,
-    );
-    if (!reconciled.changed) {
-      return;
-    }
-
-    this.setSharedState({
-      contentEntities: reconciled.entries,
-    });
-  }
-
-  activateViewerContent(
-    contentEntityId: string,
-    options: { publicToken?: string; readyForStorageOps?: boolean } = {},
-  ): void {
-    this.setSharedState({
-      currentContentEntity: contentEntityId,
-      ...(options.publicToken !== undefined
-        ? {
-            publicTokenByContentEntityId: {
-              ...this.state.publicTokenByContentEntityId,
-              [contentEntityId]: options.publicToken,
-            },
-          }
-        : {}),
-      ...(options.readyForStorageOps !== undefined
-        ? { pageReadyForStorageOps: options.readyForStorageOps }
-        : {}),
-    });
-  }
-
-  setViewerStorageReady(pageReadyForStorageOps: boolean): void {
-    this.setSharedState({ pageReadyForStorageOps });
-  }
-
-  removeViewerSelectorFromCache(selectorId: string): void {
-    const contentEntities = { ...this.state.contentEntities };
-    delete contentEntities[selectorId];
-    const referencesByContentEntityId = Object.fromEntries(
-      Object.entries(this.state.referencesByContentEntityId).map(
-        ([contentId, references]) => [
-          contentId,
-          {
-            ...references,
-            contentEntityIds: filterContentEntityReferences(
-              references.contentEntityIds,
-              (reference) => reference.id !== selectorId,
-            ),
-          },
-        ],
-      ),
-    );
-    this.setSharedState({ contentEntities, referencesByContentEntityId });
-  }
-
-  applyViewerBridgeState(update: Partial<ExtGlobalUIState>): void {
-    this.setSharedState(update);
-  }
-
-  applyViewerBridgePluginState(update: {
-    settings?: Partial<SettingsGlobalLogicPluginState>;
-    tags?: Partial<TagsGlobalLogicPluginState>;
-    views?: Partial<ViewsGlobalLogicPluginState>;
-    autoTagging?: Partial<AutoTaggingGlobalLogicPluginState>;
-    highlightAnchoring?: Partial<HighlightAnchoringGlobalLogicPluginState>;
-    onboarding?: Partial<OnboardingGlobalLogicPluginState>;
-  }): void {
-    if (update.settings)
-      this.plugins.settings.applyViewerBridgeSnapshot(update.settings);
-    if (update.tags) this.plugins.tags.applyViewerBridgeSnapshot(update.tags);
-    if (update.views)
-      this.plugins.views.applyViewerBridgeSnapshot(update.views);
-    if (update.autoTagging)
-      this.plugins.autoTagging.applyViewerBridgeSnapshot(update.autoTagging);
-    if (update.highlightAnchoring)
-      this.plugins.highlightAnchoring.applyViewerBridgeSnapshot(
-        update.highlightAnchoring,
-      );
-    if (update.onboarding)
-      this.plugins.onboarding.applyViewerBridgeSnapshot(update.onboarding);
   }
 
   setTwitterBotDashboardViewer(

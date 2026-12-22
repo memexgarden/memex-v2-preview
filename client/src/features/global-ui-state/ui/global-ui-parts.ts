@@ -22,6 +22,7 @@ import { GlobalUIBackgroundListenersController } from "./global-ui-background-li
 import { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
 import { GlobalUIPreferencesController } from "./global-ui-preferences-controller";
+import { GlobalUIViewerController } from "./global-ui-viewer-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -48,6 +49,7 @@ export type GlobalUIParts = {
   urlImports: GlobalUIUrlImportsController;
   contentRefresh: GlobalUIContentRefreshController;
   preferences: GlobalUIPreferencesController;
+  viewer: GlobalUIViewerController;
 };
 
 /**
@@ -206,6 +208,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     urlImports: new GlobalUIUrlImportsController(deps),
     contentRefresh: new GlobalUIContentRefreshController(deps),
     preferences: new GlobalUIPreferencesController(deps),
+    viewer: new GlobalUIViewerController(deps),
   };
   return parts;
 }
