@@ -2,7 +2,6 @@ import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
-import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { BaseGlobalUILogic } from "./base-logic";
 import type {
   ExtUIDependencies,
@@ -76,6 +75,7 @@ export type GlobalUIHost = {
 
 /** What one part calls on another part. createGlobalUIParts links them. */
 export type GlobalUILinks = {
+  addAnnotationAwaitingReadConfirmation: GlobalUIOptimisticNotesController["addAnnotationAwaitingReadConfirmation"];
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
   applyContentEntityChanges: GlobalUIContentRefreshController["applyContentEntityChanges"];
   applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
@@ -92,6 +92,7 @@ export type GlobalUILinks = {
   checkExtensionValidity: GlobalUITabGuardsController["checkExtensionValidity"];
   clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
   collectReferencedSelectorsFromReferenceIds: GlobalUINoteReferencesController["collectReferencedSelectorsFromReferenceIds"];
+  confirmAnnotationRead: GlobalUIOptimisticNotesController["confirmAnnotationRead"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   createSaveContentBulkImportJobId: GlobalUIBulkImportProgressController["createSaveContentBulkImportJobId"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
@@ -100,7 +101,9 @@ export type GlobalUILinks = {
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   ensureValidContext: GlobalUITabGuardsController["ensureValidContext"];
   executeSaveNoteToPageRequest: GlobalUINoteSaveRequestController["executeSaveNoteToPageRequest"];
+  forgetAnnotationAwaitingReadConfirmation: GlobalUIOptimisticNotesController["forgetAnnotationAwaitingReadConfirmation"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
+  getAnnotationIdsAwaitingReadConfirmation: GlobalUIOptimisticNotesController["getAnnotationIdsAwaitingReadConfirmation"];
   getContentProcessingSubscription: GlobalUIContentProcessingController["getContentProcessingSubscription"];
   getCurrentEntitlements: GlobalUIEntitlementsController["getCurrentEntitlements"];
   getDashboardUrlImportController: GlobalUIUrlImportsController["getDashboardUrlImportController"];
@@ -169,8 +172,4 @@ export type GlobalUILinks = {
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */
-export type GlobalUIPartDeps = GlobalUIHost &
-  GlobalUILinks & {
-    /** The notes whose read the parts wait to confirm. */
-    annotationIdsAwaitingReadConfirmation: Set<AnnotationEntity["id"]>;
-  };
+export type GlobalUIPartDeps = GlobalUIHost & GlobalUILinks;

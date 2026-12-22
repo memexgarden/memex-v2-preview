@@ -29,9 +29,9 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIContentCacheControllerDeps = Pick<
   GlobalUIPartDeps,
-  | "annotationIdsAwaitingReadConfirmation"
   | "bgModules"
   | "cachePublicUserProfiles"
+  | "confirmAnnotationRead"
   | "ensureValidContext"
   | "getRootReferencesFromContentReferences"
   | "getSignal"
@@ -475,7 +475,7 @@ export class GlobalUIContentCacheController {
     for (const reference of this.deps.getRootReferencesFromContentReferences(
       params,
     )) {
-      this.deps.annotationIdsAwaitingReadConfirmation.delete(reference.id);
+      this.deps.confirmAnnotationRead(reference.id);
     }
   }
 

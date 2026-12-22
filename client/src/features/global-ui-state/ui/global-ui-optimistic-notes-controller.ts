@@ -24,7 +24,7 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIOptimisticNotesControllerDeps = Pick<
   GlobalUIPartDeps,
-  "annotationIdsAwaitingReadConfirmation" | "getState" | "setSharedState"
+  "getState" | "setSharedState"
 >;
 
 /**
@@ -36,6 +36,31 @@ export class GlobalUIOptimisticNotesController {
 
   private get state() {
     return this.deps.getState();
+  }
+
+  /** The notes whose read the parts wait to confirm. */
+  private readonly annotationIdsAwaitingReadConfirmation = new Set<
+    AnnotationEntity["id"]
+  >();
+
+  addAnnotationAwaitingReadConfirmation(id: AnnotationEntity["id"]): void {
+    this.annotationIdsAwaitingReadConfirmation.add(id);
+  }
+
+  /** A read returned the note, so the parts stop waiting for it. */
+  confirmAnnotationRead(id: AnnotationEntity["id"]): void {
+    this.annotationIdsAwaitingReadConfirmation.delete(id);
+  }
+
+  /** Stops waiting for a note; true when the parts waited for it. */
+  forgetAnnotationAwaitingReadConfirmation(
+    id: AnnotationEntity["id"],
+  ): boolean {
+    return this.annotationIdsAwaitingReadConfirmation.delete(id);
+  }
+
+  getAnnotationIdsAwaitingReadConfirmation(): AnnotationEntity["id"][] {
+    return [...this.annotationIdsAwaitingReadConfirmation];
   }
 
   buildOptimisticNoteEntity(params: {
@@ -96,11 +121,11 @@ export class GlobalUIOptimisticNotesController {
           });
     const previousAnnotationEntity = state.contentEntities[noteEntity.id];
     const didStartAwaitingReadConfirmation =
-      !this.deps.annotationIdsAwaitingReadConfirmation.has(noteEntity.id) &&
+      !this.annotationIdsAwaitingReadConfirmation.has(noteEntity.id) &&
       (previousAnnotationEntity == null ||
         previousAnnotationEntity.unsaved === true);
     if (didStartAwaitingReadConfirmation) {
-      this.deps.annotationIdsAwaitingReadConfirmation.add(noteEntity.id);
+      this.annotationIdsAwaitingReadConfirmation.add(noteEntity.id);
     }
     const previousAnnotationRefs =
       state.referencesByContentEntityId[noteEntity.id];
@@ -283,7 +308,7 @@ export class GlobalUIOptimisticNotesController {
       delete nextContentEntities[noteId];
     }
     if (params.didStartAwaitingReadConfirmation === true) {
-      this.deps.annotationIdsAwaitingReadConfirmation.delete(noteId);
+      this.annotationIdsAwaitingReadConfirmation.delete(noteId);
     }
 
     if (shouldRestoreReferenceTarget(noteId)) {

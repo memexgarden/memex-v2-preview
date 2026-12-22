@@ -22,11 +22,11 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUINotesLoadControllerDeps = Pick<
   GlobalUIPartDeps,
-  | "annotationIdsAwaitingReadConfirmation"
   | "bgModules"
   | "clearAnnotationsConfirmedByOwnReferences"
   | "ensureValidContext"
   | "events"
+  | "getAnnotationIdsAwaitingReadConfirmation"
   | "getPageNoteLoad"
   | "getSignal"
   | "getState"
@@ -223,7 +223,7 @@ export class GlobalUINotesLoadController {
     });
     const getLocallyCreatedAnnotationReferenceIds = () =>
       new Set([
-        ...this.deps.annotationIdsAwaitingReadConfirmation,
+        ...this.deps.getAnnotationIdsAwaitingReadConfirmation(),
         ...optimisticIds,
         ...getRootReferenceIds().filter(
           (id) =>

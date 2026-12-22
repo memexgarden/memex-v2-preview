@@ -1,4 +1,3 @@
-import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
@@ -70,6 +69,8 @@ export type GlobalUIParts = {
  */
 export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
   const links: GlobalUILinks = {
+    addAnnotationAwaitingReadConfirmation: (...args) =>
+      parts.optimisticNotes.addAnnotationAwaitingReadConfirmation(...args),
     addContentEntitiesToCache: (...args) =>
       parts.contentCache.addContentEntitiesToCache(...args),
     applyContentEntityChanges: (...args) =>
@@ -101,6 +102,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
     collectReferencedSelectorsFromReferenceIds: (...args) =>
       parts.noteReferences.collectReferencedSelectorsFromReferenceIds(...args),
+    confirmAnnotationRead: (...args) =>
+      parts.optimisticNotes.confirmAnnotationRead(...args),
     confirmCachedUserSession: (...args) =>
       parts.currentUserLoad.confirmCachedUserSession(...args),
     createSaveContentBulkImportJobId: (...args) =>
@@ -116,7 +119,11 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.tabGuards.ensureValidContext(...args),
     executeSaveNoteToPageRequest: (...args) =>
       parts.noteSaveRequest.executeSaveNoteToPageRequest(...args),
+    forgetAnnotationAwaitingReadConfirmation: (...args) =>
+      parts.optimisticNotes.forgetAnnotationAwaitingReadConfirmation(...args),
     getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
+    getAnnotationIdsAwaitingReadConfirmation: (...args) =>
+      parts.optimisticNotes.getAnnotationIdsAwaitingReadConfirmation(...args),
     getContentProcessingSubscription: (...args) =>
       parts.contentProcessing.getContentProcessingSubscription(...args),
     getCurrentEntitlements: (...args) =>
@@ -244,11 +251,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
     withTabBlocking: (...args) => parts.tabGuards.withTabBlocking(...args),
   };
-  const deps = {
-    ...host,
-    ...links,
-    annotationIdsAwaitingReadConfirmation: new Set<AnnotationEntity["id"]>(),
-  };
+  const deps = { ...host, ...links };
   const parts: GlobalUIParts = {
     overlays: new GlobalUIOverlayController(deps),
     saveNotification: new GlobalUISaveNotificationController(deps),

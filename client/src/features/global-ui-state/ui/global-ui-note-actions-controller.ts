@@ -16,11 +16,12 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUINoteActionsControllerDeps = Pick<
   GlobalUIPartDeps,
-  | "annotationIdsAwaitingReadConfirmation"
+  | "addAnnotationAwaitingReadConfirmation"
   | "bgModules"
   | "emitSharedEvent"
   | "ensureValidContext"
   | "events"
+  | "forgetAnnotationAwaitingReadConfirmation"
   | "getSignal"
   | "getState"
   | "plugins"
@@ -116,7 +117,7 @@ export class GlobalUINoteActionsController {
         const annotation = contentEntities[id];
         delete contentEntities[id];
         const wasAwaitingConfirmation =
-          this.deps.annotationIdsAwaitingReadConfirmation.delete(id);
+          this.deps.forgetAnnotationAwaitingReadConfirmation(id);
 
         const referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
           { ...this.state.referencesByContentEntityId };
@@ -193,7 +194,7 @@ export class GlobalUINoteActionsController {
               currentEntities[id] = annotation;
             }
             if (wasAwaitingConfirmation) {
-              this.deps.annotationIdsAwaitingReadConfirmation.add(id);
+              this.deps.addAnnotationAwaitingReadConfirmation(id);
             }
             for (const selector of removedSelectors) {
               currentEntities[selector.id] ??= selector;
