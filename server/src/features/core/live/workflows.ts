@@ -9,12 +9,7 @@ import { buildAvailablePlans } from "~/features/entitlements/utils/billing-catal
 import { EntitlementsBillingPortalLogic } from "~/features/entitlements/logic/entitlements-billing-portal-logic";
 import { EntitlementsBillingSummaryLogic } from "~/features/entitlements/logic/entitlements-billing-summary-logic";
 import { createCheckoutWorkflow } from "./checkout-workflow";
-import {
-  getOnboardingOfferDiscountCode,
-  ONBOARDING_OFFER_COUPON_IDS,
-} from "~/features/entitlements/logic/entitlements-checkout-logic";
 import { EntitlementsMobilePurchaseLogic } from "~/features/entitlements/logic/entitlements-mobile-purchase-logic";
-import { EntitlementsRevenueCatWebhookLogic } from "~/features/entitlements/logic/entitlements-revenue-cat-webhook-logic";
 import {
   getConfiguredMemexWebAppOrigin,
   getDefaultMemexWebAppOrigin,
@@ -24,7 +19,6 @@ import { OpenRouterApiError } from "~/features/open-router/types";
 import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
 import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
 import { UsersLogic } from "~/features/users/logic/users-logic";
-import { XCredentialStatusLogic } from "~/features/twitter/logic/x-credential-status-logic";
 import { AiChatLogic } from "~/features/ai-billing/logic/ai-chat-logic";
 import { ContentProcessingTriggerLogic } from "~/features/content-processing/logic/content-processing-trigger-logic";
 import { AiBillingLogic } from "~/features/ai-billing/logic/ai-billing-logic";
@@ -34,10 +28,7 @@ import { ProviderRuntimeTaskLogic } from "~/features/ai-runtime/logic/provider-r
 import { AiIqService } from "~/features/ai-model-catalog/services/ai-iq-service";
 import { AnnotationEnrichmentLogic } from "~/features/annotations/logic/annotation-enrichment-logic";
 import { BlogLogic } from "~/features/blog/logic/blog-logic";
-import { EntitlementsStripeWebhookLogic } from "~/features/entitlements/logic/entitlements-stripe-webhook-logic";
-import { ModelCreditTopUpsLogic } from "~/features/entitlements/logic/model-credit-top-ups-logic";
 import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
-import { readStripeModelCreditMetadata } from "~/features/entitlements/utils/stripe-model-credit-metadata";
 import { EntitlementsStorage } from "~/features/entitlements/storage/entitlements-storage";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { getEnv, isEmulator } from "~/features/core/utils/env";
@@ -50,7 +41,6 @@ import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-
 import { runAgentAction } from "./run-agent-action";
 import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
-import { initializeUser } from "~/features/auth/utils/create-new-user";
 import { InstagramEnrichmentLogic } from "~/features/instagram/logic/instagram-enrichment-logic";
 import {
   getFacebookPostData,
@@ -134,9 +124,7 @@ import {
   parseStripePriceIds,
   type StripePriceIds,
 } from "~/features/entitlements/utils/billing-catalog";
-import { AgentCreateUserLogic } from "~/features/entitlements/logic/agent-create-user-logic";
 import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
-import { ContentBillingLogic } from "~/features/entitlements/logic/content-billing-logic";
 import {
   enrichVideoMediaSummaries,
   hasMissingVideoMediaSummaries,
@@ -184,13 +172,6 @@ import { composePageInteractionsStorage } from "@app/common/features/page-intera
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
 import { RumbleSaveLogic } from "~/features/rumble/logic/rumble-save-logic";
-import { DeleteUserAccountLogic } from "~/features/users/logic/delete-user-account-logic";
-import { GetUserProfilesByIdsLogic } from "~/features/users/logic/get-user-profiles-by-ids-logic";
-import { UnlinkXProfileLogic } from "~/features/users/logic/unlink-x-profile-logic";
-import { UpdateUserProfileLogic } from "~/features/users/logic/update-user-profile-logic";
-import { UploadUserAvatarLogic } from "~/features/users/logic/upload-user-avatar-logic";
-import { UploadUserBannerLogic } from "~/features/users/logic/upload-user-banner-logic";
-import { XProfileSetupLogic } from "~/features/users/logic/x-profile-setup-logic";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
 
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
@@ -203,6 +184,20 @@ import {
 } from "./x-workflows";
 import { splitFunctionDeps } from "./workflows-helpers";
 import { createPageInteractionsWorkflow } from "./create-page-interactions-workflow";
+import {
+  createOnboardingOfferWorkflow,
+  createRevenueCatWebhookWorkflow,
+  createStripeWebhookWorkflow,
+} from "./create-billing-workflows";
+import {
+  createContentBillingLogic,
+  createContentBillingWorkflow,
+} from "./create-content-billing-workflow";
+import {
+  createAgentCreateUserWorkflow,
+  createUserInitializationWorkflow,
+} from "./create-user-initialization-workflows";
+import { createUsersWorkflow } from "./create-users-workflow";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -505,13 +500,9 @@ export function createBackendWorkflows(
     services,
   });
 
-  const contentBilling = new ContentBillingLogic({
-    storage: {},
-    services: {},
+  const contentBilling = createContentBillingLogic({
+    storage,
     users: usersLogic,
-    xCredentials: new XCredentialStatusLogic({
-      storage: { twitterCredentials: storage.twitterCredentials },
-    }),
     selfHosted,
   });
   const pdfSourceStorageBucket =
@@ -520,32 +511,8 @@ export function createBackendWorkflows(
     storage: { entitlements: deps.storage.entitlements },
     services: deps.services,
   });
-  const modelCreditTopUps = new ModelCreditTopUpsLogic({
-    storage: { entitlements: deps.storage.entitlements },
-    services: deps.services,
-  });
   const stripePriceIds =
     deps.stripePriceIds ?? parseStripePriceIds(getEnv("STRIPE_PRICE_IDS"));
-  const stripeWebhook = new EntitlementsStripeWebhookLogic({
-    storage: {
-      entitlements: deps.storage.entitlements,
-    },
-    services: deps.services,
-    users: usersLogic,
-    stripePriceIds,
-    handleModelCreditStripeEvent: ({ eventId, eventType, resource }) => {
-      const { metadata, ...payment } = resource;
-      return modelCreditTopUps.handleModelCreditStripeEvent({
-        eventId,
-        eventType,
-        resource: payment,
-        metadata: readStripeModelCreditMetadata({
-          eventType,
-          metadata,
-        }),
-      });
-    },
-  });
   const agentActionDiscoveryLogic = new AgentActionDiscoveryLogic();
   const agentRuntimeToken = getEnv("AGENT_RUNTIME_INTERNAL_TOKEN");
   const aiRuntimeLogic = new ProviderRuntimeTaskLogic({
@@ -710,14 +677,6 @@ export function createBackendWorkflows(
     isProductionApp,
     stripePriceIds,
   };
-  const couponIds = {
-    dev:
-      getEnv("STRIPE_ONBOARDING_OFFER_COUPON_ID_DEV") ||
-      ONBOARDING_OFFER_COUPON_IDS.dev,
-    prod:
-      getEnv("STRIPE_ONBOARDING_OFFER_COUPON_ID_PROD") ||
-      ONBOARDING_OFFER_COUPON_IDS.prod,
-  };
 
   const webAppOrigin =
     getConfiguredMemexWebAppOrigin() || getDefaultMemexWebAppOrigin();
@@ -741,23 +700,13 @@ export function createBackendWorkflows(
       searchHandlers.pdfEmbeddingsWorkflow(input, request),
     streamSearchWorkflow: (input, request) =>
       searchHandlers.streamSearchWorkflow(input, request),
-    agentCreateUserWorkflow: {
-      serviceToken: getEnv("AGENT_SERVICE_TOKEN"),
-      logic: new AgentCreateUserLogic({
-        storage: deps.storage,
-        services: deps.services,
-        users: usersLogic,
-        getServerTimestamp: deps.getServerTimestamp,
-        initializeUser: (input) =>
-          initializeUser({
-            ...input,
-            grantV1Subscriber: (params) =>
-              v1SubscriberGrant.grantIfEligible(params),
-            storage: deps.storage,
-            services: deps.services,
-          }),
-      }),
-    },
+    agentCreateUserWorkflow: createAgentCreateUserWorkflow({
+      storage,
+      services,
+      getServerTimestamp: deps.getServerTimestamp,
+      users: usersLogic,
+      v1SubscriberGrant,
+    }),
     availablePlansWorkflow: {
       getAvailablePlans: async () => buildAvailablePlans(catalog),
     },
@@ -786,28 +735,18 @@ export function createBackendWorkflows(
       services: deps.services,
       users: usersLogic,
     }),
-    onboardingOfferWorkflow: {
-      getOnboardingOfferDiscountCode: (params) =>
-        getOnboardingOfferDiscountCode(params, {
-          isProductionApp,
-          couponIds,
-        }),
-    },
-    revenueCatWebhookWorkflow: {
-      expectedToken: getEnv("REVENUECAT_WEBHOOK_AUTH_TOKEN").trim(),
-      logic: new EntitlementsRevenueCatWebhookLogic({
-        storage: deps.storage,
-        services: {},
-        users: usersLogic,
-        allowSandboxPurchases:
-          !isProductionApp &&
-          getEnv("REVENUECAT_ALLOW_SANDBOX_PURCHASES") === "true",
-      }),
-    },
-    stripeWebhookWorkflow: {
-      webhookSecret: getEnv("STRIPE_WEBHOOK_SECRET"),
-      logic: stripeWebhook,
-    },
+    onboardingOfferWorkflow: createOnboardingOfferWorkflow({ isProductionApp }),
+    revenueCatWebhookWorkflow: createRevenueCatWebhookWorkflow({
+      storage,
+      users: usersLogic,
+      isProductionApp,
+    }),
+    stripeWebhookWorkflow: createStripeWebhookWorkflow({
+      storage,
+      services,
+      users: usersLogic,
+      stripePriceIds,
+    }),
     aiChatWorkflow: new AiChatLogic({
       storage,
       services,
@@ -852,20 +791,7 @@ export function createBackendWorkflows(
       getContentApiWorkflow: () => workflows.contentApiWorkflow,
       selfHosted,
     }),
-    contentBillingWorkflow: {
-      chargeUsageBalance: (params) => contentBilling.chargeUsageBalance(params),
-      getTotalRemainingUsageBalanceMicros: (userId) =>
-        contentBilling.getTotalRemainingUsageBalanceMicros(userId),
-      assertCanStartSaveStep: (userId, requiredUsageMicros) =>
-        contentBilling.assertCanStartSaveStep(userId, requiredUsageMicros),
-      getMaxBillablePdfPages: (userId) =>
-        contentBilling.getMaxBillablePdfPages(userId),
-      resolveLibrarySaveChargeMicros: (params) =>
-        contentBilling.resolveLibrarySaveChargeMicros(params),
-      hasUsageBalanceToStartStep,
-      PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
-      resolveBillingUserIdForEntity,
-    },
+    contentBillingWorkflow: createContentBillingWorkflow(contentBilling),
     socialProfileAssetsWorkflow: {
       buildUnavatarUrl,
       getSocialAvatarAssetPath,
@@ -1221,37 +1147,14 @@ export function createBackendWorkflows(
       uploadTwitterProfileImageAsset:
         twitter.uploadTwitterProfileImageAsset.bind(twitter),
     },
-    userInitializationWorkflow: {
-      initializeUser: (input) =>
-        initializeUser({
-          ...input,
-          grantV1Subscriber: (params) =>
-            v1SubscriberGrant.grantIfEligible(params),
-        }),
-    },
-    usersWorkflow: {
-      deleteUserAccount: new DeleteUserAccountLogic({
-        storage,
-        services,
-        searchIndex: {
-          collectTargets: (userId) =>
-            chunkIndexing.collectUserSearchIndexTargets({ userId }),
-          syncAfterDeletion: (targets) =>
-            chunkIndexing.syncDeletedUserSearchIndex(targets),
-        },
-      }),
-      getUserProfilesByIds: new GetUserProfilesByIdsLogic({ storage }),
-      unlinkXProfile: new UnlinkXProfileLogic({ storage, services }),
-      updateUserProfile: new UpdateUserProfileLogic({ storage }),
-      uploadUserAvatar: new UploadUserAvatarLogic({ storage }),
-      uploadUserBanner: new UploadUserBannerLogic({ storage }),
-      xProfileSetup: new XProfileSetupLogic({
-        storage,
-        services,
-        resolveUserXApiAccess,
-        getServerTimestamp: deps.getServerTimestamp,
-      }),
-    },
+    userInitializationWorkflow:
+      createUserInitializationWorkflow(v1SubscriberGrant),
+    usersWorkflow: createUsersWorkflow({
+      storage,
+      services,
+      getServerTimestamp: deps.getServerTimestamp,
+      chunkIndexing,
+    }),
     videoSummaryWorkflow: {
       enrichVideoMediaSummaries,
       hasMissingVideoMediaSummaries,
