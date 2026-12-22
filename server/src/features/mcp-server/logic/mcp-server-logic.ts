@@ -22,7 +22,6 @@ import {
   buildApiAuthContext,
   buildMcpAuthContext,
   ensureAuthenticatedMcpUser,
-  handleTokenRevocation,
 } from "../utils/oauth";
 import {
   handleAuthorizationClientLookup,
@@ -50,6 +49,7 @@ import {
   isRevokeRequest,
   isTokenRequest,
 } from "../utils/oauth-request-paths";
+import { handleTokenRevocation } from "../utils/oauth-token-revocation";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import { registerMemexApp } from "../utils/register-memex-app";
 import { registerMcpToolsFromCatalog } from "../utils/register-tools-from-catalog";
