@@ -9,7 +9,6 @@ import type {
   AuthSessionPayload,
   AuthSecondFactorVerification,
   AuthUser,
-  CompletedOAuthSessionPayload,
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
@@ -55,6 +54,12 @@ import { hydrateCurrentUserBootBundle } from "../utils/hydrate-boot-bundle";
 import { hydrateCurrentUser } from "../utils/hydrate-current-user";
 import type { AuthOperationContext } from "../utils/operation-context";
 import { readUserDoc, waitForUserDoc } from "../utils/read-user-doc";
+import {
+  claimTwitterBotAccount,
+  completeOAuthFromCallbackUrl,
+  finishProviderSignIn,
+  loginWithToken,
+} from "../utils/provider-sign-in";
 import { redirectNewUser } from "../utils/redirect-new-user";
 import {
   updateStoredUserOnboardingPath,
@@ -109,30 +114,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
     return result.session;
   }
-  private async syncLinkedXProfile(
-    providerToken: string | null | undefined,
-    accessToken?: string,
-  ): Promise<void> {
-    const normalizedProviderToken = providerToken?.trim();
-    if (!normalizedProviderToken) {
-      return;
-    }
-    try {
-      await this.deps.services.cloudFunctions.call(
-        "sync-x-profile",
-        {
-          providerToken: normalizedProviderToken,
-        },
-        {
-          accessToken,
-        },
-      );
-    } catch (error) {
-      this.deps.services.logger.error("Failed to sync linked X profile", {
-        error,
-      });
-    }
-  }
   /**
    * `skipUserInitialization` is for a runtime that only receives a session
    * the app already initialized the user for, such as the mobile in-page
@@ -142,112 +123,15 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     session: AuthSessionPayload,
     options?: { skipUserInitialization?: boolean },
   ) {
-    const { services } = this.deps;
-    try {
-      const authUser = await services.auth.loginWithCustomToken(session);
-      const refreshedSession = await services.auth
-        .refreshIdToken()
-        .catch(() => null);
-      const isNewUser = isRecentlyCreatedAuthUser(authUser);
-      if (!options?.skipUserInitialization) {
-        await this.plugins.userInitialization.initializeOnce({
-          userId: authUser.uid,
-          accessToken: refreshedSession?.accessToken,
-        });
-      }
-      await this.syncLinkedXProfile(
-        refreshedSession?.providerToken ?? session.providerToken,
-        refreshedSession?.accessToken ?? session.accessToken,
-      );
-      return {
-        isNewUser,
-        session: refreshedSession ?? session,
-      };
-    } catch (e) {
-      this.deps.services.logger.error("Failed to log in with token", {
-        error: e,
-      });
-      throw e;
-    }
+    return loginWithToken(this.operationContext(), session, options);
   }
   async completeOAuthFromCallbackUrl(callbackUrl: string) {
-    const completedSession =
-      await this.deps.services.auth.completeOAuthFromCallbackUrl(callbackUrl);
-    const providerAuthUser = await this.deps.services.auth.getCurrentUser();
-    const { isNewUser } = await this.finishProviderSignIn(
-      completedSession,
-      providerAuthUser,
-    );
-    return { isNewUser };
-  }
-  private async finishProviderSignIn(
-    completedSession: CompletedOAuthSessionPayload,
-    providerAuthUser: AuthUser | null,
-  ) {
-    if (completedSession.providerId === "twitter") {
-      const authUser = providerAuthUser;
-      if (authUser?.uid) {
-        await this.plugins.userInitialization.initializeOnce({
-          userId: authUser.uid,
-          accessToken: completedSession.accessToken,
-          providerId: completedSession.providerId,
-          providerToken: completedSession.providerToken,
-        });
-        await this.syncLinkedXProfile(
-          completedSession.providerToken,
-          completedSession.accessToken,
-        );
-      }
-      await this.claimTwitterBotAccount({});
-    }
-    if (
-      (completedSession.providerId === "google" ||
-        completedSession.providerId === "chatgpt" ||
-        completedSession.providerId === "claude" ||
-        completedSession.providerId === "grok") &&
-      providerAuthUser?.uid
-    ) {
-      await this.plugins.userInitialization.initializeOnce({
-        userId: providerAuthUser.uid,
-        accessToken: completedSession.accessToken,
-        providerId: completedSession.providerId,
-        providerToken: completedSession.providerToken,
-      });
-    }
-    const authUser = providerAuthUser;
-    const isNewUser = authUser ? isRecentlyCreatedAuthUser(authUser) : false;
-    const user = await hydrateCurrentUser(this.operationContext(), authUser);
-    if (authUser && !user) {
-      throw new Error(
-        "Authenticated session created, but user profile could not be loaded",
-      );
-    }
-    return {
-      isNewUser,
-      user,
-    };
+    return completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl);
   }
   async claimTwitterBotAccount(
     params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
   ) {
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "claim-twitter-bot-account",
-      params,
-    );
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser) {
-      return result;
-    }
-    const refreshedUser =
-      (await readUserDoc(this.operationContext(), authUser)) ??
-      (await waitForUserDoc(this.operationContext(), authUser, 1));
-    if (refreshedUser) {
-      await commitCurrentUser(this.operationContext(), {
-        user: refreshedUser,
-        authUserId: authUser.uid,
-      });
-    }
-    return result;
+    return claimTwitterBotAccount(this.operationContext(), params);
   }
   async resolveTwitterBotDashboardViewer(params: { tid: string }) {
     return this.deps.services.cloudFunctions.callFunction(
@@ -928,7 +812,11 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         await this.deps.services.auth.signInWithSecondFactor(verification);
       if (!session.providerId)
         return this.finishEmailPasswordSignIn(user, "login");
-      const profile = await this.finishProviderSignIn(session, user);
+      const profile = await finishProviderSignIn(
+        this.operationContext(),
+        session,
+        user,
+      );
       if (!profile.user)
         throw new Error("The signed-in profile could not be loaded.");
       return { ...profile.user, isNewUser: profile.isNewUser };
