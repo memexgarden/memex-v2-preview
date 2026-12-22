@@ -4,11 +4,7 @@ import type {
   SaveContentItemInput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import type {
-  XAuth,
-  XPostPage,
-  XRawRecord,
-} from "../services/x-sync-api-service";
+import type { XAuth, XPostPage, XRawRecord } from "../types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { UserXApiAccess } from "../../twitter/types";
 

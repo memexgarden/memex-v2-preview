@@ -4,7 +4,8 @@ import {
   createRecordedDeps,
   type RecordedCall,
 } from "../../social-content/utils/test-recorded-deps";
-import { XSyncLogic, type SaveXSyncBatch } from "../logic/x-sync-logic";
+import { XSyncLogic } from "../logic/x-sync-logic";
+import { type SaveXSyncBatch } from "../types";
 import type { XSyncConnection } from "../storage/x-sync-storage";
 
 export const NOW = "2026-03-01T00:00:00.000Z";

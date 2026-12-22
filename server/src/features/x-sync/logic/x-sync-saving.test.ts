@@ -96,7 +96,6 @@ it("reads the folders each week and not more often", async () => {
 
 it("saves own posts and the originals of retweets", async () => {
   const retweet = {
-    id: "p2",
     referenced_tweets: [{ type: "retweeted", id: "original" }],
   };
   const world = createXSyncWorld({
@@ -104,7 +103,10 @@ it("saves own posts and the originals of retweets", async () => {
     connection: connectionOf(),
     answers: {
       "services.xSync.listOwnPosts": ({ paginationToken = "0" }: Page) => ({
-        posts: [retweet, post(`p${paginationToken}`)],
+        posts: [
+          { ...retweet, id: `r${paginationToken}` },
+          post(`p${paginationToken}`),
+        ],
         includes: { tweets: [post("original")] },
         nextToken: String(Number(paginationToken) + 1),
       }),
@@ -124,7 +126,7 @@ it("saves own posts and the originals of retweets", async () => {
     paginationToken: "1",
   });
   expect(world.inputs("storage.xSync.completeSync")).toEqual([
-    { userId: "reader", postsSinceId: "p2", folderSyncedAt: undefined },
+    { userId: "reader", postsSinceId: "r0", folderSyncedAt: undefined },
   ]);
 });
 
@@ -234,17 +236,22 @@ it("records a failed sync and gives the error to the caller", async () => {
 });
 
 it("moves to the current keys before a sync and needs a sign-in", async () => {
+  const many = Array.from({ length: 60 }, (_, index) => post(`b${index}`));
   const moved = createXSyncWorld({
     access: ownKeys,
     enabled: ["bookmark"],
     connection: connectionOf(),
+    answers: { "services.xSync.listBookmarks": feedOf("posts", many, many) },
   });
   const signedOut = createXSyncWorld({
     enabled: ["bookmark"],
     connection: connectionOf({ refreshToken: null }),
   });
 
-  await moved.manage(interaction("bookmark"));
+  // The item limit of the own keys applies at once.
+  expect((await moved.manage(interaction("bookmark"))).savedItemCount).toBe(
+    120,
+  );
   expect(moved.world.connection?.authMode).toBe("own_keys");
   expect(moved.inputs("services.xSync.listBookmarks")[0]).toMatchObject({
     auth: { kind: "oauth1" },

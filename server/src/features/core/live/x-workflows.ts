@@ -7,10 +7,8 @@ import { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import { parseTweetPayload } from "~/features/twitter/utils/parse-tweet-payload";
 import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
 import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
-import {
-  XSyncLogic,
-  type SaveXSyncBatch,
-} from "~/features/x-sync/logic/x-sync-logic";
+import { XSyncLogic } from "~/features/x-sync/logic/x-sync-logic";
+import { type SaveXSyncBatch } from "~/features/x-sync/types";
 import { XSyncWebhookLogic } from "~/features/x-sync/logic/x-sync-webhook-logic";
 import { XSyncApiService } from "~/features/x-sync/services/x-sync-api-service";
 import { TwitterBotChapterReplyLogic } from "~/features/twitter-bot/logic/twitter-bot-chapter-reply-logic";

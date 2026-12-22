@@ -384,6 +384,19 @@ it("imports the profiles page by page and turns the feed on", async () => {
   `);
 });
 
+it("does not turn a feed on twice", async () => {
+  const world = importing("follower", { enabled: ["follower"] });
+
+  await world.logic.runImportStep(world.save);
+
+  expect(
+    world.calls.find(({ path }) => path.endsWith("updateUserSettings"))?.args,
+  ).toMatchObject([
+    "reader",
+    { xIntegration: { config: { enabledSaveTypes: ["follower"] } } },
+  ]);
+});
+
 it("imports each other feed with its tags", async () => {
   const retweet = {
     id: "p2",
