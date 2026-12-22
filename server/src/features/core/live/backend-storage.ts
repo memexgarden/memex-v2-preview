@@ -104,11 +104,11 @@ export function createBackendStorage(
     blog: new BlogStorage(commonDeps),
     mediaTranscriptions: new MediaTranscriptionStorage(commonDeps),
     pageInteractions: composePageInteractionsStorage(
-      new PageInteractionsStorage(
-        deps.db,
-        deps.getServerTimestamp,
+      new PageInteractionsStorage({
+        db: deps.db,
+        getServerTimestamp: deps.getServerTimestamp,
         contentBodies,
-      ),
+      }),
     ),
     pageInteractionObjects: new PageInteractionsObjectStorage({
       objectStorage: deps.objectStorage,

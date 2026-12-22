@@ -4,7 +4,7 @@ import { PageInteractionsLogic } from "./page-interactions-logic";
 export function composePageInteractionsStorage<
   T extends PageInteractionsStorage,
 >(storage: T): T {
-  const logic = new PageInteractionsLogic(storage);
+  const logic = new PageInteractionsLogic({ storage });
   Object.assign(storage, {
     saveContentEntity: logic.saveContentEntity,
     addContentEntity: logic.saveContentEntity,

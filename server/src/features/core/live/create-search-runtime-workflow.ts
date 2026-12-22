@@ -49,12 +49,12 @@ export function createSearchRuntimeWorkflow({
     createJevEvaluator: (deps) => new JevEvaluationLogic(deps),
     createScopedPageInteractionsStorage: (deps, db, executor) =>
       composePageInteractionsStorage(
-        new PageInteractionsStorage(
+        new PageInteractionsStorage({
           db,
-          deps.getServerTimestamp,
-          deps.storage.contentBodies,
-          executor,
-        ),
+          getServerTimestamp: deps.getServerTimestamp,
+          contentBodies: deps.storage.contentBodies,
+          searchRetrievalExecutor: executor,
+        }),
       ),
   };
 }

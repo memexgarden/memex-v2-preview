@@ -13,6 +13,7 @@ import {
 } from "@app/common/features/content-bodies/utils";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
 import { chunkArray } from "@app/common/utils/chunk-array";
+import type { ContentBodyStorageInterface } from "../types";
 
 type MetadataRecord = Record<string, unknown>;
 
@@ -51,7 +52,7 @@ function transcriptLanguages(transcript: MetadataRecord): string[] {
 
 // Stored page HTML, legacy full text and media transcripts in object storage.
 // Metadata holds only their references (see content-bodies/types).
-export class ContentBodyStorage {
+export class ContentBodyStorage implements ContentBodyStorageInterface {
   constructor(
     private readonly deps: { objectStorage: ObjectStorageServiceInterface },
   ) {}

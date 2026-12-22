@@ -13,7 +13,7 @@ import type { Database, Json } from "@app/common/storage/database.types";
 import { hasInlineContentBodies } from "@app/common/features/content-bodies/utils";
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
+import type { ContentBodyStorageInterface } from "../../content-bodies/types";
 import type {
   ContentEntityRow,
   StoredEntityWithStatus,
@@ -48,6 +48,11 @@ export type StoredContentEntityRow = Pick<
 
 type MetadataRecord = Record<string, unknown>;
 
+type PageBodyStorage = Pick<
+  ContentBodyStorageInterface,
+  "offloadMetadataBodies"
+>;
+
 function isMetadataRecord(value: unknown): value is MetadataRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -56,19 +61,24 @@ function isMetadataRecord(value: unknown): value is MetadataRecord {
 // page HTML, full text and media transcripts to object storage first, so
 // metadata only ever holds their references (see content-bodies/types).
 export class PageInteractionsStorage extends CommonPageInteractionsStorage {
-  constructor(
-    private readonly db: BackendDatabaseClient,
-    getServerTimestamp: () => number,
-    private readonly contentBodies: ContentBodyStorage,
-    searchRetrievalExecutor?: SearchRetrievalExecutor,
-  ) {
-    super(
-      {
-        storage: db,
-        getServerTimestamp,
-      } as CommonStorageModuleDeps,
-      searchRetrievalExecutor,
-    );
+  private readonly db: BackendDatabaseClient;
+  private readonly contentBodies: PageBodyStorage;
+
+  constructor(deps: {
+    db: BackendDatabaseClient;
+    getServerTimestamp: () => number;
+    contentBodies: PageBodyStorage;
+    searchRetrievalExecutor?: SearchRetrievalExecutor;
+  }) {
+    super({
+      ...({
+        storage: deps.db,
+        getServerTimestamp: deps.getServerTimestamp,
+      } as CommonStorageModuleDeps),
+      searchRetrievalExecutor: deps.searchRetrievalExecutor,
+    });
+    this.db = deps.db;
+    this.contentBodies = deps.contentBodies;
     // `updateContentEntity` is an instance property of the common
     // storage, so it is wrapped here instead of overridden.
     const updateContentEntityRecord = this.updateContentEntity;

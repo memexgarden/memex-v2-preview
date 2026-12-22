@@ -462,10 +462,7 @@ export async function setupWebExtensionTest(
   });
   if (options.searchRetrievalExecutor) {
     storage.pageInteractions = composePageInteractionsStorage(
-      new PageInteractionsStorage(
-        { storage: adminDb },
-        options.searchRetrievalExecutor,
-      ),
+      new PageInteractionsStorage({ ...options, storage: adminDb }),
     );
   }
 

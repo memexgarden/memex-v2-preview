@@ -43,11 +43,12 @@ export interface DeletePageForUserResult {
   deletedPageContentIds: string[];
 }
 
+type PageInteractionsStorageDeps = CommonStorageModuleDeps & {
+  searchRetrievalExecutor?: SearchRetrievalExecutor;
+};
+
 export class PageInteractionsStorage {
-  constructor(
-    private readonly deps: CommonStorageModuleDeps,
-    private readonly searchRetrievalExecutor?: SearchRetrievalExecutor,
-  ) {}
+  constructor(private readonly deps: PageInteractionsStorageDeps) {}
 
   private get client() {
     return this.deps.storage;
@@ -69,7 +70,7 @@ export class PageInteractionsStorage {
       operation(
         {
           db: this.client,
-          searchRetrievalExecutor: this.searchRetrievalExecutor,
+          searchRetrievalExecutor: this.deps.searchRetrievalExecutor,
         },
         ...args,
       );
