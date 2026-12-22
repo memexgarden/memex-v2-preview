@@ -1,10 +1,10 @@
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import {
   ContentProcessingPendingError,
-  createContentProcessingRequest,
   markContentProcessingStageRunning,
-  waitForContentProcessingStage,
 } from "../../content-processing/utils/processing-requests";
+import { waitForContentProcessingStage } from "../../content-processing/utils/wait-for-content-processing-stage";
+import { createContentProcessingRequest } from "../../content-processing/utils/create-content-processing-request";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { toCommonJson } from "../../core/utils/to-common-json";
 import {

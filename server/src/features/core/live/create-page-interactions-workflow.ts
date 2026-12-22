@@ -16,8 +16,6 @@ import {
 } from "~/features/search/indexing/shared/social-identity-chunk-completeness";
 import { indexContent } from "~/features/search/handlers/index-content";
 import {
-  createContentProcessingRequest,
-  createQueuedContentProcessingChild,
   failCurrentContentProcessingStage,
   findActiveContentProcessingRequestForContentEntity,
   loadContentProcessingRequest,
@@ -27,9 +25,13 @@ import {
   markContentProcessingStageRunning,
   markContentProcessingStageSkipped,
   patchContentProcessingResult,
-  restartFailedContentProcessingRequestById,
-  waitForContentProcessingStage,
 } from "~/features/content-processing/utils/processing-requests";
+import { waitForContentProcessingStage } from "~/features/content-processing/utils/wait-for-content-processing-stage";
+import {
+  createContentProcessingRequest,
+  createQueuedContentProcessingChild,
+  restartFailedContentProcessingRequestById,
+} from "~/features/content-processing/utils/create-content-processing-request";
 import { getBaseSaveUsageListPriceMicros } from "~/features/entitlements/utils/content-billing";
 import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
 import { ContentProcessingPendingError } from "~/features/content-processing/types";

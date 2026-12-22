@@ -1,15 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { ContentProcessingPendingError } from "../types";
 import {
-  createContentProcessingRequest,
-  createQueuedContentProcessingChild,
   failCurrentContentProcessingStage,
   markContentProcessingStageCompleted,
   markContentProcessingStageSkipped,
   recordAiConnectionUnavailable,
-  restartFailedContentProcessingRequestById,
-  waitForContentProcessingStage,
 } from "./processing-requests";
+import { waitForContentProcessingStage } from "./wait-for-content-processing-stage";
+import {
+  createContentProcessingRequest,
+  createQueuedContentProcessingChild,
+  restartFailedContentProcessingRequestById,
+} from "./create-content-processing-request";
 
 const payload = {
   data: { id: "page", type: "web", url: "https://example.com" },

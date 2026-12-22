@@ -8,8 +8,8 @@ import {
 import type {
   markContentProcessingPipelineCompleted,
   markContentProcessingStageCompleted,
-  waitForContentProcessingStage,
 } from "../../content-processing/utils/processing-requests";
+import type { waitForContentProcessingStage } from "../../content-processing/utils/wait-for-content-processing-stage";
 
 import { dedupeFetchedEntities } from "../utils/dedupe-fetched-entities";
 import { extractAnnotationRelationshipIdsFromContent } from "../utils/extract-annotation-relationship-ids-from-content";
