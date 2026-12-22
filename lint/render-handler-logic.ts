@@ -139,7 +139,7 @@ export const renderHandlerLogic: Rule = {
   },
   create(context) {
     const file = describeFile(context.filename ?? context.getFilename());
-    if (!file || file.isTest || !file.workspace.endsWith("/client")) {
+    if (!file || file.isTestFile || !file.workspace.endsWith("/client")) {
       return {};
     }
     const owners = new WeakMap<Node, boolean>();
