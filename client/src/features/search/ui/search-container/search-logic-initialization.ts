@@ -525,7 +525,3 @@ export function createSearchLogicInitialization(
 
   return { onInitialize };
 }
-
-export type SearchLogicInitialization = ReturnType<
-  typeof createSearchLogicInitialization
->;

@@ -337,5 +337,3 @@ export function createSearchLogicParts({
     lifecycle,
   };
 }
-
-export type SearchLogicParts = ReturnType<typeof createSearchLogicParts>;

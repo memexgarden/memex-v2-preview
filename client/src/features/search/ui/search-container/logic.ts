@@ -48,7 +48,6 @@ export {
   DEFAULT_COLLAPSED_FILTER_GROUPS,
   DEFAULT_COLLAPSED_FILTER_SECTIONS,
 } from "./filter-sidebar-model";
-export type { FilterSectionKey } from "./filter-sidebar-model";
 export { DEFAULT_SEARCH_RELEVANCE_THRESHOLD };
 export { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY };
 

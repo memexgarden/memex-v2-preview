@@ -15,7 +15,7 @@ import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/logic/constant
 import { isRenderableSearchResultEntity } from "./search-result-entities";
 import type { SearchResultEntity } from "../types";
 
-export function resolveCachedScopedContentEntityByAnyId(
+function resolveCachedScopedContentEntityByAnyId(
   input: SearchLogicDependencies,
   id: string,
 ): ContentEntity | undefined {

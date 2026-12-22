@@ -180,7 +180,3 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
 
   return { copySelectedUrls, copySelectedResults };
 }
-
-export type SearchResultClipboard = ReturnType<
-  typeof createSearchResultClipboard
->;

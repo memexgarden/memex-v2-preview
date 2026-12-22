@@ -520,5 +520,3 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     claimTwitterAccount,
   };
 }
-
-export type SearchShareLinks = ReturnType<typeof createSearchShareLinks>;

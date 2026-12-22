@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
-export function isContentEntity(value: unknown): value is ContentEntity {
+function isContentEntity(value: unknown): value is ContentEntity {
   return (
     value != null &&
     typeof value === "object" &&
@@ -9,9 +9,7 @@ export function isContentEntity(value: unknown): value is ContentEntity {
   );
 }
 
-export function getNestedTargetEntities(
-  entity: ContentEntity,
-): ContentEntity[] {
+function getNestedTargetEntities(entity: ContentEntity): ContentEntity[] {
   const entityWithTargets = entity as ContentEntity & {
     target_entity?: unknown;
     targetEntity?: unknown;
