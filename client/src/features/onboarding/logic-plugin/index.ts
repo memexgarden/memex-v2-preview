@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
@@ -235,23 +236,28 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
   private async refreshPath(): Promise<void> {
     const signal = this.signal;
     if (signal.aborted) return;
-    await this.executeTask("refreshPath", async () => {
-      try {
-        const onboardingPath =
-          await this.deps.onboarding.getCurrentOnboardingPath();
-        if (!signal.aborted) {
-          this.applyPath(onboardingPath);
-        }
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.logger.error("Failed to sync onboarding state", {
-            error,
-          });
-          this.applyPath(null);
-        }
-        throw error;
-      }
-    });
+    await this.executeTask("refreshPath", () =>
+      Effect.tryPromise({
+        try: () => this.deps.onboarding.getCurrentOnboardingPath(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((onboardingPath) => {
+          if (!signal.aborted) {
+            this.applyPath(onboardingPath);
+          }
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) {
+              this.deps.logger.error("Failed to sync onboarding state", {
+                error,
+              });
+              this.applyPath(null);
+            }
+          }),
+        ),
+      ),
+    );
   }
 
   private applyPath(
