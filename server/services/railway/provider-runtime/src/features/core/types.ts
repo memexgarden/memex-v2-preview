@@ -18,6 +18,7 @@ export type {
   AiExecutionRequest,
   AiExecutionResult,
   AiExecutionSessionBinding,
+  AiExecutionStartRequest,
   AiExecutionStateChanges,
   AiExecutionStatus,
   AiRuntimeCapabilitySnapshot,

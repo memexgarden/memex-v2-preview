@@ -1,28 +1,21 @@
 import { validateApiKey } from "./features/subscription-auth/utils/validate-api-key";
-import {
-  corsHeaders,
-  header,
-  wantsNdjson,
-} from "./features/core/utils/request-headers";
+import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { handleConnectionRequest } from "./features/subscription-auth/handlers/connection-routes";
+import { handleExecutionRequest } from "./features/provider-execution/handlers/execution-routes";
+import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { createClient } from "@supabase/supabase-js";
-import {
-  type AiExecutionEvent,
-  type AiExecutionStartRequest,
-  type AiRuntimeProvider,
-  type AiRuntimeConnection,
-} from "@app/common/features/ai-runtime";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
 import {
   assertUserCanWrite,
   ReadOnlyDemoAccountError,
 } from "@app/common/features/demo-mode/read-only-error";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
 import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
-import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/provider-runtime-service";
 import {
   createIdleSleepController,
   listenServerWithSocketActivation,
@@ -33,10 +26,7 @@ import {
   authenticateRuntimeRequest,
 } from "./features/core/utils/request-auth";
 import { ProviderConnectionsLogic } from "./features/subscription-auth/logic/provider-connections-logic";
-import {
-  isTerminalCeremony,
-  SubscriptionAuthCoordinator,
-} from "./features/subscription-auth/utils/subscription-auth-coordinator";
+import { SubscriptionAuthCoordinator } from "./features/subscription-auth/utils/subscription-auth-coordinator";
 import { SubscriptionCredentialLogic } from "./features/subscription-auth/logic/subscription-credential-logic";
 import { SubscriptionTokenRefreshService } from "./features/subscription-auth/services/subscription-token-refresh-service";
 import { SubscriptionKeepAliveLogic } from "./features/subscription-auth/logic/subscription-keep-alive-logic";
@@ -67,19 +57,12 @@ import { KimiAcpAdapter } from "./features/provider-adapters/adapters/kimi-acp-a
 import { QwenAcpAdapter } from "./features/provider-adapters/adapters/qwen-acp-adapter";
 import { OpenRouterCodexAdapter } from "./features/provider-adapters/adapters/openrouter-codex-adapter";
 import { MuseSessionAdapter } from "./features/provider-adapters/adapters/muse-session-adapter";
-import {
-  AI_RUNTIME_PROVIDERS,
-  aiRuntimeProviderSupportsSubscription,
-} from "./features/core/utils/common-runtime-values";
 import { DurableEventPublisher } from "./features/provider-state/utils/append-only-event-publisher";
 import { TaskSelectionLogic } from "./features/provider-execution/logic/task-selection-logic";
 import { AiConnectionUnavailableError } from "./features/provider-execution/utils/ai-connection-unavailable-error";
 import { ExecutionCoordinator } from "./features/provider-execution/utils/execution-coordinator";
 import { TaskPreferenceLogic } from "./features/provider-execution/logic/task-preference-logic";
-import {
-  ExecutionRequestLogic,
-  isTaskKind,
-} from "./features/provider-execution/logic/execution-request-logic";
+import { ExecutionRequestLogic } from "./features/provider-execution/logic/execution-request-logic";
 import {
   ExecutionCapacity,
   ExecutionCapacityError,
@@ -91,12 +74,7 @@ import {
   loadEnv,
   readProviderProcessEnvironment,
 } from "./features/core/utils/env";
-import {
-  encodeNdjson,
-  getBearerToken,
-  readJsonBody,
-  writeJson,
-} from "./features/core/utils/http";
+import { getBearerToken, writeJson } from "./features/core/utils/http";
 import { ProviderModelCatalog } from "./features/provider-models/utils/provider-model-catalog";
 import { ProviderModelCatalogStorage } from "./features/provider-models/storage/provider-model-catalog-storage";
 import { ModelCatalogRefreshLogic } from "./features/provider-models/logic/model-catalog-refresh-logic";
@@ -399,10 +377,6 @@ function resolveAllowedOrigin(origin: string | undefined): string {
     : env.allowedOrigins[0];
 }
 
-function isProvider(value: unknown): value is AiRuntimeProvider {
-  return AI_RUNTIME_PROVIDERS.includes(value as AiRuntimeProvider);
-}
-
 async function listConnectionModelsForUser(params: {
   userId: string;
   connectionId: string;
@@ -426,6 +400,25 @@ function initializeConnectionModels(connection?: AiRuntimeConnection): void {
       });
     });
 }
+const connectionRoutes = {
+  connections,
+  subscriptionAuth,
+  connectionValidation,
+  models: {
+    list: listConnectionModelsForUser,
+    refresh: (params: { userId: string; connectionId: string }) =>
+      modelCatalogRefresh.refresh(params),
+  },
+  initializeModels: initializeConnectionModels,
+};
+const preferenceRoutes = { taskSelection, taskPreferences };
+const executionRoutes: Parameters<typeof handleExecutionRequest>[0] = {
+  executionRequests,
+  executionCoordinator,
+  streamExecution: (params) =>
+    streamExecution({ ...params, executionRequests, eventPublisher, storage }),
+};
+
 let stopping = false;
 const pendingRequests = new Set<Promise<void>>();
 
@@ -500,321 +493,10 @@ async function handleRequest(
     // Even GET routes such as task selection can trigger model discovery.
     assertUserCanWrite(auth.userId);
 
-    if (request.method === "POST" && url.pathname === "/connections/api-key") {
-      const body = await readJsonBody<{
-        provider?: unknown;
-        apiKey?: string;
-        label?: string;
-        billingCredential?: OpenRouterBillingCredential;
-      }>(request);
-      if (!isProvider(body.provider) || !body.apiKey?.trim()) {
-        throw new Error("provider and apiKey are required");
-      }
-      // Only billing can supply the independently encrypted billing copy.
-      if (body.provider === "openrouter" && !auth.isServiceAuthenticated) {
-        writeJson(
-          response,
-          403,
-          {
-            error: "Manage the OpenRouter key through account settings",
-          },
-          corsHeaders(),
-        );
-        return;
-      }
-      const { connection, created } = await connections.connectApiKey({
-        userId: auth.userId,
-        provider: body.provider,
-        apiKey: body.apiKey.trim(),
-        label: body.label,
-        billingCredential: body.billingCredential,
-      });
-      writeJson(response, created ? 201 : 200, { connection }, corsHeaders());
-      return;
-    }
-
-    if (
-      request.method === "POST" &&
-      url.pathname === "/connections/subscription/start"
-    ) {
-      const body = await readJsonBody<{
-        provider?: unknown;
-        label?: string;
-      }>(request);
-      if (!isProvider(body.provider)) throw new Error("provider is required");
-      if (!aiRuntimeProviderSupportsSubscription(body.provider)) {
-        throw new Error(`${body.provider} does not support subscription login`);
-      }
-      const ceremony = await subscriptionAuth.start({
-        userId: auth.userId,
-        provider: body.provider,
-        displayName: body.label?.trim() || `${body.provider} subscription`,
-      });
-      writeJson(response, 202, { ceremony }, corsHeaders());
-      return;
-    }
-
-    const subscriptionMatch = url.pathname.match(
-      /^\/connections\/subscription\/([^/]+)$/,
-    );
-    if (request.method === "GET" && subscriptionMatch) {
-      const ceremonyId = decodeURIComponent(subscriptionMatch[1]);
-      const ceremony = subscriptionAuth.get(auth.userId, ceremonyId);
-      initializeConnectionModels(ceremony.connection);
-      if (!wantsNdjson(request)) {
-        writeJson(response, 200, { ceremony }, corsHeaders());
-        return;
-      }
-      response.writeHead(200, {
-        ...corsHeaders(),
-        "Content-Type": "application/x-ndjson",
-        "Cache-Control": "no-cache, no-transform",
-      });
-      response.write(encodeNdjson(ceremony));
-      if (isTerminalCeremony(ceremony)) {
-        response.end();
-        return;
-      }
-      const unsubscribe = subscriptionAuth.subscribe(
-        auth.userId,
-        ceremonyId,
-        (updated) => {
-          initializeConnectionModels(updated.connection);
-          response.write(encodeNdjson(updated));
-          if (isTerminalCeremony(updated)) {
-            unsubscribe();
-            response.end();
-          }
-        },
-      );
-      response.once("close", unsubscribe);
-      return;
-    }
-
-    const subscriptionCodeMatch = url.pathname.match(
-      /^\/connections\/subscription\/([^/]+)\/code$/,
-    );
-    if (request.method === "POST" && subscriptionCodeMatch) {
-      const body = await readJsonBody<{ code?: unknown }>(request);
-      if (typeof body.code !== "string") {
-        throw new Error("Claude authorization code is required");
-      }
-      subscriptionAuth.submitCode(
-        auth.userId,
-        decodeURIComponent(subscriptionCodeMatch[1]),
-        body.code,
-      );
-      writeJson(response, 200, { submitted: true }, corsHeaders());
-      return;
-    }
-
-    const subscriptionCancelMatch = url.pathname.match(
-      /^\/connections\/subscription\/([^/]+)\/cancel$/,
-    );
-    if (request.method === "POST" && subscriptionCancelMatch) {
-      const cancelled = subscriptionAuth.cancel(
-        auth.userId,
-        decodeURIComponent(subscriptionCancelMatch[1]),
-      );
-      writeJson(
-        response,
-        cancelled ? 200 : 409,
-        cancelled
-          ? { cancelled }
-          : { error: "Subscription login is saving credentials" },
-        corsHeaders(),
-      );
-      return;
-    }
-
-    const connectionValidateMatch = url.pathname.match(
-      /^\/connections\/([^/]+)\/validate$/,
-    );
-    if (request.method === "POST" && connectionValidateMatch) {
-      const connectionId = decodeURIComponent(connectionValidateMatch[1]);
-      const connection = await connectionValidation.validate(
-        auth.userId,
-        connectionId,
-      );
-      writeJson(response, 200, { connection }, corsHeaders());
-      return;
-    }
-
-    const connectionModelsMatch = url.pathname.match(
-      /^\/connections\/([^/]+)\/models$/,
-    );
-    if (request.method === "GET" && connectionModelsMatch) {
-      const connectionId = decodeURIComponent(connectionModelsMatch[1]);
-      const models = await listConnectionModelsForUser({
-        userId: auth.userId,
-        connectionId,
-      });
-      writeJson(response, 200, { models }, corsHeaders());
-      return;
-    }
-
-    const connectionModelsRefreshMatch = url.pathname.match(
-      /^\/connections\/([^/]+)\/models\/refresh$/,
-    );
-    if (request.method === "POST" && connectionModelsRefreshMatch) {
-      const models = await modelCatalogRefresh.refresh({
-        userId: auth.userId,
-        connectionId: decodeURIComponent(connectionModelsRefreshMatch[1]),
-      });
-      writeJson(response, 200, { models }, corsHeaders());
-      return;
-    }
-
-    const connectionMatch = url.pathname.match(/^\/connections\/([^/]+)$/);
-    if (request.method === "DELETE" && connectionMatch) {
-      await connections.revoke(
-        auth.userId,
-        decodeURIComponent(connectionMatch[1]),
-      );
-      writeJson(response, 200, { revoked: true }, corsHeaders());
-      return;
-    }
-    if (request.method === "GET" && connectionMatch) {
-      const connection = await connections.get(
-        auth.userId,
-        decodeURIComponent(connectionMatch[1]),
-      );
-      writeJson(response, 200, { connection }, corsHeaders());
-      return;
-    }
-
-    const selectionMatch = url.pathname.match(
-      /^\/preferences\/([^/]+)\/selection$/,
-    );
-    if (request.method === "GET" && selectionMatch) {
-      const taskKind = decodeURIComponent(selectionMatch[1]);
-      if (!isTaskKind(taskKind)) throw new Error("Invalid task kind");
-      const selection = await taskSelection.resolve({
-        userId: auth.userId,
-        taskKind,
-        requestedConnectionId:
-          url.searchParams.get("connectionId") ?? undefined,
-        requestedModel: url.searchParams.get("modelId") ?? undefined,
-      });
-      writeJson(response, 200, { selection }, corsHeaders());
-      return;
-    }
-
-    const preferenceMatch = url.pathname.match(/^\/preferences\/([^/]+)$/);
-    if (preferenceMatch) {
-      const taskKind = decodeURIComponent(preferenceMatch[1]);
-      if (!isTaskKind(taskKind)) throw new Error("Invalid task kind");
-      if (request.method === "GET") {
-        const preference = await taskPreferences.get({
-          userId: auth.userId,
-          taskKind,
-        });
-        writeJson(response, 200, { preference }, corsHeaders());
-        return;
-      }
-      if (request.method === "PUT") {
-        const body = await readJsonBody<{
-          connectionId?: string | null;
-          modelId?: string | null;
-          betaEnabled?: boolean;
-        }>(request);
-        const preference = await taskPreferences.put({
-          userId: auth.userId,
-          taskKind,
-          body,
-        });
-        writeJson(response, 200, { preference }, corsHeaders());
-        return;
-      }
-    }
-
-    if (request.method === "POST" && url.pathname === "/executions") {
-      const body =
-        await readJsonBody<Partial<AiExecutionStartRequest>>(request);
-      if (!body.taskKind || !isTaskKind(body.taskKind)) {
-        throw new Error("A valid taskKind is required");
-      }
-      const execution = await executionRequests.create({
-        userId: auth.userId,
-        taskKind: body.taskKind,
-        body,
-      });
-      writeJson(response, 202, { execution }, corsHeaders());
-      return;
-    }
-
-    const streamMatch = url.pathname.match(/^\/executions\/([^/]+)\/stream$/);
-    if (request.method === "GET" && streamMatch) {
-      await streamExecution({
-        executionRequests,
-        eventPublisher,
-        storage,
-        request,
-        response,
-        userId: auth.userId,
-        executionId: decodeURIComponent(streamMatch[1]),
-        after: Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0),
-      });
-      return;
-    }
-
-    const approvalMatch = url.pathname.match(
-      /^\/executions\/([^/]+)\/approvals\/([^/]+)\/decision$/,
-    );
-    if (request.method === "POST" && approvalMatch) {
-      const body = await readJsonBody<{
-        decision?: "approved" | "rejected";
-      }>(request);
-      if (body.decision !== "approved" && body.decision !== "rejected") {
-        throw new Error("A valid approval decision is required");
-      }
-      await executionCoordinator.approve(
-        auth.userId,
-        decodeURIComponent(approvalMatch[1]),
-        {
-          approvalId: decodeURIComponent(approvalMatch[2]),
-          decision: body.decision,
-          decidedByUserId: auth.userId,
-          decidedAt: new Date().toISOString(),
-        },
-      );
-      writeJson(response, 202, { accepted: true }, corsHeaders());
-      return;
-    }
-
-    const cancelMatch = url.pathname.match(/^\/executions\/([^/]+)\/cancel$/);
-    if (request.method === "POST" && cancelMatch) {
-      await executionCoordinator.cancel(
-        auth.userId,
-        decodeURIComponent(cancelMatch[1]),
-      );
-      writeJson(response, 202, { accepted: true }, corsHeaders());
-      return;
-    }
-
-    const steerMatch = url.pathname.match(/^\/executions\/([^/]+)\/steer$/);
-    if (request.method === "POST" && steerMatch) {
-      const body = await readJsonBody<{ text?: string }>(request);
-      const text = body.text?.trim();
-      if (!text) throw new Error("Steering text is required");
-      await executionCoordinator.steer(
-        auth.userId,
-        decodeURIComponent(steerMatch[1]),
-        text,
-      );
-      writeJson(response, 202, { accepted: true }, corsHeaders());
-      return;
-    }
-
-    const executionMatch = url.pathname.match(/^\/executions\/([^/]+)$/);
-    if (request.method === "GET" && executionMatch) {
-      const execution = await executionRequests.getExecution(
-        auth.userId,
-        decodeURIComponent(executionMatch[1]),
-      );
-      writeJson(response, 200, { execution }, corsHeaders());
-      return;
-    }
+    const authenticated = { request, response, url, auth };
+    if (await handleConnectionRequest(connectionRoutes, authenticated)) return;
+    if (await handlePreferenceRequest(preferenceRoutes, authenticated)) return;
+    if (await handleExecutionRequest(executionRoutes, authenticated)) return;
 
     writeJson(response, 404, { error: "Not found" }, corsHeaders());
   } catch (error) {
