@@ -1,4 +1,4 @@
-import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import type { FetchRasterImage } from "../../images/services/types";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import type { TiktokServiceInterface } from "../types";
 
@@ -7,7 +7,10 @@ const TIKTOK_SUBTITLE_TIMEOUT_MS = 15_000;
 
 export class TiktokService implements TiktokServiceInterface {
   constructor(
-    private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
+    private readonly deps: {
+      outbound: SafeOutboundRequestServiceInterface;
+      fetchRasterImage: FetchRasterImage;
+    },
   ) {}
 
   async fetchPostDetail(_videoId: string): Promise<unknown> {
@@ -20,7 +23,7 @@ export class TiktokService implements TiktokServiceInterface {
     bytes: Uint8Array;
     contentType: string;
   }> {
-    return fetchRemoteRasterImage(this.deps.outbound, sourceUrl, {
+    return this.deps.fetchRasterImage(sourceUrl, {
       failureMessage: "Failed to fetch remote asset",
     });
   }

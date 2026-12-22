@@ -1,3 +1,5 @@
+import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import type { FetchRasterImage } from "../../images/services/types";
 import type { FacebookServiceInterface } from "../../facebook/types";
 import type { InstagramServiceInterface } from "../../instagram/types";
 import type { RedditServiceInterface } from "../../reddit/types";
@@ -26,6 +28,9 @@ import {
 function createSocialOutboundRequests(): SafeOutboundRequestService {
   return new SafeOutboundRequestService((input, init) => fetch(input, init));
 }
+
+const fetchSocialRasterImage: FetchRasterImage = (sourceUrl, params) =>
+  fetchRemoteRasterImage(createSocialOutboundRequests(), sourceUrl, params);
 
 export function createYoutubeTranscriptService(
   provider: SocialContentProviderService,
@@ -112,7 +117,7 @@ export function createFacebookService(
       await import("../../facebook/services/facebook-service.js");
     return wrapFacebookService({
       acquire,
-      legacy: new FacebookService({ outbound: createSocialOutboundRequests() }),
+      legacy: new FacebookService({ fetchRasterImage: fetchSocialRasterImage }),
     });
   });
   return {
@@ -131,7 +136,7 @@ export function createInstagramService(
     return wrapInstagramService({
       acquire,
       legacy: new InstagramService({
-        outbound: createSocialOutboundRequests(),
+        fetchRasterImage: fetchSocialRasterImage,
       }),
     });
   });
@@ -153,7 +158,10 @@ export function createTiktokService(
       await import("../../tiktok/services/tiktok-service.js");
     return wrapTiktokService({
       acquire,
-      legacy: new TiktokService({ outbound: createSocialOutboundRequests() }),
+      legacy: new TiktokService({
+        outbound: createSocialOutboundRequests(),
+        fetchRasterImage: fetchSocialRasterImage,
+      }),
     });
   });
   return {

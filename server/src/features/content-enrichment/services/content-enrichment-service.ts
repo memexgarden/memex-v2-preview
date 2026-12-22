@@ -1,3 +1,4 @@
+import type { FetchRasterImage } from "../../images/services/types";
 import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
 import type {
   RemoteImageAsset,
@@ -12,13 +13,7 @@ export class ContentEnrichmentService implements ContentEnrichmentServiceInterfa
   constructor(
     private readonly deps: {
       fetch: typeof fetch;
-      fetchRasterImage: (
-        sourceUrl: string,
-        options: {
-          failureMessage: string;
-          headers: Record<string, string>;
-        },
-      ) => Promise<RemoteImageAsset>;
+      fetchRasterImage: FetchRasterImage;
       imageOptimization: {
         publicOrigin: string;
         baseUrl: string;

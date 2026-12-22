@@ -4,13 +4,12 @@ import type {
   PdfAutoTagDispatchInput,
   PdfIngestionServiceInterface,
 } from "../types";
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
 import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
 
 export type PdfIngestionServiceConfig = {
   logger: LoggerServiceInterface;
-  functionsBaseUrl: string;
-  functionsUrl?: string;
+  /** The whole HTTP base of the functions, including its path. */
+  functionsUrl: string;
   backgroundWorkerServiceToken: string;
   functionsApiKey?: string;
   functionsApiKeySource?: string;
@@ -27,10 +26,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
   private readonly autoTagTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
   constructor(private readonly deps: PdfIngestionServiceConfig) {
-    this.functionsUrl = resolveFunctionsEndpoint(
-      deps.functionsBaseUrl,
-      deps.functionsUrl,
-    );
+    this.functionsUrl = deps.functionsUrl;
     this.functionsApiKey = deps.functionsApiKey ?? "";
     this.functionsApiKeySource = deps.functionsApiKeySource ?? "none";
     this.indexTimeoutMs = deps.indexTimeoutMs ?? 15_000;

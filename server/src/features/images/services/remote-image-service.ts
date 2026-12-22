@@ -2,15 +2,14 @@ import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
-import type { RemoteImageServiceInterface } from "./types";
+import type {
+  FetchRasterImage,
+  ImagesFetchedAsset,
+  RemoteImageServiceInterface,
+} from "./types";
 
 const REMOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const REMOTE_IMAGE_TIMEOUT_MS = 30_000;
-
-export type RemoteRasterImage = {
-  bytes: Uint8Array;
-  contentType: string;
-};
 
 /**
  * Fetches a provider or page image for storage. The stored type always comes
@@ -19,8 +18,8 @@ export type RemoteRasterImage = {
 export async function fetchRemoteRasterImage(
   outbound: SafeOutboundRequestServiceInterface,
   sourceUrl: string,
-  params: { failureMessage: string; headers?: Record<string, string> },
-): Promise<RemoteRasterImage> {
+  params: Parameters<FetchRasterImage>[1],
+): Promise<ImagesFetchedAsset> {
   const { status, bytes } = await outbound.fetchBytes(sourceUrl, {
     allowedProtocols: ["http:", "https:"],
     headers: params.headers,

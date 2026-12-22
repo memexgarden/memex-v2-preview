@@ -1,13 +1,10 @@
-import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import type { FetchRasterImage } from "../../images/services/types";
 import type { FacebookServiceInterface } from "../types";
-import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
 export type { FacebookServiceInterface } from "../types";
 
 export class FacebookService implements FacebookServiceInterface {
-  constructor(
-    private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
-  ) {}
+  constructor(private readonly deps: { fetchRasterImage: FetchRasterImage }) {}
 
   async fetchPost(_postUrl: string): Promise<unknown> {
     throw new Error(
@@ -18,7 +15,7 @@ export class FacebookService implements FacebookServiceInterface {
   async fetchRemoteAsset(
     sourceUrl: string,
   ): Promise<{ bytes: Uint8Array; contentType: string }> {
-    return fetchRemoteRasterImage(this.deps.outbound, sourceUrl, {
+    return this.deps.fetchRasterImage(sourceUrl, {
       failureMessage: "Failed to fetch remote asset",
       headers: {
         Accept:

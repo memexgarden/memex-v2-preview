@@ -1,3 +1,4 @@
+import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
 import { backendLogger } from "../../../core/live/backend-logger";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -49,8 +50,10 @@ function createPdfIngestionService(
     getRequiredEnv("BACKGROUND_WORKER_DATABASE_URL");
   return new PdfIngestionService({
     logger,
-    functionsBaseUrl: getOptionalEnv("MEMEX_API_URL"),
-    functionsUrl: getOptionalEnv("MEMEX_FUNCTIONS_URL"),
+    functionsUrl: resolveFunctionsEndpoint(
+      getOptionalEnv("MEMEX_API_URL"),
+      getOptionalEnv("MEMEX_FUNCTIONS_URL"),
+    ),
     backgroundWorkerServiceToken: getRequiredEnv(
       "BACKGROUND_WORKER_SERVICE_TOKEN",
     ),

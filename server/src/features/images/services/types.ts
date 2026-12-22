@@ -3,6 +3,12 @@ export type ImagesFetchedAsset = {
   contentType: string;
 };
 
+/** Fetches a provider or page image. The type comes from the bytes and not from the response headers. */
+export type FetchRasterImage = (
+  sourceUrl: string,
+  params: { failureMessage: string; headers?: Record<string, string> },
+) => Promise<ImagesFetchedAsset>;
+
 export type ImagesFetchedBase64Asset = {
   bytesBase64: string;
   mimeType: string;

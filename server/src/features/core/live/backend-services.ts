@@ -289,7 +289,10 @@ export function createBackendServices(options?: {
     xCredentialSetup: new XCredentialSetupService({
       encryptionKey: getEnv("OPENROUTER_KEY_ENCRYPTION_KEY"),
     }),
-    social: new SocialService({ outbound: safeOutboundRequests }),
+    social: new SocialService({
+      fetchRasterImage: (sourceUrl, options) =>
+        fetchRemoteRasterImage(safeOutboundRequests, sourceUrl, options),
+    }),
     images: new ImagesService({
       fetch: globalThis.fetch.bind(globalThis),
       outbound: safeOutboundRequests,
