@@ -1,8 +1,8 @@
-export type BackgroundTaskWaitOptions = {
+type BackgroundTaskWaitOptions = {
   timeoutMs?: number;
 };
 
-export type BackgroundTaskSnapshot = {
+type BackgroundTaskSnapshot = {
   id: number;
   functionName: string;
   contextLabel: string;

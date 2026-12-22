@@ -91,7 +91,7 @@ import {
   getPositiveIntegerEnvValue,
   readFirecrawlConfig,
 } from "./backend-services-helpers";
-export function resolveStripeConfig(): {
+function resolveStripeConfig(): {
   secretKey: string;
 } {
   return {

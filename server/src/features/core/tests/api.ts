@@ -40,7 +40,7 @@ export {
   type ExternalHttpCapture,
 } from "./external-http-replay";
 export { createRealtimeClient, requestJson } from "./index";
-export type { HttpResult, TestStack } from "./index";
+export type { TestStack } from "./index";
 
 export interface TestUser {
   id: string;
@@ -52,7 +52,7 @@ export interface TestUser {
   client: SupabaseClient<BackendDatabase>;
 }
 
-export interface CallFunctionOptions {
+interface CallFunctionOptions {
   /** Send the user's session as `Authorization: Bearer`. */
   as?: TestUser;
   body?: unknown;
@@ -70,7 +70,7 @@ export interface CallFunctionOptions {
   viaGateway?: boolean;
 }
 
-export interface RealtimeSubscription {
+interface RealtimeSubscription {
   /** How the join ended: `SUBSCRIBED`, `CHANNEL_ERROR`, `TIMED_OUT` or `CLOSED`. */
   status: string;
   error?: string;
@@ -78,7 +78,7 @@ export interface RealtimeSubscription {
   close(): Promise<void>;
 }
 
-export interface QdrantPoint {
+interface QdrantPoint {
   id: string | number;
   payload: Record<string, unknown>;
 }

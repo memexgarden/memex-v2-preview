@@ -65,7 +65,7 @@ function normalizePostUrnType(value: string): string {
   return value.toLowerCase() === "ugcpost" ? "ugcPost" : value.toLowerCase();
 }
 
-export function getLinkedInActivityUrnFromValue(
+function getLinkedInActivityUrnFromValue(
   value: string | null | undefined,
 ): string | null {
   if (!value?.trim()) {

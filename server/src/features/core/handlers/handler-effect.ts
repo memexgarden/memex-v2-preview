@@ -1,6 +1,6 @@
 import { Cause, Effect, Exit, Result } from "effect";
 
-export class RequestCancelledError extends Error {
+class RequestCancelledError extends Error {
   readonly httpStatus = 499;
 
   constructor() {

@@ -66,7 +66,7 @@ const directSearchSentry = new BackendSentryService({
     process.env.NODE_ENV !== "test",
   getEnvironment: () => process.env.NODE_ENV || "production",
 });
-export const directSearchQueries = createDirectSearchQueries((error, context) =>
+const directSearchQueries = createDirectSearchQueries((error, context) =>
   directSearchSentry.captureException(error, { context }),
 );
 

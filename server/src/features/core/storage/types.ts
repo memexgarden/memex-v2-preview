@@ -1,5 +1,4 @@
 import type { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
-import type { BackendDatabaseClient } from "../database/database";
 import type { UsersStorage } from "@app/common/features/users/storage";
 import type { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage";
 import type { BlogStorage } from "@app/common/features/blog/storage";
@@ -48,11 +47,6 @@ import type { ContentBodyStorage } from "../../content-bodies/storage/content-bo
 import type { ContentFetchStorage } from "../../content-api/storage/content-fetch-storage";
 import type { SettingsStorage } from "../../settings/storage/settings-storage";
 import type { MemexServicesStorage } from "../../memex-services/storage/memex-services-storage";
-
-export interface BackendStorageModuleDeps {
-  db: BackendDatabaseClient;
-  getServerTimestamp: () => number;
-}
 
 export interface BackendStorageModules {
   annotations: AnnotationsStorageInterface;

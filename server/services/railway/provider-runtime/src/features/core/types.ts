@@ -1,12 +1,8 @@
 import type { ProviderModelCatalogStorage } from "../provider-models/storage/provider-model-catalog-storage";
 import type { AiRuntimeStorage } from "../provider-state/storage/ai-runtime-storage";
 import type {
-  AiExecution,
-  AiExecutionApprovalDecision,
   AiExecutionEventPayload,
-  AiExecutionSessionBinding,
   AiExecutionStatus,
-  AiRuntimeConnection,
 } from "@app/common/features/ai-runtime";
 
 export type {
@@ -50,19 +46,4 @@ export interface NormalizedProviderFrame {
     AiExecutionStatus,
     "completed" | "failed" | "cancelled" | "interrupted"
   >;
-}
-
-export interface RuntimeConnectionWithSecret {
-  connection: AiRuntimeConnection;
-  encryptedCredential: string;
-}
-
-export interface RuntimeExecutionRecord {
-  execution: AiExecution;
-  session?: AiExecutionSessionBinding;
-}
-
-export interface RuntimeApprovalCommand {
-  executionId: string;
-  decision: AiExecutionApprovalDecision;
 }

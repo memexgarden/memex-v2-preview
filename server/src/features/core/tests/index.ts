@@ -12,7 +12,7 @@
  * so this file never derives ports itself.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { RealtimeClient, type RealtimeChannel } from "@supabase/realtime-js";
+import { RealtimeClient } from "@supabase/realtime-js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +34,7 @@ const developerHome = path.join(repoRoot, ".cache/native-backend");
 /** The developer's stack uses offset 0 and some processes on +100. */
 const MIN_TEST_PORT_OFFSET = 200;
 
-export const DEFAULT_TEST_NAMESPACE = "backend";
+const DEFAULT_TEST_NAMESPACE = "backend";
 
 /** URLs and credentials of one isolated launcher stack. */
 export interface TestStack {
@@ -383,5 +383,3 @@ export function createRealtimeClient(
   client.params = params;
   return client;
 }
-
-export type { RealtimeChannel };
