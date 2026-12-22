@@ -283,7 +283,7 @@ describe("AIChatLogic prompts", () => {
     await logic.applyPromptTemplate(template);
 
     expect({
-      draft: getTextContent(logic.state.messages.at(-1)?.content),
+      draft: getTextContent(logic.state.messages.at(-1)?.content ?? ""),
       thinkingLevel: logic.selectedThinkingLevel,
     }).toMatchInlineSnapshot(`
       {

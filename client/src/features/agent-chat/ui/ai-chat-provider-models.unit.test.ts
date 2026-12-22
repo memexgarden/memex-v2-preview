@@ -17,6 +17,7 @@ const FASTER_MODEL: AiRuntimeModel = {
   id: "gpt-6.1-terra-mini",
   name: "gpt-6.1-terra-mini",
   provider: "codex",
+  isDefault: false,
   supportsThinking: false,
 };
 

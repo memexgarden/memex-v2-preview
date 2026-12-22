@@ -105,7 +105,9 @@ describe("AIChatLogic composer", () => {
     const props = composerProps();
     logic.updateComposer(props);
     const events: unknown[] = [];
-    const unlisten = logic.events.listen((event) => events.push(event));
+    const unlisten = logic.events.listen((event) => {
+      events.push(event);
+    });
     onTestFinished(unlisten);
 
     logic.toggleComposerModelDropdown(EDITOR_ID);

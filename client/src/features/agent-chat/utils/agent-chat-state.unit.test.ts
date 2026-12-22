@@ -218,7 +218,7 @@ describe("getFailedSendAgentChatState", () => {
         id: RUN_ID,
         userId: USER_ID,
         status: "running",
-        input: {},
+        input: { prompt: "Summarize the saved page" },
         visibleState: {},
         createdAt: "2026-12-22T09:00:00.000Z",
         updatedAt: "2026-12-22T09:00:00.000Z",
