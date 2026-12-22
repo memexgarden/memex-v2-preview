@@ -1,5 +1,6 @@
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import type { SupportedMobileOAuthProvider } from "@/features/auth/ui/mobile-oauth-bridge";
+import type { SubscriptionLoginFactories } from "@/features/auth/services/types";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
@@ -16,6 +17,7 @@ export type PendingMobileOAuthRequest = {
 export interface AuthPageLogicDependencies<
   T = ExtUIEvent,
 > extends ExtUIContextType {
+  subscriptionLogins: SubscriptionLoginFactories;
   closeDelayMs?: number;
   onSuccess?: (params?: AuthSuccessPayload) => void;
   skipTutorialRedirect?: boolean;
@@ -37,11 +39,16 @@ export interface AuthPageLogicState {
 
 export type AuthPageRuntimeDependencies = Pick<
   AuthPageLogicDependencies,
-  "services" | "bgModules" | "storage"
+  "services" | "bgModules" | "storage" | "subscriptionLogins"
 > & {
   themePreference: ThemePreferenceReader;
   initialInputs: Omit<
     AuthPageLogicDependencies,
-    "services" | "globalLogic" | "bgModules" | "storage" | "globalState"
+    | "services"
+    | "globalLogic"
+    | "bgModules"
+    | "storage"
+    | "globalState"
+    | "subscriptionLogins"
   >;
 };

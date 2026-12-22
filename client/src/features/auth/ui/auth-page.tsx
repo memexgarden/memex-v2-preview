@@ -16,6 +16,7 @@ export default function AuthPage<T = ExtUIEvent>(props: AuthPageProps<T>) {
       themePreference: props.globalLogic.themePreferenceReader,
       bgModules: props.bgModules,
       storage: props.storage,
+      subscriptionLogins: props.subscriptionLogins,
     },
     inputs: props,
   });

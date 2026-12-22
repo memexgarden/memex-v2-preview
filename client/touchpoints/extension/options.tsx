@@ -1,7 +1,7 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
 import { UIFrontendAppProvider } from "@/ui-scripts/frontend-app-runtime";
-import AuthPage from "@/features/auth/ui/auth-page";
+import AuthPage from "@/features/app-runtime/ui/auth-page";
 import "@/features/core/ui/app.css";
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";

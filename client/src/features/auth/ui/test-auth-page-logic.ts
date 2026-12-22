@@ -80,8 +80,8 @@ export function createAuthPageLogic({
       authPageBuildConfig: { subscriptionOAuthProviders, isWebApp },
       nativeAuthBridge: { postMessage },
       adminUpdate,
-      subscriptionLogins,
     },
+    subscriptionLogins,
     bgModules: {
       auth,
       errorHandling: { events: { emitDetached: captureError } },

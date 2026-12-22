@@ -9,7 +9,6 @@ import { LocalStorageStorage } from "@/features/local-storage/storage";
 import type { SubscriptionOAuthProvider } from "@/features/auth/services/types";
 import { NativeAuthBridgeService } from "@/features/auth/services/native-auth-bridge-service";
 import { BrowserGlobalUIService } from "@/features/global-ui-state/services/browser-global-ui-service";
-import { createSubscriptionLogins } from "@/features/app-runtime/create-subscription-logins";
 import { createUpgradeFlowService } from "@/features/app-runtime/create-upgrade-flow-service";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { ExtensionPairingService } from "@/features/self-hosting/services/extension-pairing-service";
@@ -41,7 +40,6 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
       isWebApp: Boolean(environment.VITE_IS_WEB_APP),
       subscriptionOAuthProviders,
     },
-    subscriptionLogins: createSubscriptionLogins(),
     nativeAuthBridge: new NativeAuthBridgeService({
       getWindow: () => (typeof window === "undefined" ? undefined : window),
       setTimeout: (callback, timeout) => window.setTimeout(callback, timeout),

@@ -6,7 +6,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ThemeProvider } from "@/features/ui-theme/provider";
 import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import AuthPage from "@/features/auth/ui/auth-page";
+import AuthPage from "@/features/app-runtime/ui/auth-page";
 import {
   ExtUIContextProvider,
   useUIContext,

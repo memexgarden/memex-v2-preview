@@ -66,19 +66,19 @@ export class AuthPageLogic extends Logic<
   private readonly chatgptLogin = this.subscriptionOAuthProviders.includes(
     "chatgpt",
   )
-    ? this.deps.services.subscriptionLogins.createChatgptLogin({
+    ? this.deps.subscriptionLogins.createChatgptLogin({
         origin: this.endpoints.providerRuntimeUrl,
       })
     : undefined;
   private readonly claudeLogin = this.subscriptionOAuthProviders.includes(
     "claude",
   )
-    ? this.deps.services.subscriptionLogins.createClaudeLogin({
+    ? this.deps.subscriptionLogins.createClaudeLogin({
         origin: this.endpoints.providerRuntimeUrl,
       })
     : undefined;
   private readonly grokLogin = this.subscriptionOAuthProviders.includes("grok")
-    ? this.deps.services.subscriptionLogins.createGrokLogin({
+    ? this.deps.subscriptionLogins.createGrokLogin({
         origin: this.endpoints.providerRuntimeUrl,
       })
     : undefined;

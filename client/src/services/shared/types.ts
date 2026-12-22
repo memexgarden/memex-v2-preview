@@ -14,7 +14,6 @@ export interface ClientBuildFlags {
 
 import type {
   AuthPageBuildConfig,
-  SubscriptionLoginFactories,
   NativeAuthBridgeServiceInterface,
 } from "@/features/auth/services/types";
 import type { MobileActionSidebarBridgeServiceInterface } from "@/features/mobile-browser/types";
@@ -30,7 +29,6 @@ export interface SharedServices {
   logger: LoggerServiceInterface;
   buildFlags: ClientBuildFlags;
   authPageBuildConfig: AuthPageBuildConfig;
-  subscriptionLogins: SubscriptionLoginFactories;
   nativeAuthBridge: NativeAuthBridgeServiceInterface;
   localStorage: LocalStorageStorageInterface;
   crypto: CryptoServiceInterface;

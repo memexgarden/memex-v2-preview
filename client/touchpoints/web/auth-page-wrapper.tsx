@@ -40,7 +40,7 @@ import {
   type AuthPageRouteLogicInputs,
 } from "./auth-page-route-logic";
 
-const AuthPage = lazy(() => import("@/features/auth/ui/auth-page"));
+const AuthPage = lazy(() => import("@/features/app-runtime/ui/auth-page"));
 const oauthRelayService = new OAuthRelayService(
   globalThis.fetch.bind(globalThis),
 );
