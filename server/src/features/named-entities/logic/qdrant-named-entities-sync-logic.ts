@@ -1,8 +1,8 @@
 import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import type { QdrantNamedEntitiesSyncStorageInterface } from "../storage/qdrant-named-entities-sync-storage";
+import type { QdrantAliasPointPayload } from "../utils/qdrant-alias-matching";
 import type {
-  QdrantAliasPointPayload,
   QdrantNamedEntityAliasRecord,
   QdrantNamedEntitiesStorageInterface,
 } from "../storage/qdrant-named-entities-storage";
