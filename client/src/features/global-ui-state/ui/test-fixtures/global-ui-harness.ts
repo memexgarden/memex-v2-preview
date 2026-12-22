@@ -29,13 +29,27 @@ class TestGlobalUILogic extends OptionsScriptGlobalUILogic {
   }
 }
 
-type RemoteModule = Record<string, (...args: never[]) => unknown>;
+type RemoteFunction = (...args: never[]) => unknown;
+type RemoteModule = Record<string, RemoteFunction>;
 
 /**
  * The background modules that a test serves. Each test gives only the remote
  * functions that the tested workflow calls; a call to another one rejects.
+ * The names come from the background interfaces, so a wrong module or
+ * function name fails the type check.
  */
-export type GlobalUIHarnessRemote = Record<string, RemoteModule>;
+export type GlobalUIHarnessRemote = {
+  [Module in KnownKeys<BackgroundModuleRemoteInterfaces>]?: {
+    [
+      Function in KnownKeys<BackgroundModuleRemoteInterfaces[Module]>
+    ]?: RemoteFunction;
+  };
+};
+
+/** The named keys of `T`, without the keys of its index signature. */
+type KnownKeys<T> = keyof {
+  [Key in keyof T as string extends Key ? never : Key]: T[Key];
+};
 
 type GlobalUIHarnessInputs = ConstructorParameters<
   typeof TestGlobalUILogic
@@ -59,7 +73,8 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
   errorHandlingEvents.listen((event) => {
     capturedErrors.push(event);
   });
-  const remote = options?.remote ?? {};
+  const remote: Record<string, RemoteModule | undefined> =
+    options?.remote ?? {};
   const remoteEvents = options?.remoteEvents ?? {};
   const moduleNames = new Set([
     "errorHandling",
@@ -135,7 +150,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
     logicRpcTransport.destroy();
   });
 
-  return { globalLogic, capturedErrors, logger, services };
+  return { globalLogic, capturedErrors, logger, services, logicRpcTransport };
 }
 
 export function buildTestUser(overrides: Partial<UserDoc> = {}): UserDoc {

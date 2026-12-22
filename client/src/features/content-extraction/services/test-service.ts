@@ -44,11 +44,19 @@ export class TestContentExtractionService implements ContentExtractionServiceInt
     this.pageMetadata = pageMetadata;
   }
 
+  private fetchImageError: Error | null = null;
+
   setFetchImageResult(fetchImageResult: FetchImageResult) {
     this.fetchImageResult = fetchImageResult;
   }
 
+  /** Makes each later `fetchImage` call fail with `error`, or not with null. */
+  setFetchImageError(error: Error | null) {
+    this.fetchImageError = error;
+  }
+
   async fetchImage(_url: string): Promise<FetchImageResult> {
+    if (this.fetchImageError) throw this.fetchImageError;
     return this.fetchImageResult;
   }
 

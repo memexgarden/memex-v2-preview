@@ -14,7 +14,7 @@ import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
 import { setupContentScriptTestServices } from "@/services/content-script/tests";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { buildTestUser } from "./global-ui-harness";
+import { buildTestUser, type GlobalUIHarnessRemote } from "./global-ui-harness";
 
 type RemoteFunction = (...args: never[]) => unknown;
 type RemoteModule = Record<string, RemoteFunction>;
@@ -22,8 +22,11 @@ type RemoteModule = Record<string, RemoteFunction>;
 /**
  * The background modules that a test serves. A call to a function that a
  * test does not give rejects, so each test shows the calls its workflow makes.
+ * The names come from the background interfaces, so a wrong module or
+ * function name fails the type check.
  */
-export type ContentScriptHarnessRemote = Record<string, RemoteModule>;
+export type ContentScriptHarnessRemote = GlobalUIHarnessRemote;
+type RemoteModules = Record<string, RemoteModule>;
 
 const BACKGROUND_MODULE_NAMES = [
   "pageInteractions",
@@ -85,9 +88,9 @@ type RecordedCall = { module: string; name: string; args: unknown[] };
 
 /** Records each call of each function in `remote`, then runs it. */
 function recordCalls(
-  remote: ContentScriptHarnessRemote,
+  remote: RemoteModules,
   calls: RecordedCall[],
-): ContentScriptHarnessRemote {
+): RemoteModules {
   return Object.fromEntries(
     Object.entries(remote).map(([module, functions]) => [
       module,
@@ -113,6 +116,8 @@ export async function setupContentScriptLogicTest(options: {
   remote?: ContentScriptHarnessRemote;
   user?: UserDoc;
   initialize?: boolean;
+  /** Runs the Logic as the mobile page helper's sidebar view. */
+  pageHelperMode?: boolean;
 }) {
   const user =
     options.user ??
@@ -151,9 +156,11 @@ export async function setupContentScriptLogicTest(options: {
       }),
     },
   };
-  const merged: ContentScriptHarnessRemote = { ...defaults };
+  const merged = { ...defaults } as RemoteModules;
   // A function that a test gives replaces the default of the same name.
-  for (const [module, functions] of Object.entries(options.remote ?? {})) {
+  for (const [module, functions] of Object.entries(
+    (options.remote ?? {}) as RemoteModules,
+  )) {
     merged[module] = { ...merged[module], ...functions };
   }
   const remote = recordCalls(merged, calls);
@@ -209,6 +216,7 @@ export async function setupContentScriptLogicTest(options: {
     services,
     bgModules,
     rpcTransport,
+    ...(options.pageHelperMode ? { pageHelperMode: true } : {}),
     initialInputs: {
       unmountContentScript: () => {
         unmountCalls.push("unmount");
