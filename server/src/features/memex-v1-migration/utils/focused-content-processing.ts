@@ -39,6 +39,7 @@ export async function runFocusedPendingContentItems(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"

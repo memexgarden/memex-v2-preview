@@ -40,6 +40,7 @@ export async function retryFailedContentItems(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"

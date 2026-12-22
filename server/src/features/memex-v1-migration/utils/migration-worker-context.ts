@@ -1,3 +1,8 @@
+import type {
+  SaveContentItemInput,
+  SaveContentOutput,
+  SaveContentUrlOutput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendContext } from "../../core/handlers/wrapper-types";
@@ -8,6 +13,19 @@ import type {
   MigrationProcessingRequestProgress,
 } from "../storage/memex-v1-migration-progress-storage";
 import type { MemexV1FirestoreSource } from "./source";
+
+/** The steps of the save pipeline that continue a durable processing request. */
+type MigrationContentPipeline = {
+  saveContentEntityWithProcessingRequest: (params: {
+    payload: SaveContentItemInput;
+    deps: FunctionHandlerDeps;
+    processingRequestId: string;
+  }) => Promise<SaveContentOutput | SaveContentUrlOutput>;
+  resumeContentIndexing: (params: {
+    deps: FunctionHandlerDeps;
+    processingRequestId: string;
+  }) => Promise<boolean>;
+};
 
 export type MigrationRun = {
   id: string;
@@ -42,6 +60,7 @@ type MigrationLease = {
 export type MigrationWorkerContext = {
   readonly db: BackendDatabaseClient;
   readonly source: MemexV1FirestoreSource;
+  readonly contentPipeline: MigrationContentPipeline;
   readonly progressStorage: MemexV1MigrationProgressStorage;
   readonly backendContext: BackendContext;
   readonly backendSentry: BackendSentryServiceInterface;

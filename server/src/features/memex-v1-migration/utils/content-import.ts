@@ -34,6 +34,7 @@ export function stageContentRequests(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendSentry"
     | "createFunctionDeps"
@@ -108,6 +109,7 @@ export function persistContent(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"

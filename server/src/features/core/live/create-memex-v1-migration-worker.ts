@@ -11,6 +11,8 @@ import {
   MemexV1FirestoreSource,
   parseMemexV1ServiceAccount,
 } from "../../memex-v1-migration/utils/source";
+import { saveContentEntityWithProcessingRequest } from "../../page-interactions/logic/save-content-entity-logic";
+import { resumeContentIndexing } from "../../search/handlers/index-content";
 import { createAdminDatabaseClient } from "../database/admin-database-client";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import type { BackendContext } from "../handlers/wrapper-types";
@@ -73,6 +75,10 @@ export function createMemexV1MigrationWorker(options: {
   return new MemexV1MigrationWorkerService({
     db,
     source,
+    contentPipeline: {
+      saveContentEntityWithProcessingRequest,
+      resumeContentIndexing,
+    },
     progressStorage: new MemexV1MigrationProgressStorage({ db }),
     backendContext,
     backendSentry,

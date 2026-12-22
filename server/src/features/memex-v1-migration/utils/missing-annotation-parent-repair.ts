@@ -50,6 +50,7 @@ export async function repairMissingAnnotationParents(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"

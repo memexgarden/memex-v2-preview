@@ -66,6 +66,7 @@ export async function runRepresentativeContentSample(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"

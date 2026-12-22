@@ -1,19 +1,11 @@
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { ContentProcessingPendingError } from "../../content-processing/types";
-import { markContentProcessingStageRunning } from "../../content-processing/utils/processing-requests";
-import { waitForContentProcessingStage } from "../../content-processing/utils/wait-for-content-processing-stage";
-import { createContentProcessingRequest } from "../../content-processing/utils/create-content-processing-request";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { toCommonJson } from "../../core/utils/to-common-json";
-import {
-  saveContentEntity,
-  saveContentEntityWithProcessingRequest,
-} from "../../page-interactions/handlers/save-content-entity";
 import { getReturnedContentEntityId } from "../../page-interactions/utils/get-returned-content-entity-id";
 import { SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY } from "../../page-interactions/utils/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { withForcedRetryProcessing } from "../../page-interactions/utils/with-forced-retry-processing";
-import { resumeContentIndexing } from "../../search/handlers/index-content";
 import { annotationTextBeforeRelationships } from "./annotation-images";
 import type { MemexV1ProjectedAnnotation } from "./contracts";
 import { MigrationLeaseLostError } from "./migration-lease";
@@ -49,7 +41,7 @@ export async function saveAnnotationIdentity(
   annotation: MemexV1ProjectedAnnotation,
   deps: FunctionHandlerDeps,
 ): Promise<void> {
-  await saveContentEntity(
+  await deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
     {
       data: {
         id: annotation.id,
@@ -72,7 +64,7 @@ export async function saveAnnotationIdentity(
 export async function saveMigrationItem(
   context: Pick<
     MigrationWorkerContext,
-    "progressStorage" | "progress" | "lease"
+    "contentPipeline" | "progressStorage" | "progress" | "lease"
   >,
   params: {
     run: MigrationRun;
@@ -87,9 +79,14 @@ export async function saveMigrationItem(
 ): Promise<string> {
   if (context.lease.error) throw context.lease.error;
   if (!params.durable) {
-    const result = await saveContentEntity(params.payload, params.deps, {
-      source: "memex-v1-migration",
-    });
+    const result =
+      await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+        params.payload,
+        params.deps,
+        {
+          source: "memex-v1-migration",
+        },
+      );
     const id = getReturnedContentEntityId(result.entity);
     if (!id)
       throw new Error(
@@ -97,6 +94,7 @@ export async function saveMigrationItem(
       );
     return id;
   }
+  const { contentProcessing } = params.deps.pageInteractionsRuntimeWorkflow;
   let request = context.progress.requests.get(params.itemId);
   if (!request)
     throw new Error(`Missing durable migration request for ${params.itemId}`);
@@ -114,11 +112,11 @@ export async function saveMigrationItem(
     request.fetch_status === "completed" &&
     request.indexing_status !== "failed"
   ) {
-    await resumeContentIndexing({
+    await context.contentPipeline.resumeContentIndexing({
       deps: params.deps,
       processingRequestId: request.id,
     });
-    await waitForContentProcessingStage({
+    await contentProcessing.waitForContentProcessingStage({
       deps: params.deps,
       requestId: request.id,
       stage: "indexing",
@@ -151,7 +149,7 @@ export async function saveMigrationItem(
   if (request.overall_status !== "queued" || Boolean(request.migration_error)) {
     // Preserve each failed/interrupted attempt; the normal save flow owns replay.
     payload = withForcedRetryProcessing(payload);
-    const replay = await createContentProcessingRequest({
+    const replay = await contentProcessing.createContentProcessingRequest({
       deps: params.deps,
       payload,
       parentRequestId: request.id,
@@ -177,18 +175,19 @@ export async function saveMigrationItem(
         original_payload: toCommonJson(params.payload),
       });
     }
-    await markContentProcessingStageRunning({
+    await contentProcessing.markContentProcessingStageRunning({
       deps: params.deps,
       requestId: request.id,
       stage: "fetch",
     });
     request.overall_status = "running";
   }
-  const result = await saveContentEntityWithProcessingRequest({
-    payload,
-    deps: params.deps,
-    processingRequestId: request.id,
-  });
+  const result =
+    await context.contentPipeline.saveContentEntityWithProcessingRequest({
+      payload,
+      deps: params.deps,
+      processingRequestId: request.id,
+    });
   const id = getReturnedContentEntityId(result.entity);
   if (!id)
     throw new Error(

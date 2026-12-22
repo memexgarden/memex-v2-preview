@@ -48,6 +48,7 @@ export async function persistAnnotations(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendSentry"
     | "createFunctionDeps"

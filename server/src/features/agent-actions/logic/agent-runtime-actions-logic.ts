@@ -1,5 +1,4 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { AIChatStorage } from "@app/common/features/ai-chat/storage";
 import type {
   ChatThreadEntity,
   ContentEntity,
@@ -12,11 +11,8 @@ export class AgentRuntimeActionsLogic extends Logic<
   FunctionHandlerDeps,
   Record<string, never>
 > {
-  private readonly aiChatStorage: AIChatStorage;
-
   constructor(deps: FunctionHandlerDeps) {
     super({ deps, initialState: {} });
-    this.aiChatStorage = new AIChatStorage({ storage: deps.db });
   }
 
   private get userId(): string {
@@ -36,7 +32,7 @@ export class AgentRuntimeActionsLogic extends Logic<
     // A saved view may hold a keyword rule, which only the search function
     // can resolve, so a list filtered by a view goes through it too.
     if (!trimmedQuery && !options.viewIds?.length) {
-      const threads = await this.aiChatStorage.getThreads("", {
+      const threads = await this.deps.storage.aiChat.getThreads("", {
         referenceContentEntityId: options.referenceContentEntityId,
         viewIds: options.viewIds,
       });
@@ -45,10 +41,11 @@ export class AgentRuntimeActionsLogic extends Logic<
 
     let referencingThreadIds: string[] | undefined;
     if (options.referenceContentEntityId) {
-      referencingThreadIds = await this.aiChatStorage.getReferencingThreadIds(
-        this.userId,
-        options.referenceContentEntityId,
-      );
+      referencingThreadIds =
+        await this.deps.storage.aiChat.getReferencingThreadIds(
+          this.userId,
+          options.referenceContentEntityId,
+        );
       if (referencingThreadIds.length === 0) {
         return [];
       }
@@ -81,14 +78,17 @@ export class AgentRuntimeActionsLogic extends Logic<
       throw new Error(rawResult.error);
     }
 
-    const threads = this.aiChatStorage.mapSearchResultsToThreadHistory(
+    const threads = this.deps.storage.aiChat.mapSearchResultsToThreadHistory(
       Array.isArray(rawResult?.results) ? rawResult.results : [],
     );
     return threads.slice(offset, offset + limit);
   }
 
   getThread(threadId: string): Promise<ChatThreadEntity | null> {
-    return this.aiChatStorage.getThreadEntityForUser(this.userId, threadId);
+    return this.deps.storage.aiChat.getThreadEntityForUser(
+      this.userId,
+      threadId,
+    );
   }
 
   async listThreadReferences(threadId: string): Promise<ContentEntity[]> {
@@ -96,7 +96,7 @@ export class AgentRuntimeActionsLogic extends Logic<
     // the stored HTML.
     return hydrateContentEntityBodies({
       contentBodies: this.deps.storage.contentBodies,
-      entities: await this.aiChatStorage.getThreadReferencesForUser({
+      entities: await this.deps.storage.aiChat.getThreadReferencesForUser({
         userId: this.userId,
         threadId,
       }),
@@ -106,7 +106,7 @@ export class AgentRuntimeActionsLogic extends Logic<
 
   async deleteThread(threadId: string): Promise<{ deleted: boolean }> {
     const userId = this.userId;
-    const thread = await this.aiChatStorage.getThreadEntityForUser(
+    const thread = await this.deps.storage.aiChat.getThreadEntityForUser(
       userId,
       threadId,
     );
@@ -115,27 +115,31 @@ export class AgentRuntimeActionsLogic extends Logic<
     }
 
     const summarySelectorIds =
-      await this.aiChatStorage.getThreadSummarySelectorIds({
+      await this.deps.storage.aiChat.getThreadSummarySelectorIds({
         userId,
         threadId: thread.id,
       });
     const contentIdsToDelete = [...new Set([thread.id, ...summarySelectorIds])];
 
-    await this.aiChatStorage.deleteUserLibraryLinksForContentIds({
+    await this.deps.storage.aiChat.deleteUserLibraryLinksForContentIds({
       userId,
       contentIds: contentIdsToDelete,
     });
-    await this.aiChatStorage.deleteRelationshipsBySourceIds(contentIdsToDelete);
-    await this.aiChatStorage.deleteRelationshipsByTargetIds(contentIdsToDelete);
+    await this.deps.storage.aiChat.deleteRelationshipsBySourceIds(
+      contentIdsToDelete,
+    );
+    await this.deps.storage.aiChat.deleteRelationshipsByTargetIds(
+      contentIdsToDelete,
+    );
 
     if (summarySelectorIds.length > 0) {
-      await this.aiChatStorage.deleteSummarySelectors({
+      await this.deps.storage.aiChat.deleteSummarySelectors({
         userId,
         selectorIds: summarySelectorIds,
       });
     }
 
-    await this.aiChatStorage.deleteThreadEntity({
+    await this.deps.storage.aiChat.deleteThreadEntity({
       userId,
       threadId: thread.id,
     });

@@ -30,6 +30,7 @@ export async function migrateStoredPdfContent(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"

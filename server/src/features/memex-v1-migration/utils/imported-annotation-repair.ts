@@ -34,6 +34,7 @@ export async function repairImportedAnnotations(
     MigrationWorkerContext,
     | "db"
     | "source"
+    | "contentPipeline"
     | "progressStorage"
     | "backendContext"
     | "backendSentry"
