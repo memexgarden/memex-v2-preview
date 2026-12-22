@@ -1,6 +1,10 @@
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
-import type { SearchLogicState } from "../ui/search-container/search-logic-types";
+import type {
+  SearchLogicState,
+  SearchLogicDependencies,
+  InitialSharedSearchState,
+} from "../ui/search-container/search-logic-types";
 import { getEffectiveContentTypes } from "../ui/search-container/filter-scope-expression";
 
 export const buildSharedSearchDefinitionFromState = (params: {
@@ -63,3 +67,87 @@ export const getSearchCurrentSharedDefinition = (
     endDate: state.endDate,
     sortBy: state.sortBy,
   });
+
+export function getSharedScopeDefinition(
+  input: SearchLogicDependencies,
+): SharedSearchScopeDefinition | undefined {
+  return input.sharedSearchScope?.definition;
+}
+
+export function isSharedSearchMode(input: SearchLogicDependencies): boolean {
+  return input.sharedSearchScope != null;
+}
+
+export function getInitialSharedSearchState(
+  input: SearchLogicDependencies,
+): InitialSharedSearchState | undefined {
+  const definition = getSharedScopeDefinition(input);
+  if (!definition) {
+    return undefined;
+  }
+
+  return {
+    query: definition.query ?? "",
+    startDate: definition.timeRange?.start,
+    endDate: definition.timeRange?.end,
+    contentTypes:
+      definition.contentTypes?.map((type) => type as ContentType) ?? [],
+    excludedContentTypes: [],
+    selectedTagIds: definition.tag_ids ?? [],
+    tagFilterMode: definition.tagMatchStrategy === "AND" ? "all" : "any",
+    sortBy: definition.sortBy,
+  };
+}
+
+export function getSharedLockState(
+  input: SearchLogicDependencies,
+): Pick<
+  SearchLogicState,
+  | "isSharedContentTypesLocked"
+  | "isSharedEndDateLocked"
+  | "isSharedQueryLocked"
+  | "isSharedSortLocked"
+  | "isSharedStartDateLocked"
+  | "isSharedTagsLocked"
+> {
+  const definition = getSharedScopeDefinition(input);
+
+  return {
+    isSharedContentTypesLocked: false,
+    isSharedEndDateLocked: definition?.timeRange?.end != null,
+    isSharedQueryLocked: isSharedSearchMode(input),
+    isSharedSortLocked: definition?.sortBy != null,
+    isSharedStartDateLocked: definition?.timeRange?.start != null,
+    isSharedTagsLocked: Boolean(definition?.tag_ids?.length),
+  };
+}
+
+export function mapSearchDefinitionToState(
+  definition: SharedSearchScopeDefinition,
+): Pick<
+  SearchLogicState,
+  | "query"
+  | "draftQuery"
+  | "startDate"
+  | "endDate"
+  | "contentTypes"
+  | "excludedContentTypes"
+  | "selectedTagIds"
+  | "tagFilterMode"
+  | "sortBy"
+> {
+  const query = definition.query ?? "";
+
+  return {
+    query,
+    draftQuery: query,
+    startDate: definition.timeRange?.start,
+    endDate: definition.timeRange?.end,
+    contentTypes:
+      definition.contentTypes?.map((type) => type as ContentType) ?? [],
+    excludedContentTypes: [],
+    selectedTagIds: definition.tag_ids ?? [],
+    tagFilterMode: definition.tagMatchStrategy === "AND" ? "all" : "any",
+    sortBy: definition.sortBy,
+  };
+}

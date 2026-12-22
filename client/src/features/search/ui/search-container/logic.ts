@@ -27,8 +27,6 @@ import {
   ContentType,
   TagEntity,
   FailedUrlInboxEntry,
-  ContentReferences,
-  SelectorEntity,
   getContentEntityReferenceIds,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
@@ -59,10 +57,6 @@ import {
   getSearchResultPageSize,
   shouldEnableSearchRerank,
 } from "@app/common/features/search/utils";
-import {
-  extractSnippetsFromChunkMatches,
-  extractSnippetsFromText,
-} from "../../utils";
 import { isFetchTransportError } from "@/utils/is-fetch-transport-error";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
@@ -82,7 +76,6 @@ export type { SearchResultEntity } from "../../types";
 // web.tsx and grid-card-height-model.ts are over the size limit and keep this import path.
 export type { SearchSnippet } from "./search-logic-types";
 import type {
-  SearchContentMeta,
   SearchChunkMatchContextsByResultId,
   SearchChunkContextsByResultId,
   SearchStreamEvent,
@@ -155,10 +148,7 @@ import type {
   AgentPluginId,
   AgentPluginLaunchContext,
 } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
-import {
-  getLegacyReferenceContentIds,
-  buildDirectReplyNotesStack,
-} from "./annotation-result-logic";
+import { buildDirectReplyNotesStack } from "./annotation-result-logic";
 import { getImportableWebUrls } from "./web-url-import";
 import {
   SearchPerformanceTracker,
@@ -172,7 +162,6 @@ import {
 } from "./tag-filter-match-mode";
 import {
   getEffectiveContentTypes,
-  getEffectiveContentTypesForLocalUiFiltering,
   areAllFilterableContentTypesExcluded,
   buildPostViewFilterScopeExpression,
 } from "./filter-scope-expression";
@@ -194,7 +183,6 @@ import type {
 } from "./filter-sidebar-model";
 import type {
   KeyboardEventLike,
-  InitialSharedSearchState,
   SearchSnippet,
   SearchLogicEvents,
   SearchLogicState,
@@ -230,10 +218,30 @@ import {
 import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
 import {
   getDefaultDashboardExcludedContentTypes,
-  getInitialExcludedContentTypes,
   isResultCardViewMode,
   isDashboardFilterSidebarMode,
 } from "../../utils/search-initial-filter-state";
+import { shouldRefreshSearchInputs } from "../../utils/search-input-refresh";
+import {
+  getInitialSharedSearchState,
+  getSharedLockState,
+  isSharedSearchMode,
+  mapSearchDefinitionToState,
+  getSharedScopeDefinition,
+} from "../../utils/search-shared-definition";
+import {
+  createInitialSearchState,
+  getInitialDashboardSearchState,
+  getInitialSelectedDashboardViewId,
+} from "../../utils/search-initial-state";
+import { buildFallbackSearchMeta } from "../../utils/search-fallback-meta";
+import { collectNestedTargetEntities } from "../../utils/nested-target-entities";
+import {
+  getScopedContentEntitySetCacheSnapshot,
+  getScopedContentEntityReferencesFromCache,
+  getInitialScopedContentEntitySetState,
+} from "../../utils/scoped-content-entity-set-cache";
+import { computeSearchResultSnippets } from "../../utils/search-result-snippets";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -294,7 +302,7 @@ export class SearchLogic extends Logic<
   ) {
     super({
       deps,
-      initialState: SearchLogic.createInitialState({
+      initialState: createInitialSearchState({
         ...deps,
         ...deps.initialInputs,
       }),
@@ -314,7 +322,7 @@ export class SearchLogic extends Logic<
       initialScope,
     )
       ? initialScope
-      : (SearchLogic.getInitialDashboardSearchState({
+      : (getInitialDashboardSearchState({
           ...deps,
           ...deps.initialInputs,
         })?.contentScope ?? "library");
@@ -404,40 +412,6 @@ export class SearchLogic extends Logic<
       lastClickedIndex: state.lastClickedIndex,
       isSelectionViewActive: state.isSelectionViewActive,
     };
-  }
-
-  private static getInitialDashboardSearchState(
-    input: SearchLogicDependencies,
-  ): DashboardSearchStateCache | null {
-    if (
-      input.displayContext !== "dashboard" ||
-      input.sharedSearchScope != null
-    ) {
-      return null;
-    }
-
-    return input.initialDashboardSearchState ?? null;
-  }
-
-  private static getInitialSelectedDashboardViewId(
-    input: SearchLogicDependencies,
-  ): string | undefined {
-    if (input.initialDashboardSourceFilter?.type === "view") {
-      return input.initialDashboardSourceFilter.view.id;
-    }
-
-    if (
-      input.defaultSearchContentScope === "page" &&
-      input.initialSelectedDashboardViewId == null &&
-      (input.pageScopeContentEntityId?.trim().length ?? 0) > 0
-    ) {
-      return undefined;
-    }
-
-    return (
-      input.initialSelectedDashboardViewId ??
-      SearchLogic.getInitialDashboardSearchState(input)?.selectedViewId
-    );
   }
 
   private reportDashboardPreferenceSaveFailure = (error: unknown): void => {
@@ -749,90 +723,6 @@ export class SearchLogic extends Logic<
     }, CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS);
   }
 
-  private static getSharedScopeDefinition(
-    input: SearchLogicDependencies,
-  ): SharedSearchScopeDefinition | undefined {
-    return input.sharedSearchScope?.definition;
-  }
-
-  private static isSharedSearchMode(input: SearchLogicDependencies): boolean {
-    return input.sharedSearchScope != null;
-  }
-
-  private static getInitialSharedSearchState(
-    input: SearchLogicDependencies,
-  ): InitialSharedSearchState | undefined {
-    const definition = SearchLogic.getSharedScopeDefinition(input);
-    if (!definition) {
-      return undefined;
-    }
-
-    return {
-      query: definition.query ?? "",
-      startDate: definition.timeRange?.start,
-      endDate: definition.timeRange?.end,
-      contentTypes:
-        definition.contentTypes?.map((type) => type as ContentType) ?? [],
-      excludedContentTypes: [],
-      selectedTagIds: definition.tag_ids ?? [],
-      tagFilterMode: definition.tagMatchStrategy === "AND" ? "all" : "any",
-      sortBy: definition.sortBy,
-    };
-  }
-
-  private static getSharedLockState(
-    input: SearchLogicDependencies,
-  ): Pick<
-    SearchLogicState,
-    | "isSharedContentTypesLocked"
-    | "isSharedEndDateLocked"
-    | "isSharedQueryLocked"
-    | "isSharedSortLocked"
-    | "isSharedStartDateLocked"
-    | "isSharedTagsLocked"
-  > {
-    const definition = SearchLogic.getSharedScopeDefinition(input);
-
-    return {
-      isSharedContentTypesLocked: false,
-      isSharedEndDateLocked: definition?.timeRange?.end != null,
-      isSharedQueryLocked: SearchLogic.isSharedSearchMode(input),
-      isSharedSortLocked: definition?.sortBy != null,
-      isSharedStartDateLocked: definition?.timeRange?.start != null,
-      isSharedTagsLocked: Boolean(definition?.tag_ids?.length),
-    };
-  }
-
-  private mapSearchDefinitionToState(
-    definition: SharedSearchScopeDefinition,
-  ): Pick<
-    SearchLogicState,
-    | "query"
-    | "draftQuery"
-    | "startDate"
-    | "endDate"
-    | "contentTypes"
-    | "excludedContentTypes"
-    | "selectedTagIds"
-    | "tagFilterMode"
-    | "sortBy"
-  > {
-    const query = definition.query ?? "";
-
-    return {
-      query,
-      draftQuery: query,
-      startDate: definition.timeRange?.start,
-      endDate: definition.timeRange?.end,
-      contentTypes:
-        definition.contentTypes?.map((type) => type as ContentType) ?? [],
-      excludedContentTypes: [],
-      selectedTagIds: definition.tag_ids ?? [],
-      tagFilterMode: definition.tagMatchStrategy === "AND" ? "all" : "any",
-      sortBy: definition.sortBy,
-    };
-  }
-
   private withTwitterBotDashboardTid<T extends object>(
     params: T,
   ): T & { twitterBotDashboardTid?: string } {
@@ -911,421 +801,8 @@ export class SearchLogic extends Logic<
     return !hasSelectedViews;
   }
 
-  private static resolveCachedScopedContentEntityByAnyId(
-    input: SearchLogicDependencies,
-    id: string,
-  ): ContentEntity | undefined {
-    const cachedEntities = input.globalLogic.state.contentEntities;
-    const direct = cachedEntities[id];
-    if (direct) {
-      return direct as ContentEntity;
-    }
-
-    return Object.values(cachedEntities).find((entity) => {
-      const runtimeEntity = entity as ContentEntity & {
-        content_id?: string;
-        contentEntityId?: string;
-        userLibraryId?: string;
-      };
-
-      return (
-        runtimeEntity.id === id ||
-        runtimeEntity.content_id === id ||
-        runtimeEntity.contentEntityId === id ||
-        runtimeEntity.userLibraryId === id
-      );
-    }) as ContentEntity | undefined;
-  }
-
-  private static getScopedContentEntitySetCacheSnapshot(
-    input: SearchLogicDependencies,
-    params: Pick<
-      SearchLogicState,
-      | "contentTypes"
-      | "excludedContentTypes"
-      | "selectedTagIds"
-      | "tagFilterMode"
-      | "startDate"
-      | "endDate"
-      | "sortBy"
-    >,
-  ): { entities: ContentEntity[]; hasAllEntities: boolean } {
-    const scopedContentEntityIds = input.contentEntitySet?.ids;
-    if (!scopedContentEntityIds) {
-      return { entities: [], hasAllEntities: false };
-    }
-
-    const contentTypes = new Set(
-      getEffectiveContentTypesForLocalUiFiltering(params),
-    );
-    const selectedTagIds = new Set(params.selectedTagIds);
-    const seenIds = new Set<string>();
-    const entities: ContentEntity[] = [];
-
-    for (const id of scopedContentEntityIds) {
-      const entity = SearchLogic.resolveCachedScopedContentEntityByAnyId(
-        input,
-        id,
-      );
-      if (!entity) {
-        return { entities, hasAllEntities: false };
-      }
-      if (seenIds.has(entity.id)) {
-        continue;
-      }
-      seenIds.add(entity.id);
-      entities.push(entity);
-    }
-
-    const filteredEntities = entities.filter((entity) => {
-      if (contentTypes.size > 0 && !contentTypes.has(entity.type)) {
-        return false;
-      }
-
-      if (selectedTagIds.size > 0) {
-        const entityTagIds = new Set(entity.tag_ids ?? []);
-        const selectedTagIdList = [...selectedTagIds];
-        const hasAnySelectedTag = selectedTagIdList.some((tagId) =>
-          entityTagIds.has(tagId),
-        );
-        const hasAllSelectedTags = selectedTagIdList.every((tagId) =>
-          entityTagIds.has(tagId),
-        );
-        const isTagMatch =
-          params.tagFilterMode === "all"
-            ? hasAllSelectedTags
-            : params.tagFilterMode === "any"
-              ? hasAnySelectedTag
-              : params.tagFilterMode === "notAll"
-                ? !hasAllSelectedTags
-                : !hasAnySelectedTag;
-
-        if (!isTagMatch) {
-          return false;
-        }
-      }
-
-      const entityTime = new Date(entity.created_at).getTime();
-      if (
-        Number.isFinite(entityTime) &&
-        ((params.startDate != null && entityTime < params.startDate) ||
-          (params.endDate != null && entityTime > params.endDate))
-      ) {
-        return false;
-      }
-
-      return true;
-    });
-
-    if (params.sortBy == null) {
-      return { entities: filteredEntities, hasAllEntities: true };
-    }
-
-    return {
-      entities: [...filteredEntities].sort((a, b) => {
-        const aTime = new Date(a.created_at).getTime();
-        const bTime = new Date(b.created_at).getTime();
-        const normalizedATime = Number.isFinite(aTime) ? aTime : 0;
-        const normalizedBTime = Number.isFinite(bTime) ? bTime : 0;
-        return params.sortBy === "date-asc"
-          ? normalizedATime - normalizedBTime
-          : normalizedBTime - normalizedATime;
-      }),
-      hasAllEntities: true,
-    };
-  }
-
-  private static getInitialScopedContentEntitySetState(
-    input: SearchLogicDependencies,
-    params: Pick<
-      SearchLogicState,
-      | "query"
-      | "contentTypes"
-      | "excludedContentTypes"
-      | "selectedTagIds"
-      | "tagFilterMode"
-      | "startDate"
-      | "endDate"
-      | "sortBy"
-    >,
-  ): Pick<
-    SearchLogicState,
-    | "filteredResults"
-    | "snippets"
-    | "visibleResultIds"
-    | "loadState"
-    | "canLoadMore"
-    | "annotationHydrationState"
-    | "searchResultReferencesByContentEntityId"
-  > | null {
-    const scopedContentEntityIds = input.contentEntitySet?.ids;
-    if (!scopedContentEntityIds || params.query.trim().length > 0) {
-      return null;
-    }
-    if (scopedContentEntityIds.length === 0) {
-      return {
-        filteredResults: [],
-        visibleResultIds: [],
-        snippets: {},
-        loadState: "success",
-        canLoadMore: false,
-        annotationHydrationState: "success",
-        searchResultReferencesByContentEntityId: {},
-      };
-    }
-
-    const snapshot = SearchLogic.getScopedContentEntitySetCacheSnapshot(
-      input,
-      params,
-    );
-    if (!snapshot.hasAllEntities) {
-      return null;
-    }
-
-    const filteredResults = snapshot.entities
-      .slice(0, DEFAULT_SEARCH_LIMIT)
-      .filter(isRenderableSearchResultEntity) as SearchResultEntity[];
-    const scopedReferences =
-      SearchLogic.getScopedContentEntityReferencesFromCache(
-        input,
-        filteredResults,
-      );
-
-    return {
-      filteredResults,
-      visibleResultIds: filteredResults.map((result) => result.id),
-      snippets: {},
-      loadState: "success",
-      canLoadMore: snapshot.entities.length > DEFAULT_SEARCH_LIMIT,
-      annotationHydrationState: scopedReferences.hasAllReferences
-        ? "success"
-        : "partial-error",
-      searchResultReferencesByContentEntityId:
-        scopedReferences.referencesByContentEntityId,
-    };
-  }
-
-  private static createInitialState(
-    input: SearchLogicDependencies,
-  ): SearchLogicState {
-    const sharedState = SearchLogic.getInitialSharedSearchState(input);
-    const dashboardSearchState =
-      SearchLogic.getInitialDashboardSearchState(input);
-    const initialDashboardSourceFilter = input.initialDashboardSourceFilter;
-    const initialQuery =
-      sharedState?.query ?? dashboardSearchState?.query ?? "";
-    const initialRelativeTimeRange = sharedState
-      ? "all-time"
-      : (dashboardSearchState?.filters.relativeTimeRange ?? "all-time");
-    const resolvedInitialRelativeTimeRange = getRelativeSearchFilterTimeRange(
-      initialRelativeTimeRange,
-    );
-    const initialStartDate =
-      sharedState?.startDate ??
-      (initialRelativeTimeRange === "all-time"
-        ? dashboardSearchState?.filters.startDate
-        : resolvedInitialRelativeTimeRange.start);
-    const initialEndDate =
-      sharedState?.endDate ??
-      (initialRelativeTimeRange === "all-time"
-        ? dashboardSearchState?.filters.endDate
-        : resolvedInitialRelativeTimeRange.end);
-    const initialContentTypes =
-      sharedState?.contentTypes ??
-      dashboardSearchState?.filters.contentTypes ??
-      [];
-    const initialSelectedTagIds =
-      sharedState?.selectedTagIds ??
-      dashboardSearchState?.filters.selectedTagIds ??
-      [];
-    const initialTagFilterMode =
-      sharedState?.tagFilterMode ??
-      dashboardSearchState?.filters.tagFilterMode ??
-      DEFAULT_TAG_FILTER_MATCH_MODE;
-    const initialSortBy = sharedState?.sortBy;
-    const initialSearchMode = sharedState
-      ? "lexical"
-      : (dashboardSearchState?.searchMode ?? "lexical");
-    const initialViewMode =
-      dashboardSearchState?.viewMode ??
-      (input.displayContext === "dashboard" ? "grid" : "list");
-    const initialExcludedContentTypes = getInitialExcludedContentTypes({
-      sharedState,
-      dashboardSearchState,
-      initialContentTypes,
-      useDefaultDashboardExclusions:
-        input.displayContext === "dashboard" && input.contentEntitySet == null,
-    });
-    const initialSelectedDashboardViewId =
-      SearchLogic.getInitialSelectedDashboardViewId(input);
-    const initialScopedState =
-      SearchLogic.getInitialScopedContentEntitySetState(input, {
-        query: initialQuery,
-        contentTypes: initialContentTypes,
-        excludedContentTypes: initialExcludedContentTypes,
-        selectedTagIds: initialSelectedTagIds,
-        tagFilterMode: initialTagFilterMode,
-        startDate: initialStartDate,
-        endDate: initialEndDate,
-        sortBy: initialSortBy,
-      });
-    const shouldStartWithScopedContentEntitySetPending =
-      input.contentEntitySetLoadState === "running" ||
-      (initialQuery.trim().length === 0 &&
-        (input.contentEntitySet?.ids.length ?? 0) > 0 &&
-        initialScopedState == null);
-
-    return {
-      query: initialQuery,
-      draftQuery: initialQuery,
-      hasComposerHostConnection: false,
-      dashboardMobileSearchState: "vanilla",
-      searchMode: initialSearchMode,
-      activeSearchSessionId: undefined,
-      activeSearchNextOffset: undefined,
-      resultsScrollResetSearchId: 0,
-      hasPaintedFirstResults: false,
-      searchDepthMode: "thorough",
-      filteredResults: shouldStartWithScopedContentEntitySetPending
-        ? []
-        : (initialScopedState?.filteredResults ?? []),
-      visibleResultIds: [],
-      snippets: shouldStartWithScopedContentEntitySetPending
-        ? {}
-        : (initialScopedState?.snippets ?? {}),
-      loadState: shouldStartWithScopedContentEntitySetPending
-        ? "running"
-        : (initialScopedState?.loadState ?? "pristine"),
-      errorMessage: null,
-      searchQualityWarning: undefined,
-      searchPaginationWarning: undefined,
-      initLoadState: "pristine",
-      initLoadError: null,
-      loadMoreState: "pristine",
-      canLoadMore: shouldStartWithScopedContentEntitySetPending
-        ? false
-        : (initialScopedState?.canLoadMore ?? false),
-      selectedIndex: undefined,
-      isVectorSearchRequired: false,
-      relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
-      startDate: initialStartDate,
-      endDate: initialEndDate,
-      relativeTimeRange: initialRelativeTimeRange,
-      contentTypes: initialContentTypes,
-      excludedContentTypes: initialExcludedContentTypes,
-      selectedTagIds: initialSelectedTagIds,
-      selectedNamedEntityIds: [],
-      selectedDomains: [],
-      domainFilterQuery: "",
-      domainFilterOptions: [],
-      domainFilterHasMore: false,
-      domainFiltersLoadState: input.sharedSearchScope ? "success" : "pristine",
-      domainFiltersLoadError: null,
-      namedEntityFilterQuery: "",
-      namedEntityFilterOptions: [],
-      namedEntityFilterHasMore: false,
-      namedEntityFilterCursor: undefined,
-      loadMoreNamedEntityFiltersState: "pristine",
-      loadMoreNamedEntityFiltersError: null,
-      tagFilterMode: initialTagFilterMode,
-      sortBy: initialSortBy,
-      selectedContentIds: [],
-      lastClickedIndex: undefined,
-      isSelectionViewActive: false,
-      viewMode: initialViewMode,
-      gridNavigationItems: [],
-      notesContentViewStack: [],
-      initialNotesSidebarSection: undefined,
-      notesSourceContextByContentEntityId: {},
-      isMultiSelectActionMenuOpen: false,
-      isMultiSelectTagPickerOpen: false,
-      isFiltersOpen: false,
-      dashboardFilterSidebarMode:
-        input.initialDashboardFilterSidebarState?.mode ?? "locked",
-      failedUrlInboxEntries: [],
-      deletingFailedUrlInboxEntryIds: [],
-      isFailedUrlInboxPopoverOpen: false,
-      annotationHydrationState: shouldStartWithScopedContentEntitySetPending
-        ? "idle"
-        : (initialScopedState?.annotationHydrationState ?? "idle"),
-      searchResultNotePresenceByContentEntityId: {},
-      browsePendingTagNamesByContentEntityId: {},
-      browseReferenceStateByContentEntityId: {},
-      searchResultReferencesByContentEntityId:
-        shouldStartWithScopedContentEntitySetPending
-          ? {}
-          : (initialScopedState?.searchResultReferencesByContentEntityId ?? {}),
-      isShareModalOpen: false,
-      isExternalAgentConnectionGateOpen: false,
-      externalAgentConnectionGateProvider: null,
-      isExternalAgentConnectionGateSubscriptionConnected: false,
-      shareCreationState: "pristine",
-      shareUrl: undefined,
-      shareCreationError: null,
-      sharedLinks: [],
-      sharedLinksLoadState: "success",
-      sharedLinksLoadError: null,
-      deletingSharedResourceId: null,
-      shareTitle: "",
-      shareDescription: "",
-      visitedSharedLinks: input.globalState.visitedSharedLinks ?? [],
-      visitedSharedLinksLoadState: "success",
-      visitedSharedLinksLoadError: null,
-      pendingVisitedSharedResourceId: null,
-      deletingVisitedSharedResourceId: null,
-      editingVisitedSharedResourceId: null,
-      visitedLinkAliasDraft: "",
-      savingVisitedSharedResourceId: null,
-      claimTwitterAccountState: "pristine",
-      claimTwitterAccountError: null,
-      ...SearchLogic.getSharedLockState(input),
-      availableViews: input.globalLogic.plugins.views.state.views ?? [],
-      selectedViewId: initialSelectedDashboardViewId,
-      selectedContentScope:
-        initialDashboardSourceFilter?.type === "view"
-          ? "views"
-          : input.defaultSearchContentScope === "page" &&
-              initialSelectedDashboardViewId == null &&
-              (input.pageScopeContentEntityId?.trim().length ?? 0) > 0
-            ? "page"
-            : (dashboardSearchState?.contentScope ?? "library"),
-      selectedViewScope:
-        initialDashboardSourceFilter?.type === "view"
-          ? getDashboardViewFilterScope(initialDashboardSourceFilter.view)
-          : undefined,
-      viewTimeRangeErrorMessage: null,
-      selectedReferenceMode: "chunk",
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-      copySelectedResultsState: "pristine",
-      copySelectedResultsError: null,
-      composerConnectionState: "pristine",
-      composerConnectionError: null,
-      failedUrlInboxLoadState: "pristine",
-      failedUrlInboxLoadError: null,
-      urlImportAnnouncement: "",
-      readMobileShareState: "pristine",
-      readMobileShareError: null,
-      removeMobileShareState: "pristine",
-      removeMobileShareError: null,
-      annotateResultState: "pristine",
-      annotateResultError: null,
-      resultPreviewMode: "original-content",
-      containerWidth:
-        typeof input.initialContainerWidth === "number" &&
-        Number.isFinite(input.initialContainerWidth) &&
-        input.initialContainerWidth >= 0
-          ? input.initialContainerWidth
-          : 800,
-      gridMaxColumnCount: parsePersistedGridColumnCount(
-        dashboardSearchState?.gridMaxColumnCount,
-      ),
-      dragSelection: undefined,
-    };
-  }
-
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
-    if (this.shouldRefreshSearchInputs(previous, this.currentInputs)) {
+    if (shouldRefreshSearchInputs(previous, this.currentInputs)) {
       this.pendingScopeRefresh = true;
     }
     this.refreshChangedSearchScope();
@@ -2053,29 +1530,6 @@ export class SearchLogic extends Logic<
     }
   }
 
-  private shouldRefreshSearchInputs(
-    oldDeps: Readonly<SearchLogicProps>,
-    newDeps: Readonly<SearchLogicProps>,
-  ): boolean {
-    const scopedContentEntitySetChanged =
-      oldDeps.contentEntitySet?.key !== newDeps.contentEntitySet?.key ||
-      oldDeps.contentEntitySet?.ids.join(":") !==
-        newDeps.contentEntitySet?.ids.join(":") ||
-      oldDeps.contentEntitySetLoadState !== newDeps.contentEntitySetLoadState ||
-      oldDeps.contentEntitySetEntityReadinessKey !==
-        newDeps.contentEntitySetEntityReadinessKey;
-
-    return (
-      oldDeps.sharedSearchScope?.sharedResourceId !==
-        newDeps.sharedSearchScope?.sharedResourceId ||
-      oldDeps.sharedSearchToken !== newDeps.sharedSearchToken ||
-      oldDeps.initialSelectedDashboardViewId !==
-        newDeps.initialSelectedDashboardViewId ||
-      (scopedContentEntitySetChanged &&
-        newDeps.contentEntitySet?.updateMode !== "patch")
-    );
-  }
-
   syncAvailableViews = (availableViews: ViewListItem[]) => {
     if (this.state.availableViews === availableViews) {
       return;
@@ -2130,7 +1584,7 @@ export class SearchLogic extends Logic<
   }
 
   private syncStateToCurrentSharedScope() {
-    const sharedState = SearchLogic.getInitialSharedSearchState({
+    const sharedState = getInitialSharedSearchState({
       ...this.deps,
       ...this.currentInputs,
     });
@@ -2157,7 +1611,7 @@ export class SearchLogic extends Logic<
       tagFilterMode: sharedState.tagFilterMode,
       sortBy: sharedState.sortBy,
       canLoadMore: false,
-      ...SearchLogic.getSharedLockState({
+      ...getSharedLockState({
         ...this.deps,
         ...this.currentInputs,
       }),
@@ -2554,15 +2008,14 @@ export class SearchLogic extends Logic<
     if (this.currentInputs.displayContext !== "dashboard") {
       return;
     }
-    const dashboardSearchState = SearchLogic.getInitialDashboardSearchState({
+    const dashboardSearchState = getInitialDashboardSearchState({
       ...this.deps,
       ...this.currentInputs,
     });
-    const initialSelectedDashboardViewId =
-      SearchLogic.getInitialSelectedDashboardViewId({
-        ...this.deps,
-        ...this.currentInputs,
-      });
+    const initialSelectedDashboardViewId = getInitialSelectedDashboardViewId({
+      ...this.deps,
+      ...this.currentInputs,
+    });
 
     this.syncAvailableViews(this.deps.globalLogic.plugins.views.state.views);
 
@@ -5227,28 +4680,6 @@ export class SearchLogic extends Logic<
     });
   }
 
-  private buildFallbackSearchMeta(params: {
-    offset?: number;
-    limit?: number;
-    results: ContentEntity[];
-    meta?: SearchContentMeta;
-  }): SearchContentMeta {
-    return (
-      params.meta ?? {
-        offset: params.offset ?? 0,
-        limit: params.limit ?? DEFAULT_SEARCH_LIMIT,
-        returnedCount: params.results.length,
-        rerankApplied: false,
-        usageMicrosCharged: 0,
-        remainingUsageBalance: {
-          usageBalancePaygMicros: 0,
-          usageBalanceSubscriptionMicros: 0,
-          total: 0,
-        },
-      }
-    );
-  }
-
   private async *createSearchEventFallback(params: {
     query?: string;
     libraryBrowseCursor?: string;
@@ -5281,7 +4712,7 @@ export class SearchLogic extends Logic<
     searchMode?: SearchLogicState["searchMode"];
   }): AsyncIterableIterator<SearchStreamEvent> {
     const response = await this.deps.bgModules.search.searchContent(params);
-    const meta = this.buildFallbackSearchMeta({
+    const meta = buildFallbackSearchMeta({
       offset: params.offset,
       limit: params.limit,
       results: response.results,
@@ -5358,7 +4789,7 @@ export class SearchLogic extends Logic<
             includeChunkContext: true,
           },
         });
-    const meta = this.buildFallbackSearchMeta({
+    const meta = buildFallbackSearchMeta({
       offset: params.offset,
       limit: params.limit,
       results: response.results,
@@ -5517,7 +4948,7 @@ export class SearchLogic extends Logic<
       });
     }
 
-    const nestedTargetEntities = this.collectNestedTargetEntities(
+    const nestedTargetEntities = collectNestedTargetEntities(
       [],
       relatedEntities,
     );
@@ -6068,7 +5499,7 @@ export class SearchLogic extends Logic<
             this.deps.globalLogic.addContentEntitiesAndReferencesToCache({
               entities: [
                 ...related.referencedEntities,
-                ...this.collectNestedTargetEntities(related.referencedEntities),
+                ...collectNestedTargetEntities(related.referencedEntities),
               ].filter((row) => !visibleIds.has(row.id)),
               referencesByContentEntityId: related.referencesByContentEntityId,
             });
@@ -6512,7 +5943,7 @@ export class SearchLogic extends Logic<
   }
 
   private getScopedContentEntitySetResults(): ContentEntity[] {
-    return SearchLogic.getScopedContentEntitySetCacheSnapshot(
+    return getScopedContentEntitySetCacheSnapshot(
       { ...this.deps, ...this.currentInputs },
       {
         contentTypes: this.state.contentTypes,
@@ -6524,135 +5955,6 @@ export class SearchLogic extends Logic<
         sortBy: this.state.sortBy,
       },
     ).entities;
-  }
-
-  private static getScopedContentEntityReferencesFromCache(
-    input: SearchLogicDependencies,
-    results: ContentEntity[],
-  ): {
-    referencesByContentEntityId: NonNullable<
-      ContentReferences["referencesByContentEntityId"]
-    >;
-    hasAllReferences: boolean;
-  } {
-    const cachedReferences =
-      input.globalLogic.state.referencesByContentEntityId ?? {};
-    const cachedEntities = input.globalLogic.state.contentEntities ?? {};
-    const referencesByContentEntityId: NonNullable<
-      ContentReferences["referencesByContentEntityId"]
-    > = {};
-    let hasAllReferences = true;
-
-    const hasCachedSelectorTarget = (entity: ContentEntity): boolean => {
-      if (entity.type !== "selector") {
-        return true;
-      }
-
-      const targetId = (entity as SelectorEntity).target_id;
-      if (typeof targetId !== "string" || targetId.length === 0) {
-        return true;
-      }
-
-      return (
-        (entity as SelectorEntity).target_entity != null ||
-        SearchLogic.resolveCachedScopedContentEntityByAnyId(input, targetId) !=
-          null
-      );
-    };
-
-    const copyCachedReferenceRow = (contentEntityId: string): void => {
-      if (referencesByContentEntityId[contentEntityId] != null) {
-        return;
-      }
-
-      const referenceRow = cachedReferences[contentEntityId];
-      if (referenceRow == null) {
-        return;
-      }
-
-      const contentEntityIds = referenceRow.contentEntityIds.filter(
-        (reference) => {
-          const referencedEntity =
-            SearchLogic.resolveCachedScopedContentEntityByAnyId(
-              input,
-              reference.id,
-            );
-          if (
-            referencedEntity == null ||
-            !hasCachedSelectorTarget(referencedEntity)
-          ) {
-            hasAllReferences = false;
-            return false;
-          }
-
-          return true;
-        },
-      );
-
-      if (contentEntityIds.length === 0 && referenceRow.tagIds.length === 0) {
-        return;
-      }
-
-      referencesByContentEntityId[contentEntityId] = {
-        contentEntityIds,
-        tagIds: referenceRow.tagIds,
-      };
-
-      for (const reference of contentEntityIds) {
-        const referencedEntity =
-          SearchLogic.resolveCachedScopedContentEntityByAnyId(
-            input,
-            reference.id,
-          );
-        copyCachedReferenceRow(referencedEntity?.id ?? reference.id);
-      }
-    };
-
-    for (const result of results) {
-      copyCachedReferenceRow(result.id);
-
-      if (referencesByContentEntityId[result.id] != null) {
-        continue;
-      }
-
-      const referenceIds = getContentEntityReferenceIds(
-        getLegacyReferenceContentIds(result),
-      );
-      const cachedReferenceIds = referenceIds.filter((referenceId) => {
-        const referencedEntity =
-          SearchLogic.resolveCachedScopedContentEntityByAnyId(
-            input,
-            referenceId,
-          );
-        if (
-          referencedEntity == null ||
-          !hasCachedSelectorTarget(referencedEntity)
-        ) {
-          hasAllReferences = false;
-          return false;
-        }
-
-        return true;
-      });
-
-      if (cachedReferenceIds.length === 0) {
-        continue;
-      }
-
-      referencesByContentEntityId[result.id] = {
-        contentEntityIds: toContentEntityReferences(cachedReferenceIds),
-        tagIds: [],
-      };
-
-      for (const referenceId of cachedReferenceIds) {
-        copyCachedReferenceRow(referenceId);
-      }
-    }
-
-    return {
-      referencesByContentEntityId,
-      hasAllReferences,
-    };
   }
 
   private async loadScopedContentEntitySetFromCache(params: {
@@ -6669,11 +5971,10 @@ export class SearchLogic extends Logic<
     if (!processed || params.searchId !== this.latestSearchId) {
       return;
     }
-    const scopedReferences =
-      SearchLogic.getScopedContentEntityReferencesFromCache(
-        { ...this.deps, ...this.currentInputs },
-        page,
-      );
+    const scopedReferences = getScopedContentEntityReferencesFromCache(
+      { ...this.deps, ...this.currentInputs },
+      page,
+    );
 
     if (params.mode === "replace") {
       this.setState({
@@ -6775,7 +6076,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    const snapshot = SearchLogic.getScopedContentEntitySetCacheSnapshot(
+    const snapshot = getScopedContentEntitySetCacheSnapshot(
       { ...this.deps, ...this.currentInputs },
       {
         contentTypes: this.state.contentTypes,
@@ -6887,20 +6188,19 @@ export class SearchLogic extends Logic<
         query.length === 0 &&
         this.state.selectedDomains.length === 0
       ) {
-        const initialScopedState =
-          SearchLogic.getInitialScopedContentEntitySetState(
-            { ...this.deps, ...this.currentInputs },
-            {
-              query,
-              contentTypes: this.state.contentTypes,
-              excludedContentTypes: this.state.excludedContentTypes,
-              selectedTagIds: this.state.selectedTagIds,
-              tagFilterMode: this.state.tagFilterMode,
-              startDate: this.state.startDate,
-              endDate: this.state.endDate,
-              sortBy: this.state.sortBy,
-            },
-          );
+        const initialScopedState = getInitialScopedContentEntitySetState(
+          { ...this.deps, ...this.currentInputs },
+          {
+            query,
+            contentTypes: this.state.contentTypes,
+            excludedContentTypes: this.state.excludedContentTypes,
+            selectedTagIds: this.state.selectedTagIds,
+            tagFilterMode: this.state.tagFilterMode,
+            startDate: this.state.startDate,
+            endDate: this.state.endDate,
+            sortBy: this.state.sortBy,
+          },
+        );
         if (initialScopedState) {
           this.setState({
             ...initialScopedState,
@@ -7188,7 +6488,7 @@ export class SearchLogic extends Logic<
 
   submitQuery = async (): Promise<SearchQuerySubmissionResult> => {
     if (
-      SearchLogic.isSharedSearchMode({
+      isSharedSearchMode({
         ...this.deps,
         ...this.currentInputs,
       })
@@ -7278,7 +6578,7 @@ export class SearchLogic extends Logic<
   };
 
   setSearchDefinition = async (definition: SharedSearchScopeDefinition) => {
-    const mappedState = this.mapSearchDefinitionToState(definition);
+    const mappedState = mapSearchDefinitionToState(definition);
     const isVectorSearchRequired =
       this.state.searchMode === "hybrid" && mappedState.query.trim() !== "";
 
@@ -7309,7 +6609,7 @@ export class SearchLogic extends Logic<
     } = {},
   ) => {
     if (!viewId) {
-      const sharedState = SearchLogic.getInitialSharedSearchState({
+      const sharedState = getInitialSharedSearchState({
         ...this.deps,
         ...this.currentInputs,
       });
@@ -7611,7 +6911,7 @@ export class SearchLogic extends Logic<
     this.latestNamedEntityFilterSearchRequestId += 1;
     this.latestWebDomainFilterSearchRequestId += 1;
 
-    const sharedState = SearchLogic.getInitialSharedSearchState({
+    const sharedState = getInitialSharedSearchState({
       ...this.deps,
       ...this.currentInputs,
     });
@@ -7666,7 +6966,7 @@ export class SearchLogic extends Logic<
       this.pendingTimeRangeSearchTimeout = null;
     }
 
-    const sharedState = SearchLogic.getInitialSharedSearchState({
+    const sharedState = getInitialSharedSearchState({
       ...this.deps,
       ...this.currentInputs,
     });
@@ -7702,7 +7002,7 @@ export class SearchLogic extends Logic<
       this.pendingTimeRangeSearchTimeout = null;
     }
 
-    const sharedState = SearchLogic.getInitialSharedSearchState({
+    const sharedState = getInitialSharedSearchState({
       ...this.deps,
       ...this.currentInputs,
     });
@@ -7732,7 +7032,7 @@ export class SearchLogic extends Logic<
       "timeRange" | "contentTypes" | "domains" | "namedEntities" | "tags"
     >,
   ) => {
-    const sharedState = SearchLogic.getInitialSharedSearchState({
+    const sharedState = getInitialSharedSearchState({
       ...this.deps,
       ...this.currentInputs,
     });
@@ -7787,7 +7087,7 @@ export class SearchLogic extends Logic<
   };
 
   toggleContentType = async (contentType: ContentType) => {
-    const sharedContentTypes = SearchLogic.getSharedScopeDefinition({
+    const sharedContentTypes = getSharedScopeDefinition({
       ...this.deps,
       ...this.currentInputs,
     })?.contentTypes;
@@ -8255,52 +7555,6 @@ export class SearchLogic extends Logic<
     }
   };
 
-  private isContentEntity(value: unknown): value is ContentEntity {
-    return (
-      value != null &&
-      typeof value === "object" &&
-      typeof (value as { id?: unknown }).id === "string" &&
-      typeof (value as { type?: unknown }).type === "string"
-    );
-  }
-
-  private getNestedTargetEntities(entity: ContentEntity): ContentEntity[] {
-    const entityWithTargets = entity as ContentEntity & {
-      target_entity?: unknown;
-      targetEntity?: unknown;
-      target_content?: unknown;
-      targetContent?: unknown;
-    };
-    const targetCandidates = [
-      entityWithTargets.target_entity,
-      entityWithTargets.targetEntity,
-      entityWithTargets.target_content,
-      entityWithTargets.targetContent,
-    ];
-
-    return targetCandidates.filter(this.isContentEntity);
-  }
-
-  private collectNestedTargetEntities(
-    ...entityCollections: Array<ContentEntity[] | undefined>
-  ): ContentEntity[] {
-    const targetEntitiesById: Record<string, ContentEntity> = {};
-
-    for (const entities of entityCollections) {
-      if (!entities?.length) {
-        continue;
-      }
-
-      for (const entity of entities) {
-        for (const targetEntity of this.getNestedTargetEntities(entity)) {
-          targetEntitiesById[targetEntity.id] = targetEntity;
-        }
-      }
-    }
-
-    return Object.values(targetEntitiesById);
-  }
-
   private async hydrateMissingTagEntities(
     entities: ContentEntity[],
     searchId: number,
@@ -8354,7 +7608,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    const nestedTargetEntities = this.collectNestedTargetEntities(
+    const nestedTargetEntities = collectNestedTargetEntities(
       params.results,
       params.extraEntities,
       params.referencedEntities,
@@ -8446,7 +7700,7 @@ export class SearchLogic extends Logic<
       });
     }
 
-    const nestedTargetEntities = this.collectNestedTargetEntities(
+    const nestedTargetEntities = collectNestedTargetEntities(
       results,
       extraEntities,
     );
@@ -8500,7 +7754,7 @@ export class SearchLogic extends Logic<
 
     if (query) {
       for (const result of resultsWithChunkContext) {
-        const resultSnippets = this.computeSearchResultSnippets(result, query);
+        const resultSnippets = computeSearchResultSnippets(result, query);
         if (resultSnippets !== undefined) {
           snippets[result.id] = resultSnippets;
         }
@@ -8512,65 +7766,6 @@ export class SearchLogic extends Logic<
     }
 
     return { results: resultsWithChunkContext, snippets };
-  }
-
-  private computeSearchResultSnippets(
-    result: SearchResultEntity,
-    query: string,
-  ): SearchSnippet[] | undefined {
-    const chunkMatchSnippets = extractSnippetsFromChunkMatches(
-      result.searchChunkMatches,
-    );
-
-    if (
-      result.type === "youtube" ||
-      result.type === "youtubeShorts" ||
-      result.type === "tiktok" ||
-      result.type === "rumble" ||
-      result.type === "web" ||
-      result.type === "substack" ||
-      result.type === "pdf"
-    ) {
-      if (chunkMatchSnippets.length > 0) {
-        return chunkMatchSnippets;
-      }
-      return undefined;
-    }
-
-    if (
-      result.type === "facebook" ||
-      result.type === "instagram" ||
-      result.type === "instagramProfile" ||
-      result.type === "twitter" ||
-      result.type === "twitterProfile" ||
-      result.type === "youtubeChannel" ||
-      result.type === "rumbleChannel" ||
-      result.type === "subreddit" ||
-      result.type === "reddit" ||
-      result.type === "linkedin"
-    ) {
-      if (
-        result.type === "twitterProfile" ||
-        result.type === "instagramProfile" ||
-        result.type === "subreddit" ||
-        result.type === "youtubeChannel" ||
-        result.type === "rumbleChannel"
-      ) {
-        return chunkMatchSnippets.length > 0
-          ? chunkMatchSnippets
-          : extractSnippetsFromText(result.description || "", query);
-      }
-      if (result.type === "instagram") {
-        return chunkMatchSnippets.length > 0
-          ? chunkMatchSnippets
-          : extractSnippetsFromText(result.caption || "", query);
-      }
-      return chunkMatchSnippets.length > 0
-        ? chunkMatchSnippets
-        : extractSnippetsFromText(result.text || "", query);
-    }
-
-    return undefined;
   }
 
   private applyStreamedChunkContexts(params: {
@@ -8620,7 +7815,7 @@ export class SearchLogic extends Logic<
       updatedResultIds.push(result.id);
 
       if (params.query) {
-        const resultSnippets = this.computeSearchResultSnippets(
+        const resultSnippets = computeSearchResultSnippets(
           updatedResult,
           params.query,
         );
