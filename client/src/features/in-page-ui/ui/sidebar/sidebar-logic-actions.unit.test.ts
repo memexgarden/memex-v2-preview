@@ -203,6 +203,31 @@ describe("SidebarLogic user actions", () => {
     expect(sidebar.logic.state.setForceOpen).toBe(false);
   });
 
+  it("keeps the tag picker closed when the sidebar disconnects before it opens", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+
+    const opening = sidebar.logic.openTagPicker();
+    sidebar.logic.disconnect();
+    await opening;
+
+    expect(sidebar.logic.state.isTagPickerOpen).toBe(false);
+  });
+
+  it("keeps the tag picker closed when it closes before it opens", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+
+    const opening = sidebar.logic.openTagPicker();
+    sidebar.logic.closeTagPicker({ keepRibbonOpen: true });
+    await opening;
+
+    expect(sidebar.logic.state.isTagPickerOpen).toBe(false);
+    expect(sidebar.logic.state.mode).toBe("ribbon");
+    sidebar.logic.closeTagPicker();
+    expect(sidebar.logic.state.mode).toBe("default");
+  });
+
   it("closes the sidebar on the Dashboard close request", async () => {
     const sidebar = createSidebar();
     await sidebar.logic.initialize();
