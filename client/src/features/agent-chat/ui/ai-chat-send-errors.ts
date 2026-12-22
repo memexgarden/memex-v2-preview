@@ -1,5 +1,8 @@
 import { emitErrorToContentScript } from "@/content-script/events";
-import { getAgentChatState } from "../utils/agent-chat-state";
+import {
+  getAgentChatState,
+  getFailedSendAgentChatState,
+} from "../utils/agent-chat-state";
 import { EMPTY_DOC } from "./chat-content-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
@@ -34,13 +37,7 @@ export function handleSendMessageError(
     },
   });
   const message = error instanceof Error ? error.message : String(error);
-  const agentChat =
-    ctx.getState().connectionStatus === "starting" && ctx.getState().run == null
-      ? {
-          ...getAgentChatState(ctx.getState()),
-          connectionStatus: "error" as const,
-        }
-      : getAgentChatState(ctx.getState());
+  const agentChat = getFailedSendAgentChatState(ctx.getState());
   syncAgentActivityClock(ctx, agentChat);
   emitErrorToContentScript({
     logger: ctx.deps.services.logger,

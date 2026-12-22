@@ -14,7 +14,11 @@ import {
   replacePromptReferencesWithStoredTokens,
 } from "@app/common/features/ai-chat/utils/reference-tokens";
 import type { AIChatStreamRequest, AIChatStreamEvent } from "../logic/types";
-import { getAgentChatState } from "../utils/agent-chat-state";
+import {
+  getAgentChatState,
+  getFailedSendAgentChatState,
+} from "../utils/agent-chat-state";
+import { normalizeStreamChunk } from "../utils/ai-chat-stream-chunk";
 import type { AiExecution } from "@app/common/features/ai-runtime";
 import {
   readStreamTermination,
@@ -304,7 +308,7 @@ export async function performStreamWithSession(
         throw streamError;
       }
 
-      const chunk = normalizeStreamChunk(ctx, token);
+      const chunk = normalizeStreamChunk(token);
 
       if (!chunk) {
         return;
@@ -518,17 +522,9 @@ export async function performStreamWithSession(
     }
 
     const activityCompletedAtMs = Date.now();
-    // A send that failed before its run started leaves the status at
-    // 'starting', which keeps the activity row "Working"; end it as
+    // End the activity of a send that failed before its run started, as
     // handleSendMessageError does.
-    const failedAgentChat =
-      ctx.getState().connectionStatus === "starting" &&
-      ctx.getState().run == null
-        ? {
-            ...getAgentChatState(ctx.getState()),
-            connectionStatus: "error" as const,
-          }
-        : getAgentChatState(ctx.getState());
+    const failedAgentChat = getFailedSendAgentChatState(ctx.getState());
     const completedAgentChat = completeAgentActivity(
       ctx,
       failedAgentChat,
@@ -582,20 +578,4 @@ export async function performStreamWithSession(
         ),
       );
   }
-}
-
-/**
- * Normalizes streaming tokens into a plain text chunk.
- * Supports:
- * - string
- * - { type: 'content', content: string }
- */
-function normalizeStreamChunk(
-  ctx: AIChatStreamResponseContext,
-  token: AIChatStreamEvent | string,
-): string {
-  if (token == null) return "";
-  if (typeof token === "string") return token;
-  if (token.type !== "content") return "";
-  return token.content;
 }

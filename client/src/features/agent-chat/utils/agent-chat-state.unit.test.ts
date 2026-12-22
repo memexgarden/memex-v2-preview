@@ -7,6 +7,7 @@ import { steveJobsDConferenceLocalhostYoutubeEntity as savedPage } from "../ui/t
 import {
   applyAgentRunEvent,
   createInitialAgentChatState,
+  getFailedSendAgentChatState,
   type AgentChatState,
 } from "./agent-chat-state";
 
@@ -195,5 +196,38 @@ describe("applyAgentRunEvent payload handling", () => {
 
     expect(state.connectionStatus).toBe("error");
     expect(state.error).toBe("Provider quota exceeded");
+  });
+});
+
+describe("getFailedSendAgentChatState", () => {
+  it("ends a send that failed before its run started with an error", () => {
+    const starting: AgentChatState = {
+      ...createInitialAgentChatState(),
+      connectionStatus: "starting",
+    };
+
+    expect(getFailedSendAgentChatState(starting).connectionStatus).toBe(
+      "error",
+    );
+  });
+
+  it("keeps the status of a send whose run has started", () => {
+    const streaming: AgentChatState = {
+      ...createInitialAgentChatState(),
+      run: {
+        id: RUN_ID,
+        userId: USER_ID,
+        status: "running",
+        input: {},
+        visibleState: {},
+        createdAt: "2026-12-22T09:00:00.000Z",
+        updatedAt: "2026-12-22T09:00:00.000Z",
+      },
+      connectionStatus: "starting",
+    };
+
+    expect(getFailedSendAgentChatState(streaming).connectionStatus).toBe(
+      "starting",
+    );
   });
 });

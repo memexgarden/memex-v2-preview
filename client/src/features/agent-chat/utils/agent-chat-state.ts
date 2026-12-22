@@ -149,6 +149,19 @@ export function getAgentChatState(
   };
 }
 
+/**
+ * The agent chat state after a send fails. A send that failed before its
+ * run started leaves the status at 'starting', which keeps the activity row
+ * "Working", so the status changes to 'error'.
+ */
+export function getFailedSendAgentChatState(
+  state: Readonly<AgentChatState>,
+): AgentChatState {
+  return state.connectionStatus === "starting" && state.run == null
+    ? { ...getAgentChatState(state), connectionStatus: "error" }
+    : getAgentChatState(state);
+}
+
 export function isAgentChatAcceptingPrompt(
   status: AgentChatConnectionStatus,
   pendingApprovals: AgentRunApproval[],
