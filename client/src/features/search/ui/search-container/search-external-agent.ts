@@ -131,6 +131,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
   };
 
   const addContentIdsToAi = async (contentIds: string[]) => {
+    const signal = ctx.getSignal();
     const { displayContext, dashboardViewType } = ctx.getInputs();
     if (displayContext === "dashboard" && dashboardViewType === "mobilePhone") {
       await addContentIdsToAgentChat(contentIds);
@@ -138,6 +139,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     }
     const prompt = buildMemexContentHandoffPrompt(contentIds);
     if (!prompt) {
+      if (signal.aborted) return;
       ctx.getInputs().events.emitDetached({
         type: "showError",
         errorCategory: "yellow",
@@ -157,6 +159,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
    * the chat editor that was active last, one after the other.
    */
   const addContentIdsToAgentChat = async (contentIds: string[]) => {
+    const signal = ctx.getSignal();
     for (const contentId of contentIds) {
       const contentEntity = ctx
         .getState()
@@ -170,6 +173,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
           routing: "last-active-editor",
         });
       } catch (error) {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -178,6 +182,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             errorClass: "yellow",
           },
         });
+        if (signal.aborted) return;
         ctx.getInputs().events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
@@ -247,6 +252,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
   };
 
   const openConfiguredExternalAgentChat = async (): Promise<boolean> => {
+    const signal = ctx.getSignal();
     const aiChatConfig =
       ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config;
     const configuredTarget = aiChatConfig?.externalAgentLaunchPreference;
@@ -266,6 +272,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
       try {
         // Host detection must not depend on a temporarily unavailable composer.
         if (await ctx.deps.bgModules.chatgptComposer.hasHostConnection()) {
+          // Rule W: the reference that the user asked for is added also when the page has closed.
           await ctx.deps.bgModules.chatgptComposer.addReference({
             kind: "search",
             id: `search:${JSON.stringify(searchScope)}`,
@@ -280,6 +287,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
           return true;
         }
       } catch (error) {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -288,6 +296,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             errorClass: "yellow",
           },
         });
+        if (signal.aborted) return false;
         ctx.getInputs().events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
@@ -329,6 +338,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
 
     const inputs = ctx.getInputs();
     if (connectedProviders.has("grok") && inputs.onRequestModeChange) {
+      if (signal.aborted) return false;
       inputs.onRequestModeChange({
         nextMode: "ask",
         query: ctx.getState().draftQuery,
