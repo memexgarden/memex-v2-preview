@@ -19,10 +19,7 @@ import {
   resolveCurrentContentEntity,
   type CachedContentEntity,
 } from "@/ui-scripts/content-entity-cache";
-import type {
-  ContentEntity,
-  TranscriptSegmentSelectorEntity,
-} from "@app/common/features/page-interactions/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/page-interactions/utils/required-media-ready";
 import {
@@ -33,10 +30,7 @@ import {
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
-import {
-  mapCanonicalChunkSelectorContentIdDeterministic,
-  mapSharedContentIdDeterministicSync,
-} from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
 import type { ReaderSidebarContent } from "../types";
 import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
 import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
@@ -50,6 +44,8 @@ import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
 import { getReaderContentKey } from "../utils/reader-content-key";
+import { formatTranscriptForCopy } from "../utils/transcript-copy-format";
+import { buildTranscriptSegmentSelectors } from "../utils/transcript-segment-selectors";
 import { getAudioTranscriptionCostLabel } from "../utils/transcription-labels";
 import type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 export type { ReaderSidebarLogicState } from "./reader-sidebar-types";
@@ -93,14 +89,6 @@ type ReaderSidebarLogicInputs = Omit<
   /** Subscribed by the component, so a change refreshes the reader content. */
   currentContentEntity?: CachedContentEntity;
 };
-
-function escapeTranscriptHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
 
 export class ReaderSidebarLogic extends Logic<
   ReaderSidebarLogicDeps & { initialInputs: ReaderSidebarLogicInputs },
@@ -950,51 +938,14 @@ export class ReaderSidebarLogic extends Logic<
       }
 
       const transcript = this.state.transcript ?? [];
-      const externalId = targetEntity.external_id ?? targetEntity.id;
       const now = Date.now();
       try {
-        const selectors = await Promise.all(
-          segments.map(async (segment) => {
-            const index = transcript.findIndex(
-              (candidate) =>
-                candidate.offset === segment.offset &&
-                candidate.text === segment.text,
-            );
-            if (index < 0) {
-              throw new Error("Transcript segment is no longer loaded");
-            }
-
-            const startTime =
-              typeof segment.offset === "string"
-                ? parseTimestamp(segment.offset)
-                : segment.offset;
-            const selector: TranscriptSegmentSelectorEntity = {
-              id: await mapCanonicalChunkSelectorContentIdDeterministic({
-                externalId,
-                fieldKey: "transcriptSegment",
-                index,
-                text: segment.text,
-              }),
-              type: "selector",
-              selector_type: "transcript_chunk",
-              target_id: targetEntity.id,
-              target_entity: targetEntity,
-              external_id: externalId,
-              index,
-              start_time: startTime,
-              end_time:
-                Number.isFinite(segment.duration) && segment.duration > 0
-                  ? startTime + segment.duration
-                  : undefined,
-              speaker_id: segment.speakerId,
-              text: segment.text,
-              created_at: now,
-              updated_at: now,
-            };
-
-            return selector;
-          }),
-        );
+        const selectors = await buildTranscriptSegmentSelectors({
+          segments,
+          transcript,
+          targetEntity,
+          now,
+        });
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
         this.deps.globalLogic.addContentEntitiesToCache(selectors);
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
@@ -1059,29 +1010,10 @@ export class ReaderSidebarLogic extends Logic<
             ? (content.sourceUrl ??
               `https://www.youtube.com/watch?v=${content.videoId}`)
             : window.location.href;
-        const lines = transcript.map((segment) => {
-          const seconds =
-            typeof segment.offset === "string"
-              ? parseTimestamp(segment.offset)
-              : segment.offset;
-          const timestampUrl = `${sourceUrl}${sourceUrl.includes("?") ? "&" : "?"}t=${Math.floor(seconds)}s`;
-          return {
-            offset: String(segment.offset),
-            text: segment.text,
-            timestampUrl,
-          };
+        const { markdown, html } = formatTranscriptForCopy({
+          transcript,
+          sourceUrl,
         });
-        const markdown = lines
-          .map(
-            (line) => `- [${line.offset}](${line.timestampUrl}) ${line.text}`,
-          )
-          .join("\n");
-        const html = `<ul>${lines
-          .map(
-            (line) =>
-              `<li><a href="${escapeTranscriptHtml(line.timestampUrl)}">${escapeTranscriptHtml(line.offset)}</a> ${escapeTranscriptHtml(line.text)}</li>`,
-          )
-          .join("")}</ul>`;
 
         if (format === "rich-text") {
           // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
