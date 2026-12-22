@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { InfoIcon } from "@/features/icons";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { AppAgentChatView } from "@/features/app-runtime/ui/agent-chat-view";
-import { createEditorVoiceInputs } from "@/features/app-runtime/create-editor-voice-inputs";
+import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
 import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import { AgentChatComposerPreview } from "@/features/agent-chat/ui/agent-chat-composer-preview";
 import { ResponsiveDialogExamples } from "@/features/core/ui/components/responsive-dialog/examples";
