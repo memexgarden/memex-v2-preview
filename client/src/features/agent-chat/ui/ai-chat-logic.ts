@@ -28,7 +28,6 @@ import type {
   PromptTemplate,
   PromptTemplateModel,
 } from "@app/common/features/prompt-templates/storage/types";
-import { getPromptTemplateContent } from "@app/common/features/prompt-templates/utils";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import { replaceStoredTokensWithPromptReferences } from "@app/common/features/ai-chat/utils/reference-tokens";
 import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
@@ -42,13 +41,7 @@ import {
   EditorVoiceInputCollectionLogic,
   type EditorVoiceInputLogic,
 } from "@/features/voice-input/ui/editor-voice-input/logic";
-import {
-  AI_CHAT_MODEL_PICKER_FAVORITES_ID,
-  createOpenRouterModelSelectionValue,
-  createProviderRuntimeModelSelectionValue,
-  parseModelSelectionValue,
-} from "./model-selection";
-import { appendPromptTemplateToDraftContent } from "./chat-content-helpers";
+import { AI_CHAT_MODEL_PICKER_FAVORITES_ID } from "./model-selection";
 import {
   estimateOpenRouterMessageTokens,
   getInitialReferenceCounter,
@@ -105,6 +98,10 @@ import {
   toggleComposerModelDropdown,
   updateComposer,
 } from "./ai-chat-composer-state";
+import {
+  applyPromptTemplate,
+  continueReadOnlyThreadInNewThread,
+} from "./ai-chat-draft-actions";
 import {
   beginQueuedFollowUpEdit,
   cancelQueuedFollowUpEdit,
@@ -179,7 +176,6 @@ import {
 import {
   loadModelsForCurrentRuntime,
   refreshProviderRuntimeConnection,
-  updateAIChatConfig,
 } from "./ai-chat-provider-models";
 import {
   externalReferenceCounters,
@@ -206,7 +202,6 @@ import {
   createNewThread,
   createNewThreadWithConfirmation,
   deleteThread,
-  getDraftInputMessage,
   getDraftTransferState,
   getIsNewThreadDisabledFor,
   isNewThreadDisabled,
@@ -331,7 +326,7 @@ export class AIChatLogic extends Logic<
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
     aiChatSettings: () => this.aiChatSettings,
     continueReadOnlyThreadInNewThread: (...args) =>
-      this.continueReadOnlyThreadInNewThread(...args),
+      continueReadOnlyThreadInNewThread(this.ctx, ...args),
     defaultChatModel: () => this.defaultChatModel,
     generateThreadId: (...args) => this.generateThreadId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
@@ -355,6 +350,7 @@ export class AIChatLogic extends Logic<
     resolveContentEntityByAnyId: (...args) =>
       this.resolveContentEntityByAnyId(...args),
     selectedModelSelection: () => this.selectedModelSelection,
+    selectedModelSource: () => this.selectedModelSource,
     selectedModels: () => this.selectedModels,
     selectedSpeed: () => this.selectedSpeed,
     selectedThinkingLevel: () => this.selectedThinkingLevel,
@@ -1544,77 +1540,8 @@ export class AIChatLogic extends Logic<
     return setActiveEditorId(this.ctx, id);
   }
 
-  async applyPromptTemplate(template: PromptTemplate): Promise<void> {
-    const draftMessage = getDraftInputMessage(this.ctx);
-    if (!draftMessage) {
-      return;
-    }
-
-    const nextContent = getPromptTemplateContent(template);
-    const draftMessageId = draftMessage.id.toString();
-    const draftEditor = this.deps.globalLogic.getEditor(
-      this.getEditorCacheId(draftMessage.id.toString()),
-    );
-    const mergedContent = appendPromptTemplateToDraftContent(
-      draftMessage.content,
-      nextContent,
-    );
-
-    if (draftEditor?.insertStructuredContentAtCursor != null) {
-      draftEditor.insertStructuredContentAtCursor(nextContent, {
-        startOnNewLine: true,
-      });
-      handleMessageContentChanged(
-        this.ctx,
-        draftMessageId,
-        draftEditor.getEditorJSONState(),
-      );
-    } else {
-      handleMessageContentChanged(this.ctx, draftMessageId, mergedContent);
-      draftEditor?.setContent(mergedContent);
-    }
-
-    const templateModel = template.model;
-    const resolvedModel = templateModel ?? this.defaultChatModel;
-    const storedSelectedModels = this.aiChatSettings.config.selectedModels;
-    const shouldAddResolvedModel =
-      resolvedModel != null &&
-      !storedSelectedModels.some((model) => model.id === resolvedModel.id);
-    const nextSelectedModels = shouldAddResolvedModel
-      ? [...storedSelectedModels, resolvedModel]
-      : storedSelectedModels;
-
-    const modelConfig: AIChatModelConfigUpdates = {
-      ...(shouldAddResolvedModel
-        ? {
-            selectedModels: nextSelectedModels,
-            selectedModelsMode: "custom" as const,
-          }
-        : {}),
-      selectedThinkingLevel: template.thinkingLevel ?? null,
-    };
-    await updateAIChatConfig(this.ctx, modelConfig);
-    await loadSelectedModelMetadata(
-      this.ctx,
-      resolvedModel != null ? [resolvedModel.id] : [],
-    );
-    const source = this.selectedModelSource;
-    const providerConnection =
-      source?.type === "provider_runtime"
-        ? this.state.providerRuntimeConnections.find(
-            (connection) => connection.id === source.connectionId,
-          )
-        : undefined;
-    const selectedModelId =
-      templateModel == null || parseModelSelectionValue(templateModel.id)
-        ? (templateModel?.id ?? null)
-        : providerConnection
-          ? createProviderRuntimeModelSelectionValue(
-              providerConnection.provider,
-              templateModel.id,
-            )
-          : createOpenRouterModelSelectionValue(templateModel.id);
-    await setSelectedModelId(this.ctx, selectedModelId, modelConfig);
+  applyPromptTemplate(template: PromptTemplate): Promise<void> {
+    return applyPromptTemplate(this.ctx, template);
   }
 
   appendPromptToActiveEditor(promptText: string) {
@@ -1631,27 +1558,6 @@ export class AIChatLogic extends Logic<
 
   insertReference(params: Omit<AIChatReferenceRequest, "id">) {
     return insertReference(this.ctx, params);
-  }
-
-  private async continueReadOnlyThreadInNewThread(
-    messageId: number,
-    options?: Parameters<AIChatLogic["sendMessage"]>[1],
-  ): Promise<void> {
-    const editor =
-      this.deps.globalLogic.getEditor?.(
-        this.getEditorCacheId(messageId.toString()),
-      ) ?? this.deps.globalLogic.getActiveEditor();
-    const content =
-      options?.queuedContent ??
-      (editor != null && editor.isEmpty?.() !== true
-        ? editor.getEditorJSONState()
-        : null);
-    if (content == null) {
-      return;
-    }
-
-    await createNewThread(this.ctx);
-    await sendMessage(this.ctx, 1, { ...options, queuedContent: content });
   }
 
   sendMessage(

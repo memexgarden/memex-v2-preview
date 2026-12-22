@@ -4,6 +4,7 @@ import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import type { MemexEditorRef } from "@/features/editor/ui";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
+import type { AIChatModelSource } from "@app/common/features/users/types";
 import type {
   AIThinkingLevel,
   PromptTemplateModel,
@@ -118,6 +119,7 @@ export interface AIChatOperationContext {
     contentEntities?: { [contentId: string]: CachedContentEntity },
   ) => ContentEntity | undefined;
   selectedModelSelection: () => AIModelSelection;
+  selectedModelSource: () => AIChatModelSource | null;
   selectedModels: () => AIChatSelectedModel[];
   selectedSpeed: () => "fast" | "standard";
   selectedThinkingLevel: () => AIThinkingLevel;
