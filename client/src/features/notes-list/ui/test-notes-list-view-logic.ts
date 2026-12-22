@@ -36,6 +36,8 @@ export function buildShareLink(
  */
 export async function setupNotesListViewLogicTest(options?: {
   inputs?: Partial<NotesListViewLogicProps>;
+  /** Leaves the Logic before its initialization. */
+  skipInitialize?: boolean;
 }) {
   const { globalLogic } = await setupGlobalUILogicTest();
   const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
@@ -68,7 +70,9 @@ export async function setupNotesListViewLogicTest(options?: {
     bgModules,
     initialInputs,
   });
-  await logic.initialize();
+  if (options?.skipInitialize !== true) {
+    await logic.initialize();
+  }
 
   onTestFinished(async () => {
     await logic.cleanup();
