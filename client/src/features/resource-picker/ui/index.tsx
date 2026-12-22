@@ -740,9 +740,9 @@ function renderHoverActions(
   ) {
     actions.push(
       <span
+        key="add-child"
         data-feature-part="LegacyActionContainer"
         {...{
-          key: "add-child",
           "data-tag-picker-action-container": "desktop",
         }}
         className={cn(
@@ -792,9 +792,9 @@ function renderHoverActions(
   ) {
     actions.push(
       <Button
+        key="reorder"
         data-feature-part="PickerIconButton"
         {...{
-          key: "reorder",
           type: "button",
           draggable: true,
           "aria-label": `Reorder ${row.type} "${row.title}"`,
