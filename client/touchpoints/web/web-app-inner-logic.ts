@@ -7,15 +7,14 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/options-script/types";
-import type { UserDoc } from "@app/common/features/users/types";
 import { getTotalUsageBalanceMicros } from "@app/common/features/entitlements/utils/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { resolvePostAuthUser } from "@/features/auth/utils/post-auth-routing";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
 import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/utils/open-in-viewer";
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { websiteSessionBackground } from "./website-session";
+import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/config";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
@@ -30,9 +29,6 @@ import {
   postMobileAuthStateSync,
   postMobileAuthSessionSync,
 } from "./web-app-mobile-auth-sync";
-
-const MISSING_DASHBOARD_USER_RECOVERY_ATTEMPTS = 20;
-const MISSING_DASHBOARD_USER_RECOVERY_DELAY_MS = 500;
 
 type GlobalState = OptionsContextType["globalState"];
 
@@ -404,55 +400,7 @@ export class WebAppInnerLogic extends Logic<
       this.missingUserRecovery === recovery && !signal.aborted;
     void (async () => {
       try {
-        let currentAuthUserExists = true;
-        for (
-          let attempt = 0;
-          attempt < MISSING_DASHBOARD_USER_RECOVERY_ATTEMPTS;
-          attempt += 1
-        ) {
-          const currentUser = await resolvePostAuthUser({ auth });
-          if (!isCurrent()) {
-            return;
-          }
-          if (currentUser) {
-            globalLogic.completeWebsiteAuthentication(
-              currentUser as UserDoc,
-              currentUser.entitlements ?? null,
-            );
-            return;
-          }
-          if (typeof auth.getCurrentAuthUser !== "function") {
-            return;
-          }
-          const currentAuthUser = await auth.getCurrentAuthUser();
-          if (!isCurrent()) {
-            return;
-          }
-          currentAuthUserExists = currentAuthUser != null;
-          if (!currentAuthUserExists) {
-            break;
-          }
-          await new Promise<void>((resolve) => {
-            window.setTimeout(
-              resolve,
-              MISSING_DASHBOARD_USER_RECOVERY_DELAY_MS,
-            );
-          });
-          if (!isCurrent()) {
-            return;
-          }
-        }
-        if (currentAuthUserExists) {
-          console.error(
-            "Authenticated dashboard session has no user profile after recovery attempts; signing out to avoid indefinite boot loader",
-          );
-        }
-        if (typeof auth.signOut === "function") {
-          await auth.signOut();
-        }
-        if (isCurrent()) {
-          globalLogic.clearWebsiteAuthentication();
-        }
+        await recoverMissingUserProfile({ auth, globalLogic, isCurrent });
       } catch (error) {
         console.error(
           "Failed to resolve missing dashboard user during boot",
@@ -668,5 +616,3 @@ export class WebAppInnerLogic extends Logic<
     this.setState(next);
   }
 }
-
-export { WebAppRouteKeyboardShortcutsLogic } from "./web-app-route-keyboard-shortcuts-logic";

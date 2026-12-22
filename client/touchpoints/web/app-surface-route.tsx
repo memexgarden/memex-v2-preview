@@ -5,7 +5,7 @@ import {
   type WebAppRouteModuleLoader,
   type WebsiteContextLogicInputs,
 } from "./website-entry-logic";
-import { WebAppRouteKeyboardShortcutsLogic } from "./web-app-inner-logic";
+import { WebAppRouteKeyboardShortcutsLogic } from "./web-app-route-keyboard-shortcuts-logic";
 import {
   WebAppWrapper,
   type WebAppRouteOutletContext,
