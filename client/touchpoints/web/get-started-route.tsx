@@ -5,7 +5,7 @@ import {
 import { preloadSearchComponent } from "@/ui-scripts/app-ui-capabilities";
 import { loadDashboardModule } from "./frontend-app";
 import GetStartedPage from "./features/get-started/ui";
-import type { GetStartedPageDeps } from "./features/get-started/ui/logic";
+import type { GetStartedPageDeps } from "./features/get-started/ui/get-started-types";
 
 const startKindleImportLogin: GetStartedPageDeps["startKindleImportLogin"] = (
   context,

@@ -1,26 +1,18 @@
 import { Effect } from "effect";
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   OnboardingPathDoc,
   OnboardingQuestionnaire,
   OnboardingStepId,
 } from "@app/common/features/onboarding/types";
-import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/onboarding/constants";
 import {
   applyOnboardingQuestionnaire,
   completeOnboardingStep,
   getNextOnboardingStepId,
   syncOnboardingExtensionState,
 } from "@app/common/features/onboarding/flow";
-import type {
-  TaskName,
-  TaskState,
-} from "@app/common/features/core/logic/logic";
 import type { Location, NavigateFunction } from "react-router-dom";
-import { buildAuthRedirectPath } from "@/features/auth";
 import { buildLandingDemoPricingPath } from "@app/common/features/demo-mode/landing-demo-routing";
-import type { ExtUIContextType } from "@/ui-scripts/types";
 import { API_DOCS_URL } from "@/features/help/docs-url";
 import {
   ANDROID_PLAY_STORE_URL,
@@ -41,6 +33,13 @@ import {
   isGetStartedOnboardingStep,
   tryStep,
 } from "./get-started-helpers";
+import { recoverOnboardingPath } from "./get-started-path-recovery";
+import { OnboardingPathSaver } from "./get-started-path-saver";
+import {
+  redirectUnauthenticatedUser,
+  syncGetStartedRoute,
+} from "./get-started-route-sync";
+import { OnboardingTaskQueue } from "./get-started-task-queue";
 import type {
   GetStartedPageDeps,
   GetStartedPageLogicDependencies,
@@ -49,67 +48,27 @@ import type {
   ValueUpdater,
 } from "./get-started-types";
 
-export {
-  MOBILE_FEATURE_INTRODUCTION_PAGE_COUNT,
-  type QuestionnairePageId,
-} from "./get-started-view";
-
-export type {
-  GetStartedPageDeps,
-  GetStartedPageLogicDependencies,
-  GetStartedPageLogicState,
-  OnboardingQuestionnaireValidationErrors,
-} from "./get-started-types";
-
 export class GetStartedPageLogic extends Logic<
   GetStartedPageDeps & { initialInputs: GetStartedPageLogicDependencies },
   GetStartedPageLogicState
 > {
   hasUnsavedQuestionnaireChanges = false;
   private refreshedMissingPathUserId: string | null = null;
-  private pendingQuestionnaireDraftSave: Promise<void> = Promise.resolve();
   private kindleLoginStartedForUserId: string | null = null;
   private extensionTutorialStartedForUserId: string | null = null;
   private pendingExtensionTutorialStart: Promise<void> | null = null;
   private dashboardPreload: Promise<void> = Promise.resolve();
-  private readonly pendingTasks = new Map<
-    TaskName<GetStartedPageLogicState>,
-    Promise<void>
-  >();
-
-  private runOnboardingTask<Result>(
-    name: TaskName<GetStartedPageLogicState>,
-    task: () => Promise<Result>,
-  ): Promise<Result> {
-    const run = async (): Promise<Result> => {
-      if (this.signal.aborted) return task();
-      let result!: Result;
-      let failure: { error: unknown } | undefined;
-      await this.executeTask(name, async () => {
-        try {
-          result = await task();
-        } catch (error) {
-          failure = { error };
-          throw error;
-        }
-      });
-      if (failure) throw failure.error;
-      return result;
-    };
-    const previous = this.pendingTasks.get(name);
-    const current = previous ? previous.then(run) : run();
-    const settled = current.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.pendingTasks.set(name, settled);
-    void settled.then(() => {
-      if (this.pendingTasks.get(name) === settled) {
-        this.pendingTasks.delete(name);
-      }
-    });
-    return current;
-  }
+  private readonly tasks = new OnboardingTaskQueue({
+    isStopped: () => this.signal.aborted,
+    executeTask: (name, task) => this.executeTask(name, task),
+  });
+  private readonly pathSaver = new OnboardingPathSaver({
+    tasks: this.tasks,
+    getContext: () => this.currentInputs.context,
+    onDraftSaveFailed: () => {
+      this.hasUnsavedQuestionnaireChanges = true;
+    },
+  });
 
   constructor(
     deps: GetStartedPageDeps & {
@@ -230,7 +189,7 @@ export class GetStartedPageLogic extends Logic<
           if (onboardingPath.progress.questionnaire == null) {
             delete nextPath.progress.questionnaire;
           }
-          this.persistQuestionnaireDraftInBackground(nextPath);
+          this.pathSaver.saveDraftInBackground(nextPath);
           this.hasUnsavedQuestionnaireChanges = false;
         }
         this.setCurrentQuestionPage((current) => current + 1);
@@ -248,14 +207,12 @@ export class GetStartedPageLogic extends Logic<
 
       if (
         this.view.isLandingDemoSignupConversion &&
-        new URLSearchParams(this.currentInputs.location.search).get(
-          EXTENSION_ONBOARDING_QUERY_PARAM,
-        ) !== "1"
+        !this.view.isExtensionOnboarding
       ) {
         failureLog = "Failed to continue landing demo conversion onboarding";
         showsSetupError = false;
         yield* tryStep(() =>
-          this.persistPath(nextPath, currentUser?.id ?? null),
+          this.pathSaver.save(nextPath, currentUser?.id ?? null),
         );
         if (this.view.currentUser?.id !== currentUser?.id) return;
         this.hasUnsavedQuestionnaireChanges = false;
@@ -269,9 +226,9 @@ export class GetStartedPageLogic extends Logic<
 
       if (this.view.isMobile) {
         failureLog = "Failed to finish mobile onboarding";
-        yield* tryStep(() => this.pendingQuestionnaireDraftSave);
+        yield* tryStep(() => this.pathSaver.waitForDraftSave());
         yield* tryStep(() =>
-          this.persistPath(nextPath, currentUser?.id ?? null),
+          this.pathSaver.save(nextPath, currentUser?.id ?? null),
         );
         if (this.view.currentUser?.id !== currentUser?.id) return;
         this.hasUnsavedQuestionnaireChanges = false;
@@ -280,9 +237,9 @@ export class GetStartedPageLogic extends Logic<
       }
 
       failureLog = "Failed to finish onboarding setup";
-      yield* tryStep(() => this.pendingQuestionnaireDraftSave);
+      yield* tryStep(() => this.pathSaver.waitForDraftSave());
       const savedPath = yield* tryStep(() =>
-        this.persistPath(nextPath, currentUser?.id ?? null),
+        this.pathSaver.save(nextPath, currentUser?.id ?? null),
       );
       if (this.view.currentUser?.id !== currentUser?.id) return;
       this.hasUnsavedQuestionnaireChanges = false;
@@ -340,8 +297,8 @@ export class GetStartedPageLogic extends Logic<
             questionnaire: this.state.questionnaire,
             now: new Date().toISOString(),
           });
-          await this.pendingQuestionnaireDraftSave;
-          await this.persistPath(nextPath, currentUser?.id ?? null);
+          await this.pathSaver.waitForDraftSave();
+          await this.pathSaver.save(nextPath, currentUser?.id ?? null);
           if (this.view.currentUser?.id === currentUser?.id) {
             this.hasUnsavedQuestionnaireChanges = false;
           }
@@ -368,7 +325,7 @@ export class GetStartedPageLogic extends Logic<
   };
 
   handleContinueMobileApp = async (): Promise<void> => {
-    return this.runOnboardingTask("continueMobileApp", async () => {
+    return this.tasks.run("continueMobileApp", async () => {
       const path = this.view.onboardingPath;
       if (!path || this.view.stepId !== "mobile-app-share") return;
 
@@ -388,7 +345,7 @@ export class GetStartedPageLogic extends Logic<
       await this.currentInputs.context.bgModules.onboarding.saveCurrentOnboardingPath(
         nextPath,
       );
-      this.updateLocalUser({ onboardingPath: nextPath });
+      this.pathSaver.updateLocalUser({ onboardingPath: nextPath });
       this.navigateToOnboardingStep(
         getNextOnboardingStepId(
           nextPath,
@@ -400,7 +357,7 @@ export class GetStartedPageLogic extends Logic<
   };
 
   handleContinueIntegrations = async (): Promise<void> => {
-    return this.runOnboardingTask("continueIntegrations", () =>
+    return this.tasks.run("continueIntegrations", () =>
       Effect.runPromise(this.continueIntegrationsEffect()),
     );
   };
@@ -424,10 +381,7 @@ export class GetStartedPageLogic extends Logic<
           "integrations-handoff",
           new Date().toISOString(),
         );
-        yield* Effect.tryPromise({
-          try: () => this.persistPath(nextPath),
-          catch: (error) => error,
-        });
+        yield* tryStep(() => this.pathSaver.save(nextPath));
       }
 
       yield* this.completeOnboardingAndOpenDashboardEffect();
@@ -459,15 +413,18 @@ export class GetStartedPageLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       this.startKindleImportLoginFlowIfNeeded();
       this.syncQuestionnaireFromUser();
-      this.redirectUnauthenticatedUser();
+      redirectUnauthenticatedUser(this.currentInputs);
       this.recoverMissingOnboardingPath();
-      yield* Effect.tryPromise({
-        try: () => this.startExtensionTutorialIfNeeded(),
-        catch: (error) => error,
-      });
+      yield* tryStep(() => this.startExtensionTutorialIfNeeded());
       this.syncExtensionInstallState();
       if (this.signal.aborted) return;
-      yield* this.syncRoute();
+      yield* syncGetStartedRoute({
+        view: this.view,
+        inputs: this.currentInputs,
+        showLastQuestionPage: () =>
+          this.setCurrentQuestionPage(this.view.questionnairePageCount - 1),
+        openDashboard: (path) => this.openDashboard(path),
+      });
     });
   }
 
@@ -481,9 +438,7 @@ export class GetStartedPageLogic extends Logic<
       path.progress.onboarding_complete != null ||
       !this.view.extensionInstalled ||
       this.view.isMobile ||
-      new URLSearchParams(this.currentInputs.location.search).get(
-        EXTENSION_ONBOARDING_QUERY_PARAM,
-      ) !== "1"
+      !this.view.isExtensionOnboarding
     ) {
       return;
     }
@@ -493,14 +448,13 @@ export class GetStartedPageLogic extends Logic<
       return;
     }
     this.extensionTutorialStartedForUserId = user.id;
-    this.pendingExtensionTutorialStart = this.runOnboardingTask(
-      "extensionTutorialStart",
-      async () => {
+    this.pendingExtensionTutorialStart = this.tasks
+      .run("extensionTutorialStart", async () => {
         try {
           const startedPath =
             await this.currentInputs.context.bgModules.onboarding.startExtensionTutorial();
           if (startedPath != null && this.view.currentUser?.id === user.id) {
-            this.updateLocalUser({ onboardingPath: startedPath });
+            this.pathSaver.updateLocalUser({ onboardingPath: startedPath });
           }
         } catch (error) {
           this.extensionTutorialStartedForUserId = null;
@@ -513,8 +467,8 @@ export class GetStartedPageLogic extends Logic<
         } finally {
           this.pendingExtensionTutorialStart = null;
         }
-      },
-    ).catch(() => undefined);
+      })
+      .catch(() => undefined);
     await this.pendingExtensionTutorialStart;
   }
 
@@ -529,9 +483,10 @@ export class GetStartedPageLogic extends Logic<
       return;
 
     this.kindleLoginStartedForUserId = currentUser.id;
-    void this.runOnboardingTask("kindleLogin", () =>
-      this.deps.startKindleImportLogin(this.currentInputs.context),
-    )
+    void this.tasks
+      .run("kindleLogin", () =>
+        this.deps.startKindleImportLogin(this.currentInputs.context),
+      )
       .catch((error) =>
         console.error("Failed to start Kindle login flow", error),
       )
@@ -557,17 +512,6 @@ export class GetStartedPageLogic extends Logic<
     );
   }
 
-  private redirectUnauthenticatedUser(): void {
-    if (this.currentInputs.context.globalState.hasAuthSession !== false) return;
-    this.currentInputs.navigate(
-      buildAuthRedirectPath({
-        pathname: "/get-started",
-        search: this.currentInputs.location.search,
-      }),
-      { replace: true },
-    );
-  }
-
   private recoverMissingOnboardingPath(): void {
     const currentUser = this.view.currentUser;
     if (!currentUser) {
@@ -581,43 +525,16 @@ export class GetStartedPageLogic extends Logic<
       return;
 
     this.refreshedMissingPathUserId = currentUser.id;
-    void this.runOnboardingTask("recoverPath", async () => {
-      const applyUser = (user: CurrentUser | null): void => {
-        if (!user || this.view.currentUser?.id !== currentUser.id) return;
-        this.currentInputs.context.globalLogic.acceptAuthenticatedUser(user);
-      };
-      try {
-        const refreshedUser =
-          await this.currentInputs.context.bgModules.auth.refreshCurrentUser();
-        if (refreshedUser?.onboardingPath != null) {
-          applyUser(refreshedUser);
-          return;
-        }
-        await this.currentInputs.context.bgModules.auth.initializeUserFn();
-        const initializedUser =
-          await this.currentInputs.context.bgModules.auth.refreshCurrentUser();
-        if (initializedUser?.onboardingPath != null) {
-          applyUser(initializedUser);
-          return;
-        }
-        const recoveredPath = createInitialOnboardingPath({
-          now: new Date().toISOString(),
-          platform: this.view.onboardingRuntime.platform,
-          userId: currentUser.id,
-          extensionInstalled: this.view.onboardingRuntime.extensionInstalled,
-        });
-        await this.currentInputs.context.bgModules.onboarding.saveCurrentOnboardingPath(
-          recoveredPath,
-        );
-        applyUser({ ...currentUser, onboardingPath: recoveredPath });
-      } catch (error) {
-        console.error(
-          "Failed to recover onboarding path while loading get-started",
-          error,
-        );
-        throw error;
-      }
-    }).catch(() => undefined);
+    void this.tasks
+      .run("recoverPath", () =>
+        recoverOnboardingPath({
+          currentUser,
+          context: this.currentInputs.context,
+          getRuntime: () => this.view.onboardingRuntime,
+          isCurrentUser: () => this.view.currentUser?.id === currentUser.id,
+        }),
+      )
+      .catch(() => undefined);
   }
 
   private syncExtensionInstallState(): void {
@@ -629,82 +546,10 @@ export class GetStartedPageLogic extends Logic<
       now: new Date().toISOString(),
     });
     if (JSON.stringify(synced) !== JSON.stringify(path)) {
-      void this.persistPath(synced).catch((error) => {
+      void this.pathSaver.save(synced).catch((error) => {
         console.error("Failed to save onboarding extension state", error);
       });
     }
-  }
-
-  private syncRoute(): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const path = this.view.onboardingPath;
-      if (!path) return;
-      if (this.view.shouldRouteLandingDemoConversionToPricing) {
-        this.currentInputs.navigate(buildLandingDemoPricingPath(), {
-          replace: true,
-        });
-        return;
-      }
-      if (this.view.shouldRedirectGetStartedToDashboard) {
-        yield* this.openDashboard(this.view.dashboardPath);
-        return;
-      }
-      if (
-        !this.view.isMobile &&
-        !this.view.extensionInstalled &&
-        path.progress.questionnaire != null
-      ) {
-        this.setCurrentQuestionPage(this.view.questionnairePageCount - 1);
-        return;
-      }
-      if (this.view.requestedHashStepId != null) {
-        const expectedHash = getGetStartedHashForStep(
-          this.view.requestedHashStepId,
-        );
-        if (this.currentInputs.location.hash !== expectedHash) {
-          this.currentInputs.navigate(
-            {
-              pathname: "/get-started",
-              search: this.currentInputs.location.search,
-              hash: expectedHash,
-            },
-            { replace: true },
-          );
-        }
-        return;
-      }
-      if (!isGetStartedOnboardingStep(this.view.currentOnboardingStepId)) {
-        const tutorialUrl = this.view.getExtensionTutorialUrl(path);
-        if (tutorialUrl != null) {
-          window.location.assign(tutorialUrl);
-          return;
-        }
-        if (
-          this.view.extensionInstalled &&
-          path.status === "in_progress" &&
-          path.progress.onboarding_complete == null &&
-          path.progress["extension-tutorial-started"] == null &&
-          new URLSearchParams(this.currentInputs.location.search).get(
-            EXTENSION_ONBOARDING_QUERY_PARAM,
-          ) === "1"
-        ) {
-          return;
-        }
-        yield* this.openDashboard(this.view.dashboardPath);
-        return;
-      }
-      const expectedHash = getGetStartedHashForStep(this.view.stepId);
-      if (this.currentInputs.location.hash !== expectedHash) {
-        this.currentInputs.navigate(
-          {
-            pathname: "/get-started",
-            search: this.currentInputs.location.search,
-            hash: expectedHash,
-          },
-          { replace: true },
-        );
-      }
-    });
   }
 
   private completeOnboardingAndOpenDashboardEffect(): Effect.Effect<
@@ -712,13 +557,11 @@ export class GetStartedPageLogic extends Logic<
     unknown
   > {
     return Effect.gen({ self: this }, function* () {
-      const result = yield* Effect.tryPromise({
-        try: () =>
-          this.currentInputs.context.bgModules.onboarding.completeCurrentOnboarding(),
-        catch: (error) => error,
-      });
+      const result = yield* tryStep(() =>
+        this.currentInputs.context.bgModules.onboarding.completeCurrentOnboarding(),
+      );
       if (result != null) {
-        this.updateLocalUser({
+        this.pathSaver.updateLocalUser({
           onboardingPath: result.path,
           entitlements: result.entitlements,
         });
@@ -732,75 +575,10 @@ export class GetStartedPageLogic extends Logic<
   /** The dashboard route renders nothing while its code loads, so this page stays until it is there. */
   private openDashboard(path: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      yield* Effect.tryPromise({
-        try: () => this.dashboardPreload,
-        catch: (error) => error,
-      });
+      yield* tryStep(() => this.dashboardPreload);
       if (this.signal.aborted) return;
       this.currentInputs.navigate(path, { replace: true });
     });
-  }
-
-  private updateLocalUser(params: {
-    onboardingPath: OnboardingPathDoc;
-    entitlements?: CurrentUser["entitlements"];
-  }): void {
-    const currentUser = this.view.currentUser;
-    if (!currentUser) return;
-    this.currentInputs.context.globalLogic.setCurrentUser({
-      ...currentUser,
-      onboardingPath: params.onboardingPath,
-      ...(params.entitlements ? { entitlements: params.entitlements } : {}),
-    });
-  }
-
-  private async persistPath(
-    nextPath: OnboardingPathDoc,
-    expectedUserId: string | null | undefined = this.view.currentUser?.id,
-  ): Promise<OnboardingPathDoc> {
-    if (expectedUserId == null) {
-      throw new Error("Sign in to save onboarding.");
-    }
-    return this.runOnboardingTask("persistPath", async () => {
-      const savedPath =
-        await this.currentInputs.context.bgModules.onboarding.saveCurrentOnboardingPath(
-          nextPath,
-          { expectedUserId },
-        );
-      if (this.view.currentUser?.id === expectedUserId) {
-        this.updateLocalUser({ onboardingPath: savedPath });
-      }
-      return savedPath;
-    });
-  }
-
-  private persistQuestionnaireDraftInBackground(
-    nextPath: OnboardingPathDoc,
-  ): void {
-    const expectedUserId = this.view.currentUser?.id;
-    if (expectedUserId == null) return;
-    this.updateLocalUser({ onboardingPath: nextPath });
-    const draftSave = this.pendingQuestionnaireDraftSave
-      .catch(() => undefined)
-      .then(() =>
-        this.runOnboardingTask("questionnaireDraft", () =>
-          this.currentInputs.context.bgModules.onboarding.saveCurrentOnboardingPath(
-            nextPath,
-            { expectedUserId },
-          ),
-        ),
-      )
-      .then(() => undefined)
-      .catch((error) => {
-        if (this.view.currentUser?.id === expectedUserId) {
-          this.hasUnsavedQuestionnaireChanges = true;
-          console.error(
-            "Failed to persist onboarding questionnaire draft",
-            error,
-          );
-        }
-      });
-    this.pendingQuestionnaireDraftSave = draftSave;
   }
 
   private navigateToOnboardingStep(

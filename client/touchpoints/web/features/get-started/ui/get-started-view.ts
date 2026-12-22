@@ -31,7 +31,7 @@ import { KINDLE_IMPORT_ONBOARDING_QUERY_PARAM } from "@/features/kindle-import/t
 import type {
   GetStartedPageLogicDependencies,
   GetStartedPageLogicState,
-} from "./logic";
+} from "./get-started-types";
 
 const MOBILE_VIEWPORT_QUERY = "(max-width: 900px)";
 export const MOBILE_FEATURE_INTRODUCTION_PAGE_COUNT = 1;
@@ -107,6 +107,15 @@ export class GetStartedView {
     return (
       new URLSearchParams(this.currentInputs.location.search).get(
         KINDLE_IMPORT_ONBOARDING_QUERY_PARAM,
+      ) === "1"
+    );
+  }
+
+  /** The user came from the installed extension, which adds this parameter. */
+  get isExtensionOnboarding(): boolean {
+    return (
+      new URLSearchParams(this.currentInputs.location.search).get(
+        EXTENSION_ONBOARDING_QUERY_PARAM,
       ) === "1"
     );
   }
@@ -195,9 +204,7 @@ export class GetStartedView {
       this.isLandingDemoSignupConversion &&
       path?.progress.questionnaire != null &&
       this.extensionInstalled &&
-      new URLSearchParams(this.currentInputs.location.search).get(
-        EXTENSION_ONBOARDING_QUERY_PARAM,
-      ) !== "1"
+      !this.isExtensionOnboarding
     );
   }
 
@@ -269,9 +276,7 @@ export class GetStartedView {
       path.progress.questionnaire == null ||
       path.progress["extension-tutorial-started"] == null ||
       path.progress.onboarding_complete != null ||
-      new URLSearchParams(this.currentInputs.location.search).get(
-        EXTENSION_ONBOARDING_QUERY_PARAM,
-      ) !== "1"
+      !this.isExtensionOnboarding
     ) {
       return null;
     }

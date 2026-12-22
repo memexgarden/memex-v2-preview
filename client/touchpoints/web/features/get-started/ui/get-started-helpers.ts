@@ -6,7 +6,7 @@ import type {
 import { normalizeOnboardingContentTypes } from "@app/common/features/onboarding/content-types";
 import { getSafePostAuthNextPath } from "@/features/auth";
 import { getPreservedMobileSearch } from "./get-started-view";
-import type { GetStartedPageLogicState } from "./logic";
+import type { GetStartedPageLogicState } from "./get-started-types";
 
 // The extension tutorial shows how to save these. Nobody is asked for them any
 // more, and without one there is no tutorial.

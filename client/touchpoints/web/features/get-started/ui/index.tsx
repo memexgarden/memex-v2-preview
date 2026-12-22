@@ -19,12 +19,12 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { McpSetupStep } from "./mcp-setup";
 import { McpSetupStepLogic } from "./mcp-setup/logic";
+import type { GetStartedPageDeps } from "./get-started-types";
 import {
-  GetStartedPageLogic,
-  type GetStartedPageDeps,
   MOBILE_FEATURE_INTRODUCTION_PAGE_COUNT,
   type QuestionnairePageId,
-} from "./logic";
+} from "./get-started-view";
+import { GetStartedPageLogic } from "./logic";
 import { ArrowLeftIcon, ArrowRightIcon } from "@/features/icons";
 import {
   ENTRANCE_CLASS_NAME,
