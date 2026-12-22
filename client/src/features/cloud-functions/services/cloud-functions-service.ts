@@ -14,7 +14,6 @@ import type {
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
 import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/providers";
-import { MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY } from "./constants";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,
@@ -63,15 +62,8 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   }
 
   private getFunctionRequestHeaders(): CloudFunctionRequestHeaders {
-    const globalHeaders = (
-      globalThis as typeof globalThis & {
-        [MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY]?:
-          CloudFunctionRequestHeaders | CloudFunctionRequestHeadersProvider;
-      }
-    )[MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY];
     return filterFunctionRequestHeaders(
-      this.deps.getFunctionRequestHeaders?.() ??
-        (typeof globalHeaders === "function" ? globalHeaders() : globalHeaders),
+      this.deps.getFunctionRequestHeaders?.(),
     );
   }
 
