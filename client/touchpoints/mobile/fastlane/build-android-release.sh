@@ -12,7 +12,6 @@ signing_dir="${RUNNER_TEMP:-/tmp}/android-signing-$$"
 
 cleanup() {
   rm -rf "$signing_dir"
-  rm -f "$mobile_root/certs/certificate.pem"
 }
 trap cleanup EXIT
 
@@ -25,12 +24,6 @@ chmod 700 "$signing_dir"
 keystore="$signing_dir/upload-keystore.jks"
 printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
 chmod 600 "$keystore"
-
-# Store builds trust only updates signed with the matching private key.
-: "${EXPO_UPDATES_CODE_SIGNING_CERTIFICATE:?Missing EXPO_UPDATES_CODE_SIGNING_CERTIFICATE}"
-mkdir -p "$mobile_root/certs"
-printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" > "$mobile_root/certs/certificate.pem"
-chmod 600 "$mobile_root/certs/certificate.pem"
 
 inner_script="$signing_dir/run-gradle.sh"
 cat > "$inner_script" <<'EOF'
