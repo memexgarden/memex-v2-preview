@@ -37,14 +37,13 @@ and use disk space only for what they change.
 - Namespaces from the same data have the same local credentials and seeded
   accounts. The saved data has no provider keys.
 
-Measured 2026-12-22 on a 12-core Mac, disk space that only this namespace uses
-(`du` also counts the shared blocks and shows about 0.4 GB):
+Measured 2026-12-23 on a 12-core Mac. The sizes are the disk space that only
+this namespace uses. `du` also counts the shared blocks and shows about 0.4 GB.
 
-| Namespace           | Before | After | `up` before | `up` after |
-| ------------------- | ------ | ----- | ----------- | ---------- |
-| New, from the copy  | 340 MB | 10 MB | 88 s        | 11 s       |
-| After 16 scenarios  | -      | 40 MB | -           | -          |
-| First, makes a copy | 340 MB | 30 MB | 88 s        | 126 s      |
+| Namespace                       | Before | After | `up` before | `up` after |
+| ------------------------------- | ------ | ----- | ----------- | ---------- |
+| New, from the copy              | 340 MB | 10 MB | 88 s        | 11–17 s    |
+| The same, after 24–29 scenarios | -      | 20 MB | -           | -          |
+| First, makes the copy           | 340 MB | 30 MB | 88 s        | 134 s      |
 
-The first namespace also waits until all pages are processed, which is not in
-its time above. The copy itself takes about 180 MB, once for all worktrees.
+The copy itself takes about 150 MB, once for all worktrees.

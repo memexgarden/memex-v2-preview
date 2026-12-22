@@ -135,7 +135,9 @@ export async function seededPagesProcessed(info, timeoutMs = 5 * 60 * 1000) {
   while (true) {
     const response = await restRequest(
       info,
-      "content_processing_requests?select=overall_status,last_error_message&overall_status=neq.completed",
+      // A highlight stays in the auto-tagging stage for ever (memex-1l4), so
+      // only the stages up to indexing count as unfinished.
+      "content_processing_requests?select=overall_status,last_error_message&or=(overall_status.eq.failed,and(overall_status.neq.completed,indexing_status.in.(pending,running)))",
     );
     const open = await response.json();
     if (open.length === 0) return true;
