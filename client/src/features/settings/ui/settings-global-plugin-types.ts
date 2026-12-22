@@ -1,6 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { UserSettings } from "@app/common/features/users/types";
-import type { ExtGlobalUIState } from "@/features/global-ui-state/ui/base-logic";
+import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import type { SettingsBackgroundRemoteInterface } from "@/features/settings/logic/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { AiExecutionsBackgroundRemoteInterface } from "@/features/ai-runtime/logic/types";

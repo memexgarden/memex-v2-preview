@@ -1,6 +1,6 @@
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
-import type { ExtGlobalUIState } from "@/features/global-ui-state/ui/base-logic";
+import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type {
   AiProviderConnectionSummary,
