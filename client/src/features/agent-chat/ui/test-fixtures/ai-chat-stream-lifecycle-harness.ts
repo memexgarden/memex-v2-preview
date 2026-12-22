@@ -162,6 +162,8 @@ export async function setupChatStreamLifecycleTest(options?: {
   listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   refreshConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
+  /** The settings save throws this error while it is set. */
+  settingsUpdate?: { error: Error | null };
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -219,6 +221,8 @@ export async function setupChatStreamLifecycleTest(options?: {
         getSettings: async () => storedSettings,
         refreshSettings: async () => storedSettings,
         updateSettings: async (next: UserSettings) => {
+          if (options?.settingsUpdate?.error)
+            throw options.settingsUpdate.error;
           storedSettings = next;
           return next;
         },
