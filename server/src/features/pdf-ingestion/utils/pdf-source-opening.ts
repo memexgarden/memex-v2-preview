@@ -1,10 +1,4 @@
 import type { PdfRenderingSession, PdfOpenedJobDocument } from "../types";
-import {
-  hasPdfMagicBytes,
-  resolveInitializeSourceUrl,
-  hashPdfBytes,
-  getPdfIngestionJobSourceUrl,
-} from ".";
 import { normalizeError } from "./pdf-ingestion-errors";
 import type { PdfLoadedSource } from "./pdf-ingestion-helpers";
 import type {
@@ -12,7 +6,10 @@ import type {
   PdfInitializeSourceOptions,
   PdfOpenJobOptions,
 } from "./pdf-ingestion-logic-types";
+import { resolveInitializeSourceUrl } from "./pdf-initialize-mapping";
+import { getPdfIngestionJobSourceUrl } from "./pdf-job-options";
 import { extractPdfFileMetadataPatch } from "./pdf-metadata-normalization";
+import { hasPdfMagicBytes, hashPdfBytes } from "./pdf-source-identity";
 import {
   downloadPdfSourceStorageBytes,
   uploadPdfSourceBytes,

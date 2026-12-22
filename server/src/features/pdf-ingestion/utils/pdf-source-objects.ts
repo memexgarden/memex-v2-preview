@@ -1,6 +1,6 @@
-import { hasPdfMagicBytes } from ".";
 import { throwIfDatabaseError } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { hasPdfMagicBytes } from "./pdf-source-identity";
 
 type PdfSourceObjectsDeps = Pick<
   PdfIngestionOperationContext,

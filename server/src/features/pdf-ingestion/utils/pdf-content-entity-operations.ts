@@ -1,11 +1,6 @@
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
 import type { PdfMetadata } from "../types";
 import {
-  contentEntityRowToPdfEntity,
-  stripContentEntityColumns,
-  getSourceUrlsForInitialize,
-} from ".";
-import {
   isUniqueConstraintError,
   throwIfDatabaseError,
 } from "./pdf-ingestion-errors";
@@ -13,6 +8,11 @@ import type {
   PdfIngestionOperationContext,
   PdfInitializeSourceOptions,
 } from "./pdf-ingestion-logic-types";
+import {
+  contentEntityRowToPdfEntity,
+  stripContentEntityColumns,
+  getSourceUrlsForInitialize,
+} from "./pdf-initialize-mapping";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
 
 type PdfContentEntityDeps = Pick<

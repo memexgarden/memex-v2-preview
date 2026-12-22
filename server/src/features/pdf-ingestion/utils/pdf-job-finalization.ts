@@ -1,5 +1,4 @@
 import type { PdfIngestionStageResult } from "../types";
-import { PDF_METADATA_EXTRACTION_PAGE_LIMIT } from ".";
 import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
@@ -11,6 +10,7 @@ import type {
 } from "./pdf-ingestion-logic-types";
 import { emptyPdfLlmUsage, addPdfUsage } from "./pdf-llm-usage";
 import { enrichPdfMetadataFromFirstPagesBestEffort } from "./pdf-metadata-enrichment";
+import { PDF_METADATA_EXTRACTION_PAGE_LIMIT } from "./pdf-metadata-extraction-progress";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
 import { DEFAULT_PDF_VISION_MODEL } from "./pdf-vision-model";
 

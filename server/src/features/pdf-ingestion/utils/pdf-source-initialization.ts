@@ -1,8 +1,4 @@
 import {
-  mapPdfContentIdDeterministicForWorker,
-  contentEntityRowToPdfEntity,
-} from ".";
-import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
 } from "./pdf-content-dispatch";
@@ -18,12 +14,14 @@ import type {
   PdfInitializeSourceOptions,
   PdfInitializeSourceResult,
 } from "./pdf-ingestion-logic-types";
+import { contentEntityRowToPdfEntity } from "./pdf-initialize-mapping";
 import { PdfInsufficientCreditsError } from "./pdf-insufficient-credits-error";
 import {
   createPdfIngestionJobForInitialize,
   initializePdfIngestionJob,
 } from "./pdf-job-initialization";
 import { DEFAULT_PAGE_JOB_MAX_ATTEMPTS } from "./pdf-page-scheduling";
+import { mapPdfContentIdDeterministicForWorker } from "./pdf-source-identity";
 import {
   canonicalizePdfSourceObjectBestEffort,
   uploadPdfSourceBytes,

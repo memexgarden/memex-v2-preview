@@ -1,18 +1,18 @@
 import type { PdfIngestionJobRow, PdfMetadata } from "../types";
 import {
-  mapUserLibraryIdDeterministicForWorker,
-  mapPdfContentIdDeterministicForWorker,
-  getPdfIngestionJobOptions,
-  mergeSourceUrls,
-} from ".";
-import {
   findPdfContentEntityByFingerprint,
   loadContentEntityMetadata,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
 import { throwIfDatabaseError } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { mergeSourceUrls } from "./pdf-initialize-mapping";
+import { getPdfIngestionJobOptions } from "./pdf-job-options";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
+import {
+  mapUserLibraryIdDeterministicForWorker,
+  mapPdfContentIdDeterministicForWorker,
+} from "./pdf-source-identity";
 import { canonicalizePdfSourceObjectBestEffort } from "./pdf-source-objects";
 import { getCanonicalPdfSourceStoragePath } from "./pdf-storage-locations";
 

@@ -1,5 +1,4 @@
 import type { PdfIngestionJobRow, PdfIngestionStageResult } from "../types";
-import { getPdfIngestionJobOptions } from ".";
 import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
@@ -21,6 +20,7 @@ import {
   finalizePdfIngestionJob,
   fetchPdfIngestionJob,
 } from "./pdf-job-finalization";
+import { getPdfIngestionJobOptions } from "./pdf-job-options";
 import { emptyPdfLlmUsage } from "./pdf-llm-usage";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
 import {

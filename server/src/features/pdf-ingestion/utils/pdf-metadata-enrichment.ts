@@ -1,17 +1,17 @@
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
 import {
-  PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-  hasCompletedPdfMetadataExtraction,
-  getPdfMetadataRequiredPageCount,
-  PDF_METADATA_EXTRACTION_MAX_CHARS,
-  PDF_GENERATED_ABSTRACT_TARGET_WORDS,
-} from ".";
-import {
   loadContentEntityMetadata,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { emptyPdfLlmUsage } from "./pdf-llm-usage";
+import {
+  PDF_METADATA_EXTRACTION_PAGE_LIMIT,
+  hasCompletedPdfMetadataExtraction,
+  getPdfMetadataRequiredPageCount,
+  PDF_METADATA_EXTRACTION_MAX_CHARS,
+  PDF_GENERATED_ABSTRACT_TARGET_WORDS,
+} from "./pdf-metadata-extraction-progress";
 import { parsePdfMetadataExtractionResponse } from "./pdf-metadata-extraction-response";
 import {
   normalizeMetadataString,
