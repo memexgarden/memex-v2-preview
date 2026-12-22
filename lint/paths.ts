@@ -11,23 +11,14 @@ import type {
 import { resolveAlias, resolveWorkspacePackage } from "./workspaces.ts";
 
 const SOURCE_EXTENSION = /\.(?:d\.)?[cm]?[jt]sx?$/;
-/** A file that a test runner starts. */
 export const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
-
-/** A file that only tests import, such as `test-services.ts` or `test-fixtures/user.ts`. */
-const isTestSupport = (parts: string[]) =>
-  (parts.at(-1) ?? "").startsWith("test-") ||
-  parts.slice(0, -1).includes("test-fixtures");
 
 export interface FileDescription {
   workspace: string;
   inSrc: string;
   file: string;
   base: string;
-  /** Test code: a test file or a test support file. The architecture rules use it. */
   isTest: boolean;
-  /** A test file only. The other rules also check test support files. */
-  isTestFile: boolean;
   feature: string | null;
   role: string | null;
 }
@@ -47,7 +38,7 @@ export function describeFile(filename: string): FileDescription | null {
   const inSrc = match[2] ?? "";
   const parts = inSrc.split("/");
   const file = parts.at(-1) ?? "";
-  const isTestFile = TEST_FILE.test(file);
+  const isTest = TEST_FILE.test(file);
   // `foo-logic.test.ts` and `foo-logic.ts` both have the base `foo-logic`.
   const base = file.replace(SOURCE_EXTENSION, "").replace(/\.test$/, "");
   const inFeature = parts[0] === "features" && parts.length >= 3;
@@ -57,8 +48,7 @@ export function describeFile(filename: string): FileDescription | null {
     inSrc,
     file,
     base,
-    isTest: isTestFile || isTestSupport(parts),
-    isTestFile,
+    isTest,
     feature: inFeature ? (parts[1] ?? null) : null,
     // A file directly inside the feature directory has no role.
     role: inFeature && parts.length > 3 ? (parts[2] ?? null) : null,

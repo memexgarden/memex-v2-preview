@@ -51,7 +51,7 @@ export const responsiveDialog: Rule = {
       (entry) => entry.file === listedAs,
     );
     const isProduct =
-      !file.isTestFile &&
+      !file.isTest &&
       !file.inSrc.split("/").includes("tests") &&
       !SHARED_PARTS.test(file.inSrc);
     if (!isProduct && !isListed) {

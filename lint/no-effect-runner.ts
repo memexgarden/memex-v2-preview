@@ -35,7 +35,7 @@ const HTTP_APP_FILE = "features/core/server/http-app.ts";
 function restrictedMessageId(
   file: FileDescription | null,
 ): "runner" | "handlerRunner" | null {
-  if (!file || file.isTestFile || SPEC_FILE.test(file.file)) {
+  if (!file || file.isTest || SPEC_FILE.test(file.file)) {
     return null;
   }
   if (file.workspace.endsWith("/server")) {

@@ -55,7 +55,7 @@ const vendorImports: Rule<StackOptions> = {
   create(context) {
     const options = context.options[0] ?? {};
     const file = describeFile(context.filename ?? context.getFilename());
-    if (!file || file.isTestFile) {
+    if (!file || file.isTest) {
       return {};
     }
 
@@ -104,7 +104,7 @@ const noComponentState: Rule<StackOptions> = {
     const hooks = context.options[0]?.hooks ?? [];
     const memoHooks = context.options[0]?.memoHooks ?? [];
     const file = describeFile(context.filename ?? context.getFilename());
-    if (!file || file.isTestFile || !file.workspace.endsWith("/client")) {
+    if (!file || file.isTest || !file.workspace.endsWith("/client")) {
       return {};
     }
 

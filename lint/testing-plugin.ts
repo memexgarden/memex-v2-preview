@@ -157,7 +157,7 @@ const logicTests: Rule<TestingOptions> = {
     const options = context.options[0] ?? {};
     const filename = context.filename ?? context.getFilename();
     const file = describeFile(filename);
-    if (!file?.isTestFile) {
+    if (!file?.isTest) {
       return {};
     }
 
