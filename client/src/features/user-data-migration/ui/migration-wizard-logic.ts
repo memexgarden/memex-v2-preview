@@ -250,6 +250,7 @@ export class MigrationWizardLogic extends Logic<
   private async startMigration(signal: AbortSignal): Promise<void> {
     this.setState({ step: "starting", transitionError: null });
     const firebaseIdToken = await this.getFirebaseIdToken();
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the start of the migration is a write for the user, so it finishes after the wizard closes.
     const result = await this.deps.bgModules.auth.startSelfServeMigration({
       firebaseIdToken,
     });
@@ -279,6 +280,7 @@ export class MigrationWizardLogic extends Logic<
       this.setState({ step: "starting" });
       try {
         await this.deps.bgModules.auth.signOut();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
         this.deps.globalLogic.clearWebsiteAuthentication();
         this.setState({ step: "v2-auth" });
       } catch (error) {

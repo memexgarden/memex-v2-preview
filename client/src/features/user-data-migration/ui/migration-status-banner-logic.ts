@@ -147,12 +147,16 @@ export class MigrationStatusBannerLogic extends Logic<
       return;
     }
     let failure: { error: unknown } | undefined;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("dismiss", async () => {
       try {
         await this.deps.auth.dismissSelfServeMigration();
         this.refreshRequest.cancel();
         clearV1MigrationStarted();
         this.setState({ status: null });
+        // A cleanup already hid the banner and stopped the poll. After a
+        // restart, `this.signal` is new, so the banner still hides.
+        if (this.signal.aborted) return;
         this.currentInputs.onVisibilityChange(false);
         this.stopPolling();
       } catch (error) {
