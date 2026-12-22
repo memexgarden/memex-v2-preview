@@ -1,5 +1,8 @@
 export type SidebarDisplayMode = "overlay" | "sideBySide";
 
+export const SIDEBAR_LAYOUTS = ["sideBySide", "overlay", "floating"] as const;
+export type SidebarLayout = (typeof SIDEBAR_LAYOUTS)[number];
+
 /** The sidebar mode the Sidebar renders with, from its layout and settings. */
 export function resolveSidebarMode(params: {
   shouldUseSideBySideMobileBrowserLayout: boolean;

@@ -2,8 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import type { Mode, SidebarLogic } from "./sidebar-logic";
 import { resolveSidebarMode } from "./sidebar-mode";
-import type { SidebarDisplayMode } from "./sidebar-mode";
-import type { SidebarLayout } from "./sidebar-layout-menu-logic";
+import type { SidebarDisplayMode, SidebarLayout } from "./sidebar-mode";
 import type {
   SidebarViewLogicState,
   SidebarViewLogicInputs,

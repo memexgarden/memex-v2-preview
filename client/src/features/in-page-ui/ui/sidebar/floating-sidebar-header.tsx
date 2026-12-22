@@ -6,7 +6,7 @@ import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { SourceIcon } from "@/features/icons/source-icon";
 import type { SidebarLogicState } from "./logic-state";
 import { SidebarLayoutMenu } from "./sidebar-layout-menu";
-import type { SidebarLayout } from "./sidebar-layout-menu-logic";
+import type { SidebarLayout } from "./sidebar-mode";
 import {
   isButtonSelected,
   type ActionRibbonButtonConfig,
