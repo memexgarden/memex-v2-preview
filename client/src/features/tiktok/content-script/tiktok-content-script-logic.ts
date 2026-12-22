@@ -1,4 +1,4 @@
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { TikTokSaveType } from "@app/common/features/page-interactions/constants";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
@@ -34,15 +34,18 @@ const SAVE_CONTENT_INSUFFICIENT_CREDITS_ERROR_CODE =
   "SAVE_CONTENT_INSUFFICIENT_CREDITS";
 const OUT_OF_CREDITS_PRICING_TITLE = "You're out of credits";
 
-export class TikTokContentScriptLogic {
-  private observer: MutationObserver | null = null;
-  private events?: EventEmitter<ExtUIEvent>;
+export class TikTokContentScriptLogic extends Logic<
+  ContentScriptServicesDeps,
+  Record<string, never>
+> {
+  private uiEvents?: EventEmitter<ExtUIEvent>;
   private memexLogoUrl: string;
   private checkIconUrl: string;
   private warningIconUrl: string;
   private pendingFeedSaves = new Set<string>();
 
-  constructor(public deps: ContentScriptServicesDeps) {
+  constructor(deps: ContentScriptServicesDeps) {
+    super({ deps, initialState: {} });
     this.memexLogoUrl = this.deps.webExtAPIs.runtime.getURL(
       ICON_EXT_PATH_REGISTRY.memexLogo ?? "",
     );
@@ -52,38 +55,36 @@ export class TikTokContentScriptLogic {
     this.warningIconUrl = this.deps.webExtAPIs.runtime.getURL(
       "/public/files/icons/alertRound.svg",
     );
-    this.setup();
-  }
-
-  dispose(): void {
-    this.deps.document.removeEventListener("DOMContentLoaded", this.initialize);
-    this.observer?.disconnect();
-    this.observer = null;
-    this.deps.document.removeEventListener("click", this.handleFeedClick, true);
   }
 
   attachEvents(events: EventEmitter<ExtUIEvent>): void {
-    this.events = events;
+    this.uiEvents = events;
   }
 
-  private setup() {
+  protected override async onInitialize(): Promise<void> {
     if (!this.shouldRun()) {
       return;
     }
 
-    this.deps.document.addEventListener("click", this.handleFeedClick, true);
+    const { signal } = this;
+    this.deps.document.addEventListener("click", this.handleFeedClick, {
+      capture: true,
+      signal,
+    });
 
     if (this.deps.document.body) {
-      this.initialize();
+      this.startMenuInjection();
       return;
     }
 
-    this.deps.document.addEventListener("DOMContentLoaded", this.initialize, {
-      once: true,
-    });
+    this.deps.document.addEventListener(
+      "DOMContentLoaded",
+      this.startMenuInjection,
+      { once: true, signal },
+    );
   }
 
-  private initialize = (): void => {
+  private startMenuInjection = (): void => {
     this.injectIntoMenus(this.deps.document);
     this.setupMutationObserver();
   };
@@ -157,18 +158,19 @@ export class TikTokContentScriptLogic {
       }
 
       saveRequest = { id: generateUUID(), url: videoUrl };
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tiktok",
         status: "saving",
         saveRequest,
       });
       const receipt =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this video, so the save must finish after a stop.
         await this.deps.bgModules.pageInteractions.saveTikTokFromFeed({
           url: videoUrl,
           saveType,
         });
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tiktok",
         status: "success",
@@ -179,7 +181,7 @@ export class TikTokContentScriptLogic {
       });
       void this.trackOnboardingSave(videoUrl);
     } catch (error) {
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tiktok",
         status: "error",
@@ -194,11 +196,11 @@ export class TikTokContentScriptLogic {
   }
 
   private setupMutationObserver() {
-    if (this.observer || !this.deps.document.body) {
+    if (!this.deps.document.body) {
       return;
     }
 
-    this.observer = new MutationObserver((mutations) => {
+    const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         mutation.addedNodes.forEach((node) => {
           this.injectIntoMenus(node);
@@ -206,9 +208,13 @@ export class TikTokContentScriptLogic {
       }
     });
 
-    this.observer.observe(this.deps.document.body, {
+    observer.observe(this.deps.document.body, {
       childList: true,
       subtree: true,
+    });
+    // The abort disconnects at once, before later changes of the page.
+    this.signal.addEventListener("abort", () => observer.disconnect(), {
+      once: true,
     });
   }
 
@@ -314,7 +320,7 @@ export class TikTokContentScriptLogic {
     this.dismissContextMenu(menuItem);
     this.setMenuItemState(menuItem, "running");
     const saveRequest = { id: generateUUID(), url: videoUrl };
-    this.events?.emitDetached({
+    this.uiEvents?.emitDetached({
       type: "showSaveNotification",
       notificationType: "tiktok",
       status: "saving",
@@ -322,17 +328,18 @@ export class TikTokContentScriptLogic {
     });
 
     try {
-      if (!this.events) {
+      if (!this.uiEvents) {
         throw new Error("TikTok save events are not attached");
       }
 
       const receipt =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this video, so the save must finish after a stop.
         await this.deps.bgModules.pageInteractions.saveContentEntity({
           data: { url: videoUrl },
           responseMode: "receipt",
         });
       this.setMenuItemState(menuItem, "success");
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tiktok",
         status: "success",
@@ -344,7 +351,7 @@ export class TikTokContentScriptLogic {
       void this.trackOnboardingSave(videoUrl);
     } catch (error) {
       this.setMenuItemState(menuItem, "error");
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tiktok",
         status: "error",
@@ -421,6 +428,7 @@ export class TikTokContentScriptLogic {
         url: videoUrl,
       });
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -446,6 +454,7 @@ export class TikTokContentScriptLogic {
 
     console.error("Memex: Failed to save TikTok video:", error);
 
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
     await this.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,

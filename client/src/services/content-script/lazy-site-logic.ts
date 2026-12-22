@@ -45,6 +45,7 @@ export function setupContentScriptServicesWithLazySiteLogic(
       const { TikTokContentScriptLogic } =
         await import("@/features/tiktok/content-script");
       services.tiktok ??= new TikTokContentScriptLogic(siteDeps);
+      return services.tiktok;
     } else if (isArxivHost(location)) {
       const { ArxivContentScriptLogic } =
         await import("@/features/arxiv/content-script");

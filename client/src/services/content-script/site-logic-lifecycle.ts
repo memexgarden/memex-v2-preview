@@ -33,6 +33,7 @@ export function getSiteLogics(
   return [
     services.reddit,
     services.instagram,
+    services.tiktok,
     {
       initialize: async () => {},
       cleanup: async () => {
@@ -40,7 +41,7 @@ export function getSiteLogics(
         services.youtubeShorts.dispose();
       },
     },
-  ];
+  ].filter((logic) => logic !== undefined);
 }
 
 export function createSiteLogicLifecycle(
