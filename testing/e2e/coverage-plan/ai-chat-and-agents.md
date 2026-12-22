@@ -48,8 +48,8 @@ runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts
 
 ## Live LLM strategy (real-data rule)
 
-`testing/e2e/AGENTS.md` forbids provider replay and fabricated responses in
-product E2E. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
+`docs/agents/testing.md` requires recorded real
+responses, so option A is out. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
 provider only in app business-logic integration tests and requires real
 captures for provider adapter tests. Three layers, each with its tradeoff:
 
