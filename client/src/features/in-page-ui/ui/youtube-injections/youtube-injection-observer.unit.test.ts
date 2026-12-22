@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { DetachedWindowAPI } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHAPTER_SUMMARIZE_CONTAINER_ID,
@@ -9,11 +10,16 @@ import {
   addDesktopPlayer,
   clearDocument,
   createInjection,
+  deferred,
   installMutationObserverFake,
+  PLAYBACK_SPEED_KEY,
   startWithPlayer,
   waitUntil,
   type TestInjection,
+  WATCH_URL,
 } from "./test-youtube-injection";
+
+declare const happyDOM: DetachedWindowAPI;
 
 const MAIN_ROOT_SELECTOR = `#${REACT_ROOTS.youtubeInterface}`;
 
@@ -257,6 +263,80 @@ describe("YouTubeInjectionLogic mobile page observer", () => {
 
     observers.deliver({ target: wrapper, removedNodes: [mountPoint] });
     expect(await checksAfterDebounce(injection)).toBe(0);
+    await logic.cleanup();
+  });
+});
+
+describe("YouTubeInjectionLogic invalid runtime context", () => {
+  const startUrl = window.location.href;
+  afterEach(() => {
+    happyDOM.setURL(startUrl);
+    clearDocument();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** The extension page itself, where the runtime context can end. */
+  function createPageInjection() {
+    happyDOM.setURL(WATCH_URL);
+    return createInjection({ viewerSourceUrl: undefined });
+  }
+
+  it("does not start when the runtime context is already invalid", async () => {
+    const observers = installMutationObserverFake();
+    addDesktopPlayer();
+    const injection = createPageInjection();
+    injection.webExtension.isRuntimeContextInvalidated.mockReturnValue(true);
+
+    await injection.logic.initialize();
+    await sleep(20);
+
+    expect(injection.settingsModule.getLocalSetting).not.toHaveBeenCalled();
+    expect(document.querySelector(MAIN_ROOT_SELECTOR)).toBeNull();
+    expect(observers.connected()).toEqual([]);
+    await injection.logic.cleanup();
+  });
+
+  it("stops when the runtime context ends during the settings load", async () => {
+    const observers = installMutationObserverFake();
+    addDesktopPlayer();
+    const injection = createPageInjection();
+    const { logic, settingsModule, webExtension } = injection;
+    const speed = deferred<unknown>();
+    settingsModule.getLocalSetting.mockImplementation(async (key: string) =>
+      key === PLAYBACK_SPEED_KEY ? speed.promise : false,
+    );
+
+    await logic.initialize();
+    await waitUntil(
+      () => settingsModule.getLocalSetting.mock.calls.length === 2,
+    );
+    webExtension.isRuntimeContextInvalidated.mockReturnValue(true);
+    speed.resolve(2);
+    await sleep(20);
+
+    expect(logic.state.isInterfaceVisible).toBe(true);
+    expect(logic.state.playbackSpeed).toBe(1);
+    expect(document.querySelector(MAIN_ROOT_SELECTOR)).toBeNull();
+    expect(observers.connected()).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("does not mount again after the runtime context ends", async () => {
+    const observers = installMutationObserverFake();
+    addDesktopPlayer();
+    const injection = createPageInjection();
+    const { logic } = injection;
+    await startWithPlayer(injection);
+    const mountPoint = logic.state.mountPoint!;
+    injection.webExtension.isRuntimeContextInvalidated.mockReturnValue(true);
+
+    mountPoint.remove();
+    observers.deliver({ target: document.body, removedNodes: [mountPoint] });
+    await sleep(250);
+
+    expect(document.querySelector(MAIN_ROOT_SELECTOR)).toBeNull();
+    expect(observers.connected()).toEqual([]);
     await logic.cleanup();
   });
 });

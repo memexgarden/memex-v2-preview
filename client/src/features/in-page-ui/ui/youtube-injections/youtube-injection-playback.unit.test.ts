@@ -317,4 +317,67 @@ describe("YouTubeInjectionLogic playback", () => {
     expect(injection.logic.state.isInterfaceVisible).toBe(true);
     await injection.logic.cleanup();
   });
+
+  it("keeps the settings of the newest session when an older load ends last", async () => {
+    addDesktopPlayer();
+    const injection = createInjection();
+    const { logic, settingsModule, events } = injection;
+    const oldSpeed = deferred<unknown>();
+    let speedReads = 0;
+    settingsModule.getLocalSetting.mockImplementation(async (key: string) => {
+      if (key !== PLAYBACK_SPEED_KEY) return undefined;
+      speedReads += 1;
+      return speedReads === 1 ? oldSpeed.promise : 1.25;
+    });
+
+    await logic.initialize();
+    await waitUntil(() => speedReads === 1);
+    events.emit({ type: "page_urlChanged" } as never);
+    await waitUntil(
+      () => logic.state.hasVideoPlayer && logic.state.playbackSpeed === 1.25,
+    );
+    oldSpeed.resolve(2);
+    await sleep(20);
+
+    expect(logic.state.playbackSpeed).toBe(1.25);
+    await logic.cleanup();
+  });
+
+  it("drops a pending jump when a new video session starts", async () => {
+    addDesktopPlayer();
+    const injection = createInjection();
+    const { logic, player, video, events } = injection;
+    let hasPlayer = false;
+    video.findFirstVideoPlayer.mockImplementation(async () =>
+      hasPlayer ? player : null,
+    );
+    await logic.initialize();
+    await waitUntil(() => video.findFirstVideoPlayer.mock.calls.length > 0);
+
+    logic.jumpToTime(30);
+    events.emit({ type: "page_urlChanged" } as never);
+    hasPlayer = true;
+    await waitUntil(() => logic.state.hasVideoPlayer);
+    await sleep(20);
+
+    expect(player!.setCurrentTime).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
+  it("syncs the stored speed with the page again in a new video session", async () => {
+    addDesktopPlayer();
+    const injection = createInjection({
+      localSettings: { [PLAYBACK_SPEED_KEY]: 2 },
+    });
+    const { logic, events, youtubeTranscripts } = injection;
+    const pageSyncs = () => youtubeTranscripts.setPagePlaybackRate.mock.calls;
+    await startWithPlayer(injection);
+    await waitUntil(() => pageSyncs().length === 1);
+
+    events.emit({ type: "page_urlChanged" } as never);
+    await waitUntil(() => pageSyncs().length === 2);
+
+    expect(pageSyncs()).toEqual([[2], [2]]);
+    await logic.cleanup();
+  });
 });
