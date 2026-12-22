@@ -2,8 +2,8 @@ import type {
   SpeakerIdsMap,
   TiktokContentEntity,
   VideoMediaEntry,
-} from "../../page-interactions/types";
-import type { TranscriptSegment } from "../../youtube/types";
+} from "@app/common/features/page-interactions/types";
+import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import {
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
