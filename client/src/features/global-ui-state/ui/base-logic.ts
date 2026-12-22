@@ -379,6 +379,36 @@ export abstract class BaseGlobalUILogic<
   readonly removeViewerSelectorFromCache =
     this.parts.viewer.removeViewerSelectorFromCache;
   readonly applyViewerBridgeState = this.parts.viewer.applyViewerBridgeState;
+  readonly setCurrentUser = this.parts.hostUpdates.setCurrentUser;
+  readonly acceptAuthenticatedUser =
+    this.parts.hostUpdates.acceptAuthenticatedUser;
+  readonly markAuthReady = this.parts.hostUpdates.markAuthReady;
+  readonly setColorTheme = this.parts.hostUpdates.setColorTheme;
+  readonly attachShadowRoot = this.parts.hostUpdates.attachShadowRoot;
+  readonly setPermissionRequestVisible =
+    this.parts.hostUpdates.setPermissionRequestVisible;
+  readonly setSidebarOpen = this.parts.hostUpdates.setSidebarOpen;
+  readonly setCurrentContentEntity =
+    this.parts.hostUpdates.setCurrentContentEntity;
+  readonly applyHostColorTheme = this.parts.hostUpdates.applyHostColorTheme;
+  readonly showKindleImportLoginComplete =
+    this.parts.hostUpdates.showKindleImportLoginComplete;
+  readonly showKindleImportNotebookSyncButton =
+    this.parts.hostUpdates.showKindleImportNotebookSyncButton;
+  readonly dismissKindleImportLoginComplete =
+    this.parts.hostUpdates.dismissKindleImportLoginComplete;
+  readonly setTwitterBotDashboardViewer =
+    this.parts.hostUpdates.setTwitterBotDashboardViewer;
+  readonly completeWebsiteAuthentication =
+    this.parts.hostUpdates.completeWebsiteAuthentication;
+  readonly setTwitterClaimDashboardNotice =
+    this.parts.hostUpdates.setTwitterClaimDashboardNotice;
+  readonly markWebsiteAuthenticated =
+    this.parts.hostUpdates.markWebsiteAuthenticated;
+  readonly applyPricingOnboardingCompletion =
+    this.parts.hostUpdates.applyPricingOnboardingCompletion;
+  readonly setVisitedSharedLinks = this.parts.hostUpdates.setVisitedSharedLinks;
+  readonly updateOnboardingPath = this.parts.hostUpdates.updateOnboardingPath;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -831,34 +861,6 @@ export abstract class BaseGlobalUILogic<
     );
   }
 
-  setCurrentUser(user: ExtGlobalUIState["user"]): void {
-    this.setSharedState({ user });
-  }
-
-  acceptAuthenticatedUser(user: NonNullable<ExtGlobalUIState["user"]>): void {
-    this.setSharedState({ user, hasAuthSession: true });
-  }
-
-  markAuthReady(): void {
-    this.setSharedState({ loadState: "success", loadError: null });
-  }
-
-  setColorTheme(colorTheme: ExtGlobalUIState["colorTheme"]): void {
-    this.setSharedState({ colorTheme });
-  }
-
-  attachShadowRoot(shadowRoot: ShadowRoot): void {
-    this.setSharedState({ shadowRoot });
-  }
-
-  setPermissionRequestVisible(showPermissionRequest: boolean): void {
-    this.setSharedState({ showPermissionRequest });
-  }
-
-  setSidebarOpen(isSidebarOpen: boolean): void {
-    this.setSharedState({ isSidebarOpen });
-  }
-
   private externalCurrentPage: ExternalCurrentPage | null = null;
 
   /** Set by a host whose own document is not the page the UI works on. */
@@ -870,58 +872,6 @@ export abstract class BaseGlobalUILogic<
     return this.externalCurrentPage;
   }
 
-  setCurrentContentEntity(
-    currentContentEntity: ExtGlobalUIState["currentContentEntity"],
-  ): void {
-    this.setSharedState({ currentContentEntity });
-  }
-
-  applyHostColorTheme(colorTheme: ExtGlobalUIState["colorTheme"]): void {
-    this.setSharedState({ colorTheme, colorThemePreference: colorTheme });
-  }
-
-  showKindleImportLoginComplete(
-    kindleImportLoginCompleteOverlay: NonNullable<
-      ExtGlobalUIState["kindleImportLoginCompleteOverlay"]
-    >,
-  ): void {
-    this.setSharedState({
-      kindleImportLoginCompleteOverlay,
-      kindleImportNotebookSyncButton: null,
-    });
-  }
-
-  showKindleImportNotebookSyncButton(
-    kindleImportNotebookSyncButton: NonNullable<
-      ExtGlobalUIState["kindleImportNotebookSyncButton"]
-    >,
-  ): void {
-    this.setSharedState({
-      kindleImportNotebookSyncButton,
-      kindleImportLoginCompleteOverlay: null,
-    });
-  }
-
-  dismissKindleImportLoginComplete(): void {
-    this.setSharedState({ kindleImportLoginCompleteOverlay: null });
-  }
-
-  setTwitterBotDashboardViewer(
-    twitterBotDashboardViewer: ExtGlobalUIState["twitterBotDashboardViewer"],
-  ): void {
-    this.setSharedState({ twitterBotDashboardViewer });
-  }
-
-  completeWebsiteAuthentication(
-    user: UserDoc,
-    entitlements: UserDoc["entitlements"] | null,
-  ): void {
-    this.setSharedState({
-      user: { ...user, entitlements: entitlements ?? undefined },
-      hasAuthSession: true,
-    });
-  }
-
   clearWebsiteAuthentication(): void {
     this.parts.urlImports.dashboardUrlImportControllerInstance?.clear();
     this.setSharedState({
@@ -929,41 +879,6 @@ export abstract class BaseGlobalUILogic<
       hasAuthSession: false,
       savingContentEntityIds: {},
     });
-  }
-
-  setTwitterClaimDashboardNotice(
-    twitterClaimDashboardNotice: ExtGlobalUIState["twitterClaimDashboardNotice"],
-  ): void {
-    this.setSharedState({ twitterClaimDashboardNotice });
-  }
-
-  markWebsiteAuthenticated(): void {
-    this.setSharedState({ hasAuthSession: true });
-  }
-
-  applyPricingOnboardingCompletion(result: {
-    path: NonNullable<UserDoc["onboardingPath"]>;
-    entitlements: UserDoc["entitlements"];
-  }): void {
-    if (!this.state.user) return;
-    this.setSharedState({
-      user: {
-        ...this.state.user,
-        onboardingPath: result.path,
-        entitlements: result.entitlements,
-      },
-    });
-  }
-
-  setVisitedSharedLinks(
-    visitedSharedLinks: ExtGlobalUIState["visitedSharedLinks"],
-  ): void {
-    this.setSharedState({ visitedSharedLinks });
-  }
-
-  updateOnboardingPath(onboardingPath: OnboardingPathDoc): void {
-    if (!this.state.user) return;
-    this.setSharedState({ user: { ...this.state.user, onboardingPath } });
   }
 
   getCurrentPageIcon = (contentEntity: ContentEntity): IconSource => {
