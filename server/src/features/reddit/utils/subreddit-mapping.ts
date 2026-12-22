@@ -48,10 +48,6 @@ export function firstNonEmptyString(...values: unknown[]): string | undefined {
   return undefined;
 }
 
-function normalizeSubredditName(name: string): string {
-  return name.trim().replace(/^r\//i, "");
-}
-
 function toSubredditMedia(params: {
   subredditId: string;
   avatarUrl?: string;

@@ -1,8 +1,5 @@
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type {
-  TranscriptSegment,
-  FetchTranscriptInput,
-} from "@app/common/features/youtube/types";
+import type { FetchTranscriptInput } from "@app/common/features/youtube/types";
 import {
   FetchTranscriptResult,
   YoutubeTranscriptBackgroundEvent,
@@ -26,7 +23,7 @@ type ExecutePagePlaybackRateScript = (injection: {
  * Must stay self-contained (no closures or module imports) so Chrome can
  * serialize and execute it in the page context.
  */
-export function applyYoutubePagePlaybackRate(rate: number): void {
+function applyYoutubePagePlaybackRate(rate: number): void {
   type YoutubePlayerElement = HTMLElement & {
     getPlaybackRate?: () => number;
     setPlaybackRate?: (suggestedRate: number) => void;

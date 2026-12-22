@@ -10,7 +10,7 @@ const TOKEN_ENCRYPTION = {
     "X_SYNC_TOKEN_ENCRYPTION_KEY is required to store X refresh tokens",
 };
 
-export type XSyncBaselineFeed = "bookmark" | "like";
+type XSyncBaselineFeed = "bookmark" | "like";
 
 type ConnectionRow = {
   user_id: string;

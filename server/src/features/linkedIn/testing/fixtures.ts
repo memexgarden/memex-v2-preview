@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 
 const TEST_DIR = __dirname;
 
@@ -14,27 +13,27 @@ function readRequiredTextFixture(path: string, message: string): string {
 
 export const LINKEDIN_DIMA_DURAH_POST_URL =
   "https://www.linkedin.com/posts/dima-durah_people-love-signing-up-for-new-ai-products-share-7473715024612507648-4ylt";
-export const LINKEDIN_DIMA_DURAH_POST_ID =
+const LINKEDIN_DIMA_DURAH_POST_ID =
   "https://www.linkedin.com/posts/dima-durah_people-love-signing-up-for-new-ai-products-activity-7473715027884064768-7F_R";
-export const LINKEDIN_DIMA_DURAH_PROFILE_EXTERNAL_ID =
+const LINKEDIN_DIMA_DURAH_PROFILE_EXTERNAL_ID =
   "https://de.linkedin.com/in/dima-durah";
 export const LINKEDIN_DIMA_DURAH_PROFILE_REQUEST_URL =
   "https://www.linkedin.com/in/dima-durah";
-export const LINKEDIN_DIMA_DURAH_PROFILE_DESCRIPTION =
+const LINKEDIN_DIMA_DURAH_PROFILE_DESCRIPTION =
   "2x founder, ex-journalist, longtime frontier-tech operator. I turn complex ideas into…";
-export const LINKEDIN_DIMA_DURAH_PROFILE_PAGE_AVATAR_URL =
+const LINKEDIN_DIMA_DURAH_PROFILE_PAGE_AVATAR_URL =
   "https://media.licdn.com/dms/image/v2/D4D03AQE2kZhn-QEucQ/profile-displayphoto-scale_200_200/B4DaBUUsuXIQAc-/0/1788121108754?e=2147483647&v=beta&t=A3Ur8qDWKKsqGHSrCWEQB9QFaXPNRx43835mH0x9QyI";
-export const LINKEDIN_DIMA_DURAH_PROFILE_AVATAR_URL =
+const LINKEDIN_DIMA_DURAH_PROFILE_AVATAR_URL =
   "https://media.licdn.com/dms/image/v2/D4D03AQGJQEoGJ4t8mg/profile-displayphoto-scale_200_200/B4DZw8v1LKI4AY-/0/1770545698376?e=2147483647&v=beta&t=6GD_aCEfYKVHZ_ugFa3QxOhBxvmANnBQqzRi0QYI2xA";
-export const LINKEDIN_DIMA_DURAH_POST_IMAGE_URL =
+const LINKEDIN_DIMA_DURAH_POST_IMAGE_URL =
   "https://media.licdn.com/dms/image/v2/D4D22AQEfOwC1HpBUig/feedshare-shrink_800/B4DZ7f4DkVI4Ag-/0/1781872487465?e=2147483647&v=beta&t=QL4tCey1cur4zflTlP7QYwlGLorAxXY66uw70mccvJs";
-export const LINKEDIN_DIMA_DURAH_PUBLISHED_AT = "2026-06-19T12:35:17.540Z";
-export const LINKEDIN_DIMA_DURAH_HEADLINE =
+const LINKEDIN_DIMA_DURAH_PUBLISHED_AT = "2026-06-19T12:35:17.540Z";
+const LINKEDIN_DIMA_DURAH_HEADLINE =
   "People love signing up for new AI products.";
-export const LINKEDIN_DIMA_DURAH_OG_DESCRIPTION =
+const LINKEDIN_DIMA_DURAH_OG_DESCRIPTION =
   "People love signing up for new AI products. Using them? That's a different story. At Tendem by Toloka, we watched this pattern play out every day.";
 
-export const LINKEDIN_DIMA_DURAH_ARTICLE_BODY = [
+const LINKEDIN_DIMA_DURAH_ARTICLE_BODY = [
   "People love signing up for new AI products. Using them? That's a different story.",
   "At Tendem by Toloka, we watched this pattern play out every day. Someone creates an account, opens the product, hits the chat UI, and freezes.",
   "Best practices say: add random suggested prompts. Give them options. But then users get overwhelmed, don't know what to submit because they don't want to waste their promo credits on the wrong thing and they leave....then forget.",
@@ -53,53 +52,29 @@ export const LINKEDIN_XUELAI_ROBIN_WANG_QUOTE_POST_URL =
   "https://www.linkedin.com/posts/xuelai-robin-wang-bb61b378_agentx-multi-agent-and-eval-framework-activity-7474903468013703168-JsH7";
 export const LINKEDIN_XUELAI_ROBIN_WANG_QUOTED_POST_URL =
   "https://www.linkedin.com/feed/update/urn:li:share:7474739366062448640/";
-export const LINKEDIN_SHAWN_CHAUHAN_NO_QUOTE_HTML_FIXTURE_PATH = resolve(
+const LINKEDIN_SHAWN_CHAUHAN_NO_QUOTE_HTML_FIXTURE_PATH = resolve(
   TEST_DIR,
   "linkedin-7475148172114284544-no-quote.html",
 );
-export const LINKEDIN_XUELAI_ROBIN_WANG_QUOTE_HTML_FIXTURE_PATH = resolve(
+const LINKEDIN_XUELAI_ROBIN_WANG_QUOTE_HTML_FIXTURE_PATH = resolve(
   TEST_DIR,
   "linkedin-7474903468013703168-has-quote.html",
 );
 
 export const LINKEDIN_IVO_BETKE_VIDEO_POST_URL =
   "https://www.linkedin.com/feed/update/urn:li:ugcPost:7476013941580533760/";
-export const LINKEDIN_IVO_BETKE_VIDEO_ACTIVITY_ID = "7476013942478147584";
-export const LINKEDIN_IVO_BETKE_VIDEO_EMBED_URL = `https://www.linkedin.com/embed/feed/update/urn:li:activity:${LINKEDIN_IVO_BETKE_VIDEO_ACTIVITY_ID}?compact=true`;
-export const LINKEDIN_IVO_BETKE_PROFILE_URL =
-  "https://de.linkedin.com/in/ibetke";
-export const LINKEDIN_IVO_BETKE_VIDEO_DESCRIPTION =
+const LINKEDIN_IVO_BETKE_VIDEO_ACTIVITY_ID = "7476013942478147584";
+const LINKEDIN_IVO_BETKE_VIDEO_EMBED_URL = `https://www.linkedin.com/embed/feed/update/urn:li:activity:${LINKEDIN_IVO_BETKE_VIDEO_ACTIVITY_ID}?compact=true`;
+const LINKEDIN_IVO_BETKE_PROFILE_URL = "https://de.linkedin.com/in/ibetke";
+const LINKEDIN_IVO_BETKE_VIDEO_DESCRIPTION =
   "S01E02 of I Attract Miracles is live! Listen to Jason M. and me talking about zero knowledge proof machine learning.";
-export const LINKEDIN_IVO_BETKE_VIDEO_HEADLINE =
+const LINKEDIN_IVO_BETKE_VIDEO_HEADLINE =
   "S01E02 of I Attract Miracles is live!";
-export const LINKEDIN_IVO_BETKE_VIDEO_PUBLISHED_AT = "2026-06-25T20:50:21.481Z";
-export const LINKEDIN_IVO_BETKE_VIDEO_URL =
+const LINKEDIN_IVO_BETKE_VIDEO_PUBLISHED_AT = "2026-06-25T20:50:21.481Z";
+const LINKEDIN_IVO_BETKE_VIDEO_URL =
   "https://dms.licdn.com/playlist/vid/v2/D4E05AQE-p-gfB8Vwnw/mp4-720p-30fp-crf28/B4EZ7_t_67IkB8-/0/1782406714095?e=2147483647&v=beta&t=video-token";
-export const LINKEDIN_IVO_BETKE_VIDEO_THUMBNAIL_URL =
+const LINKEDIN_IVO_BETKE_VIDEO_THUMBNAIL_URL =
   "https://media.licdn.com/dms/image/v2/D4E05AQE-p-gfB8Vwnw/videocover-high/B4EZ7_t_67IkBM-/0/1782406711124?e=2147483647&v=beta&t=thumbnail-token";
-export const LINKEDIN_IVO_BETKE_VIDEO_TRANSCRIPTION_FIXTURE_PATH = resolve(
-  TEST_DIR,
-  "linkedin-7476013942478147584.cloudflare-transcription.json",
-);
-
-export function loadLinkedInIvoBetkeVideoTranscriptionFixture(): MediaTranscriptionResponse {
-  const transcription = JSON.parse(
-    readRequiredTextFixture(
-      LINKEDIN_IVO_BETKE_VIDEO_TRANSCRIPTION_FIXTURE_PATH,
-      "LinkedIn video transcription fixture is missing",
-    ),
-  ) as MediaTranscriptionResponse;
-  const firstSegment = transcription.segments?.find(
-    (segment) => segment.text?.trim().length,
-  );
-  if (!firstSegment) {
-    throw new Error(
-      "LinkedIn video transcription fixture is missing transcript segments",
-    );
-  }
-
-  return transcription;
-}
 
 export function loadLinkedInShawnChauhanNoQuoteHtmlFixture(): string {
   return readRequiredTextFixture(

@@ -31,13 +31,6 @@ import {
   normalizeUrlValue,
 } from "../utils/linkedin-posting-fields";
 import { extractQuotedLinkedInPostUrl } from "../utils/linkedin-quoted-post";
-
-export {
-  LINKEDIN_PUBLIC_POST_ERROR_CODE,
-  LINKEDIN_PUBLIC_POST_ERROR_MESSAGE,
-  LinkedInPublicPostFetchError,
-  type LinkedInPublicPostFailureReason,
-} from "../types";
 type LinkedInPostSaveEntity = Partial<LinkedInContentEntity> & {
   type: "linkedin";
   external_id: string;

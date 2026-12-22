@@ -4,10 +4,7 @@ import type {
   SubredditContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
 import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
 
@@ -503,7 +500,3 @@ export async function enrichSubredditContent(
     backgroundResult: backgroundPromise,
   });
 }
-
-export const enrichSubredditContentOptions: FunctionHandlerOptions = {
-  requiresAuth: false,
-};

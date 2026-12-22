@@ -8,34 +8,16 @@ import type {
 import type { YoutubeChannelInfo } from "../types";
 
 const TEST_DIR = __dirname;
-
-export const YOUTUBE_VIDEO_INFO_FIXTURE_PATH = resolve(
-  TEST_DIR,
-  "youtube-video-info-jM-b5-uD6jU-response.json",
-);
-export const YOUTUBE_AUDIO_FALLBACK_FIXTURE_PATH = resolve(
-  TEST_DIR,
-  "youtube-audio-fallback-jM-b5-uD6jU.cloudflare-transcription.json",
-);
-export const YOUTUBE_TWEET_REFERENCE_VIDEO_INFO_FIXTURE_PATH = resolve(
+const YOUTUBE_TWEET_REFERENCE_VIDEO_INFO_FIXTURE_PATH = resolve(
   TEST_DIR,
   "youtube-video-info-DIa0MYJzM5I-response.json",
 );
-export const YOUTUBE_TWEET_REFERENCE_TRANSCRIPT_FIXTURE_PATH = resolve(
+const YOUTUBE_TWEET_REFERENCE_TRANSCRIPT_FIXTURE_PATH = resolve(
   TEST_DIR,
   "youtube-transcript-DIa0MYJzM5I-response.json",
 );
-export const YOUTUBE_TWEET_REFERENCE_VIDEO_ID = "DIa0MYJzM5I";
-export const YOUTUBE_MENTION_REFERENCE_VIDEO_INFO_FIXTURE_PATH = resolve(
-  TEST_DIR,
-  "youtube-video-info-bkkwlEK6_hQ-response.json",
-);
-export const YOUTUBE_MENTION_REFERENCE_TRANSCRIPT_FIXTURE_PATH = resolve(
-  TEST_DIR,
-  "youtube-transcript-bkkwlEK6_hQ-response.json",
-);
-export const YOUTUBE_MENTION_REFERENCE_VIDEO_ID = "bkkwlEK6_hQ";
-export const YOUTUBE_CHANNEL_ABOUT_FIXTURE_PATH = resolve(
+const YOUTUBE_TWEET_REFERENCE_VIDEO_ID = "DIa0MYJzM5I";
+const YOUTUBE_CHANNEL_ABOUT_FIXTURE_PATH = resolve(
   TEST_DIR,
   "youtube-channel-about-UCCKpicnIwBP3VPxBAZWDeNA-response.json",
 );
@@ -55,16 +37,11 @@ type YoutubeVideoInfoFormat = {
   height?: number | string;
 };
 
-export type RecordedYoutubeVideoInfoResponse = {
+type RecordedYoutubeVideoInfoResponse = {
   id: string;
   thumbnail?: YoutubeVideoInfoImage[];
   formats?: YoutubeVideoInfoFormat[];
   adaptiveFormats?: YoutubeVideoInfoFormat[];
-};
-
-export type RecordedYoutubeCloudflareFallbackFailure = {
-  error: string;
-  requestId?: string;
 };
 
 type RecordedYoutubeTranscriptSegment = {
@@ -94,30 +71,6 @@ type RecordedYoutubeChannelAboutResponse = {
   channelHandle?: unknown;
   avatar?: unknown;
   banner?: unknown;
-};
-
-function isRecordedSuccessResponse(
-  value: unknown,
-): value is MediaTranscriptionResponse {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const candidate = value as MediaTranscriptionResponse;
-
-  return (
-    typeof candidate.text === "string" ||
-    Array.isArray(candidate.segments) ||
-    typeof candidate.transcription_info?.language === "string"
-  );
-}
-
-export type LoadedYoutubeVideoInfoFixture = {
-  rawBody: RecordedYoutubeVideoInfoResponse;
-  videoId: string;
-  expectedThumbnailUrl?: string;
-  expectedVideoUrl?: string;
-  expectedAudioUrl?: string;
 };
 
 export type LoadedYoutubeTweetReferenceFixture = {
@@ -283,23 +236,6 @@ function mapRecordedYoutubeTranscriptSegment(
   };
 }
 
-export function loadYoutubeVideoInfoFixture(): LoadedYoutubeVideoInfoFixture {
-  ensureFixtureExists(YOUTUBE_VIDEO_INFO_FIXTURE_PATH, "YouTube video info");
-
-  const rawBody = JSON.parse(
-    readFileSync(YOUTUBE_VIDEO_INFO_FIXTURE_PATH, "utf8"),
-  ) as RecordedYoutubeVideoInfoResponse;
-  const candidateFormats = getCombinedFormats(rawBody);
-
-  return {
-    rawBody,
-    videoId: rawBody.id,
-    expectedThumbnailUrl: pickLargestThumbnail(rawBody.thumbnail),
-    expectedVideoUrl: pickBestVideoUrl(candidateFormats),
-    expectedAudioUrl: pickBestAudioUrl(candidateFormats),
-  };
-}
-
 export function loadYoutubeTweetReferenceFixture(): LoadedYoutubeTweetReferenceFixture {
   ensureFixtureExists(
     YOUTUBE_TWEET_REFERENCE_VIDEO_INFO_FIXTURE_PATH,
@@ -339,139 +275,6 @@ export function loadYoutubeTweetReferenceFixture(): LoadedYoutubeTweetReferenceF
       rawVideoInfoBody.id.trim().length > 0
         ? rawVideoInfoBody.id.trim()
         : YOUTUBE_TWEET_REFERENCE_VIDEO_ID,
-    rawVideoInfoBody,
-    rawTranscriptBody,
-    videoInfo: {
-      id: rawVideoInfoBody.id,
-      title:
-        typeof (rawVideoInfoBody as Record<string, unknown>).title === "string"
-          ? ((rawVideoInfoBody as Record<string, unknown>).title as string)
-          : "",
-      length_seconds:
-        typeof (rawVideoInfoBody as Record<string, unknown>).lengthSeconds ===
-        "string"
-          ? ((rawVideoInfoBody as Record<string, unknown>)
-              .lengthSeconds as string)
-          : String(
-              (rawVideoInfoBody as Record<string, unknown>).lengthSeconds ?? "",
-            ),
-      channel_title:
-        typeof (rawVideoInfoBody as Record<string, unknown>).channelTitle ===
-        "string"
-          ? ((rawVideoInfoBody as Record<string, unknown>)
-              .channelTitle as string)
-          : "",
-      channel_id:
-        typeof (rawVideoInfoBody as Record<string, unknown>).channelId ===
-        "string"
-          ? ((rawVideoInfoBody as Record<string, unknown>).channelId as string)
-          : "",
-      description:
-        typeof (rawVideoInfoBody as Record<string, unknown>).description ===
-        "string"
-          ? ((rawVideoInfoBody as Record<string, unknown>)
-              .description as string)
-          : "",
-      publish_date:
-        typeof (rawVideoInfoBody as Record<string, unknown>).publishDate ===
-        "string"
-          ? ((rawVideoInfoBody as Record<string, unknown>)
-              .publishDate as string)
-          : "",
-      thumbnail_url: pickLargestThumbnail(rawVideoInfoBody.thumbnail),
-      video_url: pickBestVideoUrl(candidateFormats),
-      audio_url: pickBestAudioUrl(candidateFormats),
-    },
-    transcriptSegments,
-  };
-}
-
-export function loadYoutubeMentionReferenceFixture(): LoadedYoutubeTweetReferenceFixture {
-  const hasVideoInfoFixture = existsSync(
-    YOUTUBE_MENTION_REFERENCE_VIDEO_INFO_FIXTURE_PATH,
-  );
-  const hasTranscriptFixture = existsSync(
-    YOUTUBE_MENTION_REFERENCE_TRANSCRIPT_FIXTURE_PATH,
-  );
-  const rawVideoInfoBody = hasVideoInfoFixture
-    ? (JSON.parse(
-        readFileSync(YOUTUBE_MENTION_REFERENCE_VIDEO_INFO_FIXTURE_PATH, "utf8"),
-      ) as RecordedYoutubeVideoInfoResponse)
-    : ({
-        id: YOUTUBE_MENTION_REFERENCE_VIDEO_ID,
-        title: "Synthetic mention reference video",
-        lengthSeconds: "120",
-        channelTitle: "Synthetic Fixture Channel",
-        channelId: "synthetic-fixture-channel",
-        description:
-          "Synthetic YouTube mention reference fixture used when fixture files are unavailable.",
-        publishDate: "2024-01-01",
-        thumbnail: [
-          {
-            url: `https://i.ytimg.com/vi/${YOUTUBE_MENTION_REFERENCE_VIDEO_ID}/maxresdefault.jpg`,
-            width: 1280,
-            height: 720,
-          },
-        ],
-        adaptiveFormats: [
-          {
-            itag: 22,
-            mimeType: "video/mp4",
-            url: `https://example.com/video/${YOUTUBE_MENTION_REFERENCE_VIDEO_ID}.mp4`,
-            bitrate: 1_500_000,
-            width: 1280,
-            height: 720,
-          },
-          {
-            itag: 140,
-            mimeType: "audio/mp4",
-            url: `https://example.com/audio/${YOUTUBE_MENTION_REFERENCE_VIDEO_ID}.m4a`,
-            bitrate: 128_000,
-          },
-        ],
-      } as RecordedYoutubeVideoInfoResponse);
-  const rawTranscriptBody = hasTranscriptFixture
-    ? (JSON.parse(
-        readFileSync(YOUTUBE_MENTION_REFERENCE_TRANSCRIPT_FIXTURE_PATH, "utf8"),
-      ) as RecordedYoutubeTranscriptResponse)
-    : ({
-        id: YOUTUBE_MENTION_REFERENCE_VIDEO_ID,
-        transcript: [
-          {
-            text: "This is a synthetic transcript segment.",
-            start: 0,
-            duration: 6,
-          },
-          {
-            text: "It keeps mention reference tests deterministic.",
-            start: 6,
-            duration: 6,
-          },
-        ],
-      } as RecordedYoutubeTranscriptResponse);
-
-  const candidateFormats = getCombinedFormats(rawVideoInfoBody);
-  const transcriptItems = Array.isArray(rawTranscriptBody.transcript)
-    ? rawTranscriptBody.transcript
-    : [];
-  const transcriptSegments = transcriptItems
-    .map((segment) =>
-      mapRecordedYoutubeTranscriptSegment(
-        segment as RecordedYoutubeTranscriptSegment,
-      ),
-    )
-    .filter((segment): segment is TranscriptSegment => segment != null);
-
-  if (!transcriptSegments.length) {
-    throw new Error("YouTube mention reference transcript fixture is empty");
-  }
-
-  return {
-    videoId:
-      typeof rawVideoInfoBody.id === "string" &&
-      rawVideoInfoBody.id.trim().length > 0
-        ? rawVideoInfoBody.id.trim()
-        : YOUTUBE_MENTION_REFERENCE_VIDEO_ID,
     rawVideoInfoBody,
     rawTranscriptBody,
     videoInfo: {
@@ -561,59 +364,12 @@ export function loadYoutubeChannelAboutFixture(): {
   };
 }
 
-export function loadYoutubeCloudflareFallbackFailureFixture(): RecordedYoutubeCloudflareFallbackFailure {
-  ensureFixtureExists(
-    YOUTUBE_AUDIO_FALLBACK_FIXTURE_PATH,
-    "YouTube Cloudflare fallback",
-  );
-
-  return JSON.parse(
-    readFileSync(YOUTUBE_AUDIO_FALLBACK_FIXTURE_PATH, "utf8"),
-  ) as RecordedYoutubeCloudflareFallbackFailure;
-}
-
 export function createYoutubeCloudflareFallbackProviderError(): MediaTranscriptionResponse {
   return {
     provider_error: {
       message: "Source media fetch failed (status 403)",
       code: "SOURCE_FETCH_FAILED",
       status: 403,
-    },
-  };
-}
-
-export function createYoutubeCloudflareFallbackSuccessFixture(): MediaTranscriptionResponse {
-  if (existsSync(YOUTUBE_AUDIO_FALLBACK_FIXTURE_PATH)) {
-    const parsed = JSON.parse(
-      readFileSync(YOUTUBE_AUDIO_FALLBACK_FIXTURE_PATH, "utf8"),
-    ) as unknown;
-
-    if (isRecordedSuccessResponse(parsed)) {
-      return parsed;
-    }
-  }
-
-  return {
-    text: "How dangerous is nuclear waste and what are we doing with it?",
-    segments: [
-      {
-        start: 0,
-        end: 4.2,
-        text: "How dangerous is nuclear waste?",
-      },
-      {
-        start: 4.2,
-        end: 8.7,
-        text: "What are we doing with it today?",
-      },
-      {
-        start: 8.7,
-        end: 13.1,
-        text: "This fallback transcript came from Cloudflare audio transcription.",
-      },
-    ],
-    transcription_info: {
-      language: "en",
     },
   };
 }

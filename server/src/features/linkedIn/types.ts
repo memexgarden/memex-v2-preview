@@ -4,10 +4,10 @@ import type {
   LinkedInProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 
-export const LINKEDIN_PUBLIC_POST_ERROR_CODE =
+const LINKEDIN_PUBLIC_POST_ERROR_CODE =
   "LINKEDIN_POST_NOT_PUBLIC_OR_UNSUPPORTED";
 
-export const LINKEDIN_PUBLIC_POST_ERROR_MESSAGE =
+const LINKEDIN_PUBLIC_POST_ERROR_MESSAGE =
   "This LinkedIn post is not public or could not be fetched while logged out.";
 
 export type LinkedInPublicPostFailureReason =

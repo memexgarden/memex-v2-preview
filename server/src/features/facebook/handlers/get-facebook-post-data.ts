@@ -18,10 +18,10 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type FacebookApiObject = Record<string, unknown>;
 
-export const FACEBOOK_STORY_UNSUPPORTED_ERROR =
+const FACEBOOK_STORY_UNSUPPORTED_ERROR =
   "Facebook Stories are not supported at this point";
 
-export function getFacebookTranscriptSourceUrl(
+function getFacebookTranscriptSourceUrl(
   video: Pick<VideoMediaEntry, "audio_url" | "original_url">,
 ): string | undefined {
   return video.audio_url?.trim() || video.original_url?.trim() || undefined;

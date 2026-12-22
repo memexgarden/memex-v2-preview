@@ -23,7 +23,7 @@ export interface RedditButtonLogicState {
   loadError: string | null;
 }
 
-export interface RedditButtonLogicDependencies extends ExtUIContextType {
+interface RedditButtonLogicDependencies extends ExtUIContextType {
   permalink: string;
 }
 

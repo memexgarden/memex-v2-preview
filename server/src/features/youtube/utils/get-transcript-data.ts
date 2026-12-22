@@ -148,8 +148,6 @@ export function withYoutubeSummary(
   }));
 }
 
-export { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT };
-
 function normalizeTranscriptLanguage(language?: string): string {
   const normalized = language?.trim().toLowerCase() ?? "";
   if (!normalized) {
@@ -371,50 +369,6 @@ export function normalizeStoredYoutubeEntity(
   };
 }
 
-export function hasStoredYoutubeTranscript(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  const transcript = normalizeLocalizedTranscriptMap(
-    getYoutubePrimaryTranscriptMap(entity),
-    {
-      defaultLanguage: "en",
-    },
-  );
-
-  return Object.values(transcript).some(
-    (segments) => Array.isArray(segments) && segments.length > 0,
-  );
-}
-
-export function hasStoredYoutubeNoSpeechTranscript(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  const transcript = normalizeLocalizedTranscriptMap(
-    getYoutubePrimaryTranscriptMap(entity),
-    {
-      defaultLanguage: "en",
-    },
-  );
-
-  return Object.values(transcript).some(
-    (segments) =>
-      Array.isArray(segments) && isYoutubeNoSpeechTranscript(segments),
-  );
-}
-
-export function hasStoredYoutubeSummary(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  const summary = normalizeLocalizedSummaryMap(
-    getYoutubePrimarySummaryMap(entity),
-    {
-      defaultLanguage: "en",
-    },
-  );
-
-  return Object.values(summary).some((value) => value.trim().length > 0);
-}
-
 export function hasYoutubeTranscriptKey(
   entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
 ): boolean {
@@ -433,12 +387,6 @@ export function hasYoutubeSummaryKey(
     primaryVideo != null &&
     Object.prototype.hasOwnProperty.call(primaryVideo, "summary")
   );
-}
-
-export function needsYoutubePostProcessing(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  return !hasYoutubeTranscriptKey(entity) || !hasYoutubeSummaryKey(entity);
 }
 
 function hasPlayableYoutubeMedia(

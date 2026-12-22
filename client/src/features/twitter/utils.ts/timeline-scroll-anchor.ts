@@ -4,10 +4,7 @@ import {
   getTweetUrlFromElement,
 } from "./extract-twitter-metadata";
 
-export {
-  isTwitterHomeTimelineUrl,
-  isTwitterTimelineHost,
-} from "@/features/core/utils/twitter-timeline-url";
+export { isTwitterTimelineHost } from "@/features/core/utils/twitter-timeline-url";
 
 export type TwitterTimelineScrollAnchor = {
   tweetId: string | null;
@@ -118,7 +115,7 @@ export function captureTwitterTimelineScrollAnchor(): TwitterTimelineScrollAncho
   };
 }
 
-export function restoreTwitterTimelineScrollAnchor(
+function restoreTwitterTimelineScrollAnchor(
   anchor: TwitterTimelineScrollAnchor | null,
   options: { fallbackToScrollPosition?: boolean } = {},
 ): void {

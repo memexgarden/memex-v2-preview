@@ -4,16 +4,12 @@ import {
   type SocialAvatarNetwork,
 } from "@app/common/features/social/utils/profile-assets";
 import {
-  uploadRemoteImageAsset,
   uploadRemoteImageAssetFromSources,
   type RemoteImageAssetDeps,
   type SocialImageAssetProcessing,
 } from "./remote-image-assets";
 
-export {
-  getSocialAvatarAssetPath,
-  normalizeSocialAccountHandle,
-} from "@app/common/features/social/utils/profile-assets";
+export { getSocialAvatarAssetPath } from "@app/common/features/social/utils/profile-assets";
 
 export function buildUnavatarUrl(params: {
   network: SocialAvatarNetwork;
@@ -42,15 +38,6 @@ export async function hasStoredImageAssetPath(params: {
   contentType?: string;
 }): Promise<boolean> {
   return params.deps.storage.social.hasImageAsset(params);
-}
-
-export async function uploadRemoteProfileImageAsset(params: {
-  deps: Pick<FunctionHandlerDeps, "services" | "storage">;
-  sourceUrl: string;
-  assetPath: string;
-  processing?: SocialImageAssetProcessing;
-}): Promise<{ bytes: Uint8Array; contentType: string }> {
-  return uploadRemoteImageAsset(remoteImageAssetDeps(params.deps), params);
 }
 
 export async function uploadRemoteProfileImageAssetFromSources(params: {

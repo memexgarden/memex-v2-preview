@@ -17,8 +17,7 @@ export const X_OWN_KEY_REQUIRED_FIELDS = [
   "accessTokenSecret",
 ] as const satisfies readonly (typeof X_DEVELOPER_CREDENTIAL_FIELDS)[number][];
 
-export type XDeveloperCredentialField =
-  (typeof X_DEVELOPER_CREDENTIAL_FIELDS)[number];
+type XDeveloperCredentialField = (typeof X_DEVELOPER_CREDENTIAL_FIELDS)[number];
 
 export type XDeveloperCredentials = Record<XDeveloperCredentialField, string>;
 
@@ -64,7 +63,7 @@ export function createEmptyXDeveloperCredentialStatus(): XDeveloperCredentialSta
   };
 }
 
-export function maskXDeveloperCredential(value: string): string | null {
+function maskXDeveloperCredential(value: string): string | null {
   const normalized = value.trim();
   if (!normalized) return null;
   return `••••${normalized.slice(-4)}`;

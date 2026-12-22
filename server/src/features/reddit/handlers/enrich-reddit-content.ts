@@ -2,10 +2,7 @@ import type { RedditContentEntity } from "@app/common/features/page-interactions
 import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,
@@ -500,7 +497,3 @@ export async function enrichRedditContent(
     backgroundResult: backgroundPromise,
   });
 }
-
-export const enrichRedditContentOptions: FunctionHandlerOptions = {
-  requiresAuth: false,
-};

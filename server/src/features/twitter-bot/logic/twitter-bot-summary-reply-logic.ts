@@ -27,7 +27,6 @@ import {
 } from "../utils/summary-reply-rendering";
 
 const DEFAULT_MAX_REPLY_LENGTH = Number.MAX_SAFE_INTEGER;
-export const SUMMARY_MODEL_GPT_5_4_NANO = "openai/gpt-5.4-nano";
 const SUMMARY_HEADER =
   "Summary by Memex, the bookmarking tool for humans and agents:";
 const SUMMARY_PARSE_FAILURE_TEXT = "I couldn't format that summary right now.";

@@ -466,18 +466,6 @@ export class LinkedInContentScriptLogic {
     );
   }
 
-  private getMenuItemsContainer(menuItem: HTMLElement): Element | null {
-    if (menuItem instanceof HTMLAnchorElement) {
-      return menuItem.parentElement;
-    }
-
-    return menuItem.closest("ul") ?? menuItem.parentElement;
-  }
-
-  private shouldAddOpenPostMenuItem(menuItem: HTMLElement): boolean {
-    return menuItem instanceof HTMLAnchorElement;
-  }
-
   private handleAddTagsPillClick = (pill: HTMLElement): void => {
     const postUrl = pill.dataset.linkedinPostUrl;
     if (!postUrl) {

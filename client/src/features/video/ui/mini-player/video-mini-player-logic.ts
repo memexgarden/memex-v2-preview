@@ -23,7 +23,7 @@ export interface VideoMiniPlayerLogicState {
 
 export const MINI_PLAYER_HEADER_HEIGHT_PX = 36;
 
-export type VideoMiniPlayerLogicDependencies = Omit<
+type VideoMiniPlayerLogicDependencies = Omit<
   ExtUIContextType,
   "globalLogic"
 > & {
@@ -37,11 +37,6 @@ export type VideoMiniPlayerLogicDependencies = Omit<
   youtubeId: string;
   startTime?: number;
 };
-
-export interface VideoMiniPlayerLogicEvents {
-  setSize: { width: number; height: number };
-  setPosition: { x: number; y: number };
-}
 
 export interface VideoMiniPlayerVideoMetadata {
   title?: string;

@@ -7,9 +7,9 @@ import type {
 
 const TEST_DIR = __dirname;
 
-export const REDDIT_FIXTURE_URL =
+const REDDIT_FIXTURE_URL =
   "https://www.reddit.com/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/";
-export const REDDIT_VIDEO_FIXTURE_URL =
+const REDDIT_VIDEO_FIXTURE_URL =
   "https://www.reddit.com/r/HubermanSerious/comments/1r46b4r/feeling_like_sht_try_the_huberman_inspired/";
 
 type RecordedReddit3ApiResponse = {
@@ -19,37 +19,6 @@ type RecordedReddit3ApiResponse = {
 };
 
 type RecordedSubredditAboutResponse = Reddit60SubredditAboutResponse;
-type RecordedRedditDerivedFixture = {
-  fallbackVideoTranscript: {
-    text: string;
-    segments: Array<{
-      start: number;
-      end: number;
-      text: string;
-    }>;
-    transcription_info?: {
-      language?: string;
-    };
-  };
-  inlineImageDescription: string;
-  videoSummary: string;
-  videoThumbnailDescription: string;
-  videoTranscript: {
-    text: string;
-    segments: Array<{
-      start: number;
-      end: number;
-      text: string;
-    }>;
-    transcription_info?: {
-      language?: string;
-    };
-  };
-};
-const REDDIT_DERIVED_FIXTURE_PATH = resolve(
-  TEST_DIR,
-  "reddit-video-derived-fixture.json",
-);
 
 export type LoadedRedditFixture = {
   rawResponse: RecordedReddit3ApiResponse;
@@ -63,8 +32,6 @@ export type LoadedSubredditFixture = {
   rawBody: Reddit60SubredditAboutResponse;
   subredditName: string;
 };
-
-export type LoadedRedditDerivedFixture = RecordedRedditDerivedFixture;
 
 function loadRecordedRedditFixture(params: {
   fileName: string;
@@ -117,41 +84,4 @@ export function loadSubredditFixture(): LoadedSubredditFixture {
     ) as RecordedSubredditAboutResponse,
     subredditName: "PKMS",
   };
-}
-
-export function loadRedditDerivedFixture(): LoadedRedditDerivedFixture {
-  if (!existsSync(REDDIT_DERIVED_FIXTURE_PATH)) {
-    throw new Error("Reddit derived fixture is missing");
-  }
-
-  return JSON.parse(
-    readFileSync(REDDIT_DERIVED_FIXTURE_PATH, "utf8"),
-  ) as LoadedRedditDerivedFixture;
-}
-
-export function createReddit3ApiResponse(
-  options: {
-    requestsLimit?: number;
-    requestsRemaining?: number;
-    requestsReset?: number;
-  } = {},
-): Response {
-  const fixture = loadRedditFixture();
-  const headers = new Headers({
-    ...fixture.rateLimitHeaders,
-    ...(options.requestsLimit != null && {
-      "x-ratelimit-requests-limit": `${options.requestsLimit}`,
-    }),
-    ...(options.requestsRemaining != null && {
-      "x-ratelimit-requests-remaining": `${options.requestsRemaining}`,
-    }),
-    ...(options.requestsReset != null && {
-      "x-ratelimit-requests-reset": `${options.requestsReset}`,
-    }),
-  });
-
-  return new Response(JSON.stringify(fixture.rawBody), {
-    status: fixture.status,
-    headers,
-  });
 }

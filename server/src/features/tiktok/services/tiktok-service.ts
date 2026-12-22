@@ -2,8 +2,6 @@ import { fetchRemoteRasterImage } from "../../images/services/remote-image-servi
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import type { TiktokServiceInterface } from "../types";
 
-export type { TiktokServiceInterface } from "../types";
-
 const TIKTOK_SUBTITLE_MAX_BYTES = 5 * 1024 * 1024;
 const TIKTOK_SUBTITLE_TIMEOUT_MS = 15_000;
 

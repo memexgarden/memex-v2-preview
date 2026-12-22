@@ -11,7 +11,7 @@ const TRANSCRIPT_BLOCK_MIN_DURATION_SECONDS = 25;
 const TRANSCRIPT_BLOCK_MAX_DURATION_SECONDS = 40;
 const TRANSCRIPT_HEADER = "Here's your transcript:";
 
-export type TranscriptReplyBlock = {
+type TranscriptReplyBlock = {
   timestamp: string;
   text: string;
   speakerName?: string;
@@ -377,16 +377,4 @@ export function buildTranscriptRepliesFromBlockGroups(params: {
   }
 
   return [reply];
-}
-
-export function buildTranscriptReplies(params: {
-  groups: TwitterVideoTranscriptGroup[];
-  footer: string;
-  transcriptHeader?: string;
-}): string[] {
-  return buildTranscriptRepliesFromBlockGroups({
-    blockGroups: buildTranscriptBlockGroups(params.groups),
-    footer: params.footer,
-    transcriptHeader: params.transcriptHeader,
-  });
 }

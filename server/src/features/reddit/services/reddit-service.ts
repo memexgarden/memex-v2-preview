@@ -3,14 +3,9 @@ import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/typ
 import type {
   FetchRedditPostByUrlResult,
   FetchSubredditByNameResult,
-  Reddit3PostResponse,
-  Reddit3RateLimitInfo,
   RedditFetchResponse,
   RedditRemoteAsset,
   RedditServiceInterface,
-  RedditSubredditInfoResponse,
-  UnsavedRedditContentEntity,
-  UnsavedSubredditContentEntity,
 } from "../types";
 import { RedditShareUrlResolutionError } from "../utils/reddit-share-url-resolution-error";
 import {
@@ -26,14 +21,9 @@ import {
 
 export type {
   RedditFetchResponse,
-  Reddit3RateLimitInfo,
-  Reddit3PostResponse,
   FetchRedditPostByUrlResult,
-  RedditSubredditInfoResponse,
   FetchSubredditByNameResult,
   RedditRemoteAsset,
-  UnsavedRedditContentEntity,
-  UnsavedSubredditContentEntity,
 } from "../types";
 
 const REDDIT_ASSET_MAX_BYTES = 256 * 1024 * 1024;

@@ -146,27 +146,3 @@ export function normalizeInstagramMediaEntries(
     })
     .filter((entry): entry is SocialPostMediaEntry => entry != null);
 }
-
-export function extractInstagramImageMediaEntries(
-  value: LegacyInstagramMediaShape | unknown,
-): ImageMediaEntry[] {
-  return normalizeInstagramMediaEntries(value).filter(
-    (entry): entry is ImageMediaEntry => entry.type === "image",
-  );
-}
-
-export function extractInstagramVideoMediaEntries(
-  value: LegacyInstagramMediaShape | unknown,
-): VideoMediaEntry[] {
-  return normalizeInstagramMediaEntries(value).filter(
-    (entry): entry is VideoMediaEntry => entry.type === "video",
-  );
-}
-
-export function extractInstagramVideoThumbnailEntries(
-  value: LegacyInstagramMediaShape | unknown,
-): ImageMediaEntry[] {
-  return extractInstagramVideoMediaEntries(value)
-    .map((entry) => entry.thumbnail)
-    .filter((entry): entry is ImageMediaEntry => entry != null);
-}

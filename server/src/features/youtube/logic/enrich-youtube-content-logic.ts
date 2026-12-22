@@ -95,16 +95,6 @@ function hasAnyTranscriptSegments(
   );
 }
 
-function hasAnySummaryText(
-  summary: ReturnType<typeof getYoutubePrimarySummaryMap>,
-): boolean {
-  const summaryMap = normalizeLocalizedSummaryMap(summary, {
-    defaultLanguage: "en",
-  });
-
-  return Object.values(summaryMap).some((value) => value.trim().length > 0);
-}
-
 async function executeEnrichYoutubeContent({
   payload,
   deps,

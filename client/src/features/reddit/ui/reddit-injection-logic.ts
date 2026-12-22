@@ -27,7 +27,7 @@ export interface RedditInjectionLogicState {
   }>;
 }
 
-export interface RedditInjectionLogicDependencies extends ExtUIContextType {}
+interface RedditInjectionLogicDependencies extends ExtUIContextType {}
 
 export type RedditInjectionLogicDeps = Pick<
   RedditInjectionLogicDependencies,

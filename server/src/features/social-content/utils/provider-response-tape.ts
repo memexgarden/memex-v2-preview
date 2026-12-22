@@ -54,7 +54,7 @@ function normalizeValue(name: string, value: string): string {
 // @, a URL with or without www), so the key does not depend on them. The
 // transcript language is left out: a save asks for the language that the
 // video metadata names, which can be spelled differently at each call.
-export function providerResponseKey(
+function providerResponseKey(
   operation: MemexSocialOperation,
   input: Record<string, string>,
 ): string {

@@ -1,8 +1,7 @@
-import { isMemexPage, isMemexUrl } from "@/utils/memex-url-utils";
+import { isMemexUrl } from "@/utils/memex-url-utils";
 export {
   getTweetIdFromUrl,
   getTwitterHandleFromUrl,
-  getTwitterProfileIdFromUrl,
 } from "@app/common/utils/url-utils/twitter-url";
 import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 

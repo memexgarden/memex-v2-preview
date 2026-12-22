@@ -21,13 +21,13 @@ import { ThemeProvider, useThemeState } from "@/features/ui-theme/provider";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CheckIcon } from "@/features/icons";
 
-export interface Props {
+interface Props {
   permalink: string;
   container: HTMLElement;
   isDark?: boolean;
 }
 
-export const RedditButton = (props: Props) => {
+const RedditButton = (props: Props) => {
   const tooltipDeviceInfo = useSyncExternalStore(
     subscribeToBrowserDeviceInfo,
     getBrowserDeviceInfoSnapshot,

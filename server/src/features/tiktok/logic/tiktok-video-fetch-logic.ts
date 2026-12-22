@@ -4,7 +4,6 @@ import type {
   TiktokContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { getTiktokMediaAssetPath } from "../utils/asset-paths";
 import { parseWebVttTranscript } from "../utils/parse-webvtt-transcript";
 import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
@@ -17,8 +16,6 @@ import type {
 } from "../types";
 import {
   extractPrimaryTiktokVideoEntry,
-  extractTiktokImageMediaEntries,
-  extractTiktokVideoThumbnailEntries,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/tiktok/utils/media";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
@@ -236,19 +233,6 @@ function getTiktokMediaEntryKey(entry: SocialPostMediaEntry): string | null {
     entry.audio_file?.original_url ??
     null
   );
-}
-
-export function needsTiktokMediaAnalysis(
-  entity: Partial<TiktokContentEntity> | null | undefined,
-): boolean {
-  if (!entity) {
-    return false;
-  }
-
-  return [
-    ...extractTiktokImageMediaEntries(entity),
-    ...extractTiktokVideoThumbnailEntries(entity),
-  ].some((image) => !asString(image.description));
 }
 
 type TiktokVideoFetchLogicDeps = TiktokVideoFetchDeps & { isEmulator: boolean };

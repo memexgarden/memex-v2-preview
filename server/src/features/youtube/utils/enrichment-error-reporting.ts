@@ -29,7 +29,7 @@ function messageLooksExternal(message: string): boolean {
   );
 }
 
-export function classifyYoutubeEnrichmentError(error: unknown): ErrorDetails {
+function classifyYoutubeEnrichmentError(error: unknown): ErrorDetails {
   const normalizedError = normalizeError(error);
   const message = normalizedError.message.toLowerCase();
 

@@ -5,7 +5,6 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { mapFacebookMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import { decodeUrl } from "@app/common/utils/url-encoding";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
 import {
   buildFacebookReelExternalId,
   buildFacebookUrlFromIds,
@@ -15,11 +14,10 @@ import {
   isUnsupportedFacebookStoryUrl,
 } from "@app/common/utils/url-utils/facebook-url";
 import type { WrapperDeps } from "@shared/wrapper.ts";
-import { getFacebookTranscriptSourceUrl } from "../utils/facebook-assets";
 
 type FacebookApiObject = Record<string, unknown>;
 
-export const FACEBOOK_STORY_UNSUPPORTED_ERROR =
+const FACEBOOK_STORY_UNSUPPORTED_ERROR =
   "Facebook Stories are not supported at this point";
 
 const asObject = (value: unknown): FacebookApiObject | null =>
@@ -317,144 +315,6 @@ async function buildFacebookMedia(params: {
   }
 
   return media;
-}
-
-function getFacebookMediaMergeKey(
-  item: FacebookContentEntity["media"][number],
-  index: number,
-): string {
-  if (item.type === "image") {
-    return item.asset_id || item.original_url || `image-${index}`;
-  }
-
-  return (
-    item.thumbnail?.asset_id ||
-    item.thumbnail?.original_url ||
-    getFacebookTranscriptSourceUrl(item) ||
-    `video-${index}`
-  );
-}
-
-export function mergeFacebookEntityForSave(params: {
-  existingEntity: FacebookContentEntity | null;
-  incomingEntity: FacebookContentEntity;
-}): FacebookContentEntity {
-  const { existingEntity, incomingEntity } = params;
-  if (!existingEntity) {
-    return incomingEntity;
-  }
-
-  const existingMedia = existingEntity.media ?? [];
-  const existingMediaByKey = new Map(
-    existingMedia.map((item, index) => [
-      getFacebookMediaMergeKey(item, index),
-      item,
-    ]),
-  );
-  const usedMediaKeys = new Set<string>();
-  const mergedMedia =
-    incomingEntity.media.length > 0
-      ? incomingEntity.media.map((item, index) => {
-          const itemKey = getFacebookMediaMergeKey(item, index);
-          usedMediaKeys.add(itemKey);
-          const existingItem = existingMediaByKey.get(itemKey);
-          if (!existingItem) {
-            return item;
-          }
-
-          if (item.type === "image" && existingItem.type === "image") {
-            return {
-              ...item,
-              description:
-                item.description?.trim() || existingItem.description || "",
-            };
-          }
-
-          if (item.type === "video" && existingItem.type === "video") {
-            return {
-              ...item,
-              original_url: item.original_url ?? existingItem.original_url,
-              audio_url:
-                item.audio_url ??
-                existingItem.audio_url ??
-                item.original_url ??
-                existingItem.original_url,
-              thumbnail:
-                item.thumbnail != null || existingItem.thumbnail != null
-                  ? {
-                      ...(existingItem.thumbnail ?? {
-                        type: "image" as const,
-                        asset_id: "",
-                      }),
-                      ...(item.thumbnail ?? {}),
-                      asset_id:
-                        item.thumbnail?.asset_id ??
-                        existingItem.thumbnail?.asset_id ??
-                        "",
-                      original_url:
-                        item.thumbnail?.original_url ??
-                        existingItem.thumbnail?.original_url,
-                      description:
-                        item.thumbnail?.description?.trim() ||
-                        existingItem.thumbnail?.description ||
-                        "",
-                    }
-                  : undefined,
-              transcript: item.transcript ?? existingItem.transcript,
-              transcript_ref:
-                item.transcript_ref ?? existingItem.transcript_ref,
-            };
-          }
-
-          return item;
-        })
-      : existingMedia;
-
-  if (incomingEntity.media.length > 0) {
-    for (const [index, item] of existingMedia.entries()) {
-      const itemKey = getFacebookMediaMergeKey(item, index);
-      if (!usedMediaKeys.has(itemKey)) {
-        mergedMedia.push(item);
-      }
-    }
-  }
-
-  return {
-    ...incomingEntity,
-    author_handle: incomingEntity.author_handle ?? existingEntity.author_handle,
-    post_url_token:
-      incomingEntity.post_url_token ?? existingEntity.post_url_token,
-    published_at: incomingEntity.published_at ?? existingEntity.published_at,
-    media: mergedMedia,
-  };
-}
-
-export function hasMissingFacebookMediaDescriptions(
-  media?: FacebookContentEntity["media"],
-): boolean {
-  return (
-    media?.some(
-      (item) =>
-        (item.type === "image" && !(item.description?.trim().length ?? 0)) ||
-        (item.type === "video" &&
-          !!item.thumbnail &&
-          !(item.thumbnail.description?.trim().length ?? 0)),
-    ) ?? false
-  );
-}
-
-export function hasMissingFacebookVideoTranscripts(
-  media?: FacebookContentEntity["media"],
-): boolean {
-  return (
-    media?.some(
-      (item) =>
-        item.type === "video" &&
-        !!getFacebookTranscriptSourceUrl(item) &&
-        Object.keys(item.transcript ?? {}).length === 0 &&
-        !isTranscriptBodyRef(item.transcript_ref),
-    ) ?? false
-  );
 }
 
 export async function getFacebookPostData(params: {

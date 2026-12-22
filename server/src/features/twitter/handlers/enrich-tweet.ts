@@ -1,7 +1,4 @@
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { preserveLatestVideoEnrichment } from "../../core/utils/preserve-latest-video-enrichment";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
@@ -420,7 +417,3 @@ export async function enrichTweet(
     backgroundResult: backgroundPromise,
   });
 }
-
-export const enrichTweetOptions: FunctionHandlerOptions = {
-  requiresAuth: false,
-};
