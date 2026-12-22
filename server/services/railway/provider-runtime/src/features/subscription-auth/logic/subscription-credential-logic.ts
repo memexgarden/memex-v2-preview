@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { AiRuntimeConnection } from "../../core/types";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
@@ -10,58 +9,20 @@ import {
   captureClaudeCredential,
   captureCodexCredential,
   captureMuseCredential,
-  readSubscriptionRefreshToken,
   restoreNativeHomeBundle,
-  subscriptionCredentialExpiresAt,
 } from "../../provider-state/utils/native-home-bundle";
 import { MUSE_AUTH_FILE } from "../../provider-execution/utils/muse-host";
-import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 import type { SubscriptionTokenRefreshServiceInterface } from "../services/subscription-token-refresh-service";
-import {
-  awaitWithSignal,
-  sleepWithSignal,
-} from "../utils/subscription-credential-helpers";
+import type {
+  RefreshSubscriptionConnectionResult,
+  SubscriptionCredentialLease,
+  SubscriptionCredentialOwner,
+} from "../types";
+import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
+import { awaitWithSignal } from "../utils/subscription-credential-helpers";
+import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
 export const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
-const REFRESH_CLAIM_LEASE_SECONDS = 60;
-const REFRESH_CLAIM_WAIT_TIMEOUT_MS = 45_000;
-const REFRESH_CLAIM_POLL_INTERVAL_MS = 350;
-
-export interface RefreshSubscriptionConnectionResult {
-  credential: AiRuntimeConnectionCredential;
-  refreshed: boolean;
-}
-
-export interface SubscriptionCredentialLease {
-  path: string;
-  connection: AiRuntimeConnection;
-  credential: string;
-  signal: AbortSignal;
-  flush(): Promise<void>;
-  confirmValidation(): Promise<void>;
-  requireReauthentication(): Promise<void>;
-  close(): Promise<void>;
-}
-
-export interface SubscriptionCredentialOwner {
-  acquire(params: {
-    userId: string;
-    connectionId: string;
-    connectionCredential?: AiRuntimeConnectionCredential;
-    forValidation?: boolean;
-    prepare?: (path: string) => Promise<void>;
-  }): Promise<SubscriptionCredentialLease>;
-  refreshConnectionIfNeeded?(params: {
-    userId: string;
-    connectionId: string;
-    connectionCredential?: AiRuntimeConnectionCredential;
-    refreshLeadMs?: number;
-    keepAliveAfterMs?: number;
-    force?: boolean;
-    signal?: AbortSignal;
-  }): Promise<RefreshSubscriptionConnectionResult>;
-  shutdown(): void;
-}
 
 /** Independent native homes; credential writes are fenced by their read version. */
 export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner {
@@ -124,7 +85,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
       throw new Error("Subscription credential account mismatch");
     }
     if (
-      !this.needsRefresh(initial, {
+      !needsSubscriptionRefresh(initial, {
         leadMs,
         keepAliveAfterMs: params.keepAliveAfterMs,
         force: params.force === true,
@@ -142,7 +103,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
         if (
           !params.force ||
           result.refreshed ||
-          !this.needsRefresh(result.credential, {
+          !needsSubscriptionRefresh(result.credential, {
             leadMs,
             keepAliveAfterMs: params.keepAliveAfterMs,
             force: false,
@@ -152,7 +113,10 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
         }
         continue;
       }
-      const flight = this.runLockedRefresh({
+      const flight = runLockedSubscriptionRefresh({
+        storage: this.storage,
+        refresher: this.refresher,
+        shutdownSignal: this.shutdownController.signal,
         userId: params.userId,
         connectionId: params.connectionId,
         leadMs,
@@ -169,287 +133,6 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
       this.inFlightRefreshes.set(params.connectionId, flight);
       return awaitWithSignal(flight, params.signal);
     }
-  }
-
-  private needsRefresh(
-    stored: AiRuntimeConnectionCredential,
-    options: { leadMs: number; keepAliveAfterMs?: number; force: boolean },
-  ): boolean {
-    if (stored.connection.authMode !== "subscription") return false;
-    const provider = stored.connection.provider;
-    if (provider !== "claude" && provider !== "codex") return false;
-    if (options.force) return true;
-    if (options.keepAliveAfterMs !== undefined) {
-      const persistedAt = stored.credentialPersistedAt
-        ? Date.parse(stored.credentialPersistedAt)
-        : NaN;
-      if (
-        !Number.isFinite(persistedAt) ||
-        persistedAt <= Date.now() - options.keepAliveAfterMs
-      )
-        return true;
-    }
-    const expiresAt = subscriptionCredentialExpiresAt(
-      provider,
-      stored.credential,
-    );
-    if (provider === "claude") {
-      return (
-        expiresAt === undefined || expiresAt <= Date.now() + options.leadMs
-      );
-    }
-    return expiresAt !== undefined && expiresAt <= Date.now() + options.leadMs;
-  }
-
-  private async runLockedRefresh(params: {
-    userId: string;
-    connectionId: string;
-    leadMs: number;
-    keepAliveAfterMs?: number;
-    force: boolean;
-  }): Promise<RefreshSubscriptionConnectionResult> {
-    const claimToken = randomUUID();
-    const deadline = Date.now() + REFRESH_CLAIM_WAIT_TIMEOUT_MS;
-    let claimed = false;
-
-    try {
-      while (!claimed) {
-        this.shutdownController.signal.throwIfAborted();
-        const attempt = await this.storage.claimSubscriptionRefresh({
-          userId: params.userId,
-          connectionId: params.connectionId,
-          claimToken,
-          leaseSeconds: REFRESH_CLAIM_LEASE_SECONDS,
-        });
-        if (attempt.claimed) {
-          claimed = true;
-          break;
-        }
-        if (Date.now() >= deadline) {
-          throw new Error(
-            "Timed out waiting for another runtime instance to finish refreshing subscription credentials",
-          );
-        }
-        await sleepWithSignal(
-          REFRESH_CLAIM_POLL_INTERVAL_MS + Math.floor(Math.random() * 150),
-          this.shutdownController.signal,
-        );
-        const observed = await this.storage.getConnectionCredential(
-          params.userId,
-          params.connectionId,
-        );
-        if (observed.connection.status !== "connected") {
-          throw new Error(
-            `${observed.connection.provider} connection requires authentication`,
-          );
-        }
-        if (
-          !params.force &&
-          !this.needsRefresh(observed, {
-            leadMs: params.leadMs,
-            keepAliveAfterMs: params.keepAliveAfterMs,
-            force: false,
-          })
-        ) {
-          console.warn(
-            "[provider-runtime] subscription_credential_refresh_adopted",
-            {
-              connectionId: params.connectionId,
-              provider: observed.connection.provider,
-              version: observed.credentialVersion,
-            },
-          );
-          return { credential: observed, refreshed: false };
-        }
-      }
-
-      const latest = await this.storage.getConnectionCredential(
-        params.userId,
-        params.connectionId,
-      );
-      if (
-        latest.connection.userId !== params.userId ||
-        latest.connection.id !== params.connectionId
-      ) {
-        throw new Error("Subscription credential account mismatch");
-      }
-      const provider = latest.connection.provider;
-      if (
-        latest.connection.authMode !== "subscription" ||
-        (provider !== "claude" && provider !== "codex")
-      ) {
-        return { credential: latest, refreshed: false };
-      }
-      if (latest.connection.status !== "connected") {
-        throw new Error(`${provider} connection requires authentication`);
-      }
-      if (
-        !this.needsRefresh(latest, {
-          leadMs: params.leadMs,
-          keepAliveAfterMs: params.keepAliveAfterMs,
-          force: params.force,
-        })
-      ) {
-        return { credential: latest, refreshed: false };
-      }
-
-      const previousExpiresAt = subscriptionCredentialExpiresAt(
-        provider,
-        latest.credential,
-      );
-      const previousRefreshToken = readSubscriptionRefreshToken(
-        provider,
-        latest.credential,
-      );
-      console.warn(
-        "[provider-runtime] subscription_credential_refresh_started",
-        {
-          connectionId: params.connectionId,
-          provider,
-          version: latest.credentialVersion,
-          forced: params.force,
-          keepAlive: params.keepAliveAfterMs !== undefined,
-          expiresAt: previousExpiresAt,
-        },
-      );
-      let refreshedCredential: string;
-      try {
-        refreshedCredential = await this.refresher.refresh({
-          provider,
-          credential: latest.credential,
-          signal: this.shutdownController.signal,
-        });
-      } catch (error) {
-        const authFailure = subscriptionAuthenticationFailure(error);
-        console.warn(
-          "[provider-runtime] subscription_credential_refresh_failed",
-          {
-            connectionId: params.connectionId,
-            provider,
-            version: latest.credentialVersion,
-            authenticationFailure: Boolean(authFailure),
-            reason: error instanceof Error ? error.message : String(error),
-          },
-        );
-        if (authFailure) {
-          await this.storage.updateSubscriptionAuthWork({
-            userId: params.userId,
-            connectionId: params.connectionId,
-            leaseToken: claimToken,
-            action: "invalidate",
-            expectedVersion: latest.credentialVersion,
-          });
-          throw new Error(authFailure, { cause: error });
-        }
-        throw error;
-      }
-
-      const committed = await this.commitRefreshedCredential({
-        userId: params.userId,
-        connectionId: params.connectionId,
-        provider,
-        leaseToken: claimToken,
-        latest,
-        refreshedCredential,
-        previousRefreshToken,
-      });
-      console.warn(
-        "[provider-runtime] subscription_credential_refresh_succeeded",
-        {
-          connectionId: params.connectionId,
-          provider,
-          version: committed.credentialVersion,
-          expiresAt: subscriptionCredentialExpiresAt(
-            provider,
-            committed.credential,
-          ),
-        },
-      );
-      return { credential: committed, refreshed: true };
-    } finally {
-      if (claimed) {
-        await this.storage
-          .releaseSubscriptionRefresh({
-            userId: params.userId,
-            connectionId: params.connectionId,
-            claimToken,
-          })
-          .catch((releaseError) => {
-            console.warn(
-              "[provider-runtime] subscription_credential_refresh_release_failed",
-              {
-                connectionId: params.connectionId,
-                reason:
-                  releaseError instanceof Error
-                    ? releaseError.message
-                    : String(releaseError),
-              },
-            );
-          });
-      }
-    }
-  }
-
-  private async commitRefreshedCredential(params: {
-    userId: string;
-    connectionId: string;
-    provider: "claude" | "codex";
-    leaseToken: string;
-    latest: AiRuntimeConnectionCredential;
-    refreshedCredential: string;
-    previousRefreshToken?: string;
-  }): Promise<AiRuntimeConnectionCredential> {
-    if (params.refreshedCredential === params.latest.credential) {
-      return params.latest;
-    }
-    const version = await this.storage.updateSubscriptionAuthWork({
-      userId: params.userId,
-      connectionId: params.connectionId,
-      leaseToken: params.leaseToken,
-      action: "commit",
-      expectedVersion: params.latest.credentialVersion,
-      credential: params.refreshedCredential,
-    });
-    if (version >= 0) {
-      return {
-        ...params.latest,
-        credential: params.refreshedCredential,
-        credentialVersion: version,
-      };
-    }
-    const reloaded = await this.storage.getConnectionCredential(
-      params.userId,
-      params.connectionId,
-    );
-    const reloadedRefreshToken = readSubscriptionRefreshToken(
-      params.provider,
-      reloaded.credential,
-    );
-    if (
-      params.previousRefreshToken &&
-      reloadedRefreshToken === params.previousRefreshToken
-    ) {
-      // Postgres still holds the single-use refresh token we just rotated.
-      const retriedVersion = await this.storage.updateSubscriptionAuthWork({
-        userId: params.userId,
-        connectionId: params.connectionId,
-        leaseToken: params.leaseToken,
-        action: "commit",
-        expectedVersion: reloaded.credentialVersion,
-        credential: params.refreshedCredential,
-      });
-      if (retriedVersion >= 0) {
-        return {
-          ...reloaded,
-          credential: params.refreshedCredential,
-          credentialVersion: retriedVersion,
-        };
-      }
-      throw new Error(
-        "Refreshed subscription credential conflicted with concurrent credential updates",
-      );
-    }
-    return reloaded;
   }
 
   async acquire(params: {

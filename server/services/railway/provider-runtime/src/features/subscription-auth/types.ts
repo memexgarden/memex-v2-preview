@@ -1,3 +1,6 @@
+import type { AiRuntimeConnection } from "../core/types";
+import type { AiRuntimeConnectionCredential } from "../provider-state/types";
+
 export interface ChatgptIdentity {
   subject: string;
   email: string | null;
@@ -32,4 +35,40 @@ export interface GrokIdentity {
 
 export interface GrokIdentityServiceInterface {
   verifyFreshLogin(credential: string): Promise<GrokIdentity>;
+}
+
+export interface RefreshSubscriptionConnectionResult {
+  credential: AiRuntimeConnectionCredential;
+  refreshed: boolean;
+}
+
+export interface SubscriptionCredentialLease {
+  path: string;
+  connection: AiRuntimeConnection;
+  credential: string;
+  signal: AbortSignal;
+  flush(): Promise<void>;
+  confirmValidation(): Promise<void>;
+  requireReauthentication(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface SubscriptionCredentialOwner {
+  acquire(params: {
+    userId: string;
+    connectionId: string;
+    connectionCredential?: AiRuntimeConnectionCredential;
+    forValidation?: boolean;
+    prepare?: (path: string) => Promise<void>;
+  }): Promise<SubscriptionCredentialLease>;
+  refreshConnectionIfNeeded?(params: {
+    userId: string;
+    connectionId: string;
+    connectionCredential?: AiRuntimeConnectionCredential;
+    refreshLeadMs?: number;
+    keepAliveAfterMs?: number;
+    force?: boolean;
+    signal?: AbortSignal;
+  }): Promise<RefreshSubscriptionConnectionResult>;
+  shutdown(): void;
 }

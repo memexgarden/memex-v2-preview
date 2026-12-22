@@ -10,7 +10,7 @@ import type { NativeStateHomeManager } from "../../provider-state/utils/native-s
 import type {
   SubscriptionCredentialLease,
   SubscriptionCredentialOwner,
-} from "../../subscription-auth/logic/subscription-credential-logic";
+} from "../../subscription-auth/types";
 import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
 import type { ExecutionMcpProxy } from "./mcp-proxy";
 import type { RuntimeProcessHandle } from "./process-executor";

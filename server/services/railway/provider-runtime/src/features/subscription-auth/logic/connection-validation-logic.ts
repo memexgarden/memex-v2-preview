@@ -1,6 +1,6 @@
 import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { SubscriptionCredentialOwner } from "./subscription-credential-logic";
+import type { SubscriptionCredentialOwner } from "../types";
 import type { SubscriptionConnectionValidationServiceInterface } from "../services/types";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 

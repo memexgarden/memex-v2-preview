@@ -58,9 +58,12 @@ describe("ProviderModelCatalog admission", () => {
 
     await expect(
       catalog.list({
-        connection: { ...connection("codex", "api_key"), status: "expired" },
+        connection: {
+          ...connection("codex", "api_key"),
+          status: "reauthentication_required",
+        },
         credential: "key",
-      } as Parameters<typeof catalog.list>[0]),
+      }),
     ).rejects.toThrow("Runtime connection is not connected");
     expect(processes.launches).toEqual([]);
   });
