@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { observeResize } from "@/features/core/logic/observe-resize";
-import type { YouTubeInjectionLogicState } from "./youtube-injection-logic";
+import type { YouTubeInjectionLogicState } from "./youtube-injection-types";
 import type { YouTubeInjectionViewLogic } from "./youtube-injection-view-logic";
 
 export const useYoutubeActionBarZoomFit = ({

@@ -6,7 +6,7 @@ import {
   MAX_PLAYBACK_SPEED,
   MIN_PLAYBACK_SPEED,
   PLAYBACK_SPEED_STEP,
-} from "./youtube-injection-logic";
+} from "./constants";
 
 const formatPlaybackSpeed = (speed: number) =>
   Number.isInteger(speed)

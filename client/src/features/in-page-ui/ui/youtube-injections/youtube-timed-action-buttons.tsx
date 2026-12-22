@@ -3,11 +3,9 @@ import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { CameraIcon, ClockIcon } from "@/features/icons";
 import type { ReactNode } from "react";
 import { TimedActionLabel } from "./timed-action-label";
-import {
-  ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP,
-  type YouTubeInjectionLogic,
-  type YouTubeInjectionLogicState,
-} from "./youtube-injection-logic";
+import { ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP } from "./constants";
+import type { YouTubeInjectionLogic } from "./youtube-injection-logic";
+import type { YouTubeInjectionLogicState } from "./youtube-injection-types";
 
 const DESKTOP_READER_SNAPSHOT_TOOLTIP =
   "install the browser extension to create snapshots of videos";

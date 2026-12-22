@@ -11,6 +11,7 @@ import {
   addDesktopPlayer,
   clearDocument,
   createInjection,
+  deferred,
   installMutationObserverFake,
   INTERFACE_VISIBLE_KEY,
   PLAYBACK_SPEED_KEY,
@@ -108,6 +109,23 @@ describe("YouTubeInjectionLogic mount points", () => {
     expect(injection.video.findFirstVideoPlayer).not.toHaveBeenCalled();
     expect(document.querySelector(MAIN_ROOT_SELECTOR)).toBeNull();
     await injection.logic.cleanup();
+  });
+
+  it("logs a settings failure after cleanup but does not show it", async () => {
+    addDesktopPlayer();
+    const injection = createInjection();
+    const read = deferred<unknown>();
+    injection.settingsModule.getLocalSetting.mockReturnValueOnce(read.promise);
+
+    await injection.logic.initialize();
+    await injection.logic.cleanup();
+    read.reject(new Error("storage failed"));
+    await sleep(0);
+
+    expect(injection.errorEvents.emitDetached).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "captureError" }),
+    );
+    expect(injection.eventsOfType("showError")).toEqual([]);
   });
 
   it("removes the UI and the video listeners on cleanup", async () => {

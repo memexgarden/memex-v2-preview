@@ -8,6 +8,7 @@ import {
   addDesktopPlayer,
   clearDocument,
   createInjection,
+  deferred,
   startWithPlayer,
   VIDEO_ID,
   WATCH_URL,
@@ -290,6 +291,48 @@ describe("YouTubeInjectionLogic notes", () => {
   });
 });
 
+describe("YouTubeInjectionLogic notes after cleanup", () => {
+  afterEach(() => {
+    clearDocument();
+    vi.restoreAllMocks();
+  });
+
+  it("does not add a note when cleanup comes during the note id", async () => {
+    addDesktopPlayer();
+    const injection = createInjection();
+    const { logic, globalLogic } = injection;
+    await startWithPlayer(injection);
+    logic.updateRange([10, 20]);
+
+    const note = logic.addNoteFromRange();
+    const closing = logic.cleanup();
+    await note;
+    await closing;
+
+    expect(injection.eventsOfType("sidebarOpen")).toEqual([]);
+    expect(injection.eventsOfType("onboarding_completeSubsteps")).toEqual([]);
+    const cachedTypes = globalLogic.addContentEntitiesToCache.mock.calls.map(
+      ([entities]) => entities[0]?.type,
+    );
+    expect(cachedTypes).not.toContain("selector");
+  });
+
+  it("does not open a range summary when cleanup comes during the selector id", async () => {
+    addDesktopPlayer();
+    const injection = createInjection();
+    const { logic } = injection;
+    await startWithPlayer(injection);
+    logic.updateRange([10, 20]);
+
+    const summary = logic.summarizeVideo();
+    const closing = logic.cleanup();
+    await summary;
+    await closing;
+
+    expect(injection.eventsOfType("sidebarOpen")).toEqual([]);
+  });
+});
+
 describe("YouTubeInjectionLogic snapshot", () => {
   afterEach(() => {
     clearDocument();
@@ -395,6 +438,47 @@ describe("YouTubeInjectionLogic snapshot", () => {
     );
     expect(logic.state.takeSnapshotLoadState).toBe("error");
     await logic.cleanup();
+  });
+
+  it("stops a snapshot when cleanup comes during the screenshot", async () => {
+    addDesktopPlayer();
+    const injection = createInjection({ currentContentEntity: VIDEO_ENTITY });
+    const { logic, player, globalLogic } = injection;
+    const screenshot = deferred<{ base64: string; mimeType: string } | null>();
+    player!.getScreenshot.mockReturnValueOnce(screenshot.promise);
+    await startWithPlayer(injection);
+
+    const snapshot = logic.takeSnapshot();
+    await vi.waitFor(() => expect(player!.getScreenshot).toHaveBeenCalled());
+    const closing = logic.cleanup();
+    screenshot.resolve({ base64: "c2hvdA==", mimeType: "image/png" });
+    await snapshot;
+    await closing;
+
+    expect(globalLogic.generateImageContentId).not.toHaveBeenCalled();
+    expect(globalLogic.addContentEntitiesToCache).not.toHaveBeenCalled();
+  });
+
+  it("stops a snapshot when cleanup comes during the image id", async () => {
+    addDesktopPlayer();
+    const injection = createInjection({ currentContentEntity: VIDEO_ENTITY });
+    const { logic, globalLogic, imageSupport } = injection;
+    const imageId = deferred<string>();
+    globalLogic.generateImageContentId.mockReturnValueOnce(imageId.promise);
+    await startWithPlayer(injection);
+
+    const snapshot = logic.takeSnapshot();
+    await vi.waitFor(() =>
+      expect(globalLogic.generateImageContentId).toHaveBeenCalled(),
+    );
+    const closing = logic.cleanup();
+    imageId.resolve("image-1");
+    await snapshot;
+    await closing;
+
+    expect(globalLogic.addContentEntitiesToCache).not.toHaveBeenCalled();
+    expect(injection.eventsOfType("sidebarOpen")).toEqual([]);
+    expect(imageSupport.uploadImage).not.toHaveBeenCalled();
   });
 
   it("shows the extension-only overlay outside a YouTube page", async () => {

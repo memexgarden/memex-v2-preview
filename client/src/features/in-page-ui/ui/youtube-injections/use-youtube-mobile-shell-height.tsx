@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { YouTubeInjectionLogicState } from "./youtube-injection-logic";
+import type { YouTubeInjectionLogicState } from "./youtube-injection-types";
 import type { YouTubeInjectionViewLogic } from "./youtube-injection-view-logic";
 
 export const useYoutubeMobileShellHeight = ({

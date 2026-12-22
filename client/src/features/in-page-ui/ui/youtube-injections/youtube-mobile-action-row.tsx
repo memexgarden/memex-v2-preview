@@ -2,10 +2,8 @@ import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { CameraIcon, ScrollTextIcon } from "@/features/icons";
 import type { ReactNode } from "react";
-import type {
-  YouTubeInjectionLogic,
-  YouTubeInjectionLogicState,
-} from "./youtube-injection-logic";
+import type { YouTubeInjectionLogic } from "./youtube-injection-logic";
+import type { YouTubeInjectionLogicState } from "./youtube-injection-types";
 
 export const mobileActionButtonType = (isActive: boolean) =>
   isActive ? "default" : "ghost";

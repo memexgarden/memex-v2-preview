@@ -8,16 +8,16 @@ import {
 } from "@app/common/features/onboarding/constants";
 import { hasConnectedAIProvider } from "@/features/ai-runtime/ui/provider-connection-required";
 import { getApiUrl } from "@/setup/api-url";
-import { type TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import {
   CHAPTER_SUMMARIZE_CONTAINER_ID,
+  DEFAULT_PLAYBACK_SPEED,
   MOBILE_SPEED_CONTROL_CONTAINER_ID,
   PLAYER_BUTTON_CONTAINER_ID,
   PLAYER_BUTTON_WRAPPER_ID,
   REACT_ROOTS,
   STORAGE_KEYS,
+  YOUTUBE_RUNTIME_VERSION_ATTRIBUTE,
+  ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP,
 } from "./constants";
 import type {
   ContentEntity,
@@ -33,16 +33,16 @@ import { sleep } from "@/utils/sleep";
 import { debounce } from "@/utils/debounce";
 import type { VideoPlayer } from "@/features/video/types";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { isMemexTutorialPage } from "@/utils/memex-url-utils";
 import {
-  isMemexLandingYoutubeDemoPage,
-  isMemexTutorialPage,
-} from "@/utils/memex-url-utils";
-
-function isYoutubeVideoEntityType(
-  type: unknown,
-): type is YoutubeVideoContentType {
-  return type === "youtube" || type === "youtubeShorts";
-}
+  getMobileYoutubePlayerContainer,
+  hasViewerYoutubeEmbedSurfaceMarker,
+  isLandingYoutubeDemoInjectionSurfaceInDocument,
+  isMobileYoutubeInjectionDevice,
+  isYoutubeInjectionPage,
+  isYoutubeVideoEntityType,
+  normalizePlaybackSpeed,
+} from "../../utils/youtube-injection-surface";
 import {
   type CachedContentEntity,
   resolveCurrentContentEntity,
@@ -59,194 +59,17 @@ import {
   startMobileYoutubeChromeCleanup,
   type MobileYoutubeChromeCleanupHandle,
 } from "./mobile-youtube-cleanup";
-
-export interface DisplayTranscriptSegment {
-  offset: string;
-  text: string;
-  duration: number;
-}
-
-const YOUTUBE_RUNTIME_VERSION_ATTRIBUTE = "data-memex-youtube-runtime-version";
-const LANDING_YOUTUBE_DEMO_SURFACE_MARKER_NAME = "memex-youtube-demo-surface";
-const LANDING_YOUTUBE_DEMO_SURFACE_MARKER_VALUE = "landing-viewer";
-const VIEWER_YOUTUBE_EMBED_SURFACE_MARKER_VALUE = "tool-viewer";
-export const ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP =
-  "Play the video to add your first note";
-const DEFAULT_PLAYBACK_SPEED = 1;
-export const MIN_PLAYBACK_SPEED = 0.5;
-export const MAX_PLAYBACK_SPEED = 5;
-export const PLAYBACK_SPEED_STEP = 0.25;
+import { createYouTubeInjectionInitialState } from "./youtube-injection-initial-state";
+import type {
+  DisplayTranscriptSegment,
+  YouTubeInjectionLogicDeps,
+  YouTubeInjectionLogicProps,
+  YouTubeInjectionLogicState,
+} from "./youtube-injection-types";
 
 type SummarizeVideoOptions = {
   adjustPrompt?: boolean;
 };
-
-function normalizePlaybackSpeed(speed: number) {
-  const clampedSpeed = Math.min(
-    MAX_PLAYBACK_SPEED,
-    Math.max(MIN_PLAYBACK_SPEED, speed),
-  );
-
-  return Math.round(clampedSpeed / PLAYBACK_SPEED_STEP) * PLAYBACK_SPEED_STEP;
-}
-
-export function isLandingYoutubeDemoInjectionSurface(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return isLandingYoutubeDemoInjectionSurfaceInDocument(
-    document,
-    window.location.href,
-  );
-}
-
-function isLandingYoutubeDemoInjectionSurfaceInDocument(
-  doc: Document,
-  sourceUrl: string,
-): boolean {
-  if (isMemexLandingYoutubeDemoPage(sourceUrl)) {
-    return true;
-  }
-
-  const marker = doc.querySelector(
-    `meta[name="${LANDING_YOUTUBE_DEMO_SURFACE_MARKER_NAME}"]`,
-  );
-  if (
-    marker?.getAttribute("content") ===
-    LANDING_YOUTUBE_DEMO_SURFACE_MARKER_VALUE
-  ) {
-    return true;
-  }
-
-  return (
-    doc.body?.dataset.memexYoutubeDemoSurface ===
-    LANDING_YOUTUBE_DEMO_SURFACE_MARKER_VALUE
-  );
-}
-
-function hasYoutubeSurfaceMarker(doc: Document, value: string): boolean {
-  const marker = doc.querySelector(
-    `meta[name="${LANDING_YOUTUBE_DEMO_SURFACE_MARKER_NAME}"]`,
-  );
-  if (marker?.getAttribute("content") === value) {
-    return true;
-  }
-
-  return doc.body?.dataset.memexYoutubeDemoSurface === value;
-}
-
-export interface YouTubeInjectionLogicState {
-  viewerIntegration: ReturnType<
-    typeof getCurrentViewerYoutubeInjectionIntegration
-  >;
-  videoDuration: number;
-  transcript: DisplayTranscriptSegment[] | null;
-  loadTranscriptState: TaskState;
-  loadTranscriptError: string | null;
-  summarizePrompt: string;
-  showSummarizeTooltip: boolean;
-  showAINoteTooltip: boolean;
-  showTranscript: TaskState;
-  timelineSelection: number[];
-  videoTime: number;
-  mountPoint: HTMLElement | null;
-  mobileSpeedControlAnchor: HTMLElement | null;
-  playerButtonMountPoint: HTMLElement | null;
-  chapterButtonMountPoint: HTMLElement | null;
-  isInterfaceVisible: boolean;
-  takeSnapshotLoadState: TaskState;
-  takeSnapshotLoadError: string | null;
-  isYoutubePage: boolean;
-  hasVideoPlayer: boolean;
-  hasVideoStarted: boolean;
-  hasLocalSaveFeedback: boolean;
-  searchTerm: string;
-  playbackSpeed: number;
-}
-
-export interface YouTubeInjectionLogicDependencies extends ExtUIContextType<ContentScriptGlobalUILogic> {
-  viewerActionBarMountPoint?: HTMLElement | null;
-  viewerSourceUrl?: string;
-}
-
-export type YouTubeInjectionLogicDeps = Pick<
-  YouTubeInjectionLogicDependencies,
-  "services" | "globalLogic" | "bgModules" | "storage"
->;
-export type YouTubeInjectionLogicProps = Omit<
-  YouTubeInjectionLogicDependencies,
-  keyof YouTubeInjectionLogicDeps | "globalState"
->;
-
-function getYoutubeInjectionLocation(viewerSourceUrl?: string) {
-  const sourceUrl =
-    getCurrentViewerYoutubeInjectionIntegration()?.sourceUrl ?? viewerSourceUrl;
-  if (!sourceUrl) return window.location;
-  try {
-    const parsedUrl = new URL(sourceUrl);
-    return {
-      href: sourceUrl,
-      hostname: parsedUrl.hostname,
-      pathname: parsedUrl.pathname,
-    };
-  } catch {
-    return window.location;
-  }
-}
-
-function isYoutubeInjectionPage(
-  deps: YouTubeInjectionLogicDeps,
-  props: YouTubeInjectionLogicProps,
-): boolean {
-  const location = getYoutubeInjectionLocation(props.viewerSourceUrl);
-  const hostname = location.hostname.toLowerCase();
-  const deviceInfo = deps.globalLogic.state.deviceInfo;
-  const mobile =
-    (deviceInfo?.isMobileAppWebView === true &&
-      deviceInfo.presentation === "touch") ||
-    deviceInfo?.isMobilePreview === true;
-  return (
-    hostname === "youtu.be" ||
-    hostname.endsWith(".youtu.be") ||
-    ((hostname === "youtube.com" || hostname.endsWith(".youtube.com")) &&
-      (location.pathname.startsWith("/watch") ||
-        location.pathname.startsWith("/shorts") ||
-        (mobile && location.pathname.startsWith("/embed"))))
-  );
-}
-
-function createYouTubeInjectionInitialState(
-  deps: YouTubeInjectionLogicDeps,
-  props: YouTubeInjectionLogicProps,
-): YouTubeInjectionLogicState {
-  return {
-    viewerIntegration: getCurrentViewerYoutubeInjectionIntegration(),
-    videoDuration: 0,
-    transcript: null,
-    loadTranscriptState: "pristine",
-    loadTranscriptError: null,
-    summarizePrompt: "Summarise this video and include timestamps",
-    showSummarizeTooltip: false,
-    showAINoteTooltip: false,
-    showTranscript: "pristine",
-    timelineSelection: [],
-    videoTime: 0,
-    mountPoint: null,
-    mobileSpeedControlAnchor: null,
-    playerButtonMountPoint: null,
-    chapterButtonMountPoint: null,
-    isInterfaceVisible: true,
-    takeSnapshotLoadState: "pristine",
-    takeSnapshotLoadError: null,
-    isYoutubePage: isYoutubeInjectionPage(deps, props),
-    hasVideoPlayer: false,
-    hasVideoStarted: false,
-    hasLocalSaveFeedback: false,
-    searchTerm: "",
-    playbackSpeed: DEFAULT_PLAYBACK_SPEED,
-  };
-}
 
 export class YouTubeInjectionLogic extends Logic<
   YouTubeInjectionLogicDeps & { initialInputs: YouTubeInjectionLogicProps },
@@ -549,6 +372,7 @@ export class YouTubeInjectionLogic extends Logic<
             useCurrentTime: true,
             selectorReferenceRouting: event.routing,
           }).catch((error) => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this timestamp note, so its failure must reach the user also after cleanup.
             this.currentInputs.events.emitDetached({
               type: "showError",
               errorCategory: "red",
@@ -602,6 +426,7 @@ export class YouTubeInjectionLogic extends Logic<
           : DEFAULT_PLAYBACK_SPEED,
       });
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed settings read must reach the error log also when cleanup came during the read.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -610,7 +435,7 @@ export class YouTubeInjectionLogic extends Logic<
           errorClass: "red",
         },
       });
-      if (this.isCurrentGeneration(generation)) {
+      if (!signal.aborted && this.isCurrentGeneration(generation)) {
         this.currentInputs.events.emitDetached({
           type: "showError",
           errorCategory: "red",
@@ -760,12 +585,11 @@ export class YouTubeInjectionLogic extends Logic<
     );
   }
 
-  private getInjectionLocation() {
-    return getYoutubeInjectionLocation(this.currentInputs.viewerSourceUrl);
-  }
-
   private isYoutubePage() {
-    return isYoutubeInjectionPage(this.deps, this.currentInputs);
+    return isYoutubeInjectionPage({
+      deviceInfo: this.deps.globalLogic.state.deviceInfo,
+      viewerSourceUrl: this.currentInputs.viewerSourceUrl,
+    });
   }
 
   private getDesktopYoutubePlayerMountAnchor() {
@@ -792,10 +616,7 @@ export class YouTubeInjectionLogic extends Logic<
 
     return (
       this.getViewerYoutubeInjectionIntegration() != null &&
-      hasYoutubeSurfaceMarker(
-        this.getInjectionDocument(),
-        VIEWER_YOUTUBE_EMBED_SURFACE_MARKER_VALUE,
-      )
+      hasViewerYoutubeEmbedSurfaceMarker(this.getInjectionDocument())
     );
   }
 
@@ -847,11 +668,8 @@ export class YouTubeInjectionLogic extends Logic<
   }
 
   private isMobileInjectionMode() {
-    const deviceInfo = this.deps.globalLogic.state.deviceInfo;
-    return (
-      (deviceInfo?.isMobileAppWebView === true &&
-        deviceInfo.presentation === "touch") ||
-      deviceInfo?.isMobilePreview === true
+    return isMobileYoutubeInjectionDevice(
+      this.deps.globalLogic.state.deviceInfo,
     );
   }
 
@@ -868,7 +686,8 @@ export class YouTubeInjectionLogic extends Logic<
     }
 
     return (
-      this.videoPlayer != null || this.getMobileYoutubePlayerContainer() != null
+      this.videoPlayer != null ||
+      getMobileYoutubePlayerContainer(this.getInjectionDocument()) != null
     );
   }
 
@@ -1529,7 +1348,7 @@ export class YouTubeInjectionLogic extends Logic<
     existingContainer: HTMLElement | null,
     generation: number,
   ) {
-    const target = this.getMobileYoutubePlayerContainer();
+    const target = getMobileYoutubePlayerContainer(this.getInjectionDocument());
     let container = this.getReusableMainMountPoint(existingContainer);
     if (!container) {
       container = this.getInjectionDocument().createElement("div");
@@ -1588,38 +1407,6 @@ export class YouTubeInjectionLogic extends Logic<
       speedControlAnchor,
       generation,
     });
-  }
-
-  private getMobileYoutubePlayerContainer(): HTMLElement | null {
-    const document = this.getInjectionDocument();
-    const selectors = [
-      "#player-container-id",
-      ".player-container.sticky-player",
-      ".player-container",
-      "ytm-player",
-      "ytm-watch-player-renderer",
-    ];
-
-    for (const selector of selectors) {
-      const target = document.querySelector(selector);
-      if (target instanceof HTMLElement && document.contains(target)) {
-        return target;
-      }
-    }
-
-    const video = document.querySelector("video");
-    if (!(video instanceof HTMLElement) || !document.contains(video)) {
-      return null;
-    }
-
-    const playerAncestor = video.closest(
-      "#player-container-id, .player-container, ytm-player, ytm-watch-player-renderer, .html5-video-player",
-    );
-    if (playerAncestor instanceof HTMLElement) {
-      return playerAncestor;
-    }
-
-    return video.parentElement;
   }
 
   private checkMobileSpeedControlAnchor(target: HTMLElement | null) {
@@ -1905,6 +1692,7 @@ export class YouTubeInjectionLogic extends Logic<
     }
 
     const generation = this.initGeneration;
+    const signal = this.signal;
     this.pagePlaybackRateSyncInFlight = true;
     this.hasSyncedPagePlaybackRateThisSession = true;
     this.lastSyncedPagePlaybackRate = speed;
@@ -1921,7 +1709,7 @@ export class YouTubeInjectionLogic extends Logic<
           rateToSync = this.pendingPagePlaybackRateSync;
         }
       } catch {
-        if (this.isCurrentGeneration(generation)) {
+        if (!signal.aborted && this.isCurrentGeneration(generation)) {
           this.hasSyncedPagePlaybackRateThisSession = false;
           this.currentInputs.events.emitDetached({
             type: "showError",
@@ -2050,6 +1838,7 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
+    const signal = this.signal;
     let taskFailure: { error: unknown } | undefined;
     await this.executeTask("takeSnapshotLoad", async () => {
       try {
@@ -2077,7 +1866,7 @@ export class YouTubeInjectionLogic extends Logic<
         const sourceUrl = this.getInjectionSourceUrl();
         const sourceTitle = this.getInjectionDocument().title;
         const screenshot = await player.getScreenshot();
-        if (!screenshot) {
+        if (signal.aborted || !screenshot) {
           return;
         }
 
@@ -2098,6 +1887,9 @@ export class YouTubeInjectionLogic extends Logic<
           startTime,
           ...(endTime != null ? { endTime } : {}),
         });
+        if (signal.aborted) {
+          return;
+        }
         const selector: SelectorEntity & { unsaved: true } = {
           id: selectorId,
           type: "selector",
@@ -2150,6 +1942,7 @@ export class YouTubeInjectionLogic extends Logic<
             sourceTitle,
           })
           .catch((error) => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the screenshot upload is a user write, so its failure must reach the user also after cleanup.
             this.currentInputs.events.emitDetached({
               type: "showError",
               errorCategory: "red",
@@ -2170,6 +1963,7 @@ export class YouTubeInjectionLogic extends Logic<
     this.setState({ timelineSelection });
 
   summarizeVideo = async (options?: SummarizeVideoOptions) => {
+    const signal = this.signal;
     const { videoDuration, timelineSelection } = this.state;
     const [from, to] = timelineSelection;
 
@@ -2226,6 +2020,9 @@ export class YouTubeInjectionLogic extends Logic<
         startTime,
         ...(endTime != null ? { endTime } : {}),
       });
+      if (signal.aborted) {
+        return;
+      }
       const selector: MediaRangeSelectorEntity & { unsaved: true } = {
         id: selectorId,
         type: "selector",
@@ -2412,6 +2209,7 @@ export class YouTubeInjectionLogic extends Logic<
     useCurrentTime?: boolean;
     selectorReferenceRouting?: "new-note" | "last-active-editor";
   }) => {
+    const signal = this.signal;
     if (this.shouldBlockEmbedNoteUntilPlayback()) {
       return;
     }
@@ -2476,6 +2274,9 @@ export class YouTubeInjectionLogic extends Logic<
       startTime,
       ...(endTime != null ? { endTime } : {}),
     });
+    if (signal.aborted) {
+      return;
+    }
     const selector: SelectorEntity & { unsaved: true } = {
       id: selectorId,
       type: "selector",

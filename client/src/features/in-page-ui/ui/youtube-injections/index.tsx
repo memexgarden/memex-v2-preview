@@ -41,10 +41,8 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import Icon from "@/features/icons/icon";
 import { getInjectionShadowRoot } from "../host-shadow-root";
-import {
-  isLandingYoutubeDemoInjectionSurface,
-  YouTubeInjectionLogic,
-} from "./youtube-injection-logic";
+import { isLandingYoutubeDemoInjectionSurface } from "../../utils/youtube-injection-surface";
+import { YouTubeInjectionLogic } from "./youtube-injection-logic";
 import { YouTubeInjectionViewLogic } from "./youtube-injection-view-logic";
 
 import type { ViewerYoutubeToolMode } from "@/features/content-viewer/types";
