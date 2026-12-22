@@ -4,43 +4,18 @@ import type {
   FileDragOverEvent,
   FileDropEvent,
   FileInputChangeEvent,
-  KindleClippingCardEntity,
-  KindleClippingsDatePresetOption,
   KindleClippingsToolLandingLogicDependencies,
   KindleClippingsToolLandingLogicState,
-  KindleResultEntities,
-  ProcessStatus,
 } from "./kindle-clippings-tool-landing-types";
-import {
-  buildKindleClippingsBookExport,
-  exportKindleClippingsToCsv,
-  exportKindleClippingsToJson,
-  parseKindleClippingsText,
-} from "@/features/kindle-clippings";
+import { parseKindleClippingsText } from "@/features/kindle-clippings";
 import type {
   KindleClippingBookCandidate,
-  KindleClippingEntry,
   KindleClippingBookMetadata,
   KindleClippingsBookExport,
   KindleClippingsOutputFormat,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import type {
-  AnnotationEntity,
-  BookContentEntity,
-  ContentEntity,
-  SelectorEntity,
-} from "@app/common/features/page-interactions/types";
-import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
-import { normalizeContentEntityOriginDate } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { normalizeDateFromFreeText } from "@app/common/utils/normalize-date-from-free-text";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/logic/types";
-import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/logic/types";
 import {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
   KINDLE_IMPORT_AUTH_QUERY_VALUE,
@@ -50,6 +25,29 @@ import {
   type KindleClippingsDateFilterToPreset,
   type StoredKindleClippingsImportState,
 } from "@/features/kindle-clippings/storage/import-state";
+import {
+  buildCompiledResultState,
+  getEmptyCompiledResultState,
+  getKindleClippingsExportContentType,
+  getKindleClippingsOutput,
+  getPlainBookMetadata,
+  getSelectedBookView,
+} from "../utils/kindle-clippings-book-view";
+import {
+  getBookLookupKey,
+  getUniqueBookLookupCandidates,
+  toCandidateMetadata,
+} from "../utils/kindle-clippings-book-lookup";
+import {
+  filterKindleClippingsByDateRange,
+  getDateFilterFromPresetOptions,
+  getDateFilterToPresetOptions,
+  getEndOfTodayTimestamp,
+} from "../utils/kindle-clippings-date-filter";
+import {
+  canRestoreImportState,
+  shouldRefreshRestoredImportState,
+} from "../utils/kindle-clippings-restore-checks";
 
 export type {
   KindleClippingsDateFilterFromPreset,
@@ -69,275 +67,6 @@ type StoreLastImportStateOverrides =
     manualImportStartedAt?: number;
     previousManualImportStartedAt?: number | null;
   };
-
-const CARD_TIMESTAMP = 0;
-const EMPTY_RESULT_ENTITIES: KindleResultEntities = {
-  bookEntities: {},
-  clippingEntitiesByBookKey: {},
-  contentEntitiesById: {},
-  referencesByContentEntityId: {},
-};
-const RESULT_CARD_EVENTS = new EventEmitter();
-const RESULT_CARD_STATE = {
-  contentEntities: {},
-  currentContentEntity: undefined,
-  referencesByContentEntityId: {},
-  user: undefined,
-};
-const RESULT_CARD_GLOBAL_LOGIC = {
-  state: RESULT_CARD_STATE,
-  plugins: {},
-  events: RESULT_CARD_EVENTS,
-  addContentEntitiesToCache: () => {},
-  openVideoMiniPlayer: () => {},
-  registerOverlay: () => {},
-  unregisterOverlay: () => {},
-  getOverlayZIndex: () => undefined,
-};
-function getPlainBookMetadata(
-  parsed: KindleClippingsParseResult,
-): KindleClippingBookMetadata[] {
-  return parsed.books.map((book) => ({ ...book }));
-}
-
-function buildExport(input: {
-  parsed: KindleClippingsParseResult | null;
-  books: KindleClippingBookMetadata[];
-}): KindleClippingsBookExport[] {
-  if (!input.parsed) {
-    return [];
-  }
-
-  return buildKindleClippingsBookExport({
-    parsed: input.parsed,
-    books: input.books,
-  });
-}
-
-function buildKindleResultCardContext(
-  contentEntitiesById: Record<string, ContentEntity>,
-  imageSupport: Pick<
-    ImageSupportBackgroundRemoteInterface,
-    "fetchImage"
-  > | null,
-  uiCapabilities: ExtUICapabilities,
-): ExtUIContextType {
-  return {
-    uiCapabilities,
-    events: RESULT_CARD_EVENTS,
-    globalState: {
-      ...RESULT_CARD_STATE,
-      contentEntities: contentEntitiesById,
-    },
-    globalLogic: {
-      ...RESULT_CARD_GLOBAL_LOGIC,
-      state: {
-        ...RESULT_CARD_STATE,
-        contentEntities: contentEntitiesById,
-      },
-    },
-    bgModules: imageSupport ? { imageSupport } : {},
-    services: {},
-  } as unknown as ExtUIContextType;
-}
-
-function buildBookCardEntity(
-  book: KindleClippingsBookExport,
-): BookContentEntity & { unsaved: true } {
-  return {
-    id: `kindle-book:${book.clientBookKey}`,
-    created_at: CARD_TIMESTAMP,
-    updated_at: CARD_TIMESTAMP,
-    type: "book",
-    title: book.title,
-    authors: book.authors,
-    subtitle: book.subtitle,
-    publisher: book.publisher,
-    published_at: normalizeContentEntityOriginDate(book.published_date),
-    page_count: book.page_count,
-    language: book.language,
-    categories: book.categories,
-    description: book.description,
-    isbn_10: book.isbn_10,
-    isbn_13: book.isbn_13,
-    cover_url: book.cover_url,
-    source_identity: "kindle",
-    google_books: book.google_books,
-    open_library: book.open_library,
-    external_id: book.clientBookKey,
-    unsaved: true,
-  };
-}
-
-function getClippingCreatedAt(clipping: KindleClippingEntry): number {
-  return normalizeDateFromFreeText(clipping.addedOn ?? null) ?? CARD_TIMESTAMP;
-}
-
-function buildClippingSelectorEntity(input: {
-  clipping: KindleClippingEntry;
-  bookEntity: BookContentEntity & { unsaved: true };
-}): SelectorEntity & { unsaved: true } {
-  const { clipping, bookEntity } = input;
-  const fallbackText = clipping.rawMetadata.trim();
-  const quote = clipping.content?.trim() || fallbackText || clipping.type;
-  const createdAt = getClippingCreatedAt(clipping);
-
-  return {
-    id: `kindle-selector:${clipping.id}`,
-    created_at: createdAt,
-    updated_at: createdAt,
-    type: "selector",
-    selector_type: "text_selector",
-    target_id: bookEntity.id,
-    target_entity: bookEntity,
-    quote,
-    color: 1,
-    ...(clipping.pageStart != null ? { page_number: clipping.pageStart } : {}),
-    unsaved: true,
-  };
-}
-
-function buildMemexReferenceContent(selectorId: string): JSONContent {
-  return {
-    type: "doc",
-    content: [
-      {
-        type: "memex-reference",
-        attrs: { contentId: selectorId },
-      },
-    ],
-  };
-}
-
-function buildAnnotationCardEntity(input: {
-  clipping: KindleClippingEntry;
-  selectorEntity: SelectorEntity;
-}): AnnotationEntity & { unsaved: true } {
-  const { clipping, selectorEntity } = input;
-  const fallbackText = clipping.rawMetadata.trim();
-  const text = clipping.content?.trim() || fallbackText || clipping.type;
-  const createdAt = getClippingCreatedAt(clipping);
-
-  return {
-    id: `kindle-clipping:${clipping.id}`,
-    created_at: createdAt,
-    updated_at: createdAt,
-    type: "annotation",
-    content: buildMemexReferenceContent(selectorEntity.id),
-    text,
-    reference_content_ids: [selectorEntity.id],
-    unsaved: true,
-  };
-}
-
-function buildKindleResultEntities(
-  books: KindleClippingsBookExport[],
-): KindleResultEntities {
-  const bookEntities: KindleResultEntities["bookEntities"] = {};
-  const clippingEntitiesByBookKey: KindleResultEntities["clippingEntitiesByBookKey"] =
-    {};
-  const contentEntitiesById: KindleResultEntities["contentEntitiesById"] = {};
-  const referencesByContentEntityId: KindleResultEntities["referencesByContentEntityId"] =
-    {};
-
-  for (const book of books) {
-    const bookEntity = buildBookCardEntity(book);
-    bookEntities[book.clientBookKey] = bookEntity;
-    contentEntitiesById[bookEntity.id] = bookEntity;
-    clippingEntitiesByBookKey[book.clientBookKey] = [];
-
-    for (const clipping of book.highlights) {
-      const selectorEntity = buildClippingSelectorEntity({
-        clipping,
-        bookEntity,
-      });
-      const annotationEntity = buildAnnotationCardEntity({
-        clipping,
-        selectorEntity,
-      });
-
-      contentEntitiesById[selectorEntity.id] = selectorEntity;
-      contentEntitiesById[annotationEntity.id] = annotationEntity;
-      referencesByContentEntityId[annotationEntity.id] = {
-        contentEntityIds: toContentEntityReferences([selectorEntity.id]),
-        tagIds: [],
-      };
-      clippingEntitiesByBookKey[book.clientBookKey].push({
-        clipping,
-        entity: annotationEntity,
-      });
-    }
-  }
-
-  return {
-    bookEntities,
-    clippingEntitiesByBookKey,
-    contentEntitiesById,
-    referencesByContentEntityId,
-  };
-}
-
-function getEndOfTodayTimestamp(now: Date): number {
-  return new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    23,
-    59,
-    59,
-    999,
-  ).getTime();
-}
-
-function getClippingTimestamp(clipping: KindleClippingEntry): number | null {
-  return normalizeDateFromFreeText(clipping.addedOn ?? null);
-}
-
-export function filterKindleClippingsByDateRange(input: {
-  parsed: KindleClippingsParseResult;
-  fromTimestamp?: number;
-  toTimestamp?: number;
-  now?: Date;
-}): KindleClippingsParseResult {
-  const highlights = input.parsed.highlights.filter((highlight) => {
-    const clippingTimestamp = getClippingTimestamp(highlight);
-
-    if (clippingTimestamp == null) {
-      return input.fromTimestamp == null;
-    }
-
-    if (
-      input.fromTimestamp != null &&
-      clippingTimestamp < input.fromTimestamp
-    ) {
-      return false;
-    }
-
-    if (input.toTimestamp != null && clippingTimestamp > input.toTimestamp) {
-      return false;
-    }
-
-    return true;
-  });
-  const bookKeys = new Set(highlights.map((highlight) => highlight.bookKey));
-
-  return {
-    ...input.parsed,
-    books: input.parsed.books.filter((book) =>
-      bookKeys.has(book.clientBookKey),
-    ),
-    highlights,
-  };
-}
-
-export function getKindleClippingsOutput(input: {
-  books: KindleClippingsBookExport[];
-  format: KindleClippingsOutputFormat;
-}): string {
-  return input.format === "json"
-    ? exportKindleClippingsToJson(input.books)
-    : exportKindleClippingsToCsv(input.books);
-}
 
 export type KindleClippingBookMetadataBatchFetcher = (
   books: KindleClippingBookCandidate[],
@@ -385,246 +114,6 @@ export function getPlainKindleClippingBookMetadata(
   return parsed.books.map((book) => ({ ...book }));
 }
 
-function normalizeBookLookupValue(value: string): string {
-  return value.toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-function getBookLookupKey(book: KindleClippingBookCandidate): string {
-  return JSON.stringify({
-    title: normalizeBookLookupValue(book.title),
-    authors: (book.authors ?? []).map(normalizeBookLookupValue),
-  });
-}
-
-function getUniqueBookLookupCandidates(
-  books: KindleClippingBookCandidate[],
-): KindleClippingBookCandidate[] {
-  const byLookupKey = new Map<string, KindleClippingBookCandidate>();
-  books.forEach((book) => {
-    const lookupKey = getBookLookupKey(book);
-    if (!byLookupKey.has(lookupKey)) {
-      byLookupKey.set(lookupKey, book);
-    }
-  });
-  return [...byLookupKey.values()];
-}
-
-function toCandidateMetadata(params: {
-  candidate: KindleClippingBookCandidate;
-  metadata?: KindleClippingBookMetadata;
-}): KindleClippingBookMetadata {
-  if (!params.metadata) {
-    return params.candidate;
-  }
-
-  return {
-    ...params.metadata,
-    clientBookKey: params.candidate.clientBookKey,
-  };
-}
-
-function getKindleClippingsExportContentType(
-  format: KindleClippingsOutputFormat,
-): string {
-  return format === "json"
-    ? "application/json;charset=utf-8"
-    : "text/csv;charset=utf-8";
-}
-
-function getDateFilterFromPresetOptions(
-  lastSuccessfulParseAt: number | null,
-): KindleClippingsDatePresetOption[] {
-  return [
-    { id: "beginning", label: "Since beginning" },
-    ...(lastSuccessfulParseAt != null
-      ? [
-          {
-            id: "last-success",
-            label: `Since last time: ${new Date(
-              lastSuccessfulParseAt,
-            ).toLocaleString()}`,
-          },
-        ]
-      : []),
-    { id: "custom", label: "Custom" },
-  ];
-}
-
-function getDateFilterToPresetOptions(): KindleClippingsDatePresetOption[] {
-  return [
-    { id: "today", label: "Today" },
-    { id: "custom", label: "Custom" },
-  ];
-}
-
-function highlightMatchesQuery(
-  clipping: KindleClippingEntry,
-  query: string,
-): boolean {
-  const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) {
-    return true;
-  }
-
-  return [
-    clipping.type,
-    clipping.content,
-    clipping.rawMetadata,
-    clipping.addedOn,
-    clipping.title,
-    clipping.author,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase()
-    .includes(normalizedQuery);
-}
-
-function bookMetadataMatchesQuery(
-  book: KindleClippingsBookExport,
-  query: string,
-): boolean {
-  const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) {
-    return true;
-  }
-
-  return [
-    book.title,
-    ...(book.authors ?? []),
-    book.description,
-    book.publisher,
-    book.published_date,
-    book.language,
-    ...(book.isbn_10 ?? []),
-    ...(book.isbn_13 ?? []),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase()
-    .includes(normalizedQuery);
-}
-
-function bookMatchesQuery(
-  book: KindleClippingsBookExport,
-  query: string,
-): boolean {
-  return (
-    bookMetadataMatchesQuery(book, query) ||
-    book.highlights.some((highlight) => highlightMatchesQuery(highlight, query))
-  );
-}
-
-function getSelectedBookView(input: {
-  books: KindleClippingsBookExport[];
-  resultEntities: KindleResultEntities;
-  selectedBookKey: string | null;
-  query: string;
-}): Pick<
-  KindleClippingsToolLandingLogicState,
-  | "visibleBooks"
-  | "selectedBook"
-  | "selectedBookKey"
-  | "visibleClippingEntities"
-> {
-  const visibleBooks = input.books.filter((book) =>
-    bookMatchesQuery(book, input.query),
-  );
-  const selectedBook =
-    visibleBooks.find((book) => book.clientBookKey === input.selectedBookKey) ??
-    visibleBooks[0] ??
-    null;
-  const resolvedBookKey = selectedBook?.clientBookKey ?? null;
-  const selectedBookMatchesMetadata =
-    selectedBook != null
-      ? bookMetadataMatchesQuery(selectedBook, input.query)
-      : false;
-
-  return {
-    visibleBooks,
-    selectedBook,
-    selectedBookKey: resolvedBookKey,
-    visibleClippingEntities: (resolvedBookKey != null
-      ? input.resultEntities.clippingEntitiesByBookKey[resolvedBookKey]
-      : []
-    ).filter(
-      ({ clipping }) =>
-        selectedBookMatchesMetadata ||
-        highlightMatchesQuery(clipping, input.query),
-    ),
-  };
-}
-
-function buildCompiledResultState(input: {
-  parsed: KindleClippingsParseResult;
-  books: KindleClippingBookMetadata[];
-  selectedBookKey: string | null;
-  query: string;
-  imageSupport: Pick<
-    ImageSupportBackgroundRemoteInterface,
-    "fetchImage"
-  > | null;
-  uiCapabilities: ExtUICapabilities;
-}): Pick<
-  KindleClippingsToolLandingLogicState,
-  | "books"
-  | "visibleBooks"
-  | "canExport"
-  | "resultEntities"
-  | "resultCardContext"
-  | "selectedBook"
-  | "selectedBookKey"
-  | "visibleClippingEntities"
-> {
-  const books = buildExport({
-    parsed: input.parsed,
-    books: input.books,
-  });
-  const resultEntities = buildKindleResultEntities(books);
-
-  return {
-    books,
-    canExport: books.length > 0,
-    resultEntities,
-    resultCardContext: buildKindleResultCardContext(
-      resultEntities.contentEntitiesById,
-      input.imageSupport,
-      input.uiCapabilities,
-    ),
-    ...getSelectedBookView({
-      books,
-      resultEntities,
-      selectedBookKey: input.selectedBookKey,
-      query: input.query,
-    }),
-  };
-}
-
-function getEmptyCompiledResultState(
-  uiCapabilities: ExtUICapabilities,
-): Pick<
-  KindleClippingsToolLandingLogicState,
-  | "books"
-  | "visibleBooks"
-  | "canExport"
-  | "resultEntities"
-  | "resultCardContext"
-  | "selectedBook"
-  | "selectedBookKey"
-  | "visibleClippingEntities"
-> {
-  return {
-    books: [],
-    visibleBooks: [],
-    canExport: false,
-    resultEntities: EMPTY_RESULT_ENTITIES,
-    resultCardContext: buildKindleResultCardContext({}, null, uiCapabilities),
-    selectedBook: null,
-    selectedBookKey: null,
-    visibleClippingEntities: [],
-  };
-}
-
 export function getBookMetadataForStorage(
   books: KindleClippingsBookExport[],
 ): KindleClippingBookMetadata[] {
@@ -633,50 +122,6 @@ export function getBookMetadataForStorage(
     void highlights;
     return metadata;
   });
-}
-
-function canRestoreImportState(
-  value: StoredKindleClippingsImportState | null,
-): value is StoredKindleClippingsImportState {
-  return (
-    value != null &&
-    typeof value.sourceText === "string" &&
-    value.parsed != null &&
-    Array.isArray(value.parsed.books) &&
-    Array.isArray(value.parsed.highlights) &&
-    Array.isArray(value.bookMetadata)
-  );
-}
-
-function hasEnrichedBookMetadata(book: KindleClippingBookMetadata): boolean {
-  return Boolean(
-    book.cover_url?.trim() ||
-    book.subtitle?.trim() ||
-    book.publisher?.trim() ||
-    book.published_date?.trim() ||
-    book.description?.trim() ||
-    book.language?.trim() ||
-    book.page_count != null ||
-    book.google_books != null ||
-    book.open_library != null ||
-    (book.isbn_10?.length ?? 0) > 0 ||
-    (book.isbn_13?.length ?? 0) > 0 ||
-    (book.categories?.length ?? 0) > 0,
-  );
-}
-
-function shouldRefreshRestoredImportState(
-  state: StoredKindleClippingsImportState,
-): boolean {
-  if (state.bookMetadataEnrichmentStatus === "complete") {
-    return false;
-  }
-
-  return (
-    state.shouldEnrich &&
-    state.bookMetadata.length > 0 &&
-    state.bookMetadata.some((book) => !hasEnrichedBookMetadata(book))
-  );
 }
 
 function getDefaultDeps(): Required<
@@ -763,6 +208,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
+    const signal = this.signal;
     const persistence = this.inputs.persistence;
 
     await this.executeTask("loadTimestamp", async () => {
@@ -778,6 +224,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           });
         }
       } catch (storageError) {
+        if (signal.aborted) return;
         this.deps.services.logger.warn(
           "Failed to load Kindle clipping parse timestamp",
           { error: storageError },
@@ -831,6 +278,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           return;
         }
       } catch (storageError) {
+        if (signal.aborted) return;
         this.deps.services.logger.warn(
           "Failed to restore Kindle clipping import",
           { error: storageError },
@@ -919,6 +367,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   private refreshRestoredImportStateMetadata = async (
     storedImportState: StoredKindleClippingsImportState,
   ): Promise<void> => {
+    const signal = this.signal;
     await this.executeTask("enrichRestored", async () => {
       this.setState({ status: "enriching" });
       try {
@@ -945,6 +394,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           status: "success",
         });
       } catch (enrichmentError) {
+        if (signal.aborted) return;
         this.deps.services.logger.warn(
           "Failed to refresh restored Kindle clipping book metadata",
           { error: enrichmentError },
@@ -1171,6 +621,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           this.setState(compiledStateForStorage);
           bookMetadataEnrichmentStatus = "complete";
         } catch (enrichmentError) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes after the page closes, so its enrichment failure is logged
           this.deps.services.logger.warn(
             "Failed to enrich Kindle clipping books",
             { error: enrichmentError },
@@ -1338,6 +789,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           });
         })
         .catch((enrichmentError) => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the enrichment that the user turned on saves its notice after the page closes, so its failure is logged
           this.deps.services.logger.warn(
             "Failed to enrich Kindle clipping books",
             { error: enrichmentError },

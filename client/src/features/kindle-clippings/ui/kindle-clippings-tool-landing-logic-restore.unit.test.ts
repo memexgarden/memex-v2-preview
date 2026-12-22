@@ -297,6 +297,67 @@ describe("KindleClippingsToolLandingLogic start and restore", () => {
   });
 });
 
+describe("KindleClippingsToolLandingLogic reads after the page closes", () => {
+  it("does not log a failed read of the parse time after the page closes", async () => {
+    const { persistence } = createPersistence();
+    const read = deferred<number | null>();
+    persistence.getLastSuccessfulParseTime.mockReturnValueOnce(read.promise);
+    const { logic, warn } = createLandingLogic({ persistence });
+
+    const started = logic.initialize();
+    await settled();
+    const cleanup = logic.cleanup();
+    read.reject(new Error("Storage unavailable"));
+    await started.catch(() => undefined);
+    await cleanup;
+    await settled();
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(persistence.getLastImportState).not.toHaveBeenCalled();
+  });
+
+  it("does not log a failed read of the stored import after the page closes", async () => {
+    const { persistence } = createPersistence();
+    const read = deferred<StoredKindleClippingsImportState | null>();
+    persistence.getLastImportState.mockReturnValueOnce(read.promise);
+    const { logic, warn } = createLandingLogic({ persistence });
+
+    const started = logic.initialize();
+    await settled();
+    const cleanup = logic.cleanup();
+    read.reject(new Error("Storage unavailable"));
+    await started.catch(() => undefined);
+    await cleanup;
+    await settled();
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("does not log a failed refresh of restored books after the page closes", async () => {
+    const { persistence, saved } = createPersistence({
+      lastImportState: storedImportState({
+        bookMetadata: parseKindleClippingsText(CLIPPINGS_TEXT).books,
+        bookMetadataEnrichmentStatus: "not-requested",
+      }),
+    });
+    const { logic, enrichBooks, warn } = createLandingLogic({ persistence });
+    const enrichment = deferred<never>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    const started = logic.initialize();
+    await settled();
+    expect(enrichBooks).toHaveBeenCalledTimes(1);
+    const cleanup = logic.cleanup();
+    enrichment.reject(new Error("Google Books quota"));
+    await started.catch(() => undefined);
+    await cleanup;
+    await settled();
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+  });
+});
+
 describe("createKindleClippingBookEnricher", () => {
   it("asks once per title and authors and maps the metadata back to each book", async () => {
     const parsed = parseKindleClippingsText(CLIPPINGS_TEXT);
