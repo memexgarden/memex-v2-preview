@@ -114,6 +114,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
           isOnboardingContentType(event.entity.type)
         ) {
           void this.trackContentSaved(event.entity.type).catch((error) => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the write of the saved content finishes after cleanup, so its failure is still logged.
             this.deps.logger.error("Failed to track saved onboarding content", {
               error,
             });
@@ -167,6 +168,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
         substepIds,
       })
       .catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the write of the completed substeps finishes after cleanup, so its failure is still logged.
         this.deps.logger.error("Failed to complete onboarding substeps", {
           error,
         });
