@@ -26,6 +26,7 @@ import { GlobalUIViewerController } from "./global-ui-viewer-controller";
 import { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controller";
 import { GlobalUITabGuardsController } from "./global-ui-tab-guards-controller";
 import { GlobalUIImageUploadController } from "./global-ui-image-upload-controller";
+import { GlobalUIUserStateController } from "./global-ui-user-state-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -56,6 +57,7 @@ export type GlobalUIParts = {
   hostUpdates: GlobalUIHostUpdatesController;
   tabGuards: GlobalUITabGuardsController;
   imageUpload: GlobalUIImageUploadController;
+  userState: GlobalUIUserStateController;
 };
 
 /**
@@ -140,6 +142,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.optimisticNotes.markOptimisticNotePersisted(...args),
     mergeContentReferencesIntoCache: (...args) =>
       parts.contentCache.mergeContentReferencesIntoCache(...args),
+    mergeUserDocIntoPublicProfile: (...args) =>
+      parts.publicProfiles.mergeUserDocIntoPublicProfile(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
     refreshContentProcessingStatus: (...args) =>
@@ -152,6 +156,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentChanges.reportContentChangesError(...args),
     requestUpgradeFlow: (...args) =>
       parts.entitlements.requestUpgradeFlow(...args),
+    resolveNextEntitlementsForUser: (...args) =>
+      parts.entitlements.resolveNextEntitlementsForUser(...args),
     resolveOnboardingSubstepIdsForNoteSave: (...args) =>
       parts.annotationSaveQueue.resolveOnboardingSubstepIdsForNoteSave(...args),
     resyncContentEntities: (...args) =>
@@ -164,6 +170,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     setEntitySaving: (...args) => parts.pageSave.setEntitySaving(...args),
     setSaveContentBulkImportPollState: (...args) =>
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
+    setUserState: (...args) => parts.userState.setUserState(...args),
     showFullScreenOverlay: (...args) =>
       parts.overlays.showFullScreenOverlay(...args),
     showOutOfCreditsOverlay: (...args) =>
@@ -186,6 +193,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.startSaveContentBulkImportProgress(...args),
     stopSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.stopSaveContentBulkImportPolling(...args),
+    syncContentChangesSubscription: (...args) =>
+      parts.contentChanges.syncContentChangesSubscription(...args),
     takeLibraryBootBundle: (...args) =>
       parts.currentUserLoad.takeLibraryBootBundle(...args),
     trackContentProcessing: (...args) =>
@@ -225,6 +234,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     hostUpdates: new GlobalUIHostUpdatesController(deps),
     tabGuards: new GlobalUITabGuardsController(deps),
     imageUpload: new GlobalUIImageUploadController(deps),
+    userState: new GlobalUIUserStateController(deps),
   };
   return parts;
 }

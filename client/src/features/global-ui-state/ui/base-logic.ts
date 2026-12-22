@@ -15,7 +15,6 @@ import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/sta
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
 import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
-import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type {
@@ -55,10 +54,6 @@ import {
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
 } from "./content-entity-cache";
-import {
-  areCacheValuesEqual,
-  keepUnchangedCacheEntries,
-} from "./cache-equality";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
 import { getCurrentPageIcon } from "./current-page-icon";
@@ -287,7 +282,6 @@ export abstract class BaseGlobalUILogic<
     saveCurrentPage: (...args) => this.saveCurrentPage(...args),
     getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
     refreshGlobalState: (...args) => this.refreshGlobalState(...args),
-    setUserState: (...args) => this.setUserState(...args),
     getInputs: () => this.currentInputs,
     getPageNoteLoad: (...args) => this.getPageNoteLoad(...args),
     buildSourceContentUnsavedReferenceForNoteSave: (...args) =>
@@ -399,6 +393,7 @@ export abstract class BaseGlobalUILogic<
   readonly runWithTabBlocking = this.parts.tabGuards.runWithTabBlocking;
   readonly checkExtensionValidity = this.parts.tabGuards.checkExtensionValidity;
   readonly uploadImage = this.parts.imageUpload.uploadImage;
+  readonly getCurrentUser = this.parts.userState.getCurrentUser;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -756,70 +751,6 @@ export abstract class BaseGlobalUILogic<
     this.parts.preferences.unsubscribeSystemThemeListener = null;
     this.parts.preferences.unsubscribeMobileShellThemeListener = null;
     this.parts.overlays.unsubscribeMobileDashboardBackListener = null;
-  }
-
-  async getCurrentUser(openIfNotLoggedIn = false) {
-    const user =
-      await this.deps.bgModules.auth.refreshCurrentUser(openIfNotLoggedIn);
-    this.setUserState(user, user != null, {
-      trustUserEntitlements: true,
-    });
-  }
-
-  private setUserState(
-    user: UserDoc | null,
-    hasAuthSession: boolean | null = user != null,
-    options?: {
-      trustUserEntitlements?: boolean;
-    },
-  ): void {
-    const previousUserId = this.state.user?.id?.trim() ?? null;
-    const nextEntitlements =
-      this.parts.entitlements.resolveNextEntitlementsForUser(user, options);
-    const builtUser = user
-      ? {
-          ...user,
-          entitlements: nextEntitlements ?? undefined,
-        }
-      : null;
-    // Keep the current user object when nothing changed, so a repeated
-    // auth refresh does not re-render every user subscriber.
-    const nextUser =
-      this.state.user != null && areCacheValuesEqual(this.state.user, builtUser)
-        ? this.state.user
-        : builtUser;
-    const nextUserId = nextUser?.id.trim() ?? null;
-
-    this.setSharedState({
-      user: nextUser,
-      hasAuthSession,
-      currentUserPublicProfileLoadState:
-        previousUserId === nextUserId
-          ? this.state.currentUserPublicProfileLoadState
-          : "pristine",
-      currentUserPublicProfileLoadError:
-        previousUserId === nextUserId
-          ? this.state.currentUserPublicProfileLoadError
-          : null,
-      ...(nextUser
-        ? {
-            publicUserProfilesById: keepUnchangedCacheEntries(
-              this.state.publicUserProfilesById,
-              {
-                ...this.state.publicUserProfilesById,
-                [nextUser.id]:
-                  this.parts.publicProfiles.mergeUserDocIntoPublicProfile(
-                    nextUser,
-                    this.state.publicUserProfilesById[nextUser.id],
-                  ),
-              },
-            ).entries,
-          }
-        : {}),
-    });
-    if (previousUserId !== nextUserId) {
-      this.parts.contentChanges.syncContentChangesSubscription(nextUserId);
-    }
   }
 
   /**
