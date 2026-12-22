@@ -122,6 +122,26 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     expect(eventsOfType("sidebarClose")).toEqual([]);
   });
 
+  it("does not open the sidebar for a call that a restart interrupted", async () => {
+    const { logic } = await setupContentScriptLogicTest({
+      url: "https://example.com/restart",
+      remote: unsavedStatus,
+      initialize: false,
+    });
+
+    const open = logic.remoteInterface.ui.openSidebar({ forceOpen: true });
+    const cleanup = logic.cleanup();
+    const restart = logic.initialize();
+    const events: string[] = [];
+    logic.events.listen((event) => {
+      events.push(event.type);
+    });
+    await Promise.all([open, cleanup, restart]);
+
+    expect(logic.state.csLoadState).toBe("success");
+    expect(events).not.toContain("sidebarOpen");
+  });
+
   it("marks the extension as invalid and unmounts on a reinjectable unload", async () => {
     const { logic, unmountCalls } = await setupContentScriptLogicTest({
       url: "https://example.com/unload",

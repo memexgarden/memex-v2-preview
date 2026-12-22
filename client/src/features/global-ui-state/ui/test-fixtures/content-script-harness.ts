@@ -244,6 +244,7 @@ export async function setupContentScriptLogicTest(options: {
     calls,
     events,
     capturedErrors,
+    services,
     contentExtraction,
     unmountCalls,
     callsTo: (module: string, name: string) =>

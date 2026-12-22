@@ -15,6 +15,8 @@ type UnsavedEntityState = Pick<
 >;
 
 type MetadataStateDeps = {
+  /** The signal of the page load that started the metadata read. */
+  signal: AbortSignal;
   getState(): UnsavedEntityState;
   setState(updates: Pick<ContentScriptGlobalUIState, "contentEntities">): void;
 };
@@ -44,6 +46,9 @@ export async function hydrateUnsavedYoutubeMetadata(
       deps.services.globalUIBrowser.waitForYouTubeTitle(params.previousTitle),
       deps.services.contentExtraction.getPageMetadata(),
     ]);
+    if (deps.signal.aborted) {
+      return;
+    }
     const currentEntity = deps.getState().contentEntities[params.contentId];
     if (
       deps.getState().currentContentEntity !== params.contentId ||
@@ -85,7 +90,7 @@ export async function hydrateUnsavedTwitterMetadata(
   const tweetMetadata = await deps.services.twitter.waitForTweetMetadata(
     params.externalId,
   );
-  if (!tweetMetadata) {
+  if (deps.signal.aborted || !tweetMetadata) {
     return;
   }
 

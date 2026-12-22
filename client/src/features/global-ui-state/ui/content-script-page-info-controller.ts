@@ -284,6 +284,7 @@ export class ContentScriptPageInfoController {
         });
 
         const metadataDeps = {
+          signal,
           services: this.deps.services,
           getState: () => this.state,
           setState: (

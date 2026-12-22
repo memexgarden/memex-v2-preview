@@ -92,9 +92,10 @@ export function createContentScriptRemoteInterface(
         threadId,
         messageId,
       }) => {
+        const signal = deps.getSignal();
         // The sidebar ignores events until the page's state loaded.
         await deps.waitForPageLoad();
-        if (deps.getSignal().aborted) {
+        if (signal.aborted) {
           return;
         }
         deps.events.emitDetached({
@@ -217,6 +218,7 @@ export function createContentScriptRemoteInterface(
             hasEmittedPendingSidebarUpload = true;
           }
 
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this image, so the upload must finish after cleanup.
           await deps.uploadImage({
             imageId,
             base64String,
@@ -231,6 +233,7 @@ export function createContentScriptRemoteInterface(
           });
 
           if (!shouldUseSidebarInsertFlow) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its result ends the "saving" notification.
             deps.showSaveNotification({
               type: "image",
               status: "success",
@@ -273,6 +276,7 @@ export function createContentScriptRemoteInterface(
               errorMessage,
             });
           } else {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
             deps.showSaveNotification({
               type: "image",
               status: "error",

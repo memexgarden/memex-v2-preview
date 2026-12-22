@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import { setupContentScriptLogicTest } from "./test-fixtures/content-script-harness";
@@ -82,6 +82,56 @@ describe("ContentScriptGlobalUILogic unsaved shared entities", () => {
       tag_ids: [],
     });
   });
+
+  it.each([
+    {
+      type: "video",
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      holdMetadata: ({ services }: Harness, read: Promise<string>) =>
+        vi
+          .spyOn(services.globalUIBrowser, "waitForYouTubeTitle")
+          .mockReturnValueOnce(read)
+          .mockReturnValue(new Promise(() => {})),
+    },
+    {
+      type: "tweet",
+      url: "https://x.com/jack/status/20",
+      holdMetadata: ({ services }: Harness, read: Promise<string>) =>
+        vi
+          .spyOn(services.twitter, "waitForTweetMetadata")
+          .mockReturnValueOnce(read.then((title) => ({ title }) as never))
+          .mockReturnValue(new Promise(() => {})),
+    },
+  ])(
+    "does not add $type metadata that a stopped run was waiting for",
+    async ({ url, holdMetadata }) => {
+      const harness = await setupContentScriptLogicTest({
+        url,
+        remote: unsavedStatus,
+        initialize: false,
+      });
+      const { logic } = harness;
+      let resolveTitle!: (title: string) => void;
+      const metadata = holdMetadata(
+        harness,
+        new Promise<string>((resolve) => {
+          resolveTitle = resolve;
+        }),
+      );
+      await logic.initialize();
+      expect(metadata).toHaveBeenCalledTimes(1);
+
+      await logic.cleanup();
+      await logic.initialize();
+      expect(metadata).toHaveBeenCalledTimes(2);
+      const entityOfRestart = currentEntity(logic);
+      resolveTitle("Title of the stopped run");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(entityOfRestart).toMatchObject({ unsaved: true });
+      expect(currentEntity(logic)).toEqual(entityOfRestart);
+    },
+  );
 
   it("does not build an entity for an X page that is not a tweet or profile", async () => {
     const { logic, callsTo } = await setupContentScriptLogicTest({
