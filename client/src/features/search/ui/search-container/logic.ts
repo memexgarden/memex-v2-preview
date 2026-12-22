@@ -250,6 +250,8 @@ import type {
 import { createSearchSourceParams } from "./search-source-params";
 import { createSearchResultMerges } from "./search-result-merges";
 import { createSearchShareLinks } from "./search-share-links";
+import { createSearchEventStreams } from "./search-event-streams";
+import { createSearchLogicRuntime } from "./search-logic-runtime";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -289,6 +291,7 @@ export class SearchLogic extends Logic<
         });
     },
   });
+  private readonly runtime = createSearchLogicRuntime();
   private readonly core: SearchLogicCore = {
     deps: this.deps,
     events: this.events,
@@ -311,6 +314,11 @@ export class SearchLogic extends Logic<
   });
   private readonly share = createSearchShareLinks({
     ...this.core,
+  });
+  private readonly streams = createSearchEventStreams({
+    ...this.core,
+    runtime: this.runtime,
+    source: () => this.source,
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -2174,7 +2182,7 @@ export class SearchLogic extends Logic<
     if (results.length === 0) {
       return;
     }
-    const searchId = this.latestSearchId;
+    const searchId = this.runtime.latestSearchId;
     void Promise.all([
       this.deps.bgModules.search.loadSearchResultNotePresence({
         results,
@@ -2186,7 +2194,7 @@ export class SearchLogic extends Logic<
         : undefined,
     ])
       .then(([notePresence]) => {
-        if (signal.aborted || searchId !== this.latestSearchId) {
+        if (signal.aborted || searchId !== this.runtime.latestSearchId) {
           return;
         }
         this.setState({
@@ -2321,7 +2329,7 @@ export class SearchLogic extends Logic<
         listenForDashboardSearchWarmUp(
           () =>
             this.warmUpSearchInFlight ||
-            this.activeSearchStreams.size > 0 ||
+            this.runtime.activeSearchStreams.size > 0 ||
             this.currentInputs.sharedSearchScope != null ||
             this.source.getTwitterBotDashboardTid() != null,
           this.triggerDashboardSearchWarmUp,
@@ -2695,7 +2703,7 @@ export class SearchLogic extends Logic<
 
       if (missingIds.length > 0) {
         const signal = this.signal;
-        const searchIdBefore = this.latestSearchId;
+        const searchIdBefore = this.runtime.latestSearchId;
         this.setState({ loadState: "running" });
         try {
           const entities =
@@ -2707,14 +2715,14 @@ export class SearchLogic extends Logic<
           }
           this.deps.globalLogic.addContentEntitiesToCache(entities);
 
-          if (searchIdBefore === this.latestSearchId) {
+          if (searchIdBefore === this.runtime.latestSearchId) {
             this.setState({
               loadState: "success",
               errorMessage: null,
             });
           }
         } catch (e) {
-          if (searchIdBefore === this.latestSearchId) {
+          if (searchIdBefore === this.runtime.latestSearchId) {
             this.setState({
               loadState: "error",
               errorMessage: normalizeErrorMessage(e, "Search failed"),
@@ -3421,8 +3429,6 @@ export class SearchLogic extends Logic<
   }) {
     this.setState({ dragSelection: selection });
   }
-
-  private latestSearchId = 0;
   private libraryBrowseCursor?: string;
   private summaryRequestOwner = this.signal;
   private summaryRequest = new LatestRequest(this.summaryRequestOwner);
@@ -3430,9 +3436,6 @@ export class SearchLogic extends Logic<
   private pendingMobileShareRead: Promise<void> = Promise.resolve();
   private pendingMobileShareRemoval: Promise<void> = Promise.resolve();
   private pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
-  private activeSearchStreams = new Set<AsyncIterator<SearchStreamEvent>>();
-  private pendingAnnotationHydrationCount = 0;
-  private hasAnnotationHydrationError = false;
   private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
     null;
   private pendingNamedEntityFilterSearchTimeout: ReturnType<
@@ -3733,7 +3736,7 @@ export class SearchLogic extends Logic<
     this.clearPendingContainerWidthUpdate();
     this.unobserveContainerResize?.();
     this.unobserveContainerResize = null;
-    await this.abortActiveSearchStreams();
+    await this.streams.abortActiveSearchStreams();
   }
 
   private scheduleTimeRangeSearch = () => {
@@ -3872,283 +3875,6 @@ export class SearchLogic extends Logic<
     );
   }
 
-  private async abortActiveSearchStreams(): Promise<void> {
-    const activeStreams = [...this.activeSearchStreams];
-    this.activeSearchStreams.clear();
-
-    await Promise.allSettled(activeStreams.map((stream) => stream.return?.()));
-  }
-
-  private resetAnnotationHydrationTracking() {
-    this.pendingAnnotationHydrationCount = 0;
-    this.hasAnnotationHydrationError = false;
-    this.setState({
-      annotationHydrationState: "idle",
-      searchResultNotePresenceByContentEntityId: {},
-      browsePendingTagNamesByContentEntityId: {},
-      browseReferenceStateByContentEntityId: {},
-      searchResultReferencesByContentEntityId: {},
-    });
-  }
-
-  private beginAnnotationHydration() {
-    this.pendingAnnotationHydrationCount += 1;
-    if (this.state.annotationHydrationState !== "running") {
-      this.setState({
-        annotationHydrationState: "running",
-      });
-    }
-  }
-
-  private settleAnnotationHydration(
-    result: "success" | "partial-error",
-    searchId: number,
-  ) {
-    if (searchId !== this.latestSearchId) {
-      return;
-    }
-
-    if (this.pendingAnnotationHydrationCount > 0) {
-      this.pendingAnnotationHydrationCount -= 1;
-    }
-    if (result === "partial-error") {
-      this.hasAnnotationHydrationError = true;
-    }
-    if (this.pendingAnnotationHydrationCount > 0) {
-      this.setState({
-        annotationHydrationState: "running",
-      });
-      return;
-    }
-
-    this.setState({
-      annotationHydrationState: this.hasAnnotationHydrationError
-        ? "partial-error"
-        : "success",
-    });
-  }
-
-  private async *createSearchEventFallback(params: {
-    query?: string;
-    libraryBrowseCursor?: string;
-    siteDomains?: string[];
-    searchSessionId?: string;
-    rewriteQuery?: boolean;
-    forceFullQueryProcessing?: boolean;
-    debugSearchRetrieval?: boolean;
-    enableRerank?: boolean;
-    rerankWindow?: number;
-    includeFields?: string[];
-    excludeFields?: string[];
-    tag?: string;
-    tag_ids?: string[];
-    tagMatchStrategy?: "AND" | "OR";
-    dateFrom?: string;
-    dateTo?: string;
-    contentTypes?: ContentType[];
-    namedEntityIds?: string[];
-    timeRange?: { start?: number; end?: number };
-    dateBasis?: "saved" | "published";
-    sortBy?: "date-asc" | "date-desc";
-    offset?: number;
-    limit?: number;
-    relevanceThreshold?: number;
-    contentEntityIds?: string[];
-    viewIds?: string[];
-    scopeExpression?: ViewExpression;
-    includeUserLibrary?: boolean;
-    searchMode?: SearchLogicState["searchMode"];
-  }): AsyncIterableIterator<SearchStreamEvent> {
-    const response = await this.deps.bgModules.search.searchContent(params);
-    const meta = buildFallbackSearchMeta({
-      offset: params.offset,
-      limit: params.limit,
-      results: response.results,
-      meta: response.meta,
-    });
-
-    yield {
-      type: "results",
-      results: response.results,
-      referencesByResultId: response.referencesByResultId,
-      referencedEntities: response.referencedEntities,
-      referencedTags: response.referencedTags,
-      chunkContextsByResultId: response.chunkContextsByResultId,
-      chunkMatchContextsByResultId: response.chunkMatchContextsByResultId,
-      meta: {
-        offset: meta.offset,
-        limit: meta.limit,
-        returnedCount: meta.returnedCount,
-        hasMore: meta.hasMore,
-        nextLibraryBrowseCursor: meta.nextLibraryBrowseCursor,
-        searchSessionId: meta.searchSessionId,
-        searchSessionExpiresAt: meta.searchSessionExpiresAt,
-        searchSessionReused: meta.searchSessionReused,
-        searchRewriteStatus: meta.searchRewriteStatus,
-        searchRewriteWarning: meta.searchRewriteWarning,
-        searchQualityWarning: meta.searchQualityWarning,
-        searchPaginationWarning: meta.searchPaginationWarning,
-      },
-    };
-
-    yield {
-      type: "complete",
-      meta,
-    };
-  }
-
-  private async *createSharedSearchEventFallback(params: {
-    tag_ids?: string[];
-    contentTypes?: ContentType[];
-    namedEntityIds?: string[];
-    timeRange?: { start?: number; end?: number };
-    sortBy?: "date-asc" | "date-desc";
-    offset?: number;
-    limit?: number;
-  }): AsyncIterableIterator<SearchStreamEvent> {
-    if (!this.currentInputs.sharedSearchScope) {
-      throw new Error("Shared search scope is required");
-    }
-
-    const publicToken = this.getSharedSearchToken();
-    const response = publicToken
-      ? await this.deps.bgModules.search.searchContent({
-          publicToken,
-          tag_ids: params.tag_ids,
-          contentTypes: params.contentTypes,
-          timeRange: params.timeRange,
-          sortBy: params.sortBy,
-          offset: params.offset,
-          limit: params.limit,
-          includeNotes:
-            this.currentInputs.sharedSearchScope.definition.includeNotes,
-          includeChunkContext: true,
-        })
-      : await this.deps.bgModules.search.executeSharedSearch({
-          sharedResourceId:
-            this.currentInputs.sharedSearchScope.sharedResourceId,
-          refinement: {
-            tag_ids: params.tag_ids,
-            contentTypes: params.contentTypes,
-            timeRange: params.timeRange,
-            sortBy: params.sortBy,
-            offset: params.offset,
-            limit: params.limit,
-            includeChunkContext: true,
-          },
-        });
-    const meta = buildFallbackSearchMeta({
-      offset: params.offset,
-      limit: params.limit,
-      results: response.results,
-      meta: response.meta,
-    });
-
-    yield {
-      type: "results",
-      results: response.results,
-      referencesByResultId: response.referencesByResultId,
-      referencedEntities: response.referencedEntities,
-      referencedTags: response.referencedTags,
-      chunkContextsByResultId: response.chunkContextsByResultId,
-      chunkMatchContextsByResultId: response.chunkMatchContextsByResultId,
-      meta: {
-        offset: meta.offset,
-        limit: meta.limit,
-        returnedCount: meta.returnedCount,
-        hasMore: meta.hasMore,
-        searchSessionId: meta.searchSessionId,
-        searchSessionExpiresAt: meta.searchSessionExpiresAt,
-        searchSessionReused: meta.searchSessionReused,
-        searchRewriteStatus: meta.searchRewriteStatus,
-        searchRewriteWarning: meta.searchRewriteWarning,
-        searchQualityWarning: meta.searchQualityWarning,
-        searchPaginationWarning: meta.searchPaginationWarning,
-      },
-    };
-
-    yield {
-      type: "complete",
-      meta,
-    };
-  }
-
-  private getSharedSearchToken(): string | undefined {
-    if (typeof window === "undefined") {
-      return undefined;
-    }
-
-    return (
-      this.currentInputs.sharedSearchToken?.trim() ||
-      new URLSearchParams(window.location.search).get("t")?.trim() ||
-      undefined
-    );
-  }
-
-  private getSearchEventStream(params: {
-    query?: string;
-    libraryBrowseCursor?: string;
-    siteDomains?: string[];
-    searchSessionId?: string;
-    searchRequestId?: string;
-    reuseSearchSession?: boolean;
-    rewriteQuery?: boolean;
-    forceFullQueryProcessing?: boolean;
-    debugSearchRetrieval?: boolean;
-    enableRerank?: boolean;
-    rerankWindow?: number;
-    includeFields?: string[];
-    excludeFields?: string[];
-    tag?: string;
-    tag_ids?: string[];
-    tagMatchStrategy?: "AND" | "OR";
-    dateFrom?: string;
-    dateTo?: string;
-    contentTypes?: ContentType[];
-    namedEntityIds?: string[];
-    timeRange?: { start?: number; end?: number };
-    dateBasis?: "saved" | "published";
-    sortBy?: "date-asc" | "date-desc";
-    offset?: number;
-    limit?: number;
-    relevanceThreshold?: number;
-    contentEntityIds?: string[];
-    viewIds?: string[];
-    scopeExpression?: ViewExpression;
-    includeUserLibrary?: boolean;
-    searchMode?: SearchLogicState["searchMode"];
-  }): AsyncIterableIterator<SearchStreamEvent> {
-    const scopedParams = this.source.withTwitterBotDashboardTid(params);
-
-    if (this.currentInputs.sharedSearchScope) {
-      return this.createSharedSearchEventFallback({
-        tag_ids: scopedParams.tag_ids,
-        contentTypes: scopedParams.contentTypes,
-        timeRange: scopedParams.timeRange,
-        sortBy: scopedParams.sortBy,
-        offset: scopedParams.offset,
-        limit: scopedParams.limit,
-      });
-    }
-    const streamSearchContent = this.deps.bgModules.search.streamSearchContent;
-
-    if (typeof streamSearchContent === "function") {
-      const stream = streamSearchContent(scopedParams);
-      if (
-        stream &&
-        typeof stream === "object" &&
-        Symbol.asyncIterator in stream
-      ) {
-        // The background can run in a separate JS context. Throttle
-        // activation here as soon as the UI dispatches the search.
-        recordDashboardSearchActivity();
-        return stream;
-      }
-    }
-
-    return this.createSearchEventFallback(scopedParams);
-  }
-
   private async processSearchReferencePayload(params: {
     resultEntities: SearchResultEntity[];
     annotationEntities: ContentEntity[];
@@ -4157,7 +3883,10 @@ export class SearchLogic extends Logic<
     referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
     searchId: number;
   }): Promise<void> {
-    if (this.signal.aborted || params.searchId !== this.latestSearchId) {
+    if (
+      this.signal.aborted ||
+      params.searchId !== this.runtime.latestSearchId
+    ) {
       return;
     }
 
@@ -4233,7 +3962,10 @@ export class SearchLogic extends Logic<
     annotationEntities: ContentEntity[];
     searchId: number;
   }): Promise<void> {
-    if (this.signal.aborted || params.searchId !== this.latestSearchId) {
+    if (
+      this.signal.aborted ||
+      params.searchId !== this.runtime.latestSearchId
+    ) {
       return;
     }
 
@@ -4266,9 +3998,9 @@ export class SearchLogic extends Logic<
   }): Promise<void> {
     const signal = this.signal;
     if (params.results.length === 0) {
-      if (params.searchId === this.latestSearchId) {
+      if (params.searchId === this.runtime.latestSearchId) {
         this.setState({
-          annotationHydrationState: this.hasAnnotationHydrationError
+          annotationHydrationState: this.runtime.hasAnnotationHydrationError
             ? "partial-error"
             : "success",
         });
@@ -4276,7 +4008,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    this.beginAnnotationHydration();
+    this.streams.beginAnnotationHydration();
 
     try {
       const [relatedContent, notePresence] = await Promise.all([
@@ -4287,7 +4019,7 @@ export class SearchLogic extends Logic<
           results: params.results,
         }),
       ]);
-      if (signal.aborted || params.searchId !== this.latestSearchId) {
+      if (signal.aborted || params.searchId !== this.runtime.latestSearchId) {
         return;
       }
       const filteredRelatedContent = this.filterRelatedContentByAllowedTypes({
@@ -4308,7 +4040,7 @@ export class SearchLogic extends Logic<
           filteredRelatedContent.referencesByContentEntityId,
         searchId: params.searchId,
       });
-      if (signal.aborted || params.searchId !== this.latestSearchId) {
+      if (signal.aborted || params.searchId !== this.runtime.latestSearchId) {
         return;
       }
 
@@ -4318,13 +4050,13 @@ export class SearchLogic extends Logic<
           ...notePresence,
         },
       });
-      this.settleAnnotationHydration("success", params.searchId);
+      this.streams.settleAnnotationHydration("success", params.searchId);
     } catch (error) {
       this.deps.services.logger.error(
         "Failed to hydrate search result related content",
         { error },
       );
-      this.settleAnnotationHydration("partial-error", params.searchId);
+      this.streams.settleAnnotationHydration("partial-error", params.searchId);
     }
   }
 
@@ -4465,7 +4197,7 @@ export class SearchLogic extends Logic<
     },
   ): Promise<void> {
     const signal = this.signal;
-    if (signal.aborted || options.searchId !== this.latestSearchId) {
+    if (signal.aborted || options.searchId !== this.runtime.latestSearchId) {
       return;
     }
     if (options.mode === "replace") {
@@ -4509,9 +4241,9 @@ export class SearchLogic extends Logic<
     logSearchDebug("request", debugRequest);
 
     this.searchPerformance.markRequestStart(options.performanceRequestId);
-    const iterator =
-      this.getSearchEventStream(requestParams)[Symbol.asyncIterator]();
-    this.activeSearchStreams.add(iterator);
+    const stream = this.streams.getSearchEventStream(requestParams);
+    const iterator = stream[Symbol.asyncIterator]();
+    this.runtime.activeSearchStreams.add(iterator);
 
     let hasProcessedInitialResults = false;
     let browsePage: SearchResultEntity[] | undefined;
@@ -4539,7 +4271,7 @@ export class SearchLogic extends Logic<
       this.setState({
         browseReferenceStateByContentEntityId: referenceStates,
       });
-      this.settleAnnotationHydration(
+      this.streams.settleAnnotationHydration(
         failed ? "partial-error" : "success",
         options.searchId,
       );
@@ -4562,7 +4294,10 @@ export class SearchLogic extends Logic<
       try {
         while (!signal.aborted) {
           const { value: event, done } = await iterator.next();
-          if (signal.aborted || options.searchId !== this.latestSearchId) {
+          if (
+            signal.aborted ||
+            options.searchId !== this.runtime.latestSearchId
+          ) {
             resolveInitialResults();
             return;
           }
@@ -4592,7 +4327,10 @@ export class SearchLogic extends Logic<
               event.chunkMatchContextsByResultId,
             );
 
-            if (!processed || options.searchId !== this.latestSearchId) {
+            if (
+              !processed ||
+              options.searchId !== this.runtime.latestSearchId
+            ) {
               resolveInitialResults();
               return;
             }
@@ -4621,7 +4359,7 @@ export class SearchLogic extends Logic<
                   browsePendingTagNamesByContentEntityId: pending,
                   browseReferenceStateByContentEntityId: referenceStates,
                 });
-                this.beginAnnotationHydration();
+                this.streams.beginAnnotationHydration();
                 browseReferencesPending = true;
               }
             }
@@ -4775,7 +4513,7 @@ export class SearchLogic extends Logic<
           }
           if (
             event.type === "chunk_contexts" &&
-            options.searchId === this.latestSearchId
+            options.searchId === this.runtime.latestSearchId
           ) {
             const updatedResultIds = this.applyStreamedChunkContexts({
               chunkContextsByResultId: event.chunkContextsByResultId,
@@ -4793,7 +4531,7 @@ export class SearchLogic extends Logic<
 
           if (
             event.type === "complete" &&
-            options.searchId === this.latestSearchId
+            options.searchId === this.runtime.latestSearchId
           ) {
             const nextState: Partial<SearchLogicState> = {};
             browseCompleted = true;
@@ -4816,8 +4554,8 @@ export class SearchLogic extends Logic<
               }
             }
 
-            if (this.pendingAnnotationHydrationCount === 0) {
-              nextState.annotationHydrationState = this
+            if (this.runtime.pendingAnnotationHydrationCount === 0) {
+              nextState.annotationHydrationState = this.runtime
                 .hasAnnotationHydrationError
                 ? "partial-error"
                 : "success";
@@ -4845,14 +4583,14 @@ export class SearchLogic extends Logic<
         if (
           browsePage &&
           !browseCompleted &&
-          options.searchId === this.latestSearchId
+          options.searchId === this.runtime.latestSearchId
         ) {
           throw new Error("Library browse stream closed before completion");
         }
         if (!hasProcessedInitialResults) {
           if (
             options.mode === "replace" &&
-            options.searchId === this.latestSearchId
+            options.searchId === this.runtime.latestSearchId
           ) {
             this.setState({
               filteredResults: [],
@@ -4867,7 +4605,7 @@ export class SearchLogic extends Logic<
           resolveInitialResults();
         } else if (
           options.mode === "replace" &&
-          options.searchId === this.latestSearchId &&
+          options.searchId === this.runtime.latestSearchId &&
           this.state.loadState === "running"
         ) {
           this.setState({
@@ -4884,7 +4622,7 @@ export class SearchLogic extends Logic<
           rejectInitialResults(error);
           return;
         }
-        if (browsePage && options.searchId === this.latestSearchId) {
+        if (browsePage && options.searchId === this.runtime.latestSearchId) {
           settleBrowseTags();
           if (browseReferencesPending) settleBrowseReferences(true);
           this.deps.bgModules.errorHandling.events.emitDetached({
@@ -4907,7 +4645,7 @@ export class SearchLogic extends Logic<
         );
         if (
           options.mode === "replace" &&
-          options.searchId === this.latestSearchId
+          options.searchId === this.runtime.latestSearchId
         ) {
           this.setState({
             loadState: "success",
@@ -4916,12 +4654,15 @@ export class SearchLogic extends Logic<
         }
       } finally {
         signal.removeEventListener("abort", stopStream);
-        if (this.activeSearchStreams.delete(iterator) && !signal.aborted) {
+        if (
+          this.runtime.activeSearchStreams.delete(iterator) &&
+          !signal.aborted
+        ) {
           stopStream();
         }
         if (
           !signal.aborted &&
-          options.searchId === this.latestSearchId &&
+          options.searchId === this.runtime.latestSearchId &&
           options.mode === "replace"
         ) {
           this.markInitialSearchSettled();
@@ -5216,7 +4957,7 @@ export class SearchLogic extends Logic<
       params.offset + DEFAULT_SEARCH_LIMIT,
     );
     const processed = this.processSearchResults(page, "", params.searchId);
-    if (!processed || params.searchId !== this.latestSearchId) {
+    if (!processed || params.searchId !== this.runtime.latestSearchId) {
       return;
     }
     const scopedReferences = getScopedContentEntityReferencesFromCache(
@@ -5346,7 +5087,7 @@ export class SearchLogic extends Logic<
     }
 
     await this.loadScopedContentEntitySetFromCache({
-      searchId: ++this.latestSearchId,
+      searchId: ++this.runtime.latestSearchId,
       offset: 0,
       mode: "replace",
     });
@@ -5369,7 +5110,7 @@ export class SearchLogic extends Logic<
     if (signal.aborted) {
       return;
     }
-    const searchId = ++this.latestSearchId;
+    const searchId = ++this.runtime.latestSearchId;
     const performanceRequestId = this.searchPerformance.startSearch(
       options.performance ??
         (options.reuseSearchSession === true ? "filter-change" : "submit"),
@@ -5377,13 +5118,13 @@ export class SearchLogic extends Logic<
     const pendingEntityEvents = [...(this.pendingEntityEvents ?? [])];
     this.pendingEntityEvents = pendingEntityEvents;
     try {
-      if (this.activeSearchStreams.size > 0) {
-        await this.abortActiveSearchStreams();
+      if (this.runtime.activeSearchStreams.size > 0) {
+        await this.streams.abortActiveSearchStreams();
       }
-      if (signal.aborted || searchId !== this.latestSearchId) {
+      if (signal.aborted || searchId !== this.runtime.latestSearchId) {
         return;
       }
-      this.resetAnnotationHydrationTracking();
+      this.streams.resetAnnotationHydrationTracking();
       const query = this.state.query.trim();
       const runtimeQuery = query;
       const pageSize = this.shouldEnableRerankForSearchDepth(runtimeQuery)
@@ -5576,7 +5317,7 @@ export class SearchLogic extends Logic<
       if (signal.aborted) {
         return;
       }
-      if (searchId === this.latestSearchId) {
+      if (searchId === this.runtime.latestSearchId) {
         this.searchPerformance.markError(performanceRequestId);
         this.setState({
           loadState: "error",
@@ -5610,7 +5351,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    const searchId = this.latestSearchId;
+    const searchId = this.runtime.latestSearchId;
     const performanceRequestId = this.searchPerformance.startPage(
       this.state.activeSearchNextOffset ?? this.state.filteredResults.length,
       searchId,
@@ -5705,7 +5446,7 @@ export class SearchLogic extends Logic<
         },
       );
     } catch (e) {
-      if (searchId === this.latestSearchId) {
+      if (searchId === this.runtime.latestSearchId) {
         this.searchPerformance.markError(performanceRequestId);
         this.setState({ loadMoreState: "error" });
       }
@@ -6723,17 +6464,17 @@ export class SearchLogic extends Logic<
     if (signal.aborted) {
       return;
     }
-    const searchId = ++this.latestSearchId;
+    const searchId = ++this.runtime.latestSearchId;
     const performanceRequestId = this.searchPerformance.startSearch(
       options.performance ?? "submit",
     );
-    if (this.activeSearchStreams.size > 0) {
-      await this.abortActiveSearchStreams();
+    if (this.runtime.activeSearchStreams.size > 0) {
+      await this.streams.abortActiveSearchStreams();
     }
-    if (signal.aborted || searchId !== this.latestSearchId) {
+    if (signal.aborted || searchId !== this.runtime.latestSearchId) {
       return;
     }
-    this.resetAnnotationHydrationTracking();
+    this.streams.resetAnnotationHydrationTracking();
     this.setState({
       loadState: "running",
       loadMoreState: "pristine",
@@ -6792,7 +6533,7 @@ export class SearchLogic extends Logic<
         },
       );
     } catch (e) {
-      if (searchId === this.latestSearchId) {
+      if (searchId === this.runtime.latestSearchId) {
         this.searchPerformance.markError(performanceRequestId);
         this.setState({
           loadState: "error",
@@ -6829,7 +6570,7 @@ export class SearchLogic extends Logic<
     if (
       signal.aborted ||
       fetchedTags.length === 0 ||
-      searchId !== this.latestSearchId
+      searchId !== this.runtime.latestSearchId
     ) {
       return;
     }
@@ -6852,7 +6593,10 @@ export class SearchLogic extends Logic<
     referencedEntities?: ContentEntity[];
     searchId: number;
   }): void {
-    if (this.signal.aborted || params.searchId !== this.latestSearchId) {
+    if (
+      this.signal.aborted ||
+      params.searchId !== this.runtime.latestSearchId
+    ) {
       return;
     }
 
@@ -6919,7 +6663,7 @@ export class SearchLogic extends Logic<
       return true;
     });
 
-    if (searchId !== this.latestSearchId) {
+    if (searchId !== this.runtime.latestSearchId) {
       return null;
     }
 
@@ -7009,7 +6753,7 @@ export class SearchLogic extends Logic<
       }
     }
 
-    if (searchId !== this.latestSearchId) {
+    if (searchId !== this.runtime.latestSearchId) {
       return null;
     }
 
@@ -7022,7 +6766,10 @@ export class SearchLogic extends Logic<
     query: string;
     searchId: number;
   }): string[] {
-    if (this.signal.aborted || params.searchId !== this.latestSearchId) {
+    if (
+      this.signal.aborted ||
+      params.searchId !== this.runtime.latestSearchId
+    ) {
       return [];
     }
 
@@ -7539,7 +7286,7 @@ export class SearchLogic extends Logic<
       deviceInfo: this.deps.globalLogic.state.deviceInfo,
       scrollRoot: this.observedContainerElement,
       isBusy: () =>
-        this.activeSearchStreams.size > 0 ||
+        this.runtime.activeSearchStreams.size > 0 ||
         this.warmUpSearchInFlight ||
         this.state.loadState === "running" ||
         this.state.loadMoreState === "running" ||
