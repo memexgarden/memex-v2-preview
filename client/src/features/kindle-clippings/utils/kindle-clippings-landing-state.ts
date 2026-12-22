@@ -11,6 +11,7 @@ import type {
 import {
   buildCompiledResultState,
   getEmptyCompiledResultState,
+  getPlainBookMetadata,
 } from "./kindle-clippings-book-view";
 import {
   getDateFilterFromPresetOptions,
@@ -38,6 +39,20 @@ export type KindleClippingsLandingOperationDeps = {
     overrides: StoreLastImportStateOverrides,
   ) => Promise<void>;
 };
+
+/** The inputs that the tool landing Logic uses when its owner gives none. */
+export function getDefaultKindleClippingsLandingInputs(): Required<
+  Pick<
+    KindleClippingsToolLandingLogicDependencies,
+    "enrichBooks" | "now" | "redirectTo"
+  >
+> {
+  return {
+    enrichBooks: async (parsed) => getPlainBookMetadata(parsed),
+    now: () => new Date(),
+    redirectTo: (url: string) => window.location.assign(url),
+  };
+}
 
 export function getInitialKindleClippingsToolLandingState(input: {
   uiCapabilities: KindleClippingsToolLandingLogicDependencies["uiCapabilities"];

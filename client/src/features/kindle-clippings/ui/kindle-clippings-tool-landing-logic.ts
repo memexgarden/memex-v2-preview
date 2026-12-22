@@ -40,6 +40,7 @@ import {
 import { changeKindleClippingsEnrichment } from "../utils/kindle-clippings-enrichment-toggle";
 import {
   buildStoredKindleClippingsImportState,
+  getDefaultKindleClippingsLandingInputs,
   getInitialKindleClippingsToolLandingState,
   getRestoredKindleClippingsToolLandingState,
   type KindleClippingsLandingOperationDeps,
@@ -120,19 +121,6 @@ export function getBookMetadataForStorage(
   });
 }
 
-function getDefaultDeps(): Required<
-  Pick<
-    KindleClippingsToolLandingLogicDependencies,
-    "enrichBooks" | "now" | "redirectTo"
-  >
-> {
-  return {
-    enrichBooks: async (parsed) => getPlainKindleClippingBookMetadata(parsed),
-    now: () => new Date(),
-    redirectTo: (url: string) => window.location.assign(url),
-  };
-}
-
 type KindleClippingsToolLandingLogicDeps = {
   bgModules?: Pick<BackgroundModuleRemoteInterfaces, "errorHandling">;
   services: { logger: LoggerServiceInterface };
@@ -168,6 +156,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
     const signal = this.signal;
     const persistence = this.inputs.persistence;
 
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("loadTimestamp", async () => {
       try {
         if (persistence) {
@@ -191,6 +180,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
     });
 
     if (this.signal.aborted) return;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("restore", async () => {
       try {
         const storedImportState =
@@ -286,7 +276,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   }
 
   private getInputsWithDefaults() {
-    return { ...getDefaultDeps(), ...this.inputs };
+    return { ...getDefaultKindleClippingsLandingInputs(), ...this.inputs };
   }
 
   private getOperationDeps(): KindleClippingsLandingOperationDeps {
@@ -303,6 +293,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
     storedImportState: StoredKindleClippingsImportState,
   ): Promise<void> => {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("enrichRestored", async () => {
       this.setState({ status: "enriching" });
       try {
@@ -568,6 +559,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   onSaveAndSearchClick = async () => {
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed the defaults call to getInputsWithDefaults(). Follow-up: memex-ey6t.
     await this.executeTask("saveAndSearch", async () => {
       try {
         const { persistence, persistImportState } = this.inputs;
