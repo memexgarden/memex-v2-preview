@@ -13,16 +13,12 @@ import type {
   PDFViewer,
   PDFViewerApplication,
 } from "../types/pdfjs";
-import {
-  anchor,
-  describe as describeRange,
-  describeShape,
-  purgeCache,
-} from "./pdf";
+import { anchor, describe as describeRange, purgeCache } from "./pdf";
 import {
   registerPDFViewerApplication,
   unregisterPDFViewerApplication,
 } from "./pdf-viewer-context";
+import { describeShape } from "../utils/pdf-shape-anchor";
 
 const PAGE_WIDTH = 200;
 const PAGE_HEIGHT = 400;

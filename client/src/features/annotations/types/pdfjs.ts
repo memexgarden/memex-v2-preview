@@ -177,7 +177,7 @@ export type PDFPageView = {
 
   pdfPage: PDFPageProxy;
   textLayer: TextLayer | null;
-  /** See `RenderingStates` in `../anchoring/pdf.ts`. */
+  /** See `RenderingStates` in `../utils/pdf-page-view.ts`. */
   renderingState: number;
 
   /**

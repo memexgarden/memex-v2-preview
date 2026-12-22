@@ -1,5 +1,5 @@
 import { warnOnce } from "../shared/warn-once";
-import type { Shape, ShapeAnchor } from "../types/annotator";
+import type { ShapeAnchor } from "../types/annotator";
 import type {
   PageSelector,
   TextPositionSelector,
@@ -7,17 +7,20 @@ import type {
   Selector,
   ShapeSelector,
 } from "../types/api";
-import type {
-  PDFPageProxy,
-  PDFPageView,
-  PDFViewer,
-  TextLayer,
-} from "../types/pdfjs";
-import { getCurrentPDFViewerApplication } from "./pdf-viewer-context";
+import type { PDFPageProxy } from "../types/pdfjs";
 import { translateOffsets } from "../util/normalize";
+import {
+  createPageSelector,
+  getContainingPageIndex,
+  getPageView,
+  getPDFViewer,
+  isTextLayerRenderingDone,
+  RenderingStates,
+} from "../utils/pdf-page-view";
+import { anchorShape } from "../utils/pdf-shape-anchor";
+import { isNotSpace, stripSpaces } from "../utils/pdf-text-spaces";
 import { matchQuote } from "./match-quote";
 import { createPlaceholder } from "./placeholder";
-import { textInDOMRect } from "./text-in-rect";
 import { TextPosition, TextRange } from "./text-range";
 import { TextQuoteAnchor } from "./types";
 
@@ -29,20 +32,6 @@ type PDFTextRange = {
     /** End character offset within the page's text. */
     end: number;
   };
-};
-
-/**
- * Enum values for page rendering states (IRenderableView#renderingState)
- * in PDF.js. Taken from web/pdf_rendering_queue.js in the PDF.js library.
- *
- * Reproduced here because this enum is not exported consistently across
- * different versions of PDF.js
- */
-export const RenderingStates = {
-  INITIAL: 0,
-  RUNNING: 1,
-  PAUSED: 2,
-  FINISHED: 3,
 };
 
 // Caches for performance.
@@ -77,168 +66,6 @@ function quotePositionCacheKey(quote: string, pos?: number) {
 function getNodeTextLayer(node: Node | Element): Element | null {
   const el = "closest" in node ? node : node.parentElement;
   return el?.closest(".textLayer") ?? null;
-}
-
-function getSyntheticPageView(pageIndex: number): PDFPageView | null {
-  const page = document.querySelector(
-    `.page[data-page-number="${pageIndex + 1}"]`,
-  ) as HTMLElement | null;
-  if (!page) {
-    return null;
-  }
-
-  const textLayer = page.querySelector(".textLayer") as HTMLElement | null;
-  const pageWidth = page.clientWidth;
-  const pageHeight = page.clientHeight;
-  const pageLabel =
-    page.getAttribute("data-page-label") ??
-    page.getAttribute("data-page-number") ??
-    `${pageIndex + 1}`;
-
-  return {
-    div: page,
-    pageLabel,
-    renderingState: RenderingStates.FINISHED,
-    textLayer: textLayer
-      ? {
-          div: textLayer,
-          renderingDone: true,
-        }
-      : null,
-    viewport: {
-      viewBox: [0, 0, pageWidth, pageHeight],
-      userUnit: 1,
-      width: pageWidth,
-      height: pageHeight,
-      convertToViewportPoint: (x: number, y: number) => [x, pageHeight - y],
-      convertToPdfPoint: (x: number, y: number) => [x, pageHeight - y],
-    },
-    pdfPage: {
-      rotate: 0,
-      view: [0, 0, pageWidth, pageHeight],
-      getViewport: ({ scale = 1 }) => ({
-        viewBox: [0, 0, pageWidth, pageHeight],
-        userUnit: 1,
-        width: pageWidth * scale,
-        height: pageHeight * scale,
-        convertToViewportPoint: (x: number, y: number) => [
-          x * scale,
-          pageHeight * scale - y * scale,
-        ],
-        convertToPdfPoint: (x: number, y: number) => [
-          x / scale,
-          pageHeight - y / scale,
-        ],
-      }),
-      getTextContent: async () => ({
-        items: textLayer
-          ? Array.from(textLayer.querySelectorAll("span")).map((span) => ({
-              str: span.textContent ?? "",
-            }))
-          : [],
-      }),
-      render: () =>
-        ({
-          promise: Promise.resolve(),
-        }) as { promise: Promise<void> },
-    },
-    getPagePoint: (x: number, y: number) => [x, pageHeight - y],
-  };
-}
-
-function getSyntheticPDFViewer(): PDFViewer | null {
-  const pages = Array.from(
-    document.querySelectorAll(".page[data-page-number]"),
-  ) as HTMLElement[];
-
-  if (pages.length === 0) {
-    return null;
-  }
-
-  const viewerRoot = pages[0]?.parentElement ?? document.body;
-
-  if (!viewerRoot) {
-    return null;
-  }
-
-  return {
-    currentScaleValue: "page-width",
-    pagesCount: pages.length,
-    viewer: viewerRoot,
-    eventBus: {
-      on: () => undefined,
-      off: () => undefined,
-    },
-    getPageView: (pageIndex: number) => getSyntheticPageView(pageIndex),
-    update: () => undefined,
-  };
-}
-
-/**
- * Get the PDF.js viewer application.
- */
-function getPDFViewer(): PDFViewer {
-  const pdfViewerApplication = getCurrentPDFViewerApplication();
-
-  if (pdfViewerApplication?.pdfViewer) {
-    return pdfViewerApplication.pdfViewer;
-  }
-
-  const syntheticViewer = getSyntheticPDFViewer();
-  if (syntheticViewer) {
-    return syntheticViewer;
-  }
-
-  throw new Error("PDFViewerApplication is not available");
-}
-
-/**
- * Returns the view into which a PDF page is drawn.
- *
- * If called while the PDF document is still loading, this will delay until
- * the document loading has progressed far enough for a `PDFPageView` and its
- * associated `PDFPage` to be ready.
- */
-async function getPageView(pageIndex: number): Promise<PDFPageView> {
-  const pdfViewer = getPDFViewer();
-  let pageView = pdfViewer.getPageView(pageIndex);
-
-  if (!pageView || !pageView.pdfPage) {
-    // If the document is still loading, wait for the `pagesloaded` event.
-    //
-    // Note that loading happens in several stages. Initially the page view
-    // objects do not exist (`pageView` will be nullish), then after the
-    // "pagesinit" event, the page view exists but it does not have a `pdfPage`
-    // property set, then finally after the "pagesloaded" event, it will have
-    // a "pdfPage" property.
-    pageView = await new Promise((resolve) => {
-      const onPagesLoaded = () => {
-        if (pdfViewer.eventBus) {
-          pdfViewer.eventBus.off("pagesloaded", onPagesLoaded);
-        } else {
-          document.removeEventListener("pagesloaded", onPagesLoaded);
-        }
-
-        resolve(pdfViewer.getPageView(pageIndex));
-      };
-
-      if (pdfViewer.eventBus) {
-        pdfViewer.eventBus.on("pagesloaded", onPagesLoaded);
-      } else {
-        // Old PDF.js versions (< 1.6.210) use DOM events.
-        document.addEventListener("pagesloaded", onPagesLoaded);
-      }
-    });
-  }
-
-  return pageView!;
-}
-
-function getTextLayerFromPoint(x: number, y: number): HTMLElement | undefined {
-  return document
-    .elementsFromPoint(x, y)
-    .find((el) => el.classList.contains("textLayer")) as
-    HTMLElement | undefined;
 }
 
 /**
@@ -345,47 +172,6 @@ async function findPageByOffset(offset: number): Promise<PageOffset> {
 }
 
 /**
- * Return true if `char` is ASCII whitespace or a nonbreaking space (U+00A0).
- */
-function isSpace(char: string) {
-  switch (char) {
-    case " ":
-    case "\f":
-    case "\n":
-    case "\r":
-    case "\t":
-    case "\v":
-    case "\u00a0": // nbsp
-      return true;
-    default:
-      return false;
-  }
-}
-
-const isNotSpace = (char: string) => !isSpace(char);
-
-/**
- * Determines if provided text layer is done rendering.
- * It works on older PDF.js versions which expose a public `renderingDone` prop,
- * and newer versions as well
- */
-export function isTextLayerRenderingDone(textLayer: TextLayer): boolean {
-  if (textLayer.renderingDone !== undefined) {
-    return textLayer.renderingDone;
-  }
-
-  if (!textLayer.div) {
-    return false;
-  }
-
-  // When a Page is rendered, the div gets an element with the class
-  // endOfContent appended to it. If that element exists, we can consider the
-  // text layer is done rendering.
-  // See https://github.com/mozilla/pdf.js/blob/1ab9ab67eed886f27127bd801bc349949af5054e/web/text_layer_builder.js#L103-L107
-  return textLayer.div.querySelector(".endOfContent") !== null;
-}
-
-/**
  * Locate the DOM Range which a position selector refers to.
  *
  * If the page is off-screen it may be in an unrendered state, in which case
@@ -463,25 +249,6 @@ async function anchorByPosition(
   range.setStartBefore(placeholder);
   range.setEndAfter(placeholder);
   return range;
-}
-
-/**
- * Return a string with spaces stripped.
- *
- * This function optimizes for performance of stripping the main space chars
- * that PDF.js generates over handling all kinds of whitespace that could
- * occur in a string.
- */
-function stripSpaces(str: string) {
-  let stripped = "";
-  for (let i = 0; i < str.length; i++) {
-    const char = str[i];
-    if (isSpace(char)) {
-      continue;
-    }
-    stripped += char;
-  }
-  return stripped;
 }
 
 /**
@@ -728,79 +495,6 @@ export async function anchor(
   }
 }
 
-function clamp(x: number, min: number, max: number): number {
-  return Math.max(Math.min(x, max), min);
-}
-
-async function anchorShape(
-  pageSelector: PageSelector,
-  shapeSelector: ShapeSelector,
-): Promise<ShapeAnchor> {
-  const viewer = getPDFViewer();
-  if (
-    typeof pageSelector.index !== "number" ||
-    pageSelector.index < 0 ||
-    pageSelector.index >= viewer.pagesCount
-  ) {
-    throw new Error("PDF page index is invalid");
-  }
-
-  const pageView = await getPageView(pageSelector.index);
-  const anchor = pageView.div;
-  const viewport = pageView.viewport;
-
-  const clampCoord = (coord: number) => clamp(coord, 0, 1);
-
-  // Map the user-space coordinates of the shape to coordinates relative to the
-  // PDF page container, where the top-left is (0, 0) and the bottom right is
-  // (1, 1).
-  let shape: Shape;
-  switch (shapeSelector.shape.type) {
-    case "rect":
-      {
-        const s = shapeSelector.shape;
-        let [left, top] = viewport.convertToViewportPoint(s.left, s.top);
-        let [right, bottom] = viewport.convertToViewportPoint(
-          s.right,
-          s.bottom,
-        );
-        if (right < left) {
-          [left, right] = [right, left];
-        }
-        if (bottom < top) {
-          [top, bottom] = [bottom, top];
-        }
-        shape = {
-          type: "rect",
-          left: clampCoord(left / viewport.width),
-          top: clampCoord(top / viewport.height),
-          right: clampCoord(right / viewport.width),
-          bottom: clampCoord(bottom / viewport.height),
-        };
-      }
-      break;
-    case "point":
-      {
-        const s = shapeSelector.shape;
-        const [x, y] = pageView.viewport.convertToViewportPoint(s.x, s.y);
-        shape = {
-          type: "point",
-          x: clampCoord(x / viewport.width),
-          y: clampCoord(y / viewport.height),
-        };
-      }
-      break;
-    default:
-      throw new Error("Unsupported shape in shape selector");
-  }
-
-  return {
-    anchor,
-    shape,
-    coordinates: "anchor",
-  };
-}
-
 /**
  * Prepare a DOM range for generating selectors and find the containing text layer.
  *
@@ -844,21 +538,6 @@ export function canDescribe(range: Range) {
   }
 }
 
-function getContainingPageIndex(el: Element): number {
-  const page = el.closest(".page");
-
-  // `data-page-number` contains the 1-based page number. If the visible page
-  // number is not numeric (eg. "i"), that will be stored in `data-page-label`.
-  const pageNumber = parseInt(page?.getAttribute("data-page-number") ?? "");
-
-  /* istanbul ignore next */
-  if (!Number.isInteger(pageNumber)) {
-    throw new Error("Unable to get page number from element");
-  }
-
-  return pageNumber - 1;
-}
-
 /**
  * Return the position, quote, and page selectors for a DOM `Range`.
  * Save the selectors with an annotation and pass them to `anchor` to restore
@@ -892,159 +571,6 @@ export async function describe(range: Range): Promise<Selector[]> {
   const pageSelector = createPageSelector(pageView, startPageIndex);
 
   return [position, quote, pageSelector];
-}
-
-type PDFPoint = {
-  pageIndex: number;
-  x: number;
-  y: number;
-};
-
-/**
- * Map a point in viewport coordinates to a point in PDF user space coordinates.
- *
- * Returns `null` if the specified viewport coordinates are not in any PDF page.
- */
-async function mapViewportToPDF(
-  x: number,
-  y: number,
-): Promise<PDFPoint | null> {
-  const elements = document.elementsFromPoint(x, y);
-  for (const el of elements) {
-    if (!el.classList.contains("page")) {
-      continue;
-    }
-    const pageIndex = getContainingPageIndex(el);
-
-    const pageStyle = getComputedStyle(el);
-    const leftBorder = parseFloat(pageStyle.borderLeftWidth);
-    const topBorder = parseFloat(pageStyle.borderTopWidth);
-
-    const pageViewRect = el.getBoundingClientRect();
-    const pageViewX = x - pageViewRect.left - leftBorder;
-    const pageViewY = y - pageViewRect.top - topBorder;
-    const pdfPageView = await getPageView(pageIndex);
-    const [userX, userY] = pdfPageView.getPagePoint(pageViewX, pageViewY);
-
-    return {
-      pageIndex,
-      x: userX,
-      y: userY,
-    };
-  }
-  return null;
-}
-
-function createPageSelector(
-  view: PDFPageView,
-  pageIndex: number,
-): PageSelector {
-  return {
-    type: "PageSelector",
-    index: pageIndex,
-    label: view.pageLabel ?? `${pageIndex + 1}`,
-  };
-}
-
-export async function describeShape(shape: Shape): Promise<Selector[]> {
-  const pageBoundingBox = (page: PDFPageProxy) => {
-    const [viewLeft, viewBottom, viewRight, viewTop] = page.view;
-    return {
-      left: viewLeft,
-      top: viewTop,
-      right: viewRight,
-      bottom: viewBottom,
-    };
-  };
-
-  const textFromRect = (textLayer: HTMLElement, rect: DOMRect) => {
-    // Set a limit on how much text is included in thumbnails, to avoid shape
-    // selector objects becoming too large.
-    const maxTextLen = 256;
-    return textInDOMRect(textLayer, rect).slice(0, maxTextLen);
-  };
-
-  switch (shape.type) {
-    case "rect": {
-      const [topLeft, bottomRight] = await Promise.all([
-        mapViewportToPDF(shape.left, shape.top),
-        mapViewportToPDF(shape.right, shape.bottom),
-      ]);
-      if (!topLeft) {
-        throw new Error("Top-left point is not in a page");
-      }
-      if (!bottomRight) {
-        throw new Error("Bottom-right point is not in a page");
-      }
-
-      if (topLeft.pageIndex !== bottomRight.pageIndex) {
-        throw new Error("Shape must start and end on same page");
-      }
-
-      const pageView = await getPageView(topLeft.pageIndex);
-      const pdfRect = {
-        type: "rect",
-        left: topLeft.x,
-        top: topLeft.y,
-        right: bottomRight.x,
-        bottom: bottomRight.y,
-      } as const;
-
-      const textLayer = getTextLayerFromPoint(shape.left, shape.top);
-      let text;
-      if (textLayer) {
-        const rect = new DOMRect(
-          shape.left,
-          shape.top,
-          shape.right - shape.left,
-          shape.bottom - shape.top,
-        );
-        text = textFromRect(textLayer, rect);
-      }
-
-      return [
-        createPageSelector(pageView, topLeft.pageIndex),
-        {
-          type: "ShapeSelector",
-          anchor: "page",
-          shape: pdfRect,
-          view: pageBoundingBox(pageView.pdfPage),
-          text,
-        },
-      ];
-    }
-    case "point": {
-      const point = await mapViewportToPDF(shape.x, shape.y);
-      if (!point) {
-        throw new Error("Point is not in a page");
-      }
-
-      const textLayer = getTextLayerFromPoint(shape.x, shape.y);
-      let text;
-      if (textLayer) {
-        const rect = new DOMRect(shape.x, shape.y, 1, 1);
-        text = textFromRect(textLayer, rect);
-      }
-
-      const pageView = await getPageView(point.pageIndex);
-      return [
-        createPageSelector(pageView, point.pageIndex),
-        {
-          type: "ShapeSelector",
-          anchor: "page",
-          shape: {
-            type: "point",
-            x: point.x,
-            y: point.y,
-          },
-          text,
-          view: pageBoundingBox(pageView.pdfPage),
-        },
-      ];
-    }
-    default:
-      throw new Error("Unsupported shape");
-  }
 }
 
 /**
