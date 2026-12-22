@@ -238,22 +238,26 @@ export function deferred<Value>() {
 /**
  * Replaces MutationObserver with a fake that the test fills with records.
  * The happy-dom observer keeps its listener in a WeakRef, so it can stop
- * reporting after a garbage collection.
+ * reporting after a garbage collection. The fake does not see DOM changes by
+ * itself: the test gives each record that a browser would report. It gives a
+ * record only as the observe options allow.
  */
 export function installMutationObserverFake() {
   const observers: {
     callback: MutationCallback;
     target: Node | null;
+    options: MutationObserverInit | null;
     connected: boolean;
   }[] = [];
   class FakeMutationObserver {
     private readonly entry: (typeof observers)[number];
     constructor(callback: MutationCallback) {
-      this.entry = { callback, target: null, connected: false };
+      this.entry = { callback, target: null, options: null, connected: false };
       observers.push(this.entry);
     }
-    observe(target: Node) {
+    observe(target: Node, options: MutationObserverInit) {
       this.entry.target = target;
+      this.entry.options = options;
       this.entry.connected = true;
     }
     disconnect() {
@@ -266,14 +270,21 @@ export function installMutationObserverFake() {
   vi.stubGlobal("MutationObserver", FakeMutationObserver);
   return {
     connected: () => observers.filter((entry) => entry.connected),
-    /** Gives a child list record to each observer of a node that holds the target. */
+    /** Gives a child list record to each observer that the options let see it. */
     deliver(record: {
       target: Node;
       addedNodes?: Node[];
       removedNodes?: Node[];
     }) {
       for (const entry of observers) {
-        if (!entry.connected || !entry.target?.contains(record.target)) {
+        const { target, options } = entry;
+        if (!entry.connected || !target || !options?.childList) {
+          continue;
+        }
+        const isObserved =
+          record.target === target ||
+          (options.subtree === true && target.contains(record.target));
+        if (!isObserved) {
           continue;
         }
         const mutation = {
