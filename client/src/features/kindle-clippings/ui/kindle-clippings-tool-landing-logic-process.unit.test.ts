@@ -157,6 +157,19 @@ describe("KindleClippingsToolLandingLogic processText", () => {
     expect(logic.state.bookMetadataEnrichmentStatus).toBe("not-requested");
   });
 
+  it("applies the current query to the parse without enrichment", async () => {
+    const { logic } = createLandingLogic();
+    logic.onEnrichChange(false);
+    logic.setQuery("systems");
+
+    await logic.processText(CLIPPINGS_TEXT);
+
+    expect(logic.state.visibleBooks.map((book) => book.clientBookKey)).toEqual([
+      ATOMIC_KEY,
+    ]);
+    expect(logic.state.selectedBookKey).toBe(ATOMIC_KEY);
+  });
+
   it("reports a failed save of the parse time", async () => {
     const { persistence } = createPersistence();
     persistence.storeLastSuccessfulParseTime.mockRejectedValueOnce(
