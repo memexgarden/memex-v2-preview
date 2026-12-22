@@ -1,5 +1,4 @@
 import type { Effect } from "effect";
-import { getOrderedWebLookupIds } from "./web-lookup-ids";
 import { getPersonalPageStatusEffect } from "./personal-page-status";
 import {
   parseContentProcessingTranscriptionProgress,
@@ -11,7 +10,6 @@ import type {
   SaveContentBulkImportProgressStatus,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type {
-  PageEntity,
   PdfContentEntity,
   PdfDocumentPage,
   PdfDocumentSource,
@@ -57,7 +55,6 @@ import type {
   SearchRetrievalDebugResultScore,
 } from "@app/common/features/cloud-functions/services/types";
 import { cleanObject } from "@app/common/utils/clean-object";
-import { inferLookupContentTypesFromExternalId } from "./lookup-content-types";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
@@ -81,10 +78,7 @@ import { isGloballySharedUserSelector } from "@app/common/features/page-interact
 import {
   isUuidString,
   mapAnnotationTextChunkSelectorContentIdDeterministic,
-  mapLegacyUserOwnedWebContentIdDeterministic,
   mapPdfContentIdDeterministic,
-  mapPublicWebContentIdDeterministic,
-  mapUserOwnedContentIdDeterministic,
   normalizePdfFingerprint,
 } from "@app/common/features/page-interactions/id-policy";
 import { getNowIso, mapTimestamps } from "@app/common/storage/database-helpers";
@@ -105,13 +99,11 @@ import {
   normalizeStoredContentEntityTitleFields,
   buildLightweightContentEntity,
   LightweightContentEntityRow,
-  UserLibraryContentLookupRow,
   toCommonJson,
   NormalizeContentEntityOptions,
   normalizeStoredAnnotationContent,
   asContentEntity,
   normalizeContentEntityForUi,
-  buildContentEntityFromLibraryLookupRow,
 } from "../utils/content-entity-row-normalization";
 import { isRecord } from "../utils/is-record";
 import {
@@ -200,6 +192,14 @@ import {
   updateAutoTaggingRuleEntity,
   deleteAutoTaggingRuleEntity,
 } from "./auto-tagging-rule-storage";
+import {
+  findPageEntityByNormalizedUrl,
+  findPageEntityByExternalId,
+  findPdfContentEntityIdByFingerprint,
+  findContentInUserLibraryByExternalId,
+  getPageInfo,
+  findContentEntityIdByExternalId,
+} from "./external-id-lookup-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -2459,198 +2459,13 @@ export class PageInteractionsStorage {
     return (data ?? []) as SelectorTargetRelationshipRow[];
   }
 
-  private findContentEntityIdByExternalId = async (params: {
-    externalId: string;
-    userId?: string;
-    excludeSelectors?: boolean;
-  }): Promise<string | undefined> => {
-    let exactQuery = this.deps.storage
-      .from("content_entities")
-      .select("id, type, user_id, metadata")
-      .eq("external_id", params.externalId);
+  findPageEntityByNormalizedUrl = this.withDb(findPageEntityByNormalizedUrl);
 
-    const inferredTypes = inferLookupContentTypesFromExternalId(
-      params.externalId,
-    );
-    if (inferredTypes && inferredTypes.length > 0) {
-      exactQuery = exactQuery.in("type", inferredTypes);
-    }
-    if (params.excludeSelectors) {
-      exactQuery = exactQuery.neq("type", "selector");
-    }
+  findPageEntityByExternalId = this.withDb(findPageEntityByExternalId);
 
-    const { data: exactEntities, error: exactError } =
-      await exactQuery.limit(20);
-
-    if (exactError) {
-      throw exactError;
-    }
-
-    const webEntities = (exactEntities ?? []).filter(
-      (entity) => entity.type === "web",
-    );
-    if (webEntities.length > 0) {
-      const publicWebId = await mapPublicWebContentIdDeterministic({
-        externalId: params.externalId,
-      });
-      const sharedPublicWebEntity = webEntities.find(
-        (entity) =>
-          entity.id === publicWebId &&
-          (entity.metadata as { public_web_scope?: unknown } | null)
-            ?.public_web_scope === "shared-public-web",
-      );
-      if (sharedPublicWebEntity?.id) {
-        return sharedPublicWebEntity.id;
-      }
-
-      const preferredWebIds = params.userId
-        ? [
-            await mapUserOwnedContentIdDeterministic({
-              userId: params.userId,
-              type: "web",
-              externalId: params.externalId,
-            }),
-            await mapLegacyUserOwnedWebContentIdDeterministic({
-              userId: params.userId,
-              externalId: params.externalId,
-            }),
-            publicWebId,
-          ]
-        : [publicWebId];
-
-      for (const preferredId of preferredWebIds) {
-        if (webEntities.some((entity) => entity.id === preferredId)) {
-          return preferredId;
-        }
-      }
-
-      const fallbackWebEntity = webEntities.find((entity) =>
-        params.userId
-          ? entity.user_id === params.userId || entity.user_id == null
-          : entity.user_id == null,
-      );
-      if (fallbackWebEntity?.id) {
-        return fallbackWebEntity.id;
-      }
-    }
-
-    const exactEntity = (exactEntities ?? []).find((entity) => {
-      if (entity.type !== "web") {
-        return true;
-      }
-      return params.userId
-        ? entity.user_id === params.userId || entity.user_id == null
-        : entity.user_id == null;
-    });
-    if (exactEntity?.id) {
-      return exactEntity.id;
-    }
-
-    return undefined;
-  };
-
-  findPageEntityByNormalizedUrl = async (
-    normalized_url: string,
-    options: {
-      user_id: string;
-      includeHtml?: boolean;
-      includeFullText?: boolean;
-    },
-  ): Promise<PageEntity | undefined> => {
-    const userId = await this.getUserId(options);
-
-    const entityId = await this.findContentEntityIdByExternalId({
-      externalId: normalized_url,
-      userId,
-    });
-    if (!entityId) {
-      return undefined;
-    }
-
-    const entities = await getContentEntitiesByRpc(
-      this.deps.storage,
-      userId,
-      [entityId],
-      ["web"],
-      undefined,
-      {
-        includeHtml: options?.includeHtml,
-        includeFullText: options?.includeFullText,
-      },
-    );
-    return entities[0] as PageEntity | undefined;
-  };
-
-  findPageEntityByExternalId = async (
-    contentId: string,
-    options: {
-      user_id: string;
-      includeHtml?: boolean;
-      includeFullText?: boolean;
-    },
-  ): Promise<ContentEntity | undefined> => {
-    const userId = await this.getUserId(options);
-
-    const entityId = await this.findContentEntityIdByExternalId({
-      externalId: contentId,
-      userId,
-    });
-    if (!entityId) {
-      return undefined;
-    }
-
-    const entities = await getContentEntitiesByRpc(
-      this.deps.storage,
-      userId,
-      [entityId],
-      undefined,
-      undefined,
-      {
-        includeHtml: options?.includeHtml,
-        includeFullText: options?.includeFullText,
-      },
-    );
-    return entities[0];
-  };
-
-  findPdfContentEntityIdByFingerprint = async (
-    fingerprint: string,
-  ): Promise<string | undefined> => {
-    const normalizedFingerprint = normalizePdfFingerprint(fingerprint);
-    const deterministicPdfContentId = await mapPdfContentIdDeterministic({
-      fingerprint: normalizedFingerprint,
-    });
-
-    const { data: deterministicRow, error: deterministicError } =
-      await this.deps.storage
-        .from("content_entities")
-        .select("id")
-        .eq("type", "pdf")
-        .eq("id", deterministicPdfContentId)
-        .maybeSingle();
-
-    if (deterministicError) {
-      throw deterministicError;
-    }
-
-    if (deterministicRow?.id) {
-      return deterministicRow.id;
-    }
-
-    const { data, error } = await this.deps.storage
-      .from("content_entities")
-      .select("id")
-      .eq("type", "pdf")
-      .eq("external_id", normalizedFingerprint)
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data?.id;
-  };
+  findPdfContentEntityIdByFingerprint = this.withDb(
+    findPdfContentEntityIdByFingerprint,
+  );
 
   listContentEntitiesForChunkBackfill = async (params: {
     afterId?: string;
@@ -3726,164 +3541,9 @@ export class PageInteractionsStorage {
     );
   }
 
-  findContentInUserLibraryByExternalId = async (
-    externalId: string,
-    options: {
-      user_id: string;
-      includeHtml?: boolean;
-      includeFullText?: boolean;
-    },
-  ): Promise<ContentEntity | undefined> => {
-    try {
-      const userId = await this.getUserId(options);
-
-      let exactQuery = this.deps.storage
-        .from("content_entities")
-        .select("id, type, user_id")
-        .eq("external_id", externalId);
-
-      const inferredTypes = inferLookupContentTypesFromExternalId(externalId);
-      if (inferredTypes && inferredTypes.length > 0) {
-        exactQuery = exactQuery.in("type", inferredTypes);
-      }
-
-      const { data: exactEntities, error: exactError } = await exactQuery
-        .neq("type", "selector")
-        .limit(20);
-
-      if (exactError) {
-        throw exactError;
-      }
-
-      const candidateEntities = (exactEntities ?? []).filter((entity) => {
-        if (entity.type !== "web") {
-          return true;
-        }
-        return entity.user_id === userId || entity.user_id == null;
-      });
-      const candidateEntityIds = candidateEntities
-        .filter((entity) => {
-          if (entity.type !== "web") {
-            return true;
-          }
-          return entity.user_id === userId || entity.user_id == null;
-        })
-        .map((entity) => entity.id);
-
-      if (candidateEntityIds.length === 0) {
-        const aliasEntityId = await this.findContentEntityIdByExternalId({
-          externalId,
-          userId,
-          excludeSelectors: true,
-        });
-        if (aliasEntityId) {
-          candidateEntityIds.push(aliasEntityId);
-        }
-      }
-
-      if (candidateEntityIds.length === 0) {
-        return undefined;
-      }
-
-      const isWebLookup =
-        inferredTypes?.includes("web") ||
-        (exactEntities ?? []).some((entity) => entity.type === "web");
-      const libraryRow = isWebLookup
-        ? await this.findWebLibraryContentRowByExternalId({
-            userId,
-            externalId,
-            candidateEntities,
-            candidateEntityIds,
-          })
-        : await this.findLatestLibraryContentRowByContentIds({
-            userId,
-            contentIds: candidateEntityIds,
-          });
-      if (!libraryRow) {
-        return undefined;
-      }
-
-      const tagsByContentId = await this.getCanonicalTagsForContentIds(userId, [
-        libraryRow.content_id,
-      ]);
-
-      return buildContentEntityFromLibraryLookupRow(
-        libraryRow,
-        tagsByContentId.get(libraryRow.content_id)?.tagIds ?? [],
-        tagsByContentId.get(libraryRow.content_id)?.tagRatings ?? {},
-        {
-          includeHtml: options?.includeHtml,
-          includeFullText: options?.includeFullText,
-        },
-      );
-    } catch (error) {
-      console.error("findContentInUserLibraryByExternalId error:", error);
-      return undefined;
-    }
-  };
-
-  private async findLatestLibraryContentRowByContentIds(params: {
-    userId: string;
-    contentIds: string[];
-  }): Promise<UserLibraryContentLookupRow | null> {
-    const { data, error } = await this.deps.storage
-      .from("user_content_entities")
-      .select(
-        "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-      )
-      .in("content_id", params.contentIds)
-      .eq("user_id", params.userId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle<UserLibraryContentLookupRow>();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
-  }
-
-  private async findLibraryContentRowByContentId(params: {
-    userId: string;
-    contentId: string;
-  }): Promise<UserLibraryContentLookupRow | null> {
-    const { data, error } = await this.deps.storage
-      .from("user_content_entities")
-      .select(
-        "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-      )
-      .eq("content_id", params.contentId)
-      .eq("user_id", params.userId)
-      .limit(1)
-      .maybeSingle<UserLibraryContentLookupRow>();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
-  }
-
-  private async findWebLibraryContentRowByExternalId(params: {
-    userId: string;
-    externalId: string;
-    candidateEntities: Array<{ id: string; user_id: string | null }>;
-    candidateEntityIds: string[];
-  }): Promise<UserLibraryContentLookupRow | null> {
-    const lookupContentIds = await getOrderedWebLookupIds(params);
-    for (const contentId of lookupContentIds) {
-      const libraryRow = await this.findLibraryContentRowByContentId({
-        userId: params.userId,
-        contentId,
-      });
-      if (libraryRow) {
-        return libraryRow;
-      }
-    }
-
-    return null;
-  }
+  findContentInUserLibraryByExternalId = this.withDb(
+    findContentInUserLibraryByExternalId,
+  );
 
   createTagEntity = this.withDb(createTagEntity);
 
@@ -4728,17 +4388,7 @@ export class PageInteractionsStorage {
     return data;
   };
 
-  getPageInfo = async (
-    normalized_url: string,
-    options: { user_id: string },
-  ): Promise<PageEntity | null> => {
-    const page = await this.findPageEntityByNormalizedUrl(
-      normalized_url,
-      options,
-    );
-    if (!page) return null;
-    return page;
-  };
+  getPageInfo = this.withDb(getPageInfo);
 
   listFailedUrlInboxEntries = async (
     userId: string,
@@ -6466,7 +6116,7 @@ export class PageInteractionsStorage {
     externalId: string,
     userId: string,
   ): Promise<ContentEntity | null> => {
-    const entityId = await this.findContentEntityIdByExternalId({
+    const entityId = await findContentEntityIdByExternalId(this.deps.storage, {
       externalId,
       userId,
       excludeSelectors: true,
