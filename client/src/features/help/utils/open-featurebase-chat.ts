@@ -3,6 +3,10 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import type { FeaturebaseConfig } from "@/features/help/featurebase-sdk";
 import { getFeaturebaseHelpUrl } from "./featurebase-url";
 import { scheduleFeaturebaseOverlayLayerRefresh } from "./featurebase-overlay-layer";
+import {
+  type FeaturebaseSupportChatVisibilityDetail,
+  FEATUREBASE_SUPPORT_CHAT_VISIBILITY_EVENT,
+} from "../types";
 
 type FeaturebaseUser = {
   id?: string;
@@ -12,13 +16,6 @@ type FeaturebaseUser = {
 
 export const FEATUREBASE_SUPPORT_CHAT_UNAVAILABLE_EVENT =
   "memex:featurebase-support-chat-unavailable";
-
-export const FEATUREBASE_SUPPORT_CHAT_VISIBILITY_EVENT =
-  "memex:featurebase-support-chat-visibility";
-
-export type FeaturebaseSupportChatVisibilityDetail = {
-  isOpen: boolean;
-};
 
 export type FeaturebaseSupportChatUnavailableDetail = {
   helpCenterUrl: string;

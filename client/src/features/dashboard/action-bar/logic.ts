@@ -16,7 +16,7 @@ import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import {
   FEATUREBASE_SUPPORT_CHAT_VISIBILITY_EVENT,
   type FeaturebaseSupportChatVisibilityDetail,
-} from "@/features/help/utils/open-featurebase-chat";
+} from "@/features/help/types";
 import { AddContentShortcutController } from "./add-content-shortcuts";
 import {
   type DashboardActionBarState,
