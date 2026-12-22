@@ -79,7 +79,10 @@ export function createInstagramEnrichmentLogic({
   contentSummaryWorkflow,
 }: AppDeps & {
   imageAnalysis: Pick<ImageAnalysisLogic, "analyzeRemoteImageForIndexing">;
-  instagramContentData: InstagramContentDataLogic;
+  instagramContentData: Pick<
+    InstagramContentDataLogic,
+    "getInstagramPostData" | "getInstagramProfileData"
+  >;
   contentSummaryWorkflow: ContentSummaryWorkflow;
 }): InstagramEnrichmentLogic {
   const appDeps = { services, storage };

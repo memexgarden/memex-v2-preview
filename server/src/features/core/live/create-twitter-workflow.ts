@@ -13,7 +13,13 @@ export function createTwitterWorkflow({
   services,
   twitter,
 }: Pick<BackendLogicDeps, "storage" | "services"> & {
-  twitter: TwitterLogic;
+  twitter: Pick<
+    TwitterLogic,
+    | "getTwitterProfileData"
+    | "hasTwitterImageAsset"
+    | "uploadTwitterImageAsset"
+    | "uploadTwitterProfileImageAsset"
+  >;
 }): TwitterWorkflow {
   const twitterBroadcast = new TwitterBroadcastLogic({
     storage: {},

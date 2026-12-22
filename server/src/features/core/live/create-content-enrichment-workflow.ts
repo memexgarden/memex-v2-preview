@@ -37,7 +37,10 @@ export function createContentEnrichmentWorkflow({
     "analyzeRemoteImageForIndexing" | "analyzeTransformedStorageImage"
   >;
   twitter: Pick<TwitterLogic, "uploadTwitterProfileImageAsset">;
-  instagramContentData: InstagramContentDataLogic;
+  instagramContentData: Pick<
+    InstagramContentDataLogic,
+    "getInstagramPostData" | "getInstagramProfileData"
+  >;
   contentSummaryWorkflow: ContentSummaryWorkflow;
 }): ContentEnrichmentWorkflow {
   const twitterProfileEnrichment = createTwitterProfileEnrichmentLogic({

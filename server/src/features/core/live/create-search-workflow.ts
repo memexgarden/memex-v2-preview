@@ -59,7 +59,13 @@ export function createSearchWorkflow({
   > & {
     evaluateJev: JevSearchDeps["evaluateJev"];
     executeProviderRuntimeTask: ProviderRuntimeTaskWorkflow["executeProviderRuntimeTask"];
-    chunkIndexing: QdrantChunkIndexingLogicPlugin;
+    chunkIndexing: Pick<
+      QdrantChunkIndexingLogicPlugin,
+      | "collectUserSearchIndexTargets"
+      | "prepare"
+      | "syncDeletedUserSearchIndex"
+      | "syncEntity"
+    >;
     searchIndexing: SearchIndexing;
     /** The search workflow after its operations are bound to Storage. */
     getBoundSearchWorkflow: () => Pick<

@@ -19,7 +19,10 @@ export function createSocialSaveWorkflow({
   instagramContentData,
   twitter,
 }: Pick<BackendLogicProps<never, "rumble">, "services"> & {
-  instagramContentData: InstagramContentDataLogic;
+  instagramContentData: Pick<
+    InstagramContentDataLogic,
+    "getInstagramPostData" | "getInstagramProfileData"
+  >;
   twitter: Pick<TwitterLogic, "getTweetSaveData" | "getTwitterProfileData">;
 }): SocialSaveWorkflow {
   const rumbleSave = new RumbleSaveLogic({
