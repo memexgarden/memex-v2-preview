@@ -204,9 +204,10 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
   private async getUploadAuthOptions(expectedUserId?: string) {
     if (expectedUserId === undefined) return undefined;
     return {
-      accessToken: await requireCurrentAccountAccessToken(
-        this.deps.services.auth,
-        expectedUserId,
+      accessToken: requireCurrentAccountAccessToken(
+        await this.deps.services.auth.getCurrentSession({
+          userId: expectedUserId,
+        }),
       ),
     };
   }

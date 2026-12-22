@@ -1,4 +1,4 @@
-import type { AppAuthServiceInterface } from "../services/types";
+import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 
 const ACCOUNT_CHANGED = "ACCOUNT_CHANGED";
 
@@ -19,11 +19,9 @@ export function isAccountChangedError(error: unknown): boolean {
   );
 }
 
-export async function requireCurrentAccountAccessToken(
-  auth: Pick<AppAuthServiceInterface, "getCurrentSession">,
-  userId: string,
-): Promise<string> {
-  const session = await auth.getCurrentSession({ userId });
+export function requireCurrentAccountAccessToken(
+  session: AuthSessionPayload | null,
+): string {
   if (!session?.accessToken) throw new AccountChangedError();
   return session.accessToken;
 }
