@@ -1,0 +1,314 @@
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import {
+  createInitialAgentChatState,
+  getAgentChatState,
+} from "../utils/agent-chat-state";
+import { EMPTY_DOC } from "./chat-content-helpers";
+import {
+  editorNodeHasStructuredReferences,
+  extractPlainTextFromEditorNode,
+  hasMeaningfulEditorContent,
+  initializeCopyMenuStates,
+  initializeEditModes,
+  initializeSearchStates,
+  initializeTagPickerStates,
+} from "./chat-message-helpers";
+import type { AIChatViewSourceSnapshot } from "./ai-chat-logic-types";
+import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
+import { detachActiveStream } from "./ai-chat-stream-sessions";
+
+export type AIChatThreadCreationContext = Pick<
+  AIChatOperationContext,
+  | "aiChatSettings"
+  | "deps"
+  | "executeTask"
+  | "fields"
+  | "getEditorCacheId"
+  | "getInputs"
+  | "getLiveGlobalState"
+  | "getSignal"
+  | "getState"
+  | "hasExplicitChatModelSelection"
+  | "hasValidOpenRouterApiKey"
+  | "isDebugAskAIEnabled"
+  | "liveViewSource"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "loadSelectedModelMetadata"
+  | "plugins"
+  | "resetComposerInstantExecute"
+  | "setState"
+  | "syncAgentActivityClock"
+  | "unavailableChatModelMessage"
+>;
+
+export async function createNewThreadWithConfirmation(
+  ctx: AIChatThreadCreationContext,
+): Promise<void> {
+  if (ctx.getInputs().readOnly) {
+    return;
+  }
+
+  if (isNewThreadDisabled(ctx)) {
+    return;
+  }
+
+  if (
+    shouldConfirmNewThreadCreation(ctx) &&
+    !(await ctx.plugins.confirmation.request({
+      title: "Discard draft",
+      description: "Start a new chat and discard the current draft?",
+      confirmLabel: "Discard",
+    }))
+  ) {
+    return;
+  }
+
+  await createNewThread(ctx);
+}
+
+export async function createNewThread(ctx: AIChatThreadCreationContext) {
+  if (ctx.getInputs().readOnly) {
+    return;
+  }
+
+  if (ctx.isDebugAskAIEnabled()) {
+    ctx.deps.services.logger.debug(
+      "[AskAI][ai-chat-logic] createNewThread:start",
+      {
+        currentThreadId: ctx.getState().threadId,
+        agentSessionId: ctx.getInputs().agentSessionId,
+        draftEditorGeneration: ctx.getState().draftEditorGeneration,
+        messages: ctx.getState().messages.map((message) => ({
+          id: message.id,
+          role: message.llmMessage?.role ?? "draft",
+        })),
+      },
+    );
+  }
+  detachActiveStream(ctx);
+  ctx.fields.readOnlyLoadedThreadId = null;
+  ctx.fields.messageEditSnapshots.clear();
+  ctx.fields.lastAuthFailureProvider = null;
+
+  const initialEmptyMessage: ChatMessageEntity = {
+    id: 1,
+    content: EMPTY_DOC,
+  };
+
+  const draftEditorId = ctx.getEditorCacheId("1");
+  if (ctx.getLiveGlobalState().activeEditorId === draftEditorId) {
+    ctx.deps.globalLogic.setActiveEditorId(null);
+  }
+
+  ctx.getInputs().onAgentSessionChange?.(undefined);
+  if (ctx.isDebugAskAIEnabled()) {
+    ctx.deps.services.logger.debug(
+      "[AskAI][ai-chat-logic] createNewThread:setState",
+      {
+        draftEditorGenerationBefore: ctx.getState().draftEditorGeneration,
+        draftEditorGenerationAfter: ctx.getState().draftEditorGeneration + 1,
+      },
+    );
+  }
+
+  const messages = [initialEmptyMessage];
+  ctx.resetComposerInstantExecute();
+  ctx.setState({
+    loadState: "pristine",
+    sendMessageError: null,
+    threadLoadState: "pristine",
+    threadLoadError: null,
+    streamingStage: null,
+    referencePersistenceState: "pristine",
+    referencePersistenceLastError: null,
+    referencePersistenceStats: null,
+    threadId: undefined,
+    threadTimelineKey: `new-thread:${ctx.getState().draftEditorGeneration + 1}`,
+    loadingThreadId: undefined,
+    draftEditorGeneration: ctx.getState().draftEditorGeneration + 1,
+    messages,
+    referenceCounter: 1,
+    isStreaming: false,
+    queuedFollowUpMessages: [],
+    editingQueuedFollowUpId: null,
+    showAllQueuedFollowUps: false,
+    streamingMarkdown: null,
+    streamingReasoning: null,
+    reasoningByMessageId: {},
+    steeredMessagesByMessageId: {},
+    activeMessageId: null,
+    inputContent: EMPTY_DOC,
+    showThreadHistory: false,
+    editModes: initializeEditModes(messages),
+    isSearchOpen: initializeSearchStates(messages),
+    isTagPickerOpen: initializeTagPickerStates(messages),
+    isCopyMenuOpen: initializeCopyMenuStates(messages),
+    responseNotesByMessageId: {},
+    existingReferenceIds: [],
+    missingReferenceIds: [],
+    referenceMap: {},
+    targetMessageId: undefined,
+    ...getAgentChatState(createInitialAgentChatState()),
+    isAgentActivityHistoryExpanded: false,
+    expandedAgentActivitySectionIds: {},
+    approvalActionSelections: {},
+    decidingApprovalIds: {},
+    threadRuntime: undefined,
+    isHistoryOnlyThread: false,
+    providerConversationRevision: undefined,
+    selectedModelSource: undefined,
+    openRouterRuntimeModelId: undefined,
+    providerRuntimeConnectionId: undefined,
+    providerRuntimeModelId: undefined,
+  });
+  await loadModelsForCurrentRuntime(ctx, { cachedOnly: true });
+}
+
+export async function deleteThread(
+  ctx: AIChatThreadCreationContext,
+  threadId: string,
+): Promise<void> {
+  if (
+    ctx.getInputs().readOnly ||
+    ctx.getState().deleteThreadState === "running"
+  ) {
+    return;
+  }
+
+  await ctx.executeTask("deleteThread", async () => {
+    if (
+      !(await ctx.plugins.confirmation.request(
+        "Do you really want to delete this chat?",
+      )) ||
+      ctx.getSignal().aborted
+    ) {
+      return;
+    }
+    ctx.plugins.threadHistory.hideThreadDuringDeletion(threadId);
+    ctx.setState({ deletingThreadId: threadId });
+
+    try {
+      await deleteAgentChatThread(ctx, threadId);
+      if (ctx.getSignal().aborted) return;
+      ctx.plugins.threadHistory.removeThread(threadId);
+
+      if (ctx.getState().threadId === threadId) {
+        try {
+          await createNewThread(ctx);
+        } catch (error) {
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Open a new chat after deletion",
+              errorClass: "red",
+            },
+          });
+          throw error;
+        }
+        if (ctx.getSignal().aborted) return;
+      }
+    } catch (error) {
+      ctx.deps.services.logger.error("Failed to delete thread", {
+        error,
+      });
+      throw new Error(
+        error instanceof Error ? error.message : "Failed to delete chat",
+      );
+    } finally {
+      ctx.plugins.threadHistory.hideThreadDuringDeletion(undefined);
+      if (ctx.getState().deletingThreadId === threadId) {
+        ctx.setState({ deletingThreadId: undefined });
+      }
+    }
+  });
+}
+
+async function deleteAgentChatThread(
+  ctx: AIChatThreadCreationContext,
+  threadId: string,
+): Promise<void> {
+  await ctx.deps.bgModules.aiChat.deleteThread(threadId);
+}
+
+function isBlankFreshDraftThread(
+  ctx: AIChatThreadCreationContext,
+  src: AIChatViewSourceSnapshot = ctx.liveViewSource(),
+): boolean {
+  if (src.state.threadId != null) {
+    return false;
+  }
+
+  if (src.state.messages.some((message) => message.llmMessage != null)) {
+    return false;
+  }
+
+  if (src.state.messages.length !== 1) {
+    return false;
+  }
+
+  return !hasNonEmptyDraftInput(ctx, src);
+}
+
+function hasNonEmptyDraftInput(
+  ctx: AIChatThreadCreationContext,
+  src: AIChatViewSourceSnapshot = ctx.liveViewSource(),
+): boolean {
+  const draftMessage = getDraftInputMessage(ctx, src);
+  if (!draftMessage) {
+    return false;
+  }
+
+  return hasMeaningfulEditorContent(draftMessage.content);
+}
+
+export function getDraftInputMessage(
+  ctx: AIChatThreadCreationContext,
+  src: AIChatViewSourceSnapshot = ctx.liveViewSource(),
+): ChatMessageEntity | null {
+  for (let index = src.state.messages.length - 1; index >= 0; index--) {
+    const message = src.state.messages[index];
+    if (!message.llmMessage) {
+      return message;
+    }
+  }
+
+  return null;
+}
+
+export function getDraftTransferState(ctx: AIChatThreadCreationContext): {
+  text: string;
+  hasStructuredReferences: boolean;
+} {
+  const draftMessage = getDraftInputMessage(ctx);
+  const editorContent =
+    draftMessage != null
+      ? ctx.deps.globalLogic
+          .getEditor(ctx.getEditorCacheId(draftMessage.id.toString()))
+          ?.getEditorJSONState()
+      : null;
+  const content = editorContent ?? draftMessage?.content;
+
+  return {
+    text: extractPlainTextFromEditorNode(content).trim(),
+    hasStructuredReferences: editorNodeHasStructuredReferences(content),
+  };
+}
+
+export function shouldConfirmNewThreadCreation(
+  ctx: AIChatThreadCreationContext,
+): boolean {
+  return hasNonEmptyDraftInput(ctx);
+}
+
+export function isNewThreadDisabled(ctx: AIChatThreadCreationContext): boolean {
+  return getIsNewThreadDisabledFor(ctx, ctx.liveViewSource());
+}
+
+export function getIsNewThreadDisabledFor(
+  ctx: AIChatThreadCreationContext,
+  src: AIChatViewSourceSnapshot,
+): boolean {
+  return isBlankFreshDraftThread(ctx, src);
+}

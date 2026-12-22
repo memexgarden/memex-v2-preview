@@ -12,7 +12,6 @@ export type AIChatFollowUpQueueContext = Pick<
   | "addSteeredMessage"
   | "aiChatSettings"
   | "applyAgentStreamMessage"
-  | "buildAssistantContentFromMarkdown"
   | "cacheContentEntities"
   | "completeAgentActivity"
   | "continueReadOnlyThreadInNewThread"

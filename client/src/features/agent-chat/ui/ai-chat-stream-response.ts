@@ -43,13 +43,13 @@ import {
   ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
 } from "./ai-chat-stream-sessions";
+import { buildAssistantContentFromMarkdown } from "./ai-chat-thread-loading";
 
 export type AIChatStreamResponseContext = Pick<
   AIChatOperationContext,
   | "addSteeredMessage"
   | "aiChatSettings"
   | "applyAgentStreamMessage"
-  | "buildAssistantContentFromMarkdown"
   | "cacheContentEntities"
   | "completeAgentActivity"
   | "deps"
@@ -70,6 +70,7 @@ export type AIChatStreamResponseContext = Pick<
   | "loadSelectedModelMetadata"
   | "normalizeRuntimeReferenceId"
   | "openRouterSelectedModels"
+  | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
   | "selectedModels"
   | "sendNextQueuedFollowUpMessage"
@@ -338,7 +339,8 @@ export async function performStreamWithSession(
     }
 
     const rawAssistantContent = streamBuffer.getFullContent();
-    const jsonContent = ctx.buildAssistantContentFromMarkdown(
+    const jsonContent = buildAssistantContentFromMarkdown(
+      ctx,
       rawAssistantContent,
       promptReferenceIdsByNumber,
     );
@@ -472,7 +474,7 @@ export async function performStreamWithSession(
         rawAssistantContent: streamBuffer.getFullContent(),
         promptReferenceIdsByNumber,
         buildAssistantContent: (markdown, promptReferenceIds) =>
-          ctx.buildAssistantContentFromMarkdown(markdown, promptReferenceIds),
+          buildAssistantContentFromMarkdown(ctx, markdown, promptReferenceIds),
         errorText,
         errorCode,
         isMemexCreditError,

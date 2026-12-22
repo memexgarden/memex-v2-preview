@@ -43,7 +43,6 @@ export type AIChatSendMessageContext = Pick<
   | "addSteeredMessage"
   | "aiChatSettings"
   | "applyAgentStreamMessage"
-  | "buildAssistantContentFromMarkdown"
   | "cacheContentEntities"
   | "completeAgentActivity"
   | "continueReadOnlyThreadInNewThread"

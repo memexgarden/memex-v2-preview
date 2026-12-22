@@ -14,6 +14,7 @@ import type {
   AIChatGlobalState,
   AIChatLogicIdentityDependencies,
   AIChatLogicProps,
+  AIChatPlugins,
   AIChatState,
   AIChatViewSourceSnapshot,
 } from "./ai-chat-logic-types";
@@ -50,6 +51,8 @@ export interface AIChatLogicFields {
   /** The thread draft kept aside while the composer edits a queued follow-up. */
 
   queuedFollowUpEditStash: JSONContent | null;
+  threadRequest: LatestRequest;
+  messageEditSnapshots: Map<string, JSONContent>;
 }
 
 /**
@@ -59,6 +62,7 @@ export interface AIChatLogicFields {
 export interface AIChatOperationContext {
   deps: AIChatLogicIdentityDependencies;
   fields: AIChatLogicFields;
+  plugins: AIChatPlugins;
   getState: () => Readonly<AIChatState>;
   setState: (updates: Partial<AIChatState>) => void;
   getInputs: () => AIChatLogicProps;
@@ -73,10 +77,6 @@ export interface AIChatOperationContext {
   ) => void;
   aiChatSettings: () => AIChatSettings;
   applyAgentStreamMessage: (message: AgentRunStreamMessage) => void;
-  buildAssistantContentFromMarkdown: (
-    markdown: string,
-    promptReferenceIdsByNumber?: ReadonlyMap<number, string>,
-  ) => JSONContent;
   cacheContentEntities: (entities: ContentEntity[]) => void;
   completeAgentActivity: (
     agentChat: AgentChatState,
