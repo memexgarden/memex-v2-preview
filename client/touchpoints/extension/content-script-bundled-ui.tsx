@@ -9,7 +9,7 @@ import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import type {
   ContentScriptUiMountContext,
   MountedInPageUi,
-} from "./content-script-shared";
+} from "./content-script-ui-types";
 
 export function mountBundledInPageUi(
   context: ContentScriptUiMountContext,

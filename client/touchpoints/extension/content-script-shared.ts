@@ -5,10 +5,7 @@ import {
   WebExtensionRpcTransport,
 } from "@/features/web-extension-rpc/transports/web-extension";
 import { setupContentScriptServices } from "@/services/content-script";
-import {
-  createMount,
-  type Mount,
-} from "@/features/in-page-ui/shadow-dom-mount";
+import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import {
@@ -17,9 +14,6 @@ import {
   isViewerProxyUrl,
 } from "@/utils/memex-url-utils";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { LocalStorageStorageInterface } from "@/features/local-storage/storage";
-import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode";
-import type { CSContextType } from "@/content-script/types";
 import {
   applyUIThemeToDocument,
   DEFAULT_UI_THEME_PREFERENCE,
@@ -34,16 +28,28 @@ import {
   isReadAmazonPage,
   setupKindleImportInContentScript,
 } from "./content-script-kindle-import";
+import {
+  formatRpcErrorContext,
+  serializeErrorEvent,
+} from "./content-script-error-reports";
+import { highlightPassages } from "./content-script-highlight-passages";
+import { mountMemexPageBridges } from "./content-script-page-bridges";
+import { checkAndShowPermissionRequest } from "./content-script-permission-request";
+import { addSideBySideStyles } from "./content-script-side-by-side-styles";
+import {
+  setupInstagramInteractions,
+  setupTwitterInteractions,
+} from "./content-script-social-interactions";
+import { startTutorialSession } from "./content-script-tutorial-session";
+import type {
+  ContentScriptMainOptions,
+  ContentScriptUiMountContext,
+  MountedInPageUi,
+} from "./content-script-ui-types";
 import { isDefaultBlockedContentScriptUrl } from "./content-script-url-policy";
-import { setupInstalledExtensionSelfUninstallBridge } from "@/features/settings/extension-uninstall-bridge";
-import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
-import { InstagramInteractionLogic } from "@/features/instagram/ui/instagram-interaction-logic";
-import { TwitterInteractionLogic } from "@/features/twitter/ui/logic";
-import { isOnboardingTwitterUrl } from "@app/common/features/onboarding/constants";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/extension/pairing-content-bridge";
 import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/content-script/command-bridge";
-import { TextQuoteAnchor } from "@/features/annotations/anchoring/types";
 import {
   extractVideoMetadata,
   findCurrentTweetVideoElement,
@@ -54,57 +60,6 @@ import { bindScrollbarPreference } from "@/features/ui-scrollbars/preference";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 setupExtensionBackendProfileConfig();
-
-export interface MountedInPageUi {
-  dispose(): void | Promise<void>;
-  version?: string | null;
-}
-
-export interface ContentScriptUiMountContext extends Omit<
-  CSContextType,
-  "globalState" | "shadowRoot"
-> {
-  mount: Mount;
-  shadowRoot: ShadowRoot;
-}
-
-export interface ContentScriptHotReloadControls {
-  reloadUi(reason: string): Promise<{
-    status: "ok" | "failed";
-    version: string | null;
-  }>;
-  handleReloadError(error: unknown): void;
-  getCurrentUiVersion(): string | null;
-  getFailedUiVersion(): string | null;
-}
-
-export interface ContentScriptMainOptions {
-  mountUi(
-    context: ContentScriptUiMountContext,
-  ): Promise<MountedInPageUi> | MountedInPageUi;
-  setupHotReload?(
-    controls: ContentScriptHotReloadControls,
-  ): (() => void) | void;
-  tolerateInitialUiMountFailure?: boolean;
-}
-
-function formatRpcErrorContext(params: {
-  prefix: string;
-  moduleName: unknown;
-  methodName?: unknown;
-  event?: unknown;
-}): string {
-  const segments = [String(params.prefix), String(params.moduleName)];
-
-  if (params.methodName != null) {
-    segments.push(`.${String(params.methodName)}`);
-  }
-  if (params.event != null) {
-    segments.push(`:${String(params.event)}`);
-  }
-
-  return segments.join("");
-}
 
 export async function main(options: ContentScriptMainOptions) {
   // oxlint-disable-next-line typescript/no-explicit-any
@@ -216,39 +171,10 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
         return;
       }
 
-      const rpcTransport = new WebExtensionRpcTransport({
-        enableFatalRuntimeChannelCircuitBreaker: true,
-        onError: (error) => {
-          logger.error("Memex page bridge RPC failed", { error });
-        },
-      });
-      const bgModules =
-        createRpcClient<BackgroundModuleRemoteInterfaces>(rpcTransport);
-      const cleanupCommandBridge = setupExtensionCommandContentBridge({
-        runtime: chrome.runtime,
-        onError: (error) => {
-          void Promise.resolve(
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "cs-command-bridge-origin-check",
-                errorClass: "yellow",
-              },
-            }),
-          ).catch(() => undefined);
-        },
-      });
-      const cleanupInstalledExtensionSelfUninstallBridge =
-        setupInstalledExtensionSelfUninstallBridge({
-          bgModules,
-          bridgeService: new ExtensionUninstallBridgeService({ window }),
-        });
+      const cleanupPageBridges = mountMemexPageBridges(logger);
       global["__memex_content_script_running"] = true;
       global["__memex_cleanup"] = () => {
-        cleanupCommandBridge();
-        cleanupInstalledExtensionSelfUninstallBridge();
-        rpcTransport.destroy();
+        cleanupPageBridges();
         document.getElementById("memex-installed")?.remove();
         delete global["__memex_content_script_running"];
         delete global["__memex_cleanup"];
@@ -410,26 +336,10 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   };
 
   const handleError = (event: ErrorEvent) => {
-    const error = event.error ?? {
-      message: event.message,
-      filename: event.filename,
-      lineno: event.lineno,
-      colno: event.colno,
-    };
-
-    const serializedError =
-      error instanceof Error
-        ? {
-            message: error.message,
-            stack: error.stack,
-            name: error.name,
-          }
-        : error;
-
     reportErrorToBackground({
       context: "cs-global-error",
       errorClass: "green",
-      error: serializedError,
+      error: serializeErrorEvent(event),
     });
   };
 
@@ -474,28 +384,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   const isTutorialPage = isMemexTutorialPage(window.location.href);
 
   if (isTutorialPage) {
-    try {
-      await bgModules.tutorial.setupTutorialSession();
-
-      try {
-        const session = await bgModules.auth.refreshIdToken();
-        await bgModules.auth.initializeUserFn({
-          accessToken: session.accessToken,
-        });
-      } catch (error) {
-        logger.error("Failed to initialize tutorial user storage entries", {
-          error,
-        });
-      }
-
-      try {
-        await bgModules.auth.confirmAuth();
-      } catch (error) {
-        logger.error("Failed to confirm tutorial auth", { error });
-      }
-    } catch (error) {
-      logger.error("Failed to bootstrap tutorial session", { error });
-    }
+    await startTutorialSession({ bgModules, logger });
   }
 
   let initialThemePreference = DEFAULT_UI_THEME_PREFERENCE;
@@ -543,105 +432,35 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
       findCurrentTweetVideoElement,
       getVideoTranscriptionLookupKeys,
     },
-    highlightPassages: async ({ passages, color }) => {
-      const results = [];
-      for (const passage of passages) {
-        let range: Range;
-        try {
-          range = new TextQuoteAnchor(document.body, passage.exact, {
-            prefix: passage.prefix,
-            suffix: passage.suffix,
-          }).toRange();
-        } catch {
-          results.push({
-            exact: passage.exact,
-            status: "not-found" as const,
-          });
-          continue;
-        }
-
-        const selector =
-          await globalLogic.plugins.highlightAnchoring.addHighlight(
+    highlightPassages: (params) =>
+      highlightPassages({
+        ...params,
+        addHighlight: (range) =>
+          globalLogic.plugins.highlightAnchoring.addHighlight(
             range,
             true,
-            color,
-          );
-        if (selector == null) {
-          results.push({
-            exact: passage.exact,
-            status: "not-found" as const,
-          });
-          continue;
-        }
-
-        globalLogic.addContentEntitiesToCache([selector]);
-        const savedSelector =
-          await globalLogic.saveUnsavedContentEntity(selector);
-        results.push({
-          exact: passage.exact,
-          selectorId: savedSelector?.id ?? selector.id,
-          status: "highlighted" as const,
-        });
-      }
-      return results;
-    },
+            params.color,
+          ),
+        globalLogic,
+      }),
   });
-  const isTwitterPage = /(^|\.)(x\.com|twitter\.com)$/i.test(
-    window.location.hostname,
-  );
-  const twitterInteractionLogic =
-    (isTopFrame && isTwitterPage) || isMemexTutorialPage(window.location.href)
-      ? new TwitterInteractionLogic({ bgModules, isOnboardingTwitterUrl })
-      : null;
-  if (twitterInteractionLogic) {
-    cleanups.push(() => twitterInteractionLogic.cleanup());
-    const settings = globalLogic.plugins.settings;
-    const xSyncStatusLoad = isTwitterPage
-      ? settings.loadXSyncStatus()
-      : undefined;
-    twitterInteractionLogic.attachEvents(globalLogic.events);
-    await twitterInteractionLogic.initialize();
-    if (isDisposed) return;
-    const unsubscribeTwitterInteractions = services.twitter.events.listen(
-      async ({ interaction }) => {
-        try {
-          await xSyncStatusLoad;
-          if (isDisposed) return;
-          await twitterInteractionLogic.saveTweetViaInteraction({
-            ...interaction,
-            xSyncStatus: settings.state.xSyncStatus,
-          });
-        } catch (error) {
-          logger.error("Memex: Failed to save tweet", { error });
-        }
-      },
-    );
-    cleanups.push(unsubscribeTwitterInteractions);
-  }
+  const socialInteractions = {
+    bgModules,
+    globalLogic,
+    services,
+    logger,
+    isDisposed: () => isDisposed,
+    addCleanup: (cleanup: () => void | Promise<void>) => {
+      cleanups.push(cleanup);
+    },
+  };
+  await setupTwitterInteractions(socialInteractions);
+  if (isDisposed) return;
   services.tiktok?.attachEvents(globalLogic.events);
   services.facebook.attachEvents(globalLogic.events);
   services.youtubeShorts.attachEvents(globalLogic.events);
-  const instagramInteractionLogic = new InstagramInteractionLogic({
-    bgModules,
-  });
-  cleanups.push(() => instagramInteractionLogic.cleanup());
-  instagramInteractionLogic.attachEvents(globalLogic.events);
-  await instagramInteractionLogic.initialize();
+  await setupInstagramInteractions(socialInteractions);
   if (isDisposed) return;
-  const unsubscribeInstagramInteractions = services.instagram.events.listen(
-    async ({ interaction }) => {
-      try {
-        await instagramInteractionLogic.saveInstagramViaInteraction(
-          interaction,
-        );
-      } catch (error) {
-        logger.error("Memex: Failed to save Instagram content", {
-          error,
-        });
-      }
-    },
-  );
-  cleanups.push(unsubscribeInstagramInteractions);
   services.xVideoSummary?.attachEvents(globalLogic.events, {
     getUserId: () => globalLogic.state.user?.id,
     getHighlightColor: () =>
@@ -747,21 +566,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     return outcome;
   };
 
-  const style = document.createElement("style");
-  style.id = "memex-global-styles";
-  style.textContent = `
-        html.memex-side-by-side {
-            margin-right: var(--memex-sidebar-width) !important;
-            width: calc(100% - var(--memex-sidebar-width)) !important;
-        }
-
-        html.memex-side-by-side body {
-            max-width: 100% !important;
-            overflow-x: hidden !important;
-        }
-    `;
-  (document.head ?? document.documentElement).appendChild(style);
-  cleanups.push(() => style.remove());
+  cleanups.push(addSideBySideStyles());
 
   globalLogic.attachShadowRoot(inPageUiMount.shadow);
 
@@ -849,20 +654,4 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   global["bgModules"] = bgModules;
   global["globalLogic"] = globalLogic;
   handleLocationChange();
-}
-
-async function checkAndShowPermissionRequest(
-  globalLogic: ContentScriptGlobalUILogic,
-  localStorage: LocalStorageStorageInterface,
-  isDisposed: () => boolean,
-) {
-  const shouldShowPermissionRequest =
-    (await localStorage.getItem<string>(AUTO_MODE_STORAGE_KEY)) === "true";
-
-  if (!shouldShowPermissionRequest || isDisposed()) {
-    return;
-  }
-
-  globalLogic.setPermissionRequestVisible(true);
-  await localStorage.removeItem(AUTO_MODE_STORAGE_KEY);
 }
