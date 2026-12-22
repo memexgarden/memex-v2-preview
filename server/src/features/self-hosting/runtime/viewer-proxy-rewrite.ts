@@ -1,6 +1,8 @@
 import { parseHTML } from "linkedom";
-import type { SelfHostedServerConfig } from "./config";
-import { parseViewerProxyUrl } from "./viewer-proxy-targets";
+import {
+  parseViewerProxyUrl,
+  type ViewerProxyConfig,
+} from "./viewer-proxy-targets";
 
 export const VIEWER_PROXY_PATH = "/api/proxy";
 
@@ -55,7 +57,7 @@ function buildProxyUrl(params: {
   requestUrl: URL;
   targetUrl: string;
   baseUrl: string;
-  config: SelfHostedServerConfig;
+  config: ViewerProxyConfig;
 }): string {
   if (!isRewritableUrl(params.targetUrl)) {
     return params.targetUrl;
@@ -91,7 +93,7 @@ export function rewriteStyleUrls(params: {
   value: string;
   requestUrl: URL;
   baseUrl: string;
-  config: SelfHostedServerConfig;
+  config: ViewerProxyConfig;
 }): string {
   return params.value
     .replace(STYLE_URL_PATTERN, (match, quote: string, rawUrl: string) => {
@@ -129,7 +131,7 @@ function rewriteSrcset(params: {
   value: string;
   requestUrl: URL;
   baseUrl: string;
-  config: SelfHostedServerConfig;
+  config: ViewerProxyConfig;
 }): string {
   return params.value
     .split(",")
@@ -160,7 +162,7 @@ function escapeHtmlAttribute(value: string): string {
 }
 
 export function getAllowedParentOrigins(
-  config: SelfHostedServerConfig,
+  config: ViewerProxyConfig,
 ): Set<string> {
   return new Set([
     normalizeOrigin(config.discovery.publicOrigin),
@@ -171,7 +173,7 @@ export function getAllowedParentOrigins(
 
 function getTrustedParentOrigin(
   requestUrl: URL,
-  config: SelfHostedServerConfig,
+  config: ViewerProxyConfig,
 ): string | null {
   const parentOrigin = requestUrl.searchParams.get("parentOrigin")?.trim();
   if (!parentOrigin) return null;
@@ -192,7 +194,7 @@ function getTrustedParentOrigin(
 function buildViewerContentRuntimeInjection(params: {
   requestUrl: URL;
   finalUrl: URL;
-  config: SelfHostedServerConfig;
+  config: ViewerProxyConfig;
 }): string {
   const parentOrigin = getTrustedParentOrigin(params.requestUrl, params.config);
   const runtimeUrl = new URL(
@@ -218,7 +220,7 @@ export function transformHtml(params: {
   html: string;
   requestUrl: URL;
   finalUrl: URL;
-  config: SelfHostedServerConfig;
+  config: ViewerProxyConfig;
 }): string {
   const { document } = parseHTML(params.html);
   const rewriteParams = {

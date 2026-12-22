@@ -3,7 +3,6 @@ import type {
   IncomingMessage,
   ServerResponse,
 } from "node:http";
-import type { SelfHostedServerConfig } from "./config";
 import {
   VIEWER_PROXY_PATH,
   getAllowedParentOrigins,
@@ -11,7 +10,11 @@ import {
   rewriteStyleUrls,
   transformHtml,
 } from "./viewer-proxy-rewrite";
-import { ViewerProxyError, parseViewerProxyUrl } from "./viewer-proxy-targets";
+import {
+  ViewerProxyError,
+  parseViewerProxyUrl,
+  type ViewerProxyConfig,
+} from "./viewer-proxy-targets";
 import {
   decodeTransformedBody,
   fetchUpstream,
@@ -123,7 +126,7 @@ function copyResponseHeaders(
 function addCorsHeaders(
   headers: Record<string, string | string[]>,
   request: IncomingMessage,
-  config: SelfHostedServerConfig,
+  config: ViewerProxyConfig,
 ): void {
   const origin = getRequestHeader(request, "origin");
   // 'null' is the sandboxed proxied page loading its own subresources.
@@ -142,7 +145,7 @@ function addCorsHeaders(
 function writeJsonError(params: {
   request: IncomingMessage;
   response: ServerResponse;
-  config: SelfHostedServerConfig;
+  config: ViewerProxyConfig;
   statusCode: number;
   message: string;
   extraHeaders?: Record<string, string>;
@@ -157,7 +160,7 @@ function writeJsonError(params: {
   params.response.end(`${JSON.stringify({ error: params.message })}\n`);
 }
 
-export function createViewerProxyRuntime(config: SelfHostedServerConfig) {
+export function createViewerProxyRuntime(config: ViewerProxyConfig) {
   return {
     async handle(params: {
       request: IncomingMessage;

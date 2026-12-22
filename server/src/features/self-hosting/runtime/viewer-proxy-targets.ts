@@ -1,7 +1,17 @@
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
-import type { SelfHostedServerConfig } from "./config";
+
+/**
+ * The part of the server configuration that the viewer proxy reads. It is a
+ * type of its own, because the Vite configuration of the client uses the proxy.
+ */
+export interface ViewerProxyConfig {
+  discovery: { publicOrigin: string };
+  allowedCorsOrigins: readonly string[];
+  allowedExtensionOrigins: readonly string[];
+  viewerProxyClearSiteData: boolean;
+}
 
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
@@ -20,7 +30,7 @@ export class ViewerProxyError extends Error {
 }
 
 export type ViewerProxyOriginConfig = {
-  discovery: Pick<SelfHostedServerConfig["discovery"], "publicOrigin">;
+  discovery: ViewerProxyConfig["discovery"];
 };
 
 // One list per family: a BlockList also matches IPv4 addresses against its

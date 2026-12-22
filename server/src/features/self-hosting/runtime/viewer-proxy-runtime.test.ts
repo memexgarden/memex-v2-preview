@@ -21,7 +21,7 @@ import {
   it,
   vi,
 } from "vitest";
-import type { SelfHostedServerConfig } from "./config";
+import type { ViewerProxyConfig } from "./viewer-proxy-targets";
 import {
   close,
   listen,
@@ -90,13 +90,13 @@ let siteServer: Server;
 let proxyServer: Server;
 let clearSiteData: boolean;
 
-function createConfig() {
+function createConfig(): ViewerProxyConfig {
   return {
     discovery: { publicOrigin: APP_ORIGIN },
     allowedCorsOrigins: ["https://reader.example.org/"],
     allowedExtensionOrigins: [EXTENSION_ORIGIN],
     viewerProxyClearSiteData: clearSiteData,
-  } as unknown as SelfHostedServerConfig;
+  };
 }
 
 const proxy = (targetUrl: string, options: ProxyRequestOptions = {}) =>
