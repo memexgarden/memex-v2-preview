@@ -22,10 +22,8 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchRewriteResult } from "../../open-router/types";
 import { resolveSearchRewriteDecision } from "./search-rewrite-decision";
 import type { SearchPreparationTimingsCallback } from "./search-server-timing";
-import {
-  type PreResolvedQdrantSearchScope,
-  buildQdrantSearchScopeKey,
-} from "../logic/search-retrieval-logic";
+import { type PreResolvedQdrantSearchScope } from "./search-retrieval-types";
+import { buildQdrantSearchScopeKey } from "./qdrant-scope-key";
 import type {
   SearchContentInput,
   SearchRewriteMetadata,

@@ -7,7 +7,7 @@ import {
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { EMBED_MODEL } from "./constants";
-import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import type { SearchFlowInput } from "./search-request-types";
 import { getContentEntityValue } from "./search-result-entities";
 import {

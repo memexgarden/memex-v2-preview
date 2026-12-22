@@ -16,7 +16,7 @@ import {
 import type {
   SearchRetrievalTiming,
   PreResolvedQdrantSearchScope,
-} from "../logic/search-retrieval-logic";
+} from "./search-retrieval-types";
 import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
 import type { SearchExecutionResult } from "./search-execution-types";
 import { normalizeIncludeNotesForRpc } from "./search-include-notes";

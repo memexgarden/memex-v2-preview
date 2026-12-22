@@ -4,10 +4,8 @@ import type { SearchRetrievalTiming } from "../utils/search-retrieval-types";
 import type { QdrantPoint } from "../utils/qdrant-search-types";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
 import { answerFromPoints, testVector } from "../utils/test-qdrant-library";
-import {
-  buildQdrantSearchScopeKey,
-  SearchRetrievalLogic,
-} from "./search-retrieval-logic";
+import { buildQdrantSearchScopeKey } from "../utils/qdrant-scope-key";
+import { SearchRetrievalLogic } from "./search-retrieval-logic";
 
 const createTestQdrantHttp = testQdrantHttp(
   (config) => new QdrantSearchStorage(config),

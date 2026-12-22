@@ -26,7 +26,7 @@ import {
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
 import type { SearchExecutionTimingsCallback } from "./search-server-timing";
-import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
 import type {
   RankingMatchedChunk,

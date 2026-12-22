@@ -1,7 +1,7 @@
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import type { SearchFlowInput } from "./search-request-types";
 import { rankedContentIdsByResultId } from "./search-result-entities";
 import { prepareLexicalSearchRequest } from "./prepare-search-request";

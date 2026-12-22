@@ -18,7 +18,7 @@ import type {
   SearchExecutionTimingsCallback,
   SearchPreparationTimingsCallback,
 } from "./search-server-timing";
-import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import type { SearchContentInput } from "./search-request-types";
 import type { SpeculativeSearchPrefetchSlot } from "./search-prefetch";
 import { prepareSearchRequest } from "./prepare-search-request";

@@ -5,7 +5,7 @@ import type {
   createSearchExecutionTimingsRecorder,
   createSearchPreparationTimingsRecorder,
 } from "./search-server-timing";
-import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import type { SearchContentInput } from "./search-request-types";
 import { prepareLexicalSearchRequest } from "./prepare-search-request";
 import {

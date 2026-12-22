@@ -6,10 +6,8 @@ import {
   type QdrantContentScope,
   compileQdrantSearchScope,
 } from "./qdrant-scope";
-import {
-  type PreResolvedQdrantSearchScope,
-  buildQdrantSearchScopeKey,
-} from "../logic/search-retrieval-logic";
+import { type PreResolvedQdrantSearchScope } from "./search-retrieval-types";
+import { buildQdrantSearchScopeKey } from "./qdrant-scope-key";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
 import type { CompiledSearchPlan } from "./compiled-search-plan";
 import { getSearchRetrievalConfiguration } from "./search-configuration";

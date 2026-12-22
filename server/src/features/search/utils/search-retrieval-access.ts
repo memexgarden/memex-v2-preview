@@ -6,7 +6,7 @@ import { getEnv } from "../../core/utils/env";
 import type {
   SearchRetrievalTiming,
   PreResolvedQdrantSearchScope,
-} from "../logic/search-retrieval-logic";
+} from "./search-retrieval-types";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
 import { getSearchRetrievalConfiguration } from "./search-configuration";
 

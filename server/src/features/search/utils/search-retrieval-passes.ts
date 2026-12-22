@@ -3,7 +3,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import type { SearchExecutionResult } from "./search-execution-types";
 import { getRequestScopedPageInteractionsStorage } from "./search-retrieval-access";
 import {
