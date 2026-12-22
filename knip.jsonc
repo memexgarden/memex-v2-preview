@@ -34,6 +34,9 @@
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
+        // Its test starts it by path. Memex runs oxlint through
+        // `scripts/checks/lint.sh`.
+        "lint/run-oxlint.ts",
         // Other scripts start these by path.
         "lint/run-oxlint.ts",
         "scripts/build-tools/sign-self-hosted-document.mjs",
