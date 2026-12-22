@@ -1,5 +1,9 @@
 import { applyThemeModeToTarget } from "@/features/ui-theme/mode";
-import { getUIThemePreferenceStorage } from "@/features/ui-theme/storage/ui-theme-preference";
+import {
+  getUIThemeLocalStorage,
+  readUIThemeValues,
+  writeUIThemeValues,
+} from "@/features/ui-theme/storage/ui-theme-preference";
 
 export type UITheme = "light" | "dark";
 export type UIThemePreference = UITheme | "system";
@@ -87,8 +91,13 @@ export function resolveUIThemePreference(
 export function persistUIThemeToLocalStorage(
   themePreference: UIThemePreference,
 ): void {
+  const storage = getUIThemeLocalStorage();
+  if (storage == null) {
+    return;
+  }
+
   try {
-    getUIThemePreferenceStorage()?.writeLocal([
+    writeUIThemeValues(storage, [
       [UI_THEME_STORAGE_KEY, JSON.stringify(themePreference)],
       [UI_THEME_LOCAL_STORAGE_FALLBACK_KEY, themePreference],
     ]);
@@ -98,13 +107,13 @@ export function persistUIThemeToLocalStorage(
 }
 
 export function getStoredUIThemeSync(): UIThemePreference | null {
-  const storage = getUIThemePreferenceStorage();
+  const storage = getUIThemeLocalStorage();
   if (storage == null) {
     return null;
   }
 
   return readStoredUIThemeFromLocalStorage(
-    storage.readLocal([
+    readUIThemeValues(storage, [
       UI_THEME_STORAGE_KEY,
       UI_THEME_LOCAL_STORAGE_FALLBACK_KEY,
     ]),

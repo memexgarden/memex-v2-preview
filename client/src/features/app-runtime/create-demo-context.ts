@@ -11,7 +11,12 @@ import { DemoShadowBackgroundLogic } from "@/features/demo-mode/logic/demo-shado
 import { BrowserDemoPageService } from "@/features/demo-mode/services/browser-demo-page-service";
 import { DemoShadowSyncService } from "@/features/demo-mode/services/demo-shadow-sync-service";
 import type { PreviewLibrary } from "@/features/demo-mode/utils/preview-search";
-import { DemoShadowStorage } from "@/features/demo-mode/storage/demo-shadow-storage";
+import {
+  getDemoSessionStorage,
+  readDemoShadowItem,
+  removeDemoShadowItem,
+  writeDemoShadowItem,
+} from "@/features/demo-mode/storage/demo-shadow-storage";
 import { InMemoryDemoStorage } from "@/features/demo-mode/storage/in-memory-demo-storage";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
@@ -30,7 +35,13 @@ export async function createDemoContext({
     demoMode,
     storage: previewLibrary
       ? new InMemoryDemoStorage()
-      : new DemoShadowStorage(),
+      : {
+          getItem: (key) => readDemoShadowItem(getDemoSessionStorage(), key),
+          setItem: (key, value) =>
+            writeDemoShadowItem(getDemoSessionStorage(), key, value),
+          removeItem: (key) =>
+            removeDemoShadowItem(getDemoSessionStorage(), key),
+        },
     syncService: new DemoShadowSyncService({
       sessionId: demoMode.shadowSessionId,
     }),

@@ -12,7 +12,12 @@ import {
 } from "@app/common/features/demo-mode/types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { getApiUrl } from "@/setup/api-url";
-import { DemoShadowStorage } from "./storage/demo-shadow-storage";
+import {
+  getDemoSessionStorage,
+  readDemoShadowItem,
+  removeDemoShadowItem,
+  writeDemoShadowItem,
+} from "./storage/demo-shadow-storage";
 import { HERO_PREVIEW_SLUG } from "./types";
 
 const DEMO_SHADOW_SESSION_STORAGE_PREFIX = "memex-demo-mode-shadow-session";
@@ -47,14 +52,12 @@ export function getLandingDemoConversionExpectedUserId(
   );
 }
 
-const demoShadowStorage = new DemoShadowStorage();
-
 function setSessionStorageValue(key: string, value: string | null): void {
   try {
     if (value == null) {
-      demoShadowStorage.removeItem(key);
+      removeDemoShadowItem(getDemoSessionStorage(), key);
     } else {
-      demoShadowStorage.setItem(key, value);
+      writeDemoShadowItem(getDemoSessionStorage(), key, value);
     }
   } catch {
     // Session storage can be unavailable in privacy-restricted browsers.
@@ -63,7 +66,7 @@ function setSessionStorageValue(key: string, value: string | null): void {
 
 function getSessionStorageValue(key: string): string | null {
   try {
-    return demoShadowStorage.getItem(key)?.trim() || null;
+    return readDemoShadowItem(getDemoSessionStorage(), key)?.trim() || null;
   } catch {
     return null;
   }
@@ -93,14 +96,15 @@ function getOrCreateDemoShadowSessionId(params: {
   surface?: DemoSurface;
 }): string {
   try {
+    const storage = getDemoSessionStorage();
     const key = getDemoShadowSessionStorageKey(params);
-    const existing = demoShadowStorage.getItem(key)?.trim();
+    const existing = readDemoShadowItem(storage, key)?.trim();
     if (existing) {
       return existing;
     }
 
     const next = generateUUID();
-    demoShadowStorage.setItem(key, next);
+    writeDemoShadowItem(storage, key, next);
     return next;
   } catch {
     return generateUUID();
