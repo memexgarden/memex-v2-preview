@@ -1,5 +1,9 @@
 import type { UpdateKindleImportSettingsInput } from "@app/common/features/books/kindle-import";
-import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "../messages";
+import {
+  KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE,
+  KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
+  KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE,
+} from "../messages";
 import type { KindleImportSyncInput } from "../logic/types";
 import type {
   KindleImportBrowserServiceInterface,
@@ -7,8 +11,6 @@ import type {
 } from "../services/types";
 import { DEFAULT_SYNCS_PER_DAY } from "./kindle-sync-schedule";
 
-const KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE = "START_KINDLE_IMPORT_LOGIN";
-const KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE = "FORCE_KINDLE_IMPORT_SYNC";
 const KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE =
   "MEMEX_KINDLE_IMPORT_PERIOD_SELECTED";
 

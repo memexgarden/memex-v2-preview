@@ -10,7 +10,7 @@ import type {
 import type { MigrationAdminCredentialsStorageInterface } from "../storage/migration-admin-credentials-storage";
 import type { MemexV1MigrationWorkerService } from "../utils/memex-v1-migration-worker-service";
 
-export interface MigrationAdministrationRunner {
+interface MigrationAdministrationRunner {
   migrateStoredPdfs(
     payload?: unknown,
   ): ReturnType<MemexV1MigrationWorkerService["migrateStoredPdfContent"]>;

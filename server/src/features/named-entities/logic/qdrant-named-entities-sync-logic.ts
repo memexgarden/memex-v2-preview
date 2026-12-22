@@ -15,7 +15,7 @@ const MAX_BACKFILL_PAGE_SIZE = 1000;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type CaptureBackendSentryException = (
+type CaptureBackendSentryException = (
   error: unknown,
   options: BackendSentryCaptureOptions,
 ) => void;
