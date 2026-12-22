@@ -45,7 +45,7 @@ export function FullScreenOverlayFrame({
               initialFocus={false}
               aria-label={"Memex dialog"}
               data-memex-overlay="true"
-              className="pointer-events-auto outline-none"
+              className="pointer-events-auto"
             >
               {content}
             </DialogPrimitive.Popup>
