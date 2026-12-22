@@ -123,6 +123,9 @@ export type SaveAnnotationWithRelationshipsParams = {
 /**
  * Prepares an annotation save: the metadata, the auto-generated text chunk
  * selectors and the resolved selectors and relationships for the save RPC.
+ * On an update it also writes: it deletes the content_entities_relationships
+ * rows from the old auto-generated selectors to the annotation, before the
+ * save RPC runs.
  */
 export async function prepareAnnotationSave(
   db: CommonDataClient,
