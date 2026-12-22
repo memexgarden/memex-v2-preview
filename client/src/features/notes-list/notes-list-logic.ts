@@ -7,16 +7,9 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
-import {
-  buildAnnotationCopyText,
-  buildAnnotationsHtmlExport,
-  buildAnnotationsMarkdownExport,
-  copyAnnotationExportToClipboard,
-  type AnnotationExportFormat,
-} from "@/utils/annotation-export";
+import type { AnnotationExportFormat } from "@/utils/annotation-export";
 import { DEFAULT_NOTES_EDITOR_ID } from "./editor-ids";
 import type {
   NotesListDependencies,
@@ -37,6 +30,10 @@ import type {
   NotesListRequests,
 } from "./ui/notes-list-operation-core";
 import {
+  clearNotesExportCopiedFeedback,
+  exportNotesListNotes,
+} from "./ui/notes-list-export";
+import {
   loadNotesListAuthorProfiles,
   loadNotesListNotes,
   refreshNotesListSharedSources,
@@ -52,8 +49,6 @@ import {
   hasLoadedSourceNotesInCache,
   resolveNotesContentEntity,
 } from "./utils/notes-list-content-cache";
-
-const EXPORT_COPIED_FEEDBACK_DURATION_MS = 2500;
 
 export class NotesListLogic extends Logic<
   NotesListDependencies & { initialInputs: NotesListProps },
@@ -75,8 +70,9 @@ export class NotesListLogic extends Logic<
   private readonly sharedSourceSelection = {
     initializedPublicToken: null as string | null,
   };
-  private exportCopiedFeedbackTimeout: ReturnType<typeof setTimeout> | null =
-    null;
+  private readonly exportFeedback: NotesListOperationCore["exportFeedback"] = {
+    timeout: null,
+  };
   private readonly operations: NotesListOperationCore = {
     deps: this.deps,
     getSignal: () => this.signal,
@@ -100,6 +96,8 @@ export class NotesListLogic extends Logic<
     requests: this.requests,
     sharedSourceSelection: this.sharedSourceSelection,
     requestedAuthorProfileKeys: this.requestedAuthorProfileKeys,
+    exportQueue: this.exportQueue,
+    exportFeedback: this.exportFeedback,
   };
 
   private getResolvedContentEntityId = (): string => {
@@ -245,7 +243,7 @@ export class NotesListLogic extends Logic<
   }
 
   protected async onCleanup() {
-    this.clearExportCopiedFeedbackTimeout();
+    clearNotesExportCopiedFeedback(this.exportFeedback);
   }
 
   protected async onInitialize() {
@@ -322,7 +320,7 @@ export class NotesListLogic extends Logic<
       : sharedNoteSources.length > 0
         ? contentEntityId
         : null;
-    this.clearExportCopiedFeedbackTimeout();
+    clearNotesExportCopiedFeedback(this.exportFeedback);
     this.setState({
       isSourceDropdownOpen: false,
       isExportDropdownOpen: false,
@@ -529,24 +527,6 @@ export class NotesListLogic extends Logic<
   retryUnsavedNotes = (noteIds: AnnotationEntity["id"][]) =>
     retryNotesListUnsavedNotes(this.operations, noteIds);
 
-  private clearExportCopiedFeedbackTimeout = () => {
-    if (this.exportCopiedFeedbackTimeout == null) {
-      return;
-    }
-
-    clearTimeout(this.exportCopiedFeedbackTimeout);
-    this.exportCopiedFeedbackTimeout = null;
-  };
-
-  private showExportCopiedFeedback = () => {
-    this.clearExportCopiedFeedbackTimeout();
-    this.setState({ isExportCopied: true });
-    this.exportCopiedFeedbackTimeout = setTimeout(() => {
-      this.exportCopiedFeedbackTimeout = null;
-      this.setState({ isExportCopied: false });
-    }, EXPORT_COPIED_FEEDBACK_DURATION_MS);
-  };
-
   selectMyNotes = async () => {
     this.requests.selectedSource.cancel();
     this.setState({
@@ -601,69 +581,10 @@ export class NotesListLogic extends Logic<
     );
   };
 
-  exportVisibleNotes = async (
+  exportVisibleNotes = (
     format: AnnotationExportFormat,
     notes: AnnotationEntity[],
-  ): Promise<boolean> => {
-    const contentEntitiesById = this.deps.globalLogic.state.contentEntities;
-    const referencesByContentEntityId =
-      this.deps.globalLogic.state.referencesByContentEntityId;
-    const userId = this.deps.globalLogic.state.user?.id;
-
-    const blocks = notes
-      .map((note) =>
-        buildAnnotationCopyText({
-          entity: note,
-          runtimeConfig: this.deps.services.runtimeConfig,
-          contentEntitiesById,
-          relatedContentIds: getContentEntityReferenceIds(
-            referencesByContentEntityId[note.id]?.contentEntityIds,
-          ),
-          userId,
-          getParentEntity: (id) =>
-            this.resolveContentEntityByAnyId(id) ?? undefined,
-          getRelatedContentIds: (id) =>
-            getContentEntityReferenceIds(
-              referencesByContentEntityId[id]?.contentEntityIds,
-            ),
-        }),
-      )
-      .filter((block): block is string => block != null);
-
-    const markdown = buildAnnotationsMarkdownExport(blocks);
-    const html = buildAnnotationsHtmlExport(blocks);
-    if (markdown == null || html == null) {
-      return false;
-    }
-
-    let copied = false;
-    await this.exportQueue.run(async () => {
-      const copy = async () => {
-        try {
-          await copyAnnotationExportToClipboard({
-            format,
-            markdown,
-            html,
-            clipboardService: this.deps.services.clipboard,
-          });
-          copied = true;
-          if (this.signal.aborted) return;
-          this.showExportCopiedFeedback();
-        } catch (error) {
-          this.deps.services.logger.error("Error exporting notes", {
-            error,
-          });
-          throw error;
-        }
-      };
-      if (this.signal.aborted) {
-        await copy().catch(() => undefined);
-        return;
-      }
-      await this.executeTask("exportNotes", copy);
-    });
-    return copied;
-  };
+  ) => exportNotesListNotes(this.operations, format, notes);
 
   saveNote = (props: Parameters<typeof saveNotesListNote>[1]) =>
     saveNotesListNote(this.operations, props);
