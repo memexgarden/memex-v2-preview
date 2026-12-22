@@ -340,4 +340,29 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     expect(tooltip.logic.state.isOpen).toBe(false);
     await tooltip.logic.cleanup();
   });
+
+  it("does not open the AI chat when cleanup comes during the Ask AI highlight", async () => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    const addHighlight = tooltip.highlightAnchoring.addHighlight;
+    let finishHighlight = () => {};
+    addHighlight.mockImplementationOnce(
+      (range, shouldRender) =>
+        new Promise((resolve) => {
+          finishHighlight = () =>
+            resolve(addHighlight.getMockImplementation()!(range, shouldRender));
+        }) as ReturnType<typeof addHighlight>,
+    );
+
+    const asking = tooltip.logic.askAI({ source: "highlight-tooltip" });
+    await vi.waitFor(() => expect(addHighlight).toHaveBeenCalled());
+    await tooltip.logic.cleanup();
+    finishHighlight();
+    await asking;
+
+    expect(tooltip.eventsOfType("sidebarOpen")).toEqual([]);
+    expect(
+      tooltip.globalLogic.addContentEntitiesToCache,
+    ).not.toHaveBeenCalled();
+  });
 });

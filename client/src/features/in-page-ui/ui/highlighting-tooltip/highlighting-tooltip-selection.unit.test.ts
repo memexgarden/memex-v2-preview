@@ -328,4 +328,29 @@ describe("HighlightingTooltipLogic selection", () => {
     expect(logic.state.isMoreMenuOpen).toBe(false);
     await logic.cleanup();
   });
+
+  it("places the tooltip and the undo tooltip after a restart", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    await tooltip.logic.cleanup();
+    await tooltip.logic.initialize();
+    selectText("Selected words");
+    mouseUp();
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    tooltip.logic.setTooltipContainerRef(container);
+    await vi.waitFor(() =>
+      expect(tooltip.logic.state.tooltipFloatingStyles.position).toBe("fixed"),
+    );
+    const undoContainer = document.createElement("div");
+    document.body.appendChild(undoContainer);
+    tooltip.logic.setUndoTooltipContainerRef(undoContainer);
+    await vi.waitFor(() =>
+      expect(tooltip.logic.state.undoTooltipFloatingStyles.transform).toMatch(
+        /^translate\(/,
+      ),
+    );
+    await tooltip.logic.cleanup();
+  });
 });
