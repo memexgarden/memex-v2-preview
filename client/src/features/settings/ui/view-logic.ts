@@ -20,7 +20,15 @@ import {
   observeHideScrollbars,
   readAppliedHideScrollbars,
 } from "@/features/ui-scrollbars/preference";
-const SEARCH_TARGET_PULSE_CLASS = "settings-search-target-pulse";
+import {
+  isSettingsSearchShortcut,
+  revealSearchTarget,
+} from "./settings-search-target";
+import {
+  getChangedXDeveloperCredentials,
+  getSavedXDeveloperCredentialHints,
+  type XDeveloperCredentialFieldHints,
+} from "../utils/x-developer-credential-drafts";
 const SEARCH_OVERLAY_ID = "settings-search";
 export interface SettingsViewLogicState {
   openSettingsSelect: string | null;
@@ -74,9 +82,7 @@ export interface SettingsViewLogicDependencies {
   longDatePattern?: string;
   openRouterMaskedKey?: string;
   masterPrompt?: string;
-  xDeveloperCredentialFieldHints?: Partial<
-    Record<keyof XDeveloperCredentialInput, string | null>
-  >;
+  xDeveloperCredentialFieldHints?: XDeveloperCredentialFieldHints;
 }
 type SettingsViewLogicDeps = {
   bgModules: Pick<ExtUIContextType["bgModules"], "settings" | "errorHandling">;
@@ -300,17 +306,9 @@ export class SettingsViewLogic extends Logic<
       previous?.xDeveloperCredentialFieldHints !==
         next.xDeveloperCredentialFieldHints
     ) {
-      this.setXDeveloperCredentials({
-        ...createEmptyXDeveloperCredentials(),
-        ...Object.fromEntries(
-          Object.keys(createEmptyXDeveloperCredentials()).map((field) => [
-            field,
-            next.xDeveloperCredentialFieldHints?.[
-              field as keyof XDeveloperCredentialInput
-            ] ?? "",
-          ]),
-        ),
-      });
+      this.setXDeveloperCredentials(
+        getSavedXDeveloperCredentialHints(next.xDeveloperCredentialFieldHints),
+      );
     }
   }
   setShortDatePattern = (shortDatePattern: string): void =>
@@ -436,20 +434,7 @@ export class SettingsViewLogic extends Logic<
     ) {
       return;
     }
-    const isFindShortcut =
-      event.key.toLowerCase() === "f" &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey;
-    const isSlashShortcut =
-      event.key === "/" &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      target.tagName !== "INPUT" &&
-      target.tagName !== "TEXTAREA" &&
-      !target.isContentEditable;
-    if (!isFindShortcut && !isSlashShortcut) {
+    if (!isSettingsSearchShortcut(event, target)) {
       return;
     }
     event.preventDefault();
@@ -475,36 +460,10 @@ export class SettingsViewLogic extends Logic<
   private revealSearchTarget(id: string): void {
     this.clearPendingSearchTargetObserver();
     const selector = `#${CSS.escape(id)}`;
-    const reveal = (): boolean => {
-      const target = this.rootRef.current?.querySelector<HTMLElement>(selector);
-      if (!target) {
-        return false;
-      }
-      const prefersReducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
-      target.scrollIntoView({
-        behavior: prefersReducedMotion ? "auto" : "smooth",
-        block: target.tagName === "SECTION" ? "start" : "center",
-      });
-      target.focus({
-        preventScroll: true,
-      });
-      target.classList.remove(SEARCH_TARGET_PULSE_CLASS);
-      if (prefersReducedMotion) {
-        return true;
-      }
-      void target.offsetWidth;
-      target.classList.add(SEARCH_TARGET_PULSE_CLASS);
-      target.addEventListener(
-        "blur",
-        () => target.classList.remove(SEARCH_TARGET_PULSE_CLASS),
-        {
-          once: true,
-        },
+    const reveal = (): boolean =>
+      revealSearchTarget(
+        this.rootRef.current?.querySelector<HTMLElement>(selector),
       );
-      return true;
-    };
     if (reveal()) {
       return;
     }
@@ -574,16 +533,11 @@ export class SettingsViewLogic extends Logic<
     if (!(this.state.xDeveloperCredentials[field] ?? "").trim()) {
       this.setXDeveloperCredential(field, savedHint);
     }
-    const { xDeveloperCredentials } = this.state;
-    const changedCredentials: XDeveloperCredentialInput = {};
-    let hasAllCredentials = true;
-    for (const requiredField of X_OWN_KEY_REQUIRED_FIELDS) {
-      const value = (xDeveloperCredentials[requiredField] ?? "").trim();
-      const hint = fieldHints?.[requiredField] ?? "";
-      if (!value) hasAllCredentials = false;
-      else if (value !== hint) changedCredentials[requiredField] = value;
-    }
-    if (!hasAllCredentials || Object.keys(changedCredentials).length === 0) {
+    const changedCredentials = getChangedXDeveloperCredentials(
+      this.state.xDeveloperCredentials,
+      fieldHints,
+    );
+    if (changedCredentials == null) {
       return;
     }
     await this.currentInputs.settingsLogic.saveXDeveloperCredentials(
