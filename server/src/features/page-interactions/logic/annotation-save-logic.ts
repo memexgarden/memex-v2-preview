@@ -17,10 +17,8 @@ import type { invokeEnrichContentFunction } from "../utils/invoke-enrich-content
 import { normalizeAnnotationReferenceIds } from "../utils/normalize-annotation-reference-ids";
 import { normalizeAnnotationTagIds } from "../utils/normalize-annotation-tag-ids";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
-import type {
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/page-interactions-workflow-types";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 
 type WithoutDeps<Operation extends (input: never) => unknown> = (

@@ -5,10 +5,8 @@ import type {
 import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
-import type {
-  McpRuntimeWorkflow,
-  SharingRuntimeWorkflow,
-} from "../../core/handlers/types";
+import type { McpRuntimeWorkflow } from "../../core/handlers/mcp-runtime-workflow-types";
+import type { SharingRuntimeWorkflow } from "../../core/handlers/types";
 import type {
   TwitterBotBackendDeps,
   TwitterBotMentionRequestContext,

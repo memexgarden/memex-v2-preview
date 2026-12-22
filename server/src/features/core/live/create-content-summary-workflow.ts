@@ -1,8 +1,6 @@
 import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
-import type {
-  BackendLogicProps,
-  ContentSummaryWorkflow,
-} from "../handlers/types";
+import type { BackendLogicProps } from "../handlers/types";
+import type { ContentSummaryWorkflow } from "../handlers/content-enrichment-workflow-types";
 
 type ContentSummaryDeps = ConstructorParameters<typeof ContentSummaryLogic>[0];
 

@@ -15,10 +15,8 @@ import {
   isContentBodyRef,
   transcriptRefHasSegments,
 } from "@app/common/features/content-bodies/utils";
-import type {
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/page-interactions-workflow-types";
 import { extractHtmlText } from "../../core/utils/extract-html-text";
 import {
   WebFetchFailedError,

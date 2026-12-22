@@ -1,9 +1,9 @@
 import type {
   ContentSummaryWorkflow,
   EnrichDefaultSummaryInput,
-  FunctionHandlerDeps,
   SummarizeForIndexingArgs,
-} from "../../core/handlers/types";
+} from "../../core/handlers/content-enrichment-workflow-types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";

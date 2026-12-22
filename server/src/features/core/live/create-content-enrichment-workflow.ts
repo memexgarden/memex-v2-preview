@@ -15,8 +15,8 @@ import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import type {
   BackendLogicDeps,
   ContentEnrichmentWorkflow,
-  ContentSummaryWorkflow,
 } from "../handlers/types";
+import type { ContentSummaryWorkflow } from "../handlers/content-enrichment-workflow-types";
 import {
   createInstagramEnrichmentLogic,
   createLinkedInEnrichmentLogics,

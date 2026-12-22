@@ -1,4 +1,4 @@
-import type { VideoSummaryWorkflow } from "../../core/handlers/types";
+import type { VideoSummaryWorkflow } from "../../core/handlers/content-enrichment-workflow-types";
 import type { ImageAnalysisWorkflow } from "../../images/types";
 import type {
   IdentifyTranscriptSpeakerIds,

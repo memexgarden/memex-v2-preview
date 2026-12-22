@@ -57,7 +57,7 @@ const getFetchedImageFileName = (url: string, mimeType: string): string => {
   return `shared-image.${extensionByMimeType[mimeType] ?? "png"}`;
 };
 
-import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/page-interactions-workflow-types";
 
 export type UrlSaveOperations = {
   retrievePage: PageContentRetrieval["retrieve"];

@@ -9,7 +9,7 @@ import type { TranscriptionWorkflow } from "~/features/transcription/types";
 import type {
   MediaEnrichmentWorkflow,
   VideoSummaryWorkflow,
-} from "../handlers/types";
+} from "../handlers/content-enrichment-workflow-types";
 import {
   enrichVideoMediaSummaries,
   hasMissingVideoMediaSummaries,

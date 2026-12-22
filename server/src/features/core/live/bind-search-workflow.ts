@@ -3,11 +3,8 @@ import {
   resolveViewExpressionContentEntityIds,
 } from "~/features/search/utils/qdrant-view-keywords";
 import { SearchRetrievalLogic } from "~/features/search/logic/search-retrieval-logic";
-import type {
-  BackendLogicProps,
-  FunctionHandlerDeps,
-  SearchWorkflow,
-} from "../handlers/types";
+import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
+import type { SearchWorkflow } from "../handlers/search-workflow-types";
 
 /** Adds the operations that read Storage to the search workflow. */
 export function bindSearchWorkflow({

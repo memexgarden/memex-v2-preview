@@ -5,11 +5,8 @@ import {
 import type { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { ViewsLogic } from "~/features/views/logic/views-logic";
 import type { ViewsWorkflow } from "~/features/views/types";
-import type {
-  BackendLogicDeps,
-  BackendLogicProps,
-  SearchWorkflow,
-} from "../handlers/types";
+import type { BackendLogicDeps, BackendLogicProps } from "../handlers/types";
+import type { SearchWorkflow } from "../handlers/search-workflow-types";
 
 export function createViewsWorkflow({
   db,

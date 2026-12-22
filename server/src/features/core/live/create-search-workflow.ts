@@ -6,11 +6,8 @@ import { SearchRerankLogic } from "~/features/search/logic/search-rerank-logic";
 import type { JevSearchDeps } from "~/features/search/logic/types";
 import type { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
 import type { ProviderRuntimeTaskWorkflow } from "~/features/ai-runtime/types";
-import type {
-  BackendLogicProps,
-  FunctionHandlerDeps,
-  SearchWorkflow,
-} from "../handlers/types";
+import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
+import type { SearchWorkflow } from "../handlers/search-workflow-types";
 
 type SearchIndexing = Pick<
   SearchWorkflow,

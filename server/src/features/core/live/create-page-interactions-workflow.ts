@@ -47,10 +47,8 @@ import { SaveContentEnrichmentLogic } from "~/features/page-interactions/logic/s
 import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
 import { PageContentRetrievalLogic } from "~/features/page-interactions/logic/page-content-retrieval-logic";
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
-import type {
-  BackendLogicProps,
-  PageInteractionsRuntimeWorkflow,
-} from "../handlers/types";
+import type { BackendLogicProps } from "../handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 import { createContentAccessWorkflow } from "./create-content-access-workflow";
 import { createContentSaveWorkflow } from "./create-content-save-workflow";
 

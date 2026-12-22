@@ -9,10 +9,8 @@ import { PatchContentEntityMetadataLogic } from "~/features/page-interactions/lo
 import { PreparePdfSourceUploadLogic } from "~/features/page-interactions/logic/prepare-pdf-source-upload-logic";
 import { SaveUserLibraryEntryLogic } from "~/features/page-interactions/logic/save-user-library-entry-logic";
 import { SetAnnotationPrivateLogic } from "~/features/page-interactions/logic/set-annotation-private-logic";
-import type {
-  BackendLogicProps,
-  PageInteractionsRuntimeWorkflow,
-} from "../handlers/types";
+import type { BackendLogicProps } from "../handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 import type { SharingAccessWorkflow } from "~/features/sharing/utils/access";
 
 type ContentAccessWorkflow = Pick<

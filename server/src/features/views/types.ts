@@ -4,10 +4,8 @@ import type {
   ShareViewInput,
   ShareViewOutput,
 } from "@app/common/features/views/types";
-import type {
-  FunctionHandlerDeps,
-  SearchWorkflow,
-} from "../core/handlers/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { SearchWorkflow } from "../core/handlers/search-workflow-types";
 import type { ViewsLogic } from "./logic/views-logic";
 
 export interface ViewSearchContext {

@@ -3,7 +3,7 @@ import {
   isDurationPricedVideo,
   VIDEO_SAVE_MINIMUM_MICROS,
 } from "@app/common/features/entitlements/constants";
-import type { McpRuntimeWorkflow } from "../../core/handlers/types";
+import type { McpRuntimeWorkflow } from "../../core/handlers/mcp-runtime-workflow-types";
 import type { ElevenLabsCredentialStorage } from "../storage/eleven-labs-credential-storage";
 import type {
   ManageElevenLabsKeyInput,

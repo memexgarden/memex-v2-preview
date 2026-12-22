@@ -12,11 +12,8 @@ import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic"
 import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved-content-media-logic";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/types";
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
-import type {
-  BackendLogicProps,
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "../handlers/types";
+import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 
 type ContentSaveWorkflow = Pick<
   PageInteractionsRuntimeWorkflow,

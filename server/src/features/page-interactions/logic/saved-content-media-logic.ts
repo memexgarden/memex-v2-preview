@@ -1,9 +1,7 @@
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import { isDurationPricedVideo } from "@app/common/features/entitlements/constants";
-import type {
-  FunctionHandlerDeps,
-  TranscribeSavedContentMedia,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { TranscribeSavedContentMedia } from "../../core/handlers/page-interactions-workflow-types";
 import { mediaEntryHasStoredTranscript } from "../utils/has-stored-transcript";
 import { getMediaDurationMs } from "../utils/media-transcription-processing-queue";
 

@@ -19,7 +19,7 @@ import {
 import { PageInteractionsStorage } from "~/features/page-interactions/storage/page-interactions-storage";
 import { composePageInteractionsStorage } from "@app/common/features/page-interactions/logic";
 import type { ProviderRuntimeTaskWorkflow } from "~/features/ai-runtime/types";
-import type { SearchRuntimeWorkflow } from "../handlers/types";
+import type { SearchRuntimeWorkflow } from "../handlers/search-workflow-types";
 
 export function createSearchRuntimeWorkflow({
   executeProviderRuntimeTask,

@@ -9,7 +9,8 @@ import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
 import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import type { ContentBillingLogic } from "~/features/entitlements/logic/content-billing-logic";
-import type { BackendLogicProps, McpRuntimeWorkflow } from "../handlers/types";
+import type { BackendLogicProps } from "../handlers/types";
+import type { McpRuntimeWorkflow } from "../handlers/mcp-runtime-workflow-types";
 
 const getMcpAppOrigin = memoizeSyncFactory(getMemexWebAppOrigin);
 

@@ -25,10 +25,8 @@ import {
   uploadRemoteProfileImageAssetFromSources,
 } from "~/features/social/utils/profile-assets";
 import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
-import type {
-  BackendLogicDeps,
-  ContentSummaryWorkflow,
-} from "../handlers/types";
+import type { BackendLogicDeps } from "../handlers/types";
+import type { ContentSummaryWorkflow } from "../handlers/content-enrichment-workflow-types";
 import { getInstagramAvatarAssetPath } from "./create-instagram-content-data";
 
 type AppDeps = Pick<BackendLogicDeps, "storage" | "services">;

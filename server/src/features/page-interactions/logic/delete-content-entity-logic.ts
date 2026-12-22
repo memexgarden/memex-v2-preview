@@ -3,10 +3,8 @@ import type {
   DeleteContentEntityOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type {
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "~/features/core/handlers/types";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "~/features/core/handlers/page-interactions-workflow-types";
 
 const EMPTY_DELETE_RESULT: DeleteContentEntityOutput = {
   deletedAnnotationContentIds: [],
