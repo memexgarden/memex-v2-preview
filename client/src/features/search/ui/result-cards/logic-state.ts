@@ -13,7 +13,7 @@ import {
   type ResultTemplateSettings,
 } from "@app/common/features/result-templates/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { ChatGptComposerRemoteInterface } from "@/features/chatgpt-composer/types";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 

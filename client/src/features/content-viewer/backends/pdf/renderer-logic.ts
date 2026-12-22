@@ -1,7 +1,7 @@
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 import type { PluginRegistry } from "@embedpdf/react-pdf-viewer";
 import {
   type ViewerAnnotationIntegration,

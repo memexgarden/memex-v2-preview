@@ -1,7 +1,7 @@
 import type {
   ClipboardServiceInterface,
   ClipboardTextCopyOptions,
-} from "@/services/clipboard";
+} from "@/features/ui-environment/services/types";
 
 export async function copyTextToClipboard(
   clipboardService: ClipboardServiceInterface,

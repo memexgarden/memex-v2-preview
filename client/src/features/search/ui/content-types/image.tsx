@@ -1,4 +1,4 @@
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 import type {
   ContentTypeRenderParams,
   ContentTypeRenderSpec,

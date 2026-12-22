@@ -18,7 +18,7 @@ import {
   resolveEntityFromCache,
 } from "@/utils/content-entity";
 import type { SearchResultEntity } from "@/features/search/types";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 
 export type AnnotationExportFormat = "markdown" | "html" | "rich-text";

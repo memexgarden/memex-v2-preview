@@ -3,7 +3,7 @@ import { STORED_REFERENCE_TOKEN_REGEX } from "@app/common/features/ai-chat/utils
 import { marked } from "marked";
 import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
 import { requestShareFlow } from "@/features/mobile-share/ui/share-flow";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { EditorCopyFormat } from "./types";
 
 type EditorCopyReference = {

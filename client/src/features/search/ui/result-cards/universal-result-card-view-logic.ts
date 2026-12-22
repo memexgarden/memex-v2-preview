@@ -16,7 +16,7 @@ import type { SearchResultEntity } from "../search-container/logic";
 import type { SearchLogicDependencies } from "../search-container/search-logic-types";
 import { getPublicAssetUrl } from "@/utils/image-url";
 import { buildAnnotationCopyText } from "@/utils/annotation-export";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { resolveEntityFromCache } from "@/utils/content-entity";

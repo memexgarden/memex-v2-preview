@@ -6,8 +6,10 @@ import type { ErrorCaptureServiceInterface } from "./services/types";
 import type { ConnectionServiceInterface } from "@/features/connection/services/types";
 import type { AppAuthServiceInterface } from "@/features/auth/services/types";
 import type { WindowScrollServiceInterface } from "@/features/window-scroll/services/types";
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
-import type { PointerTrackingServiceInterface } from "@/features/ui-environment/services/types";
+import type {
+  BrowserFileServiceInterface,
+  PointerTrackingServiceInterface,
+} from "@/features/ui-environment/services/types";
 import type { BrowserNavigationServiceInterface } from "@/features/search/services/types";
 import type { AdminUpdateServiceInterface } from "@/features/self-hosting/services/types";
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/types";

@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
 
 const COPY_FEEDBACK_DURATION_MS = 2_000;

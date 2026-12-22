@@ -1,4 +1,4 @@
-import type { BrowserFileServiceInterface } from "../services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 
 export async function blobToBase64(
   blob: Blob,

@@ -13,7 +13,7 @@ import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-ur
 import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
 import type { SearchResultEntity } from "@/features/search/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 import { renderMarkdownTemplate } from "@app/common/features/result-templates";

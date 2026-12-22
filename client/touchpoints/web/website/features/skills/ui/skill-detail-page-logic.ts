@@ -3,7 +3,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { marked } from "marked";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { SkillDetail, SkillMetadata } from "../types";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 
 export interface SkillDetailState {
   detail: SkillDetail | null;

@@ -1,7 +1,5 @@
-import {
-  BrowserFileService,
-  type BrowserFileServiceInterface,
-} from "@/services/browser-file";
+import { BrowserFileService } from "@/services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 
 export function createBrowserFileService(): BrowserFileServiceInterface {
   return new BrowserFileService({

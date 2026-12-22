@@ -25,8 +25,10 @@ import type {
   BrowserLocationServiceInterface,
   ExtensionUninstallBridgeServiceInterface,
 } from "@/features/settings/services/types";
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
-import type { ClipboardServiceInterface } from "../clipboard";
+import type {
+  BrowserFileServiceInterface,
+  ClipboardServiceInterface,
+} from "@/features/ui-environment/services/types";
 import type { VoiceCaptureServiceInterface } from "@/features/voice-input/types";
 import type { ClientRuntimeConfig } from "../shared/runtime-config";
 

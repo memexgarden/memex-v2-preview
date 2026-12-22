@@ -1,15 +1,4 @@
-export interface BrowserFileServiceInterface {
-  readBlobAsText(blob: Blob): Promise<string>;
-  readBlobAsDataUrl(blob: Blob): Promise<string>;
-  createObjectUrl(blob: Blob): string;
-  revokeObjectUrl(objectUrl: string): void;
-  triggerDownload(params: {
-    objectUrl: string;
-    filename: string;
-    hidden?: boolean;
-    detached?: boolean;
-  }): void;
-}
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 
 export interface BrowserFileServiceDeps {
   document: Document;

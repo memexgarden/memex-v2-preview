@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { OptionsContextType } from "@/options-script/types";
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 import {
   decodePdfSourceFileName,
   type PdfViewerDocument,
