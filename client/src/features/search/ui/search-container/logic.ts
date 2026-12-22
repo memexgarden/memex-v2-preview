@@ -39,39 +39,8 @@ import type {
   SearchLogicDeps,
   SearchLogicPlugins,
 } from "./search-logic-core";
-import { createSearchSourceParams } from "./search-source-params";
-import { createSearchResultMerges } from "./search-result-merges";
-import { createSearchShareLinks } from "./search-share-links";
-import { createSearchEventStreams } from "./search-event-streams";
 import { createSearchLogicRuntime } from "./search-logic-runtime";
-import { createSearchDashboardPersistence } from "./search-dashboard-persistence";
-import { createSearchContainerWidth } from "./search-container-width";
-import { createSearchViewSettings } from "./search-view-settings";
-import { createSearchRelatedContent } from "./search-related-content";
-import { createSearchResultProcessing } from "./search-result-processing";
-import { createSearchScopedContentSet } from "./search-scoped-content-set";
-import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
-import { createSearchMobileShare } from "./search-mobile-share";
-import { createSearchExternalAgent } from "./search-external-agent";
-import { createSearchResultSelection } from "./search-result-selection";
-import { createSearchResultClipboard } from "./search-result-clipboard";
-import { createSearchResultMutations } from "./search-result-mutations";
-import { createSearchResultList } from "./search-result-list";
-import { createSearchResultNavigation } from "./search-result-navigation";
-import { createSearchResultKeyboard } from "./search-result-keyboard";
-import { createSearchFilterOptions } from "./search-filter-options";
-import { createSearchPostInitialLoads } from "./search-post-initial-loads";
-import { createSearchTopBar } from "./search-top-bar";
-import { createSearchLoadTriggers } from "./search-load-triggers";
-import { createSearchFilterUpdates } from "./search-filter-updates";
-import { createSearchFilterActions } from "./search-filter-actions";
-import { createSearchDashboardViews } from "./search-dashboard-views";
-import { createSearchQuerySubmission } from "./search-query-submission";
-import { createSearchStreamedSearch } from "./search-streamed-search";
-import { createSearchContentLoading } from "./search-content-loading";
-import { createSearchInitialUiState } from "./search-initial-ui-state";
-import { createSearchInputSync } from "./search-input-sync";
-import { createSearchLogicInitialization } from "./search-logic-initialization";
+import { createSearchLogicParts } from "./search-logic-parts";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -126,266 +95,15 @@ export class SearchLogic extends Logic<
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
     subscribe: (listener) => this.subscribe(listener),
   };
-  private readonly source = createSearchSourceParams({
-    ...this.core,
-  });
-  private readonly merges = createSearchResultMerges({
-    ...this.core,
-  });
-  private readonly share = createSearchShareLinks({
-    ...this.core,
-  });
-  private readonly streams = createSearchEventStreams({
-    ...this.core,
+  private readonly parts = createSearchLogicParts({
+    core: this.core,
     runtime: this.runtime,
-    source: () => this.source,
-  });
-  private readonly persist = createSearchDashboardPersistence({
-    ...this.core,
-    source: () => this.source,
-  });
-  private readonly container = createSearchContainerWidth({
-    ...this.core,
-    runtime: this.runtime,
-    setViewMode: (...args) => this.setViewMode(...args),
-  });
-  private readonly view = createSearchViewSettings({
-    ...this.core,
-    runtime: this.runtime,
-    handleSelectSummary: (...args) => this.handleSelectSummary(...args),
-    handleSelect: (...args) => this.handleSelect(...args),
-    applySearchFilterUpdates: (...args) =>
-      this.filterUpdates.applySearchFilterUpdates(...args),
-    persist: () => this.persist,
-  });
-  private readonly related = createSearchRelatedContent({
-    ...this.core,
-    runtime: this.runtime,
-    hydrateMissingTagEntities: (...args) =>
-      this.results.hydrateMissingTagEntities(...args),
-    streams: () => this.streams,
-  });
-  private readonly results = createSearchResultProcessing({
-    ...this.core,
-    runtime: this.runtime,
-    related: () => this.related,
-  });
-  private readonly scoped = createSearchScopedContentSet({
-    ...this.core,
-    runtime: this.runtime,
-    results: () => this.results,
-    loadContent: (...args) => this.loadContent(...args),
-  });
-  private readonly inbox = createSearchFailedUrlInbox({
-    ...this.core,
-    merges: () => this.merges,
-    recordUrlIngestionSuccess: (...args) =>
-      this.recordUrlIngestionSuccess(...args),
-  });
-  private readonly mobileShare = createSearchMobileShare({
-    ...this.core,
-    inbox: () => this.inbox,
-  });
-  private readonly agent = createSearchExternalAgent({
-    ...this.core,
-    runtime: this.runtime,
-    source: () => this.source,
-    getSelectionState: (...args) => this.selection.getSelectionState(...args),
-  });
-  private readonly selection = createSearchResultSelection({
-    ...this.core,
-    runtime: this.runtime,
-    getNavigableResults: (...args) => this.nav.getNavigableResults(...args),
-    removeEntitiesFromLocalCache: (...args) =>
-      this.mutations.removeEntitiesFromLocalCache(...args),
-    deleteEntity: (...args) => this.deleteEntity(...args),
-    addTag: (...args) => this.addTag(...args),
-  });
-  private readonly clipboard = createSearchResultClipboard({
-    ...this.core,
-    selection: () => this.selection,
-    getEntityUrl: (...args) => this.getEntityUrl(...args),
-  });
-  private readonly mutations = createSearchResultMutations({
-    ...this.core,
-    selection: () => this.selection,
-    merges: () => this.merges,
-    getOpenSearchResultContext: (...args) =>
-      this.keyboard.getOpenSearchResultContext(...args),
-    agent: () => this.agent,
-    addTagFilterAndOpenSidebar: (...args) =>
-      this.addTagFilterAndOpenSidebar(...args),
-    inbox: () => this.inbox,
-    view: () => this.view,
-    submitNamedEntityFeedback: (...args) =>
-      this.submitNamedEntityFeedback(...args),
-  });
-  private readonly resultList = createSearchResultList({
-    ...this.core,
-    runtime: this.runtime,
-    selection: () => this.selection,
-  });
-  private readonly nav = createSearchResultNavigation({
-    ...this.core,
-    resultList: () => this.resultList,
-    selection: () => this.selection,
-    loadMore: (...args) => this.loadMore(...args),
-  });
-  private readonly keyboard = createSearchResultKeyboard({
-    ...this.core,
-    runtime: this.runtime,
-    mutations: () => this.mutations,
-    nav: () => this.nav,
-    submitQuery: (...args) => this.submitQuery(...args),
-    submitCurrentQuery: (...args) => this.query.submitCurrentQuery(...args),
-    submitDraftQuery: (...args) => this.submitDraftQuery(...args),
-  });
-  private readonly filterOptions = createSearchFilterOptions({
-    ...this.core,
-    runtime: this.runtime,
-    applySearchFilterUpdates: (...args) =>
-      this.filterUpdates.applySearchFilterUpdates(...args),
-  });
-  private readonly postInitial = createSearchPostInitialLoads({
-    ...this.core,
-    runtime: this.runtime,
-    filterOptions: () => this.filterOptions,
-    inbox: () => this.inbox,
-    loadDashboardViews: (...args) => this.views.loadDashboardViews(...args),
-  });
-  private readonly topBar = createSearchTopBar({
-    ...this.core,
-    runtime: this.runtime,
-    keyboard: () => this.keyboard,
-    setQuery: (...args) => this.setQuery(...args),
-    persist: () => this.persist,
-    runLatestFilterSidebarSearchAfterUiPaint: (...args) =>
-      this.filterUpdates.runLatestFilterSidebarSearchAfterUiPaint(...args),
-    loadContent: (...args) => this.loadContent(...args),
-    postInitial: () => this.postInitial,
-  });
-  private readonly loadTriggers = createSearchLoadTriggers({
-    ...this.core,
-    runtime: this.runtime,
-    loadMore: (...args) => this.loadMore(...args),
-    loadContent: (...args) => this.loadContent(...args),
-    syncStateToCurrentSharedScope: (...args) =>
-      this.views.syncStateToCurrentSharedScope(...args),
-    getPendingDashboardViewDeepLinkId: (...args) =>
-      this.views.getPendingDashboardViewDeepLinkId(...args),
-    resolveInitialDashboardView: (...args) =>
-      this.views.resolveInitialDashboardView(...args),
-    postInitial: () => this.postInitial,
-  });
-  private readonly filterUpdates = createSearchFilterUpdates({
-    ...this.core,
-    runtime: this.runtime,
-    loadContent: (...args) => this.loadContent(...args),
-    selection: () => this.selection,
-    persist: () => this.persist,
-    topBar: () => this.topBar,
-    filterOptions: () => this.filterOptions,
-  });
-  private readonly filterActions = createSearchFilterActions({
-    ...this.core,
-    runtime: this.runtime,
-    filterUpdates: () => this.filterUpdates,
-    postInitial: () => this.postInitial,
-    persist: () => this.persist,
-  });
-  private readonly views = createSearchDashboardViews({
-    ...this.core,
-    runtime: this.runtime,
-    source: () => this.source,
-    loadContent: (...args) => this.loadContent(...args),
-    selection: () => this.selection,
-    applyDashboardSearchCacheOverrides: (...args) =>
-      this.initialLoad.applyDashboardSearchCacheOverrides(...args),
-    filterUpdates: () => this.filterUpdates,
-  });
-  private readonly query = createSearchQuerySubmission({
-    ...this.core,
-    runtime: this.runtime,
-    source: () => this.source,
-    loadContent: (...args) => this.loadContent(...args),
-    selection: () => this.selection,
-    mobileShare: () => this.mobileShare,
-    persist: () => this.persist,
-    nav: () => this.nav,
-    keyboard: () => this.keyboard,
-    filterUpdates: () => this.filterUpdates,
-    streams: () => this.streams,
-    topBar: () => this.topBar,
-    startStreamedSearch: (...args) =>
-      this.streamed.startStreamedSearch(...args),
-  });
-  private readonly streamed = createSearchStreamedSearch({
-    ...this.core,
-    runtime: this.runtime,
-    agent: () => this.agent,
-    persist: () => this.persist,
-    streams: () => this.streams,
-    results: () => this.results,
-    mutations: () => this.mutations,
-    related: () => this.related,
-    postInitial: () => this.postInitial,
-  });
-  private readonly load = createSearchContentLoading({
-    ...this.core,
-    runtime: this.runtime,
-    streams: () => this.streams,
-    topBar: () => this.topBar,
-    source: () => this.source,
-    scoped: () => this.scoped,
-    postInitial: () => this.postInitial,
-    streamed: () => this.streamed,
-    applyEntityEvent: (...args) => this.initialLoad.applyEntityEvent(...args),
-  });
-  private readonly initialLoad = createSearchInitialUiState({
-    ...this.core,
-    runtime: this.runtime,
-    filterUpdates: () => this.filterUpdates,
-    persist: () => this.persist,
-    merges: () => this.merges,
-    mutations: () => this.mutations,
-    container: () => this.container,
-    streams: () => this.streams,
-  });
-  private readonly inputs = createSearchInputSync({
-    ...this.core,
-    runtime: this.runtime,
-    loadTriggers: () => this.loadTriggers,
-    filterOptions: () => this.filterOptions,
-    views: () => this.views,
-    query: () => this.query,
-    mobileShare: () => this.mobileShare,
-    container: () => this.container,
-    postInitial: () => this.postInitial,
-    load: () => this.load,
-    scoped: () => this.scoped,
-    filterActions: () => this.filterActions,
-    view: () => this.view,
-  });
-  private readonly lifecycle = createSearchLogicInitialization({
-    ...this.core,
-    runtime: this.runtime,
-    inputs: () => this.inputs,
-    container: () => this.container,
-    views: () => this.views,
-    initialLoad: () => this.initialLoad,
-    inbox: () => this.inbox,
-    source: () => this.source,
-    load: () => this.load,
-    postInitial: () => this.postInitial,
-    keyboard: () => this.keyboard,
-    merges: () => this.merges,
-    filterUpdates: () => this.filterUpdates,
   });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
     isSurfaceActive: boolean | undefined,
   ) {
-    return this.container.getContainerElementRef(ref, isSurfaceActive);
+    return this.parts.container.getContainerElementRef(ref, isSurfaceActive);
   }
 
   constructor(deps: SearchLogicDeps) {
@@ -417,116 +135,128 @@ export class SearchLogic extends Logic<
         })?.contentScope ?? "library");
   }
   removePendingMobileSharePayload =
-    this.mobileShare.removePendingMobileSharePayload;
+    this.parts.mobileShare.removePendingMobileSharePayload;
   reportResultCardsPreloadFailure =
-    this.persist.reportResultCardsPreloadFailure;
+    this.parts.persist.reportResultCardsPreloadFailure;
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
-    return this.inputs.onInputsChange(previous);
+    return this.parts.inputs.onInputsChange(previous);
   }
-  consumeMobileSharedUrls = this.mobileShare.consumeMobileSharedUrls;
-  tryTriggerLoadMore = this.loadTriggers.tryTriggerLoadMore;
-  clearPendingLoadMoreRequest = this.loadTriggers.clearPendingLoadMoreRequest;
+  consumeMobileSharedUrls = this.parts.mobileShare.consumeMobileSharedUrls;
+  tryTriggerLoadMore = this.parts.loadTriggers.tryTriggerLoadMore;
+  clearPendingLoadMoreRequest =
+    this.parts.loadTriggers.clearPendingLoadMoreRequest;
   refreshContentFromPullGesture =
-    this.loadTriggers.refreshContentFromPullGesture;
-  syncAvailableViews = this.views.syncAvailableViews;
-  loadMoreDomainFilters = this.filterOptions.loadMoreDomainFilters;
-  setDomainFilterQuery = this.filterOptions.setDomainFilterQuery;
-  toggleDomainFilter = this.filterOptions.toggleDomainFilter;
+    this.parts.loadTriggers.refreshContentFromPullGesture;
+  syncAvailableViews = this.parts.views.syncAvailableViews;
+  loadMoreDomainFilters = this.parts.filterOptions.loadMoreDomainFilters;
+  setDomainFilterQuery = this.parts.filterOptions.setDomainFilterQuery;
+  toggleDomainFilter = this.parts.filterOptions.toggleDomainFilter;
   protected onInitialize(): Promise<void> {
-    return this.lifecycle.onInitialize();
+    return this.parts.lifecycle.onInitialize();
   }
   toggleSelectionView() {
-    return this.selection.toggleSelectionView();
+    return this.parts.selection.toggleSelectionView();
   }
   showSelectionView() {
-    return this.selection.showSelectionView();
+    return this.parts.selection.showSelectionView();
   }
-  toggleSelection = this.selection.toggleSelection;
-  selectRange = this.selection.selectRange;
+  toggleSelection = this.parts.selection.toggleSelection;
+  selectRange = this.parts.selection.selectRange;
   clearSelection() {
-    return this.selection.clearSelection();
+    return this.parts.selection.clearSelection();
   }
-  confirmClearSelection = this.selection.confirmClearSelection;
+  confirmClearSelection = this.parts.selection.confirmClearSelection;
   copySelectedUrls() {
-    return this.clipboard.copySelectedUrls();
+    return this.parts.clipboard.copySelectedUrls();
   }
   copySelectedResults() {
-    return this.clipboard.copySelectedResults();
+    return this.parts.clipboard.copySelectedResults();
   }
   deleteSelectedEntities() {
-    return this.selection.deleteSelectedEntities();
+    return this.parts.selection.deleteSelectedEntities();
   }
   addTagsToSelectedEntities(tagId: string, tagName: string) {
-    return this.selection.addTagsToSelectedEntities(tagId, tagName);
+    return this.parts.selection.addTagsToSelectedEntities(tagId, tagName);
   }
-  shouldAskInCurrentChat = this.agent.shouldAskInCurrentChat;
-  openConfiguredExternalAgentChat = this.agent.openConfiguredExternalAgentChat;
-  selectComposerAskMode = this.agent.selectComposerAskMode;
+  shouldAskInCurrentChat = this.parts.agent.shouldAskInCurrentChat;
+  openConfiguredExternalAgentChat =
+    this.parts.agent.openConfiguredExternalAgentChat;
+  selectComposerAskMode = this.parts.agent.selectComposerAskMode;
   closeExternalAgentConnectionGate =
-    this.agent.closeExternalAgentConnectionGate;
-  resumeExternalAgentRequest = this.agent.resumeExternalAgentRequest;
+    this.parts.agent.closeExternalAgentConnectionGate;
+  resumeExternalAgentRequest = this.parts.agent.resumeExternalAgentRequest;
   addSelectedToAi() {
-    return this.agent.addSelectedToAi();
+    return this.parts.agent.addSelectedToAi();
   }
-  addSearchResultToAi = this.agent.addSearchResultToAi;
+  addSearchResultToAi = this.parts.agent.addSearchResultToAi;
   setDragSelection(selection?: {
     start: { x: number; y: number };
     current: { x: number; y: number };
     mode: "append" | "replace" | "remove";
     initialSelectedIds: string[];
   }) {
-    return this.selection.setDragSelection(selection);
+    return this.parts.selection.setDragSelection(selection);
   }
-  dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
-  setMultiSelectActionMenuOpen = this.selection.setMultiSelectActionMenuOpen;
-  setMultiSelectTagPickerOpen = this.selection.setMultiSelectTagPickerOpen;
-  setDraftQuery = this.topBar.setDraftQuery;
-  setDashboardMobileSearchState = this.topBar.setDashboardMobileSearchState;
-  openDashboardMobileSearch = this.topBar.openDashboardMobileSearch;
-  collapseDashboardMobileSearch = this.topBar.collapseDashboardMobileSearch;
-  handleTopBarSearchInputKeyDown = this.topBar.handleTopBarSearchInputKeyDown;
+  dismissPendingSearchEntry = this.parts.merges.dismissPendingSearchEntry;
+  setMultiSelectActionMenuOpen =
+    this.parts.selection.setMultiSelectActionMenuOpen;
+  setMultiSelectTagPickerOpen =
+    this.parts.selection.setMultiSelectTagPickerOpen;
+  setDraftQuery = this.parts.topBar.setDraftQuery;
+  setDashboardMobileSearchState =
+    this.parts.topBar.setDashboardMobileSearchState;
+  openDashboardMobileSearch = this.parts.topBar.openDashboardMobileSearch;
+  collapseDashboardMobileSearch =
+    this.parts.topBar.collapseDashboardMobileSearch;
+  handleTopBarSearchInputKeyDown =
+    this.parts.topBar.handleTopBarSearchInputKeyDown;
   handleDashboardMobileSearchFrameBlur =
-    this.topBar.handleDashboardMobileSearchFrameBlur;
+    this.parts.topBar.handleDashboardMobileSearchFrameBlur;
   closeOrCollapseDashboardMobileSearch =
-    this.topBar.closeOrCollapseDashboardMobileSearch;
-  setSearchMode = this.topBar.setSearchMode;
-  toggleCollapsedFilterSection = this.topBar.toggleCollapsedFilterSection;
-  toggleCollapsedFilterSections = this.topBar.toggleCollapsedFilterSections;
-  toggleCollapsedFilterGroup = this.topBar.toggleCollapsedFilterGroup;
-  openShareModal = this.share.openShareModal;
-  closeShareModal = this.share.closeShareModal;
-  setShareTitle = this.share.setShareTitle;
-  setShareDescription = this.share.setShareDescription;
-  buildPublicSharedSearchUrl = this.share.buildPublicSharedSearchUrl;
+    this.parts.topBar.closeOrCollapseDashboardMobileSearch;
+  setSearchMode = this.parts.topBar.setSearchMode;
+  toggleCollapsedFilterSection = this.parts.topBar.toggleCollapsedFilterSection;
+  toggleCollapsedFilterSections =
+    this.parts.topBar.toggleCollapsedFilterSections;
+  toggleCollapsedFilterGroup = this.parts.topBar.toggleCollapsedFilterGroup;
+  openShareModal = this.parts.share.openShareModal;
+  closeShareModal = this.parts.share.closeShareModal;
+  setShareTitle = this.parts.share.setShareTitle;
+  setShareDescription = this.parts.share.setShareDescription;
+  buildPublicSharedSearchUrl = this.parts.share.buildPublicSharedSearchUrl;
   buildPublicSharedSearchUrlForLink =
-    this.share.buildPublicSharedSearchUrlForLink;
-  openDashboard = this.share.openDashboard;
-  openVisitedSharedLink = this.share.openVisitedSharedLink;
-  openPromoLearnMore = this.share.openPromoLearnMore;
+    this.parts.share.buildPublicSharedSearchUrlForLink;
+  openDashboard = this.parts.share.openDashboard;
+  openVisitedSharedLink = this.parts.share.openVisitedSharedLink;
+  openPromoLearnMore = this.parts.share.openPromoLearnMore;
   dismissTwitterClaimDashboardNotice =
-    this.share.dismissTwitterClaimDashboardNotice;
-  loadSharedSearchLinks = this.share.loadSharedSearchLinks;
-  createSharedSearchLink = this.share.createSharedSearchLink;
-  copySharedSearchLink = this.share.copySharedSearchLink;
-  copyExistingSharedSearchLink = this.share.copyExistingSharedSearchLink;
-  deleteExistingSharedSearchLink = this.share.deleteExistingSharedSearchLink;
-  updateExistingSharedSearchLink = this.share.updateExistingSharedSearchLink;
-  loadVisitedSharedSearchLinks = this.share.loadVisitedSharedSearchLinks;
+    this.parts.share.dismissTwitterClaimDashboardNotice;
+  loadSharedSearchLinks = this.parts.share.loadSharedSearchLinks;
+  createSharedSearchLink = this.parts.share.createSharedSearchLink;
+  copySharedSearchLink = this.parts.share.copySharedSearchLink;
+  copyExistingSharedSearchLink = this.parts.share.copyExistingSharedSearchLink;
+  deleteExistingSharedSearchLink =
+    this.parts.share.deleteExistingSharedSearchLink;
+  updateExistingSharedSearchLink =
+    this.parts.share.updateExistingSharedSearchLink;
+  loadVisitedSharedSearchLinks = this.parts.share.loadVisitedSharedSearchLinks;
   startEditingVisitedSharedLinkAlias =
-    this.share.startEditingVisitedSharedLinkAlias;
+    this.parts.share.startEditingVisitedSharedLinkAlias;
   cancelEditingVisitedSharedLinkAlias =
-    this.share.cancelEditingVisitedSharedLinkAlias;
-  setVisitedLinkAliasDraft = this.share.setVisitedLinkAliasDraft;
-  saveVisitedSharedLinkAlias = this.share.saveVisitedSharedLinkAlias;
-  deleteVisitedSharedSearchLink = this.share.deleteVisitedSharedSearchLink;
-  claimTwitterAccount = this.share.claimTwitterAccount;
-  setSelectedReferenceMode = this.view.setSelectedReferenceMode;
-  toggleResultPreviewMode = this.view.toggleResultPreviewMode;
-  selectResultEntity = this.view.selectResultEntity;
-  setContainerWidth = this.container.setContainerWidth;
-  setObservedContainerElement = this.container.setObservedContainerElement;
+    this.parts.share.cancelEditingVisitedSharedLinkAlias;
+  setVisitedLinkAliasDraft = this.parts.share.setVisitedLinkAliasDraft;
+  saveVisitedSharedLinkAlias = this.parts.share.saveVisitedSharedLinkAlias;
+  deleteVisitedSharedSearchLink =
+    this.parts.share.deleteVisitedSharedSearchLink;
+  claimTwitterAccount = this.parts.share.claimTwitterAccount;
+  setSelectedReferenceMode = this.parts.view.setSelectedReferenceMode;
+  toggleResultPreviewMode = this.parts.view.toggleResultPreviewMode;
+  selectResultEntity = this.parts.view.selectResultEntity;
+  setContainerWidth = this.parts.container.setContainerWidth;
+  setObservedContainerElement =
+    this.parts.container.setObservedContainerElement;
   protected onCleanup(): Promise<void> {
-    return this.initialLoad.onCleanup();
+    return this.parts.initialLoad.onCleanup();
   }
   recordUrlIngestionFailure(params: {
     url: string;
@@ -536,117 +266,126 @@ export class SearchLogic extends Logic<
     failure_code?: string;
     failure_message: string;
   }) {
-    return this.mobileShare.recordUrlIngestionFailure(params);
+    return this.parts.mobileShare.recordUrlIngestionFailure(params);
   }
   recordUrlIngestionSuccess(params: { normalizedUrl: string }): Promise<void> {
-    return this.mobileShare.recordUrlIngestionSuccess(params);
+    return this.parts.mobileShare.recordUrlIngestionSuccess(params);
   }
   importSharedUrls(urls: string[], tagIds?: string[]): Promise<void> {
-    return this.mobileShare.importSharedUrls(urls, tagIds);
+    return this.parts.mobileShare.importSharedUrls(urls, tagIds);
   }
-  retryFailedUrlInboxEntry = this.inbox.retryFailedUrlInboxEntry;
-  readonly failedUrlInboxAnchor = this.inbox.failedUrlInboxAnchor;
-  setIsFailedUrlInboxPopoverOpen = this.inbox.setIsFailedUrlInboxPopoverOpen;
-  removeFailedUrlInboxEntry = this.inbox.removeFailedUrlInboxEntry;
+  retryFailedUrlInboxEntry = this.parts.inbox.retryFailedUrlInboxEntry;
+  readonly failedUrlInboxAnchor = this.parts.inbox.failedUrlInboxAnchor;
+  setIsFailedUrlInboxPopoverOpen =
+    this.parts.inbox.setIsFailedUrlInboxPopoverOpen;
+  removeFailedUrlInboxEntry = this.parts.inbox.removeFailedUrlInboxEntry;
   importSharedUrl(
     url: string,
     tagIds?: string[],
     expectedUserId?: string,
   ): Promise<void> {
-    return this.mobileShare.importSharedUrl(url, tagIds, expectedUserId);
+    return this.parts.mobileShare.importSharedUrl(url, tagIds, expectedUserId);
   }
   updateDragSelection(
     current: { x: number; y: number },
     selectedIdsUnderLasso: string[],
   ) {
-    return this.selection.updateDragSelection(current, selectedIdsUnderLasso);
+    return this.parts.selection.updateDragSelection(
+      current,
+      selectedIdsUnderLasso,
+    );
   }
   cancelDragSelection() {
-    return this.selection.cancelDragSelection();
+    return this.parts.selection.cancelDragSelection();
   }
   finishDragSelection(
     selectedIds: string[],
     options?: { mode: "append" | "replace" | "remove" },
   ) {
-    return this.selection.finishDragSelection(selectedIds, options);
+    return this.parts.selection.finishDragSelection(selectedIds, options);
   }
   patchScopedContentEntitySetFromCache =
-    this.scoped.patchScopedContentEntitySetFromCache;
-  loadContent = this.load.loadContent;
-  loadMore = this.load.loadMore;
+    this.parts.scoped.patchScopedContentEntitySetFromCache;
+  loadContent = this.parts.load.loadContent;
+  loadMore = this.parts.load.loadMore;
   hasImportableQueryUrls(query?: string): boolean {
-    return this.query.hasImportableQueryUrls(query);
+    return this.parts.query.hasImportableQueryUrls(query);
   }
-  submitQuery = this.query.submitQuery;
-  submitDraftQuery = this.query.submitDraftQuery;
-  setQuery = this.query.setQuery;
-  setSearchDefinition = this.query.setSearchDefinition;
-  selectDashboardView = this.views.selectDashboardView;
-  selectDashboardContentScope = this.views.selectDashboardContentScope;
-  setStartDate = this.filterUpdates.setStartDate;
-  setEndDate = this.filterUpdates.setEndDate;
-  setRelativeTimeRange = this.filterUpdates.setRelativeTimeRange;
-  resetSearchFilters = this.filterUpdates.resetSearchFilters;
-  clearFilterSelections = this.filterActions.clearFilterSelections;
+  submitQuery = this.parts.query.submitQuery;
+  submitDraftQuery = this.parts.query.submitDraftQuery;
+  setQuery = this.parts.query.setQuery;
+  setSearchDefinition = this.parts.query.setSearchDefinition;
+  selectDashboardView = this.parts.views.selectDashboardView;
+  selectDashboardContentScope = this.parts.views.selectDashboardContentScope;
+  setStartDate = this.parts.filterUpdates.setStartDate;
+  setEndDate = this.parts.filterUpdates.setEndDate;
+  setRelativeTimeRange = this.parts.filterUpdates.setRelativeTimeRange;
+  resetSearchFilters = this.parts.filterUpdates.resetSearchFilters;
+  clearFilterSelections = this.parts.filterActions.clearFilterSelections;
   clearFilterSectionSelections =
-    this.filterActions.clearFilterSectionSelections;
-  clearFilterSection = this.filterActions.clearFilterSection;
-  toggleContentType = this.filterActions.toggleContentType;
-  toggleTagId = this.filterActions.toggleTagId;
-  toggleXPostSaveTypeTag = this.filterActions.toggleXPostSaveTypeTag;
-  setNamedEntityFilterQuery = this.filterOptions.setNamedEntityFilterQuery;
-  toggleNamedEntityId = this.filterOptions.toggleNamedEntityId;
-  loadMoreNamedEntityFilters = this.filterOptions.loadMoreNamedEntityFilters;
-  submitNamedEntityFeedback = this.filterOptions.submitNamedEntityFeedback;
-  cycleTagFilterMode = this.filterActions.cycleTagFilterMode;
-  addTagFilterAndOpenSidebar = this.filterActions.addTagFilterAndOpenSidebar;
-  toggleFilters = this.filterActions.toggleFilters;
-  openFilters = this.filterActions.openFilters;
+    this.parts.filterActions.clearFilterSectionSelections;
+  clearFilterSection = this.parts.filterActions.clearFilterSection;
+  toggleContentType = this.parts.filterActions.toggleContentType;
+  toggleTagId = this.parts.filterActions.toggleTagId;
+  toggleXPostSaveTypeTag = this.parts.filterActions.toggleXPostSaveTypeTag;
+  setNamedEntityFilterQuery =
+    this.parts.filterOptions.setNamedEntityFilterQuery;
+  toggleNamedEntityId = this.parts.filterOptions.toggleNamedEntityId;
+  loadMoreNamedEntityFilters =
+    this.parts.filterOptions.loadMoreNamedEntityFilters;
+  submitNamedEntityFeedback =
+    this.parts.filterOptions.submitNamedEntityFeedback;
+  cycleTagFilterMode = this.parts.filterActions.cycleTagFilterMode;
+  addTagFilterAndOpenSidebar =
+    this.parts.filterActions.addTagFilterAndOpenSidebar;
+  toggleFilters = this.parts.filterActions.toggleFilters;
+  openFilters = this.parts.filterActions.openFilters;
   setDashboardFilterSidebarMode =
-    this.filterActions.setDashboardFilterSidebarMode;
+    this.parts.filterActions.setDashboardFilterSidebarMode;
   toggleDashboardFilterSidebarMode =
-    this.filterActions.toggleDashboardFilterSidebarMode;
-  setSortBy = this.view.setSortBy;
-  setViewMode = this.view.setViewMode;
-  setGridMaxColumnCount = this.view.setGridMaxColumnCount;
-  setViewWidth = this.container.setViewWidth;
-  showNotes = this.view.showNotes;
-  hideNotes = this.view.hideNotes;
-  setRelevanceThreshold = this.query.setRelevanceThreshold;
-  confirmRelevanceThreshold = this.query.confirmRelevanceThreshold;
-  runHybridSearch = this.query.runHybridSearch;
-  deleteEntity = this.mutations.deleteEntity;
-  addTag = this.mutations.addTag;
-  addTags = this.mutations.addTags;
-  saveAnnotationToLibrary = this.mutations.saveAnnotationToLibrary;
-  saveUnsavedResult = this.mutations.saveUnsavedResult;
-  removeTag = this.mutations.removeTag;
-  setNotePrivate = this.mutations.setNotePrivate;
-  openResult = this.mutations.openResult;
-  annotateResult = this.mutations.annotateResult;
-  readonly resultCardActions = this.mutations.resultCardActions;
+    this.parts.filterActions.toggleDashboardFilterSidebarMode;
+  setSortBy = this.parts.view.setSortBy;
+  setViewMode = this.parts.view.setViewMode;
+  setGridMaxColumnCount = this.parts.view.setGridMaxColumnCount;
+  setViewWidth = this.parts.container.setViewWidth;
+  showNotes = this.parts.view.showNotes;
+  hideNotes = this.parts.view.hideNotes;
+  setRelevanceThreshold = this.parts.query.setRelevanceThreshold;
+  confirmRelevanceThreshold = this.parts.query.confirmRelevanceThreshold;
+  runHybridSearch = this.parts.query.runHybridSearch;
+  deleteEntity = this.parts.mutations.deleteEntity;
+  addTag = this.parts.mutations.addTag;
+  addTags = this.parts.mutations.addTags;
+  saveAnnotationToLibrary = this.parts.mutations.saveAnnotationToLibrary;
+  saveUnsavedResult = this.parts.mutations.saveUnsavedResult;
+  removeTag = this.parts.mutations.removeTag;
+  setNotePrivate = this.parts.mutations.setNotePrivate;
+  openResult = this.parts.mutations.openResult;
+  annotateResult = this.parts.mutations.annotateResult;
+  readonly resultCardActions = this.parts.mutations.resultCardActions;
   readonly resultCardActionsWithOpenNotes =
-    this.mutations.resultCardActionsWithOpenNotes;
-  addContentEntitiesToCache = this.mutations.addContentEntitiesToCache;
-  openVideoMiniPlayer = this.mutations.openVideoMiniPlayer;
-  emitResultCardEvent = this.mutations.emitResultCardEvent;
-  getAllResults = this.resultList.getAllResults;
-  reportCommittedSearchResults = this.resultList.reportCommittedSearchResults;
-  setVisibleResultIds = this.resultList.setVisibleResultIds;
-  setGridNavigationItems = this.resultList.setGridNavigationItems;
-  focusResultIndex = this.nav.focusResultIndex;
-  clearFocusedResultSelection = this.nav.clearFocusedResultSelection;
-  getSelectedNavigableResultId = this.nav.getSelectedNavigableResultId;
-  navigateDown = this.nav.navigateDown;
-  navigateUp = this.nav.navigateUp;
-  navigateLeft = this.nav.navigateLeft;
-  navigateRight = this.nav.navigateRight;
-  getEntityUrl = this.keyboard.getEntityUrl;
-  getResultLinkUrl = this.keyboard.getResultLinkUrl;
-  handleSelect = this.keyboard.handleSelect;
-  handleSelectSummary = this.keyboard.handleSelectSummary;
-  handleYoutubeSegmentSelect = this.keyboard.handleYoutubeSegmentSelect;
-  handleKeyboardEvent = this.keyboard.handleKeyboardEvent;
+    this.parts.mutations.resultCardActionsWithOpenNotes;
+  addContentEntitiesToCache = this.parts.mutations.addContentEntitiesToCache;
+  openVideoMiniPlayer = this.parts.mutations.openVideoMiniPlayer;
+  emitResultCardEvent = this.parts.mutations.emitResultCardEvent;
+  getAllResults = this.parts.resultList.getAllResults;
+  reportCommittedSearchResults =
+    this.parts.resultList.reportCommittedSearchResults;
+  setVisibleResultIds = this.parts.resultList.setVisibleResultIds;
+  setGridNavigationItems = this.parts.resultList.setGridNavigationItems;
+  focusResultIndex = this.parts.nav.focusResultIndex;
+  clearFocusedResultSelection = this.parts.nav.clearFocusedResultSelection;
+  getSelectedNavigableResultId = this.parts.nav.getSelectedNavigableResultId;
+  navigateDown = this.parts.nav.navigateDown;
+  navigateUp = this.parts.nav.navigateUp;
+  navigateLeft = this.parts.nav.navigateLeft;
+  navigateRight = this.parts.nav.navigateRight;
+  getEntityUrl = this.parts.keyboard.getEntityUrl;
+  getResultLinkUrl = this.parts.keyboard.getResultLinkUrl;
+  handleSelect = this.parts.keyboard.handleSelect;
+  handleSelectSummary = this.parts.keyboard.handleSelectSummary;
+  handleYoutubeSegmentSelect = this.parts.keyboard.handleYoutubeSegmentSelect;
+  handleKeyboardEvent = this.parts.keyboard.handleKeyboardEvent;
   handleComposerInputKeyboardEvent =
-    this.keyboard.handleComposerInputKeyboardEvent;
+    this.parts.keyboard.handleComposerInputKeyboardEvent;
 }
