@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ScaledSize } from "react-native";
-import type { NativeHostEnvironmentServiceInterface } from "../services";
+import type { NativeHostEnvironmentServiceInterface } from "../services/types";
 
 type NativeWindowDimensionsDeps = {
   nativeHostEnvironment: NativeHostEnvironmentServiceInterface;

@@ -5,8 +5,12 @@ import { canonicalMobileBackendOrigin } from "~/utils/backend-origin";
 import {
   buildMobileWebAppRuntimeUrl,
   normalizeLocalUrlForPlatform,
-  type MobileWebAppPathname,
 } from "../ui/mobile-web-app-url";
+import type {
+  MobilePlatform,
+  MobileWebAppPathname,
+  NativeRuntimeServiceInterface,
+} from "./types";
 import {
   DEFAULT_LOCAL_MEMEX_GATEWAY_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
@@ -16,33 +20,8 @@ import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/c
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
 
-export type MobilePlatform = "ios" | "android";
-
 const PRODUCTION_PUBLISHABLE_KEY =
   "mx_publishable_oF2D-C0HqeerVe-bj9ly1YoAx2Vl5giJ";
-
-export interface NativeRuntimeServiceInterface {
-  readonly platform: MobilePlatform;
-  readonly osVersion?: string;
-  readonly isDevelopment: boolean;
-  readonly appVersion: string;
-  readonly androidPackageName: string | undefined;
-  readonly iosBundleIdentifier: string | undefined;
-  readonly shareExtensionKey: string;
-  readonly webBackendConfigScript?: string;
-  getMobileWebAppHostCandidates(): (string | undefined)[];
-  getMobileWebAppUrl(pathname: MobileWebAppPathname): string;
-  getMobileOAuthCallbackUrl(): string;
-  getExpoHostedOAuthCallbackUrl(): string | null;
-  getNativeMobilePublicOrigin(platform?: MobilePlatform): string;
-  getNativeMobileApiUrl(platform?: MobilePlatform): string;
-  getNativeMobileFunctionsUrl(platform?: MobilePlatform): string;
-  getNativeMobilePublishableKey(): string;
-  getNativeMobileGoogleWebClientId(): string;
-  getNativeMobileGoogleIosClientId(): string;
-  shouldUseProductionBackend(): boolean;
-  isExpoGoApp(): boolean;
-}
 
 export interface NativeRuntimeServiceDependencies {
   instance?: MemexInstanceDiscovery;

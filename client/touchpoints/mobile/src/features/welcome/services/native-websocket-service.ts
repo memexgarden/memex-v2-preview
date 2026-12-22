@@ -2,22 +2,11 @@ import {
   arrayBufferToBase64,
   base64ToBytes,
 } from "@app/common/utils/blob-utils";
+import type { MobileWebSocketEvent } from "@app/common/features/mobile-browser/native-websocket";
 import type {
-  MobileWebSocketData,
-  MobileWebSocketEvent,
-} from "@/features/mobile-browser/native-websocket";
-
-export interface NativeWebSocketConnection {
-  send(data: MobileWebSocketData): void;
-  close(code?: number, reason?: string): void;
-}
-
-export interface NativeWebSocketServiceInterface {
-  open(
-    url: string,
-    onEvent: (event: MobileWebSocketEvent) => void,
-  ): NativeWebSocketConnection;
-}
+  NativeWebSocketConnection,
+  NativeWebSocketServiceInterface,
+} from "./types";
 
 export class NativeWebSocketService implements NativeWebSocketServiceInterface {
   open(

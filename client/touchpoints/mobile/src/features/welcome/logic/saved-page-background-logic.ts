@@ -3,7 +3,7 @@ import type {
   AnnotationEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { WelcomeCloudServiceInterface } from "../services/welcome-cloud-service";
+import type { WelcomeCloudServiceInterface } from "../services/types";
 
 export interface SavedPageContext {
   userId: string;

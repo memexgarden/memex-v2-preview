@@ -1,7 +1,9 @@
 import type { WelcomeStorageInterface } from "../storage/welcome-storage";
 import type { WelcomeBackgroundRemoteInterface } from "./types";
-import type { NativeRuntimeServiceInterface } from "../services/native-runtime-service";
-import type { WelcomeCloudServiceInterface } from "../services/welcome-cloud-service";
+import type {
+  NativeRuntimeServiceInterface,
+  WelcomeCloudServiceInterface,
+} from "../services/types";
 
 export interface WelcomeBackgroundDependencies {
   nativeRuntime: NativeRuntimeServiceInterface;

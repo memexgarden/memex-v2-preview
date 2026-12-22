@@ -1,6 +1,6 @@
 import type { ShareIntent, ShareIntentFile } from "expo-share-intent";
 import { getSharedHttpUrlFromShareIntent } from "./mobile-share-intent";
-import type { NativeSharedFileServiceInterface } from "../services/native-shared-file-service";
+import type { NativeSharedFileServiceInterface } from "../services/types";
 import type { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 
 const MAX_CONCURRENT_IMAGE_READS = 2;

@@ -1,6 +1,6 @@
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import { MOBILE_SIDEBAR_PAGE_PATH } from "@app/common/features/mobile-browser/page-bridge-protocol";
-import type { MobilePlatform } from "../services/native-runtime-service";
+import type { MobilePlatform } from "../services/types";
 import type { FailedPageOpenTarget } from "./web-view-state-types";
 
 export const getFirstParamValue = (

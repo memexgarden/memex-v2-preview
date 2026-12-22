@@ -27,22 +27,24 @@ import {
   ExpoUpdatesService,
   MobileSystemUIService,
 } from "~/features/mobile-app-update/services";
+import { NativeAuthBrowserService } from "~/features/welcome/services/native-auth-browser-service";
+import { NativeFetchService } from "~/features/welcome/services/native-fetch-service";
+import { NativeHostEnvironmentService } from "~/features/welcome/services/native-host-environment-service";
+import { NativeInteractionService } from "~/features/welcome/services/native-interaction-service";
+import { NativeLinkingService } from "~/features/welcome/services/native-linking-service";
+import { NativeShareService } from "~/features/welcome/services/native-share-service";
 import {
-  NativeAuthBrowserService,
-  NativeFetchService,
-  NativeHostEnvironmentService,
-  NativeInteractionService,
-  NativeLinkingService,
-  NativeShareService,
   NativeOAuthService,
   configureNativeMobileOAuthService,
+} from "~/features/welcome/services/native-oauth-service";
+import {
   NativeRuntimeService,
   configureNativeRuntimeService,
-  WelcomeCloudService,
-  NativeSharedFileService,
-} from "~/features/welcome/services";
+  type NativeRuntimeServiceDependencies,
+} from "~/features/welcome/services/native-runtime-service";
+import { WelcomeCloudService } from "~/features/welcome/services/welcome-cloud-service";
+import { NativeSharedFileService } from "~/features/welcome/services/native-shared-file-service";
 import { createRuntimeConfig } from "@app/common/services/runtime-config";
-import type { NativeRuntimeServiceDependencies } from "~/features/welcome/services/native-runtime-service";
 
 const IOS_APP_STORE_URL = "https://apps.apple.com/us/app/memex-go/id6759632078";
 

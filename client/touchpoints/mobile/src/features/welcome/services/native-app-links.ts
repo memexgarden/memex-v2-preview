@@ -3,6 +3,7 @@ import {
   redirectMobileAppSystemPath,
 } from "../utils/mobile-app-link-routing";
 import type { WelcomeScreenSearchParams } from "../types";
+import type { NativeAppLinkServiceInterface } from "./types";
 
 /** Android can leave `getInitialURL` pending; expo-router gave up after 150 ms. */
 const ANDROID_INITIAL_URL_TIMEOUT_MS = 150;
@@ -26,17 +27,6 @@ export interface NativeAppLinkServiceDependencies {
   shareIntentModule:
     { hasShareIntent(shareExtensionKey: string): boolean } | null | undefined;
   shareExtensionKey: string;
-}
-
-export interface NativeAppLinkServiceInterface {
-  /** Synchronous launch search params when the OS exposes them immediately (iOS, Android). */
-  getInitialSearchParamsSync?(): WelcomeScreenSearchParams | null;
-  /** Search params of the link that launched the app. */
-  getInitialSearchParams(): Promise<WelcomeScreenSearchParams>;
-  /** Search params of each link the OS opens while the app runs. */
-  subscribeToSearchParams(
-    listener: (searchParams: WelcomeScreenSearchParams) => void,
-  ): () => void;
 }
 
 /** The app's links: what `+native-intent` and expo-router's linking did. */

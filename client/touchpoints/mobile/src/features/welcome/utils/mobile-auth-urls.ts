@@ -4,7 +4,7 @@ import {
   type SupportedMobileOAuthProvider,
 } from "../ui/mobile-webview-bridge";
 import { resolveInitialMobileWebViewUrl } from "./auth-callback-routing";
-import type { MobilePlatform } from "../services/native-runtime-service";
+import type { MobilePlatform } from "../services/types";
 import { getJwtIssuer } from "~/utils/jwt";
 import { nativeAuthIssuerMatchesBackend } from "~/utils/backend-origin";
 

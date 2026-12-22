@@ -1,4 +1,4 @@
-import type { MobilePlatform } from "../services/native-runtime-service";
+import type { MobilePlatform } from "../services/types";
 
 const DEFAULT_IOS_SAFARI_VERSION = "17.0";
 

@@ -17,10 +17,10 @@ import type {
   NativeRuntimeServiceInterface,
   NativeSharedFileServiceInterface,
   NativeShareServiceInterface,
+  NativeWebSocketServiceInterface,
   WelcomeCloudServiceInterface,
-} from "~/features/welcome/services";
+} from "~/features/welcome/services/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
-import type { NativeWebSocketServiceInterface } from "~/features/welcome/services/native-websocket-service";
 
 export interface Services {
   appLifecycle: AppLifecycleServiceInterface;

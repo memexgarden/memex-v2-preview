@@ -1,4 +1,13 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import type {
+  MobileWebSocketData,
+  MobileWebSocketEvent,
+} from "@app/common/features/mobile-browser/native-websocket";
+import type {
+  SaveContentInput,
+  SaveContentOutput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
+import type { WelcomeScreenSearchParams } from "../types";
 
 export type NativeVibrationPattern = number | number[];
 
@@ -70,4 +79,113 @@ export interface NativeOAuthServiceInterface {
   }): Promise<string>;
   completeFromCallbackUrl(callbackUrl: string): Promise<AuthSessionPayload>;
   refreshAuthSession(session: AuthSessionPayload): Promise<AuthSessionPayload>;
+}
+
+export type MobilePlatform = "ios" | "android";
+
+export type MobileWebAppPathname =
+  | "/dashboard"
+  | "/onboarding"
+  | "/auth"
+  | "/mobile-content-script-bridge"
+  | "/sidebar-runtime/manifest.json"
+  | "/mobile-saved-page/"
+  | "/mobile-sidebar/";
+
+export interface NativeRuntimeServiceInterface {
+  readonly platform: MobilePlatform;
+  readonly osVersion?: string;
+  readonly isDevelopment: boolean;
+  readonly appVersion: string;
+  readonly androidPackageName: string | undefined;
+  readonly iosBundleIdentifier: string | undefined;
+  readonly shareExtensionKey: string;
+  readonly webBackendConfigScript?: string;
+  getMobileWebAppHostCandidates(): (string | undefined)[];
+  getMobileWebAppUrl(pathname: MobileWebAppPathname): string;
+  getMobileOAuthCallbackUrl(): string;
+  getExpoHostedOAuthCallbackUrl(): string | null;
+  getNativeMobilePublicOrigin(platform?: MobilePlatform): string;
+  getNativeMobileApiUrl(platform?: MobilePlatform): string;
+  getNativeMobileFunctionsUrl(platform?: MobilePlatform): string;
+  getNativeMobilePublishableKey(): string;
+  getNativeMobileGoogleWebClientId(): string;
+  getNativeMobileGoogleIosClientId(): string;
+  shouldUseProductionBackend(): boolean;
+  isExpoGoApp(): boolean;
+}
+
+export interface NativeWindowDimensions {
+  width: number;
+  height: number;
+  scale: number;
+  fontScale: number;
+}
+
+export interface NativeHostEnvironmentServiceInterface {
+  isNativeDesktopHost(): boolean;
+  isNativeTabletHost(): boolean;
+  getWindowDimensions(): NativeWindowDimensions;
+  subscribeToWindowDimensions(
+    listener: (dimensions: NativeWindowDimensions) => void,
+  ): () => void;
+}
+
+export interface NativeSharedFileServiceInterface {
+  readAsDataUrl(
+    path: string,
+    options?: { timeoutMs?: number },
+  ): Promise<string>;
+}
+
+export interface NativeAppLinkServiceInterface {
+  /** Synchronous launch search params when the OS exposes them immediately (iOS, Android). */
+  getInitialSearchParamsSync?(): WelcomeScreenSearchParams | null;
+  /** Search params of the link that launched the app. */
+  getInitialSearchParams(): Promise<WelcomeScreenSearchParams>;
+  /** Search params of each link the OS opens while the app runs. */
+  subscribeToSearchParams(
+    listener: (searchParams: WelcomeScreenSearchParams) => void,
+  ): () => void;
+}
+
+export interface NativeWebSocketConnection {
+  send(data: MobileWebSocketData): void;
+  close(code?: number, reason?: string): void;
+}
+
+export interface NativeWebSocketServiceInterface {
+  open(
+    url: string,
+    onEvent: (event: MobileWebSocketEvent) => void,
+  ): NativeWebSocketConnection;
+}
+
+export interface WelcomeCloudSaveParams {
+  url: string;
+  functionsUrl: string;
+  publishableKey: string;
+  authSession: AuthSessionPayload;
+  timeoutMs?: number;
+}
+
+export interface WelcomeCloudImageResult {
+  kind: "image";
+  value: string;
+  fileName?: string;
+  mimeType: string;
+}
+
+export interface WelcomeCloudServiceInterface {
+  savePageAnnotation(
+    params: Omit<WelcomeCloudSaveParams, "url">,
+    body: SaveContentInput,
+  ): Promise<SaveContentOutput>;
+  saveContentEntity(params: WelcomeCloudSaveParams): Promise<{
+    ok: true;
+    processingRequestId: string;
+  }>;
+  saveSharedImageUrl(
+    params: WelcomeCloudSaveParams,
+  ): Promise<WelcomeCloudImageResult | null>;
 }

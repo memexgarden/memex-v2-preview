@@ -1,9 +1,4 @@
-export interface NativeSharedFileServiceInterface {
-  readAsDataUrl(
-    path: string,
-    options?: { timeoutMs?: number },
-  ): Promise<string>;
-}
+import type { NativeSharedFileServiceInterface } from "./types";
 
 export class NativeSharedFileService implements NativeSharedFileServiceInterface {
   constructor(

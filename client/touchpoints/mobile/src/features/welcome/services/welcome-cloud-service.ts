@@ -1,4 +1,3 @@
-import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
   SaveContentInput,
   SaveContentOutput,
@@ -8,35 +7,11 @@ import {
   buildNativeSaveContentEntityRequestBody,
   buildNativeSaveImageUrlRequestBody,
 } from "../utils/native-save-content-entity-request";
-
-export interface WelcomeCloudSaveParams {
-  url: string;
-  functionsUrl: string;
-  publishableKey: string;
-  authSession: AuthSessionPayload;
-  timeoutMs?: number;
-}
-
-export interface WelcomeCloudImageResult {
-  kind: "image";
-  value: string;
-  fileName?: string;
-  mimeType: string;
-}
-
-export interface WelcomeCloudServiceInterface {
-  savePageAnnotation(
-    params: Omit<WelcomeCloudSaveParams, "url">,
-    body: SaveContentInput,
-  ): Promise<SaveContentOutput>;
-  saveContentEntity(params: WelcomeCloudSaveParams): Promise<{
-    ok: true;
-    processingRequestId: string;
-  }>;
-  saveSharedImageUrl(
-    params: WelcomeCloudSaveParams,
-  ): Promise<WelcomeCloudImageResult | null>;
-}
+import type {
+  WelcomeCloudImageResult,
+  WelcomeCloudSaveParams,
+  WelcomeCloudServiceInterface,
+} from "./types";
 
 function buildFunctionUrl(
   functionsUrl: string,

@@ -2,6 +2,7 @@ import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_PORT,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
 } from "@app/common/features/self-hosting/endpoints";
+import type { MobileWebAppPathname } from "../services/types";
 
 function normalizeLocalHostForPlatform(params: {
   host?: string;
@@ -36,15 +37,6 @@ function isLocalHost(host?: string): boolean {
     normalizedHost === "::1"
   );
 }
-
-export type MobileWebAppPathname =
-  | "/dashboard"
-  | "/onboarding"
-  | "/auth"
-  | "/mobile-content-script-bridge"
-  | "/sidebar-runtime/manifest.json"
-  | "/mobile-saved-page/"
-  | "/mobile-sidebar/";
 
 function normalizeLocalDashboardHost(params: {
   host?: string;

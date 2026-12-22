@@ -1,7 +1,7 @@
 import {
   MOBILE_OAUTH_RESULT_EVENT_TYPE,
   type MobileOAuthBridgeResult,
-} from "@/features/auth/ui/mobile-oauth-bridge";
+} from "@app/common/features/auth/mobile-oauth-bridge";
 import {
   MOBILE_SELECT_INSTANCE_RESULT_EVENT_TYPE,
   type MobileSelectInstanceBridgeResult,
