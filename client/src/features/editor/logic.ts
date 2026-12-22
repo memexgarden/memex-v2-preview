@@ -20,8 +20,6 @@ import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
 import { TextSelection } from "prosemirror-state";
 import type { Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
-import { getPublicImageUrl } from "@/utils/image-url";
-import { emitErrorToContentScript } from "@/content-script/events";
 import {
   normalizeDocForStorage,
   type MemexReferenceStorageAttrs,
@@ -42,34 +40,15 @@ import {
   isComposerComposing,
   observeComposerSoftwareKeyboard,
 } from "./t3-composer-keyboard";
-import { captureComposerAttachmentInsertion } from "./t3-composer-attachment-insertion";
-import {
-  clipboardContainsReferences,
-  compactComposerReferences,
-  composerParagraphInsertion,
-  inlineChipInsertion,
-  plainTextParagraphInsertion,
-  readPastedPlainText,
-  serializeComposerClipboardText,
-} from "./t3-composer-content";
+import { serializeComposerClipboardText } from "./t3-composer-content";
 import {
   COMPOSER_UNDO_GROUP_DELAY,
   ComposerUndoGroupingExtension,
-  markAsClipboardEdit,
 } from "./t3-composer-undo-grouping";
 import { TableKit } from "@tiptap/extension-table";
 import { ParagraphTextAlignExtension } from "./extensions/paragraph-text-align-extension";
 import { BlockMention, InlineMention, InlineUser } from "./ui/nodes";
 import { MEMEX_KATEX_OPTIONS, MemexImage } from "./document-extensions";
-import {
-  extractImageUrlFromElement,
-  isDragFromMemexUi,
-  MEMEX_IN_PAGE_UI_HOST_ID,
-} from "./drag-image-utils";
-import {
-  normalizeDroppedImageUrl,
-  showUnsupportedImageDropError,
-} from "./dropped-image-utils";
 import { executeEditorCommandRequest } from "./editor-command-runner";
 import { watchReferenceDisplaySources } from "./reference-display-sources";
 import type {
@@ -141,6 +120,15 @@ import {
   readSelectedText,
   runProgrammaticEditorMutation,
 } from "./utils/live-editor";
+import {
+  type InsertImageParams,
+  insertAndUploadImage,
+  insertImageFromBase64,
+  updateReferenceNodeAttrs,
+} from "./utils/editor-image-upload";
+import { handleEditorDrop } from "./utils/editor-drop";
+import { handleEditorPaste } from "./utils/editor-paste";
+import { listenToPageImageDrags } from "./utils/page-image-drags";
 import { hydratePastedReferences } from "./utils/pasted-reference-hydration";
 import { waitForAnimationFrame } from "./utils/wait-for-animation-frame";
 
@@ -162,9 +150,6 @@ interface MemexEditorState {
   isInitialDocumentPaintReady: boolean;
 }
 
-const normalizeSingleLineText = (value: string): string =>
-  value.replace(/\r?\n+/g, " ");
-
 export class MemexEditorLogic extends Logic<
   MemexEditorDependencies & { initialInputs: MemexEditorLogicProps },
   MemexEditorState
@@ -181,6 +166,7 @@ export class MemexEditorLogic extends Logic<
       this.lastKnownSelection = selection;
     },
     toRuntimeContent: (content) => this.toRuntimeContent(content),
+    registerCleanup: (cleanup) => this.registerCleanup(cleanup),
   };
   hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
@@ -203,7 +189,7 @@ export class MemexEditorLogic extends Logic<
   } | null = null;
   private initialDocumentContentEntityResolver: MemexContentEntityResolver | null =
     null;
-  private isDragListenerAttached = false;
+  private pageImageDragCleanup: (() => void) | null = null;
   private notesOutsideMouseDownCleanup: (() => void) | null = null;
   private editorRefValue: MemexEditorRef | null = null;
   private lastKnownSelection: EditorSelectionRange | null = null;
@@ -559,40 +545,19 @@ export class MemexEditorLogic extends Logic<
     this.notesOutsideMouseDownCleanup = null;
   }
 
-  private readonly handleDocumentDragStart = (event: DragEvent) => {
-    const shadowHost = document.getElementById(MEMEX_IN_PAGE_UI_HOST_ID);
-    if (isDragFromMemexUi(event, shadowHost)) {
-      this.draggedPageImageUrl = null;
-      return;
-    }
-    const target = event.target instanceof Element ? event.target : null;
-    this.draggedPageImageUrl = extractImageUrlFromElement(target) ?? null;
-  };
-
-  private readonly clearDraggedPageImageUrl = () => {
+  private readonly forgetDraggedPageImage = () => {
     this.draggedPageImageUrl = null;
   };
 
   private attachDragListeners() {
-    if (this.isDragListenerAttached) return;
-    document.addEventListener("dragstart", this.handleDocumentDragStart, true);
-    document.addEventListener("dragend", this.clearDraggedPageImageUrl, true);
-    this.isDragListenerAttached = true;
+    this.pageImageDragCleanup ??= listenToPageImageDrags((imageUrl) => {
+      this.draggedPageImageUrl = imageUrl;
+    });
   }
 
   private detachDragListeners() {
-    if (!this.isDragListenerAttached) return;
-    document.removeEventListener(
-      "dragstart",
-      this.handleDocumentDragStart,
-      true,
-    );
-    document.removeEventListener(
-      "dragend",
-      this.clearDraggedPageImageUrl,
-      true,
-    );
-    this.isDragListenerAttached = false;
+    this.pageImageDragCleanup?.();
+    this.pageImageDragCleanup = null;
   }
 
   getEditorRef(): MemexEditorRef {
@@ -808,7 +773,7 @@ export class MemexEditorLogic extends Logic<
                   : "Text editor",
         },
         handlePaste: (view: EditorView, event: ClipboardEvent, slice: Slice) =>
-          this.handlePaste(view, event, slice),
+          handleEditorPaste(this.editorContext, { view, event, slice }),
         handleDrop: (
           view: {
             posAtCoords: (coords: {
@@ -817,7 +782,13 @@ export class MemexEditorLogic extends Logic<
             }) => { pos: number } | null;
           },
           event: DragEvent,
-        ) => this.handleDrop(view, event),
+        ) =>
+          handleEditorDrop(this.editorContext, {
+            view,
+            event,
+            draggedPageImageUrl: this.draggedPageImageUrl,
+            onImageDropEnd: this.forgetDraggedPageImage,
+          }),
         handleDOMEvents: {
           keydown: (view: EditorView, event: KeyboardEvent) => {
             if (isComposerComposing(view, event)) {
@@ -841,7 +812,15 @@ export class MemexEditorLogic extends Logic<
             return false;
           },
         },
-        transformPasted: (slice: Slice) => this.hydratePastedReferences(slice),
+        transformPasted: (slice: Slice) =>
+          getCurrentLiveEditor(this.editorContext)
+            ? hydratePastedReferences({
+                slice,
+                inputs: this.currentInputs,
+                deps: this.deps,
+                getContentEntityResolver: () => this.getContentEntityResolver(),
+              })
+            : slice,
         transformCopied: (slice: Slice) => slice,
         clipboardTextSerializer: serializeComposerClipboardText,
       },
@@ -1026,186 +1005,6 @@ export class MemexEditorLogic extends Logic<
     }
     if (signal.aborted) return;
     this.notifyInitialDisplayReady();
-  }
-
-  private hydratePastedReferences(slice: Slice): Slice {
-    if (!getCurrentLiveEditor(this.editorContext)) return slice;
-    return hydratePastedReferences({
-      slice,
-      inputs: this.currentInputs,
-      deps: this.deps,
-      getContentEntityResolver: () => this.getContentEntityResolver(),
-    });
-  }
-
-  private handlePaste(
-    view: EditorView,
-    event: ClipboardEvent,
-    slice: Slice,
-  ): boolean {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    const clipboardData = event.clipboardData;
-    if (!editor?.isEditable || !clipboardData) return false;
-    const text = readPastedPlainText(clipboardData);
-    if (this.currentInputs.editorState === "search") {
-      if (text.trim().length === 0) return false;
-      event.preventDefault();
-      event.stopPropagation();
-      editor
-        .chain()
-        .focus(false, { scrollIntoView: false })
-        .command(({ tr }) => {
-          markAsClipboardEdit(tr, "paste");
-          return true;
-        })
-        .insertContent({
-          type: "text",
-          text: normalizeSingleLineText(text),
-        })
-        .run();
-      return true;
-    }
-    const imageItems = Array.from(clipboardData.items).filter((item) =>
-      item.type.startsWith("image/"),
-    );
-    if (imageItems.length > 0) {
-      event.preventDefault();
-      event.stopPropagation();
-      for (const item of imageItems) {
-        const file = item.getAsFile();
-        if (file) void this.insertAndUploadImage({ file });
-      }
-      return true;
-    }
-    if (text && view.state.selection.$from.parent.type.spec.code) {
-      event.preventDefault();
-      event.stopPropagation();
-      const { from, to } = view.state.selection;
-      view.dispatch(
-        markAsClipboardEdit(
-          view.state.tr.insertText(text, from, to),
-          "paste",
-        ).scrollIntoView(),
-      );
-      return true;
-    }
-    if (this.currentInputs.context !== "agent-chat") return false;
-    const hasReferences = clipboardContainsReferences(slice);
-    if (!hasReferences && text.length === 0) return false;
-    const pastedDocument = hasReferences
-      ? (compactComposerReferences({
-          type: "doc",
-          content: slice.content.toJSON(),
-        }) as JSONContent)
-      : null;
-    const content = pastedDocument
-      ? composerParagraphInsertion(pastedDocument.content ?? [])
-      : plainTextParagraphInsertion(text);
-    const insertion = inlineChipInsertion(
-      view.state.doc,
-      view.state.selection,
-      content,
-    );
-    event.preventDefault();
-    event.stopPropagation();
-    editor
-      .chain()
-      .command(({ tr }) => {
-        markAsClipboardEdit(tr, "paste");
-        return true;
-      })
-      .insertContentAt(insertion.range, insertion.content)
-      .scrollIntoView()
-      .run();
-    return true;
-  }
-
-  private handleDrop(
-    view: {
-      posAtCoords: (coords: {
-        left: number;
-        top: number;
-      }) => { pos: number } | null;
-    },
-    event: DragEvent,
-  ): boolean {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (!editor) return false;
-    const memexRefData = event.dataTransfer?.getData(
-      "application/x-memex-reference",
-    );
-    if (memexRefData) {
-      try {
-        const { contentId } = JSON.parse(memexRefData);
-        const dropPos = view.posAtCoords({
-          left: event.clientX,
-          top: event.clientY,
-        })?.pos;
-        if (dropPos != null) {
-          event.preventDefault();
-          event.stopPropagation();
-          editor.commands.setTextSelection(dropPos);
-          void this.insertReferenceContent(
-            { contentId },
-            this.currentInputs.type ?? "user",
-          );
-          return true;
-        }
-      } catch (error) {
-        this.deps.services.logger.error("Failed to parse Memex drag data", {
-          error,
-        });
-      }
-    }
-    const files = event.dataTransfer?.files;
-    const imageFiles = files
-      ? Array.from(files).filter((file) => file.type.startsWith("image/"))
-      : [];
-    const usableFiles = imageFiles.filter((file) => file.size > 0);
-    const rememberedUrl = this.draggedPageImageUrl ?? undefined;
-    let imageUrl: string | undefined;
-    let detectedImageSourceUrl = rememberedUrl;
-    if (imageFiles.length === 0) {
-      imageUrl = extractImageUrlFromElement(
-        document.elementFromPoint(event.clientX, event.clientY),
-      );
-      detectedImageSourceUrl = imageUrl ?? rememberedUrl;
-    }
-    imageUrl ??= normalizeDroppedImageUrl(
-      rememberedUrl ||
-        event.dataTransfer?.getData("text/uri-list") ||
-        event.dataTransfer?.getData("text/plain"),
-    );
-    if (usableFiles.length === 0 && !imageUrl) {
-      this.draggedPageImageUrl = null;
-      if (imageFiles.length > 0 || detectedImageSourceUrl) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (this.currentInputs.events) {
-          showUnsupportedImageDropError(
-            this.currentInputs.events,
-            this.deps.services.logger,
-          );
-        }
-        return true;
-      }
-      return false;
-    }
-    const dropPos = view.posAtCoords({
-      left: event.clientX,
-      top: event.clientY,
-    })?.pos;
-    event.preventDefault();
-    event.stopPropagation();
-    for (const file of usableFiles) {
-      void this.insertAndUploadImage({
-        file,
-        insertAt: dropPos,
-        originalUrl: imageUrl,
-      });
-    }
-    this.draggedPageImageUrl = null;
-    return true;
   }
 
   handleMentionSelect = (params: {
@@ -1611,221 +1410,14 @@ export class MemexEditorLogic extends Logic<
     contentId: string,
     updates: Record<string, unknown>,
   ) {
-    const editor = this.editor;
-    if (!editor) {
-      return;
-    }
-    editor.commands.command(({ tr, state, dispatch }) => {
-      let didUpdate = false;
-      state.doc.descendants((node, pos) => {
-        const nodeType = node.type.name;
-        if (
-          (nodeType === "memex-block-reference" ||
-            nodeType === "memex-inline-reference") &&
-          node.attrs?.contentId === contentId
-        ) {
-          tr.setNodeMarkup(pos, undefined, {
-            ...node.attrs,
-            ...updates,
-          });
-          didUpdate = true;
-          return false;
-        }
-        return true;
-      });
-      if (didUpdate && dispatch) {
-        dispatch(tr);
-      }
-      return didUpdate;
-    });
+    updateReferenceNodeAttrs(this.editorContext, contentId, updates);
   }
 
-  insertAndUploadImage = async (params: {
-    file: File;
-    insertAt?: number;
-    originalUrl?: string;
-  }) => {
-    const editor = this.editor;
-    if (!editor || !this.deps?.bgModules) {
-      return;
-    }
+  insertAndUploadImage = (params: InsertImageParams) =>
+    insertAndUploadImage(this.editorContext, params);
 
-    const isChatComposer = this.currentInputs.context === "agent-chat";
-    const insertion = isChatComposer
-      ? captureComposerAttachmentInsertion(
-          editor,
-          params.insertAt == null
-            ? editor.state.selection
-            : { from: params.insertAt, to: params.insertAt },
-        )
-      : null;
-
-    let imageId: ContentEntity["id"];
-    try {
-      imageId = await this.deps.bgModules.pageInteractions.generateContentId();
-    } catch (error) {
-      insertion?.dispose();
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed image insert of the user is reported also when the editor closed
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Memex editor image reference creation failed",
-          errorClass: "red",
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.currentInputs.events,
-        message: "Could not insert the image. Please try again.",
-        errorCategory: "red",
-      });
-      return;
-    }
-
-    if (!isCurrentLiveEditor(this.editorContext, editor)) {
-      insertion?.dispose();
-      return;
-    }
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image insert of the user and its upload finish after the editor closes
-    const localObjectUrl = this.deps.services.browserFile.createObjectUrl(
-      params.file,
-    );
-    const releaseObjectUrl = this.registerCleanup(() =>
-      this.deps.services.browserFile.revokeObjectUrl(localObjectUrl),
-    );
-
-    const imageReferenceNode = {
-      type: isChatComposer ? "memex-inline-reference" : "memex-block-reference",
-      attrs: {
-        contentId: imageId,
-        referenceType: "image",
-        renderType: isChatComposer ? "small" : "big",
-        imageUrl: localObjectUrl,
-        comment: "",
-      },
-    };
-
-    if (insertion) {
-      if (!insertion.insert([imageReferenceNode])) {
-        releaseObjectUrl();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed image insert of the user is reported also when the editor closed
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: new Error(
-            "The image insertion selection is no longer available",
-          ),
-          options: {
-            context: "Memex editor image reference insertion failed",
-            errorClass: "red",
-          },
-        });
-        emitErrorToContentScript({
-          logger: this.deps.services.logger,
-          events: this.currentInputs.events,
-          message:
-            "Could not insert the image at the original cursor position.",
-          errorCategory: "red",
-        });
-        return;
-      }
-    } else if (typeof params.insertAt === "number") {
-      editor
-        .chain()
-        .focus()
-        .insertContentAt(params.insertAt, imageReferenceNode)
-        .command(({ tr, dispatch }) => {
-          if (dispatch) {
-            const $pos = tr.doc.resolve(tr.selection.to);
-            tr.setSelection(TextSelection.near($pos, 1));
-          }
-          return true;
-        })
-        .run();
-    } else {
-      editor
-        .chain()
-        .focus()
-        .insertContent(imageReferenceNode)
-        .command(({ tr, dispatch }) => {
-          if (dispatch) {
-            const $pos = tr.doc.resolve(tr.selection.to);
-            tr.setSelection(TextSelection.near($pos, 1));
-          }
-          return true;
-        })
-        .run();
-    }
-
-    try {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload of an inserted image finishes after the editor closes
-      await this.deps.globalLogic.uploadImage({
-        imageId,
-        file: params.file,
-        description: "",
-        originalUrl: params.originalUrl,
-        isReference: true,
-      });
-
-      if (!isCurrentLiveEditor(this.editorContext, editor)) {
-        return;
-      }
-
-      const userId = this.deps.globalLogic.state.user?.id;
-      this.updateReferenceNodeAttrs(imageId, {
-        imageUrl: userId
-          ? getPublicImageUrl(
-              { userId, imageId },
-              this.deps.services.runtimeConfig,
-            )
-          : null,
-        referenceType: "image",
-        renderType: "big",
-      });
-      releaseObjectUrl();
-    } catch (error) {
-      if (!isCurrentLiveEditor(this.editorContext, editor)) {
-        return;
-      }
-      this.updateReferenceNodeAttrs(imageId, {
-        imageUrl: null,
-        comment: "Upload failed",
-      });
-      releaseObjectUrl();
-    }
-  };
-
-  insertImageFromBase64 = async (imageBase64: string) => {
-    if (!this.editor) return;
-
-    const dataUrl = imageBase64;
-    const matches = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-    if (!matches) {
-      return;
-    }
-
-    const mimeType = matches[1];
-    const base64Data = matches[2];
-
-    const binary = atob(base64Data);
-    const len = binary.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const blob = new Blob([bytes], { type: mimeType });
-    const file = new File([blob], `screenshot-${Date.now()}.jpg`, {
-      type: mimeType,
-    });
-
-    this.editor.chain().focus().run();
-    const currentPos = this.editor.state.selection.anchor;
-    await this.insertAndUploadImage({
-      file,
-      insertAt: currentPos,
-    });
-  };
+  insertImageFromBase64 = (imageBase64: string) =>
+    insertImageFromBase64(this.editorContext, imageBase64);
 
   trimEditorContent = trimEditorContent;
 }

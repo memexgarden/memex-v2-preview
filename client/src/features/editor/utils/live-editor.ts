@@ -20,6 +20,8 @@ export type EditorContext = {
   getLastKnownSelection: () => EditorSelectionRange | null;
   setLastKnownSelection: (selection: EditorSelectionRange) => void;
   toRuntimeContent: (content: Content) => Content;
+  /** The cleanup runs when the Logic closes, or when the caller runs it. */
+  registerCleanup: (cleanup: () => void) => () => void;
 };
 
 export function captureCurrentSelection(
