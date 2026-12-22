@@ -1,15 +1,4 @@
-export interface FeaturebaseContact {
-  userId: string;
-  email: string;
-  name: string | null;
-  profilePicture: string | null;
-  subscribedToChangelog: boolean;
-}
-
-export interface FeaturebaseServiceInterface {
-  /** Creates the contact, or updates the one with the same user id or email. */
-  upsertContact(contact: FeaturebaseContact): Promise<void>;
-}
+import type { FeaturebaseContact, FeaturebaseServiceInterface } from "./types";
 
 // The version whose contact reference this request follows:
 // https://help.featurebase.app/api-reference/contacts/upsert-contact

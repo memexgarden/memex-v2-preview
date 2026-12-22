@@ -15,7 +15,6 @@ import { createAdminDatabaseClient } from "../database/admin-database-client";
 import { XTwitterBotService } from "../../twitter-bot/services/x-twitter-bot-service";
 import { InstanceAuthSharingInviteService } from "../../sharing/services/instance-auth-sharing-invite-service";
 import type { AirtableServiceInterface } from "../../airtable/types";
-import type { FeaturebaseServiceInterface } from "../../featurebase/services/featurebase-service";
 import { createLazyStripeService } from "./stripe-lazy-proxy";
 import type { RevenueCatServiceInterface } from "../../entitlements/utils/revenuecat";
 import type { ScraperServiceInterface } from "../../scrapers/types";
@@ -91,6 +90,7 @@ import {
   getPositiveIntegerEnvValue,
   readFirecrawlConfig,
 } from "./backend-services-helpers";
+import type { FeaturebaseServiceInterface } from "../../featurebase/services/types";
 function resolveStripeConfig(): {
   secretKey: string;
 } {

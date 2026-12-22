@@ -2,6 +2,7 @@ import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/e
 import { z } from "zod";
 import { getEnv, requireEnv } from "../../core/utils/env";
 import { resolveApiRouting } from "../../self-hosting/runtime/api-routing";
+import { InstanceAuthError } from "../types";
 
 const optionalString = z
   .string()
@@ -34,16 +35,6 @@ export const instanceAuthUser = z
       .optional(),
   })
   .passthrough();
-
-export class InstanceAuthError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-    readonly code?: string,
-  ) {
-    super(message);
-  }
-}
 
 const authErrorPayload = z.object({
   code: z.string().optional(),

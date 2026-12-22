@@ -1,4 +1,5 @@
 import type { MediaTranscriptionResponse } from "~/features/media-transcription/types";
+import type { XaiSpeechToTextServiceInterface } from "./types";
 
 type XaiSpeechToTextWord = {
   word?: unknown;
@@ -22,15 +23,6 @@ type XaiSpeechToTextResponsePayload = {
   words?: unknown;
   segments?: unknown;
 };
-
-export interface XaiSpeechToTextServiceInterface {
-  transcribeMediaUrl(
-    url: string,
-    options?: {
-      language?: string;
-    },
-  ): Promise<MediaTranscriptionResponse>;
-}
 
 type XaiSpeechToTextServiceConfig = {
   apiKey: string;

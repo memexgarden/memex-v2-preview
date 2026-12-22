@@ -1,19 +1,8 @@
-export type SignupAvatarAsset = {
-  bytes: Uint8Array;
-  contentType: string;
-};
-
-export type GoogleProviderTokenRefresh = {
-  accessToken: string;
-  refreshToken?: string;
-};
-
-export interface AuthServiceInterface {
-  fetchSignupAvatar(sourceUrl: string): Promise<SignupAvatarAsset>;
-  refreshGoogleProviderToken(
-    refreshToken: string,
-  ): Promise<GoogleProviderTokenRefresh>;
-}
+import type {
+  SignupAvatarAsset,
+  GoogleProviderTokenRefresh,
+  AuthServiceInterface,
+} from "./types";
 
 const SIGNUP_AVATAR_REQUEST_HEADERS = {
   "User-Agent":

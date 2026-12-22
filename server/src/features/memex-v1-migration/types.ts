@@ -21,3 +21,10 @@ export interface MigrationAdminResponse {
   status: number;
   body: unknown;
 }
+
+export interface MemexV1StoredWebHtmlServiceInterface {
+  readStoredWebHtml(
+    legacyFirebaseUid: string,
+    sourceId: string,
+  ): Promise<string | null>;
+}

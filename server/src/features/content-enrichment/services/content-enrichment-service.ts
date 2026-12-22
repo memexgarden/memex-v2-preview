@@ -1,27 +1,12 @@
 import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import type {
+  RemoteImageAsset,
+  ContentEnrichmentServiceInterface,
+} from "./types";
 
 const DEFAULT_LOCAL_MEDIA_TRANSCRIPTION_SERVICE_URL =
   "http://127.0.0.1:8082/transcribe";
 const RAILWAY_IMAGE_OPTIMIZATION_TIMEOUT_MS = 45_000;
-
-export type RemoteImageAsset = {
-  bytes: Uint8Array;
-  contentType: string;
-};
-
-export interface ContentEnrichmentServiceInterface {
-  fetchRemoteImageAsset(params: {
-    sourceUrl: string;
-    failureMessage: string;
-  }): Promise<RemoteImageAsset>;
-  optimizeRemoteImage(params: {
-    sourceUrl: string;
-    storagePath: string;
-    signedUploadUrl: string;
-    quality: number;
-    maxDimension: number;
-  }): Promise<void>;
-}
 
 export class ContentEnrichmentService implements ContentEnrichmentServiceInterface {
   constructor(

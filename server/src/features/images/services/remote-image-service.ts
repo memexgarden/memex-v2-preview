@@ -2,6 +2,7 @@ import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
+import type { RemoteImageServiceInterface } from "./types";
 
 const REMOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const REMOTE_IMAGE_TIMEOUT_MS = 30_000;
@@ -35,12 +36,6 @@ export async function fetchRemoteRasterImage(
     throw new Error("Remote asset is not a supported raster image");
   }
   return { bytes, contentType };
-}
-
-export interface RemoteImageServiceInterface {
-  downloadAsBase64(
-    url: string,
-  ): Promise<{ bytesBase64: string; mimeType: string } | undefined>;
 }
 
 export class RemoteImageService implements RemoteImageServiceInterface {

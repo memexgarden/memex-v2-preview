@@ -30,3 +30,13 @@ export type OffscreenOAuthRuntimeConfig = {
 export interface OffscreenOAuthDocumentLogicInterface {
   buildDocument(config: OffscreenOAuthRuntimeConfig): string;
 }
+
+export class InstanceAuthError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}

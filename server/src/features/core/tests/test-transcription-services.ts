@@ -3,11 +3,11 @@ import type {
   MediaTranscriptionServiceInterface,
   MediaTranscriptionTestModeOptions,
 } from "../../media-transcription/types";
-import type { XaiSpeechToTextServiceInterface } from "../../xai/services/xai-speech-to-text-service";
 import type { AssemblyAIServiceInterface } from "../../assembly-ai/types";
 import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
 import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
+import type { XaiSpeechToTextServiceInterface } from "../../xai/services/types";
 
 export type TestMediaTranscriptionServiceOptions = {
   transcriptionsByUrl?: Record<string, MediaTranscriptionResponse>;

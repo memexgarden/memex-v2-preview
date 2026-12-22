@@ -1,54 +1,17 @@
-import type { AdminUserAttributes, User } from "@supabase/supabase-js";
-import type { JwtPayload } from "jsonwebtoken";
+import type { AdminUserAttributes } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
   asInstanceAuthError,
   createInstanceAuthRequest,
   instanceAuthUser,
-  type InstanceAuthError,
 } from "../utils/instance-auth";
 import { verifyAccessTokenClaimsLocally } from "../utils/local-token-verification";
-
-export type AuthAdminUserResult = {
-  user: User | null;
-  error: InstanceAuthError | null;
-};
-
-export type AuthAdminAccessTokenClaimsResult = {
-  userId: string | null;
-  claims: JwtPayload | null;
-  error: Error | null;
-};
-
-export type AuthAdminUsersPage = {
-  users: User[];
-  page: number;
-  totalPages: number | null;
-  error: InstanceAuthError | null;
-};
-
-export interface AuthAdminServiceInterface {
-  listUsers(options?: {
-    page?: number;
-    perPage?: number;
-  }): Promise<AuthAdminUsersPage>;
-  deleteUser(userId: string): Promise<void>;
-  getUserForAccessToken(accessToken: string): Promise<AuthAdminUserResult>;
-  verifyAccessTokenClaims?(
-    accessToken: string,
-  ): Promise<AuthAdminAccessTokenClaimsResult>;
-  getUserById(userId: string): Promise<AuthAdminUserResult>;
-  updateUserById(
-    userId: string,
-    attributes: AdminUserAttributes,
-  ): Promise<AuthAdminUserResult>;
-  createUser(attributes: {
-    email: string;
-    emailConfirm: boolean;
-    password?: string;
-    userMetadata?: Record<string, unknown>;
-  }): Promise<AuthAdminUserResult>;
-}
+import type {
+  AuthAdminUsersPage,
+  AuthAdminUserResult,
+  AuthAdminAccessTokenClaimsResult,
+  AuthAdminServiceInterface,
+} from "./types";
 
 export class AuthAdminService implements AuthAdminServiceInterface {
   private readonly request: ReturnType<typeof createInstanceAuthRequest>;

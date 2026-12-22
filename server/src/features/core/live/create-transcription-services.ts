@@ -1,7 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { AssemblyAIService } from "../../assembly-ai/services/assembly-ai-service";
 import type { MediaTranscriptionServiceInterface } from "../../media-transcription/types";
-import type { XaiSpeechToTextServiceInterface } from "../../xai/services/xai-speech-to-text-service";
 import type { AssemblyAIServiceInterface } from "../services/types";
 import { getEnv } from "../utils/env";
 import { memoizeAsyncFactory, memoizeSyncFactory } from "../utils/lazy";
@@ -9,6 +8,7 @@ import {
   getPositiveIntegerEnvValue,
   resolveMediaTranscriptionServiceUrl,
 } from "./backend-services-helpers";
+import type { XaiSpeechToTextServiceInterface } from "../../xai/services/types";
 
 export function createAssemblyAIService(): AssemblyAIServiceInterface {
   const getAssemblyAI = memoizeSyncFactory(

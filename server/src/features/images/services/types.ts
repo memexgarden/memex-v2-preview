@@ -52,3 +52,9 @@ export interface ImageRenderSourceServiceInterface {
     signal?: AbortSignal;
   }): Promise<ImageRenderSourceFetchResult>;
 }
+
+export interface RemoteImageServiceInterface {
+  downloadAsBase64(
+    url: string,
+  ): Promise<{ bytesBase64: string; mimeType: string } | undefined>;
+}

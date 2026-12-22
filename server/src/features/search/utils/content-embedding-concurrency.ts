@@ -1,3 +1,5 @@
+import type { ContentEmbeddingConcurrency } from "../types";
+
 const DEFAULT_CONTENT_EMBEDDING_CONCURRENCY = 5;
 const LIMITER_SYMBOL = Symbol.for("memex.contentEmbeddingConcurrencyLimiter");
 
@@ -7,8 +9,6 @@ type GlobalWithLimiter = typeof globalThis & {
     limiter: ContentEmbeddingConcurrencyLimiter;
   };
 };
-
-export type ContentEmbeddingConcurrency = number | { invalidValue: string };
 
 export function parseContentEmbeddingConcurrency(
   value: string,

@@ -19,7 +19,7 @@ import type { InstagramServiceInterface } from "../instagram/types";
 import type { TiktokServiceInterface } from "../tiktok/types";
 import type { RumbleServiceInterface } from "../rumble/types";
 import type { StripeServiceInterface } from "../entitlements/services/types";
-import type { RevenueCatServiceInterface } from "../entitlements/utils/revenuecat";
+import type { RevenueCatServiceInterface } from "../entitlements/services/types";
 import type { YoutubeServiceInterface } from "../youtube/services/types";
 import type {
   YoutubeChannelServiceInterface,
@@ -27,19 +27,15 @@ import type {
 } from "../youtube/types";
 import type { ScraperServiceInterface } from "../scrapers/types";
 import type { AirtableServiceInterface } from "../airtable/types";
-import type { FeaturebaseServiceInterface } from "../featurebase/services/featurebase-service";
 import type { RedditServiceInterface } from "../reddit/types";
 import type { SocialServiceInterface } from "../social/types";
-import type { ImagesServiceInterface } from "../images/services/types";
-import type { SearchServiceInterface } from "../search/services/postgrest-search-service";
-import type { ContentEmbeddingConcurrency } from "../search/utils/content-embedding-concurrency";
-import type { AuthServiceInterface } from "../auth/services/auth-service";
-import type { AuthAdminServiceInterface } from "../auth/services/auth-admin-service";
-import type { ContentEnrichmentServiceInterface } from "../content-enrichment/services/content-enrichment-service";
+import type {
+  ImagesServiceInterface,
+  RemoteImageServiceInterface,
+} from "../images/services/types";
 import type { UsersServiceInterface } from "../users/services/types";
 import type { PageInteractionsServiceInterface } from "../page-interactions/services/types";
 import type { MediaTranscriptionServiceInterface } from "../media-transcription/types";
-import type { XaiSpeechToTextServiceInterface } from "../xai/services/xai-speech-to-text-service";
 import type { TwitterBotServiceInterface } from "../twitter-bot/services/types";
 import type { SharingInviteServiceInterface } from "../sharing/services/types";
 import type { BooksServiceInterface } from "../books/types";
@@ -50,15 +46,12 @@ import type {
   SaveContentBulkImportRunnerServiceInterface,
 } from "../page-interactions/services/types";
 import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-runtime/services/provider-runtime-service";
-import type { EmojiDataServiceInterface } from "../emoji-data/services/emoji-data-service";
 import type { BlogServiceInterface } from "../blog/types";
 import type { KindleClippingsServiceInterface } from "../kindle-clippings/types";
 import type { LinkedInServiceInterface } from "../linkedIn/types";
-import type { RemoteImageServiceInterface } from "../images/services/remote-image-service";
 import type { CryptoServiceInterface } from "@app/common/services/crypto";
 import type { BackendSentryServiceInterface } from "../error-handling/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
-import type { MemexV1StoredWebHtmlServiceInterface } from "../memex-v1-migration/utils/source";
 import type { XSyncStorage } from "../x-sync/storage/x-sync-storage";
 import type { UsersStorage } from "@app/common/features/users/storage";
 import type { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage";
@@ -108,6 +101,17 @@ import type { ContentBodyStorage } from "../content-bodies/storage/content-body-
 import type { ContentFetchStorage } from "../content-api/storage/content-fetch-storage";
 import type { SettingsStorage } from "../settings/storage/settings-storage";
 import type { MemexServicesStorage } from "../memex-services/storage/memex-services-storage";
+import type { FeaturebaseServiceInterface } from "../featurebase/services/types";
+import type { SearchServiceInterface } from "../search/services/types";
+import type { ContentEmbeddingConcurrency } from "../search/types";
+import type {
+  AuthServiceInterface,
+  AuthAdminServiceInterface,
+} from "../auth/services/types";
+import type { ContentEnrichmentServiceInterface } from "../content-enrichment/services/types";
+import type { XaiSpeechToTextServiceInterface } from "../xai/services/types";
+import type { EmojiDataServiceInterface } from "../emoji-data/services/types";
+import type { MemexV1StoredWebHtmlServiceInterface } from "../memex-v1-migration/types";
 
 export interface CoreServices {
   logger: LoggerServiceInterface;

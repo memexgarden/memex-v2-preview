@@ -1,19 +1,4 @@
-export type SearchRpcName =
-  | "lexical_search_v2"
-  | "hybrid_search_v2"
-  | "qdrant_hybrid_search_v1"
-  | "qdrant_rerank_candidates_v1"
-  | "qdrant_search_content_scope_v1";
-
-export interface SearchServiceInterface {
-  executeSearchRpc(params: {
-    apiUrl: string;
-    rpcName: SearchRpcName;
-    apiKey: string;
-    authorizationHeader: string;
-    payload: Record<string, unknown>;
-  }): Promise<unknown>;
-}
+import type { SearchRpcName, SearchServiceInterface } from "./types";
 
 export class PostgrestSearchService implements SearchServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}

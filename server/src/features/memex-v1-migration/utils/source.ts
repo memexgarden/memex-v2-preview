@@ -7,15 +7,9 @@ import {
   type MemexV1SourceCollection,
   type MemexV1SourceSnapshot,
 } from "./contracts";
+import type { MemexV1StoredWebHtmlServiceInterface } from "../types";
 
 type FetchLike = typeof fetch;
-
-export interface MemexV1StoredWebHtmlServiceInterface {
-  readStoredWebHtml(
-    legacyFirebaseUid: string,
-    sourceId: string,
-  ): Promise<string | null>;
-}
 
 type ServiceAccount = {
   projectId: string;

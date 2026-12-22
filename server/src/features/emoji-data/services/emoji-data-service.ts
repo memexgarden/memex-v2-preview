@@ -1,18 +1,10 @@
+import type { EmojiDataServiceInterface } from "./types";
+
 const EMOJIBASE_CDN_BASE_URL =
   "https://cdn.jsdelivr.net/npm/emojibase-data@latest";
 const EMOJI_DATA_CACHE_CONTROL =
   "public, max-age=604800, stale-while-revalidate=86400";
 const EMOJI_DATA_FETCH_TIMEOUT_MS = 15_000;
-
-export interface EmojiDataServiceInterface {
-  fetchEmojiData(params: {
-    locale: string;
-    fileName: string;
-    method: "GET" | "HEAD";
-    ifNoneMatch: string | null;
-    ifModifiedSince: string | null;
-  }): Promise<Response>;
-}
 
 export class EmojiDataService implements EmojiDataServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}

@@ -30,10 +30,6 @@ import type {
   AirtableServiceInterface,
   AirtableUser,
 } from "../../airtable/types";
-import type {
-  FeaturebaseContact,
-  FeaturebaseServiceInterface,
-} from "../../featurebase/services/featurebase-service";
 import {
   TestSharingInviteService,
   type TestSharingInviteServiceOptions,
@@ -86,6 +82,10 @@ import {
   type TestMediaTranscriptionServiceOptions,
   type TestXaiSpeechToTextServiceOptions,
 } from "./test-transcription-services";
+import type {
+  FeaturebaseContact,
+  FeaturebaseServiceInterface,
+} from "../../featurebase/services/types";
 
 export type TestBackendServiceOverrides = {
   openRouter?: TestOpenRouterServiceOptions;

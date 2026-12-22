@@ -1,6 +1,5 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MemexV1FirestoreSource } from "./source";
-import type { MemexV1StoredWebHtmlServiceInterface } from "./source";
 import type { ContentProcessingStorageInterface } from "../../content-processing/storage/content-processing-storage";
 import { Effect } from "effect";
 import { isSaveContentUrlInput } from "../../page-interactions/utils/is-save-content-url-input";
@@ -20,6 +19,7 @@ import {
   type MemexV1ProjectedContent,
 } from "./contracts";
 import { normalizeMemexV1ContentUrlForSave } from "./normalize-content-url-for-save";
+import type { MemexV1StoredWebHtmlServiceInterface } from "../types";
 
 export function contentPayloadForItem(
   item: MemexV1ProjectedContent,
