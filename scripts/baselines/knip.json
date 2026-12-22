@@ -7033,11 +7033,6 @@
         "server/src/features/twitter/utils/analyze-tweet-images.ts": {}
       }
     },
-    "server/src/features/twitter/utils/backfill-legacy-media.ts": {
-      "exports": {
-        "buildTwitterMediaBackfillPlan": {}
-      }
-    },
     "server/src/features/twitter/utils/download-image.ts": {
       "files": {
         "server/src/features/twitter/utils/download-image.ts": {}
