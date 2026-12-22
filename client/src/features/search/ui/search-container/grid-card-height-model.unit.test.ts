@@ -3,7 +3,7 @@ import {
   computeGridResultCardHeight,
   warmGridCardHeights,
 } from "./grid-card-height-model";
-import type { GridCardHeightModelContext } from "./grid-card-height-model";
+import type { GridCardHeightModelContext } from "./grid-card-height-types";
 import type { SearchResultEntity } from "../../types";
 
 // Node has no canvas. A fixed glyph width makes the text layout deterministic.

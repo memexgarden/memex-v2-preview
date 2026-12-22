@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { computeGridResultCardHeight } from "./grid-card-height-model";
-import type { GridCardHeightModelContext } from "./grid-card-height-model";
+import type { GridCardHeightModelContext } from "./grid-card-height-types";
 import type { SearchResultEntity } from "../../types";
 
 // Node has no canvas. A fixed glyph width makes the text layout deterministic.
