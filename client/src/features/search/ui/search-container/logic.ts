@@ -53,12 +53,7 @@ import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
 } from "@/utils/dashboard-load-benchmark";
-import { copyTextToClipboard } from "@/utils/clipboard";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
-import {
-  getResultTemplateSetting,
-  isResultTemplateContentType,
-} from "@app/common/features/result-templates";
 import { parsePersistedGridColumnCount } from "./grid-layout";
 export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
@@ -88,7 +83,6 @@ import type {
   ViewListItem,
 } from "@app/common/features/views/types";
 import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
-import { getCurrentLocationSearch } from "@/features/search/ui/result-cards/utils/mobile-open";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import { getImportableWebUrls } from "./web-url-import";
 import {
@@ -191,6 +185,7 @@ import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
 import { createSearchMobileShare } from "./search-mobile-share";
 import { createSearchExternalAgent } from "./search-external-agent";
 import { createSearchResultSelection } from "./search-result-selection";
+import { createSearchResultClipboard } from "./search-result-clipboard";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -319,6 +314,11 @@ export class SearchLogic extends Logic<
       this.removeEntitiesFromLocalCache(...args),
     deleteEntity: (...args) => this.deleteEntity(...args),
     addTag: (...args) => this.addTag(...args),
+  });
+  private readonly clipboard = createSearchResultClipboard({
+    ...this.core,
+    selection: () => this.selection,
+    getEntityUrl: (...args) => this.getEntityUrl(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -2047,151 +2047,11 @@ export class SearchLogic extends Logic<
     return this.selection.clearSelection();
   }
   confirmClearSelection = this.selection.confirmClearSelection;
-
   copySelectedUrls() {
-    const urls = this.selection
-      .getSelectionState()
-      .selectedContentIds.flatMap((id) => {
-        const entity = this.selection.findSelectedContentEntity(id);
-        const url = entity ? this.getEntityUrl(entity) : undefined;
-        return url ? [url] : [];
-      });
-
-    if (urls.length === 0) {
-      return;
-    }
-
-    void this.deps.services.clipboard.copyText(urls.join("\n"));
+    return this.clipboard.copySelectedUrls();
   }
-
-  async copySelectedResults() {
-    const selectedEntities = this.selection
-      .getSelectionState()
-      .selectedContentIds.flatMap((id) => {
-        const entity = this.selection.findSelectedContentEntity(id);
-        return entity ? [entity] : [];
-      });
-    const copyPromise = this.pendingSelectedResultsCopy.then(async () => {
-      const copy = this.copySelectedResultsToClipboard(selectedEntities);
-      await this.executeTask("copySelectedResults", () => copy);
-      await copy;
-    });
-    this.pendingSelectedResultsCopy = copyPromise.catch(() => undefined);
-    await copyPromise;
-  }
-
-  private async copySelectedResultsToClipboard(
-    selectedEntities: ContentEntity[],
-  ): Promise<void> {
-    if (selectedEntities.length === 0) {
-      return;
-    }
-
-    const globalState = this.deps.globalLogic.state;
-    const resultTemplateSettings =
-      this.deps.globalLogic.plugins.settings.state.settings?.resultTemplates
-        ?.config.templates ?? {};
-    const useObsidianFormatting =
-      this.currentInputs.uiCapabilities.obsidian.isObsidianHostedDashboard(
-        getCurrentLocationSearch(),
-      );
-    const entitiesForFormattedCopy = useObsidianFormatting
-      ? selectedEntities
-      : selectedEntities.filter((entity) => {
-          if (!isResultTemplateContentType(entity.type)) {
-            return false;
-          }
-          const setting = getResultTemplateSetting(
-            resultTemplateSettings,
-            entity.type,
-          );
-          return (
-            setting.mode === "custom" && setting.template.trim().length > 0
-          );
-        });
-
-    const {
-      hydrateResultCardEntitiesForCopy,
-      buildObsidianResultCardTransferData,
-    } = await import("@/features/obsidian/result-card-format");
-    let copyEntities = selectedEntities;
-    try {
-      const hydratedEntities = await hydrateResultCardEntitiesForCopy({
-        entities: entitiesForFormattedCopy,
-        resultTemplateSettings,
-        loadEntities: ({ contentIds, fields }) =>
-          this.deps.bgModules.pageInteractions.getContentEntities({
-            contentIds,
-            includeTranscript: fields.includes("transcript"),
-          }),
-      });
-      const hydratedEntitiesById = new Map(
-        hydratedEntities.map((entity) => [entity.id, entity]),
-      );
-      copyEntities = selectedEntities.map(
-        (entity) => hydratedEntitiesById.get(entity.id) ?? entity,
-      );
-    } catch (error) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-copy-hydration-failed",
-          errorClass: "yellow",
-        },
-      });
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load all fields for the copy.",
-      });
-    }
-
-    const contentEntitiesById = {
-      ...globalState.contentEntities,
-      ...Object.fromEntries(copyEntities.map((entity) => [entity.id, entity])),
-    };
-    const referencesByContentEntityId = {
-      ...globalState.referencesByContentEntityId,
-      ...this.state.searchResultReferencesByContentEntityId,
-    };
-    const clipboardItems = copyEntities
-      .map((entity) => {
-        const transferData = buildObsidianResultCardTransferData(
-          {
-            entity,
-            userId: globalState.user?.id,
-            tagEntitiesById:
-              this.deps.globalLogic.plugins.tags.state.tagEntities,
-            contentEntitiesById,
-            referencesByContentEntityId,
-            resultTemplateSettings,
-          },
-          this.deps.services.runtimeConfig,
-        );
-
-        return (
-          useObsidianFormatting ? transferData.markdown : transferData.plainText
-        ).trim();
-      })
-      .filter((value) => value.length > 0);
-    if (clipboardItems.length === 0) {
-      return;
-    }
-    try {
-      await copyTextToClipboard(
-        this.deps.services.clipboard,
-        clipboardItems.join("\n\n"),
-        {
-          allowPermissionPrompt: true,
-        },
-      );
-    } catch (error) {
-      this.deps.services.logger.error("Failed to copy selected results", {
-        error,
-      });
-      throw error;
-    }
+  copySelectedResults() {
+    return this.clipboard.copySelectedResults();
   }
   deleteSelectedEntities() {
     return this.selection.deleteSelectedEntities();
@@ -2218,7 +2078,6 @@ export class SearchLogic extends Logic<
     return this.selection.setDragSelection(selection);
   }
   private libraryBrowseCursor?: string;
-  private pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
   private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
     null;
   private pendingNamedEntityFilterSearchTimeout: ReturnType<
