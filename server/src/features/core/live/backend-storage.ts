@@ -57,6 +57,7 @@ import {
 } from "../../named-entities/storage/qdrant-named-entities-storage";
 import { TwitterBotStorage } from "../../twitter-bot/storage/twitter-bot-storage";
 import { AutoTaggingStorage } from "../../auto-tagging/storage/auto-tagging-storage";
+import { AIChatStorage } from "@app/common/features/ai-chat/storage";
 import { TagPickerStorage } from "@app/common/features/tag-picker/storage";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
@@ -205,6 +206,7 @@ export function createBackendStorage(
     chatThreadIndexing: new ChatThreadIndexingStorage({ db: deps.db }),
     searchQdrant: deps.searchQdrant,
     tagPicker: new TagPickerStorage(commonDeps),
+    aiChat: new AIChatStorage({ storage: deps.db }),
   };
 }
 

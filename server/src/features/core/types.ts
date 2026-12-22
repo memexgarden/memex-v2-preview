@@ -75,6 +75,7 @@ import type { McpActiveClientStorage } from "../mcp-server/types";
 import type { TwitterBotStorageInterface } from "../twitter-bot/storage/types";
 import type { EntitlementsAiBillingStorage } from "../entitlements/types";
 import type { AiBillingStorageInterface } from "../ai-billing/storage/types";
+import type { AIChatStorage } from "@app/common/features/ai-chat/storage";
 import type { TagPickerStorage } from "@app/common/features/tag-picker/storage";
 import type { ContentBodyStorageInterface } from "../content-bodies/types";
 import type { FeaturebaseServiceInterface } from "../featurebase/services/types";
@@ -234,4 +235,5 @@ export interface BackendStorageModules {
   searchQdrant?: QdrantSearchStorageInterface;
   searchQdrantSync?: QdrantSearchSyncStorageInterface;
   tagPicker: TagPickerStorage;
+  aiChat: AIChatStorage;
 }
