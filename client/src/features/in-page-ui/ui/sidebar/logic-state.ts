@@ -51,6 +51,28 @@ interface SidebarTaskState {
   setAskAiDisplayError: string | null;
 }
 
+/** No sidebar task has run yet. */
+export function createSidebarTaskInitialState(): SidebarTaskState {
+  return {
+    enableAutoModeState: "pristine",
+    enableAutoModeError: null,
+    openDashboardState: "pristine",
+    openDashboardError: null,
+    savePageState: "pristine",
+    savePageError: null,
+    confirmPageDeleteState: "pristine",
+    confirmPageDeleteError: null,
+    toggleThemeState: "pristine",
+    toggleThemeError: null,
+    openTagPickerState: "pristine",
+    openTagPickerError: null,
+    saveDraggedImageState: "pristine",
+    saveDraggedImageError: null,
+    setAskAiDisplayState: "pristine",
+    setAskAiDisplayError: null,
+  };
+}
+
 export interface SidebarLogicState extends SidebarTaskState {
   mode: Mode;
   hasSidebarBeenOpened: boolean;

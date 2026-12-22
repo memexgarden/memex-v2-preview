@@ -7,7 +7,7 @@ import type { PromptTemplate } from "@app/common/features/prompt-templates/stora
 import type { Tab } from "../../types";
 import type { DashboardRoute } from "@/features/dashboard/event-router";
 
-export function resolveRequestedTab(
+function resolveRequestedTab(
   tab: Extract<ExtUIEvent, { type: "sidebarOpen" }>["tab"],
   queryMode: "search" | "ask",
 ): Tab | undefined {
@@ -23,7 +23,7 @@ export function resolveRequestedTab(
   return tab as Tab;
 }
 
-export function resolveRequestedTabFromRoute(
+function resolveRequestedTabFromRoute(
   route: Extract<ExtUIEvent, { type: "sidebarOpen" }>["route"],
   queryMode: "search" | "ask",
 ): Tab | undefined {
@@ -42,6 +42,66 @@ export function resolveRequestedTabFromRoute(
   return undefined;
 }
 
+/**
+ * The query mode, Dashboard route and sidebar tab that a sidebarOpen request
+ * opens. A request without route or tab opens the default tab.
+ */
+export function resolveSidebarOpenRoute(
+  event: Pick<
+    Extract<ExtUIEvent, { type: "sidebarOpen" }>,
+    "queryMode" | "route" | "tab"
+  >,
+  defaults: {
+    defaultQueryMode?: "search" | "ask";
+    defaultTab?: Tab;
+  },
+): {
+  queryMode: "search" | "ask";
+  route: DashboardRoute | undefined;
+  nextSidebarTab: Tab | undefined;
+} {
+  const queryMode =
+    event.queryMode ??
+    (event.route === "agent-chat"
+      ? "ask"
+      : event.route === "search"
+        ? "search"
+        : undefined) ??
+    (event.tab === "summarize" || event.tab === "agent-chat"
+      ? "ask"
+      : event.tab === "search"
+        ? "search"
+        : (defaults.defaultQueryMode ?? "search"));
+  const requestedTab =
+    resolveRequestedTabFromRoute(event.route, queryMode) ??
+    resolveRequestedTab(event.tab, queryMode);
+  const route =
+    event.route ??
+    (requestedTab == null
+      ? defaults.defaultTab === "notes"
+        ? "notes"
+        : defaults.defaultTab === "agent-chat"
+          ? "agent-chat"
+          : "search"
+      : requestedTab === "reader" || requestedTab === "videoTranscript"
+        ? "transcript"
+        : requestedTab === "agent-chat" ||
+            requestedTab === "notes" ||
+            requestedTab === "search" ||
+            requestedTab === "settings"
+          ? requestedTab
+          : undefined);
+  const nextSidebarTab =
+    requestedTab ??
+    (route === "agent-chat" || route === "notes" || route === "search"
+      ? route
+      : route === "transcript"
+        ? "reader"
+        : undefined);
+
+  return { queryMode, route, nextSidebarTab };
+}
+
 export function getDefaultPromptTextFromTemplates(
   templates: PromptTemplate[],
 ): string | null {
@@ -57,6 +117,47 @@ export function getDefaultPromptTextFromTemplates(
       getPromptTemplateContent(defaultTemplate),
     ).trim() || null
   );
+}
+
+/**
+ * The request that opens Ask AI: about the current page when there is one,
+ * sent at once unless the person customizes the prompt first.
+ */
+export function buildAskAiOpenEvent({
+  currentContentEntityId,
+  customizeBeforeSending,
+  floating,
+}: {
+  currentContentEntityId: string | undefined;
+  customizeBeforeSending: boolean;
+  floating: boolean;
+}): Extract<ExtUIEvent, { type: "sidebarOpen" }> {
+  if (currentContentEntityId == null) {
+    return {
+      type: "sidebarOpen",
+      route: "agent-chat",
+      mode: "sidebar",
+      forceOpen: true,
+      floating,
+    };
+  }
+
+  const shouldInstantExecute = !customizeBeforeSending;
+  return {
+    type: "sidebarOpen",
+    route: "agent-chat",
+    tab: customizeBeforeSending ? "agent-chat" : "summarize",
+    mode: "sidebar",
+    forceOpen: true,
+    floating,
+    initEditor: {
+      "memex-reference": {
+        contentId: currentContentEntityId,
+      },
+    },
+    ...(shouldInstantExecute ? { instantExecute: true } : {}),
+    ...(shouldInstantExecute ? { skipIfAgentThreadExists: true } : {}),
+  };
 }
 
 /** Shift-click customizes the Ask AI prompt only for a signed-in person. */

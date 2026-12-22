@@ -36,10 +36,10 @@ import {
   resolveUserLibraryIdByAnyId,
 } from "@/ui-scripts/content-entity-cache";
 import {
+  buildAskAiOpenEvent,
   canCustomizeAskAI,
   getDefaultPromptTextFromTemplates,
-  resolveRequestedTab,
-  resolveRequestedTabFromRoute,
+  resolveSidebarOpenRoute,
 } from "./sidebar-open-request";
 import { hasShortcutSelection } from "../highlighting-tooltip/shortcut-consumers";
 import { getImageUrlFromDragEvent } from "./dragged-image-url";
@@ -57,6 +57,7 @@ import {
   hasImageSaveRemoteInterface,
   isMobileActionSidebarRuntime,
   createSidebarInitialState,
+  createSidebarTaskInitialState,
   canSidebarFloat,
 } from "./logic-state";
 import type {
@@ -171,6 +172,7 @@ export class SidebarLogic extends Logic<
         AUTO_MODE_STORAGE_KEY,
         "true",
       );
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person turned on auto mode, and the reload applies it also when the sidebar closed meanwhile.
       window.location.reload();
     })();
     await this.executeTask("enableAutoMode", async () => {
@@ -194,22 +196,7 @@ export class SidebarLogic extends Logic<
           ...deps,
           ...deps.initialInputs,
         }),
-        enableAutoModeState: "pristine",
-        enableAutoModeError: null,
-        openDashboardState: "pristine",
-        openDashboardError: null,
-        savePageState: "pristine",
-        savePageError: null,
-        confirmPageDeleteState: "pristine",
-        confirmPageDeleteError: null,
-        toggleThemeState: "pristine",
-        toggleThemeError: null,
-        openTagPickerState: "pristine",
-        openTagPickerError: null,
-        saveDraggedImageState: "pristine",
-        saveDraggedImageError: null,
-        setAskAiDisplayState: "pristine",
-        setAskAiDisplayError: null,
+        ...createSidebarTaskInitialState(),
       },
     });
   }
@@ -323,6 +310,7 @@ export class SidebarLogic extends Logic<
     try {
       await this.deps.bgModules.settings.updateActionRibbonOrder(order);
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed save of the ribbon order is logged also when the page has closed.
       this.deps.services.logger.error("Failed to persist action ribbon order", {
         error,
       });
@@ -345,6 +333,7 @@ export class SidebarLogic extends Logic<
         return;
       }
 
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person asked to open the Dashboard, and no wait comes before this call on this path.
       window.open(dashboardUrl, "_blank", "noopener,noreferrer");
     })();
     await this.executeTask("openDashboard", async () => {
@@ -372,39 +361,15 @@ export class SidebarLogic extends Logic<
         this.deps.globalLogic.state,
         currentContentEntity?.id,
       ) ?? currentContentEntity?.id;
-    const shouldCustomizeBeforeSending =
-      options?.shiftKey === true &&
-      canCustomizeAskAI(this.deps.globalLogic.state.user);
-    const shouldInstantExecute =
-      currentContentEntityId != null && !shouldCustomizeBeforeSending;
-    const floating = this.getSidebarModeConfig()?.askAiDisplay !== "sidebar";
-
-    if (currentContentEntityId != null) {
-      this.currentInputs.events.emitDetached({
-        type: "sidebarOpen",
-        route: "agent-chat",
-        tab: shouldCustomizeBeforeSending ? "agent-chat" : "summarize",
-        mode: "sidebar",
-        forceOpen: true,
-        floating,
-        initEditor: {
-          "memex-reference": {
-            contentId: currentContentEntityId,
-          },
-        },
-        ...(shouldInstantExecute ? { instantExecute: true } : {}),
-        ...(shouldInstantExecute ? { skipIfAgentThreadExists: true } : {}),
-      });
-      return;
-    }
-
-    this.currentInputs.events.emitDetached({
-      type: "sidebarOpen",
-      route: "agent-chat",
-      mode: "sidebar",
-      forceOpen: true,
-      floating,
-    });
+    this.currentInputs.events.emitDetached(
+      buildAskAiOpenEvent({
+        currentContentEntityId,
+        customizeBeforeSending:
+          options?.shiftKey === true &&
+          canCustomizeAskAI(this.deps.globalLogic.state.user),
+        floating: this.getSidebarModeConfig()?.askAiDisplay !== "sidebar",
+      }),
+    );
   };
 
   /** Moves the open sidebar to the chosen display and remembers it on this device. */
@@ -537,6 +502,7 @@ export class SidebarLogic extends Logic<
         throw e;
       }
     }
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person granted the permission, so its request card hides also when the sidebar closed meanwhile.
     this.deps.globalLogic.setPermissionRequestVisible(false);
   };
 
@@ -907,6 +873,7 @@ export class SidebarLogic extends Logic<
         },
       );
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed save of the display mode is reported also when the page has closed.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -915,6 +882,7 @@ export class SidebarLogic extends Logic<
           errorClass: "red",
         },
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's display mode was not saved, and the person is told also when the sidebar closed meanwhile.
       this.deps.globalLogic.events.emitDetached({
         type: "showError",
         errorCategory: "red",
@@ -1265,6 +1233,7 @@ export class SidebarLogic extends Logic<
         );
       } catch (error) {
         // The lookup only finds a note to reopen. A new note still works.
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed note lookup is reported also when the page has closed.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -1364,6 +1333,7 @@ export class SidebarLogic extends Logic<
                 }
                 break;
               case "addTag":
+                if (signal.aborted) return;
                 if (!this.deps.globalLogic.openSaveNotificationTagPicker()) {
                   await this.openTagPicker();
                 }
@@ -1386,6 +1356,7 @@ export class SidebarLogic extends Logic<
                   ],
                   true,
                 );
+                if (signal.aborted) return;
                 {
                   const onboardingSubstepId =
                     resolveOnboardingSubstepIdForAction({
@@ -1412,6 +1383,7 @@ export class SidebarLogic extends Logic<
                 break;
               }
               case "showTranscript": {
+                if (signal.aborted) return;
                 await this.currentInputs.events.emit({
                   type: "sidebarOpen",
                   route: "transcript",
@@ -1483,38 +1455,8 @@ export class SidebarLogic extends Logic<
               return;
             }
 
-            const queryMode =
-              event.queryMode ??
-              (event.route === "agent-chat"
-                ? "ask"
-                : event.route === "search"
-                  ? "search"
-                  : undefined) ??
-              (event.tab === "summarize" || event.tab === "agent-chat"
-                ? "ask"
-                : event.tab === "search"
-                  ? "search"
-                  : (this.currentInputs.defaultQueryMode ?? "search"));
-            const requestedTab =
-              resolveRequestedTabFromRoute(event.route, queryMode) ??
-              resolveRequestedTab(event.tab, queryMode);
-            const route =
-              event.route ??
-              (requestedTab == null
-                ? this.currentInputs.defaultTab === "notes"
-                  ? "notes"
-                  : this.currentInputs.defaultTab === "agent-chat"
-                    ? "agent-chat"
-                    : "search"
-                : requestedTab === "reader" ||
-                    requestedTab === "videoTranscript"
-                  ? "transcript"
-                  : requestedTab === "agent-chat" ||
-                      requestedTab === "notes" ||
-                      requestedTab === "search" ||
-                      requestedTab === "settings"
-                    ? requestedTab
-                    : undefined);
+            const { queryMode, route, nextSidebarTab } =
+              resolveSidebarOpenRoute(event, this.currentInputs);
             if (route === "settings") {
               preloadSettingsUI(this.deps.bgModules.errorHandling);
               await emitDashboardEvents(
@@ -1549,14 +1491,6 @@ export class SidebarLogic extends Logic<
             const referenceContentId =
               event.initEditor?.["memex-reference"]?.contentId;
             const dashboardEvents: ExtUIEvent[] = [];
-            const nextSidebarTab =
-              requestedTab ??
-              (route === "agent-chat" || route === "notes" || route === "search"
-                ? route
-                : route === "transcript"
-                  ? "reader"
-                  : undefined);
-
             if (nextSidebarTab != null) {
               this.setState({
                 tab: nextSidebarTab,
@@ -1662,6 +1596,7 @@ export class SidebarLogic extends Logic<
             }
           }
         } catch (error) {
+          // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed sidebar action is reported also when the page has closed.
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
