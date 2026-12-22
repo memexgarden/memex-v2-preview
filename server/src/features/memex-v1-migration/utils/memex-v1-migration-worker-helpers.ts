@@ -19,3 +19,11 @@ export function earliestContentItems(
       left.contentId.localeCompare(right.contentId),
   );
 }
+
+export function chunks<T>(items: T[], size = 250): T[][] {
+  const result: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    result.push(items.slice(index, index + size));
+  }
+  return result;
+}

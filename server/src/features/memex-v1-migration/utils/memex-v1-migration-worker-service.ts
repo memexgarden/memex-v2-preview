@@ -1,83 +1,87 @@
-import { saveWithProgress } from "./save-progress";
-import { isRetryableSaveDatabaseError, saveWithLockRetry } from "./save-retry";
 import { Effect, Result } from "effect";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import { createHash, randomUUID } from "node:crypto";
-
 import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-
+import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { invokeDirectFunction } from "../../cloud-functions/utils/direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../cloud-functions/utils/registry";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { createBackendWorkflows } from "../../core/live/workflows";
-import { createBackendServices } from "../../core/live/backend-services";
-import { createObjectStorageService } from "../../core/live/object-storage";
-import { createAdminDatabaseClient } from "../../core/database/admin-database-client";
-import { createConfiguredBackendStorage as createBackendStorage } from "../../core/live/setup-storage";
-import type { BackendContext } from "../../core/handlers/wrapper-types";
-import type { BackendDatabaseClient } from "../../core/database/database";
-import { getEnv } from "../../core/utils/env";
-import {
-  BackendSentryService,
-  type BackendSentryServiceInterface,
-} from "../../error-handling/services/backend-sentry-service";
-import {
-  saveContentEntity,
-  saveContentEntityWithProcessingRequest,
-} from "../../page-interactions/handlers/save-content-entity";
 import {
   ContentProcessingPendingError,
   createContentProcessingRequest,
   markContentProcessingStageRunning,
   waitForContentProcessingStage,
 } from "../../content-processing/utils/processing-requests";
-import { withForcedRetryProcessing } from "../../page-interactions/utils/with-forced-retry-processing";
-import { resumeContentIndexing } from "../../search/handlers/index-content";
-import { toCommonJson } from "../../core/utils/to-common-json";
-import { getLinkedInPostSaveData } from "../../linkedIn/handlers/get-linkedin-post-data";
-import { getReturnedContentEntityId } from "../../page-interactions/utils/get-returned-content-entity-id";
-import { fetchPublicWebPageContent } from "../../page-interactions/utils/fetch-public-url-content";
+import { createAdminDatabaseClient } from "../../core/database/admin-database-client";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { BackendContext } from "../../core/handlers/wrapper-types";
+import { createBackendServices } from "../../core/live/backend-services";
+import { createObjectStorageService } from "../../core/live/object-storage";
+import { createConfiguredBackendStorage as createBackendStorage } from "../../core/live/setup-storage";
+import { createBackendWorkflows } from "../../core/live/workflows";
+import { getEnv } from "../../core/utils/env";
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
+import { toCommonJson } from "../../core/utils/to-common-json";
+import {
+  BackendSentryService,
+  type BackendSentryServiceInterface,
+} from "../../error-handling/services/backend-sentry-service";
+import { uploadImage } from "../../images/handlers/upload-image";
+import { getLinkedInPostSaveData } from "../../linkedIn/handlers/get-linkedin-post-data";
+import {
+  saveContentEntity,
+  saveContentEntityWithProcessingRequest,
+} from "../../page-interactions/handlers/save-content-entity";
+import { fetchPublicWebPageContent } from "../../page-interactions/utils/fetch-public-url-content";
+import { getReturnedContentEntityId } from "../../page-interactions/utils/get-returned-content-entity-id";
 import {
   SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
   type SaveContentItemInput,
 } from "../../page-interactions/utils/save-content-entity-shared";
-import type {
-  MemexV1AnnotationImage,
-  MemexV1ProjectedContent,
-  MemexV1ProjectedAnnotation,
-  MemexV1Projection,
-} from "./contracts";
+import { withForcedRetryProcessing } from "../../page-interactions/utils/with-forced-retry-processing";
+import { resumeContentIndexing } from "../../search/handlers/index-content";
 import {
-  contentPayloadForItem,
-  stageRequestSeed,
-  isWebSnapshot,
-  stagingBatches,
-  prepareContentPayloadForItem,
-} from "./content-payload";
-import { projectMemexV1Snapshot } from "./projection";
+  MemexV1MigrationProgressStorage,
+  type MigrationProcessingCheckpoint,
+  type MigrationProcessingRequestProgress,
+} from "../storage/memex-v1-migration-progress-storage";
 import {
   annotationTextBeforeRelationships,
   removeUnavailableAnnotationImageReferences,
 } from "./annotation-images";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { uploadImage } from "../../images/handlers/upload-image";
+import {
+  contentPayloadForItem,
+  isWebSnapshot,
+  prepareContentPayloadForItem,
+  stageRequestSeed,
+  stagingBatches,
+} from "./content-payload";
+import {
+  MEMEX_V1_FIREBASE_PROJECT_ID,
+  type MemexV1AnnotationImage,
+  type MemexV1ProjectedAnnotation,
+  type MemexV1ProjectedContent,
+  type MemexV1Projection,
+} from "./contracts";
+import { createDatabaseWriteLimitedFetch } from "./database-write-limited-fetch";
+import {
+  chunks,
+  earliestContentItems,
+} from "./memex-v1-migration-worker-helpers";
+import { getMigrationErrorMessage } from "./migration-error-message";
+import { projectMemexV1Snapshot } from "./projection";
+import { saveWithProgress } from "./save-progress";
+import { isRetryableSaveDatabaseError, saveWithLockRetry } from "./save-retry";
 import {
   createFirebaseIdToken,
   createServiceAccountAccessToken,
   MemexV1FirestoreSource,
   parseMemexV1ServiceAccount,
 } from "./source";
-import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
-import {
-  MemexV1MigrationProgressStorage,
-  type MigrationProcessingCheckpoint,
-  type MigrationProcessingRequestProgress,
-} from "../storage/memex-v1-migration-progress-storage";
-import { earliestContentItems } from "./memex-v1-migration-worker-helpers";
+import { convertSvgAnnotationImageToWebp } from "./svg-annotation-image-conversion";
 
 type MigrationRun = {
   id: string;
@@ -233,112 +237,8 @@ type AnnotationPersistenceFailure = {
 };
 
 const MEMEX_V1_CONTENT_CONCURRENCY = 200;
-const MEMEX_V1_DATABASE_WRITE_CONCURRENCY = 20;
-
-class ConcurrencyLimiter {
-  private activeCount = 0;
-  private readonly queue: Array<() => void> = [];
-
-  constructor(private readonly maxConcurrency: number) {}
-
-  async run<T>(operation: () => Promise<T>): Promise<T> {
-    if (this.activeCount >= this.maxConcurrency) {
-      await new Promise<void>((resolve) => this.queue.push(resolve));
-    } else {
-      this.activeCount += 1;
-    }
-    try {
-      return await operation();
-    } finally {
-      const next = this.queue.shift();
-      if (next) {
-        next();
-      } else {
-        this.activeCount -= 1;
-      }
-    }
-  }
-}
-
-function createDatabaseWriteLimitedFetch(): typeof globalThis.fetch {
-  const limiter = new ConcurrencyLimiter(MEMEX_V1_DATABASE_WRITE_CONCURRENCY);
-  return async (input, init) => {
-    const request = input instanceof Request ? input : null;
-    const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
-    const url = request?.url ?? input.toString();
-    const isPostgrestWrite =
-      url.includes("/api/v1/rest/") && method !== "GET" && method !== "HEAD";
-    const execute = () => globalThis.fetch(input, init);
-    return isPostgrestWrite ? limiter.run(execute) : execute();
-  };
-}
-
-function chunks<T>(items: T[], size = 250): T[][] {
-  const result: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    result.push(items.slice(index, index + size));
-  }
-  return result;
-}
-
 function retryDelayMilliseconds(failureCount: number): number {
   return Math.min(15 * 60_000, 30_000 * 2 ** Math.max(0, failureCount - 1));
-}
-
-function getMigrationErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  if (error && typeof error === "object") {
-    const candidate = error as Record<string, unknown>;
-    const details = [
-      candidate.message,
-      candidate.details,
-      candidate.hint,
-      candidate.code,
-    ].filter(
-      (value): value is string =>
-        typeof value === "string" && value.trim().length > 0,
-    );
-    if (details.length > 0) {
-      return [...new Set(details)].join(" | ");
-    }
-  }
-  if (typeof error === "string" && error.trim()) {
-    return error;
-  }
-  return "Unknown V1 migration failure";
-}
-
-async function convertSvgAnnotationImageToWebp(asset: {
-  bytes: Uint8Array;
-  contentType: string;
-}): Promise<{ bytes: Uint8Array; contentType: string }> {
-  const serviceUrl = getEnv("MEDIA_TRANSCRIPTION_WORKER_URL");
-  const serviceToken = getEnv("MEDIA_TRANSCRIPTION_SERVICE_TOKEN");
-  if (!serviceUrl || !serviceToken) {
-    throw new Error(
-      "SVG annotation migration requires the configured media transcription worker",
-    );
-  }
-  const response = await fetch(new URL("/convert-image-to-webp", serviceUrl), {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${serviceToken}`,
-      "content-type": asset.contentType,
-    },
-    body: new Uint8Array(asset.bytes),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!response.ok) {
-    throw new Error(
-      `SVG annotation image conversion failed (status ${response.status})`,
-    );
-  }
-  return {
-    bytes: new Uint8Array(await response.arrayBuffer()),
-    contentType: "image/webp",
-  };
 }
 
 function containsNodeType(value: unknown, type: string): boolean {
