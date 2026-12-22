@@ -19,6 +19,8 @@ import {
 const STRICT_SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const CHROME_VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){3}$/;
 const MARKETING_VERSION = /^\d{4}\.[1-9]\d?\.[1-9]\d*$/;
+// Older than the fixed dates below, so a committed version bump cannot break them.
+const EXTENSION_BASELINE = "2026.12.19.1";
 
 test("repo config/release-version.json validates with chatgptPlugin rename", async () => {
   const config = await readReleaseVersionConfig();
@@ -33,7 +35,10 @@ test("repo config/release-version.json validates with chatgptPlugin rename", asy
 });
 
 test("formats every versioned target within store limits", async () => {
-  const baseConfig = await readReleaseVersionConfig();
+  const baseConfig = {
+    ...(await readReleaseVersionConfig()),
+    version: EXTENSION_BASELINE,
+  };
   const { nextConfig, versions } = applyReleaseVersions({
     config: baseConfig,
     targets: VERSIONED_TARGET_IDS,
@@ -74,7 +79,10 @@ test("formats every versioned target within store limits", async () => {
 });
 
 test("strictly increases across consecutive runs, days, months, and years", async () => {
-  const baseConfig = await readReleaseVersionConfig();
+  const baseConfig = {
+    ...(await readReleaseVersionConfig()),
+    version: EXTENSION_BASELINE,
+  };
   const sequence = [
     { runNumber: 1, date: "2026-12-21T00:01:00Z" },
     { runNumber: 2, date: "2026-12-21T00:02:00Z" },
