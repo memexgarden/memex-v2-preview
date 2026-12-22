@@ -100,7 +100,6 @@ export function syncAgentActivityClock(
 }
 
 export function completeAgentActivity(
-  ctx: AIChatAgentActivityContext,
   agentChat: AgentChatState,
   nowMs: number,
 ): AgentChatState {
@@ -179,9 +178,7 @@ export function applyAgentStreamMessage(
     agentChat.run?.id != null && agentChat.run.id !== ctx.getState().run?.id;
   const references = [
     ...(message.referenceContext?.contentEntities ?? []),
-    ...(message.event
-      ? getReferenceEntitiesFromAgentEvent(ctx, message.event)
-      : []),
+    ...(message.event ? getReferenceEntitiesFromAgentEvent(message.event) : []),
   ];
   if (references.length) {
     cacheContentEntities(
@@ -277,7 +274,6 @@ function getSelectedApprovalActionIds(
 }
 
 function getReferenceEntityFromAgentEvent(
-  ctx: AIChatAgentActivityContext,
   event: AgentRunEvent,
 ): ContentEntity | undefined {
   const contentEntity = event.payload.contentEntity;
@@ -290,7 +286,6 @@ function getReferenceEntityFromAgentEvent(
 }
 
 function getReferenceEntitiesFromAgentEvent(
-  ctx: AIChatAgentActivityContext,
   event: AgentRunEvent,
 ): ContentEntity[] {
   const grouped = event.payload.contentEntities;
@@ -303,7 +298,7 @@ function getReferenceEntitiesFromAgentEvent(
         "id" in entity,
     );
   }
-  const reference = getReferenceEntityFromAgentEvent(ctx, event);
+  const reference = getReferenceEntityFromAgentEvent(event);
   return reference ? [reference] : [];
 }
 

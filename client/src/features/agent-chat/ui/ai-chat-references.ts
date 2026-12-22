@@ -68,7 +68,6 @@ export function getCurrentPageThreadHistoryContentId(
 }
 
 function getUsableEntityTitle(
-  ctx: AIChatReferencesContext,
   entity: ContentEntity | undefined,
 ): string | undefined {
   const title = (
@@ -97,7 +96,7 @@ export function ensureCurrentPageReferenceTitleInCache(
 
   const sharedState = ctx.deps.globalLogic.state;
   const cachedEntity = sharedState.contentEntities[contentId];
-  if (getUsableEntityTitle(ctx, cachedEntity)) {
+  if (getUsableEntityTitle(cachedEntity)) {
     return;
   }
 

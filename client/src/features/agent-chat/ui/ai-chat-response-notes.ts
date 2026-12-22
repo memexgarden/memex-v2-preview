@@ -67,12 +67,9 @@ function buildNoteContentFromMessage(
   };
 }
 
-function prepareResponseNoteContentForSave(
-  ctx: AIChatResponseNotesContext,
-  params: {
-    content: JSONContent;
-  },
-): JSONContent {
+function prepareResponseNoteContentForSave(params: {
+  content: JSONContent;
+}): JSONContent {
   return normalizeResponseNoteReferenceBlocks(params.content);
 }
 
@@ -101,7 +98,7 @@ export async function createNoteFromMessage(
   }
 
   const noteId = generateUUID();
-  const noteContent = prepareResponseNoteContentForSave(ctx, {
+  const noteContent = prepareResponseNoteContentForSave({
     content: buildNoteContentFromMessage(ctx, message),
   });
   ctx.setState({

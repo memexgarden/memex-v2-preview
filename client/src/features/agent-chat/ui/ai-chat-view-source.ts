@@ -83,12 +83,6 @@ export function selectedModelSource(
   return getSelectedModelSourceFor(liveViewSource(ctx));
 }
 
-function selectedOpenRouterModelId(
-  ctx: AIChatViewSourceContext,
-): string | null {
-  return getSelectedOpenRouterModelIdFor(liveViewSource(ctx));
-}
-
 export function openRouterSelectedModels(
   ctx: AIChatViewSourceContext,
 ): AIChatSelectedModel[] {

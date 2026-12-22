@@ -142,7 +142,7 @@ async function runProviderRuntimeChat(
       (reference) => reference.clientReferenceId,
     ) ?? [],
   );
-  const selectedContentIds = getAgentSelectedContentIds(ctx, request).map(
+  const selectedContentIds = getAgentSelectedContentIds(request).map(
     (contentId) => {
       const entity = ctx.resolveContentEntityByAnyId(contentId);
       const targetId = (entity as { target_id?: unknown } | undefined)
@@ -208,7 +208,6 @@ async function runProviderRuntimeChat(
     references: sourcePreparation.contentEntities,
   });
   const sourcePackets = await buildProviderSourcePackets(
-    ctx,
     sourcePreparation.sources,
     sourcePreparation.annotations,
   );
@@ -226,7 +225,7 @@ async function runProviderRuntimeChat(
     userId,
     taskKind: "chat",
     conversationRestart: request.conversationRestart,
-    input: { type: "text", text: getAgentPrompt(ctx, request) },
+    input: { type: "text", text: getAgentPrompt(request) },
     instructionProfile: {
       id: "memex_ai_chat",
       version: MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
@@ -451,7 +450,6 @@ async function runProviderRuntimeChat(
 }
 
 async function buildProviderSourcePackets(
-  ctx: AIChatProviderRuntimeChatContext,
   sources: AgentSource[],
   annotations: AgentSourceAnnotation[],
 ): Promise<AiRuntimeSourcePacket[]> {
@@ -465,20 +463,14 @@ async function buildProviderSourcePackets(
   ).sort((left, right) => left.id.localeCompare(right.id));
 }
 
-function getAgentPrompt(
-  ctx: AIChatProviderRuntimeChatContext,
-  request: AIChatStreamRequest,
-): string {
+function getAgentPrompt(request: AIChatStreamRequest): string {
   const prompt = extractPlainTextFromEditorNode(request.editorContentJson)
     .trim()
     .replace(/^User Request:\s*/i, "");
   return prompt || "Continue.";
 }
 
-function getAgentSelectedContentIds(
-  ctx: AIChatProviderRuntimeChatContext,
-  request: AIChatStreamRequest,
-): string[] {
+function getAgentSelectedContentIds(request: AIChatStreamRequest): string[] {
   const { referenceContentIds } = extractReferencesFromTiptapJSON({
     content: request.editorContentJson.content ?? [],
   });

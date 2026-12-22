@@ -229,7 +229,7 @@ export async function applyLoadedThreadEntities(
         pendingApprovals: [],
       }
     : loadedAgentChat;
-  assertLoadedMessageContent(ctx, messagesArray);
+  assertLoadedMessageContent(messagesArray);
   const messages = isHistoryOnlyThread
     ? messagesArray.filter((message) => message.llmMessage != null)
     : params.readOnly
@@ -408,10 +408,7 @@ export function buildAssistantContentFromMarkdown(
   };
 }
 
-function assertLoadedMessageContent(
-  ctx: AIChatThreadLoadingContext,
-  messages: ChatMessageEntity[],
-): void {
+function assertLoadedMessageContent(messages: ChatMessageEntity[]): void {
   const invalidUserMessage = messages.find(
     (message) =>
       message.llmMessage?.role === "user" && isEmptyJsonDoc(message.content),

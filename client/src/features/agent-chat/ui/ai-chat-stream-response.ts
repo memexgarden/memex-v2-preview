@@ -368,7 +368,6 @@ export async function performStreamWithSession(
 
     const activityCompletedAtMs = Date.now();
     const completedAgentChat = completeAgentActivity(
-      ctx,
       getAgentChatState(ctx.getState()),
       activityCompletedAtMs,
     );
@@ -521,7 +520,6 @@ export async function performStreamWithSession(
     // handleSendMessageError does.
     const failedAgentChat = getFailedSendAgentChatState(ctx.getState());
     const completedAgentChat = completeAgentActivity(
-      ctx,
       failedAgentChat,
       activityCompletedAtMs,
     );

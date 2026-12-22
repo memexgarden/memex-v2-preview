@@ -32,9 +32,7 @@ function getComposerRefs(ctx: AIChatComposerStateContext, editorId: string) {
   return refs;
 }
 
-function getDefaultComposerUiState(
-  ctx: AIChatComposerStateContext,
-): AIChatComposerUiState {
+function getDefaultComposerUiState(): AIChatComposerUiState {
   return {
     isModelDropdownOpen: false,
     isOpenRouterKeyManagerOpen: false,
@@ -52,7 +50,7 @@ export function getComposerUiState(
   editorId: string,
   state = ctx.getState(),
 ): AIChatComposerUiState {
-  return state.composerUiByEditorId[editorId] ?? getDefaultComposerUiState(ctx);
+  return state.composerUiByEditorId[editorId] ?? getDefaultComposerUiState();
 }
 
 function setComposerUiState(
