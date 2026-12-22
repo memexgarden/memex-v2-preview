@@ -1,10 +1,10 @@
-import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
-import type {
-  QdrantFilter,
-  QdrantGroupedSearchQuery,
-} from "./qdrant-search-types";
+import type { QdrantSearchStorageInterface } from "../storage/types";
+import type { QdrantFilter, QdrantGroupedSearchQuery } from "../types";
 
-export type QdrantLexicalReader = Pick<QdrantSearchStorage, "queryGroupsBatch">;
+export type QdrantLexicalReader = Pick<
+  QdrantSearchStorageInterface,
+  "queryGroupsBatch"
+>;
 
 const DEFAULT_KEYWORD_GROUP_LIMIT = 10_000;
 

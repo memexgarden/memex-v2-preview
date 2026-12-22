@@ -8,16 +8,17 @@ import type {
   SharedResourceGrantRole,
   SharedResourceType,
 } from "@app/common/features/sharing/types";
-import type {
-  SharedResourceGrantRow,
-  SharedResourceInviteRow,
-  SharedResourceRow,
-  SharedResourceVisitRow,
-} from "../utils/sharing-helpers";
 import * as access from "./shared-resource-access-storage";
 import * as content from "./shared-content-storage";
 import * as grants from "./shared-resource-grants-storage";
 import * as visits from "./shared-resource-visits-storage";
+import type {
+  SharedResourceRow,
+  SharedResourceInviteRow,
+  SharedResourceGrantRow,
+  SharedResourceVisitRow,
+} from "../types";
+import type { GrantedSharedResource } from "./types";
 
 export class SharingStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
@@ -200,7 +201,7 @@ export class SharingStorage {
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
-  }): Promise<access.GrantedSharedResource[]> {
+  }): Promise<GrantedSharedResource[]> {
     return access.listGrantedLibraryEntryResourcesForContent(
       this.deps.db,
       params,
@@ -210,7 +211,7 @@ export class SharingStorage {
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
-  }): Promise<access.GrantedSharedResource[]> {
+  }): Promise<GrantedSharedResource[]> {
     return access.listGrantedLibraryEntryResourcesForExternalId(
       this.deps.db,
       params,
@@ -245,7 +246,7 @@ export class SharingStorage {
 
   listGrantedViewResources(params: {
     granteeUserId: string;
-  }): Promise<access.GrantedSharedResource[]> {
+  }): Promise<GrantedSharedResource[]> {
     return access.listGrantedViewResources(this.deps.db, params);
   }
 

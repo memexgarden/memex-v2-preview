@@ -4,16 +4,16 @@ import {
   type NamedEntityExtractionCertainty,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
-import type {
-  NamedEntityIndexingStorageInterface,
-  StagedMentionWrite,
-} from "../storage/named-entity-indexing-storage";
 import type { ExtractedMention, ExtractionUnit } from "../types";
 import type {
   ExtractionBatchJobRow,
   NamedEntityIndexingJobRow,
   StagedMentionRow,
 } from "./named-entity-indexing-types";
+import type {
+  NamedEntityIndexingStorageInterface,
+  StagedMentionWrite,
+} from "../storage/types";
 
 function mapStagedMention(row: StagedMentionRow): ExtractedMention | null {
   if (

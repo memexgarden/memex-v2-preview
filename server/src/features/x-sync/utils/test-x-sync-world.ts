@@ -6,7 +6,7 @@ import {
 } from "../../social-content/utils/test-recorded-deps";
 import { XSyncLogic } from "../logic/x-sync-logic";
 import { type SaveXSyncBatch } from "../types";
-import type { XSyncConnection } from "../storage/x-sync-storage";
+import type { XSyncConnection } from "../storage/types";
 
 export const NOW = "2026-03-01T00:00:00.000Z";
 

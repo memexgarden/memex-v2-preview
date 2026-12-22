@@ -1,8 +1,8 @@
 import { isDeterministicUserOwnedContentType } from "@app/common/features/page-interactions/id-policy";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import type { ContentEntityLookupRow } from "../storage/page-interactions-storage";
 import type { GetContentReferencesContext } from "./content-references-types";
+import type { ContentEntityLookupRow } from "../storage/types";
 
 const OUTSIDE_SHARED_SCOPE_ERROR =
   "Requested content is outside the shared scope";

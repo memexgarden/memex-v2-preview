@@ -10,7 +10,7 @@ import {
   reconcileContentProcessingRequest,
   recordAiConnectionUnavailable,
 } from "../../content-processing/utils/processing-requests";
-import type { AutoTaggingStorage } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 import type { AutoTaggingAiEvaluation } from "../types";
 import { AutoTaggingLogic } from "../logic/auto-tagging-logic";
 import { ProviderRuntimeAutoTaggingLogic } from "../logic/provider-runtime-auto-tagging-logic";
@@ -26,7 +26,7 @@ export type RunAutoTaggingResult = {
 function buildAutoTaggingLogic(
   deps: FunctionHandlerDeps,
   userId: string,
-  storage: AutoTaggingStorage,
+  storage: AutoTaggingStorageInterface,
 ): AutoTaggingLogic {
   return new AutoTaggingLogic({
     storage,
@@ -44,7 +44,7 @@ function isSelectorContentType(contentType?: string | null): boolean {
 }
 
 async function resolveContentType(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   contentEntityId: string;
   contentType?: string | null;
 }): Promise<string | null> {

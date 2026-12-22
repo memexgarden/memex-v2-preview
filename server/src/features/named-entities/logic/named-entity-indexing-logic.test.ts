@@ -9,7 +9,7 @@ import type {
   NamedEntityIndexingStorageInterface as StorageInterface,
   SearchChunkRecord,
   StagedMentionWrite,
-} from "../storage/named-entity-indexing-storage";
+} from "../storage/types";
 import type {
   PersistNamedEntityResolutionParams,
   ResolveNamedEntityMentionsParams,

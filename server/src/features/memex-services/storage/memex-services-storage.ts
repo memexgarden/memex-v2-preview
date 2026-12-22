@@ -3,13 +3,8 @@ import {
   isMemexServicesCredentialKind,
   type MemexServicesCredentialKind,
 } from "@app/common/features/memex-services/contracts";
-import type { EncryptedProviderCredential } from "@app/common/features/provider-credentials/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-export type EncryptedMemexServicesCredential = {
-  kind: MemexServicesCredentialKind;
-  encrypted: EncryptedProviderCredential;
-};
+import type { EncryptedMemexServicesCredential } from "./types";
 
 /**
  * On memex.garden: the self-hosted instances that may spend the credits of an account.

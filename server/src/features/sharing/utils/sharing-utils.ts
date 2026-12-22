@@ -10,16 +10,13 @@ import type {
 import { hashSecretToken } from "@app/common/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { normalizeSharedLibraryEntryContentType } from "./sharing-utils-helpers";
-import type {
-  SharedResourceGrantRow,
-  SharedResourceRow,
-} from "./sharing-helpers";
 import {
   assertSharedLibraryEntryResource,
   assertSharedSearchResource,
   assertSharedViewResource,
   assertSupportedSharedResource,
 } from "./shared-resource-assertions";
+import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
 
 type PublicSharedInviteOutput = Extract<
   ResolveSharedInviteOutput,

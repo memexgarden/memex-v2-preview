@@ -1,5 +1,4 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { McpServerStorageInterface } from "../storage/mcp-server-storage";
 import { MCP_DEFAULT_SCOPES } from "./constants";
 import { constantTimeEquals, sha256 } from "./oauth-crypto";
 import {
@@ -19,6 +18,7 @@ import {
 } from "./oauth-resource-matching";
 import { jsonResponse } from "./oauth-responses";
 import { hasRequiredScope, parseScopes } from "./oauth-scopes";
+import type { McpServerStorageInterface } from "../storage/types";
 
 type WrapperDeps = FunctionHandlerDeps;
 

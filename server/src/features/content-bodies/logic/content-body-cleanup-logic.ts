@@ -1,9 +1,9 @@
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
-import type { ContentBodyStorage } from "../storage/content-body-storage";
+import type { ContentBodyStorageInterface } from "../types";
 import type { ContentBodyMaintenanceStorage } from "../storage/content-body-maintenance-storage";
 
 export interface ContentBodyMaintenanceDeps {
-  contentBodies: ContentBodyStorage;
+  contentBodies: ContentBodyStorageInterface;
   maintenance: ContentBodyMaintenanceStorage;
   sentry: BackendSentryServiceInterface;
 }

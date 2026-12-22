@@ -1,4 +1,4 @@
-import type { QdrantCondition, QdrantFilter } from "./qdrant-search-types";
+import type { QdrantCondition, QdrantFilter } from "../types";
 
 // Payload keys shared identically by every chunk of a content_id, so step 1
 // already guarantees any top-level filter condition on them for each found

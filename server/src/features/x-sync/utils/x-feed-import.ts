@@ -6,7 +6,7 @@ import {
   type XSyncImportFeedState,
 } from "@app/common/features/x-sync/types";
 import type { SaveXSyncBatch, XAuth, XSyncApiServiceInterface } from "../types";
-import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
+import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { UserXApiAccess } from "~/features/twitter/types";
 import {
   buildOwnPostItems,
@@ -38,7 +38,7 @@ type XImportDeps = SpecialTagDeps &
         | "listOwnPosts"
       >;
     };
-    storage: { xSync: Pick<XSyncStorage, "saveImportState"> };
+    storage: { xSync: Pick<XSyncStorageInterface, "saveImportState"> };
     isSelfHosted: boolean;
     getUsageBalanceMicros(userId: string): Promise<number>;
     resolveXApiAccess(userId: string): Promise<UserXApiAccess>;

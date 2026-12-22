@@ -23,7 +23,6 @@ import type {
   InstagramAnalyzableMedia,
   InstagramMediaPersistenceInput,
 } from "../types";
-import type { InstagramContentRow } from "../storage/instagram-storage";
 import {
   buildInstagramOutput,
   buildInstagramProfileSaveInput,
@@ -31,6 +30,7 @@ import {
   toInstagramMetadata,
   toInstagramProfileMetadata,
 } from "../utils/instagram-enrichment-metadata";
+import type { InstagramContentRow } from "../storage/types";
 
 export type EnrichInstagramContentInput = {
   entity_id?: string;

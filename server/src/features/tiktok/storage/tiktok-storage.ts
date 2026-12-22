@@ -1,13 +1,6 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-
-export interface TiktokContentEntityRow {
-  id: string;
-  type: string;
-  external_id: string | null;
-  metadata: unknown;
-  user_id?: string | null;
-}
+import type { TiktokContentEntityRow } from "./types";
 
 export class TiktokStorage {
   constructor(

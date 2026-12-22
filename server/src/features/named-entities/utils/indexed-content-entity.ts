@@ -1,10 +1,10 @@
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
-import type { NamedEntityIndexingStorageInterface } from "../storage/named-entity-indexing-storage";
 import {
   isObjectRecord,
   type ContentEntityRow,
   type NamedEntityIndexingJobRow,
 } from "./named-entity-indexing-types";
+import type { NamedEntityIndexingStorageInterface } from "../storage/types";
 
 export async function patchContentEntityMetadata(params: {
   storage: Pick<

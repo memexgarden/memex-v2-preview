@@ -1,8 +1,7 @@
-import type { Tables, TablesInsert } from "@app/common/storage/database.types";
+import type { TablesInsert } from "@app/common/storage/database.types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
+import type { SearchRewriteCacheRow } from "./types";
 
 export async function getValidRewriteCacheEntry(
   db: BackendDatabaseClient,

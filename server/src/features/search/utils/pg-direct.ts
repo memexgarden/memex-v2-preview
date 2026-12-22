@@ -1,78 +1,29 @@
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type {
-  Database,
-  Json,
-  Tables,
-} from "@app/common/storage/database.types";
 import {
   directDatabaseUrl,
   getDirectPgPool,
   type DirectPgClient,
 } from "../../core/utils/direct-pg-pool";
+import type {
+  SearchDatabaseFunctions,
+  QdrantRerankRpc,
+  DirectQdrantRerankArgs,
+  DirectSearchPgTiming,
+  DirectQdrantRerankRow,
+  ContentEntityHydrationRpc,
+  PgAuthContext,
+  LexicalSearchRpc,
+  DirectLexicalSearchArgs,
+  DirectLexicalSearchRow,
+  LibraryBrowsePageRpc,
+  DirectLibraryBrowsePageArgs,
+  NamedEntityContentIdsRpc,
+  DirectBrowseTagRow,
+  BrowseReferencesRpc,
+  DirectBrowseReferencesArgs,
+  NotePresenceRpc,
+} from "../types";
 
-type Functions = Database["public"]["Functions"];
-type Hydration = Functions["get_content_entities"];
-type Rerank = Functions["qdrant_rerank_candidates_v1"];
-type LexicalSearch = Functions["lexical_search_v2"];
-type LibraryBrowsePage = Functions["memex_library_browse_page"];
-type NamedEntityContentIds = Functions["memex_get_named_entity_content_ids"];
-type BrowseReferences = Functions["memex_library_browse_references"];
-type NotePresence = Functions["get_search_result_note_presence"];
-type RerankArgs = Omit<Rerank["Args"], "p_ranking_config"> & {
-  p_ranking_config?: Json | Record<string, unknown>;
-};
-type RerankRow = Omit<
-  Rerank["Returns"][number],
-  "matched_source_content_id"
-> & {
-  matched_source_content_id: string | null;
-};
-export type DirectLexicalSearchArgs = Omit<
-  LexicalSearch["Args"],
-  | "p_anchor_groups"
-  | "p_phrase_groups"
-  | "p_ranking_config"
-  | "p_include_notes"
-  | "p_scope_expression"
-> & {
-  p_anchor_groups?: Json | Record<string, unknown> | unknown[];
-  p_phrase_groups?: Json | Record<string, unknown> | unknown[];
-  p_ranking_config?: Json | Record<string, unknown>;
-  p_include_notes?: Json | Record<string, unknown> | boolean;
-  p_scope_expression?: Json | Record<string, unknown>;
-};
-type DirectLexicalSearchRow = Omit<
-  LexicalSearch["Returns"][number],
-  "matched_source_content_id"
-> & {
-  matched_source_content_id: string | null;
-};
-export type DirectLibraryBrowsePageArgs = Omit<
-  LibraryBrowsePage["Args"],
-  "p_cursor_created_at" | "p_cursor_id"
-> & {
-  p_cursor_created_at?: string | null;
-  p_cursor_id?: string | null;
-};
-type DirectBrowseReferencesArgs = Omit<
-  BrowseReferences["Args"],
-  "p_include_notes"
-> & {
-  p_include_notes: Json | Record<string, unknown> | boolean;
-};
-type DirectBrowseTagRow = Pick<
-  Tables<"user_tags">,
-  | "id"
-  | "name"
-  | "user_id"
-  | "created_at"
-  | "updated_at"
-  | "special_type"
-  | "tag_type"
-  | "hidden"
-  | "external_id"
-  | "avatar_path"
->;
 type RawDirectBrowseTagRow = Omit<
   DirectBrowseTagRow,
   "created_at" | "updated_at"
@@ -80,24 +31,6 @@ type RawDirectBrowseTagRow = Omit<
   created_at: string | Date;
   updated_at: string | Date;
 };
-
-export type DirectSearchPgTiming = {
-  poolAcquireMs: number;
-  transactionSetupMs: number;
-  queryRoundTripMs: number;
-  commitMs: number;
-};
-
-/** Supply claims from the verified request identity used by the original client. */
-export type PgAuthContext =
-  | { role: "service_role" }
-  | {
-      role: "authenticated";
-      claims: Record<string, unknown> & {
-        sub: string;
-        role: "authenticated";
-      };
-    };
 
 type SearchPgClient = DirectPgClient;
 
@@ -188,14 +121,14 @@ const rerankTypes = {
   p_include_notes: "jsonb",
   p_scope_expression: "jsonb",
   p_date_basis: "text",
-} satisfies Record<keyof Rerank["Args"], string>;
+} satisfies Record<keyof QdrantRerankRpc["Args"], string>;
 
 const hydrationTypes = {
   p_user_id: "uuid",
   p_entity_ids: "uuid[]",
   p_content_types: "text[]",
   p_include_selectors: "boolean",
-} satisfies Record<keyof Hydration["Args"], string>;
+} satisfies Record<keyof ContentEntityHydrationRpc["Args"], string>;
 
 const lexicalSearchTypes = {
   p_user_id: "uuid",
@@ -220,7 +153,7 @@ const lexicalSearchTypes = {
   p_include_notes: "jsonb",
   p_scope_expression: "jsonb",
   p_date_basis: "text",
-} satisfies Record<keyof LexicalSearch["Args"], string>;
+} satisfies Record<keyof LexicalSearchRpc["Args"], string>;
 
 const libraryBrowsePageTypes = {
   p_user_id: "uuid",
@@ -229,24 +162,24 @@ const libraryBrowsePageTypes = {
   p_cursor_id: "uuid",
   p_offset: "integer",
   p_limit: "integer",
-} satisfies Record<keyof LibraryBrowsePage["Args"], string>;
+} satisfies Record<keyof LibraryBrowsePageRpc["Args"], string>;
 
 const namedEntityContentIdsTypes = {
   p_user_id: "uuid",
   p_named_entity_ids: "uuid[]",
   p_content_entity_ids: "uuid[]",
-} satisfies Record<keyof NamedEntityContentIds["Args"], string>;
+} satisfies Record<keyof NamedEntityContentIdsRpc["Args"], string>;
 
 const browseReferencesTypes = {
   p_user_id: "uuid",
   p_page_ids: "uuid[]",
   p_include_notes: "jsonb",
-} satisfies Record<keyof BrowseReferences["Args"], string>;
+} satisfies Record<keyof BrowseReferencesRpc["Args"], string>;
 
 const notePresenceTypes = {
   p_result_content_entity_ids: "uuid[]",
   p_user_id: "uuid",
-} satisfies Record<keyof NotePresence["Args"], string>;
+} satisfies Record<keyof NotePresenceRpc["Args"], string>;
 
 function maxDirectPgRows(): string | number {
   // PostgREST caps each response (see server/database/local.config.json and the Railway rest image).
@@ -342,10 +275,10 @@ async function callRpc<Row extends Record<string, unknown>>(
 
 async function callQdrantRerankCandidatesDirect(
   reportError: ReportDirectPgError,
-  args: RerankArgs,
+  args: DirectQdrantRerankArgs,
   credentials: { apiKey: string; authorizationHeader: string },
   onTiming?: (timing: DirectSearchPgTiming) => void,
-): Promise<RerankRow[]> {
+): Promise<DirectQdrantRerankRow[]> {
   // Only the backend service credential has EXECUTE on this definer function.
   const key = process.env.MEMEX_SERVICE_ROLE_KEY?.trim();
   if (
@@ -371,9 +304,9 @@ async function callQdrantRerankCandidatesDirect(
 
 function callGetContentEntitiesDirect(
   reportError: ReportDirectPgError,
-  args: Hydration["Args"],
+  args: ContentEntityHydrationRpc["Args"],
   authContext: PgAuthContext,
-): Promise<Hydration["Returns"]> {
+): Promise<ContentEntityHydrationRpc["Returns"]> {
   return callRpc(
     "get_content_entities",
     hydrationTypes,
@@ -385,9 +318,9 @@ function callGetContentEntitiesDirect(
 
 function callGetContentEntitiesSearchHydrationDirect(
   reportError: ReportDirectPgError,
-  args: Hydration["Args"],
+  args: ContentEntityHydrationRpc["Args"],
   authContext: PgAuthContext,
-): Promise<Hydration["Returns"]> {
+): Promise<ContentEntityHydrationRpc["Returns"]> {
   if (!args.p_entity_ids?.length) return Promise.resolve([]);
   return callRpc(
     "get_content_entities_search_hydration",
@@ -432,7 +365,7 @@ function callLibraryBrowsePageDirect(
 
 async function callGetNamedEntityContentIdsDirect(
   reportError: ReportDirectPgError,
-  args: NamedEntityContentIds["Args"],
+  args: NamedEntityContentIdsRpc["Args"],
   authContext: PgAuthContext,
 ): Promise<string[]> {
   if (
@@ -515,7 +448,7 @@ function callGetBrowseReferencesDirect(
   reportError: ReportDirectPgError,
   args: DirectBrowseReferencesArgs,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-): Promise<BrowseReferences["Returns"]> {
+): Promise<BrowseReferencesRpc["Returns"]> {
   if (!args.p_page_ids.length) return Promise.resolve([]);
   return callRpc(
     "memex_library_browse_references",
@@ -529,10 +462,10 @@ function callGetBrowseReferencesDirect(
 
 function callGetSearchResultNotePresenceDirect(
   reportError: ReportDirectPgError,
-  args: NotePresence["Args"],
+  args: NotePresenceRpc["Args"],
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-): Promise<NotePresence["Returns"]> {
+): Promise<NotePresenceRpc["Returns"]> {
   if (!args.p_result_content_entity_ids.length) return Promise.resolve([]);
   return callRpc(
     "get_search_result_note_presence",

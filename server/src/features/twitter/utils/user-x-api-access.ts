@@ -9,7 +9,7 @@ import {
   type XOwnKeys,
   type XOwnKeysServiceInterface,
 } from "../types";
-import type { XDeveloperCredentialStorageInterface } from "../storage/x-developer-credential-storage";
+import type { XDeveloperCredentialStorageInterface } from "../storage/types";
 
 const appBearerTokens = new Map<string, Promise<string>>();
 

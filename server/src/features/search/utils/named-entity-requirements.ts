@@ -1,11 +1,11 @@
-import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
-import type { QdrantSearchHit } from "./qdrant-search-types";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 import { normalizeStringArray, record } from "./search-retrieval-helpers";
 import {
   computeStrictNamedEntityChunkRequirements,
   type StrictNamedEntityAnchorGroupInput,
   type StrictNamedEntityChunkRequirement,
 } from "./strict-named-entity-filter";
+import type { QdrantSearchHit } from "../types";
 
 /** Whether the query names a person or a thing that the ranking must use. */
 export function hasActiveNamedEntities(
@@ -33,7 +33,7 @@ export function hasActiveNamedEntities(
  * words of the query are necessary.
  */
 export function resolveNamedEntityChunkRequirements(params: {
-  qdrant: Pick<QdrantSearchStorage, "queryBatch">;
+  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch">;
   text: string;
   matchMode: string;
   payload: Record<string, unknown>;

@@ -12,14 +12,18 @@ import type {
   OpenRouterServiceInterface,
 } from "../open-router/types";
 import type { TypeSafeServiceInterface } from "../typesafe/services/types";
-import type { TwitterServiceInterface } from "../twitter/types";
-import type { XOwnKeysServiceInterface } from "../twitter/types";
+import type {
+  TwitterServiceInterface,
+  XOwnKeysServiceInterface,
+} from "../twitter/types";
 import type { FacebookServiceInterface } from "../facebook/types";
 import type { InstagramServiceInterface } from "../instagram/types";
 import type { TiktokServiceInterface } from "../tiktok/types";
 import type { RumbleServiceInterface } from "../rumble/types";
-import type { StripeServiceInterface } from "../entitlements/services/types";
-import type { RevenueCatServiceInterface } from "../entitlements/services/types";
+import type {
+  StripeServiceInterface,
+  RevenueCatServiceInterface,
+} from "../entitlements/services/types";
 import type { YoutubeServiceInterface } from "../youtube/services/types";
 import type {
   YoutubeChannelServiceInterface,
@@ -28,23 +32,26 @@ import type {
 import type { ScraperServiceInterface } from "../scrapers/types";
 import type { AirtableServiceInterface } from "../airtable/types";
 import type { RedditServiceInterface } from "../reddit/types";
-import type { SocialServiceInterface } from "../social/types";
+import type {
+  SocialServiceInterface,
+  SocialStorageInterface,
+} from "../social/types";
 import type {
   ImagesServiceInterface,
   RemoteImageServiceInterface,
 } from "../images/services/types";
 import type { UsersServiceInterface } from "../users/services/types";
-import type { PageInteractionsServiceInterface } from "../page-interactions/services/types";
+import type {
+  PageInteractionsServiceInterface,
+  MediaTranscriptionRunnerServiceInterface,
+  SaveContentBulkImportRunnerServiceInterface,
+} from "../page-interactions/services/types";
 import type { MediaTranscriptionServiceInterface } from "../media-transcription/types";
 import type { TwitterBotServiceInterface } from "../twitter-bot/services/types";
 import type { SharingInviteServiceInterface } from "../sharing/services/types";
 import type { BooksServiceInterface } from "../books/types";
 import type { PdfIngestionRunnerServiceInterface } from "../pdf-ingestion/types";
 import type { AutoTaggingBackfillRunnerServiceInterface } from "../auto-tagging/types";
-import type {
-  MediaTranscriptionRunnerServiceInterface,
-  SaveContentBulkImportRunnerServiceInterface,
-} from "../page-interactions/services/types";
 import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import type { BlogServiceInterface } from "../blog/types";
 import type { KindleClippingsServiceInterface } from "../kindle-clippings/types";
@@ -52,55 +59,24 @@ import type { LinkedInServiceInterface } from "../linkedIn/types";
 import type { CryptoServiceInterface } from "@app/common/services/crypto";
 import type { BackendSentryServiceInterface } from "../error-handling/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
-import type { XSyncStorage } from "../x-sync/storage/x-sync-storage";
 import type { UsersStorage } from "@app/common/features/users/storage";
 import type { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage";
 import type { BlogStorage } from "@app/common/features/blog/storage";
 import type { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage";
-import type { PageInteractionsStorage } from "../page-interactions/storage/page-interactions-storage";
-import type { PageInteractionsObjectStorage } from "../page-interactions/storage/page-interactions-object-storage";
-import type { SharingStorage } from "../sharing/storage/sharing-storage";
-import type { ElevenLabsCredentialStorage } from "../transcription/storage/eleven-labs-credential-storage";
-import type { ViewsStorage } from "../views/storage/views-storage";
-import type { BookStorage } from "../books/storage/book-storage";
-import type { ChatThreadIndexingStorage } from "../search/storage/chat-thread-indexing-storage";
-import type { SearchStorage } from "../search/storage/search-storage";
-import type { QdrantSearchStorage } from "../search/storage/qdrant-search-storage";
-import type { SearchViewKeywordsStorage } from "../search/storage/search-view-keywords-storage";
-import type { QdrantSearchSyncStorage } from "../search/storage/qdrant-search-sync-storage";
-import type { QueryTrackingStorage } from "../query-tracking/storage/query-tracking-storage";
-import type { AIModelCatalogStorage } from "../ai-model-catalog/storage/ai-model-catalog-storage";
+import type { QueryTrackingStorageInterface } from "../query-tracking/storage/types";
 import type { OpenRouterCredentialStore } from "@app/common/features/entitlements/open-router-credentials";
 import type { AnnotationsStorageInterface } from "../annotations/types";
-import type { FacebookStorage } from "../facebook/storage/facebook-storage";
-import type { InstagramStorage } from "../instagram/storage/instagram-storage";
-import type { LinkedInStorage } from "../linkedIn/storage/linkedin-storage";
-import type { YoutubeStorage } from "../youtube/storage/youtube-storage";
-import type { RedditStorageInterface } from "../reddit/storage/reddit-storage";
-import type { TiktokStorage } from "../tiktok/storage/tiktok-storage";
-import type { EntitlementsStorage } from "../entitlements/storage/entitlements-storage";
-import type { SocialStorageInterface } from "../social/types";
-import type { ImagesStorageInterface } from "../images/storage/images-storage";
-import type { AuthStorageInterface } from "../auth/storage/auth-storage";
-import type { ContentEnrichmentStorageInterface } from "../content-enrichment/storage/content-enrichment-storage";
 import type { UsersStorageInterface } from "../users/storage/types";
-import type { TwitterStorageInterface } from "../twitter/storage/types";
-import type { XDeveloperCredentialStorageInterface } from "../twitter/storage/x-developer-credential-storage";
-import type { ContentProcessingStorageInterface } from "../content-processing/storage/content-processing-storage";
+import type {
+  TwitterStorageInterface,
+  XDeveloperCredentialStorageInterface,
+} from "../twitter/storage/types";
 import type { McpActiveClientStorage } from "../mcp-server/types";
-import type { McpServerStorageInterface } from "../mcp-server/storage/mcp-server-storage";
-import type { NamedEntitiesStorageInterface } from "../named-entities/storage/named-entities-storage";
-import type { NamedEntityIndexingStorageInterface } from "../named-entities/storage/named-entity-indexing-storage";
-import type { QdrantNamedEntitiesStorageInterface } from "../named-entities/storage/qdrant-named-entities-storage";
 import type { TwitterBotStorageInterface } from "../twitter-bot/storage/types";
-import type { AutoTaggingStorage } from "../auto-tagging/storage/auto-tagging-storage";
 import type { EntitlementsAiBillingStorage } from "../entitlements/types";
 import type { AiBillingStorageInterface } from "../ai-billing/storage/types";
 import type { TagPickerStorage } from "@app/common/features/tag-picker/storage";
-import type { ContentBodyStorage } from "../content-bodies/storage/content-body-storage";
-import type { ContentFetchStorage } from "../content-api/storage/content-fetch-storage";
-import type { SettingsStorage } from "../settings/storage/settings-storage";
-import type { MemexServicesStorage } from "../memex-services/storage/memex-services-storage";
+import type { ContentBodyStorageInterface } from "../content-bodies/types";
 import type { FeaturebaseServiceInterface } from "../featurebase/services/types";
 import type { SearchServiceInterface } from "../search/services/types";
 import type { ContentEmbeddingConcurrency } from "../search/types";
@@ -112,6 +88,44 @@ import type { ContentEnrichmentServiceInterface } from "../content-enrichment/se
 import type { XaiSpeechToTextServiceInterface } from "../xai/services/types";
 import type { EmojiDataServiceInterface } from "../emoji-data/services/types";
 import type { MemexV1StoredWebHtmlServiceInterface } from "../memex-v1-migration/types";
+import type {
+  NamedEntitiesStorageInterface,
+  NamedEntityIndexingStorageInterface,
+  QdrantNamedEntitiesStorageInterface,
+} from "../named-entities/storage/types";
+import type { RedditStorageInterface } from "../reddit/storage/types";
+import type { ImagesStorageInterface } from "../images/storage/types";
+import type { AuthStorageInterface } from "../auth/storage/types";
+import type { ContentEnrichmentStorageInterface } from "../content-enrichment/storage/types";
+import type { ContentProcessingStorageInterface } from "../content-processing/storage/types";
+import type { McpServerStorageInterface } from "../mcp-server/storage/types";
+import type { XSyncStorageInterface } from "../x-sync/storage/types";
+import type {
+  PageInteractionsObjectStorageInterface,
+  PageInteractionsStorageInterface,
+} from "../page-interactions/storage/types";
+import type { SharingStorageInterface } from "../sharing/storage/types";
+import type { ElevenLabsCredentialStorageInterface } from "../transcription/storage/types";
+import type { ViewsStorageInterface } from "../views/storage/types";
+import type { BookStorageInterface } from "../books/storage/types";
+import type {
+  ChatThreadIndexingStorageInterface,
+  SearchStorageInterface,
+  QdrantSearchStorageInterface,
+  SearchViewKeywordsStorageInterface,
+  QdrantSearchSyncStorageInterface,
+} from "../search/storage/types";
+import type { AIModelCatalogStorageInterface } from "../ai-model-catalog/storage/types";
+import type { FacebookStorageInterface } from "../facebook/storage/types";
+import type { InstagramStorageInterface } from "../instagram/storage/types";
+import type { LinkedInStorageInterface } from "../linkedIn/storage/types";
+import type { YoutubeStorageInterface } from "../youtube/storage/types";
+import type { TiktokStorageInterface } from "../tiktok/storage/types";
+import type { EntitlementsStorageInterface } from "../entitlements/storage/types";
+import type { AutoTaggingStorageInterface } from "../auto-tagging/storage/types";
+import type { ContentFetchStorageInterface } from "../content-api/storage/types";
+import type { SettingsStorageInterface } from "../settings/storage/types";
+import type { MemexServicesStorageInterface } from "../memex-services/storage/types";
 
 export interface CoreServices {
   logger: LoggerServiceInterface;
@@ -174,26 +188,26 @@ export interface BackendServicesModules extends CoreServices {
 
 export interface BackendStorageModules {
   annotations: AnnotationsStorageInterface;
-  queryTracking: QueryTrackingStorage;
+  queryTracking: QueryTrackingStorageInterface;
   user: UsersStorage;
   faviconFetcher: FaviconFetcherStorage;
   blog: BlogStorage;
   mediaTranscriptions: MediaTranscriptionStorage;
-  pageInteractions: PageInteractionsStorage;
-  pageInteractionObjects: PageInteractionsObjectStorage;
-  contentBodies: ContentBodyStorage;
-  contentFetches: ContentFetchStorage;
-  sharing: SharingStorage;
-  views?: ViewsStorage;
-  books: BookStorage;
-  facebook: FacebookStorage;
-  instagram: InstagramStorage;
-  linkedIn: LinkedInStorage;
-  youtube: YoutubeStorage;
+  pageInteractions: PageInteractionsStorageInterface;
+  pageInteractionObjects: PageInteractionsObjectStorageInterface;
+  contentBodies: ContentBodyStorageInterface;
+  contentFetches: ContentFetchStorageInterface;
+  sharing: SharingStorageInterface;
+  views?: ViewsStorageInterface;
+  books: BookStorageInterface;
+  facebook: FacebookStorageInterface;
+  instagram: InstagramStorageInterface;
+  linkedIn: LinkedInStorageInterface;
+  youtube: YoutubeStorageInterface;
   reddit: RedditStorageInterface;
-  tiktok: TiktokStorage;
-  entitlements: EntitlementsStorage;
-  elevenLabsCredentials: ElevenLabsCredentialStorage;
+  tiktok: TiktokStorageInterface;
+  entitlements: EntitlementsStorageInterface;
+  elevenLabsCredentials: ElevenLabsCredentialStorageInterface;
   social: SocialStorageInterface;
   images: ImagesStorageInterface;
   auth: AuthStorageInterface;
@@ -203,21 +217,21 @@ export interface BackendStorageModules {
   twitterCredentials: XDeveloperCredentialStorageInterface;
   contentProcessing: ContentProcessingStorageInterface;
   mcpServer: McpServerStorageInterface & McpActiveClientStorage;
-  memexServices: MemexServicesStorage;
-  settings: SettingsStorage;
+  memexServices: MemexServicesStorageInterface;
+  settings: SettingsStorageInterface;
   namedEntities: NamedEntitiesStorageInterface;
   namedEntitiesIndexing: NamedEntityIndexingStorageInterface;
   namedEntitiesQdrant?: QdrantNamedEntitiesStorageInterface;
   twitterBot: TwitterBotStorageInterface;
-  autoTagging: AutoTaggingStorage;
+  autoTagging: AutoTaggingStorageInterface;
   aiBilling: AiBillingStorageInterface & EntitlementsAiBillingStorage;
-  aiModelCatalog: AIModelCatalogStorage;
+  aiModelCatalog: AIModelCatalogStorageInterface;
   openRouterCredentials: OpenRouterCredentialStore;
-  xSync: XSyncStorage;
-  search: SearchStorage;
-  chatThreadIndexing: ChatThreadIndexingStorage;
-  searchViewKeywords: SearchViewKeywordsStorage;
-  searchQdrant?: QdrantSearchStorage;
-  searchQdrantSync?: QdrantSearchSyncStorage;
+  xSync: XSyncStorageInterface;
+  search: SearchStorageInterface;
+  chatThreadIndexing: ChatThreadIndexingStorageInterface;
+  searchViewKeywords: SearchViewKeywordsStorageInterface;
+  searchQdrant?: QdrantSearchStorageInterface;
+  searchQdrantSync?: QdrantSearchSyncStorageInterface;
   tagPicker: TagPickerStorage;
 }

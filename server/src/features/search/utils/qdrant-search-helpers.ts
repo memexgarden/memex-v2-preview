@@ -1,7 +1,5 @@
-import {
-  QDRANT_DENSE_DIMENSIONS,
-  type QdrantPoint,
-} from "./qdrant-search-types";
+import { QDRANT_DENSE_DIMENSIONS } from "./qdrant-search-types";
+import type { QdrantPoint } from "../types";
 
 export function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value == null || Array.isArray(value)) {

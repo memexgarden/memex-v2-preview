@@ -4,8 +4,8 @@ import type { FolderMember } from "@app/common/features/tag-picker/types";
 import type {
   AutoTaggingBackfillCandidate,
   AutoTaggingBackfillRow,
-  AutoTaggingStorage,
 } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 import {
   resolveViewExpressionQueries,
   type QdrantLexicalReader,
@@ -34,7 +34,7 @@ function isFolderMember(value: unknown): value is FolderMember {
 }
 
 async function resolveResourceBackfillTarget(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   target: ResourceBackfillTarget;
 }): Promise<ResourceBackfillTarget> {
@@ -83,7 +83,7 @@ async function resolveResourceBackfillTarget(params: {
 }
 
 export async function resolveBackfillTarget(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   target: AutoTaggingBackfillTarget;
 }): Promise<AutoTaggingBackfillTarget> {
@@ -110,7 +110,7 @@ export async function resolveBackfillTarget(params: {
 }
 
 async function canReadView(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   viewId: string;
   viewOwnerId: string;
@@ -130,7 +130,7 @@ async function canReadView(params: {
 }
 
 async function listViewTargetContentEntityIds(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   viewIds: string[];
   universeContentEntityIds: string[];
@@ -175,7 +175,7 @@ async function listViewTargetContentEntityIds(params: {
 }
 
 async function listResourceTargetContentEntityIds(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   target: ResourceBackfillTarget;
   qdrant?: QdrantLexicalReader;
@@ -240,7 +240,7 @@ async function mapBackfillRowsToCandidates(params: {
 }
 
 export async function listBackfillCandidates(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   requestedTarget: AutoTaggingBackfillTarget;
   resolvedTarget: AutoTaggingBackfillTarget;

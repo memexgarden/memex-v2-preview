@@ -1,24 +1,10 @@
 import type { Database } from "@app/common/storage/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-type ContentProcessingRequestRow =
-  Database["public"]["Tables"]["content_processing_requests"]["Row"];
-
-export type QueuedContentProcessingRequestRow = Pick<
+import type {
   ContentProcessingRequestRow,
-  "id" | "parent_request_id" | "user_id" | "original_payload"
->;
-
-export type MediaTranscriptionRequestStorageRow = Pick<
-  ContentProcessingRequestRow,
-  | "id"
-  | "source"
-  | "original_payload"
-  | "overall_status"
-  | "enrichment_status"
-  | "fetch_attempts"
-  | "created_at"
->;
+  QueuedContentProcessingRequestRow,
+  MediaTranscriptionRequestStorageRow,
+} from "./types";
 
 export async function listBulkImportChildStatuses(
   db: BackendDatabaseClient,

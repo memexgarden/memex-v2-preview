@@ -4,32 +4,14 @@ import type {
   AiActionAuthorizationStatus,
   ModelCreditActivity,
 } from "@app/common/features/entitlements/ai-billing";
+import type {
+  BillingWebhookProvider,
+  ModelCreditBalanceRpcRow,
+  ModelCreditFundingRpcRow,
+  ModelCreditReversalRpcRow,
+} from "./types";
 
 type RpcResponse<Row> = Promise<{ data: Row[] | null; error: unknown }>;
-
-export type ModelCreditBalanceRpcRow = {
-  available_micros: number;
-  reserved_micros: number;
-  deficit_micros: number;
-};
-
-export type ModelCreditFundingRpcRow = ModelCreditBalanceRpcRow & {
-  success: boolean;
-  reason: string;
-  funding_lot_id: string | null;
-  amount_micros: number;
-  available_micros_granted: number;
-};
-
-export type ModelCreditReversalRpcRow = ModelCreditBalanceRpcRow & {
-  success: boolean;
-  reason: string;
-  funding_lot_id: string | null;
-  cumulative_reversed_micros: number;
-};
-
-export type BillingWebhookProvider =
-  "stripe" | "stripe-agentic-commerce" | "revenuecat";
 
 type PostgresErrorLike = { code?: string };
 

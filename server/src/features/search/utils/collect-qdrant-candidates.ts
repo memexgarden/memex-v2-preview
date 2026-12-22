@@ -1,15 +1,15 @@
-import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 import type {
   QdrantCandidateQueries,
   QdrantSemanticAnchor,
 } from "./qdrant-candidate-queries";
 import { queryDenseGroups } from "./qdrant-dense-groups";
+import { clampCosine } from "./search-retrieval-helpers";
 import type {
+  QdrantSearchHit,
   QdrantChunkScore,
   QdrantSearchGroup,
-  QdrantSearchHit,
-} from "./qdrant-search-types";
-import { clampCosine } from "./search-retrieval-helpers";
+} from "../types";
 
 interface QdrantSemanticAnchorScore {
   search_chunk_id: string;
@@ -35,7 +35,7 @@ export interface QdrantCandidates {
 /** Reads one round of candidates from Qdrant. */
 export async function collectQdrantCandidates(params: {
   qdrant: Pick<
-    QdrantSearchStorage,
+    QdrantSearchStorageInterface,
     "queryBatch" | "queryChunkScores" | "queryGroupsBatch"
   >;
   queries: QdrantCandidateQueries;

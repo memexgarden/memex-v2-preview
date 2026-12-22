@@ -2,45 +2,7 @@ import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { Json } from "@app/common/storage/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-
-export type ImageContentEntityRow = {
-  id: string;
-  type: string;
-  user_id: string | null;
-  metadata: unknown;
-};
-
-export interface ImagesStorageInterface {
-  uploadImageAsset(params: {
-    storagePath: string;
-    bytes: Uint8Array;
-    contentType: string;
-  }): Promise<void>;
-  createSignedImageUploadUrl(storagePath: string): Promise<{
-    signedUrl: string;
-    token: string;
-  }>;
-  getTransformedImageUrl(
-    storagePath: string,
-    transform: ImageRenderTransform,
-  ): string;
-  downloadImageAsset(params: {
-    bucket?: string;
-    storagePath: string;
-    transform?: ImageRenderTransform;
-    throwOnError?: boolean;
-  }): Promise<Blob | null>;
-  getContentEntity(entityId: string): Promise<ImageContentEntityRow | null>;
-  upsertContentEntity(params: {
-    id: string;
-    userId: string;
-    metadata: Json;
-  }): Promise<void>;
-  upsertUserContentEntity(params: {
-    id: string;
-    userId: string;
-  }): Promise<void>;
-}
+import type { ImageContentEntityRow, ImagesStorageInterface } from "./types";
 
 export class ImagesStorage implements ImagesStorageInterface {
   constructor(

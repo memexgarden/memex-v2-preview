@@ -7,12 +7,15 @@ import {
   planMentionSearches,
   rankMentionMatches,
   selectFilterMatches,
-  type QdrantAliasPointPayload,
-  type QdrantNamedEntityCandidateMatch,
-  type QdrantNamedEntityMentionInput,
   type QdrantQueryBatchResult,
   type QdrantQueryPoint,
 } from "../utils/qdrant-alias-matching";
+import type { QdrantNamedEntityAliasRecord } from "./types";
+import type {
+  QdrantAliasPointPayload,
+  QdrantNamedEntityMentionInput,
+  QdrantNamedEntityCandidateMatch,
+} from "../types";
 
 export const DEFAULT_QDRANT_NAMED_ENTITIES_COLLECTION =
   "memex_named_entities_v1";
@@ -24,16 +27,6 @@ export interface QdrantNamedEntitiesConfig {
   memoryMode: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
-}
-
-export interface QdrantNamedEntityAliasRecord {
-  id: string;
-  namedEntityId: string;
-  alias: string;
-  normalizedAlias: string;
-  kind: string;
-  extractionCertainty: string;
-  isPrimary: boolean;
 }
 
 interface QdrantScrollResult {
@@ -440,17 +433,3 @@ export class QdrantNamedEntitiesStorage {
     return parsed.result;
   }
 }
-
-export type QdrantNamedEntitiesStorageInterface = Pick<
-  QdrantNamedEntitiesStorage,
-  | "getCollectionName"
-  | "ensureCollection"
-  | "upsertAliases"
-  | "deleteByAliasIds"
-  | "deleteByNamedEntityIds"
-  | "retrieveAliasPayloads"
-  | "scrollAliasIds"
-  | "countPoints"
-  | "matchQueryMentions"
-  | "matchFilterQuery"
->;

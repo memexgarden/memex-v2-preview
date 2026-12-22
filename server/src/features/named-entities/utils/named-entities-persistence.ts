@@ -3,8 +3,8 @@ import {
   normalizeNamedEntityText,
   type NamedEntityExtractionCertainty,
 } from "@app/common/features/named-entities/types";
-import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
 import type { ExtractionUnit, ResolvedMention, SkippedMention } from "../types";
+import type { NamedEntitiesStorageInterface } from "../storage/types";
 
 export async function persistNamedEntityResolution(params: {
   namedEntitiesStorage: NamedEntitiesStorageInterface;

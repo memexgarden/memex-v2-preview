@@ -1,0 +1,122 @@
+import type {
+  XSyncAuthMode,
+  XSyncImportState,
+} from "@app/common/features/x-sync/types";
+
+export interface XSyncStorageInterface {
+  getConnection(userId: string): Promise<XSyncConnection | null>;
+  getConnectionByXUserId(xUserId: string): Promise<XSyncConnection | null>;
+  getConnectionByWebhookKey(
+    webhookKey: string,
+  ): Promise<XSyncConnection | null>;
+  setAuthMode(params: {
+    userId: string;
+    authMode: XSyncAuthMode;
+  }): Promise<void>;
+  setOwnWebhook(params: {
+    userId: string;
+    webhookId: string | null;
+    webhookKey: string | null;
+  }): Promise<void>;
+  saveConnection(params: {
+    userId: string;
+    xUserId: string;
+    xUsername: string;
+    authMode: XSyncAuthMode;
+    refreshToken: string | null;
+    baselineIds: XSyncConnection["baselineIds"];
+    postsSinceId: string;
+  }): Promise<void>;
+  deleteConnection(userId: string): Promise<void>;
+  claimDueConnections(batchSize: number): Promise<XSyncConnection[]>;
+  claimConnection(userId: string): Promise<XSyncConnection | null>;
+  claimImports(batchSize: number): Promise<XSyncConnection[]>;
+  saveRefreshToken(params: {
+    userId: string;
+    refreshToken: string;
+  }): Promise<void>;
+  completeSync(params: {
+    userId: string;
+    postsSinceId?: string;
+    folderSyncedAt?: string;
+  }): Promise<void>;
+  takeResyncRequest(userId: string): Promise<boolean>;
+  failSync(params: { userId: string; errorMessage: string }): Promise<void>;
+  touchActivity(params: { userId: string; memexUse: boolean }): Promise<void>;
+  setLikeSubscriptionId(params: {
+    userId: string;
+    subscriptionId: string | null;
+  }): Promise<void>;
+  listConnectionsToPause(params: {
+    limit: number;
+    cutoff: string;
+  }): Promise<XSyncConnection[]>;
+  setPaused(params: { userId: string; paused: boolean }): Promise<void>;
+  listPausedConnections(params: {
+    limit: number;
+    shouldResume: (
+      activity: Pick<XSyncConnection, "pausedAt" | "lastMemexActiveAt">,
+    ) => boolean;
+  }): Promise<XSyncConnection[]>;
+  saveImportState(params: {
+    userId: string;
+    importState: XSyncImportState;
+    releaseLease?: boolean;
+  }): Promise<void>;
+  findTaggedExternalIds(params: {
+    tagId: string;
+    since: string;
+    externalIds: string[];
+  }): Promise<string[]>;
+  tagLibraryPosts(params: {
+    userId: string;
+    tagId: string;
+    postIds: string[];
+  }): Promise<void>;
+}
+
+export type XSyncConnection = {
+  userId: string;
+  xUserId: string;
+  xUsername: string | null;
+  authMode: XSyncAuthMode;
+  refreshToken: string | null;
+  status: ConnectionRow["status"];
+  likeSubscriptionId: string | null;
+  ownWebhookId: string | null;
+  ownWebhookKey: string | null;
+  postsSinceId: string | null;
+  baselineIds: ConnectionRow["baseline_ids"];
+  importState: XSyncImportState;
+  connectedAt: string;
+  lastMemexActiveAt: string;
+  lastFolderSyncAt: string | null;
+  pausedAt: string | null;
+  lastSuccessAt: string | null;
+  lastErrorMessage: string | null;
+};
+
+export type ConnectionRow = {
+  user_id: string;
+  x_user_id: string;
+  x_username: string | null;
+  auth_mode: XSyncAuthMode;
+  refresh_token_ciphertext: string | null;
+  refresh_token_iv: string | null;
+  status: "connected" | "syncing" | "failed";
+  like_subscription_id: string | null;
+  own_webhook_id: string | null;
+  own_webhook_key: string | null;
+  posts_since_id: string | null;
+  baseline_ids: Partial<Record<XSyncBaselineFeed, string[]>>;
+  import_state: XSyncImportState;
+  connected_at: string;
+  last_memex_active_at: string;
+  last_folder_sync_at: string | null;
+  resync_requested: boolean;
+  paused_at: string | null;
+  last_success_at: string | null;
+  last_error_message: string | null;
+};
+
+export type XSyncBaselineFeed = "bookmark" | "like";

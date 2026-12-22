@@ -2,11 +2,11 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import type { QdrantNamedEntitiesSyncStorageInterface } from "../storage/qdrant-named-entities-sync-storage";
-import type { QdrantAliasPointPayload } from "../utils/qdrant-alias-matching";
 import type {
-  QdrantNamedEntityAliasRecord,
   QdrantNamedEntitiesStorageInterface,
-} from "../storage/qdrant-named-entities-storage";
+  QdrantNamedEntityAliasRecord,
+} from "../storage/types";
+import type { QdrantAliasPointPayload } from "../types";
 
 const DEFAULT_QUEUE_BATCH_SIZE = 500;
 const MAX_QUEUE_BATCH_SIZE = 1000;

@@ -1,4 +1,5 @@
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
+import type { QdrantSearchStorageInterface } from "../../search/storage/types";
 import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
 import { createBackendStorage } from "./backend-storage";
 import type { BackendStorageModules } from "../types";
@@ -11,7 +12,7 @@ export type BackendStorageDeps = Omit<
 
 const DEFAULT_QDRANT_COLLECTION = "memex_search_v1";
 
-function createQdrantSearchReader(): QdrantSearchStorage | undefined {
+function createQdrantSearchReader(): QdrantSearchStorageInterface | undefined {
   const endpoint = getEnv("QDRANT_URL").trim();
   if (!endpoint) return undefined;
   const writeApiKey = getEnv("QDRANT_API_KEY").trim();

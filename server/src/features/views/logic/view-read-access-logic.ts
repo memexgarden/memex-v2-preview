@@ -4,7 +4,8 @@ import type {
   ViewAccessRole,
   ViewScopeV1,
 } from "@app/common/features/views/types";
-import { viewRowToEntity, type ViewsStorage } from "../storage/views-storage";
+import { viewRowToEntity } from "../storage/views-storage";
+import type { ViewsStorageInterface } from "../storage/types";
 import {
   ViewReadAccessCache,
   type CacheFilter,
@@ -37,8 +38,8 @@ export function requireUserId(userId: string | null): string {
 }
 
 export function requireViewsStorage(
-  views: ViewsStorage | undefined,
-): ViewsStorage {
+  views: ViewsStorageInterface | undefined,
+): ViewsStorageInterface {
   if (!views) {
     throw new Error("Views storage is not configured");
   }

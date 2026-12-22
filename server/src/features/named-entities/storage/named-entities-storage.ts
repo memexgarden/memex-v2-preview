@@ -4,6 +4,13 @@ import type {
   NamedEntityKind,
 } from "@app/common/features/named-entities/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import type {
+  NamedEntityFilterOptionRow,
+  NamedEntityCandidateRecord,
+  NamedEntitySkippedMentionRecord,
+  ContentEntityNamedEntityRecord,
+  NamedEntityEvidenceRecord,
+} from "./types";
 
 type NamedEntityAliasInsert =
   Database["public"]["Tables"]["named_entity_aliases"]["Insert"];
@@ -25,54 +32,6 @@ const VALID_KINDS = new Set<NamedEntityKind>([
   "work",
   "other",
 ]);
-
-export type NamedEntityFilterOptionRow = {
-  id: string;
-  name: string;
-  normalized_name: string;
-  kind: string;
-  description: string | null;
-  association_count: number;
-};
-
-export type NamedEntityCandidateRecord = {
-  id: string;
-  canonicalName: string;
-  kind: NamedEntityKind;
-  description?: string;
-  disambiguationHint?: string;
-};
-
-export type NamedEntitySkippedMentionRecord = {
-  contentEntityId: string;
-  searchChunkId: string | null;
-  selectorContentEntityId: string | null;
-  mentionText: string;
-  normalizedMention: string;
-  kind: NamedEntityKind;
-  skipReason: string;
-  candidateNamedEntityIds: string[];
-  resolverRationale: string | null;
-  extractionCertainty: NamedEntityExtractionCertainty;
-  indexingGenerationId: string | null;
-};
-
-export type ContentEntityNamedEntityRecord = {
-  contentEntityId: string;
-  namedEntityId: string;
-  extractionCertainty: NamedEntityExtractionCertainty;
-  evidenceCount: number;
-};
-
-export type NamedEntityEvidenceRecord = {
-  contentEntityId: string;
-  searchChunkId: string;
-  selectorContentEntityId: string | null;
-  namedEntityId: string;
-  mentionText: string;
-  normalizedMention: string;
-  extractionCertainty: NamedEntityExtractionCertainty;
-};
 
 function chunkValues<T>(values: T[], chunkSize: number): T[][] {
   const chunks: T[][] = [];
@@ -441,8 +400,3 @@ export class NamedEntitiesStorage {
     }
   }
 }
-
-export type NamedEntitiesStorageInterface = Pick<
-  NamedEntitiesStorage,
-  keyof NamedEntitiesStorage
->;

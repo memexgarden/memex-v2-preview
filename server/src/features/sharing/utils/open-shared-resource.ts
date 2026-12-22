@@ -14,7 +14,7 @@ import type {
   GetSharedResourceOutput,
 } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import type { SharingStorage } from "../storage/sharing-storage";
+import type { SharingStorageInterface } from "../storage/types";
 import {
   resolveSharedLibraryEntryAccess,
   resolveSharedResourceAccess,
@@ -184,7 +184,7 @@ async function getHydrationReferenceEntitiesForSharedThread({
 }: {
   ownerUserId: string;
   contentId: string;
-  sharing: Pick<SharingStorage, "getContentEntityReferenceContentIds">;
+  sharing: Pick<SharingStorageInterface, "getContentEntityReferenceContentIds">;
   pageInteractions: Pick<
     PageInteractionsStorage,
     "getDirectContentEntitiesByIds"

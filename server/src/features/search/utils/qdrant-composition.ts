@@ -1,8 +1,8 @@
 import type { QdrantCandidateQueries } from "./qdrant-candidate-queries";
 import type { QdrantCandidates } from "./collect-qdrant-candidates";
-import type { QdrantSearchHit } from "./qdrant-search-types";
 import { clampCosine } from "./search-retrieval-helpers";
 import type { StrictNamedEntityChunkRequirement } from "./strict-named-entity-filter";
+import type { QdrantSearchHit } from "../types";
 
 /** The payload with which the database ranks the candidates. */
 export function buildCompositionPayload(params: {

@@ -1,14 +1,9 @@
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import { fetchWithInFilter } from "@app/common/features/search/in-filter";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ViewExpressionLookupRow } from "./types";
 
 const PAGE_SIZE = 1_000;
-
-export interface ViewExpressionLookupRow {
-  id: string;
-  userId: string;
-  expression: unknown;
-}
 
 function toRecord(value: unknown): Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value)

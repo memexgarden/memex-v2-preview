@@ -1,4 +1,3 @@
-import type { NamedEntityIndexingStorageInterface } from "../storage/named-entity-indexing-storage";
 import type { ExtractionUnit, NamedEntityExtractionChunk } from "../types";
 import { parseBatchUnits } from "./extraction-batch-units";
 import {
@@ -7,6 +6,7 @@ import {
   type NamedEntityIndexingJobRow,
   type SearchChunkRow,
 } from "./named-entity-indexing-types";
+import type { NamedEntityIndexingStorageInterface } from "../storage/types";
 
 export async function loadClaimedExtractionJobs(params: {
   storage: Pick<NamedEntityIndexingStorageInterface, "claimExtractionJobs">;

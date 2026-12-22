@@ -1,4 +1,5 @@
 import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 
 export type QdrantHttpRequest = {
   method: string;
@@ -14,7 +15,7 @@ export const testQdrantHttp =
   (
     connect: (
       config: ConstructorParameters<typeof QdrantSearchStorage>[0],
-    ) => QdrantSearchStorage,
+    ) => QdrantSearchStorageInterface,
   ) =>
   (
     respond: (request: QdrantHttpRequest) => unknown = () => ({

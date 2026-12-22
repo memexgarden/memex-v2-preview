@@ -3,7 +3,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingStageAttemptsColumn,
-} from "../storage/content-processing-storage";
+} from "../storage/types";
 
 export type StageColumns = {
   status: keyof ContentProcessingRequestUpdate;

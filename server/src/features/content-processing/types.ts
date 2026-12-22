@@ -1,4 +1,4 @@
-export type { ContentProcessingRequestRow } from "./storage/content-processing-storage";
+export type { ContentProcessingRequestRow } from "./storage/types";
 
 export type ContentProcessingRetryPayload<T> = T & {
   forceProcessing?: boolean;

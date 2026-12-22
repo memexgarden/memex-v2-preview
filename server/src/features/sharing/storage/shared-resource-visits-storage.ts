@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import type { SharedResourceVisitRow } from "../utils/sharing-helpers";
+import type { SharedResourceVisitRow } from "../types";
 
 export async function getSharedResourceVisit(
   db: BackendDatabaseClient,

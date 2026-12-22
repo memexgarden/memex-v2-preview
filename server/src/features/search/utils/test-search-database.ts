@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { BackendDatabase } from "../../core/database/database";
-import type { SearchStorage } from "../storage/search-storage";
+import type { SearchStorageInterface } from "../storage/types";
 
 type DatabaseAnswer = unknown[] | { rpc: unknown } | { error: string };
 
@@ -12,12 +12,12 @@ type DatabaseAnswer = unknown[] | { rpc: unknown } | { error: string };
 export function testSearchDatabase(
   connect: (
     db: SupabaseClient<BackendDatabase>,
-    directQueries: SearchStorage["directQueries"],
-  ) => SearchStorage,
+    directQueries: SearchStorageInterface["directQueries"],
+  ) => SearchStorageInterface,
 ) {
   function createTestSearchDatabase(
     answers: Record<string, DatabaseAnswer> = {},
-    directQueries: Partial<SearchStorage["directQueries"]> = {},
+    directQueries: Partial<SearchStorageInterface["directQueries"]> = {},
   ) {
     const requests: Array<{ request: string; body?: unknown }> = [];
     const respond = async (url: URL, init?: RequestInit): Promise<Response> => {
@@ -73,7 +73,7 @@ export function testSearchDatabase(
     });
     const storage = connect(
       db,
-      directQueries as SearchStorage["directQueries"],
+      directQueries as SearchStorageInterface["directQueries"],
     );
     return { storage, requests };
   }
@@ -81,7 +81,7 @@ export function testSearchDatabase(
   /** Runs one storage call and returns its result with the requests it sent. */
   async function runSearchStorage(
     answers: Record<string, DatabaseAnswer>,
-    run: (storage: SearchStorage) => Promise<unknown>,
+    run: (storage: SearchStorageInterface) => Promise<unknown>,
   ) {
     const { storage, requests } = createTestSearchDatabase(answers);
     const result = await run(storage);

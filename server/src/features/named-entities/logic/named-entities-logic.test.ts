@@ -8,8 +8,8 @@ import type {
   NamedEntityCandidateRecord,
   NamedEntityEvidenceRecord,
   NamedEntitySkippedMentionRecord,
-} from "../storage/named-entities-storage";
-import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
+  QdrantNamedEntitiesStorageInterface,
+} from "../storage/types";
 import type { ExtractedMention } from "../types";
 import { NamedEntitiesLogic } from "./named-entities-logic";
 

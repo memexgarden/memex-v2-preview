@@ -1,4 +1,4 @@
-import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 
 interface StrictNamedEntityBranchRequirement {
   required_anchor_key_groups: string[][];
@@ -318,7 +318,7 @@ function chunkArray<T>(items: T[], size: number): T[][] {
  * `qdrant_rerank_candidates_v1_internal`).
  */
 export async function computeStrictNamedEntityChunkRequirements(params: {
-  qdrant: Pick<QdrantSearchStorage, "queryBatch">;
+  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch">;
   queryText: string;
   matchMode: string;
   candidateChunkIds: string[];

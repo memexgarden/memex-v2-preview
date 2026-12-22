@@ -3,7 +3,7 @@ import type {
   LibraryInvalidationSession,
 } from "../services/types";
 import type { BackendServicesModules } from "../../core/types";
-import type { SearchStorage } from "../storage/search-storage";
+import type { SearchStorageInterface } from "../storage/types";
 
 type LibraryInvalidation =
   | { kind: "library"; userId: string; version: number }
@@ -77,7 +77,7 @@ export class LibraryInvalidationListener {
       idleSleepEnabled: boolean;
       service: LibraryInvalidationServiceInterface | null;
       search: Pick<
-        SearchStorage,
+        SearchStorageInterface,
         | "libraryInvalidationTriggersReady"
         | "probeLibraryInvalidationConnection"
       >;

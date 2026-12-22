@@ -42,6 +42,7 @@ import type {
   UpdateVisitedSharedSearchLinkAliasInput,
   UpdateVisitedSharedSearchLinkAliasOutput,
 } from "@app/common/features/sharing/types";
+import type { Database } from "@app/common/storage/database.types";
 
 /** The sharing operations of one request. */
 export interface SharingLogicInterface {
@@ -113,3 +114,15 @@ export interface ClaimSharedResourceInviteLogicInterface {
     userId: string;
   }): Promise<ClaimSharedResourceInviteOutput>;
 }
+
+export type SharedResourceRow =
+  Database["public"]["Tables"]["shared_resources"]["Row"];
+
+export type SharedResourceInviteRow =
+  Database["public"]["Tables"]["shared_resource_invites"]["Row"];
+
+export type SharedResourceGrantRow =
+  Database["public"]["Tables"]["shared_resource_grants"]["Row"];
+
+export type SharedResourceVisitRow =
+  Database["public"]["Tables"]["shared_resource_visits"]["Row"];

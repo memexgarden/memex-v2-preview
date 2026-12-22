@@ -6,7 +6,7 @@ import type {
 } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
-import type { SharingStorage } from "../storage/sharing-storage";
+import type { SharingStorageInterface } from "../storage/types";
 
 export async function listSharedNoteSourcesForContent({
   input,
@@ -17,7 +17,7 @@ export async function listSharedNoteSourcesForContent({
   input: ListSharedNoteSourcesForContentInput;
   currentUserId: string;
   sharing: Pick<
-    SharingStorage,
+    SharingStorageInterface,
     | "getContentEntityExternalId"
     | "listActiveGrantsForResources"
     | "listGrantedLibraryEntryResourcesForContent"

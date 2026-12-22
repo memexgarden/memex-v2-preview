@@ -1,9 +1,7 @@
 import type { GetAutoTaggingBackfillEstimateInput } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type {
-  AutoTaggingStorage,
-  AutoTagRuleRow,
-} from "../storage/auto-tagging-storage";
+import type { AutoTagRuleRow } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 
 export type BackfillSelection = {
   rule: AutoTagRuleRow | null;
@@ -19,7 +17,7 @@ export type BackfillSelection = {
 };
 
 export type BackfillClaim = Awaited<
-  ReturnType<AutoTaggingStorage["claimBackfillRequests"]>
+  ReturnType<AutoTaggingStorageInterface["claimBackfillRequests"]>
 >[number];
 
 export type CheapConditionEvaluation = boolean | "unknown";

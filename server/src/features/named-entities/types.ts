@@ -103,3 +103,27 @@ export interface SearchNamedEntityFilterOptionsLogicInterface {
     params: SearchNamedEntityFilterOptionsParams,
   ): Promise<NamedEntityFilterOptionsPage>;
 }
+
+export interface QdrantAliasPointPayload {
+  named_entity_id: string;
+  alias: string;
+  normalized_alias: string;
+  alias_text: string;
+  kind: string;
+  extraction_certainty: string;
+  is_primary: boolean;
+}
+
+export interface QdrantNamedEntityMentionInput {
+  key: string;
+  text: string;
+  kind?: string | null;
+}
+
+export interface QdrantNamedEntityCandidateMatch {
+  mentionKey: string;
+  namedEntityId: string;
+  matchedAlias: string;
+  matchMethod: "exact" | "prefix" | "fuzzy";
+  similarity: number;
+}

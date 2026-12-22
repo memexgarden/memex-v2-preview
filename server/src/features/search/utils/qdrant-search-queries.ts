@@ -1,10 +1,9 @@
 import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
-  type QdrantSearchHit,
-  type QdrantSearchQuery,
 } from "./qdrant-search-types";
 import { record, validateId, validateVector } from "./qdrant-search-helpers";
+import type { QdrantSearchQuery, QdrantSearchHit } from "../types";
 
 export function buildSearchQueryRequest(
   query: QdrantSearchQuery,

@@ -1,24 +1,7 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-
-export type BookContentEntityRow = {
-  id: string;
-  type: string;
-  external_id: string | null;
-  metadata: unknown;
-};
-
-type BookIdentityAliasSource = "isbn" | "google_books" | "kindle";
-type BookIdentityAliasConfidence = "high" | "medium" | "low";
-
-export type BookIdentityAliasInput = {
-  aliasKey: string;
-  bookContentId: string;
-  aliasSource: BookIdentityAliasSource;
-  confidence?: BookIdentityAliasConfidence;
-  metadata?: Record<string, unknown>;
-};
+import type { BookContentEntityRow, BookIdentityAliasInput } from "./types";
 
 function toCommonJson(value: unknown): CommonJson {
   return value as CommonJson;

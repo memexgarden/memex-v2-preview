@@ -1,10 +1,6 @@
-import {
-  QDRANT_DENSE_DIMENSIONS,
-  type QdrantCondition,
-  type QdrantFilter,
-  type QdrantPoint,
-} from "./qdrant-search-types";
+import { QDRANT_DENSE_DIMENSIONS } from "./qdrant-search-types";
 import type { QdrantHttpRequest } from "./test-qdrant-http";
+import type { QdrantPoint, QdrantCondition, QdrantFilter } from "../types";
 
 type QueryBody = {
   query: number[] | { text: string };

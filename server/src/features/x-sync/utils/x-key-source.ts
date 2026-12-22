@@ -1,5 +1,5 @@
 import type { XAuth, XSyncApiServiceInterface } from "../types";
-import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
+import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import { toOwnKeyAuth } from "./x-sync-items";
 import {
   releaseLikeListener,
@@ -19,7 +19,7 @@ export type XKeySourceDeps = LikeListenerDeps &
     };
     storage: {
       xSync: Pick<
-        XSyncStorage,
+        XSyncStorageInterface,
         | "deleteConnection"
         | "getConnection"
         | "saveRefreshToken"

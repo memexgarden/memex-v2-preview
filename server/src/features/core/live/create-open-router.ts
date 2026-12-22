@@ -14,6 +14,7 @@ import {
   resolveMemexServicesOrigin,
 } from "../../memex-services/utils/create-memex-services-client";
 import { MemexServicesStorage } from "../../memex-services/storage/memex-services-storage";
+import type { MemexServicesStorageInterface } from "../../memex-services/storage/types";
 import { OpenRouterChatLogic } from "../../open-router/logic/open-router-chat-logic";
 import { OpenRouterEmbeddingLogic } from "../../open-router/logic/open-router-embedding-logic";
 import { OpenRouterEmbeddingService } from "../../open-router/services/open-router-embedding-service";
@@ -171,7 +172,7 @@ export function createOpenRouter(params: {
   requestTimeoutMs?: number;
   openRouterChat?: OpenRouterChatServiceInterface;
   openRouterEmbeddings?: OpenRouterEmbeddingServiceInterface;
-  memexServices?: MemexServicesStorage;
+  memexServices?: MemexServicesStorageInterface;
 }) {
   const { db } = params;
   const openRouterKeyEncryptionKey = getEnv("OPENROUTER_KEY_ENCRYPTION_KEY");

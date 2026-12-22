@@ -24,15 +24,15 @@ import {
 import type { PreparedSearchRequestBase } from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
-  type DirectLexicalSearchArgs,
-  type DirectLibraryBrowsePageArgs,
-  type PgAuthContext,
-} from "./pg-direct";
-import {
   buildSearchServerTiming,
   type SearchServerRequest,
 } from "./search-server-timing";
 import type { StreamSearchInput } from "../logic/stream-search-logic";
+import type {
+  PgAuthContext,
+  DirectLexicalSearchArgs,
+  DirectLibraryBrowsePageArgs,
+} from "../types";
 
 const EMPTY_CONTENT_ENTITY_FILTER_SENTINEL =
   "00000000-0000-0000-0000-000000000000";

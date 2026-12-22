@@ -3,6 +3,11 @@ import {
   buildPgTrgmSparseVector,
   computePgTrgmSimilarity,
 } from "./pg-trigram-similarity";
+import type {
+  QdrantAliasPointPayload,
+  QdrantNamedEntityMentionInput,
+  QdrantNamedEntityCandidateMatch,
+} from "../types";
 
 const NAMED_ENTITY_TRGM_THRESHOLD = 0.45;
 
@@ -13,30 +18,6 @@ const QDRANT_TRGM_COSINE_PREFILTER = 0.6;
 export const MAX_ENTITY_FILTER_CHUNK_SIZE = 5_000;
 const DEFAULT_MENTION_QUERY_LIMIT = 64;
 const DEFAULT_FILTER_QUERY_LIMIT = 500;
-
-export interface QdrantNamedEntityMentionInput {
-  key: string;
-  text: string;
-  kind?: string | null;
-}
-
-export interface QdrantNamedEntityCandidateMatch {
-  mentionKey: string;
-  namedEntityId: string;
-  matchedAlias: string;
-  matchMethod: "exact" | "prefix" | "fuzzy";
-  similarity: number;
-}
-
-export interface QdrantAliasPointPayload {
-  named_entity_id: string;
-  alias: string;
-  normalized_alias: string;
-  alias_text: string;
-  kind: string;
-  extraction_certainty: string;
-  is_primary: boolean;
-}
 
 export interface QdrantQueryPoint {
   id: string;

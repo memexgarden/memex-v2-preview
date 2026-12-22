@@ -1,11 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-export interface ChatThreadIndexingJob {
-  thread_id: string;
-  claim_id: string;
-  claim_revision: number;
-  attempts: number;
-}
+import type { ChatThreadIndexingJob } from "./types";
 
 export class ChatThreadIndexingStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}

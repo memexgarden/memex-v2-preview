@@ -18,7 +18,7 @@ import {
   isDeterministicUserOwnedContentType,
   mapUserOwnedContentIdDeterministic,
 } from "@app/common/features/page-interactions/id-policy";
-import type { ContentEntityLookupRow } from "../storage/page-interactions-storage";
+import type { ContentEntityLookupRow } from "../storage/types";
 
 async function addPublicUserProfiles(
   references: ContentReferences,

@@ -19,7 +19,7 @@ import type {
   XSyncApiServiceInterface,
   XSyncFeed,
 } from "../types";
-import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
+import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { UserXApiAccess } from "~/features/twitter/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -52,7 +52,7 @@ export interface XSyncLogicDeps {
     logger: LoggerServiceInterface;
   };
   storage: Pick<FunctionHandlerDeps["storage"], "user" | "pageInteractions"> & {
-    xSync: XSyncStorage;
+    xSync: XSyncStorageInterface;
   };
   // Memex's webhook, used while a connection runs on Memex's keys.
   webhookId: string;

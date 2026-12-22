@@ -1,7 +1,7 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { ContentProcessingRequestRow } from "../storage/content-processing-storage";
 import { ContentProcessingPendingError } from "../types";
 import type { ContentProcessingStage } from "./processing-requests-helpers";
+import type { ContentProcessingRequestRow } from "../storage/types";
 
 type ContentProcessingStageStatus =
   "pending" | "running" | "completed" | "failed" | "skipped";

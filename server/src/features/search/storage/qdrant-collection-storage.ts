@@ -1,7 +1,4 @@
 import {
-  type QdrantCollectionInfo,
-  type QdrantCollectionStorageInfo,
-  type QdrantSnapshot,
   QDRANT_DENSE_DIMENSIONS,
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
@@ -12,6 +9,11 @@ import {
   resolveQdrantMemoryModeProfile,
 } from "../utils/qdrant-memory-mode";
 import { optionalRecord, record } from "../utils/qdrant-search-helpers";
+import type {
+  QdrantCollectionStorageInfo,
+  QdrantCollectionInfo,
+  QdrantSnapshot,
+} from "../types";
 
 export interface QdrantCollectionDeps {
   request: (method: string, path: string, body?: unknown) => Promise<unknown>;

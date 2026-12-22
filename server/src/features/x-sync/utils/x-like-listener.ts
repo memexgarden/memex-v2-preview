@@ -1,5 +1,5 @@
 import type { XAuth, XSyncApiServiceInterface } from "../types";
-import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
+import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { UserXApiAccess } from "~/features/twitter/types";
 import { toOwnKeyAuth } from "./x-sync-items";
 
@@ -15,7 +15,10 @@ export interface LikeListenerDeps {
     >;
   };
   storage: {
-    xSync: Pick<XSyncStorage, "setLikeSubscriptionId" | "setOwnWebhook">;
+    xSync: Pick<
+      XSyncStorageInterface,
+      "setLikeSubscriptionId" | "setOwnWebhook"
+    >;
   };
   webhookBaseUrl: string;
   resolveXApiAccess(userId: string): Promise<UserXApiAccess>;

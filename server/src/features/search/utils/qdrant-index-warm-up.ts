@@ -1,4 +1,4 @@
-import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 import { compileDirectQdrantUserScope } from "./qdrant-scope";
 
 // Shared across dashboard tabs and requests in one functions process.
@@ -19,7 +19,7 @@ export function beginForegroundSearch(): () => void {
 }
 
 export async function warmQdrantLibrary(
-  storage: QdrantSearchStorage,
+  storage: QdrantSearchStorageInterface,
   userId: string,
   signal: AbortSignal,
 ): Promise<void> {

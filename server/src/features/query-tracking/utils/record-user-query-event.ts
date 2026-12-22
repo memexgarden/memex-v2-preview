@@ -1,7 +1,7 @@
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { Json } from "@app/common/storage/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { UserQueryEventStorageInput } from "../storage/query-tracking-storage";
+import type { UserQueryEventStorageInput } from "../storage/types";
 
 type SearchResultSnapshot = {
   id: string;

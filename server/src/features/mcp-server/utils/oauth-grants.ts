@@ -1,6 +1,5 @@
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { McpServerStorageInterface } from "../storage/mcp-server-storage";
 import {
   MCP_ACCESS_TOKEN_TTL_MS,
   MCP_AUTHORIZATION_CODE_TTL_MS,
@@ -26,6 +25,7 @@ import {
 } from "./oauth-resource-matching";
 import { createOAuthErrorResponse, jsonResponse } from "./oauth-responses";
 import { serializeScopes, uniqueScopes } from "./oauth-scopes";
+import type { McpServerStorageInterface } from "../storage/types";
 
 async function getUserIdFromBearerToken(
   request: Request,

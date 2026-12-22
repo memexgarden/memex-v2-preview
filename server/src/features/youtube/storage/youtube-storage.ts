@@ -3,14 +3,7 @@ import type { YoutubeVideoContentType } from "@app/common/features/page-interact
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
-
-export type YoutubeContentEntityRow = {
-  id: string;
-  type: string;
-  external_id: string | null;
-  metadata: unknown;
-  lifecycle_status: string | null;
-};
+import type { YoutubeContentEntityRow } from "./types";
 
 export class YoutubeStorage {
   constructor(

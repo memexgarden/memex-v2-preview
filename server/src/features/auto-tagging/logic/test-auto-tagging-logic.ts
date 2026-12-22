@@ -2,8 +2,8 @@ import type { BackendStorageModules } from "../../core/types";
 import type {
   AutoTagRuleRow,
   AutoTaggingContentEntityRow,
-  AutoTaggingStorage,
 } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 import type {
   AutoTagClassificationInput,
   AutoTagClassificationResult,
@@ -88,7 +88,7 @@ export function createAutoTaggingLogicKit(options: {
     removeTagsFromContentEntity: record("removeTags"),
     upsertRelevanceClassifications: record("upsertClassifications"),
     addTagsToContentEntity: record("addTags"),
-  } as unknown as AutoTaggingStorage;
+  } as unknown as AutoTaggingStorageInterface;
   const aiService: AutoTaggingAiServiceInterface = {
     classifyTags: async (input) => {
       classifyInputs.push(input);

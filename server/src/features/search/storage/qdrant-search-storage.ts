@@ -13,15 +13,6 @@ import {
 import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
-  type QdrantFilter,
-  type QdrantPayload,
-  type QdrantPoint,
-  type QdrantDenseVectorUpdate,
-  type QdrantSearchQuery,
-  type QdrantGroupedSearchQuery,
-  type QdrantSearchHit,
-  type QdrantChunkScore,
-  type QdrantSearchGroup,
 } from "../utils/qdrant-search-types";
 import * as collections from "./qdrant-collection-storage";
 import {
@@ -29,6 +20,17 @@ import {
   requestQdrant,
   type QdrantConnection,
 } from "./qdrant-request-storage";
+import type {
+  QdrantPayload,
+  QdrantPoint,
+  QdrantDenseVectorUpdate,
+  QdrantFilter,
+  QdrantSearchQuery,
+  QdrantSearchHit,
+  QdrantChunkScore,
+  QdrantGroupedSearchQuery,
+  QdrantSearchGroup,
+} from "../types";
 
 /** The arguments of a storage function after its connection or collection. */
 type Args<T> = T extends (first: never, ...args: infer Rest) => unknown

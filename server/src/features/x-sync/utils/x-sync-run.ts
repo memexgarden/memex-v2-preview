@@ -5,7 +5,7 @@ import type {
   XSyncApiServiceInterface,
   XSyncFeed,
 } from "../types";
-import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
+import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import { describeError } from "./x-sync-items";
 import { authorize } from "./x-key-source";
 import { getEnabledFeeds } from "./x-feed-settings";
@@ -25,7 +25,7 @@ type XSyncRunDeps = XKeySourceDeps &
     };
     storage: {
       xSync: Pick<
-        XSyncStorage,
+        XSyncStorageInterface,
         "claimConnection" | "completeSync" | "failSync" | "takeResyncRequest"
       >;
     };

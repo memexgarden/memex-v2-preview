@@ -3,7 +3,7 @@ import type {
   SharedSearchScopeDefinition,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import type { SharingStorage } from "../storage/sharing-storage";
+import type { SharingStorageInterface } from "../storage/types";
 import { normalizeSharedSearchDefinition } from "./shared-search-definition";
 
 export async function listVisitedSharedSearchLinks({
@@ -12,7 +12,7 @@ export async function listVisitedSharedSearchLinks({
 }: {
   userId: string;
   sharing: Pick<
-    SharingStorage,
+    SharingStorageInterface,
     | "getShareableContentEntityById"
     | "listSharedResourcesByIds"
     | "listSharedResourceVisitsForUser"

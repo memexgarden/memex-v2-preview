@@ -8,8 +8,8 @@ import type { BackendStorageModules } from "../../core/types";
 import type {
   AutoTagContentContext,
   AutoTaggingContentEntityRow,
-  AutoTaggingStorage,
 } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 
 const REFERENCE_JSON_KEYS = new Set([
   "contententityids",
@@ -163,7 +163,7 @@ function withoutContentBodyRefs(
 }
 
 async function getReadyContextTexts(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   entity: AutoTaggingContentEntityRow;
 }): Promise<string[]> {
   const mediaTexts = [
@@ -226,7 +226,7 @@ async function getReadyContextTexts(params: {
 }
 
 async function getAnnotationReferenceContextTexts(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   contentBodies: BackendStorageModules["contentBodies"];
   userId: string;
   entity: AutoTaggingContentEntityRow;
@@ -346,7 +346,7 @@ export function buildFullMatchText(context: AutoTagContentContext): string {
 }
 
 export async function getAutoTagContentContext(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   contentBodies: BackendStorageModules["contentBodies"];
   userId: string;
   contentEntityId: string;

@@ -1,25 +1,9 @@
-import type { Tables, TablesInsert } from "@app/common/storage/database.types";
+import type { TablesInsert } from "@app/common/storage/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-export type AuthUserInitializationProfile = Pick<
-  Tables<"user_profiles">,
-  "email" | "entitlements" | "picture" | "featurebase_jwt_token"
->;
-
-export interface AuthStorageInterface {
-  uploadSignupAvatar(params: {
-    assetPath: string;
-    bytes: Uint8Array;
-    contentType: string;
-  }): Promise<void>;
-  createDefaultTagPickerStructure(params: {
-    tags: TablesInsert<"user_tags">[];
-    folders: TablesInsert<"user_folders">[];
-  }): Promise<void>;
-  getUserInitializationProfile(
-    userId: string,
-  ): Promise<AuthUserInitializationProfile | null>;
-}
+import type {
+  AuthUserInitializationProfile,
+  AuthStorageInterface,
+} from "./types";
 
 export class AuthStorage implements AuthStorageInterface {
   constructor(

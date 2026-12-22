@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { QdrantNamedEntityAliasRecord } from "./qdrant-named-entities-storage";
+import type { QdrantNamedEntityAliasRecord } from "./types";
 
 const MAX_IN_FILTER_VALUES = 100;
 

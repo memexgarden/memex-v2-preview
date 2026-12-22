@@ -1,7 +1,7 @@
 import type { QdrantDenseGroupedSearchQuery } from "./qdrant-dense-groups";
 import type { QdrantContentScope } from "./qdrant-scope";
-import type { QdrantSearchQuery } from "./qdrant-search-types";
 import { parseEmbedding, record } from "./search-retrieval-helpers";
+import type { QdrantSearchQuery } from "../types";
 
 export const MAX_GROUP_CANDIDATE_LIMIT = 4_000;
 // The largest keyword pool the grouped search used to send (4,000 documents ×

@@ -1,12 +1,6 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-
-export interface FacebookContentRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-  user_id?: string | null;
-}
+import type { FacebookContentRow } from "./types";
 
 export class FacebookStorage {
   constructor(

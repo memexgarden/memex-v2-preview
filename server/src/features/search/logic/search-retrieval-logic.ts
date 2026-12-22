@@ -4,7 +4,6 @@ import type { BackendLogicProps } from "../../core/logic/types";
 import {
   type createDirectSearchQueries,
   isDirectPgSearchAvailable,
-  type DirectSearchPgTiming,
 } from "../utils/pg-direct";
 import {
   canRankWithPageMembershipCheck,
@@ -36,6 +35,7 @@ import {
   buildCompositionPayload,
   hasMoreCandidates,
 } from "../utils/qdrant-composition";
+import type { DirectSearchPgTiming } from "../types";
 
 type SearchRetrievalDeps = BackendLogicProps<"searchQdrant", "search"> & {
   directUserScopeEnabled: boolean;

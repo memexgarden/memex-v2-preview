@@ -1,82 +1,25 @@
 import type { Database, Json } from "@app/common/storage/database.types";
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import type {
+  ContentEntityRecord,
+  SearchChunkRecord,
+  ExtractionBatchJobRecord,
+  NamedEntityIndexingJobUpdate,
+  ExtractionBatchJobUpdate,
+  StagedMentionWrite,
+  ExtractionBatchJob,
+  NamedEntityIndexingJob,
+  StagedMentionRecord,
+} from "./types";
 
-type NamedEntityIndexingJobUpdate =
-  Database["public"]["Tables"]["named_entity_indexing_jobs"]["Update"];
 type ExtractionBatchJobInsert =
   Database["public"]["Tables"]["named_entity_extraction_batch_jobs"]["Insert"];
-type ExtractionBatchJobUpdate =
-  Database["public"]["Tables"]["named_entity_extraction_batch_jobs"]["Update"];
+
 type StagedMentionInsert =
   Database["public"]["Tables"]["named_entity_staged_mentions"]["Insert"];
 
 const STAGED_MENTIONS_PAGE_SIZE = 1000;
-
-export type NamedEntityIndexingJob = {
-  id: string;
-  entityId: string;
-  userId: string;
-  indexingGenerationId: string;
-  status: string;
-  attempts: number;
-  maxAttempts: number;
-};
-
-export type ContentEntityRecord = {
-  id: string;
-  type: string;
-  metadata: unknown;
-};
-
-export type SearchChunkRecord = {
-  id: string;
-  chunkType: string;
-  ordinal: number;
-  text: string;
-  metadata: unknown;
-};
-
-export type ExtractionBatchJob = {
-  id: string;
-  batchIndex: number;
-  units: unknown;
-  attempts: number;
-  maxAttempts: number;
-};
-
-export type StagedMentionRecord = {
-  unitId: string;
-  mentionText: string;
-  canonicalNameGuess: string;
-  kind: string;
-  extractionCertainty: string;
-};
-
-export type ExtractionBatchJobRecord = {
-  parentJobId: string;
-  contentEntityId: string;
-  userId: string;
-  batchIndex: number;
-  units: unknown;
-  status: string;
-  attempts: number;
-  maxAttempts: number;
-};
-
-export type StagedMentionWrite = {
-  parentJobId: string;
-  batchJobId: string;
-  contentEntityId: string;
-  searchChunkId: string | null;
-  selectorContentEntityId: string | null;
-  unitId: string;
-  mentionText: string;
-  normalizedMention: string;
-  canonicalNameGuess: string;
-  kind: string;
-  extractionCertainty: string;
-};
 
 export class NamedEntityIndexingStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
@@ -385,8 +328,3 @@ export class NamedEntityIndexingStorage {
     return (data ?? []).map((row) => row.units);
   }
 }
-
-export type NamedEntityIndexingStorageInterface = Pick<
-  NamedEntityIndexingStorage,
-  keyof NamedEntityIndexingStorage
->;

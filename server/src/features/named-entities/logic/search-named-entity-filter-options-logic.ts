@@ -6,8 +6,10 @@ import {
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
 import type { SearchNamedEntityFilterOptionsParams } from "../types";
-import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
-import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
+import type {
+  NamedEntitiesStorageInterface,
+  QdrantNamedEntitiesStorageInterface,
+} from "../storage/types";
 
 const VALID_KINDS = new Set<NamedEntityKind>([
   "person",

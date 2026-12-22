@@ -7,14 +7,14 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { toRumbleChannelEntity } from "../rumble/utils/to-rumble-channel-entity";
 import type { GetContentLogic } from "./logic/get-content-logic";
 import type { ReplayMemexGardenContentLogic } from "./logic/replay-memex-garden-content-logic";
-import type { ContentFetchStorage } from "./storage/content-fetch-storage";
+import type { ContentFetchStorageInterface } from "./storage/types";
 import type { MemexPricesLogic } from "../memex-services/logic/memex-prices-logic";
 
 type Entity = Partial<ContentEntity>;
 type RumbleChannel = Parameters<typeof toRumbleChannelEntity>[0];
 
 export type FetchSocialContentDependencies = {
-  storage: Pick<ContentFetchStorage, "save">;
+  storage: Pick<ContentFetchStorageInterface, "save">;
   // A self-hosted server does not charge its own users, as for saves.
   selfHosted: boolean;
   billing: {

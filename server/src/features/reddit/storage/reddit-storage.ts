@@ -1,33 +1,10 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-
-export interface RedditContentEntityRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-  user_id: string | null;
-}
-
-export interface SubredditContentEntityRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-}
-
-export interface RedditStorageInterface {
-  getRedditContentEntity(
-    entityId: string,
-  ): Promise<RedditContentEntityRow | null>;
-  getSubredditContentEntity(
-    entityId: string,
-  ): Promise<SubredditContentEntityRow | null>;
-  hasMediaAsset(assetPath: string): Promise<boolean>;
-  uploadMediaAsset(params: {
-    assetPath: string;
-    bytes: Uint8Array;
-    contentType: string;
-  }): Promise<void>;
-}
+import type {
+  RedditContentEntityRow,
+  SubredditContentEntityRow,
+  RedditStorageInterface,
+} from "./types";
 
 export class RedditStorage implements RedditStorageInterface {
   constructor(

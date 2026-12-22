@@ -8,7 +8,7 @@ import {
   hashSecretToken,
 } from "@app/common/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import type { SharingStorage } from "../storage/sharing-storage";
+import type { SharingStorageInterface } from "../storage/types";
 import { normalizeSharedSearchDefinition } from "./shared-search-definition";
 import {
   DEFAULT_SHARED_RESOURCE_GRANT_ROLE,
@@ -41,7 +41,7 @@ export async function createSharedSearchScope({
   input: CreateSharedSearchScopeInput;
   userId: string;
   sharing: Pick<
-    SharingStorage,
+    SharingStorageInterface,
     | "createSharedResource"
     | "createSharedResourceGrants"
     | "deleteSharedResource"

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Database, Json } from "@app/common/storage/database.types";
 import type { McpOAuthClientSource } from "../types";
-import type { McpServerStorageInterface } from "../storage/mcp-server-storage";
+import type { McpServerStorageInterface } from "../storage/types";
 
 type OAuthClientRow = Database["public"]["Tables"]["mcp_oauth_clients"]["Row"];
 type OAuthAuthorizationCodeRow =

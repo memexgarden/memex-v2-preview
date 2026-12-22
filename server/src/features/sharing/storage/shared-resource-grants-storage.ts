@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import type { SharedResourceGrantRow } from "../utils/sharing-helpers";
+import type { SharedResourceGrantRow } from "../types";
 
 export async function listActiveWriterGrantsForResource(
   db: BackendDatabaseClient,

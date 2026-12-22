@@ -3,7 +3,7 @@ import type {
   SharedResourceType,
   SharedSearchScopeDefinition,
 } from "@app/common/features/sharing/types";
-import type { SharedResourceRow } from "./sharing-helpers";
+import type { SharedResourceRow } from "../types";
 
 export function assertSupportedSharedResource(
   sharedResource: SharedResourceRow,

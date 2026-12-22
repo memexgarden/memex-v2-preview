@@ -3,8 +3,8 @@ import type { BackendStorageModules } from "../../core/types";
 import type {
   AutoTagContentContext,
   AutoTagRuleRow,
-  AutoTaggingStorage,
 } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 import type {
   ApplyAutoTaggingInput,
   ApplyAutoTaggingResult,
@@ -29,7 +29,7 @@ import { mergeTagDecision } from "../utils/auto-tagging-helpers";
 import type { AutoTagDecision } from "../utils/auto-tagging-helpers";
 
 export type AutoTaggingLogicDeps = {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   contentBodies: BackendStorageModules["contentBodies"];
   aiService?: AutoTaggingAiServiceInterface;
   getAiServiceForUser?: (userId: string) => AutoTaggingAiServiceInterface;

@@ -3,10 +3,12 @@ import {
   type NamedEntityExtractionCertainty,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
-import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
-import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
 import type { ExtractedMention } from "../types";
 import type { NamedEntityCandidate } from "./named-entities-resolution-types";
+import type {
+  NamedEntitiesStorageInterface,
+  QdrantNamedEntitiesStorageInterface,
+} from "../storage/types";
 
 type NamedEntityAliasIndex = Pick<
   QdrantNamedEntitiesStorageInterface,

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
+import type { ImagesStorageInterface } from "~/features/images/storage/types";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import { createFakeBackend } from "./workflows-test-deps";
 

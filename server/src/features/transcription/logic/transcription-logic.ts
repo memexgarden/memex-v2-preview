@@ -5,7 +5,7 @@ import {
   VIDEO_SAVE_MINIMUM_MICROS,
 } from "@app/common/features/entitlements/constants";
 import type { McpRuntimeWorkflow } from "../../core/handlers/mcp-runtime-workflow-types";
-import type { ElevenLabsCredentialStorage } from "../storage/eleven-labs-credential-storage";
+import type { ElevenLabsCredentialStorageInterface } from "../storage/types";
 import type {
   ManageElevenLabsKeyInput,
   ManageElevenLabsKeyOutput,
@@ -34,7 +34,7 @@ function normalizeDurationSeconds(
 type ChargeUsageBalance = McpRuntimeWorkflow["chargeUsageBalance"];
 
 interface TranscriptionLogicProps {
-  credentials: ElevenLabsCredentialStorage;
+  credentials: ElevenLabsCredentialStorageInterface;
   assertCanStartSaveStep: (
     userId: string,
     usageMicros: number,

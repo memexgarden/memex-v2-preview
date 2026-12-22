@@ -1,5 +1,3 @@
-import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
-import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
 import type {
   ExtractedMention,
   ExtractionUnit,
@@ -25,6 +23,10 @@ import {
   loadCandidatesForMentions,
   upsertMentionAliases,
 } from "./named-entity-candidates";
+import type {
+  NamedEntitiesStorageInterface,
+  QdrantNamedEntitiesStorageInterface,
+} from "../storage/types";
 
 export async function resolveNamedEntityMentions(params: {
   namedEntitiesStorage: Pick<

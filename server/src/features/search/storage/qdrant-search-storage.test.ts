@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type {
-  QdrantPoint,
-  QdrantSearchQuery,
-} from "../utils/qdrant-search-types";
+import type { QdrantPoint, QdrantSearchQuery } from "../types";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
 

@@ -1,13 +1,13 @@
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
-import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 import { stripRedundantDocumentConditions } from "./qdrant-document-conditions";
 import type {
   QdrantCondition,
   QdrantFilter,
+  QdrantSearchQuery,
   QdrantGroupedSearchQuery,
   QdrantSearchGroup,
-  QdrantSearchQuery,
-} from "./qdrant-search-types";
+} from "../types";
 
 // Each dense search carries its query vector (~60 KB as JSON) and Qdrant
 // rejects request bodies over 32 MB.
@@ -27,7 +27,7 @@ export type QdrantDenseGroupedSearchQuery = QdrantGroupedSearchQuery & {
  * to that document (exact, since it covers only that document's chunks).
  */
 export async function queryDenseGroups(
-  qdrant: Pick<QdrantSearchStorage, "queryBatch" | "queryGroupsBatch">,
+  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch" | "queryGroupsBatch">,
   queries: QdrantDenseGroupedSearchQuery[],
   signal?: AbortSignal,
 ): Promise<QdrantSearchGroup[][]> {

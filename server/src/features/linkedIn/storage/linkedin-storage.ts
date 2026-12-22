@@ -1,10 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-export interface LinkedInContentRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-}
+import type { LinkedInContentRow } from "./types";
 
 export class LinkedInStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}

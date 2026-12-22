@@ -5,11 +5,11 @@ import type {
   MemexServicesCredentialKind,
 } from "@app/common/features/memex-services/contracts";
 import type { ProviderCredentialCryptoServiceInterface } from "@app/common/features/provider-credentials/types";
-import type { MemexServicesStorage } from "../storage/memex-services-storage";
+import type { MemexServicesStorageInterface } from "../storage/types";
 
 type Dependencies = {
   storage: Pick<
-    MemexServicesStorage,
+    MemexServicesStorageInterface,
     | "readCredentialKind"
     | "readEncryptedCredential"
     | "saveEncryptedCredential"

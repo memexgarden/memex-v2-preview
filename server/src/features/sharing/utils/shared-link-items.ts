@@ -3,7 +3,7 @@ import type {
   ListSharedLibraryEntryLinksInput,
   SharedLibraryEntryLinkListItem,
 } from "@app/common/features/sharing/types";
-import type { SharedResourceRow } from "./sharing-helpers";
+import type { SharedResourceRow } from "../types";
 
 type ShareableContentEntity = {
   id: string;

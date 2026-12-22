@@ -14,37 +14,20 @@ import { hasInlineContentBodies } from "@app/common/features/content-bodies/util
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ContentBodyStorageInterface } from "../../content-bodies/types";
+import * as contentProcessingRequests from "./content-processing-request-storage";
 import type {
   ContentEntityRow,
   StoredEntityWithStatus,
   StoredQuotedEntity,
-} from "../utils/page-interactions-helpers";
-import * as contentProcessingRequests from "./content-processing-request-storage";
-type ContentEntityInsert =
-  Database["public"]["Tables"]["content_entities"]["Insert"];
-type PdfIngestionJobRow =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Row"];
-type PdfIngestionJobInsert =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Insert"];
-type FailedUrlInboxInsert =
-  Database["public"]["Tables"]["user_failed_url_inbox"]["Insert"];
-
-export type ContentEntityLookupRow = Pick<
-  ContentEntityRow,
-  "id" | "type" | "user_id" | "external_id"
->;
-
-export type StoredContentEntityRow = Pick<
-  ContentEntityRow,
-  | "id"
-  | "type"
-  | "external_id"
-  | "user_id"
-  | "metadata"
-  | "lifecycle_status"
-  | "created_at"
-  | "updated_at"
->;
+} from "../types";
+import type {
+  ContentEntityLookupRow,
+  StoredContentEntityRow,
+  ContentEntityInsert,
+  PdfIngestionJobInsert,
+  PdfIngestionJobRow,
+  FailedUrlInboxInsert,
+} from "./types";
 
 type MetadataRecord = Record<string, unknown>;
 

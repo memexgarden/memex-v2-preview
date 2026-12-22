@@ -7,21 +7,9 @@ import {
   type XDeveloperCredentials,
 } from "@app/common/features/twitter/x-developer-credentials";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import type { XDeveloperCredentialStorageInterface } from "./types";
 
 const X_PROVIDER = "x";
-
-export interface XDeveloperCredentialStorageInterface {
-  saveCredentials(params: {
-    userId: string;
-    credentials: XDeveloperCredentials;
-  }): Promise<XDeveloperCredentialStatus>;
-  getCredentialsForDispatch(userId: string): Promise<{
-    status: XDeveloperCredentialStatus;
-    credentials: XDeveloperCredentials | null;
-  }>;
-  getCredentialStatus(userId: string): Promise<XDeveloperCredentialStatus>;
-  removeCredentials(userId: string): Promise<void>;
-}
 
 function parseCredentials(value: string): XDeveloperCredentials {
   const parsed = JSON.parse(value) as Partial<XDeveloperCredentials>;

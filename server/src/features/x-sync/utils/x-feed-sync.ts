@@ -15,7 +15,7 @@ import type {
   XSyncApiServiceInterface,
   XSyncFeed,
 } from "../types";
-import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
+import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   buildOwnPostItems,
@@ -54,7 +54,10 @@ export type XFeedSyncDeps = SpecialTagDeps & {
       FunctionHandlerDeps["storage"]["pageInteractions"],
       "upsertExternalTagEntity"
     >;
-    xSync: Pick<XSyncStorage, "findTaggedExternalIds" | "tagLibraryPosts">;
+    xSync: Pick<
+      XSyncStorageInterface,
+      "findTaggedExternalIds" | "tagLibraryPosts"
+    >;
   };
 };
 

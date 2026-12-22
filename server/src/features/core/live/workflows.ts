@@ -14,7 +14,6 @@ import { getEnv } from "~/features/core/utils/env";
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
 import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
-import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
 import { StreamSearchLogic } from "~/features/search/logic/stream-search-logic";
@@ -137,6 +136,7 @@ import {
   getBillingWebAppOrigin,
 } from "./create-account-billing-workflows";
 import { createBookEnrichmentWorkflow } from "./create-book-enrichment-workflow";
+import type { ImagesStorageInterface } from "../../images/storage/types";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 

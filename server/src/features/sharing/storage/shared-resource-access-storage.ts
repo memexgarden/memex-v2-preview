@@ -1,14 +1,7 @@
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import type { SharedResourceGrantRole } from "@app/common/features/sharing/types";
-import type {
-  SharedResourceGrantRow,
-  SharedResourceRow,
-} from "../utils/sharing-helpers";
-
-export type GrantedSharedResource = {
-  grant: SharedResourceGrantRow;
-  sharedResource: SharedResourceRow;
-};
+import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
+import type { GrantedSharedResource } from "./types";
 
 export async function listGrantedLibraryEntryResourcesForContent(
   db: BackendDatabaseClient,

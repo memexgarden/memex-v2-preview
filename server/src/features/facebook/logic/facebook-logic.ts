@@ -17,7 +17,6 @@ import type {
   RecoverableEnrichContentOutput,
 } from "../../content-enrichment/types";
 import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import type { FacebookContentRow } from "../storage/facebook-storage";
 import type { FacebookContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import {
   analyzeFacebookMedia,
@@ -27,6 +26,7 @@ import {
   enrichFacebookTranscript,
   mergeFacebookMedia,
 } from "../utils/facebook-transcript-enrichment";
+import type { FacebookContentRow } from "../storage/types";
 
 export type EnrichFacebookContentInput = {
   entity_id?: string;

@@ -18,7 +18,7 @@ import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/
 import type { ContentBillingWorkflow } from "../../core/handlers/types";
 import type { EmbeddingResponse } from "../../open-router/utils/embedding-request";
 import { MemexServicesError } from "../utils/errors";
-import type { MemexServicesStorage } from "../storage/memex-services-storage";
+import type { MemexServicesStorageInterface } from "../storage/types";
 
 // One request costs Memex money before it is charged, so its size has a limit.
 // Indexing sends one text or image per request, a search a few short texts.
@@ -74,7 +74,7 @@ type Dependencies = {
   selfHosted: boolean;
   storage: {
     memexServices: Pick<
-      MemexServicesStorage,
+      MemexServicesStorageInterface,
       "connect" | "resolveUserId" | "disconnect"
     >;
   };

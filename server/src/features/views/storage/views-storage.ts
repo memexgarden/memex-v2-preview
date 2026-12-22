@@ -7,13 +7,16 @@ import type {
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/constants";
+import type {
+  ViewRelevanceClassification,
+  ViewRow,
+  SharedResourceRow,
+  SharedResourceGrantRow,
+} from "./types";
 
-export type ViewRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["views"]["Row"];
-type SharedResourceRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resources"]["Row"];
-type SharedResourceGrantRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resource_grants"]["Row"];
+// views-logic.ts is over the size limit. Remove this line when its import
+// can name the types file.
+export type { ViewRow } from "./types";
 
 const VIEW_QUERY_CHUNK_SIZE = 500;
 
@@ -24,13 +27,6 @@ function chunkArray<T>(items: readonly T[], size: number): T[][] {
   }
   return chunks;
 }
-
-export type ViewRelevanceClassification = {
-  contentEntityId: string;
-  relevanceScore: 1 | 2 | 3 | 4 | 5 | null;
-  explanation: string;
-  classifiedAt: string;
-};
 
 export class ViewsStorage {
   constructor(private readonly db: BackendDatabaseClient) {}

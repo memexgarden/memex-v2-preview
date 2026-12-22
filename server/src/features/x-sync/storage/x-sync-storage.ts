@@ -4,56 +4,11 @@ import type {
 } from "@app/common/features/x-sync/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
+import type { ConnectionRow, XSyncConnection } from "./types";
 
 const TOKEN_ENCRYPTION = {
   missingKeyMessage:
     "X_SYNC_TOKEN_ENCRYPTION_KEY is required to store X refresh tokens",
-};
-
-type XSyncBaselineFeed = "bookmark" | "like";
-
-type ConnectionRow = {
-  user_id: string;
-  x_user_id: string;
-  x_username: string | null;
-  auth_mode: XSyncAuthMode;
-  refresh_token_ciphertext: string | null;
-  refresh_token_iv: string | null;
-  status: "connected" | "syncing" | "failed";
-  like_subscription_id: string | null;
-  own_webhook_id: string | null;
-  own_webhook_key: string | null;
-  posts_since_id: string | null;
-  baseline_ids: Partial<Record<XSyncBaselineFeed, string[]>>;
-  import_state: XSyncImportState;
-  connected_at: string;
-  last_memex_active_at: string;
-  last_folder_sync_at: string | null;
-  resync_requested: boolean;
-  paused_at: string | null;
-  last_success_at: string | null;
-  last_error_message: string | null;
-};
-
-export type XSyncConnection = {
-  userId: string;
-  xUserId: string;
-  xUsername: string | null;
-  authMode: XSyncAuthMode;
-  refreshToken: string | null;
-  status: ConnectionRow["status"];
-  likeSubscriptionId: string | null;
-  ownWebhookId: string | null;
-  ownWebhookKey: string | null;
-  postsSinceId: string | null;
-  baselineIds: ConnectionRow["baseline_ids"];
-  importState: XSyncImportState;
-  connectedAt: string;
-  lastMemexActiveAt: string;
-  lastFolderSyncAt: string | null;
-  pausedAt: string | null;
-  lastSuccessAt: string | null;
-  lastErrorMessage: string | null;
 };
 
 type DbError = { message?: string };

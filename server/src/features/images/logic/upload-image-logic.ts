@@ -8,7 +8,6 @@ import { ObjectStorageError } from "@app/common/features/object-storage/utils/ob
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendServicesModules } from "../../core/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
-import type { ImagesStorageInterface } from "../storage/images-storage";
 import {
   ImageAnalysisPlugin,
   type ImageAnalysisDeps,
@@ -18,6 +17,7 @@ import {
   UPLOAD_IMAGE_MIME_TYPE,
   UPLOAD_IMAGE_QUALITY_PERCENT,
 } from "@app/common/features/image-compression/config";
+import type { ImagesStorageInterface } from "../storage/types";
 
 function normalizeImageMimeType(
   candidate: string | null | undefined,

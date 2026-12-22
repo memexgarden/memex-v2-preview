@@ -5,11 +5,11 @@ import {
   type ImageRenderProfileId,
 } from "~/features/core/utils/image-url";
 import type { BackendServicesModules } from "../../core/types";
-import type { ImagesStorageInterface } from "../storage/images-storage";
 import type { ImagesFetchAttempt } from "../services/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import type { ImageAnalysisInput, ImageAnalysisResult } from "../types";
+import type { ImagesStorageInterface } from "../storage/types";
 
 function normalizeMimeType(value: string | null): string {
   return value?.split(";")[0].trim().toLowerCase() || "image/webp";

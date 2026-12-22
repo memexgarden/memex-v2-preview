@@ -2,11 +2,11 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { ImageMediaEntry } from "@app/common/features/page-interactions/types";
 import type { BackendLogicProps } from "../../core/logic/types";
 import type { RedditRemoteAsset } from "../types";
-import type { RedditStorageInterface } from "../storage/reddit-storage";
 import {
   getRedditMediaAssetPath,
   getRedditVideoAssetPath,
 } from "../utils/media-assets";
+import type { RedditStorageInterface } from "../storage/types";
 
 type RedditMediaLogicDeps = BackendLogicProps<never, "reddit"> & {
   storage: { reddit: Pick<RedditStorageInterface, "uploadMediaAsset"> };

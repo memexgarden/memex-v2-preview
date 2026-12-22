@@ -1,9 +1,5 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getErrorMessage } from "../../core/utils/error-message";
-import type {
-  ContentProcessingRequestRow,
-  ContentProcessingRequestUpdate,
-} from "../storage/content-processing-storage";
 import {
   nowIso,
   toCommonJson,
@@ -11,6 +7,10 @@ import {
   type ContentProcessingStorageDeps,
   type StageColumns,
 } from "./processing-requests-helpers";
+import type {
+  ContentProcessingRequestUpdate,
+  ContentProcessingRequestRow,
+} from "../storage/types";
 
 export { ContentProcessingPendingError } from "../types";
 export type { ContentProcessingRequestRow } from "../types";

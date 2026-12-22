@@ -1,34 +1,9 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { QdrantPayload } from "../utils/qdrant-search-types";
-
-export interface QdrantSyncClaim {
-  content_id: string;
-  claim_id: string;
-  revision: number;
-}
-
-export interface QdrantBackfillProgress {
-  enqueued: number;
-  cursor: string | null;
-  done: boolean;
-  revision: number;
-}
-
-type QdrantSyncMode = "full" | "payload_only";
-
-export interface QdrantSyncSource {
-  contentId: string;
-  revision: number;
-  syncMode: QdrantSyncMode;
-  userIds: string[];
-  hasMore: boolean;
-  chunks: Array<{
-    id: string;
-    text: string;
-    dense: number[] | null;
-    payload: QdrantPayload;
-  }>;
-}
+import type {
+  QdrantSyncClaim,
+  QdrantSyncSource,
+  QdrantBackfillProgress,
+} from "./types";
 
 type DynamicDatabaseRpc = (
   functionName: string,

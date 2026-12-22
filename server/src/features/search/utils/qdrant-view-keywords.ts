@@ -8,8 +8,8 @@ import {
   resolveViewExpressionQueries,
   type QdrantLexicalReader,
 } from "./qdrant-keyword-match";
-import type { QdrantFilter } from "./qdrant-search-types";
-import type { SearchViewKeywordsStorage } from "../storage/search-view-keywords-storage";
+import type { SearchViewKeywordsStorageInterface } from "../storage/types";
+import type { QdrantFilter } from "../types";
 
 function normalizeIds(ids: readonly string[] | undefined): string[] {
   if (!ids?.length) return [];
@@ -46,7 +46,7 @@ export async function resolveViewExpressionContentEntityIds(params: {
   viewId: string;
   viewOwnerId: string;
   expression: ViewExpression;
-  viewStorage: SearchViewKeywordsStorage;
+  viewStorage: SearchViewKeywordsStorageInterface;
   qdrant?: QdrantLexicalReader;
   ownerLibraryIds?: string[] | Promise<string[]>;
   refinementExpression?: ViewExpression;
@@ -139,7 +139,7 @@ export async function resolveSearchFilterViewKeywords<
 >(params: {
   userId: string;
   filters: TFilters;
-  viewStorage: SearchViewKeywordsStorage;
+  viewStorage: SearchViewKeywordsStorageInterface;
   qdrant?: QdrantLexicalReader;
 }): Promise<TFilters> {
   const viewIds = normalizeIds(params.filters.viewIds);

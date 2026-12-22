@@ -13,7 +13,7 @@ import type {
   SharingRuntimeWorkflow,
 } from "~/features/core/handlers/types";
 import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../core/utils/sharing-access";
-import type { SharingStorage } from "../storage/sharing-storage";
+import type { SharingStorageInterface } from "../storage/types";
 import {
   toLibraryLinkItem,
   toListedLibraryLinkItem,
@@ -52,7 +52,7 @@ export async function ensureSharedLibraryEntryLink({
   input: EnsureSharedLibraryEntryLinkInput;
   userId: string;
   sharing: Pick<
-    SharingStorage,
+    SharingStorageInterface,
     | "createSharedResource"
     | "getOwnedPublicSharedLibraryEntryResourceByContentId"
     | "getShareableContentEntityById"
@@ -165,7 +165,7 @@ async function ensureContentEntityForShare({
   input: EnsureSharedLibraryEntryLinkInput;
   contentId: string;
   userId: string;
-  sharing: Pick<SharingStorage, "getShareableContentEntityById">;
+  sharing: Pick<SharingStorageInterface, "getShareableContentEntityById">;
   saveContentEntity: SaveContentEntity;
 }): Promise<string> {
   const existingContentEntity = await sharing.getShareableContentEntityById({
@@ -206,7 +206,7 @@ export async function listSharedLibraryEntryLinks({
   input: ListSharedLibraryEntryLinksInput;
   userId: string;
   sharing: Pick<
-    SharingStorage,
+    SharingStorageInterface,
     | "getOwnedPublicSharedLibraryEntryResourceByContentId"
     | "getShareableContentEntityById"
     | "getUserLibraryEntryIdForContentId"

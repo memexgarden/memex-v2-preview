@@ -11,10 +11,8 @@ import type {
 } from "@app/common/features/auto-tagging/types";
 import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type {
-  AutoTaggingStorage,
-  AutoTagRuleRow,
-} from "../storage/auto-tagging-storage";
+import type { AutoTagRuleRow } from "../storage/auto-tagging-storage";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 import {
   buildAiContext,
   estimateFullContentUsageMicros,
@@ -143,7 +141,7 @@ async function triggerBackfillRunnerBestEffort(params: {
 }
 
 async function getSelectedRule(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   ruleId?: string;
 }): Promise<AutoTagRuleRow | null> {
@@ -164,7 +162,7 @@ async function getSelectedRule(params: {
 }
 
 async function resolveBackfillSelection(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   userId: string;
   input: GetAutoTaggingBackfillEstimateInput;
   qdrant?: QdrantLexicalReader;
@@ -256,7 +254,7 @@ async function resolveBackfillSelection(params: {
 }
 
 async function estimateUsageMicros(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   contentBodies: FunctionHandlerDeps["storage"]["contentBodies"];
   userId: string;
   rule: AutoTagRuleRow | null;
@@ -554,7 +552,7 @@ async function runBackfillClaim(params: {
 }
 
 async function drainBackfillQueue(params: {
-  storage: AutoTaggingStorage;
+  storage: AutoTaggingStorageInterface;
   deps: FunctionHandlerDeps;
   config: BackfillDrainConfig;
 }): Promise<{ claimed: number; completed: number; failed: number }> {
