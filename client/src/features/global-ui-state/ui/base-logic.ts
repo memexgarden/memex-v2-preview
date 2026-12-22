@@ -40,11 +40,7 @@ import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/t
 import { createReader } from "@/features/core/logic/global-reader";
 import { isReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-only-error";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
-import {
-  getAIProviderConnectionRequiredErrorProvider,
-  isAIProviderConnectionRequiredError,
-  type AiExecutionStateChanges,
-} from "@app/common/features/ai-runtime";
+import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime";
 import { AI_RUNTIME_PROVIDERS } from "@app/common/features/ai-runtime/providers";
 import type { ContentProcessingAiConnectionUnavailable } from "@app/common/features/page-interactions/types";
 import { toastManager } from "@/features/core/ui/coss/toast";
@@ -80,7 +76,6 @@ import type {
   ExtGlobalUIState,
 } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
-
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
@@ -115,7 +110,6 @@ import {
   mergeContentEntityReferences,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-
 import type { Logic } from "@app/common/features/core/logic/logic";
 import type { MemexEditorRef } from "@/features/editor/ui";
 import { emitErrorToContentScript } from "@/content-script/events";
@@ -140,16 +134,11 @@ import {
   type AutoTaggingGlobalLogicPluginState,
 } from "@/features/auto-tagging/logic-plugin";
 import {
-  extractYoutubeIdFromUrl,
-  isUrlYTVideo,
-} from "@app/common/utils/url-utils/youtube-url";
-import {
   detectContentType,
   getContentIdForUrl,
 } from "@app/common/features/page-interactions/utils";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
-
 import type { JSONContent } from "@tiptap/core";
 import type { IconKeys, IconSource } from "@/features/icons/types";
 import type { EditorCommandRequest } from "@/features/dashboard/editor-command-types";
@@ -162,10 +151,6 @@ import {
   type OnboardingGlobalLogicPluginState,
 } from "@/features/onboarding/logic-plugin";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import {
-  isMemexLandingYoutubeDemoPage,
-  isMemexUrl,
-} from "@/utils/memex-url-utils";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
 import {
@@ -178,19 +163,16 @@ import {
   type UIThemePreference,
   type UIThemeTarget,
 } from "@/utils/ui-theme-bootstrap";
-
 import {
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
   subscribeToBrowserDeviceInfo,
 } from "@/features/ui-environment/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
-
 import {
   resolveOnboardingSubstepIdForAction,
   resolveOnboardingSubstepIdsForPendingSelectors,
 } from "@/features/onboarding/logic-plugin/registry";
-
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
 import {
   getCanonicalContentEntityId,
@@ -203,18 +185,11 @@ import {
   keepUnchangedCacheEntries,
 } from "./cache-equality";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
+import { createGlobalUIParts } from "./global-ui-parts";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
-  MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE,
-  MOBILE_DASHBOARD_BACK_STATE_MESSAGE_TYPE,
-  MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
-  MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
   createMobileShellColorThemeChangedMessage,
   isMobileShellColorThemeSyncMessage,
-  type MobileDashboardBackRequestMessage,
-  type MobileDashboardBackStateMessage,
-  type MobileOverlayBackRequestMessage,
-  type MobileOverlayBackStateMessage,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import {
   getTotalUsageBalanceMicros as getEntitlementTotalUsageBalanceMicros,
@@ -225,19 +200,16 @@ import {
   CLIENT_ACTION_MIN_START_USAGE_MICROS,
   LOW_CREDIT_REMINDER_THRESHOLDS_MICROS,
 } from "@app/common/features/entitlements/constants";
-
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { TagFolder } from "@/features/tag-picker/types";
 import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
-
 export type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
-import { getOverlayStackZIndex } from "..";
 import {
   getReferenceCacheKeysForEntity,
   getCachedReferencesForEntity,
@@ -260,36 +232,7 @@ const CONTENT_CHANGES_HIDDEN_GRACE_MS = 30_000;
 const CONTENT_CHANGES_IDLE_MS = 5 * 60_000;
 const CONTENT_CHANGES_IDLE_RESET_THROTTLE_MS = 10_000;
 
-function isMobileOverlayBackRequest(
-  value: unknown,
-): value is MobileOverlayBackRequestMessage {
-  return (
-    value != null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    (value as Partial<MobileOverlayBackRequestMessage>).type ===
-      MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE
-  );
-}
-
-type OverlayRegistration = {
-  id: string;
-  close: () => void;
-};
-
 export { OVERLAY_STACK_BASE_Z_INDEX } from "..";
-
-function isMobileDashboardBackRequest(
-  value: unknown,
-): value is MobileDashboardBackRequestMessage {
-  return (
-    value != null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    (value as Partial<MobileDashboardBackRequestMessage>).type ===
-      MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE
-  );
-}
 
 export interface PendingSearchEntry {
   url: string;
@@ -596,23 +539,37 @@ export abstract class BaseGlobalUILogic<
   private cleanupRpcServer?: () => void;
   protected unsubscribeBgListeners: (() => void) | null = null;
   protected unsubscribeVisibilityListener: (() => void) | null = null;
-  protected cleanUpEscapeListeners: (() => void) | null = null;
   protected unsubscribeResizeListener: (() => void) | null = null;
   protected unsubscribeSystemThemeListener: (() => void) | null = null;
   protected unsubscribeMobileShellThemeListener: (() => void) | null = null;
-  protected unsubscribeMobileDashboardBackListener: (() => void) | null = null;
-  protected overlayRegistry: OverlayRegistration[] = [];
-  /** What the mobile app was last told about open overlays. */
-  private mobileOverlayBackStateSent = false;
   readonly bulkImportProgress = this.select(
     (state) => state.saveContentBulkImportProgress,
     (progress) => (progress?.jobs.length ? progress : null),
   );
   readonly fullScreenOverlayStore = new FullScreenOverlayStore();
+  private readonly parts = createGlobalUIParts({
+    services: this.deps.services,
+    events: this.events,
+    fullScreenOverlayStore: this.fullScreenOverlayStore,
+    setSharedState: (updates) => this.setSharedState(updates),
+    emitSharedEvent: (event) => this.emitSharedEvent(event),
+    getActiveEditor: () => this.getActiveEditor(),
+  });
+  readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
+  readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
+  readonly showReadOnlyDemoAccountOverlay =
+    this.parts.overlays.showReadOnlyDemoAccountOverlay;
+  readonly showCurrentWindowTabImportOverlay =
+    this.parts.overlays.showCurrentWindowTabImportOverlay;
+  readonly openVideoMiniPlayer = this.parts.overlays.openVideoMiniPlayer;
+  readonly registerOverlay = this.parts.overlays.registerOverlay;
+  readonly unregisterOverlay = this.parts.overlays.unregisterOverlay;
+  readonly getOverlayZIndex = this.parts.overlays.getOverlayZIndex;
+  readonly shouldHandleEscape = this.parts.overlays.shouldHandleEscape;
   readonly reader = createReader(this, {
     hideFullScreenOverlay: () => this.hideFullScreenOverlay(),
     handleAIProviderConnectionRequiredError: (error: unknown) =>
-      this.handleAIProviderConnectionRequiredError(error),
+      this.parts.overlays.handleAIProviderConnectionRequiredError(error),
     getDefaultHighlightColor: () =>
       this.plugins.settings.state.settings?.highlightColors.localConfig
         .defaultColor,
@@ -633,8 +590,6 @@ export abstract class BaseGlobalUILogic<
   private inFlightSourceContentSaveCount = new Map<string, number>();
   private processedAgentStateChangeEventIds = new Set<string>();
   private activeUpgradeFlow: Promise<UpgradeFlowResult> | null = null;
-  private fullScreenOverlayCloseTimeout: ReturnType<typeof setTimeout> | null =
-    null;
   private saveNotificationHideTimeout: ReturnType<typeof setTimeout> | null =
     null;
   private saveNotificationCloseTimeout: ReturnType<typeof setTimeout> | null =
@@ -1707,17 +1662,6 @@ export abstract class BaseGlobalUILogic<
       throw error;
     }
     return isSavedCurrentContentEntity(this.state);
-  };
-
-  showCurrentWindowTabImportOverlay = (): void => {
-    this.showFullScreenOverlay(
-      "current-window-tab-import",
-      undefined,
-      "document-body",
-      false,
-      true,
-      true,
-    );
   };
 
   clearOptimisticSavedContentEntityIds(ids: Iterable<string>): void {
@@ -3319,10 +3263,10 @@ export abstract class BaseGlobalUILogic<
         // The dashboard shows while this load runs, so its events,
         // Escape and resize are handled from the start.
         this.setupBackgroundListeners();
-        this.setupEscapeListener();
+        this.parts.overlays.setupEscapeListener();
         this.setupResizeListener();
         this.setupVisibilityListener();
-        this.setupMobileDashboardBackListener();
+        this.parts.overlays.setupMobileDashboardBackListener();
 
         await Promise.all([currentUserBootstrap, persistedUIStateLoad]);
         if (this.signal.aborted) return;
@@ -3403,7 +3347,7 @@ export abstract class BaseGlobalUILogic<
     this.resolveDeferredBootRelease = null;
     this.deferredBootReleasePromise = null;
     resolveRelease?.();
-    this.clearFullScreenOverlayCloseTimer();
+    this.parts.overlays.clearFullScreenOverlayCloseTimer();
     this.fullScreenOverlayStore.setState(null);
     this.clearSaveNotificationTimers();
     for (const requestId of this.feedSaveRequests.keys()) {
@@ -3424,24 +3368,14 @@ export abstract class BaseGlobalUILogic<
     this.contentProcessingSubscriptions.clear();
     this.teardownContentChangesSubscription();
 
-    let systemListenersCleared = 0;
-    if (this.cleanupRpcServer) systemListenersCleared++;
-    if (this.unsubscribeBgListeners) systemListenersCleared++;
-    if (this.unsubscribeVisibilityListener) systemListenersCleared++;
-    if (this.cleanUpEscapeListeners) systemListenersCleared++;
-    if (this.unsubscribeResizeListener) systemListenersCleared++;
-    if (this.unsubscribeSystemThemeListener) systemListenersCleared++;
-    if (this.unsubscribeMobileShellThemeListener) systemListenersCleared++;
-    if (this.unsubscribeMobileDashboardBackListener) systemListenersCleared++;
-
     this.cleanupRpcServer?.();
     this.unsubscribeBgListeners?.();
     this.unsubscribeVisibilityListener?.();
-    this.cleanUpEscapeListeners?.();
+    this.parts.overlays.cleanUpEscapeListeners?.();
     this.unsubscribeResizeListener?.();
     this.unsubscribeSystemThemeListener?.();
     this.unsubscribeMobileShellThemeListener?.();
-    this.unsubscribeMobileDashboardBackListener?.();
+    this.parts.overlays.unsubscribeMobileDashboardBackListener?.();
     this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
       this.handleBeforeUnload,
     );
@@ -3449,11 +3383,11 @@ export abstract class BaseGlobalUILogic<
     this.cleanupRpcServer = undefined;
     this.unsubscribeBgListeners = null;
     this.unsubscribeVisibilityListener = null;
-    this.cleanUpEscapeListeners = null;
+    this.parts.overlays.cleanUpEscapeListeners = null;
     this.unsubscribeResizeListener = null;
     this.unsubscribeSystemThemeListener = null;
     this.unsubscribeMobileShellThemeListener = null;
-    this.unsubscribeMobileDashboardBackListener = null;
+    this.parts.overlays.unsubscribeMobileDashboardBackListener = null;
   }
 
   async loadPersistedUIState() {
@@ -4167,13 +4101,6 @@ export abstract class BaseGlobalUILogic<
     this.saveNotificationTimerStartedAt = null;
   }
 
-  private clearFullScreenOverlayCloseTimer(): void {
-    if (this.fullScreenOverlayCloseTimeout != null) {
-      clearTimeout(this.fullScreenOverlayCloseTimeout);
-      this.fullScreenOverlayCloseTimeout = null;
-    }
-  }
-
   showSaveNotification(params: SaveNotificationParams): void {
     const previousRequestId =
       this.state.saveNotification &&
@@ -4737,7 +4664,7 @@ export abstract class BaseGlobalUILogic<
 
           if (didSyncCredits) {
             if (params.showResultOverlay !== false) {
-              await this.showUpgradeSuccessOverlay(
+              await this.parts.overlays.showUpgradeSuccessOverlay(
                 this.getTotalUsageBalanceMicros(syncedEntitlements),
               );
             }
@@ -4764,7 +4691,7 @@ export abstract class BaseGlobalUILogic<
             timeoutMs: 30000,
           })
             .then((refreshedEntitlements) =>
-              this.showUpgradeSuccessOverlay(
+              this.parts.overlays.showUpgradeSuccessOverlay(
                 this.getTotalUsageBalanceMicros(refreshedEntitlements),
               ),
             )
@@ -4780,7 +4707,7 @@ export abstract class BaseGlobalUILogic<
           return result;
         }
 
-        this.showUpgradeStatusOverlay("syncing");
+        this.parts.overlays.showUpgradeStatusOverlay("syncing");
 
         try {
           const refreshedEntitlements =
@@ -4790,7 +4717,7 @@ export abstract class BaseGlobalUILogic<
               requireCredits: true,
               timeoutMs: 30000,
             });
-          await this.showUpgradeSuccessOverlay(
+          await this.parts.overlays.showUpgradeSuccessOverlay(
             this.getTotalUsageBalanceMicros(refreshedEntitlements),
           );
         } catch (error) {
@@ -4805,7 +4732,7 @@ export abstract class BaseGlobalUILogic<
               ? error.message
               : "Failed to refresh entitlements";
 
-          await this.showUpgradeErrorOverlay(
+          await this.parts.overlays.showUpgradeErrorOverlay(
             syncErrorMessage == null
               ? errorMessage
               : `${syncErrorMessage}. ${errorMessage}`,
@@ -5318,58 +5245,6 @@ export abstract class BaseGlobalUILogic<
         MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
         handleMobileShellThemeSync,
       );
-  }
-
-  private setupMobileDashboardBackListener() {
-    this.unsubscribeMobileDashboardBackListener?.();
-    if (!this.deps.services.globalUIBrowser.hasWindow()) {
-      return;
-    }
-
-    const handleMobileDashboardBackRequest = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      if (isMobileOverlayBackRequest(detail)) {
-        this.closeTopOverlayForMobileBack();
-        return;
-      }
-      if (!isMobileDashboardBackRequest(detail)) {
-        return;
-      }
-
-      this.emitSharedEvent({ type: "dashboardBackRequested" });
-    };
-
-    const unsubscribeFromEvents = this.events.listen((event) => {
-      if (event.type !== "dashboardBackStateChanged") {
-        return;
-      }
-
-      const sendMessage =
-        this.deps.services.globalUIBrowser.getNativeMessageSender();
-      if (!sendMessage) {
-        return;
-      }
-
-      const message: MobileDashboardBackStateMessage = {
-        type: MOBILE_DASHBOARD_BACK_STATE_MESSAGE_TYPE,
-        canConsumeBack: event.canConsumeBack,
-      };
-      try {
-        sendMessage(JSON.stringify(message));
-      } catch {
-        return;
-      }
-    });
-
-    const unsubscribeFromWindow =
-      this.deps.services.globalUIBrowser.listenToWindowEvent(
-        MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
-        handleMobileDashboardBackRequest,
-      );
-    this.unsubscribeMobileDashboardBackListener = () => {
-      unsubscribeFromWindow();
-      unsubscribeFromEvents();
-    };
   }
 
   toggleColorTheme = async () => {
@@ -7021,37 +6896,6 @@ export abstract class BaseGlobalUILogic<
       );
   }
 
-  private setupEscapeListener() {
-    this.cleanUpEscapeListeners?.();
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) {
-        return;
-      }
-
-      if (!this.shouldHandleEscape()) {
-        return;
-      }
-
-      if (this.overlayRegistry.length > 0) {
-        const mostRecent =
-          this.overlayRegistry[this.overlayRegistry.length - 1];
-        e.preventDefault();
-        e.stopPropagation();
-        mostRecent.close();
-      }
-    };
-
-    this.cleanUpEscapeListeners =
-      this.deps.services.globalUIBrowser.listenToKeydown(handleEscape);
-  }
-
-  shouldHandleEscape = (): boolean => {
-    const activeEditor = this.getActiveEditor();
-    return !(
-      activeEditor?.isEmpty() === false && activeEditor.isFocused() === true
-    );
-  };
-
   isActionAllowed = (options?: {
     showPricingModal?: boolean;
     // False for actions that do not cost credits, such as asking the AI.
@@ -7091,244 +6935,10 @@ export abstract class BaseGlobalUILogic<
     );
   }
 
-  showReadOnlyDemoAccountOverlay = (): void => {
-    if (
-      this.fullScreenOverlayStore.getSnapshot()?.type ===
-      "read-only-demo-account"
-    ) {
-      return;
-    }
-    this.showFullScreenOverlay(
-      "read-only-demo-account",
-      undefined,
-      "document-body",
-      false,
-      true,
-      true,
-    );
-  };
-
-  showFullScreenOverlay = (
-    type: string,
-    props?: Record<string, unknown>,
-    portalContainer: "shadow-root" | "document-body" = "document-body",
-    isClickThrough?: boolean,
-    dismissible: boolean = true,
-    lockScroll?: boolean,
-  ) => {
-    this.clearFullScreenOverlayCloseTimer();
-
-    this.fullScreenOverlayStore.setState({
-      type,
-      props,
-      portalContainer,
-      isClickThrough,
-      dismissible,
-      closing: false,
-      lockScroll,
-    });
-  };
-
-  private handleAIProviderConnectionRequiredError(error: unknown): boolean {
-    if (!isAIProviderConnectionRequiredError(error)) {
-      return false;
-    }
-
-    const provider = getAIProviderConnectionRequiredErrorProvider(error);
-    this.showFullScreenOverlay(
-      "ai-provider-connection-required",
-      {
-        provider,
-        mode: provider ? "connection-failed" : "connection-required",
-      },
-      "document-body",
-      false,
-      true,
-      true,
-    );
-    return true;
-  }
-
-  private showUpgradeStatusOverlay(
-    mode: "syncing" | "success" | "error",
-    props?: Record<string, unknown>,
-  ): void {
-    this.showFullScreenOverlay(
-      "upgrade-status",
-      {
-        mode,
-        ...props,
-      },
-      "document-body",
-      false,
-      false,
-    );
-  }
-
-  private hideUpgradeStatusOverlay(): void {
-    if (this.fullScreenOverlayStore.getSnapshot()?.type === "upgrade-status") {
-      this.hideFullScreenOverlay();
-    }
-  }
-
   private getTotalUsageBalanceMicros(
     entitlements: UsageEntitlement | null,
   ): number {
     return getEntitlementTotalUsageBalanceMicros(entitlements);
-  }
-
-  private showUpgradeSuccessOverlay(
-    usageBalanceMicrosTotal: number,
-  ): Promise<void> {
-    return new Promise((resolve) => {
-      this.showUpgradeStatusOverlay("success", {
-        usageBalanceMicrosTotal,
-        onClose: () => {
-          this.hideUpgradeStatusOverlay();
-          resolve();
-        },
-      });
-    });
-  }
-
-  private showUpgradeErrorOverlay(message: string): Promise<void> {
-    return new Promise((resolve) => {
-      this.showUpgradeStatusOverlay("error", {
-        message,
-        onClose: () => {
-          this.hideUpgradeStatusOverlay();
-          resolve();
-        },
-      });
-    });
-  }
-
-  openVideoMiniPlayer = async (youtubeId: string, startTime?: number) => {
-    const currentUrl = this.deps.services.globalUIBrowser.getCurrentUrl();
-    const isMemexPage = isMemexUrl(currentUrl);
-    if (!isMemexPage && !isUrlYTVideo(currentUrl)) {
-      const videoUrl = `https://www.youtube.com/watch?v=${youtubeId}${
-        startTime ? `&t=${startTime}` : ""
-      }`;
-      this.deps.services.globalUIBrowser.openNewTab(videoUrl);
-      return;
-    }
-
-    const currentYoutubeId = extractYoutubeIdFromUrl(currentUrl);
-    const shouldSeekOnPagePlayer =
-      currentYoutubeId === youtubeId ||
-      isMemexLandingYoutubeDemoPage(currentUrl);
-
-    if (shouldSeekOnPagePlayer) {
-      const videoService = this.deps.services.video;
-      const players = await videoService.findVideoPlayers();
-      const matchingPlayer = players.find((player) => {
-        const videoUrl = player.getVideoUrl();
-        if (!videoUrl) {
-          return false;
-        }
-        return extractYoutubeIdFromUrl(videoUrl) === youtubeId;
-      });
-      if (matchingPlayer) {
-        matchingPlayer.setCurrentTime(startTime || 0);
-        return;
-      }
-    }
-
-    this.showFullScreenOverlay(
-      "video-mini-player",
-      { youtubeId, startTime },
-      "document-body",
-      true,
-    );
-  };
-
-  hideFullScreenOverlay = () => {
-    const overlay = this.fullScreenOverlayStore.getSnapshot();
-
-    if (!overlay) {
-      return;
-    }
-
-    if (overlay.closing) {
-      return;
-    }
-
-    this.fullScreenOverlayStore.setState({
-      ...overlay,
-      closing: true,
-    });
-
-    this.clearFullScreenOverlayCloseTimer();
-
-    this.fullScreenOverlayCloseTimeout = setTimeout(() => {
-      this.fullScreenOverlayCloseTimeout = null;
-      this.fullScreenOverlayStore.setState(null);
-    }, 180);
-  };
-
-  registerOverlay(registration: OverlayRegistration) {
-    this.overlayRegistry = this.overlayRegistry.filter(
-      (reg) => reg.id !== registration.id,
-    );
-    // Add to the end (most recent)
-    this.overlayRegistry.push(registration);
-    this.syncOverlayRegistryState();
-  }
-
-  unregisterOverlay(id: string) {
-    this.overlayRegistry = this.overlayRegistry.filter((reg) => reg.id !== id);
-    this.syncOverlayRegistryState();
-  }
-
-  private syncOverlayRegistryState() {
-    this.syncMobileOverlayBackState();
-    this.setSharedState({
-      overlayIds: this.overlayRegistry.map(({ id }) => id),
-    });
-  }
-
-  /**
-   * Tells the mobile app whether an overlay is open, so the Android back
-   * button closes the topmost one before it navigates.
-   */
-  private syncMobileOverlayBackState() {
-    const hasOpenOverlay = this.overlayRegistry.length > 0;
-    if (hasOpenOverlay !== this.mobileOverlayBackStateSent) {
-      this.postMobileOverlayBackState(hasOpenOverlay);
-    }
-  }
-
-  private postMobileOverlayBackState(hasOpenOverlay: boolean) {
-    const sendMessage =
-      this.deps.services.globalUIBrowser.getNativeMessageSender();
-    if (!sendMessage) {
-      return;
-    }
-    const message: MobileOverlayBackStateMessage = {
-      type: MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
-      hasOpenOverlay,
-    };
-    sendMessage(JSON.stringify(message));
-    this.mobileOverlayBackStateSent = hasOpenOverlay;
-  }
-
-  /** The Android back button: closes the topmost overlay, as Escape does. */
-  private closeTopOverlayForMobileBack() {
-    const mostRecent = this.overlayRegistry[this.overlayRegistry.length - 1];
-    if (!mostRecent) {
-      // The app still thought an overlay was open; correct it.
-      this.postMobileOverlayBackState(false);
-      return;
-    }
-    mostRecent.close();
-  }
-
-  getOverlayZIndex(id: string): number {
-    const registeredIndex = this.overlayRegistry.findIndex(
-      (reg) => reg.id === id,
-    );
-    return getOverlayStackZIndex(registeredIndex, this.overlayRegistry.length);
   }
 
   generateContentId = async (contentType: ContentType) => {
