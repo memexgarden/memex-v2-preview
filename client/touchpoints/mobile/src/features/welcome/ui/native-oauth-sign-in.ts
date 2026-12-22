@@ -1,4 +1,4 @@
-import { type MobileOAuthBridgeRequest } from "@app/common/features/auth/mobile-oauth-bridge";
+import type { MobileOAuthBridgeRequest } from "@app/common/features/auth/types";
 import { isMatchingOAuthCallbackUrl } from "../utils/auth-callback-routing";
 import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 import { shouldUseEmbeddedOAuthOverlay } from "../utils/mobile-auth-urls";

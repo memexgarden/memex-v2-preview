@@ -4,9 +4,11 @@ import type {
   WebViewMessageEvent,
   WebViewOpenWindowEvent,
 } from "react-native-webview/lib/WebViewTypes";
-import { MOBILE_OAUTH_REQUEST_MESSAGE_TYPE } from "@app/common/features/auth/mobile-oauth-bridge";
-import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-state-bridge";
-import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-session-bridge";
+import {
+  MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
+  MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE,
+  MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
+} from "@app/common/features/auth/types";
 import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
 import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
 import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";

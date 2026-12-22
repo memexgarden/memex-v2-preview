@@ -4,16 +4,12 @@ import {
   parseMobileOAuthBridgeRequest,
   type MobileOAuthBridgeRequest,
   type SupportedMobileOAuthProvider,
-} from "@app/common/features/auth/mobile-oauth-bridge";
-import {
   parseMobileAuthStateSyncBridgeRequest,
   type MobileAuthStateSyncBridgeRequest,
-} from "@app/common/features/auth/mobile-auth-state-bridge";
-import {
   parseMobileAuthSessionSyncBridgeRequest,
   type MobileAuthRequiredBridgeRequest,
   type MobileAuthSessionSyncBridgeRequest,
-} from "@app/common/features/auth/mobile-auth-session-bridge";
+} from "@app/common/features/auth/types";
 import {
   parseMobileUpgradeBridgeRequest,
   type MobileUpgradeBridgeRequest,

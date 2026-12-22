@@ -6,11 +6,11 @@ import type {
   WebViewOpenWindowEvent,
   WebViewRenderProcessGoneEvent,
 } from "react-native-webview/lib/WebViewTypes";
-import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-state-bridge";
 import {
+  MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE,
   MOBILE_AUTH_REQUIRED_MESSAGE_TYPE,
   MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
-} from "@app/common/features/auth/mobile-auth-session-bridge";
+} from "@app/common/features/auth/types";
 import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,

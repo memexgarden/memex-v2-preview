@@ -1,4 +1,4 @@
-import { type MobileOAuthBridgeResult } from "@app/common/features/auth/mobile-oauth-bridge";
+import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { buildMobileOAuthResultDispatchScript } from "../utils/native-dispatch-scripts";
 import { buildWebOAuthCompletionUrl } from "../utils/mobile-auth-urls";

@@ -1,6 +1,6 @@
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import type { ShareIntent } from "expo-share-intent";
-import { MOBILE_AUTH_REQUIRED_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-session-bridge";
+import { MOBILE_AUTH_REQUIRED_MESSAGE_TYPE } from "@app/common/features/auth/types";
 import {
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
