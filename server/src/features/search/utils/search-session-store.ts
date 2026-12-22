@@ -2,8 +2,8 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   HydratedPageEntry,
   SearchSessionSnapshotPayloadV2,
-  SharedSearchExecution,
-} from "./search-workflow";
+} from "./search-session-types";
+import type { SharedSearchExecution } from "./search-workflow";
 
 const MAX_SESSIONS_PER_USER = 4;
 const MAX_ENTRIES = 2_000;
@@ -27,6 +27,12 @@ export type MemorySearchSession = {
   filteredViews: Map<string, FilteredView>;
   blockBuilds: Map<number, Promise<void>>;
   userQueryEventId?: string;
+};
+
+/** A stored session with the ranked list that it holds. */
+export type SearchSessionRankedList = {
+  entry: MemorySearchSession;
+  payload: SearchSessionSnapshotPayloadV2;
 };
 
 // Count dynamic card fields (including snippets and media) without allocating

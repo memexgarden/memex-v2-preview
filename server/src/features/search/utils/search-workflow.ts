@@ -1,11 +1,4 @@
 import { Effect } from "effect";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
-import {
-  NAMED_ENTITY_QUERY_POLICY_VERSION,
-  normalizeNamedEntityQueryMentions,
-  type NamedEntityQueryMention,
-} from "@app/common/features/named-entities/query";
-import type { NamedEntityKind } from "@app/common/features/named-entities/types";
 import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
 import {
   mergeContentEntityReferences,
@@ -22,16 +15,12 @@ import {
   type PreparedSearchRequest,
   type SearchResultProjection,
 } from "@app/common/features/search/logic";
-import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
-import { intersectSearchDateFilter } from "@app/common/features/search/utils/query-date-filter";
 import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
 } from "@app/common/features/page-interactions/content-entity-types";
 import {
-  countSearchQueryTerms,
   getSearchPrePaginationCoverageConfig,
-  isLikelyNaturalLanguageSearchQuery,
   type SearchPrePaginationCoverageConfig,
 } from "@app/common/features/search/utils";
 import type {
@@ -41,7 +30,6 @@ import type {
   SearchIncludeNotesOption,
   SearchQualityWarning,
   SearchRetrievalDebug,
-  SearchRetrievalDebugResultScore,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
@@ -49,10 +37,9 @@ import { getPublicImageUrl } from "~/features/core/utils/image-url";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import type {
   MemorySearchSession,
+  SearchSessionRankedList,
   SearchSessionStore,
 } from "./search-session-store";
-import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
-import { hasJevKeyEffect } from "./has-jev-key";
 import {
   prepareSearchFlow as runPrepareSearchFlow,
   type SearchFlowOptions,
@@ -65,16 +52,8 @@ import {
   SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
   type SemanticAnchorRetrievalConfidenceDebug,
 } from "./semantic-anchor-planning";
-import { isSearchRewriteResult } from "./search-rewrite-normalization";
-import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-resolution-logic";
-import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchRewriteResult } from "../../open-router/types";
 import { getEnv } from "../../core/utils/env";
-import {
-  resolveSearchRewriteDecision,
-  SEARCH_REWRITE_DECISION_VERSION,
-} from "./search-rewrite-decision";
 import {
   resolveSearchRewriteRetrievalConfidence,
   SEARCH_REWRITE_MIN_STRONG_NORMALIZED_FTS_SCORE,
@@ -84,7 +63,7 @@ import {
   SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
   SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
 } from "./search-rewrite-retrieval-confidence";
-import { normalizeHashInput, sha256Hex } from "./search-query-embedding-cache";
+import { normalizeHashInput } from "./search-query-embedding-cache";
 import {
   createSearchExecutionTimingsRecorder,
   createSearchPreparationTimingsRecorder,
@@ -99,15 +78,8 @@ import {
 } from "./search-session-scope";
 import { compileQdrantSearchScope } from "./qdrant-scope";
 import { EMBED_MODEL } from "./constants";
-import {
-  buildQdrantSearchScopeKey,
-  type PreResolvedQdrantSearchScope,
-  type SearchRetrievalTiming,
-} from "../logic/search-retrieval-logic";
-import {
-  resolveSearchRetrievalBackend,
-  searchRetrievalIdentity,
-} from "./retrieval-backend";
+import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
+import { resolveSearchRetrievalBackend } from "./retrieval-backend";
 import type {
   SearchExecutionResult,
   RankingMatchedChunk,
@@ -136,31 +108,16 @@ import {
   collectSocialTarget,
 } from "./search-result-entities";
 import {
-  type CompiledSearchPlan,
-  buildCompiledSearchPlan,
-} from "./compiled-search-plan";
-import {
   applySearchRankingExperimentConfig,
-  isSearchRewriteCacheEnabled,
-  getSearchRewriteDecisionMode,
   shouldIncludeSearchTimingDebug,
-  getSearchRewritePipelineVersions,
   getSearchRetrievalConfiguration,
 } from "./search-configuration";
-import { buildSearchRewriteCacheContext } from "./search-rewrite-cache";
-import {
-  resolveDetectedSearchFilters,
-  resolveIntentAwareSearchText,
-  applyRewriteIntentHeuristics,
-} from "./search-rewrite-intent";
-import { resolveSearchRewritePlanning } from "./search-rewrite-planning";
 import {
   buildRankingCoverageEvidenceByResultId,
   applyLexicalTermCoverageBoostWithDiagnostic,
   shouldApplyLexicalTermCoverageBoost,
 } from "./lexical-coverage-boost";
 import {
-  type SearchPageRerankModelSelection,
   loadRankingEvidence,
   rerankSearchResultPage,
 } from "./rerank-search-page";
@@ -176,7 +133,6 @@ import {
 } from "./search-rpc-execution";
 import { buildSearchFilterRpcParams } from "./search-rpc-params";
 import {
-  suppressUnhandledRejection,
   type TrackedPromise,
   trackPromiseSettlement,
 } from "./promise-tracking";
@@ -188,19 +144,21 @@ import {
 import {
   type SpeculativeSearchPrefetch,
   type SpeculativeSearchPrefetchSlot,
-  buildSpeculativeQdrantScopePayload,
-  startSpeculativeQdrantSearchScope,
-  rememberSpeculativePrefetch,
   findSpeculativePrefetch,
 } from "./search-prefetch";
+import { resolveNamedEntitySearchAccess } from "./named-entity-search";
 import {
-  type SpeculativeQueryEmbeddingHandle,
-  normalizeSpeculativeEmbeddingQueryText,
-  startSpeculativeQueryEmbedding,
-} from "./search-query-embedding";
+  prepareLexicalSearchRequest,
+  prepareSearchRequest,
+} from "./prepare-search-request";
+import { buildSearchSessionRequestHash } from "./search-session-request-hash";
+import {
+  type HydratedPageEntry,
+  SEARCH_SESSION_PAYLOAD_V2,
+  type SearchSessionSnapshotPayloadV2,
+  type DeferredSearchChunkContexts,
+} from "./search-session-types";
 
-const SEARCH_SESSION_PAYLOAD_V2 = "search-session-payload-v2";
-const SEARCH_SESSION_REQUEST_VERSION = "search-session-request-v6";
 // The most chunks per retrieval channel the list is ranked from, and with
 // that the most results it can hold. A query with more matches has an
 // incomplete list, and requests past its end run fresh searches.
@@ -218,149 +176,6 @@ const isStatementTimeoutError = (error: unknown): boolean =>
   ((error as { code?: unknown }).code === "57014" ||
     (typeof (error as { message?: unknown }).message === "string" &&
       (error as { message: string }).message.includes("statement timeout")));
-
-export type DeferredSearchChunkContexts = {
-  chunkContextsByResultId: SearchContentRawOutput["chunkContextsByResultId"];
-  chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
-};
-
-export type HydratedPageEntry = {
-  resultIds: string[];
-  /**
-   * A membership-checked page: the candidates it consumed, through its
-   * last result, and whether a saved candidate follows them.
-   */
-  savedLibraryPage?: {
-    consumedCandidateCount: number;
-    hasMoreCandidates: boolean;
-  };
-  includeNotes?: SearchIncludeNotesOption;
-  projection: SearchResultProjection;
-  includeChunkContext: boolean;
-  results: SearchResultEntity[];
-  extraEntities: ContentEntity[];
-  referencesByResultId: ReferencesByResultId;
-  referencedEntities: ContentEntity[];
-  referencedTags: TagEntity[];
-  chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
-};
-
-export type SearchSessionSnapshotPayloadV2 = {
-  rankingDependsOnTags?: boolean;
-  version: typeof SEARCH_SESSION_PAYLOAD_V2;
-  rerankedBlock?: {
-    start: number;
-    candidateIds: string[];
-    rerankApplied: boolean;
-  };
-  earlierCandidateIds?: string[];
-  followingBlocks?: Record<string, SearchSessionSnapshotPayloadV2>;
-  nextBlockStart?: number;
-  retrievalBackend?: string;
-  baseResultIds: string[];
-  resultContentIdsByResultId: Record<string, string>;
-  resultTypesByResultId: Record<string, PersistedContentEntityType>;
-  resultScores: SearchRetrievalDebugResultScore[];
-  chunkMatches: SearchChunkMatch[];
-  hydration: {
-    retrievalMode: SearchRetrievalDebug["retrievalMode"];
-    projection: SearchResultProjection;
-    searchParams: PreparedSearchRequest["searchParams"];
-    includeNotes?: SearchIncludeNotesOption;
-  };
-  /** The user's library state when the list was ranked. */
-  libraryChangeMarker?: string;
-  /** The text and model of `hydration.searchParams.queryEmbedding`. */
-  queryEmbeddingText?: string;
-  queryEmbeddingModel?: string;
-  /** Whether the list holds every match, so no search can add to it. */
-  listComplete?: boolean;
-  /**
-   * The list was ranked from Qdrant's user scope without checking the
-   * library. Each page keeps only candidates that are still saved.
-   */
-  pageMembershipCheck?: boolean;
-  /**
-   * The search that built the list, and the page it showed before the
-   * list existed. Later pages of that search continue after this page.
-   */
-  originRequestHash?: string;
-  originFirstPageResultIds?: string[];
-  searchRewriteStatus?: SearchRewriteMetadata["status"];
-  searchRewriteWarning?: SearchRewriteMetadata["warning"];
-  searchQualityWarning?: SearchQualityWarning;
-  rerankModelSelection?: SearchPageRerankModelSelection;
-  retrievalDebug?: SearchRetrievalDebug;
-};
-
-type SearchSessionRankedList = {
-  entry: MemorySearchSession;
-  payload: SearchSessionSnapshotPayloadV2;
-};
-
-export const buildSearchSessionRequestHash = async (params: {
-  userId: string;
-  input: SearchFlowInput;
-  searchMode: "lexical" | "hybrid";
-  namedEntityIndexingEnabled?: boolean;
-  rankedBlock?: Record<string, unknown>;
-}): Promise<string> =>
-  sha256Hex({
-    userId: params.userId,
-    rankedBlock: params.rankedBlock,
-    enableExperimentalCoverageRanking:
-      params.input.enableExperimentalCoverageRanking,
-    query: params.input.query?.trim() ?? "",
-    parseQueryOperators:
-      params.input.parseQueryOperators === false ? false : undefined,
-    rewriteQuery: params.input.rewriteQuery,
-    forceFullQueryProcessing: params.input.forceFullQueryProcessing,
-    debugSearchRetrieval: params.input.debugSearchRetrieval || undefined,
-    searchMode: params.searchMode,
-    retrievalBackend: searchRetrievalIdentity(
-      params.userId,
-      getSearchRetrievalConfiguration(),
-    ),
-    rewritePipelineVersions: getSearchRewritePipelineVersions(),
-    namedEntityQueryPolicyVersion: NAMED_ENTITY_QUERY_POLICY_VERSION,
-    namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
-    rewriteDecisionMode: getSearchRewriteDecisionMode(),
-    rewriteDecisionVersion: SEARCH_REWRITE_DECISION_VERSION,
-    semanticAnchorEligibilityMode: getSemanticAnchorEligibilityMode(),
-    semanticAnchorEligibilityVersion: SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
-    semanticAnchorRetrievalConfidenceVersion:
-      SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-    semanticAnchorMaximumWeakTopWeightedEvidence:
-      SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
-    twitterBotDashboardTid: params.input.twitterBotDashboardTid,
-    demoSlug: params.input.demoSlug,
-    publicToken: params.input.publicToken,
-    viewIds: params.input.viewIds,
-    tagName: params.input.tagName,
-    tagId: params.input.tagId,
-    tag: params.input.tag,
-    tag_ids: params.input.tag_ids,
-    tagMatchStrategy: params.input.tagMatchStrategy,
-    dateFrom: params.input.dateFrom,
-    dateTo: params.input.dateTo,
-    timeRange: params.input.timeRange,
-    contentTypes: params.input.contentTypes,
-    siteDomains: params.input.siteDomains,
-    contentEntityIds: params.input.contentEntityIds,
-    namedEntityIds: params.input.namedEntityIds,
-    scopeExpression: params.input.scopeExpression,
-    includeUserLibrary: params.input.includeUserLibrary,
-    dateBasis: params.input.dateBasis,
-    sortBy: params.input.sortBy,
-    includeNotes: params.input.includeNotes,
-    includeChunkContext: params.input.includeChunkContext,
-    relevanceThreshold: params.input.relevanceThreshold,
-    enableRerank: params.input.enableRerank,
-    forceRerank: params.input.forceRerank,
-    rerankProfile: params.input.rerankProfile,
-    rerankWindow: params.input.rerankWindow,
-    version: SEARCH_SESSION_REQUEST_VERSION,
-  });
 
 async function awaitSessionBuild(
   entry: MemorySearchSession,
@@ -392,543 +207,6 @@ async function awaitSessionBuild(
 }
 
 export { normalizeSearchError };
-
-async function resolveNamedEntitySearchAccess(
-  input: SearchContentInput,
-  deps: FunctionHandlerDeps,
-  userId: string,
-): Promise<boolean> {
-  const enabled = await deps.searchRuntimeWorkflow.isFeatureEnabledForUser(
-    { storage: { user: deps.storage.user } },
-    userId,
-    NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-  );
-  deps.request?.signal?.throwIfAborted();
-  if (!enabled && input.namedEntityIds?.length) {
-    throw new FeatureFlagAccessError(NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID);
-  }
-  return enabled;
-}
-
-/**
- * The preparation of a keyword-mode search, which skips query rewriting and
- * embeddings but still looks up the keyword rules of saved views in Qdrant.
- */
-const prepareLexicalSearchRequest = async (
-  input: SearchContentInput,
-  deps: FunctionHandlerDeps,
-  userId: string,
-  namedEntityIndexingEnabled: boolean | undefined,
-): Promise<PreparedSearchRequest> => {
-  const { requiresServerSideSearchPrep: _, ...prepared } =
-    await new SearchRequestPreparationLogic({
-      userId,
-      getTagIdsByName: (resolvedUserId, tagNames) =>
-        deps.storage.pageInteractions.getTagIdsByName(resolvedUserId, tagNames),
-    }).prepareSearchRequestBase(input);
-  if (!namedEntityIndexingEnabled) {
-    prepared.searchParams.peopleSearchTerms = [];
-  }
-  prepared.searchParams.filters =
-    await deps.searchWorkflow.resolveSearchFilterViewKeywords({
-      userId,
-      filters: prepared.searchParams.filters,
-    });
-  return prepared;
-};
-
-type PrepareSearchRequestOptions = {
-  deferUncertainRewrite?: boolean;
-  namedEntityIndexingEnabled?: boolean;
-  speculativePrefetchSlot?: SpeculativeSearchPrefetchSlot;
-  existingQueryEmbedding?: SpeculativeQueryEmbeddingHandle;
-  existingScope?: PreResolvedQdrantSearchScope;
-  onPreparationTimings?: SearchPreparationTimingsCallback;
-};
-
-export function prepareSearchRequestEffect(
-  input: SearchContentInput,
-  deps: FunctionHandlerDeps,
-  options?: PrepareSearchRequestOptions,
-): Effect.Effect<PreparedSearchRequest, unknown> {
-  return Effect.gen(function* () {
-    const preparationStartedAt = Date.now();
-    const { services, userId, storage } = deps;
-    if (!userId) {
-      return yield* Effect.fail(new Error("User not authenticated"));
-    }
-
-    const basePreparationStartedAt = Date.now();
-    const basePrepared = yield* Effect.tryPromise({
-      try: () =>
-        new SearchRequestPreparationLogic({
-          userId,
-          getTagIdsByName: (resolvedUserId, tagNames) =>
-            storage.pageInteractions.getTagIdsByName(resolvedUserId, tagNames),
-        }).prepareSearchRequestBase(input),
-      catch: (error) => error,
-    });
-    basePrepared.searchParams.filters = yield* Effect.tryPromise({
-      try: () =>
-        deps.searchWorkflow.resolveSearchFilterViewKeywords({
-          userId,
-          filters: basePrepared.searchParams.filters,
-        }),
-      catch: (error) => error,
-    });
-    const basePreparationMs = Date.now() - basePreparationStartedAt;
-    let rewritePreparationMs = 0;
-    let deterministicPlanningMs = 0;
-
-    let resolvedContentTypes = basePrepared.searchParams.filters.contentTypes;
-    let mediaIntent: SearchMediaIntentFilters | undefined;
-    const queryText = basePrepared.searchParams.queryText;
-    let resolvedQueryText = queryText;
-    let resolvedQueryTextMatchMode =
-      basePrepared.searchParams.queryTextMatchMode ?? "OR";
-    let strictIntentApplied = basePrepared.searchParams.strictIntentApplied;
-    let intentConfidence = basePrepared.searchParams.intentConfidence;
-    let anchorGroups = basePrepared.searchParams.anchorGroups;
-    let phraseGroups = basePrepared.searchParams.phraseGroups;
-    let compiledSearchPlan: CompiledSearchPlan | undefined;
-    let searchRewrite: SearchRewriteMetadata | undefined;
-    let queryDateFilter: SearchRewriteResult["dateFilter"];
-    let namedEntityMentions: NamedEntityQueryMention[] | undefined;
-
-    yield* Effect.try({
-      try: () => deps.request?.signal?.throwIfAborted(),
-      catch: (error) => error,
-    });
-    const isHybridNonEmptyQuery =
-      Boolean(queryText) && basePrepared.searchMode === "hybrid";
-    const namedEntityIndexingEnabledPromise =
-      options?.namedEntityIndexingEnabled == null &&
-      (isHybridNonEmptyQuery ||
-        basePrepared.searchParams.peopleSearchTerms.length > 0 ||
-        input.namedEntityIds?.length)
-        ? suppressUnhandledRejection(
-            resolveNamedEntitySearchAccess(input, deps, userId),
-          )
-        : undefined;
-    const normalizedRawQueryText = queryText
-      ? normalizeSpeculativeEmbeddingQueryText(queryText)
-      : "";
-    const speculativeQueryEmbedding:
-      SpeculativeQueryEmbeddingHandle | undefined =
-      isHybridNonEmptyQuery &&
-      basePrepared.requiresServerSideSearchPrep &&
-      normalizedRawQueryText.length > 0 &&
-      typeof services.openRouter?.generateEmbedding === "function"
-        ? options?.existingQueryEmbedding?.normalizedQueryText ===
-          normalizedRawQueryText
-          ? options.existingQueryEmbedding
-          : startSpeculativeQueryEmbedding({
-              semanticQueryText: normalizedRawQueryText,
-              deps,
-            })
-        : undefined;
-    const speculativeScope: PreResolvedQdrantSearchScope | undefined =
-      isHybridNonEmptyQuery
-        ? startSpeculativeQdrantSearchScope({
-            userId,
-            filters: basePrepared.searchParams.filters,
-            deps,
-            existingScope: options?.existingScope,
-          })
-        : undefined;
-
-    if (basePrepared.requiresServerSideSearchPrep && queryText) {
-      const rewritePreparationStartedAt = Date.now();
-      const legacyShouldRewrite =
-        isLikelyNaturalLanguageSearchQuery(queryText) ||
-        countSearchQueryTerms(queryText) > 1;
-      const rewriteDecision = resolveSearchRewriteDecision({
-        query: queryText,
-        mode: getSearchRewriteDecisionMode(),
-        explicitRewrite: input.rewriteQuery,
-        legacyShouldRewrite,
-        contentTypes: input.contentTypes,
-      });
-      const shouldRewriteQuery = rewriteDecision.effectiveAction === "rewrite";
-      const shouldCheckCacheBeforeSelectiveSkip =
-        input.rewriteQuery == null &&
-        rewriteDecision.mode === "selective" &&
-        rewriteDecision.classification === "skip";
-      const rewriteCache =
-        input.rewriteQuery !== false &&
-        !isReadOnlyDemoSearch(deps) &&
-        isSearchRewriteCacheEnabled() &&
-        (shouldRewriteQuery || shouldCheckCacheBeforeSelectiveSkip)
-          ? yield* Effect.tryPromise({
-              try: () =>
-                buildSearchRewriteCacheContext({
-                  deps,
-                  userId,
-                  queryText,
-                  searchMode: basePrepared.searchMode,
-                  contentTypes: input.contentTypes,
-                }),
-              catch: (error) => error,
-            })
-          : undefined;
-      const billingContext =
-        deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-          request: deps.request,
-          userId,
-        });
-      const deferProviderRewriteOnCacheMiss =
-        options?.deferUncertainRewrite === true &&
-        input.rewriteQuery == null &&
-        rewriteDecision.mode === "selective" &&
-        rewriteDecision.classification === "uncertain";
-      const canClassifyWithJev = yield* hasJevKeyEffect(deps);
-      const rewritePlanning = yield* Effect.tryPromise({
-        try: () =>
-          resolveSearchRewritePlanning({
-            logger: services.logger,
-            backendSentry: services.backendSentry,
-            queryText,
-            shouldRewriteQuery,
-            decision: rewriteDecision,
-            billingContext,
-            openRouter: services.openRouter,
-            cache: rewriteCache,
-            deferProviderRewriteOnCacheMiss,
-            classifyQuery: canClassifyWithJev
-              ? () =>
-                  deps.searchWorkflow.classifyJev({
-                    query: queryText,
-                    billingContext,
-                    signal: deps.request?.signal,
-                  })
-              : undefined,
-          }),
-        catch: (error) => error,
-      });
-      const jevClassification = rewritePlanning.jevClassification;
-      const normalizedRewrite =
-        rewritePlanning.metadata.debug?.normalizedRewriteResult;
-      const rewriteForHeuristics = isSearchRewriteResult(normalizedRewrite)
-        ? normalizedRewrite
-        : rewritePlanning.rewriteResult;
-      const resolvedRewriteIntent = jevClassification
-        ? applyRewriteIntentHeuristics(queryText, {
-            ...rewriteForHeuristics,
-            queryIntent: jevClassification.queryIntent,
-            detectedContentTypes: jevClassification.detectedContentTypes,
-            mediaIntent: jevClassification.mediaIntent,
-          })
-        : rewritePlanning.rewriteResult;
-      namedEntityMentions =
-        rewritePlanning.metadata.status === "llm_succeeded"
-          ? normalizeNamedEntityQueryMentions(
-              resolvedRewriteIntent.namedEntityMentions,
-            )
-          : undefined;
-      queryDateFilter = resolvedRewriteIntent.dateFilter;
-      if (
-        rewriteDecision.reason === "retrieval_time_frame" &&
-        !queryDateFilter
-      ) {
-        return yield* Effect.fail(
-          new Error(
-            "Could not resolve the search time frame. Please select the dates in the date filter.",
-          ),
-        );
-      }
-      const rewriteDebug = rewritePlanning.metadata.debug;
-      if (jevClassification && !rewriteDebug) {
-        return yield* Effect.fail(
-          new Error("Search rewrite debug metadata missing"),
-        );
-      }
-      searchRewrite =
-        jevClassification && rewriteDebug
-          ? {
-              ...rewritePlanning.metadata,
-              debug: {
-                ...rewriteDebug,
-                heuristicRewriteResult: resolvedRewriteIntent,
-                jevClassification: {
-                  model: jevClassification.model,
-                  source: jevClassification.source,
-                  probabilities: jevClassification.probabilities,
-                },
-              },
-            }
-          : rewritePlanning.metadata;
-      rewritePreparationMs = Date.now() - rewritePreparationStartedAt;
-
-      const deterministicPlanningStartedAt = Date.now();
-      const detectedFilters = resolveDetectedSearchFilters(
-        input.contentTypes,
-        queryText,
-        resolvedRewriteIntent,
-      );
-      resolvedContentTypes = detectedFilters.contentTypes;
-      mediaIntent = detectedFilters.mediaIntent;
-      const resolvedIntentAwareSearchText = resolveIntentAwareSearchText(
-        queryText,
-        resolvedRewriteIntent,
-      );
-      resolvedQueryText = resolvedIntentAwareSearchText.queryText;
-      resolvedQueryTextMatchMode =
-        resolvedIntentAwareSearchText.queryTextMatchMode;
-      strictIntentApplied = resolvedIntentAwareSearchText.strictIntentApplied;
-      intentConfidence = resolvedRewriteIntent.intentConfidence;
-      anchorGroups = resolvedIntentAwareSearchText.anchorGroups;
-      phraseGroups = resolvedIntentAwareSearchText.phraseGroups;
-      compiledSearchPlan = buildCompiledSearchPlan({
-        originalQueryText: queryText,
-        rewriteResult: resolvedRewriteIntent,
-        plannerApplied: rewritePlanning.plannerApplied,
-      });
-      deterministicPlanningMs = Date.now() - deterministicPlanningStartedAt;
-    }
-
-    const {
-      requiresServerSideSearchPrep: _requiresServerSideSearchPrep,
-      ...prepared
-    } = basePrepared;
-
-    const resolvedFilters = {
-      ...prepared.searchParams.filters,
-      contentTypes: resolvedContentTypes,
-      mediaIntent,
-      timeRange: intersectSearchDateFilter(
-        prepared.searchParams.filters.timeRange,
-        queryDateFilter,
-      ),
-    };
-    yield* Effect.try({
-      try: () => deps.request?.signal?.throwIfAborted(),
-      catch: (error) => error,
-    });
-    const namedEntityIndexingEnabled =
-      options?.namedEntityIndexingEnabled ??
-      (namedEntityIndexingEnabledPromise
-        ? yield* Effect.tryPromise({
-            try: () => namedEntityIndexingEnabledPromise,
-            catch: (error) => error,
-          })
-        : false);
-    yield* Effect.try({
-      try: () => deps.request?.signal?.throwIfAborted(),
-      catch: (error) => error,
-    });
-    const namedEntityLookupTimings: {
-      scopeMs?: number;
-      aliasLookupMs?: number;
-      contextLookupMs?: number;
-      mentionCount?: number;
-      permittedEntityCount?: number;
-      aliasMatchCount?: number;
-    } = {};
-    let entityResolution:
-      | Awaited<ReturnType<QueryNamedEntityResolutionLogic["resolve"]>>
-      | undefined;
-    if (
-      queryText &&
-      prepared.searchMode === "hybrid" &&
-      namedEntityIndexingEnabled
-    ) {
-      const allowModelResolution =
-        input.rewriteQuery !== false && (yield* hasJevKeyEffect(deps));
-      entityResolution = yield* Effect.tryPromise({
-        try: () =>
-          new QueryNamedEntityResolutionLogic({
-            findCandidates: async (mentions) => {
-              const qdrantNamedEntities = deps.storage.namedEntitiesQdrant;
-              if (!qdrantNamedEntities) {
-                throw new Error(
-                  "Qdrant named-entity search is required but QDRANT_URL is not configured",
-                );
-              }
-              const pageInteractions =
-                getRequestScopedPageInteractionsStorage(deps);
-              const scopeStartedAt = Date.now();
-              const permittedEntityIds =
-                await pageInteractions.getScopedNamedEntityIds({
-                  userId,
-                  filters: resolvedFilters,
-                });
-              namedEntityLookupTimings.scopeMs = Date.now() - scopeStartedAt;
-              namedEntityLookupTimings.mentionCount = mentions.length;
-              namedEntityLookupTimings.permittedEntityCount =
-                permittedEntityIds.length;
-              if (permittedEntityIds.length === 0) {
-                return [];
-              }
-              const aliasLookupStartedAt = Date.now();
-              const matched = await qdrantNamedEntities.matchQueryMentions({
-                mentions,
-                permittedEntityIds,
-              });
-              namedEntityLookupTimings.aliasLookupMs =
-                Date.now() - aliasLookupStartedAt;
-              namedEntityLookupTimings.aliasMatchCount = matched.length;
-              if (matched.length === 0) {
-                return [];
-              }
-              const contextLookupStartedAt = Date.now();
-              const candidates =
-                await pageInteractions.getNamedEntityQueryCandidates({
-                  userId,
-                  filters: resolvedFilters,
-                  candidates: matched.map((item) => ({
-                    key: item.mentionKey,
-                    named_entity_id: item.namedEntityId,
-                    matched_alias: item.matchedAlias,
-                    match_method: item.matchMethod,
-                    similarity: item.similarity,
-                  })),
-                });
-              namedEntityLookupTimings.contextLookupMs =
-                Date.now() - contextLookupStartedAt;
-              return candidates.map((candidate) => ({
-                mentionKey: candidate.mention_key,
-                namedEntityId: candidate.named_entity_id,
-                canonicalName: candidate.canonical_name,
-                kind: candidate.kind as NamedEntityKind,
-                matchedAlias: candidate.matched_alias,
-                matchMethod: candidate.match_method as
-                  "exact" | "prefix" | "fuzzy",
-                similarity: candidate.similarity,
-                description: candidate.context,
-              }));
-            },
-            resolveAmbiguities: (ambiguities) =>
-              deps.searchWorkflow.resolveNamedEntityAmbiguityJev({
-                input: ambiguities,
-                billingContext:
-                  deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-                    request: deps.request,
-                    userId,
-                  }),
-                signal: deps.request.signal,
-              }),
-          }).resolve({
-            query: queryText,
-            mentions: namedEntityMentions,
-            allowModelResolution,
-            anchorGroups,
-          }),
-        catch: (error) => error,
-      });
-    }
-
-    if (
-      entityResolution &&
-      namedEntityLookupTimings.scopeMs != null &&
-      (getEnv("NODE_ENV") !== "test" || getEnv("SEARCH_TIMING_LOGS") === "true")
-    ) {
-      deps.services.logger.warn("search.named-entity-retrieval", {
-        totalMs: entityResolution.durationMs,
-        ...namedEntityLookupTimings,
-      });
-    }
-
-    if (
-      entityResolution?.plan.entities.length &&
-      compiledSearchPlan &&
-      queryText
-    ) {
-      // Identity qualifiers and relationships remain part of vector relevance.
-      compiledSearchPlan = {
-        ...compiledSearchPlan,
-        semanticQueryText: queryText,
-      };
-    }
-
-    const resolvedScopeKey = speculativeScope
-      ? buildQdrantSearchScopeKey(
-          buildSpeculativeQdrantScopePayload({
-            userId,
-            filters: resolvedFilters,
-            namedEntityRetrieval: entityResolution?.plan,
-          }),
-        )
-      : undefined;
-    const reusableSpeculativeScope =
-      speculativeScope && speculativeScope.scopeKey === resolvedScopeKey
-        ? speculativeScope
-        : undefined;
-
-    const requestPreparationMs = Date.now() - preparationStartedAt;
-    options?.onPreparationTimings?.({
-      preparationMs: requestPreparationMs,
-      rewriteMs: searchRewrite?.debug?.timings?.rewriteMs,
-      classificationMs: searchRewrite?.debug?.timings?.classificationMs,
-    });
-
-    const preparedResult: PreparedSearchRequest = {
-      ...prepared,
-      ...(shouldIncludeSearchTimingDebug()
-        ? {
-            preparationTimings: {
-              basePreparationMs,
-              rewritePreparationMs,
-              deterministicPlanningMs,
-              requestPreparationMs,
-            },
-          }
-        : {}),
-      searchParams: {
-        ...prepared.searchParams,
-        compiledSearchPlan,
-        searchRewrite,
-        peopleSearchTerms: namedEntityIndexingEnabled
-          ? prepared.searchParams.peopleSearchTerms
-          : [],
-        namedEntityRetrieval: entityResolution?.plan,
-        namedEntityResolution: entityResolution
-          ? {
-              version: NAMED_ENTITY_QUERY_POLICY_VERSION,
-              requestedMentions: entityResolution.mentions.length,
-              resolvedEntities: entityResolution.plan.entities.length,
-              unresolvedMentions: entityResolution.resolutions.filter(
-                (resolution) => resolution.status === "unresolved",
-              ).length,
-              durationMs: entityResolution.durationMs,
-            }
-          : undefined,
-        queryText: resolvedQueryText,
-        queryTextMatchMode: resolvedQueryTextMatchMode,
-        strictIntentApplied,
-        intentConfidence,
-        anchorGroups,
-        phraseGroups,
-        filters: resolvedFilters,
-      },
-    };
-
-    const speculativePrefetch: SpeculativeSearchPrefetch | undefined =
-      speculativeQueryEmbedding || reusableSpeculativeScope
-        ? {
-            queryEmbedding: speculativeQueryEmbedding,
-            scope: reusableSpeculativeScope,
-          }
-        : undefined;
-    if (speculativePrefetch) {
-      if (options?.speculativePrefetchSlot) {
-        options.speculativePrefetchSlot.prefetch = speculativePrefetch;
-      }
-      rememberSpeculativePrefetch(preparedResult, speculativePrefetch);
-    }
-
-    return preparedResult;
-  });
-}
-
-export function prepareSearchRequest(
-  input: SearchContentInput,
-  deps: FunctionHandlerDeps,
-  options?: PrepareSearchRequestOptions,
-): Promise<PreparedSearchRequest> {
-  return runBoundaryEffect(prepareSearchRequestEffect(input, deps, options), {
-    signal: deps.request?.signal,
-  });
-}
 
 /**
  * Whether a search without extra entities can return its ranking alone,

@@ -9,8 +9,8 @@ import type {
 } from "../../core/handlers/types";
 import type { SearchFlowInput } from "../utils/search-request-types";
 import { compactSearchResultEntity } from "../utils/search-result-entities";
+import type { DeferredSearchChunkContexts } from "../utils/search-session-types";
 import {
-  type DeferredSearchChunkContexts,
   MAX_STREAM_RESULT_CHUNK_MATCHES,
   normalizeSearchError,
   runSearchFlow,
