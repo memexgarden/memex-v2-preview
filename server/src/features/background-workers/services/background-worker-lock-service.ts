@@ -25,14 +25,16 @@ export interface BackgroundWorkerLockServiceInterface {
  * Postgres releases the lock and the job can continue.
  */
 export class BackgroundWorkerLockService implements BackgroundWorkerLockServiceInterface {
-  constructor(private readonly createClient: () => AdvisoryLockClient) {}
+  constructor(
+    private readonly deps: { createClient: () => AdvisoryLockClient },
+  ) {}
 
   async runExclusive<Result>(params: {
     lockName: string;
     onClientError: (error: Error) => void;
     job: () => Promise<Result>;
   }): Promise<ExclusiveRunResult<Result>> {
-    const client = this.createClient();
+    const client = this.deps.createClient();
     client.on("error", params.onClientError);
     try {
       await client.connect();

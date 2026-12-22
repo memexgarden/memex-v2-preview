@@ -8,11 +8,11 @@ export interface BackgroundWorkerEnvironmentServiceInterface {
 }
 
 export class BackgroundWorkerEnvironmentService implements BackgroundWorkerEnvironmentServiceInterface {
-  constructor(private readonly repositoryRoot: string) {}
+  constructor(private readonly deps: { repositoryRoot: string }) {}
 
   initializeEnvironment(): void {
     dotenv.config({
-      path: path.join(this.repositoryRoot, "server/services/local/.env"),
+      path: path.join(this.deps.repositoryRoot, "server/services/local/.env"),
       override: false,
     });
   }

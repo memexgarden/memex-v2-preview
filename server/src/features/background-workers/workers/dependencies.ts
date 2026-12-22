@@ -48,13 +48,13 @@ export function createWorkerLockService(
   applicationName: string,
 ): BackgroundWorkerLockService {
   const connectionString = getWorkerDatabaseUrl();
-  return new BackgroundWorkerLockService(
-    () =>
+  return new BackgroundWorkerLockService({
+    createClient: () =>
       new PgClient({
         connectionString,
         application_name: applicationName,
       }),
-  );
+  });
 }
 
 export function createWorkerDatabaseClient(

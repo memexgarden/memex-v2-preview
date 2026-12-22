@@ -11,7 +11,9 @@ async function main(): Promise<void> {
   const repositoryRoot =
     process.env.MEMEX_BACKEND_REPO_ROOT ??
     path.resolve(__dirname, "../../../..");
-  const environment = new BackgroundWorkerEnvironmentService(repositoryRoot);
+  const environment = new BackgroundWorkerEnvironmentService({
+    repositoryRoot,
+  });
   if (!process.env.MEMEX_RUNTIME_MODE) environment.initializeEnvironment();
   const runners = [
     ...environment.getEnabledRunnerNames(),

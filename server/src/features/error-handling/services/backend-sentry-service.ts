@@ -27,7 +27,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
   private clientPromise: Promise<BackendSentryClient | null> | null = null;
 
   constructor(
-    private readonly config: {
+    private readonly deps: {
       dsn: string;
       isEnabled(): boolean;
       getEnvironment(): string;
@@ -80,7 +80,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
   private async getClient(): Promise<BackendSentryClient | null> {
     // MEMEX_DISABLE_SENTRY=1 turns off error reporting for the whole
     // process, whatever the caller's isEnabled says (E2E test backends).
-    if (getEnv("MEMEX_DISABLE_SENTRY") === "1" || !this.config.isEnabled()) {
+    if (getEnv("MEMEX_DISABLE_SENTRY") === "1" || !this.deps.isEnabled()) {
       return null;
     }
 
@@ -91,9 +91,9 @@ export class BackendSentryService implements BackendSentryServiceInterface {
         .then(
           ({ BrowserClient, defaultStackParser, makeFetchTransport }) =>
             new BrowserClient({
-              dsn: this.config.dsn,
+              dsn: this.deps.dsn,
               enabled: true,
-              environment: this.config.getEnvironment(),
+              environment: this.deps.getEnvironment(),
               transport: makeFetchTransport,
               stackParser: defaultStackParser,
               integrations: [],
