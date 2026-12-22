@@ -40,6 +40,7 @@ export function setupContentScriptServicesWithLazySiteLogic(
         assetService: new TwitterVideoSummaryAssetService({
           fetch: globalThis.fetch.bind(globalThis),
         }),
+        supportsCss: (condition) => CSS.supports(condition),
       });
       return services.xVideoSummary;
     } else if (isTikTokHost(location)) {

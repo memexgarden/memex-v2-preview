@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://www.linkedin.com/feed/"}
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LinkedInContentScriptLogic } from "./linkedin-content-script-logic";
@@ -8,18 +9,29 @@ import { LinkedInContentScriptLogic } from "./linkedin-content-script-logic";
 const FEED = "https://www.linkedin.com/feed/update";
 const post = (id: number) => `urn:li:activity:${id}`;
 
-let stop: (() => Promise<void>) | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await stop?.();
-  stop = undefined;
+afterEach(() => {
   document.body.innerHTML = "";
   window.history.replaceState({}, "", "/feed/");
   vi.useRealTimers();
-  vi.restoreAllMocks();
 });
+
+/** The browser object `target`, with other values for some properties. */
+const withProperties = <Target extends object>(
+  target: Target,
+  properties: Record<string, unknown>,
+): Target =>
+  new Proxy(target, {
+    get(_, key) {
+      const value: unknown =
+        typeof key === "string" && key in properties
+          ? properties[key]
+          : Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 
 const item = (label: string, href?: string) => {
   const tag = href ? "a" : "div";
@@ -50,7 +62,7 @@ async function start({
   const emitted: Record<string, unknown>[] = [];
   const reported: unknown[] = [];
   const logged: unknown[] = [];
-  const logic = new LinkedInContentScriptLogic({
+  const deps = {
     document: page,
     services: { logger: { error: (message: string) => logged.push(message) } },
     bgModules: {
@@ -64,16 +76,18 @@ async function start({
         events: { emitDetached: (event: unknown) => reported.push(event) },
       },
     },
-  } as unknown as ConstructorParameters<typeof LinkedInContentScriptLogic>[0]);
-  if (withEvents) {
-    const events = new EventEmitter<ExtUIEvent>();
-    vi.spyOn(events, "emitDetached").mockImplementation((event) => {
-      emitted.push(event as unknown as Record<string, unknown>);
-    });
-    logic.attachEvents(events);
-  }
-  stop = () => logic.cleanup();
-  await logic.initialize();
+  } as unknown as ConstructorParameters<typeof LinkedInContentScriptLogic>[0];
+  const { logic } = await setupLogicTest({}, () => {
+    const created = new LinkedInContentScriptLogic(deps);
+    if (withEvents) {
+      const events = new EventEmitter<ExtUIEvent>();
+      events.listen((event) => {
+        emitted.push(event as unknown as Record<string, unknown>);
+      });
+      created.attachEvents(events);
+    }
+    return created;
+  });
   return { logic, saves, emitted, reported, logged };
 }
 
@@ -289,8 +303,16 @@ it("finds the post when the menu is outside of it", async () => {
 });
 
 it("opens the post in a new tab", async () => {
-  const open = vi.spyOn(window, "open").mockReturnValue(null);
-  const { logged } = await start();
+  const opened: unknown[][] = [];
+  const open = (...args: unknown[]) => {
+    opened.push(args);
+    return null;
+  };
+  const { logged } = await start({
+    page: withProperties(document, {
+      defaultView: withProperties(window, { open }),
+    }),
+  });
   show(feedMenu(post(1)));
   await settle();
   const openItem = byClass("open-post-menu-item");
@@ -301,7 +323,7 @@ it("opens the post in a new tab", async () => {
   delete openItem.dataset.linkedinPostUrl;
   click(openItem);
 
-  expect(open.mock.calls).toEqual([
+  expect(opened).toEqual([
     [`${FEED}/${post(1)}/`, "_blank", "noopener,noreferrer"],
     [`${FEED}/${post(1)}/`, "_blank", "noopener,noreferrer"],
   ]);
@@ -494,18 +516,11 @@ it("starts when the page is ready and only on LinkedIn", async () => {
     page.body.remove();
     const origin = `https://${hostname}`;
     const location = { hostname, href: `${origin}/`, origin };
-    return new Proxy(page, {
-      get(target, key) {
-        const value: unknown =
-          key === "location" ? location : Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
+    return withProperties(page, { location });
   };
   const labelsWhenReady = async (hostname: string, dispose = false) => {
     const page = pageOf(hostname);
     const { logic } = await start({ page });
-    stop = undefined;
     const body = page.createElement("body");
     body.innerHTML = feedMenu(post(1));
     page.documentElement.append(body);

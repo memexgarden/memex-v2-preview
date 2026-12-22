@@ -34,6 +34,7 @@ export function setupContentScriptServices(
     assetService: new TwitterVideoSummaryAssetService({
       fetch: globalThis.fetch.bind(globalThis),
     }),
+    supportsCss: (condition) => CSS.supports(condition),
   });
   services.tiktok = new TikTokContentScriptLogic(siteDeps);
   services.arxiv = new ArxivContentScriptLogic(siteDeps);

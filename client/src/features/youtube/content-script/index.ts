@@ -228,6 +228,7 @@ export class YoutubeShortsContentScriptLogic extends Logic<
           try: () =>
             this.deps.getServices().upgradeFlow.requestUpgradeFlow({
               source: "youtube-shorts-save",
+              windowObject: this.deps.window,
               pricingHeaderTitle: "You're out of credits",
             }),
           catch: (upgradeError) => upgradeError,

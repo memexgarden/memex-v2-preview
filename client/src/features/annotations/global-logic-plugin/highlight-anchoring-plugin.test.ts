@@ -5,13 +5,22 @@ import type {
   ContentEntity,
   DrawingSelectorEntity,
 } from "@app/common/features/page-interactions/types";
+import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
+  createHighlightAnchoringFixture,
   createTestSelector as selector,
   type Dependencies,
   OTHER_PAGE,
   PAGE,
-  setupHighlightAnchoring as setup,
 } from "./test-highlight-anchoring";
+
+async function setup(
+  params?: Parameters<typeof createHighlightAnchoringFixture>[0],
+) {
+  const { createLogic, ...fixture } = createHighlightAnchoringFixture(params);
+  const { logic } = await setupLogicTest({}, createLogic);
+  return { logic, ...fixture };
+}
 
 afterEach(() => {
   vi.useRealTimers();

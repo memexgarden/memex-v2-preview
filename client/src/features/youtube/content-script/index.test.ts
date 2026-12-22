@@ -9,7 +9,9 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import { createPageInteractionsBackground } from "@/features/app-runtime/create-page-interactions-background";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+import { AuthService } from "@/features/auth/services";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
+import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
@@ -200,6 +202,22 @@ function createPostgrestFetch(account: typeof LIKE_OFF) {
   return { fetch: fetchImpl, requests };
 }
 
+/** The window of the page. It records a page to open and does not open it. */
+function createPageWindow(onOpen: (url: string) => void): Window {
+  return new Proxy<Window>(window, {
+    get(target, key) {
+      if (key === "open") {
+        return (url: string | URL) => {
+          onOpen(String(url));
+          return null;
+        };
+      }
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 let dbSeq = 0;
 
 async function setupShortsPage(
@@ -233,13 +251,19 @@ async function setupShortsPage(
     getFunctionsUrl: () => API_URL,
     ...rpc,
   });
-  vi.spyOn(bgServices.auth, "getCurrentUser").mockResolvedValue({
-    uid: account.userId,
-    isAnonymous: false,
-    email: null,
-    displayName: null,
-    photoURL: null,
-    created_at: account.createdAt,
+  bgServices.auth = new (class extends AuthService {
+    override getCurrentUser = async () => ({
+      uid: account.userId,
+      isAnonymous: false,
+      email: null,
+      displayName: null,
+      photoURL: null,
+      created_at: account.createdAt,
+    });
+  })({
+    db,
+    getPublishableKey: () => "local-anon-key",
+    getApiUrl: () => API_URL,
   });
 
   const saveRequests: Array<Record<string, unknown> | undefined> = [];
@@ -285,9 +309,10 @@ async function setupShortsPage(
   });
   const bgModules =
     createRpcClient<BackgroundModuleRemoteInterfaces>(bgTransport);
+  const openedUrls: string[] = [];
   const contentScriptDeps = {
     webExtAPIs: setupMockChrome({ tabId: 1, baseUrl: API_URL }),
-    window,
+    window: createPageWindow((url) => openedUrls.push(url)),
     document,
     runtimeConfig: createAppRuntimeConfig(),
   };
@@ -347,7 +372,12 @@ async function setupShortsPage(
   uiEvents.listen((event) => {
     notifications.push(event);
   });
-  services.youtubeShorts.attachEvents(uiEvents);
+  // `siteLogics` starts the Shorts Logic, as in the content script.
+  const { logic: youtubeShorts } = await setupLogicTest(
+    { skipInitialization: true },
+    () => services.youtubeShorts,
+  );
+  youtubeShorts.attachEvents(uiEvents);
   await services.siteLogics.initialize();
 
   onTestFinished(async () => {
@@ -360,7 +390,8 @@ async function setupShortsPage(
   });
 
   return {
-    youtubeShorts: services.youtubeShorts,
+    youtubeShorts,
+    openedUrls,
     postgrest,
     saveRequests,
     capturedErrors,
@@ -382,7 +413,6 @@ const receiptSave = (tagId: string) => ({
 
 describe("YouTube Shorts content script", () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
@@ -483,12 +513,11 @@ describe("YouTube Shorts content script", () => {
         { errorCode: SAVE_INSUFFICIENT_CREDITS_ERROR_CODE },
       ),
     );
-    const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
 
     click("shorts-like-btn");
 
-    await vi.waitFor(() => expect(openWindow).toHaveBeenCalledOnce());
-    const pricingUrl = new URL(String(openWindow.mock.calls[0]![0]));
+    await vi.waitFor(() => expect(page.openedUrls).toHaveLength(1));
+    const pricingUrl = new URL(page.openedUrls[0]!);
     expect(Object.fromEntries(pricingUrl.searchParams)).toEqual({
       pricing: "1",
       pricingHeaderTitle: "You're out of credits",
@@ -503,7 +532,6 @@ describe("YouTube Shorts content script", () => {
     const message =
       "[CloudFunctionsService] save-content-entity could not reach Memex. Check your internet connection and try again.";
     page.failSavesWith(new Error(message));
-    const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
 
     click("shorts-bookmark-btn");
 
@@ -514,7 +542,7 @@ describe("YouTube Shorts content script", () => {
       options: { context: "cs-youtube-short-save", errorClass: "red" },
     });
     expect(page.statuses()).toEqual(["saving", "error"]);
-    expect(openWindow).not.toHaveBeenCalled();
+    expect(page.openedUrls).toEqual([]);
   });
 
   it("listens to clicks again only after a restart", async () => {

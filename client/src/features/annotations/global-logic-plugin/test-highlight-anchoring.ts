@@ -7,7 +7,6 @@ import type {
   TextSelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { createRuntimeConfig } from "@app/common/services/runtime-config";
-import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { HighlightElement } from "../highlighter";
 import { AnnotationHighlightingTestService } from "../services/annotation-highlighting-test-service";
@@ -135,7 +134,8 @@ class FakeBrowser implements AnnotationBrowserServiceInterface {
   }
 }
 
-export async function setupHighlightAnchoring(
+/** Fakes of one page with highlights, and the Logic that uses them. */
+export function createHighlightAnchoringFixture(
   params: {
     entities?: ContentEntity[];
     isWebApp?: boolean;
@@ -155,49 +155,46 @@ export async function setupHighlightAnchoring(
   const contentEntities = Object.fromEntries(
     [PAGE, ...(params.entities ?? [])].map((entity) => [entity.id, entity]),
   );
-  const { logic } = await setupLogicTest(
-    {},
-    () =>
-      new HighlightAnchoringGlobalLogicPlugin({
-        services: { logger },
-        getGlobalState: () => ({
-          currentContentEntity: PAGE.id,
-          contentEntities,
-          referencesByContentEntityId: {},
-          publicUserProfilesById: {},
-          user: { id: "me" } as never,
-          settings: {},
-        }),
-        annotations,
-        browser,
-        pageInteractions: {
-          updateSelector: async () => undefined as never,
-          openPageAndScrollToSelector: async () => undefined as never,
-          getContentEntities: async () => [],
-        },
-        webExtension: {
-          isCommandBridgeReady: () => true,
-          sendCommandBridgeMessage: async () => ({ status: "success" }),
-        } as Dependencies["webExtension"],
-        errorHandling: {
-          events: { emitDetached: (event: unknown) => reports.push(event) },
-        } as unknown as Dependencies["errorHandling"],
-        runtimeConfig: createRuntimeConfig({
-          environment: { publicOrigin: "https://memex.example", mode: "test" },
-        }),
-        buildFlags: { isWebApp: params.isWebApp ?? false },
-        events: {
-          listen: (listener) => incoming.listen(listener),
-          emitDetached: (event) => void events.push(event),
-        },
-        updateContentEntity: () => undefined,
-        deleteAnnotation: async () => undefined,
-        isExtensionContextInvalid: () => false,
-        ...params.overrides,
+  const createLogic = () =>
+    new HighlightAnchoringGlobalLogicPlugin({
+      services: { logger },
+      getGlobalState: () => ({
+        currentContentEntity: PAGE.id,
+        contentEntities,
+        referencesByContentEntityId: {},
+        publicUserProfilesById: {},
+        user: { id: "me" } as never,
+        settings: {},
       }),
-  );
+      annotations,
+      browser,
+      pageInteractions: {
+        updateSelector: async () => undefined as never,
+        openPageAndScrollToSelector: async () => undefined as never,
+        getContentEntities: async () => [],
+      },
+      webExtension: {
+        isCommandBridgeReady: () => true,
+        sendCommandBridgeMessage: async () => ({ status: "success" }),
+      } as Dependencies["webExtension"],
+      errorHandling: {
+        events: { emitDetached: (event: unknown) => reports.push(event) },
+      } as unknown as Dependencies["errorHandling"],
+      runtimeConfig: createRuntimeConfig({
+        environment: { publicOrigin: "https://memex.example", mode: "test" },
+      }),
+      buildFlags: { isWebApp: params.isWebApp ?? false },
+      events: {
+        listen: (listener) => incoming.listen(listener),
+        emitDetached: (event) => void events.push(event),
+      },
+      updateContentEntity: () => undefined,
+      deleteAnnotation: async () => undefined,
+      isExtensionContextInvalid: () => false,
+      ...params.overrides,
+    });
   return {
-    logic,
+    createLogic,
     logger,
     annotations,
     browser,

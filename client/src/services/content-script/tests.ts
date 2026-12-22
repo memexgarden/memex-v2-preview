@@ -52,6 +52,7 @@ export function setupContentScriptTestServices(
     xVideoSummary: new XVideoSummaryContentScriptLogic({
       ...deps,
       assetService: new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
+      supportsCss: (condition) => CSS.supports(condition),
     }),
     reddit: new RedditContentScriptLogic({
       document: deps.document,

@@ -1,22 +1,18 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://x.com/home"}
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XVideoSummaryContentScriptLogic } from "./index";
 
 const NOW = 1_700_000_000_000;
-let stop: (() => Promise<void>) | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  vi.stubGlobal("CSS", { supports: () => true });
 });
-afterEach(async () => {
-  await stop?.();
-  stop = undefined;
+afterEach(() => {
   document.body.innerHTML = "";
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 const settle = async () => {
@@ -35,6 +31,7 @@ async function start({
   findPage = () => Promise.resolve({ page: storedPage }),
   trackStart = () => Promise.resolve(),
   target = document,
+  supportsCss = () => true,
 }: {
   loadLogo?: () => Promise<string>;
   storedPage?: object;
@@ -43,14 +40,20 @@ async function start({
   findPage?: () => Promise<unknown>;
   trackStart?: () => Promise<void>;
   target?: Document;
+  supportsCss?: () => boolean;
 } = {}) {
   const emitted: Record<string, unknown>[] = [];
   const reported: unknown[] = [];
   const cached: unknown[] = [];
   const tracked: unknown[] = [];
   const logoLoads: string[] = [];
-  const logic = new XVideoSummaryContentScriptLogic({
+  const events = new EventEmitter<ExtUIEvent>();
+  events.listen((event) => {
+    emitted.push(event as unknown as Record<string, unknown>);
+  });
+  const deps = {
     document: target,
+    supportsCss,
     webExtAPIs: {
       runtime: { getURL: (path: string) => `extension:/${path}` },
     },
@@ -74,18 +77,16 @@ async function start({
     },
   } as unknown as ConstructorParameters<
     typeof XVideoSummaryContentScriptLogic
-  >[0]);
-  const events = new EventEmitter<ExtUIEvent>();
-  events.listen((event) => {
-    emitted.push(event as unknown as Record<string, unknown>);
+  >[0];
+  const { logic } = await setupLogicTest({}, () => {
+    const created = new XVideoSummaryContentScriptLogic(deps);
+    created.attachEvents(events, {
+      getUserId: () => userId ?? undefined,
+      getHighlightColor: () => color,
+      cacheEntities: (entities) => cached.push(...entities),
+    });
+    return created;
   });
-  logic.attachEvents(events, {
-    getUserId: () => userId ?? undefined,
-    getHighlightColor: () => color,
-    cacheEntities: (entities) => cached.push(...entities),
-  });
-  stop = () => logic.cleanup();
-  await logic.initialize();
   return { logic, events, emitted, reported, cached, tracked, logoLoads };
 }
 
@@ -190,7 +191,8 @@ it("keeps the image when the logo cannot be used", async () => {
 
 it("places the button beside the large play button of a preview", async () => {
   const preview = `<div><button data-testid="playButton" aria-label="Play this video">${icon}</button></div>`;
-  await start();
+  let supported = true;
+  await start({ supportsCss: () => supported });
   const first = show(preview);
   const second = show(preview);
   await settle();
@@ -209,7 +211,7 @@ it("places the button beside the large play button of a preview", async () => {
   );
   expect(button.querySelector("span > svg")!.getAttribute("width")).toBe("26");
 
-  vi.stubGlobal("CSS", { supports: () => false });
+  supported = false;
   const plain = show(preview);
   await settle();
   expect(buttons(plain)[0].style.position).toBe("");

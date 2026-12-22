@@ -37,6 +37,8 @@ type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
 type XVideoSummaryContentScriptLogicDeps = ContentScriptServicesDeps & {
   assetService: TwitterVideoSummaryAssetServiceInterface;
+  /** `CSS.supports` of the page. */
+  supportsCss: (condition: string) => boolean;
 };
 
 export class XVideoSummaryContentScriptLogic extends Logic<
@@ -213,7 +215,12 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     const sourceIcon = button.querySelector("svg");
     if (sourceIcon && sourceButton.matches(PREVIEW_PLAY_BUTTON_SELECTOR)) {
       replacePreviewPlayIcon(this.deps, button, sourceIcon, icon);
-      placeNextTo(sourceButton, button, () => ++previewPlayAnchorCount);
+      placeNextTo(
+        this.deps,
+        sourceButton,
+        button,
+        () => ++previewPlayAnchorCount,
+      );
     } else if (sourceIcon) {
       sourceIcon.replaceWith(icon);
     } else {

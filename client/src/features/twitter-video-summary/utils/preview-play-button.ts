@@ -31,11 +31,12 @@ export function replacePreviewPlayIcon(
  * button stays below the play button.
  */
 export function placeNextTo(
+  deps: { supportsCss: (condition: string) => boolean },
   sourceButton: HTMLButtonElement,
   button: HTMLButtonElement,
   nextAnchorNumber: () => number,
 ): void {
-  if (!CSS.supports("anchor-name: --memex-x-play")) {
+  if (!deps.supportsCss("anchor-name: --memex-x-play")) {
     return;
   }
   const anchorName = `--memex-x-play-${nextAnchorNumber()}`;
