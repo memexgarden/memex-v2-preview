@@ -1,4 +1,4 @@
-import { isUserLibraryTagAttachProvisioningDelayError } from "@app/common/features/page-interactions/storage";
+import { isUserLibraryTagAttachProvisioningDelayError } from "@app/common/features/page-interactions/utils/tag-row-mapping";
 
 export class TagAttachTargetNotReadyError extends Error {
   constructor(message: string) {

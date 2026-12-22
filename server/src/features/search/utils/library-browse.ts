@@ -3,9 +3,9 @@ import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import {
   mapHybridSearchRowsToContentEntities,
   mapSearchReferenceRows,
-  mapTagRowToEntity,
   type HybridSearchRow,
 } from "@app/common/features/page-interactions/storage";
+import { mapTagRowToEntity } from "@app/common/features/page-interactions/utils/tag-row-mapping";
 import type {
   SearchResultNotePresence,
   SearchResultNotePresenceByContentEntityId,
