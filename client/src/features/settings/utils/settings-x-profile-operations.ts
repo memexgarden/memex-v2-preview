@@ -217,7 +217,7 @@ export async function fetchProfileFromX(
           });
         }
         if (result.user) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
           ctx.deps.globalLogic.setCurrentUser(result.user);
           // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
           ctx.deps.globalLogic.cachePublicUserProfile?.(
@@ -297,7 +297,7 @@ export async function unlinkProfileFromX(
           profileEditError: null,
         });
         if (result.user) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
           ctx.deps.globalLogic.setCurrentUser(result.user);
           // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
           ctx.deps.globalLogic.cachePublicUserProfile?.(

@@ -81,7 +81,7 @@ export async function connectXSync(
     "xSyncConnectId",
     await ctx.deps.bgModules.auth.startXSyncConnect(),
   );
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X sync connect that the user started must finish also when the page has closed.
+  // oxlint-disable-next-line architecture/logic-signal -- not a user write: this can redirect the tab after Settings closed; tracked in memex-1qt1.
   await ctx.deps.bgModules.auth.linkOAuthIdentity("twitter", {
     scopes: getXSyncOAuthScopes(),
     redirectTo: redirectUrl.toString(),

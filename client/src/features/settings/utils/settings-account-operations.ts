@@ -239,7 +239,7 @@ export async function deleteAccount(
     .then(() => {
       if (taskFailure) throw taskFailure.error;
     });
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the account deletion must finish also when the page has closed.
+  // oxlint-disable-next-line architecture/logic-signal -- the account is deleted, so the app must leave the signed-in view also after Settings closed.
   window.location.assign(getMemexUrl("/auth"));
 }
 
@@ -273,7 +273,7 @@ export async function generateMcpApiKey(
           },
         });
       } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed key generation or follow-up read is reported also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed key generation or follow-up read is reported also when the page has closed. The follow-up reads are display work after close; tracked in memex-dgft.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
