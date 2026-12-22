@@ -1,19 +1,11 @@
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { SearchFilterFoldingLogic } from "./filter-folding-logic";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
 import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
-import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
-import { applyDashboardUrlImportEvent } from "./pending-search-entry-results";
-import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
 // web.tsx and grid-card-height-model.ts are over the size limit and keep this import path.
 export type { SearchSnippet } from "./search-logic-types";
-import {
-  getDashboardLoadBenchmark,
-  timeDashboardLoad,
-} from "@/utils/dashboard-load-benchmark";
 export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
   SEARCH_RESULTS_GRID_GAP_PX,
@@ -38,7 +30,6 @@ import type {
   SearchLogicState,
   SearchLogicProps,
 } from "./search-logic-types";
-import { PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS } from "./search-logic-constants";
 import {
   createInitialSearchState,
   getInitialDashboardSearchState,
@@ -80,6 +71,7 @@ import { createSearchStreamedSearch } from "./search-streamed-search";
 import { createSearchContentLoading } from "./search-content-loading";
 import { createSearchInitialUiState } from "./search-initial-ui-state";
 import { createSearchInputSync } from "./search-input-sync";
+import { createSearchLogicInitialization } from "./search-logic-initialization";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -374,6 +366,21 @@ export class SearchLogic extends Logic<
     filterActions: () => this.filterActions,
     view: () => this.view,
   });
+  private readonly lifecycle = createSearchLogicInitialization({
+    ...this.core,
+    runtime: this.runtime,
+    inputs: () => this.inputs,
+    container: () => this.container,
+    views: () => this.views,
+    initialLoad: () => this.initialLoad,
+    inbox: () => this.inbox,
+    source: () => this.source,
+    load: () => this.load,
+    postInitial: () => this.postInitial,
+    keyboard: () => this.keyboard,
+    merges: () => this.merges,
+    filterUpdates: () => this.filterUpdates,
+  });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
     isSurfaceActive: boolean | undefined,
@@ -425,440 +432,8 @@ export class SearchLogic extends Logic<
   loadMoreDomainFilters = this.filterOptions.loadMoreDomainFilters;
   setDomainFilterQuery = this.filterOptions.setDomainFilterQuery;
   toggleDomainFilter = this.filterOptions.toggleDomainFilter;
-
-  protected async onInitialize(): Promise<void> {
-    const signal = this.signal;
-    if (this.runtime.summaryRequestOwner !== signal) {
-      this.runtime.summaryRequestOwner = signal;
-      this.runtime.summaryRequest = new LatestRequest(signal);
-      this.setState({
-        savingVisitedSharedResourceId: null,
-        deletingVisitedSharedResourceId: null,
-        ...(this.state.selectSummaryState === "running"
-          ? {
-              selectSummaryState: "pristine" as const,
-              selectSummaryError: null,
-            }
-          : {}),
-      });
-    }
-    this.inputs.applyInitialInputs();
-    // The element's ref is not set again when this Logic restarts.
-    this.container.syncContainerResizeObserver();
-    const benchmark = getDashboardLoadBenchmark();
-    benchmark?.mark("search-logic:initialize:start");
-
-    const composerConnection = this.executeTask(
-      "composerConnection",
-      async () => {
-        try {
-          const hasComposerHostConnection =
-            await this.deps.bgModules.chatgptComposer.hasHostConnection();
-          this.setState({ hasComposerHostConnection });
-        } catch (error) {
-          this.deps.services.logger.error(
-            "Failed to load composer host connection",
-            { error },
-          );
-          throw error;
-        }
-      },
-    );
-
-    this.runtime.pendingScopeRefresh = false;
-    this.views.syncStateToCurrentSharedScope();
-
-    // Results can remain visible when UI preference initialization fails.
-    // Register saves before that work so a failure cannot leave the list unsubscribed.
-    this.listen(this.currentInputs.events, (event) => {
-      if (event.type === "contentEntitiesChanged") {
-        this.initialLoad.refreshResultsChangedElsewhere(
-          new Set(event.entityIds),
-        );
-        return;
-      }
-      if (event.type === "contentEntitiesResyncRequired") {
-        this.initialLoad.refreshResultsChangedElsewhere(null);
-        return;
-      }
-      // A replayed save leaves its failed save in a new state, which
-      // the list read at page load does not show.
-      if (event.type === "queuedSavesReplayed") {
-        if (this.inbox.shouldLoadFailedUrlInboxEntries()) {
-          void this.inbox.loadFailedUrlInboxEntries();
-        }
-        return;
-      }
-      if (event.type !== "entityCreated" && event.type !== "entityUpdated") {
-        return;
-      }
-
-      this.runtime.pendingEntityEvents?.push(event);
-      this.initialLoad.applyEntityEvent(event);
-    });
-    this.runtime.inputsReady = true;
-
-    const pendingDashboardViewId =
-      this.views.getPendingDashboardViewDeepLinkId();
-    if (pendingDashboardViewId != null) {
-      this.setState({ loadState: "running" });
-    }
-    // A browse can run entirely outside Qdrant. Start warming before
-    // that stream records activity and throttles focus events.
-    if (this.currentInputs.displayContext === "dashboard") {
-      this.registerCleanup(
-        listenForDashboardSearchWarmUp(
-          () =>
-            this.runtime.warmUpSearchInFlight ||
-            this.runtime.activeSearchStreams.size > 0 ||
-            this.currentInputs.sharedSearchScope != null ||
-            this.source.getTwitterBotDashboardTid() != null,
-          this.inputs.triggerDashboardSearchWarmUp,
-        ),
-      );
-    }
-    const initialContentLoad = timeDashboardLoad(
-      "search-logic:load-content",
-      async () => {
-        if (pendingDashboardViewId != null) {
-          await this.views.resolveInitialDashboardView(pendingDashboardViewId);
-          if (signal.aborted) {
-            return;
-          }
-        }
-        await this.loadContent({ performance: "page-load" });
-      },
-    ).catch((error: unknown) => {
-      // loadContent already recorded loadState: 'error' and errorMessage.
-      // Keep onInitialize alive so the user can retry and secondary loads
-      // (views, domains, inbox) still run after an initial search failure.
-      if (!signal.aborted) {
-        this.postInitial.markInitialSearchSettled();
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-initial-load-failed",
-            errorClass: "yellow",
-          },
-        });
-      }
-    });
-    const initialUiStateLoad = timeDashboardLoad(
-      "search-logic:init-ui-state",
-      () => this.initialLoad.loadInitialUiState(),
-    );
-
-    const [, didInitializeUiState] = await Promise.all([
-      initialContentLoad,
-      initialUiStateLoad,
-    ]);
-    if (!didInitializeUiState || signal.aborted) {
-      return;
-    }
-    this.postInitial.schedulePostInitialSearchLoads({
-      includeDashboardViews: true,
-    });
-    benchmark?.mark("search-logic:initialize:post-bootstrap");
-
-    if (
-      this.currentInputs.displayContext === "overlay-select" &&
-      this.currentInputs.editorInstanceId
-    ) {
-      this.listen(this.currentInputs.events, (event) => {
-        if (
-          event.type === "mentionKeyDown" &&
-          event.editorInstanceId === this.currentInputs.editorInstanceId
-        ) {
-          this.handleKeyboardEvent({
-            key: event.key,
-          } as React.KeyboardEvent<HTMLInputElement>);
-        }
-      });
-    }
-    this.listen(this.currentInputs.events, (event) => {
-      if (
-        event.type === "dashboardImageUploadStarted" &&
-        this.currentInputs.displayContext != null &&
-        PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS.has(
-          this.currentInputs.displayContext,
-        )
-      ) {
-        this.setState({
-          filteredResults: this.merges.upsertPendingImageUploadResult({
-            id: event.tempId,
-            type: "image",
-            description: event.fileName,
-            created_at: event.createdAt,
-            updated_at: event.createdAt,
-            isFake: true,
-            fakeType: "pending-image-upload",
-            renderKey: event.tempId,
-            pendingImageUpload: {
-              tempId: event.tempId,
-              contentEntityId: event.contentEntityId,
-              previewUrl: event.previewUrl,
-              fileName: event.fileName,
-              progress: event.progress,
-              status: "uploading",
-            },
-          } as SearchResultEntity),
-        });
-      }
-      if (
-        event.type === "dashboardMobileImageFetchStarted" &&
-        this.currentInputs.displayContext === "dashboard"
-      ) {
-        const createdAt = event.createdAt;
-        this.setState({
-          filteredResults: this.merges.upsertPendingMobileImageFetchResult({
-            id: event.tempId,
-            type: "image",
-            description: event.fileName || "Shared image",
-            created_at: createdAt,
-            updated_at: createdAt,
-            isFake: true,
-            fakeType: "pending-search-entry",
-            renderKey: event.tempId,
-            pendingSearchEntryLoadState: "running",
-            pendingSearchEntryDisplay: "placeholder",
-          } as SearchResultEntity),
-        });
-      }
-      if (
-        event.type === "dashboardMobileImageFetchFinished" &&
-        this.currentInputs.displayContext === "dashboard"
-      ) {
-        this.merges.removePendingSearchEntryResult({
-          id: event.tempId,
-        });
-      }
-      if (
-        event.type === "dashboardImageUploadProgress" &&
-        this.currentInputs.displayContext != null &&
-        PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS.has(
-          this.currentInputs.displayContext,
-        )
-      ) {
-        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
-          ...result,
-          pendingImageUpload: result.pendingImageUpload
-            ? {
-                ...result.pendingImageUpload,
-                progress: Math.max(
-                  result.pendingImageUpload.progress,
-                  event.progress,
-                ),
-              }
-            : result.pendingImageUpload,
-        }));
-      }
-      if (
-        event.type === "dashboardImageUploadProcessing" &&
-        this.currentInputs.displayContext != null &&
-        PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS.has(
-          this.currentInputs.displayContext,
-        )
-      ) {
-        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
-          ...result,
-          pendingImageUpload: result.pendingImageUpload
-            ? {
-                ...result.pendingImageUpload,
-                progress: 1,
-                status: "processing",
-                errorMessage: undefined,
-              }
-            : result.pendingImageUpload,
-        }));
-      }
-      if (
-        event.type === "dashboardImageUploadCompleted" &&
-        this.currentInputs.displayContext != null &&
-        PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS.has(
-          this.currentInputs.displayContext,
-        )
-      ) {
-        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
-          ...result,
-          isFake: false,
-          fakeType: undefined,
-          pendingImageUpload: result.pendingImageUpload
-            ? {
-                ...result.pendingImageUpload,
-                progress: 1,
-                status: "complete",
-                errorMessage: undefined,
-              }
-            : result.pendingImageUpload,
-        }));
-      }
-      if (
-        event.type === "dashboardImageUploadCancelled" &&
-        this.currentInputs.displayContext != null &&
-        PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS.has(
-          this.currentInputs.displayContext,
-        )
-      ) {
-        this.setState({
-          filteredResults: this.state.filteredResults.filter(
-            (result) =>
-              result.fakeType !== "pending-image-upload" ||
-              result.pendingImageUpload?.tempId !== event.tempId,
-          ),
-        });
-      }
-      if (
-        event.type === "dashboardImageUploadFailed" &&
-        this.currentInputs.displayContext != null &&
-        PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS.has(
-          this.currentInputs.displayContext,
-        )
-      ) {
-        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
-          ...result,
-          pendingImageUpload: result.pendingImageUpload
-            ? {
-                ...result.pendingImageUpload,
-                progress: 1,
-                status: "failed",
-                errorMessage: event.errorMessage,
-              }
-            : result.pendingImageUpload,
-        }));
-      }
-      if (
-        event.type === "dashboardPdfImportStarted" &&
-        this.currentInputs.displayContext === "dashboard"
-      ) {
-        this.setState({
-          filteredResults: this.merges.upsertPendingPdfImportResult({
-            id: event.tempId,
-            type: "pdf",
-            title: "",
-            url: "",
-            created_at: event.createdAt,
-            updated_at: event.createdAt,
-            status: "running",
-            isFake: true,
-            fakeType: "pending-pdf-import",
-            renderKey: event.tempId,
-            pendingPdfImport: {
-              tempId: event.tempId,
-              fileName: event.fileName,
-              status: "uploading",
-            },
-          } as SearchResultEntity),
-        });
-      }
-      if (
-        event.type === "dashboardPdfImportMetadataReady" &&
-        this.currentInputs.displayContext === "dashboard"
-      ) {
-        this.merges.updatePendingPdfImportResult(event.tempId, (result) => ({
-          ...result,
-          ...(typeof event.metadata.title === "string"
-            ? { title: event.metadata.title }
-            : {}),
-          updated_at: Date.now(),
-        }));
-      }
-      if (
-        event.type === "dashboardPdfImportCompleted" &&
-        this.currentInputs.displayContext === "dashboard"
-      ) {
-        const pendingIndex = this.state.filteredResults.findIndex(
-          (result) =>
-            result.fakeType === "pending-pdf-import" &&
-            result.pendingPdfImport?.tempId === event.tempId,
-        );
-        if (pendingIndex === -1) {
-          return;
-        }
-
-        const pendingResult = this.state.filteredResults[
-          pendingIndex
-        ] as SearchResultEntity;
-        const mergedEntity: SearchResultEntity = {
-          ...(event.entity as SearchResultEntity),
-          ...(pendingResult.renderKey != null
-            ? { renderKey: pendingResult.renderKey }
-            : {}),
-          isFake: false,
-          fakeType: undefined,
-          pendingPdfImport: {
-            tempId: event.tempId,
-            fileName: pendingResult.pendingPdfImport?.fileName ?? "",
-            status: "complete",
-          },
-        };
-
-        const dedupedResults = this.state.filteredResults.filter(
-          (result, index) =>
-            index === pendingIndex || result.id !== event.entity.id,
-        );
-        const nextPendingIndex = dedupedResults.findIndex(
-          (result) =>
-            result.fakeType === "pending-pdf-import" &&
-            result.pendingPdfImport?.tempId === event.tempId,
-        );
-        if (nextPendingIndex === -1) {
-          return;
-        }
-
-        const nextResults = [...dedupedResults];
-        nextResults[nextPendingIndex] = mergedEntity;
-        this.setState({
-          filteredResults: nextResults,
-        });
-      }
-      if (
-        event.type === "dashboardPdfImportFailed" &&
-        this.currentInputs.displayContext === "dashboard"
-      ) {
-        this.merges.updatePendingPdfImportResult(event.tempId, (result) => ({
-          ...result,
-          title:
-            ("title" in result && typeof result.title === "string"
-              ? result.title
-              : "") ||
-            result.pendingPdfImport?.fileName ||
-            "",
-          status: "failed",
-          pendingPdfImport: result.pendingPdfImport
-            ? {
-                ...result.pendingPdfImport,
-                status: "failed",
-                errorMessage: event.errorMessage,
-              }
-            : {
-                tempId: event.tempId,
-                fileName: "",
-                status: "failed",
-                errorMessage: event.errorMessage,
-              },
-        }));
-      }
-      if (this.currentInputs.displayContext === "dashboard") {
-        const urlImportPatch = applyDashboardUrlImportEvent({
-          event,
-          filteredResults: this.state.filteredResults,
-          query: this.state.query,
-          scopedContentEntityIds: this.currentInputs.contentEntitySet?.ids,
-        });
-        if (urlImportPatch != null) {
-          this.setState(urlImportPatch);
-        }
-      }
-      if (event.type === "sidebarClose") {
-        this.filterUpdates.notifyFiltersOpenChange(false);
-        this.setState({
-          isFiltersOpen: false,
-        });
-      }
-    });
-    benchmark?.mark("search-logic:initialize:done");
-    await composerConnection;
+  protected onInitialize(): Promise<void> {
+    return this.lifecycle.onInitialize();
   }
   toggleSelectionView() {
     return this.selection.toggleSelectionView();
