@@ -1,10 +1,8 @@
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
-import {
-  SafeOutboundRequestService,
-  type SafeOutboundRequestServiceInterface,
-} from "../../core/services/safe-outbound-request-service";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
 const REMOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const REMOTE_IMAGE_TIMEOUT_MS = 30_000;

@@ -1,23 +1,8 @@
 import type { BackendDatabaseClient } from "../database/database";
-
-export interface CloudFunctionServiceInterface {
-  invoke(
-    functionName: string,
-    body: unknown,
-    options?: { headers?: Record<string, string> },
-  ): Promise<unknown>;
-  callInternal<Output = unknown>(
-    options: InternalCallCloudFunctionOptions,
-  ): Promise<Output>;
-}
-
-export interface InternalCallCloudFunctionOptions {
-  functionName: string;
-  data: unknown;
-  region?: string;
-  includeServiceRoleAuth?: boolean;
-  headers?: Record<string, string>;
-}
+import type {
+  CloudFunctionServiceInterface,
+  InternalCallCloudFunctionOptions,
+} from "./types";
 
 export class CloudFunctionService implements CloudFunctionServiceInterface {
   constructor(

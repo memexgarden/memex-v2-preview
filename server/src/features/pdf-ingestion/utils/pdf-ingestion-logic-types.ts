@@ -5,7 +5,7 @@ import type {
 import type { OpenRouterServiceInterface } from "~/features/open-router/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendLogicProps } from "../../core/logic/types";
-import type { SafeOutboundRequestServiceInterface } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import type {
   PdfIngestionInitializeInput,
   PdfIngestionInitializeOutput,

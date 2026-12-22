@@ -8,6 +8,10 @@ import {
   type SafeOutboundDestination,
   type SafeOutboundResponse,
 } from "../utils/outbound-request-safety";
+import type {
+  SafeOutboundRequestServiceInterface,
+  SafeOutboundTransport,
+} from "./types";
 
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -19,18 +23,6 @@ const CROSS_ORIGIN_SAFE_HEADERS = new Set([
   "range",
   "user-agent",
 ]);
-
-/**
- * Sends one request hop to already-validated addresses. Runtimes that can bind
- * a connection to those addresses install one with
- * `setSafeOutboundTransport`; elsewhere `fetch` resolves the name again, and
- * only a network egress rule stops DNS rebinding.
- */
-export type SafeOutboundTransport = (
-  url: URL,
-  init: RequestInit,
-  addresses: readonly string[],
-) => Promise<Response>;
 
 // Process-wide, because each deployed function is a separate bundle with its
 // own copy of this module, while the server that hosts them installs it once.
@@ -47,29 +39,6 @@ export function setSafeOutboundTransport(
   transport: SafeOutboundTransport | null,
 ): void {
   (globalThis as TransportRegistry)[INSTALLED_TRANSPORT_KEY] = transport;
-}
-
-export interface SafeOutboundRequestServiceInterface {
-  fetchText(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<SafeOutboundResponse>;
-  fetchBytes(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<SafeOutboundBytesResponse>;
-  /**
-   * Returns a `Response` whose `url` is the final hop and whose body enforces
-   * the byte limit and total deadline while it is read.
-   */
-  fetchResponse(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<Response>;
-  assertAllowedDestination(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<void>;
 }
 
 async function resolveWithSystemDns(hostname: string): Promise<string[]> {

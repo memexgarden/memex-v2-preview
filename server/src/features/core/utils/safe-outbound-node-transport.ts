@@ -4,7 +4,7 @@ import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import type { SafeOutboundTransport } from "../services/safe-outbound-request-service";
+import type { SafeOutboundTransport } from "../services/types";
 
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 

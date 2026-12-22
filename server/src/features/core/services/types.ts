@@ -1,4 +1,9 @@
-import type { CoreServices, EdgeRuntimeServiceInterface } from "../types";
+import type { CoreServices } from "../types";
+import type {
+  OutboundRequestOptions,
+  SafeOutboundBytesResponse,
+  SafeOutboundResponse,
+} from "../utils/outbound-request-safety";
 import type { XCredentialSetupServiceInterface } from "../../twitter/services/types";
 import type {
   OpenRouterChatServiceInterface,
@@ -8,7 +13,7 @@ import type {
 import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
 import type { TwitterServiceInterface } from "../../twitter/types";
 import type { XOwnKeysServiceInterface } from "../../twitter/types";
-import type { FacebookServiceInterface } from "../../facebook/services/facebook-service";
+import type { FacebookServiceInterface } from "../../facebook/types";
 import type { InstagramServiceInterface } from "../../instagram/types";
 import type { TiktokServiceInterface } from "../../tiktok/types";
 import type { RumbleServiceInterface } from "../../rumble/types";
@@ -47,14 +52,70 @@ import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-ru
 import type { EmojiDataServiceInterface } from "../../emoji-data/services/emoji-data-service";
 import type { BlogServiceInterface } from "../../blog/types";
 import type { KindleClippingsServiceInterface } from "../../kindle-clippings/services/kindle-clippings-service";
-import type { CloudFunctionServiceInterface } from "./cloud-function-service";
 import type { LinkedInServiceInterface } from "../../linkedIn/types";
-import type { SafeOutboundRequestServiceInterface } from "./safe-outbound-request-service";
 import type { RemoteImageServiceInterface } from "../../images/services/remote-image-service";
 import type { CryptoServiceInterface } from "@app/common/services/crypto";
-import type { BackendSentryServiceInterface } from "../../error-handling/services/backend-sentry-service";
+import type { BackendSentryServiceInterface } from "../../error-handling/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
 import type { MemexV1StoredWebHtmlServiceInterface } from "../../memex-v1-migration/utils/source";
+
+export interface EdgeRuntimeServiceInterface {
+  getWaitUntil(): ((promise: Promise<unknown>) => void) | null;
+}
+
+export interface CloudFunctionServiceInterface {
+  invoke(
+    functionName: string,
+    body: unknown,
+    options?: { headers?: Record<string, string> },
+  ): Promise<unknown>;
+  callInternal<Output = unknown>(
+    options: InternalCallCloudFunctionOptions,
+  ): Promise<Output>;
+}
+
+export interface InternalCallCloudFunctionOptions {
+  functionName: string;
+  data: unknown;
+  region?: string;
+  includeServiceRoleAuth?: boolean;
+  headers?: Record<string, string>;
+}
+
+/**
+ * Sends one request hop to already-validated addresses. Runtimes that can bind
+ * a connection to those addresses install one with
+ * `setSafeOutboundTransport`; elsewhere `fetch` resolves the name again, and
+ * only a network egress rule stops DNS rebinding.
+ */
+export type SafeOutboundTransport = (
+  url: URL,
+  init: RequestInit,
+  addresses: readonly string[],
+) => Promise<Response>;
+
+export interface SafeOutboundRequestServiceInterface {
+  fetchText(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Promise<SafeOutboundResponse>;
+  fetchBytes(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Promise<SafeOutboundBytesResponse>;
+  /**
+   * Returns a `Response` whose `url` is the final hop and whose body enforces
+   * the byte limit and total deadline while it is read.
+   */
+  fetchResponse(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Promise<Response>;
+  assertAllowedDestination(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Promise<void>;
+}
 
 export interface AssemblyAIServiceInterface {
   transcribeAudioFile(

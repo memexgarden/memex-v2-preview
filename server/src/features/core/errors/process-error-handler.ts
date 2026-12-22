@@ -1,9 +1,8 @@
 import { backendLogger } from "../live/backend-logger";
-import { getEnv } from "../utils/env";
 import type {
   BackendSentryCaptureOptions,
   BackendSentryServiceInterface,
-} from "../../error-handling/services/backend-sentry-service";
+} from "../../error-handling/types";
 
 let processSentryService: BackendSentryServiceInterface | undefined;
 
@@ -90,14 +89,9 @@ export async function captureBackendSentryException(
   { flushTimeoutMs = DEFAULT_SENTRY_FLUSH_TIMEOUT_MS } = {},
 ): Promise<boolean> {
   try {
-    const { BackendSentryService } =
-      await import("../../error-handling/services/backend-sentry-service");
-    processSentryService ??= new BackendSentryService({
-      dsn: getEnv("SENTRY_DSN"),
-      isEnabled: () =>
-        Boolean(getEnv("SENTRY_DSN")) && process.env.NODE_ENV !== "test",
-      getEnvironment: () => process.env.NODE_ENV || "production",
-    });
+    const { createProcessSentryService } =
+      await import("../live/create-process-sentry-service");
+    processSentryService ??= createProcessSentryService();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), flushTimeoutMs);

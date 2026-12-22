@@ -1,7 +1,7 @@
 import type {
   CloudFunctionServiceInterface,
   InternalCallCloudFunctionOptions,
-} from "../../core/services/cloud-function-service";
+} from "../../core/services/types";
 
 export async function callInternalCloudFunction<Output = unknown>(
   service: CloudFunctionServiceInterface,
