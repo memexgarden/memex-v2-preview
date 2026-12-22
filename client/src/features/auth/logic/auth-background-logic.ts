@@ -42,7 +42,6 @@ import {
   isMemexUrl,
 } from "@/utils/memex-url-utils";
 import { getNewUserLandingUrl } from "../utils/new-user-onboarding-url";
-import { sleep } from "@/utils/sleep";
 import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
 import {
   EXTENSION_ONBOARDING_QUERY_PARAM,
@@ -60,16 +59,9 @@ import type { AuthBrowserWindow } from "../services/types";
 import { getApiUrl } from "@/setup/api-url";
 import {
   getClientTimeZone,
-  isDeletedAccountError,
   isLinkableAuthUser,
   isRecentlyCreatedAuthUser,
-  isWebAuthCallbackRoute,
 } from "../utils/auth-user-checks";
-import {
-  areUserEntitlementsEquivalent,
-  isCacheableUser,
-  mapPageProfileToUserDoc,
-} from "../utils/current-user-profile";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 import {
   consumeXSyncConnectProviderToken,
@@ -81,9 +73,23 @@ import {
   initializeUser,
   type InitializeUserOptions,
 } from "../utils/initialize-user";
+import { CurrentUserPlugin } from "./current-user-plugin";
+import { commitCurrentUser } from "../utils/commit-current-user";
+import { getCurrentUser, refreshCurrentUser } from "../utils/get-current-user";
+import { hydrateCurrentUserBootBundle } from "../utils/hydrate-boot-bundle";
+import { hydrateCurrentUser } from "../utils/hydrate-current-user";
+import type { AuthOperationContext } from "../utils/operation-context";
+import { readUserDoc, waitForUserDoc } from "../utils/read-user-doc";
+import { redirectNewUser } from "../utils/redirect-new-user";
+import {
+  updateStoredUserOnboardingPath,
+  updateStoredUserSettings,
+} from "../utils/update-stored-user";
+import { withUserHydrationTimeout } from "../utils/user-hydration-timeout";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 declare const self: ServiceWorkerGlobalScope;
 type AuthBackgroundPlugins = {
+  currentUser: CurrentUserPlugin;
   userInitialization: UserInitializationPlugin;
 };
 export class AuthBackgroundLogic extends LogicWithRPC<
@@ -93,22 +99,13 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   AuthBackgroundRemoteInterface,
   AuthBackgroundPlugins
 > {
-  private static USER_HYDRATION_TIMEOUT_MS = 15000;
-  private static USER_DOC_RETRY_ATTEMPTS = 8;
-  private static USER_DOC_RETRY_INTERVAL_MS = 250;
   private pendingOAuthResolvable: Resolvable<{
     isNewUser?: boolean;
   } | void> | null = null;
   private pendingOAuthOptions: OAuthRequestOptions | null = null;
   private isSyncSetup = false;
-  private currentUser: UserDoc | null = null;
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private hasCompletedInitialAuthRead = false;
-  private lastHydratedAuthUserId: string | null | undefined = undefined;
-  private pendingHydration: Promise<UserDoc | null> | null = null;
-  private pendingHydrationUserId: string | null | undefined = undefined;
-  private currentUserRevalidationPromise: Promise<void> | null = null;
-  private currentUserRevalidationUserId: string | null = null;
   private extensionOnboardingHandoffInProgress = false;
   async initializeUserFn(
     options?: InitializeUserOptions,
@@ -236,7 +233,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     }
     const authUser = providerAuthUser;
     const isNewUser = authUser ? isRecentlyCreatedAuthUser(authUser) : false;
-    const user = await this.handleAuthUserUpdate(authUser);
+    const user = await hydrateCurrentUser(this.operationContext(), authUser);
     if (authUser && !user) {
       throw new Error(
         "Authenticated session created, but user profile could not be loaded",
@@ -259,16 +256,12 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       return result;
     }
     const refreshedUser =
-      (await this.readUserDoc(authUser)) ??
-      (await this.waitForUserDoc(authUser, 1));
+      (await readUserDoc(this.operationContext(), authUser)) ??
+      (await waitForUserDoc(this.operationContext(), authUser, 1));
     if (refreshedUser) {
-      this.setCurrentUserCache(refreshedUser);
-      this.lastHydratedAuthUserId = authUser.uid;
-      await this.persistCurrentUserCache();
-      this.events.emitDetached({
-        type: "authStateChanged",
+      await commitCurrentUser(this.operationContext(), {
         user: refreshedUser,
-        hasAuthSession: true,
+        authUserId: authUser.uid,
       });
     }
     return result;
@@ -331,12 +324,12 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.storage.user.updateUser(authUser.uid, {
       featurebaseSignedUp: true,
     });
-    const user = await this.readUserDoc(authUser);
+    const user = await readUserDoc(this.operationContext(), authUser);
     if (!user) {
       return null;
     }
-    this.setCurrentUserCache(user);
-    await this.persistCurrentUserCache().catch(() => undefined);
+    this.plugins.currentUser.setUser(user);
+    await this.plugins.currentUser.persist().catch(() => undefined);
     this.events.emitDetached({
       type: "authStateChanged",
       user,
@@ -411,7 +404,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   constructor(
     deps: Deps,
     private readonly migrationBackground: AuthMigrationBackgroundLogic,
-    private readonly currentUserCacheStorage: AuthCurrentUserCacheStorage,
+    currentUserCacheStorage: AuthCurrentUserCacheStorage,
     private readonly authStorage: AuthStorage,
   ) {
     super({
@@ -423,10 +416,33 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         migrationState: "idle",
       },
       plugins: {
+        currentUser: () => new CurrentUserPlugin({ currentUserCacheStorage }),
         userInitialization: (pluginDeps) =>
           new UserInitializationPlugin(pluginDeps),
       },
     });
+  }
+  /**
+   * A method, not a field: each RPC call has its own receiver, and only that
+   * receiver has the tab of the call.
+   */
+  private operationContext(): AuthOperationContext {
+    const { services, storage, extensionBrowser, isWebApp } = this.deps;
+    return {
+      auth: services.auth,
+      cloudFunctions: services.cloudFunctions,
+      logger: services.logger,
+      userStorage: storage.user,
+      extensionBrowser,
+      isWebApp,
+      ...this.plugins,
+      events: this.events,
+      callingTabId: this.rpcContext?.callingTabId,
+      getCurrentAuthUser: () => this.getCurrentAuthUser(),
+      setCurrentAuthUser: (authUser) => {
+        this.currentAuthUser = authUser;
+      },
+    };
   }
   async storeTwitterClaimDashboardNotice(
     notice: TwitterClaimDashboardNotice,
@@ -477,7 +493,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         this.initialSyncPromise.catch(() => undefined);
       }
       this.setupAuthChangeListener();
-      const hadBootstrappedUser = this.currentUser != null;
+      const hadBootstrappedUser = this.plugins.currentUser.user != null;
       let initialAuthReadSucceeded = false;
       try {
         const authUser = await timeDashboardLoad(
@@ -495,7 +511,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       }
       this.hasCompletedInitialAuthRead = true;
       if (initialAuthReadSucceeded && this.currentAuthUser == null) {
-        await this.clearCurrentUserCache().catch(() => undefined);
+        await this.plugins.currentUser.clear().catch(() => undefined);
         this.events.emitDetached({
           type: "authStateChanged",
           user: null,
@@ -504,9 +520,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       } else if (
         hadBootstrappedUser &&
         this.currentAuthUser != null &&
-        this.currentUser?.id !== this.currentAuthUser.uid
+        this.plugins.currentUser.user?.id !== this.currentAuthUser.uid
       ) {
-        await this.clearCurrentUserCache().catch(() => undefined);
+        await this.plugins.currentUser.clear().catch(() => undefined);
       }
     }
   }
@@ -523,368 +539,29 @@ export class AuthBackgroundLogic extends LogicWithRPC<
           return;
         }
         if (previousAuthUserId !== nextAuthUserId) {
-          this.setCurrentUserCache(
-            this.currentUser?.id === nextAuthUserId ? this.currentUser : null,
+          this.plugins.currentUser.setUser(
+            this.plugins.currentUser.user?.id === nextAuthUserId
+              ? this.plugins.currentUser.user
+              : null,
           );
-          void this.persistCurrentUserCache().catch(() => undefined);
+          void this.plugins.currentUser.persist().catch(() => undefined);
         }
-        void this.handleAuthUserUpdate(authUser).catch((error) => {
-          this.deps.services.logger.error(
-            "Failed to hydrate user after auth change",
-            { error },
-          );
-          this.events.emitDetached({
-            type: "authStateChanged",
-            user: null,
-            hasAuthSession: authUser != null,
-          });
-        });
+        void hydrateCurrentUser(this.operationContext(), authUser).catch(
+          (error) => {
+            this.deps.services.logger.error(
+              "Failed to hydrate user after auth change",
+              { error },
+            );
+            this.events.emitDetached({
+              type: "authStateChanged",
+              user: null,
+              hasAuthSession: authUser != null,
+            });
+          },
+        );
       },
     );
     this.registerCleanup(unsubscribe);
-  }
-  private setCurrentUserCache(user: UserDoc | null): void {
-    this.currentUser = user;
-    this.lastHydratedAuthUserId = user?.id ?? null;
-  }
-  private async persistCurrentUserCache(): Promise<void> {
-    const user = this.currentUser;
-    if (!user) {
-      await this.currentUserCacheStorage.remove();
-      return;
-    }
-    await this.currentUserCacheStorage.set({
-      user,
-    });
-  }
-  private async clearCurrentUserCache(): Promise<void> {
-    this.setCurrentUserCache(null);
-    await this.persistCurrentUserCache();
-  }
-  private async restoreCurrentUserCache(
-    authUser: AuthUser,
-  ): Promise<UserDoc | null> {
-    const cached = await this.currentUserCacheStorage.get().catch(() => null);
-    if (
-      !cached ||
-      !isCacheableUser(cached.user) ||
-      cached.user.id !== authUser.uid
-    ) {
-      return null;
-    }
-    this.setCurrentUserCache(cached.user);
-    return cached.user;
-  }
-  private async isCachedCurrentUserStale(
-    authUser: AuthUser,
-    user: UserDoc,
-  ): Promise<boolean> {
-    if (user.id !== authUser.uid) {
-      return true;
-    }
-    if (
-      typeof this.deps.storage.user.getCurrentUserProfileVersion !== "function"
-    ) {
-      return true;
-    }
-    let version: {
-      userId: string;
-      updated_at: number;
-      betaChannel: boolean;
-    } | null = null;
-    try {
-      version = await this.deps.storage.user.getCurrentUserProfileVersion(
-        authUser.uid,
-      );
-    } catch (error) {
-      this.deps.services.logger.warn(
-        "Failed to check cached user profile freshness; refreshing profile",
-        { error },
-      );
-      return true;
-    }
-    if (!version || version.userId !== authUser.uid) {
-      return true;
-    }
-    let currentEntitlements: UsageEntitlement | null = null;
-    try {
-      currentEntitlements =
-        await this.deps.storage.user.getCurrentUserEntitlement(authUser.uid);
-    } catch (error) {
-      this.deps.services.logger.warn(
-        "Failed to check cached user entitlement freshness; refreshing profile",
-        { error },
-      );
-      return true;
-    }
-    if (
-      !areUserEntitlementsEquivalent(
-        user.entitlements ?? null,
-        currentEntitlements,
-      )
-    ) {
-      return true;
-    }
-    return (
-      version.updated_at > user.updated_at ||
-      version.betaChannel !== (user.betaChannel === true)
-    );
-  }
-  private revalidateCurrentUserInBackground(
-    authUser: AuthUser,
-    cachedUser: UserDoc,
-  ): void {
-    if (
-      this.currentUserRevalidationPromise &&
-      this.currentUserRevalidationUserId === authUser.uid
-    ) {
-      return;
-    }
-    const revalidation = (async () => {
-      const isStale = await this.isCachedCurrentUserStale(authUser, cachedUser);
-      if (!isStale) {
-        return;
-      }
-      const freshUser = await this.readUserDoc(authUser);
-      if (!freshUser || freshUser.id !== authUser.uid) {
-        return;
-      }
-      const currentAuthUser = await this.deps.services.auth.getCurrentUser();
-      if (currentAuthUser?.uid !== authUser.uid) {
-        return;
-      }
-      this.setCurrentUserCache(freshUser);
-      await this.persistCurrentUserCache();
-      this.events.emitDetached({
-        type: "authStateChanged",
-        user: freshUser,
-        hasAuthSession: true,
-      });
-    })();
-    this.currentUserRevalidationPromise = revalidation;
-    this.currentUserRevalidationUserId = authUser.uid;
-    void revalidation
-      .catch((error) => {
-        this.deps.services.logger.warn(
-          "Failed to revalidate cached current user profile",
-          { error },
-        );
-      })
-      .finally(() => {
-        if (this.currentUserRevalidationPromise === revalidation) {
-          this.currentUserRevalidationPromise = null;
-          this.currentUserRevalidationUserId = null;
-        }
-      });
-  }
-  private async readUserDoc(authUser: AuthUser): Promise<UserDoc | null> {
-    return timeDashboardLoad(
-      "auth.user-doc:get-page-user-profile",
-      async () => {
-        const pageProfile =
-          typeof this.deps.storage.user.getPageUserProfile === "function"
-            ? await this.deps.storage.user.getPageUserProfile(authUser.uid)
-            : null;
-        if (!pageProfile) {
-          return this.deps.storage.user.getUser(authUser.uid);
-        }
-        if (pageProfile.userId !== authUser.uid) {
-          return null;
-        }
-        return mapPageProfileToUserDoc({
-          authUser,
-          pageProfile,
-          currentUser: this.currentUser,
-        });
-      },
-    );
-  }
-  private async waitForUserDoc(
-    authUser: AuthUser,
-    attempts = AuthBackgroundLogic.USER_DOC_RETRY_ATTEMPTS,
-  ): Promise<UserDoc | null> {
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const user = await this.readUserDoc(authUser);
-      if (user) {
-        return user;
-      }
-      if (attempt < attempts - 1) {
-        await sleep(AuthBackgroundLogic.USER_DOC_RETRY_INTERVAL_MS);
-      }
-    }
-    return null;
-  }
-  private async withUserHydrationTimeout<T>(
-    operation: Promise<T>,
-    description: string,
-  ): Promise<T> {
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        operation,
-        new Promise<T>((_, reject) => {
-          timeoutId = setTimeout(() => {
-            reject(
-              new Error(
-                `${description} timed out after ${AuthBackgroundLogic.USER_HYDRATION_TIMEOUT_MS}ms`,
-              ),
-            );
-          }, AuthBackgroundLogic.USER_HYDRATION_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      if (timeoutId != null) {
-        clearTimeout(timeoutId);
-      }
-    }
-  }
-  private async clearDeletedAccountSessionIfNeeded(
-    error: unknown,
-  ): Promise<boolean> {
-    if (!isDeletedAccountError(error)) {
-      return false;
-    }
-    await this.clearCurrentUserCache();
-    await this.deps.services.auth.signOut();
-    return true;
-  }
-  private async handleAuthUserUpdate(authUser: AuthUser | null) {
-    const nextAuthUserId = authUser?.uid ?? null;
-    if (
-      this.pendingHydration != null &&
-      this.pendingHydrationUserId === nextAuthUserId
-    ) {
-      return this.pendingHydration;
-    }
-    if (this.lastHydratedAuthUserId === nextAuthUserId) {
-      if (
-        !authUser ||
-        !this.currentUser ||
-        !(await this.isCachedCurrentUserStale(authUser, this.currentUser))
-      ) {
-        return this.currentUser;
-      }
-      this.lastHydratedAuthUserId = undefined;
-    }
-    const hydration = (async (): Promise<UserDoc | null> => {
-      const webSubscriptionProviderId =
-        authUser &&
-        isWebAuthCallbackRoute(this.deps.isWebApp) &&
-        (authUser.providerId === "chatgpt" ||
-          authUser.providerId === "claude" ||
-          authUser.providerId === "grok")
-          ? authUser.providerId
-          : null;
-      if (authUser && webSubscriptionProviderId) {
-        const session = await this.deps.services.auth
-          .refreshIdToken()
-          .catch(() => null);
-        await this.plugins.userInitialization.initializeOnce({
-          userId: authUser.uid,
-          accessToken: session?.accessToken,
-          providerId: webSubscriptionProviderId,
-          providerToken: session?.providerToken,
-        });
-      }
-      if (authUser) {
-        const restoredUser = await this.restoreCurrentUserCache(authUser);
-        if (
-          restoredUser &&
-          !(await this.isCachedCurrentUserStale(authUser, restoredUser))
-        ) {
-          this.lastHydratedAuthUserId = authUser.uid;
-          this.events.emitDetached({
-            type: "authStateChanged",
-            user: restoredUser,
-            hasAuthSession: true,
-          });
-          return restoredUser;
-        }
-      }
-      let effectiveAuthUser = authUser;
-      let user = authUser ? await this.readUserDoc(authUser) : null;
-
-      // When auth session exists but user record doesn't (e.g. just after OAuth redirect),
-      // wait for explicit initialization owners to finish and for storage replication.
-      if (authUser && !user) {
-        try {
-          const pendingInitialization =
-            this.plugins.userInitialization.getPending(authUser.uid);
-          if (pendingInitialization) {
-            await pendingInitialization;
-          } else if (
-            isWebAuthCallbackRoute(this.deps.isWebApp) &&
-            !webSubscriptionProviderId
-          ) {
-            const session = await this.deps.services.auth
-              .refreshIdToken()
-              .catch(() => null);
-            await this.plugins.userInitialization.initializeOnce({
-              userId: authUser.uid,
-              accessToken: session?.accessToken,
-            });
-          }
-          user = await timeDashboardLoad(
-            "auth.handle-auth-user-update:wait-for-user-doc",
-            () => this.waitForUserDoc(authUser),
-          );
-          if (!user) {
-            const latestAuthUser =
-              await this.deps.services.auth.getCurrentUser();
-            if (latestAuthUser?.uid !== authUser.uid) {
-              effectiveAuthUser = latestAuthUser;
-            }
-          }
-          if (user) {
-            const isNewUser = isRecentlyCreatedAuthUser(authUser);
-            await this.handleNewUserRedirection({
-              isNewUser,
-              user,
-            });
-          }
-        } catch (e) {
-          const clearedDeletedAccountSession =
-            await this.clearDeletedAccountSessionIfNeeded(e).catch(
-              (signOutError) => {
-                this.deps.services.logger.error(
-                  "Failed to clear deleted-account auth session",
-                  { error: signOutError },
-                );
-                return false;
-              },
-            );
-          if (clearedDeletedAccountSession) {
-            effectiveAuthUser = null;
-          }
-          this.deps.services.logger.error(
-            "Failed to initialize user for auth session",
-            { error: e },
-          );
-        }
-      }
-      this.setCurrentUserCache(user);
-      this.lastHydratedAuthUserId =
-        user || effectiveAuthUser == null
-          ? (effectiveAuthUser?.uid ?? null)
-          : undefined;
-      await this.persistCurrentUserCache();
-      this.events.emitDetached({
-        type: "authStateChanged",
-        user,
-        hasAuthSession: effectiveAuthUser != null,
-      });
-      return user;
-    })();
-    this.pendingHydration = hydration;
-    this.pendingHydrationUserId = nextAuthUserId;
-    try {
-      return await hydration;
-    } finally {
-      if (this.pendingHydration === hydration) {
-        this.pendingHydration = null;
-        this.pendingHydrationUserId = undefined;
-      }
-    }
   }
   async getCurrentAuthUser(): Promise<AuthUser | null> {
     if (
@@ -921,8 +598,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
     const authUser = await this.getCurrentAuthUser();
-    const user = await this.withUserHydrationTimeout(
-      this.handleAuthUserUpdate(authUser),
+    const user = await withUserHydrationTimeout(
+      hydrateCurrentUser(this.operationContext(), authUser),
       "Auth current user profile hydration",
     );
     if (authUser && user?.id !== authUser.uid) {
@@ -930,72 +607,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     }
     return user;
   }
-  /**
-   * Confirms the session and reads the user's profile, public profile and
-   * library resources in one call. Callers of getCachedCurrentUser wait for
-   * it instead of starting their own profile reads. Returns null when there
-   * is no session, on the auth callback route, or when the user has no
-   * profile yet; a failed read is thrown to the caller.
-   */
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
-    const authUser = await this.getCurrentAuthUser();
-    if (!authUser || isWebAuthCallbackRoute(this.deps.isWebApp)) {
-      return null;
-    }
-
-    const bootRead = (async (): Promise<CurrentUserBootResult | null> => {
-      await this.restoreCurrentUserCache(authUser);
-      const previousUser = this.currentUser;
-      const bundle = await this.deps.storage.user.getCurrentUserBootBundle();
-      const latestAuthUser = await this.getCurrentAuthUser();
-      if (
-        latestAuthUser?.uid !== authUser.uid ||
-        bundle.userId !== authUser.uid ||
-        !bundle.profile
-      ) {
-        return null;
-      }
-      const user = mapPageProfileToUserDoc({
-        authUser,
-        pageProfile: bundle.profile,
-        currentUser: this.currentUser,
-      });
-      this.setCurrentUserCache(user);
-      if (JSON.stringify(previousUser) !== JSON.stringify(user)) {
-        await this.persistCurrentUserCache();
-        this.events.emitDetached({
-          type: "authStateChanged",
-          user,
-          hasAuthSession: true,
-        });
-      }
-      return {
-        user,
-        publicProfile: bundle.publicProfile,
-        libraryResources: bundle.libraryResources,
-      };
-    })();
-
-    const hydration = bootRead.then((result) =>
-      result ? result.user : this.currentUser,
-    );
-    this.pendingHydration = hydration;
-    this.pendingHydrationUserId = authUser.uid;
-    try {
-      return await this.withUserHydrationTimeout(
-        bootRead,
-        "Auth current user boot bundle",
-      );
-    } finally {
-      void hydration
-        .catch(() => undefined)
-        .finally(() => {
-          if (this.pendingHydration === hydration) {
-            this.pendingHydration = null;
-            this.pendingHydrationUserId = undefined;
-          }
-        });
-    }
+    return hydrateCurrentUserBootBundle(this.operationContext());
   }
   async getCurrentUserMemexHandle(): Promise<{
     userId: string;
@@ -1019,64 +632,33 @@ export class AuthBackgroundLogic extends LogicWithRPC<
    * it at once and the profile hydration confirms the session afterwards.
    */
   async readCachedCurrentUserForBoot(): Promise<UserDoc | null> {
-    const cached = await this.currentUserCacheStorage.get();
-    return cached && isCacheableUser(cached.user) ? cached.user : null;
+    return this.plugins.currentUser.readStoredUser();
   }
   async getCachedCurrentUser(): Promise<UserDoc | null> {
-    if (this.pendingHydration != null) {
-      return this.withUserHydrationTimeout(
-        this.pendingHydration,
+    const { pendingHydration, user } = this.plugins.currentUser;
+    if (pendingHydration != null) {
+      return withUserHydrationTimeout(
+        pendingHydration,
         "Auth cached current user hydration",
       );
     }
-    return this.currentUser;
+    return user;
   }
   async updateCachedCurrentUserSettings(params: {
     userId: string;
     settings: UserSettings;
   }): Promise<void> {
-    const cachedUser =
-      this.currentUser == null
-        ? await this.readCachedCurrentUserForBoot()
-        : null;
-    const authUser = await this.getCurrentAuthUser();
-    const currentUser = this.currentUser ?? cachedUser;
-    if (authUser?.uid !== params.userId || currentUser?.id !== params.userId) {
-      return;
-    }
-    this.setCurrentUserCache({
-      ...currentUser,
-      settings: params.settings,
-    });
-    await this.persistCurrentUserCache();
+    return updateStoredUserSettings(this.operationContext(), params);
   }
-  /**
-   * Onboarding writes the profile's onboarding path directly. The boot
-   * routes on the cached profile before it refreshes it, so the cache takes
-   * each saved path.
-   */
   async updateCachedCurrentUserOnboardingPath(
     onboardingPath: OnboardingPathDoc,
     expectedUserId?: string,
   ): Promise<void> {
-    const authUser = await this.getCurrentAuthUser().catch(() => null);
-    if (expectedUserId != null && authUser?.uid !== expectedUserId) {
-      return;
-    }
-    const currentUser =
-      this.currentUser ??
-      (authUser ? await this.restoreCurrentUserCache(authUser) : null);
-    if (!currentUser) {
-      return;
-    }
-    if (authUser && currentUser.id !== authUser.uid) {
-      return;
-    }
-    this.setCurrentUserCache({
-      ...currentUser,
+    return updateStoredUserOnboardingPath(
+      this.operationContext(),
       onboardingPath,
-    });
-    await this.persistCurrentUserCache();
+      expectedUserId,
+    );
   }
   async getCurrentUser(
     openIfNotLoggedIn = false,
@@ -1084,94 +666,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       refreshIfStale?: boolean;
     } = {},
   ) {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser && openIfNotLoggedIn) {
-      await this.clearCurrentUserCache();
-      if (this.deps.extensionBrowser.hasTabMethod("create")) {
-        await this.deps.extensionBrowser.createTab({
-          url: getMemexUrl("/auth"),
-        });
-      }
-      return null;
-    } else if (!authUser) {
-      await this.clearCurrentUserCache();
-      return null;
-    }
-    if (
-      this.pendingHydration != null &&
-      this.pendingHydrationUserId === authUser.uid
-    ) {
-      const hydratedUser = await this.withUserHydrationTimeout(
-        this.pendingHydration,
-        "Auth current user hydration",
-      );
-      if (hydratedUser?.id === authUser.uid) {
-        return hydratedUser;
-      }
-      if (this.currentUser && this.currentUser.id === authUser.uid) {
-        return this.currentUser;
-      }
-      return null;
-    }
-    const shouldRevalidateCachedUser = options.refreshIfStale !== false;
-    if (this.currentUser && this.currentUser.id === authUser.uid) {
-      if (shouldRevalidateCachedUser) {
-        this.revalidateCurrentUserInBackground(authUser, this.currentUser);
-      }
-      return this.currentUser;
-    }
-    const restoredUser =
-      this.currentUser?.id === authUser.uid
-        ? this.currentUser
-        : await this.restoreCurrentUserCache(authUser);
-    if (restoredUser) {
-      if (shouldRevalidateCachedUser) {
-        this.revalidateCurrentUserInBackground(authUser, restoredUser);
-      }
-      return restoredUser;
-    }
-    this.lastHydratedAuthUserId = undefined;
-    const user = await this.withUserHydrationTimeout(
-      this.handleAuthUserUpdate(authUser),
-      "Auth current user hydration",
-    );
-    if (user?.id === authUser.uid) {
-      return user;
-    }
-    return null;
+    return getCurrentUser(this.operationContext(), openIfNotLoggedIn, options);
   }
   async refreshCurrentUser(openIfNotLoggedIn = false) {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser && openIfNotLoggedIn) {
-      await this.clearCurrentUserCache();
-      if (this.deps.extensionBrowser.hasTabMethod("create")) {
-        await this.deps.extensionBrowser.createTab({
-          url: getMemexUrl("/auth"),
-        });
-      }
-      return null;
-    } else if (!authUser) {
-      await this.clearCurrentUserCache();
-      return null;
-    }
-    const user = await this.withUserHydrationTimeout(
-      this.readUserDoc(authUser),
-      "Auth user profile refresh",
-    );
-    if (user) {
-      this.setCurrentUserCache(user);
-      this.lastHydratedAuthUserId = authUser.uid;
-      await this.persistCurrentUserCache();
-      return user;
-    }
-    await this.withUserHydrationTimeout(
-      this.handleAuthUserUpdate(authUser),
-      "Auth user refresh hydration",
-    );
-    if (this.currentUser && this.currentUser.id === authUser.uid) {
-      return this.currentUser;
-    }
-    return null;
+    return refreshCurrentUser(this.operationContext(), openIfNotLoggedIn);
   }
   private async ensureAnonymousUserWithMetadata(
     userMetadata?: Record<string, string | number | boolean | null>,
@@ -1198,15 +696,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         userId: existingAuthUser.uid,
         accessToken: session?.accessToken,
       });
-      const initializedUser = await this.waitForUserDoc(existingAuthUser);
+      const initializedUser = await waitForUserDoc(
+        this.operationContext(),
+        existingAuthUser,
+      );
       if (initializedUser) {
-        this.setCurrentUserCache(initializedUser);
-        this.lastHydratedAuthUserId = existingAuthUser.uid;
-        await this.persistCurrentUserCache();
-        this.events.emitDetached({
-          type: "authStateChanged",
+        await commitCurrentUser(this.operationContext(), {
           user: initializedUser,
-          hasAuthSession: true,
+          authUserId: existingAuthUser.uid,
         });
       }
       return initializedUser;
@@ -1226,15 +723,11 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       accessToken: session?.accessToken,
     });
     const user =
-      (await this.readUserDoc(authUser)) ??
-      (await this.waitForUserDoc(authUser));
-    this.setCurrentUserCache(user);
-    this.lastHydratedAuthUserId = authUser.uid;
-    await this.persistCurrentUserCache();
-    this.events.emitDetached({
-      type: "authStateChanged",
+      (await readUserDoc(this.operationContext(), authUser)) ??
+      (await waitForUserDoc(this.operationContext(), authUser));
+    await commitCurrentUser(this.operationContext(), {
       user,
-      hasAuthSession: true,
+      authUserId: authUser.uid,
     });
     return user;
   }
@@ -1262,18 +755,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
           }),
         );
     const user =
-      (await this.readUserDoc(authUser)) ??
-      (await this.waitForUserDoc(authUser));
+      (await readUserDoc(this.operationContext(), authUser)) ??
+      (await waitForUserDoc(this.operationContext(), authUser));
     if (!user) {
       throw new Error("Landing demo user profile is unavailable");
     }
-    this.setCurrentUserCache(user);
-    this.lastHydratedAuthUserId = user.id;
-    await this.persistCurrentUserCache();
-    this.events.emitDetached({
-      type: "authStateChanged",
+    await commitCurrentUser(this.operationContext(), {
       user,
-      hasAuthSession: true,
+      authUserId: user.id,
     });
     return user;
   }
@@ -1300,13 +789,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       ...user,
       onboardingPath,
     };
-    this.setCurrentUserCache(convertedUser);
-    this.lastHydratedAuthUserId = authUser.uid;
-    await this.persistCurrentUserCache();
-    this.events.emitDetached({
-      type: "authStateChanged",
+    await commitCurrentUser(this.operationContext(), {
       user: convertedUser,
-      hasAuthSession: true,
+      authUserId: authUser.uid,
     });
     return convertedUser;
   }
@@ -1333,14 +818,16 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       throw new Error("Shared invite could not be opened");
     }
     const user =
-      this.currentUser?.id === authUser.uid ? this.currentUser : null;
+      this.plugins.currentUser.user?.id === authUser.uid
+        ? this.plugins.currentUser.user
+        : null;
     this.events.emitDetached({
       type: "authStateChanged",
       user,
       hasAuthSession: true,
     });
-    void this.withUserHydrationTimeout(
-      this.handleAuthUserUpdate(authUser),
+    void withUserHydrationTimeout(
+      hydrateCurrentUser(this.operationContext(), authUser),
       "Shared invite anonymous user hydration",
     ).catch((error) => {
       this.deps.services.logger.error(
@@ -1385,18 +872,15 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     if (!user) {
       throw new Error("Failed to get user");
     }
-    await this.handleNewUserRedirection({
+    await redirectNewUser(this.operationContext(), {
       isNewUser,
+      tabId: this.rpcContext?.callingTabId,
       user,
     });
     this.currentAuthUser = authUser;
-    this.setCurrentUserCache(user);
-    this.lastHydratedAuthUserId = authUser.uid;
-    await this.persistCurrentUserCache();
-    this.events.emitDetached({
-      type: "authStateChanged",
+    await commitCurrentUser(this.operationContext(), {
       user,
-      hasAuthSession: true,
+      authUserId: authUser.uid,
     });
     return {
       ...user,
@@ -1517,7 +1001,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.storage.user.updateUser(authUser.uid, {
       email,
     });
-    this.lastHydratedAuthUserId = undefined;
+    this.plugins.currentUser.setHydratedAuthUserId(undefined);
     const hydratedAuthUser = {
       ...convertedAuthUser,
       email,
@@ -1525,18 +1009,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     };
     this.currentAuthUser = hydratedAuthUser;
     const user =
-      (await this.readUserDoc(hydratedAuthUser)) ??
-      (await this.waitForUserDoc(hydratedAuthUser));
+      (await readUserDoc(this.operationContext(), hydratedAuthUser)) ??
+      (await waitForUserDoc(this.operationContext(), hydratedAuthUser));
     if (!user) {
       throw new Error("Failed to refresh converted anonymous user");
     }
-    this.setCurrentUserCache(user);
-    this.lastHydratedAuthUserId = hydratedAuthUser.uid;
-    await this.persistCurrentUserCache();
-    this.events.emitDetached({
-      type: "authStateChanged",
+    await commitCurrentUser(this.operationContext(), {
       user,
-      hasAuthSession: true,
+      authUserId: hydratedAuthUser.uid,
     });
     return {
       ...user,
@@ -1546,7 +1026,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async setCurrentUserEntitlements(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    if (!this.currentUser) {
+    if (!this.plugins.currentUser.user) {
       return;
     }
     await this.setCurrentUserEntitlementsInMemory(entitlements);
@@ -1554,17 +1034,17 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async setCurrentUserEntitlementsInMemory(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    if (!this.currentUser) {
+    if (!this.plugins.currentUser.user) {
       return;
     }
-    this.setCurrentUserCache({
-      ...this.currentUser,
+    this.plugins.currentUser.setUser({
+      ...this.plugins.currentUser.user,
       entitlements: entitlements ?? undefined,
     });
-    await this.persistCurrentUserCache();
+    await this.plugins.currentUser.persist();
     await this.events.emit({
       type: "authStateChanged",
-      user: this.currentUser,
+      user: this.plugins.currentUser.user,
       hasAuthSession: true,
     });
     await this.broadcastCurrentUserEntitlementsToContentScripts(entitlements);
@@ -1590,7 +1070,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   }
   async signOut() {
     await this.unlinkExtensionSessionForSignOut();
-    await this.clearCurrentUserCache();
+    await this.plugins.currentUser.clear();
     await this.deps.services.auth.signOut();
   }
   // The other side of this browser keeps its own session but must not
@@ -1614,7 +1094,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   }
   async deleteAccount() {
     await this.deps.services.cloudFunctions.call("delete-user-account", {});
-    await this.clearCurrentUserCache();
+    await this.plugins.currentUser.clear();
   }
   private async loginWithOAuth(
     requestingTabId: number,
@@ -1636,7 +1116,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       if (!user) {
         throw new Error("Failed to get user");
       }
-      await this.handleNewUserRedirection({
+      await redirectNewUser(this.operationContext(), {
         isNewUser,
         tabId: requestingTabId,
         user,
@@ -2262,12 +1742,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         ...user,
         onboardingPath: syncedPath,
       };
-      this.setCurrentUserCache(syncedUser);
-      await this.persistCurrentUserCache();
-      this.events.emitDetached({
-        type: "authStateChanged",
+      await commitCurrentUser(this.operationContext(), {
         user: syncedUser,
-        hasAuthSession: true,
       });
     }
     const nextPath = didSync ? syncedPath : onboardingPath;
@@ -2310,39 +1786,5 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       path.progress.onboarding_complete == null &&
       path.progress.questionnaire == null
     );
-  }
-  private async handleNewUserRedirection(params: {
-    isNewUser?: boolean;
-    tabId?: number;
-    user?: UserDoc;
-  }) {
-    if (!params.isNewUser) {
-      return;
-    }
-
-    // Web auth surfaces resolve onboarding after refreshing the user doc.
-    if (this.deps.isWebApp) {
-      return;
-    }
-    const tutorialUrl = getNewUserLandingUrl({
-      onboardingPath: params.user?.onboardingPath,
-      search: typeof window === "undefined" ? "" : window.location.search,
-    });
-    const tabId = params.tabId ?? this.rpcContext?.callingTabId;
-    if (
-      tabId != null &&
-      this.deps.extensionBrowser.hasTabs() &&
-      this.deps.extensionBrowser.hasTabMethod("update")
-    ) {
-      await this.deps.extensionBrowser
-        .updateTab(tabId, {
-          url: tutorialUrl,
-        })
-        .catch((e) => {
-          this.deps.services.logger.error("Failed to redirect to tutorial", {
-            error: e,
-          });
-        });
-    }
   }
 }
