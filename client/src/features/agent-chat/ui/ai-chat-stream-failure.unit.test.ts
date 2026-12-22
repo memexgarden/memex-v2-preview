@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished } from "vitest";
-import type { AiExecutionErrorCode } from "@app/common/features/ai-runtime";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import {
   CAPTURED_MESSAGE_ID_A,
@@ -22,7 +21,9 @@ async function setup(
 /** Sends the prompt and fails its reply with this provider error. */
 async function failReply(
   test: Awaited<ReturnType<typeof setup>>,
-  error: { code: AiExecutionErrorCode },
+  error: {
+    code: typeof AUTHENTICATION_REQUIRED_ERROR_CODE | "provider_unavailable";
+  },
 ) {
   const sending = test.sendSteveJobsPrompt(1);
   const stream = await test.streams.next();
