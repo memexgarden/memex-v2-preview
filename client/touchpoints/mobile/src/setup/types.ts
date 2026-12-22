@@ -2,7 +2,7 @@ import type { StoredShellTheme } from "~/features/global-ui-state/storage";
 import type { Background } from "~/background/types";
 import type { Services } from "~/services/types";
 import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
-import type { MobileInstanceBackgroundRemoteInterface } from "~/features/welcome/logic/mobile-instance-background-logic";
+import type { MobileInstanceBackgroundRemoteInterface } from "~/features/welcome/logic/types";
 
 export interface AppDependencies {
   background: Background;

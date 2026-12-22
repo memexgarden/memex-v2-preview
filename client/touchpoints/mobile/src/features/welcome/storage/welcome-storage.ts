@@ -1,4 +1,9 @@
-import { parseQueue, upgradeV1Entry, type QueuedLinkSave } from "./save-queue";
+import { parseQueue, upgradeV1Entry } from "./save-queue";
+import type {
+  QueuedLinkSave,
+  WelcomeAsyncStorage,
+  WelcomeStorageInterface,
+} from "./types";
 
 const QUEUE_KEY = "memex:mobile-link-save-queue:v2";
 // v1 entries name their backend `supabaseUrl`. Early hosted builds stored the
@@ -13,24 +18,6 @@ const WEB_UI_THEME_FALLBACK_STORAGE_KEY = "ui-theme";
 
 const MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY =
   "memex-mobile-action-sidebar-visible-v1";
-
-export interface WelcomeAsyncStorage {
-  getItem(key: string): Promise<string | null>;
-  setItem(key: string, value: string): Promise<void>;
-  removeItem(key: string): Promise<void>;
-}
-
-export interface WelcomeStorageInterface {
-  getMobileActionSidebarVisibility(): Promise<boolean | null>;
-  setMobileActionSidebarVisibility(isVisible: boolean): Promise<void>;
-  readLinkSaveQueue(): Promise<QueuedLinkSave[]>;
-  writeLinkSaveQueue(items: QueuedLinkSave[]): Promise<void>;
-  buildPreloadStorageStatements(params: {
-    sharedPayload?: unknown;
-    colorThemePreference: "light" | "dark" | "system";
-  }): string;
-  buildSharePayloadInjectionScript(params: { sharedPayload: unknown }): string;
-}
 
 export class WelcomeStorage implements WelcomeStorageInterface {
   constructor(private readonly deps: { asyncStorage: WelcomeAsyncStorage }) {}

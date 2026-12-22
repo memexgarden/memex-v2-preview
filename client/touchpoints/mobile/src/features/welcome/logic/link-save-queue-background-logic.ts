@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { Services } from "~/services/types";
 import {
@@ -5,8 +6,7 @@ import {
   nativeAuthIssuerMatchesBackend,
 } from "~/utils/backend-origin";
 import { getJwtIssuer, getJwtSubject } from "~/utils/jwt";
-import type { QueuedLinkSave } from "../storage/save-queue";
-import type { WelcomeStorageInterface } from "../storage/welcome-storage";
+import type { QueuedLinkSave, WelcomeStorageInterface } from "../storage/types";
 import type {
   LinkSaveQueueAuth,
   LinkSaveQueueEvent,
@@ -37,7 +37,10 @@ interface LinkSaveQueueBackgroundDependencies {
   >;
 }
 
-export class LinkSaveQueueBackgroundLogic {
+export class LinkSaveQueueBackgroundLogic extends Logic<
+  LinkSaveQueueBackgroundDependencies,
+  Record<string, never>
+> {
   readonly remoteInterface: LinkSaveQueueRemoteInterface = {
     enqueue: this.enqueue.bind(this),
     retry: this.retry.bind(this),
@@ -72,7 +75,8 @@ export class LinkSaveQueueBackgroundLogic {
   private listeners = new Set<(event: LinkSaveQueueEvent) => void>();
   private readonly apiUrl: string;
 
-  constructor(private readonly deps: LinkSaveQueueBackgroundDependencies) {
+  constructor(deps: LinkSaveQueueBackgroundDependencies) {
+    super({ deps, initialState: {} });
     this.apiUrl = canonicalMobileBackendOrigin(
       deps.services.nativeRuntime.getNativeMobileApiUrl(),
     );

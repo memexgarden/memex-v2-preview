@@ -3,10 +3,10 @@ import type { GlobalUIBackgroundRemoteInterface } from "~/features/global-ui-sta
 import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/mobile-content-script-background-logic";
 import type {
   LinkSaveQueueRemoteInterface,
+  MobileInstanceBackgroundRemoteInterface,
   SavedPageBackgroundRemoteInterface,
   WelcomeBackgroundRemoteInterface,
 } from "~/features/welcome/logic/types";
-import type { MobileInstanceBackgroundRemoteInterface } from "~/features/welcome/logic/mobile-instance-background-logic";
 
 export interface Background {
   linkSaveQueue: LinkSaveQueueRemoteInterface;

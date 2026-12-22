@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { WelcomeCloudServiceInterface } from "../services/types";
 import type {
@@ -5,7 +6,14 @@ import type {
   SavedPageContext,
 } from "./types";
 
-export class SavedPageBackgroundLogic {
+interface SavedPageBackgroundDependencies {
+  welcomeCloud: Pick<WelcomeCloudServiceInterface, "savePageAnnotation">;
+}
+
+export class SavedPageBackgroundLogic extends Logic<
+  SavedPageBackgroundDependencies,
+  Record<string, never>
+> {
   readonly remoteInterface: SavedPageBackgroundRemoteInterface = {
     loadSavedPage: this.loadSavedPage.bind(this),
     loadSavedPageTags: this.loadSavedPageTags.bind(this),
@@ -13,11 +21,9 @@ export class SavedPageBackgroundLogic {
     savePageNote: this.savePageNote.bind(this),
   };
 
-  constructor(
-    private readonly deps: {
-      welcomeCloud: Pick<WelcomeCloudServiceInterface, "savePageAnnotation">;
-    },
-  ) {}
+  constructor(deps: SavedPageBackgroundDependencies) {
+    super({ deps, initialState: {} });
+  }
 
   private async storage(context: SavedPageContext) {
     const { createSavedPageStorage } =

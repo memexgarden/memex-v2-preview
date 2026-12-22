@@ -1,15 +1,6 @@
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { canonicalMobileBackendOrigin } from "~/utils/backend-origin";
-
-export interface QueuedLinkSave {
-  id: string;
-  userId: string;
-  apiUrl: string;
-  url: string;
-  createdAt: number;
-  status: "pending" | "sending" | "failed";
-  error?: string;
-}
+import type { QueuedLinkSave } from "./types";
 
 const V1_HOSTED_BACKEND_URL = "https://rubctkzqxcdgkbbcprnu.supabase.co";
 

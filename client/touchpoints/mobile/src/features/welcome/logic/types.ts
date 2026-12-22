@@ -3,7 +3,8 @@ import type {
   AnnotationEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { QueuedLinkSave } from "../storage/save-queue";
+import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
+import type { QueuedLinkSave } from "../storage/types";
 
 export interface WelcomeBackgroundRemoteInterface {
   saveSidebarPage(params: {
@@ -81,4 +82,15 @@ export interface LinkSaveQueueRemoteInterface {
   configureAuth(auth: LinkSaveQueueAuth | null): void;
   getSnapshot(): LinkSaveQueueSnapshot;
   subscribe(listener: (event: LinkSaveQueueEvent) => void): () => void;
+}
+
+export interface MobileInstanceBackgroundDependencies extends NativeHostInstance {
+  /** Stores the origin (null: the default deployment) and reloads the app; rejects when the instance cannot be reached. */
+  selectInstance: (origin: string | null) => Promise<void>;
+}
+
+export interface MobileInstanceBackgroundRemoteInterface {
+  getInstance(): NativeHostInstance;
+  /** A normalised origin, or null for the default deployment. Resolves only if the reload does not happen. */
+  selectInstance(origin: string | null): Promise<void>;
 }

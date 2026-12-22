@@ -1,4 +1,5 @@
-import type { WelcomeStorageInterface } from "../storage/welcome-storage";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { WelcomeStorageInterface } from "../storage/types";
 import type { WelcomeBackgroundRemoteInterface } from "./types";
 import type {
   NativeRuntimeServiceInterface,
@@ -11,10 +12,14 @@ export interface WelcomeBackgroundDependencies {
   storage: WelcomeStorageInterface;
 }
 
-export class WelcomeBackgroundLogic {
+export class WelcomeBackgroundLogic extends Logic<
+  WelcomeBackgroundDependencies,
+  Record<string, never>
+> {
   readonly remoteInterface: WelcomeBackgroundRemoteInterface;
 
   constructor(deps: WelcomeBackgroundDependencies) {
+    super({ deps, initialState: {} });
     this.remoteInterface = {
       saveSidebarPage: async ({ url, authSession }) => {
         await deps.welcomeCloud.saveContentEntity({

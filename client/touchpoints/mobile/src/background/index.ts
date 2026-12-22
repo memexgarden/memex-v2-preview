@@ -7,10 +7,8 @@ import { calculateSha256Hex } from "~/utils/sha256";
 import { WelcomeBackgroundLogic } from "~/features/welcome/logic/welcome-background-logic";
 import { SavedPageBackgroundLogic } from "~/features/welcome/logic/saved-page-background-logic";
 import { LinkSaveQueueBackgroundLogic } from "~/features/welcome/logic/link-save-queue-background-logic";
-import {
-  MobileInstanceBackgroundLogic,
-  type MobileInstanceBackgroundDependencies,
-} from "~/features/welcome/logic/mobile-instance-background-logic";
+import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
+import type { MobileInstanceBackgroundDependencies } from "~/features/welcome/logic/types";
 import { WelcomeStorage } from "~/features/welcome/storage/welcome-storage";
 import type { Services } from "~/services/types";
 import type { MobileStorageModules } from "~/storage";
