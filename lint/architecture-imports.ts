@@ -72,6 +72,10 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
         "'{{subpath}}' is not an export of {{name}}. List it in `exports` of {{workspace}}/package.json, without a wildcard. " +
         DOC +
         " (`common` workspace).",
+      testSupport:
+        "'{{target}}' is a test support file, so only test code imports it. Move code that the product needs to another file. " +
+        DOC +
+        " (Layout of src/).",
     },
   },
   create(context) {
@@ -80,6 +84,9 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
     if (!file) {
       return {};
     }
+
+    // Playwright files and test setup in a `tests/` folder are not product code.
+    const isProduct = !file.isTest && !file.inSrc.split("/").includes("tests");
 
     // Tests and composition roots may use any feature, but they reach another
     // workspace only through its package, as the code they test does.
@@ -96,6 +103,14 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
     return importVisitors((node, source) => {
       const target = importedFile(context, source);
       if (!target) {
+        return;
+      }
+      if (isProduct && target.isTest) {
+        context.report({
+          node,
+          messageId: "testSupport",
+          data: { target: target.inSrc },
+        });
         return;
       }
       if (target.workspace !== file.workspace) {
