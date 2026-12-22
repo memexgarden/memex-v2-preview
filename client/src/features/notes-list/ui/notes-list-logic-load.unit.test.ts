@@ -404,6 +404,20 @@ describe("NotesListLogic source selection", () => {
     expect(logic.state.selectedSharedSourceNotesLoadState).toBe("success");
   });
 
+  it("loads the notes of a shared source with empty cached references", async () => {
+    const { logic, globalLogic } = await setupNotesListLogicTest({
+      globalState: {
+        referencesByContentEntityId: {
+          [sharedKey("shared-2")]: { contentEntityIds: [] },
+        },
+      },
+    });
+
+    await logic.selectSharedNoteSource("shared-2");
+
+    expect(globalLogic.loadNotesForContentId).toHaveBeenCalledTimes(2);
+  });
+
   it("shows and logs a failed shared notes load", async () => {
     const error = new Error("gone");
     const { logic, globalLogic, logger } = await setupNotesListLogicTest();
@@ -447,23 +461,41 @@ describe("NotesListLogic source selection", () => {
     }
   });
 
-  it("loads my notes when no cached note is of the user", async () => {
+  it("loads my notes when no cached note of the content is of the user", async () => {
     const otherNote = buildAnnotationEntity("note-1", "Other", {
       user_id: "user-2",
     });
+    const myNote = buildAnnotationEntity("note-2", "Mine", {
+      user_id: "user-1",
+    });
     const { logic, globalLogic, globalState } = await setupNotesListLogicTest({
-      globalState: { user, contentEntities: { "note-1": otherNote } },
+      globalState: {
+        user,
+        contentEntities: { "note-1": otherNote, "note-2": myNote },
+      },
     });
     globalState.referencesByContentEntityId[CONTENT_ID] = {
       contentEntityIds: [{ id: "note-1" }],
     };
     globalState.referencesByContentEntityId["shared:shared-1:other"] = {
-      contentEntityIds: [{ id: "note-1" }],
+      contentEntityIds: [{ id: "note-2" }],
+    };
+    globalState.referencesByContentEntityId[`other:${CONTENT_ID}`] = {
+      contentEntityIds: [{ id: "note-2" }],
     };
 
     await logic.selectMyNotes();
 
     expect(globalLogic.loadNotesForContentId.mock.calls[1]?.[1]).toBe(true);
+  });
+
+  it("loads my notes without a user also when the cache has notes", async () => {
+    const { logic, globalLogic, globalState } = await setupNotesListLogicTest();
+    globalState.notesLoadStateByContentEntityId[CONTENT_ID] = "success";
+
+    await logic.selectMyNotes();
+
+    expect(globalLogic.loadNotesForContentId).toHaveBeenCalledTimes(2);
   });
 
   it("loads my replies of an annotation without force", async () => {
