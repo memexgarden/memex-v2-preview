@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  QdrantSearchStorage,
   type QdrantPoint,
   type QdrantSearchQuery,
 } from "./qdrant-search-storage";
-import { createTestQdrantHttp } from "./test-qdrant-http";
+import { testQdrantHttp } from "../utils/test-qdrant-http";
+
+const createTestQdrantHttp = testQdrantHttp(
+  (config) => new QdrantSearchStorage(config),
+);
 
 const uuid = (index: number) =>
   `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;

@@ -9,7 +9,6 @@ import {
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import {
   type createDirectSearchQueries,
@@ -17,8 +16,15 @@ import {
 } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import * as embeddings from "./search-chunk-embedding-storage";
+import * as chunks from "./search-chunk-storage";
 
 type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
+/** The arguments of a storage function after its database and settings. */
+type Args<T> = T extends (first: never, ...args: infer Rest) => unknown
+  ? Rest
+  : never;
+
 export class SearchStorage {
   constructor(
     private readonly db: BackendDatabaseClient,
@@ -302,136 +308,20 @@ export class SearchStorage {
     }
   }
 
-  async getSearchChunks(params: {
-    contentEntityId: string;
-    searchChunkIds?: string[];
-    onlyMissingEmbeddings?: boolean;
-    onlyPendingEmbeddings?: boolean;
-    ordinalStart?: number;
-    ordinalEnd?: number;
-  }): Promise<
-    Array<{
-      id: string;
-      chunk_type: string;
-      ordinal: number;
-      text: string;
-      metadata: CommonJson | null;
-      embedding_status: string | null;
-      model_version: string | null;
-      embedding_updated_at: string | null;
-    }>
-  > {
-    const pageSize = 500;
-    const buildQuery = () => {
-      let query = this.db
-        .from("content_search_chunks")
-        .select(
-          "id, chunk_type, ordinal, text:chunk_text, metadata, embedding_status, model_version, embedding_updated_at",
-        )
-        .eq("content_entity_id", params.contentEntityId);
-      if (params.searchChunkIds) {
-        query = query.in("id", params.searchChunkIds);
-      }
-      if (params.onlyPendingEmbeddings) {
-        query = query.eq("embedding_status", "pending");
-      }
-      if (params.onlyMissingEmbeddings) {
-        query = query.or("model_version.is.null,embedding_updated_at.is.null");
-      }
-      if (params.ordinalStart !== undefined) {
-        query = query.gte("ordinal", params.ordinalStart);
-      }
-      if (params.ordinalEnd !== undefined) {
-        query = query.lt("ordinal", params.ordinalEnd);
-      }
-      return query
-        .order("ordinal", { ascending: true })
-        .order("id", { ascending: true });
-    };
-
-    const rows: Array<{
-      id: string;
-      chunk_type: string;
-      ordinal: number;
-      text: string;
-      metadata: CommonJson | null;
-      embedding_status: string | null;
-      model_version: string | null;
-      embedding_updated_at: string | null;
-    }> = [];
-    let offset = 0;
-    for (;;) {
-      const { data, error } = await buildQuery().range(
-        offset,
-        offset + pageSize - 1,
-      );
-      if (error) {
-        throw error;
-      }
-      const page = data ?? [];
-      rows.push(
-        ...page.map((row) => ({
-          ...row,
-          text: requireSearchChunkText(row),
-        })),
-      );
-      if (page.length < pageSize) {
-        break;
-      }
-      offset += pageSize;
-    }
-    return rows;
+  getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {
+    return chunks.getSearchChunks(this.db, ...args);
   }
 
-  async getSearchChunkReferenceRows(params: {
-    contentEntityId: string;
-    strategyKey: string;
-    strategyVersion: number;
-  }) {
-    const loadPage = async (offset: number) => {
-      const { data, error } = await this.db
-        .from("content_search_chunks")
-        .select(
-          "id, text:chunk_text, ordinal, metadata, anchors:content_search_chunk_anchors(selector:content_entities!content_search_chunk_anchors_selector_content_entity_id_fkey(id, external_id, metadata))",
-        )
-        .eq("content_entity_id", params.contentEntityId)
-        .eq("strategy_key", params.strategyKey)
-        .eq("strategy_version", params.strategyVersion)
-        .is("metadata->>manual_selector_content_id", null)
-        .eq("anchors.role", "primary")
-        .order("ordinal", { ascending: true })
-        .range(offset, offset + 499);
-      if (error) throw error;
-      return data ?? [];
-    };
-    const rows = await loadPage(0);
-    let pageLength = rows.length;
-    while (pageLength === 500) {
-      const page = await loadPage(rows.length);
-      rows.push(...page);
-      pageLength = page.length;
-    }
-    return rows.map((row) => ({
-      ...row,
-      text: requireSearchChunkText(row),
-    }));
+  getSearchChunkReferenceRows(
+    ...args: Args<typeof chunks.getSearchChunkReferenceRows>
+  ) {
+    return chunks.getSearchChunkReferenceRows(this.db, ...args);
   }
 
-  async getPrimarySearchChunkAnchors(searchChunkIds: string[]): Promise<
-    Array<{
-      search_chunk_id: string;
-      selector_content_entity_id: string;
-    }>
-  > {
-    const { data, error } = await this.db
-      .from("content_search_chunk_anchors")
-      .select("search_chunk_id, selector_content_entity_id")
-      .in("search_chunk_id", searchChunkIds)
-      .eq("role", "primary");
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getPrimarySearchChunkAnchors(
+    ...args: Args<typeof chunks.getPrimarySearchChunkAnchors>
+  ) {
+    return chunks.getPrimarySearchChunkAnchors(this.db, ...args);
   }
 
   async getContentEntityMetadataByIds(
@@ -794,147 +684,58 @@ export class SearchStorage {
     return data;
   }
 
-  async clearSearchChunkEmbeddingsForEntityIds(
-    contentEntityIds: string[],
-  ): Promise<void> {
-    const { error } = await this.db
-      .from("content_search_chunks")
-      .update({
-        model_version: null,
-        embedding_updated_at: null,
-      })
-      .in("content_entity_id", contentEntityIds);
-    if (error) {
-      throw error;
-    }
+  clearSearchChunkEmbeddingsForEntityIds(
+    ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForEntityIds>
+  ) {
+    return embeddings.clearSearchChunkEmbeddingsForEntityIds(this.db, ...args);
   }
 
-  async clearSearchChunkEmbeddingsForChunkIds(
-    searchChunkIds: string[],
-  ): Promise<void> {
-    const { error } = await this.db
-      .from("content_search_chunks")
-      .update({
-        model_version: null,
-        embedding_updated_at: null,
-      })
-      .in("id", searchChunkIds);
-    if (error) {
-      throw error;
-    }
+  clearSearchChunkEmbeddingsForChunkIds(
+    ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForChunkIds>
+  ) {
+    return embeddings.clearSearchChunkEmbeddingsForChunkIds(this.db, ...args);
   }
 
-  async getSearchChunkIdsForEntityIds(
-    contentEntityIds: string[],
-  ): Promise<string[]> {
-    if (contentEntityIds.length === 0) return [];
-    const { data, error } = await this.db
-      .from("content_search_chunks")
-      .select("id")
-      .in("content_entity_id", contentEntityIds);
-    if (error) throw error;
-    return (data ?? []).map((row) => row.id);
+  getSearchChunkIdsForEntityIds(
+    ...args: Args<typeof chunks.getSearchChunkIdsForEntityIds>
+  ) {
+    return chunks.getSearchChunkIdsForEntityIds(this.db, ...args);
   }
 
-  async updateSearchChunkEmbedding(params: {
-    searchChunkId: string;
-    modelVersion: string;
-    sourceText: string;
-  }): Promise<boolean> {
-    const { data, error } = await this.db.rpc("store_search_chunk_embedding", {
-      p_chunk_id: params.searchChunkId,
-      p_model_version: params.modelVersion,
-      p_source_text: params.sourceText,
-    });
-    if (error) {
-      throw error;
-    }
-    return data === true;
+  updateSearchChunkEmbedding(
+    ...args: Args<typeof embeddings.updateSearchChunkEmbedding>
+  ) {
+    return embeddings.updateSearchChunkEmbedding(this.db, ...args);
   }
 
-  async writeMissingSearchChunkEmbedding(params: {
-    searchChunkId: string;
-    contentEntityId: string;
-    embedding: string;
-    modelVersion: string;
-    updatedAt: string;
-    sourceText?: string;
-  }): Promise<boolean> {
-    const { data, error } = await this.db.rpc(
-      "write_missing_search_chunk_embedding",
-      {
-        p_search_chunk_id: params.searchChunkId,
-        p_content_entity_id: params.contentEntityId,
-        p_embedding: params.embedding,
-        p_model_version: params.modelVersion,
-        p_updated_at: params.updatedAt,
-        p_source_text: params.sourceText,
-      },
-    );
-    if (error) {
-      throw error;
-    }
-    return data === true;
+  writeMissingSearchChunkEmbedding(
+    ...args: Args<typeof embeddings.writeMissingSearchChunkEmbedding>
+  ) {
+    return embeddings.writeMissingSearchChunkEmbedding(this.db, ...args);
   }
 
-  async failSearchChunkEmbeddings(params: {
-    chunkIds: string[];
-    errorMessage: string;
-  }): Promise<void> {
-    const chunkIds = [...new Set(params.chunkIds)].filter(Boolean);
-    if (chunkIds.length === 0) return;
-    const { error } = await this.db.rpc("fail_search_chunk_embeddings", {
-      p_chunk_ids: chunkIds,
-      p_error: params.errorMessage,
-    });
-    if (error) {
-      throw error;
-    }
+  failSearchChunkEmbeddings(
+    ...args: Args<typeof embeddings.failSearchChunkEmbeddings>
+  ) {
+    return embeddings.failSearchChunkEmbeddings(this.db, ...args);
   }
 
-  async skipSearchChunkEmbeddings(params: {
-    chunkIds: string[];
-    reason: string;
-  }): Promise<void> {
-    const chunkIds = [...new Set(params.chunkIds)].filter(Boolean);
-    if (chunkIds.length === 0) return;
-    const { error } = await this.db.rpc("skip_search_chunk_embeddings", {
-      p_chunk_ids: chunkIds,
-      p_reason: params.reason,
-    });
-    if (error) {
-      throw error;
-    }
+  skipSearchChunkEmbeddings(
+    ...args: Args<typeof embeddings.skipSearchChunkEmbeddings>
+  ) {
+    return embeddings.skipSearchChunkEmbeddings(this.db, ...args);
   }
 
-  async getSearchChunkIdsMissingEmbeddings(
-    searchChunkIds: string[],
-  ): Promise<string[]> {
-    if (searchChunkIds.length === 0) return [];
-    const { data, error } = await this.db
-      .from("content_search_chunks")
-      .select("id")
-      .in("id", searchChunkIds)
-      .is("model_version", null);
-    if (error) throw error;
-    return (data ?? []).map((row) => row.id);
+  getSearchChunkIdsMissingEmbeddings(
+    ...args: Args<typeof embeddings.getSearchChunkIdsMissingEmbeddings>
+  ) {
+    return embeddings.getSearchChunkIdsMissingEmbeddings(this.db, ...args);
   }
 
-  async getRecentSearchChunkEmbeddingRows(contentEntityIds: string[]): Promise<
-    Array<{
-      content_entity_id: string;
-      embedding_updated_at: string | null;
-    }>
-  > {
-    const { data, error } = await this.db
-      .from("content_search_chunks")
-      .select("content_entity_id, embedding_updated_at")
-      .in("content_entity_id", contentEntityIds)
-      .not("model_version", "is", null);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getRecentSearchChunkEmbeddingRows(
+    ...args: Args<typeof embeddings.getRecentSearchChunkEmbeddingRows>
+  ) {
+    return embeddings.getRecentSearchChunkEmbeddingRows(this.db, ...args);
   }
 
   async getIndexingContentEntity(contentEntityId: string): Promise<{
@@ -1070,167 +871,52 @@ export class SearchStorage {
     return running;
   }
 
-  async listEntitiesWithPendingSearchChunkEmbeddings(): Promise<
-    Array<{ entityId: string; userId: string | null }>
-  > {
-    const pageSize = 500;
-    const userIdByEntityId = new Map<string, string | null>();
-    let offset = 0;
-    for (;;) {
-      const { data, error } = await this.db
-        .from("content_search_chunks")
-        .select("content_entity_id, embedding_user_id")
-        .eq("embedding_status", "pending")
-        .or("model_version.is.null,embedding_updated_at.is.null")
-        .order("content_entity_id", { ascending: true })
-        .order("id", { ascending: true })
-        .range(offset, offset + pageSize - 1);
-      if (error) throw error;
-      const page = data ?? [];
-      for (const row of page) {
-        if (!userIdByEntityId.has(row.content_entity_id)) {
-          userIdByEntityId.set(
-            row.content_entity_id,
-            row.embedding_user_id ?? null,
-          );
-        }
-      }
-      if (page.length < pageSize) break;
-      offset += pageSize;
-    }
-    return [...userIdByEntityId.entries()].map(([entityId, userId]) => ({
-      entityId,
-      userId,
-    }));
+  listEntitiesWithPendingSearchChunkEmbeddings() {
+    return embeddings.listEntitiesWithPendingSearchChunkEmbeddings(this.db);
   }
 
-  async getSearchChunkIdsForSelector(selectorId: string): Promise<string[]> {
-    const { data, error } = await this.db
-      .from("content_search_chunk_anchors")
-      .select("search_chunk_id")
-      .eq("selector_content_entity_id", selectorId);
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => row.search_chunk_id);
+  getSearchChunkIdsForSelector(
+    ...args: Args<typeof chunks.getSearchChunkIdsForSelector>
+  ) {
+    return chunks.getSearchChunkIdsForSelector(this.db, ...args);
   }
 
-  async getSearchChunkMetadataByIds(
-    searchChunkIds: string[],
-  ): Promise<Array<{ id: string; metadata: CommonJson | null }>> {
-    const { data, error } = await this.db
-      .from("content_search_chunks")
-      .select("id, metadata")
-      .in("id", searchChunkIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getSearchChunkMetadataByIds(
+    ...args: Args<typeof chunks.getSearchChunkMetadataByIds>
+  ) {
+    return chunks.getSearchChunkMetadataByIds(this.db, ...args);
   }
 
-  async getSearchChunkTexts(
-    searchChunkIds: string[],
-  ): Promise<Array<{ id: string; text: string }>> {
-    if (searchChunkIds.length === 0) return [];
-    const { data, error } = await this.db
-      .from("content_search_chunks")
-      .select("id, text:chunk_text")
-      .in("id", searchChunkIds);
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      text: requireSearchChunkText(row),
-    }));
+  getSearchChunkTexts(...args: Args<typeof chunks.getSearchChunkTexts>) {
+    return chunks.getSearchChunkTexts(this.db, ...args);
   }
 
-  async deleteSearchChunks(searchChunkIds: string[]): Promise<void> {
-    const { error } = await this.db
-      .from("content_search_chunks")
-      .delete()
-      .in("id", searchChunkIds);
-    if (error) {
-      throw error;
-    }
+  deleteSearchChunks(...args: Args<typeof chunks.deleteSearchChunks>) {
+    return chunks.deleteSearchChunks(this.db, ...args);
   }
 
-  async upsertManualSelectorSearchChunk(params: {
-    searchChunk: TablesInsert<"content_search_chunks">;
-    anchor: TablesInsert<"content_search_chunk_anchors">;
-  }): Promise<void> {
-    const { error: chunkError } = await this.db
-      .from("content_search_chunks")
-      .upsert(params.searchChunk, { onConflict: "id" });
-    if (chunkError) {
-      throw chunkError;
-    }
-
-    const { error: anchorError } = await this.db
-      .from("content_search_chunk_anchors")
-      .upsert(params.anchor, {
-        onConflict: "search_chunk_id,selector_content_entity_id",
-      });
-    if (anchorError) {
-      throw anchorError;
-    }
+  upsertManualSelectorSearchChunk(
+    ...args: Args<typeof chunks.upsertManualSelectorSearchChunk>
+  ) {
+    return chunks.upsertManualSelectorSearchChunk(this.db, ...args);
   }
 
-  async persistContentIndexChunkBatch(params: {
-    parentContentEntityId: string;
-    userId?: string | null;
-    selectorRows: CommonJson;
-    relationshipRows: CommonJson;
-    searchChunkRows: CommonJson;
-    anchorRows: CommonJson;
-    embeddingJobs: CommonJson;
-  }): Promise<void> {
-    const { error } = await this.db.rpc("persist_content_index_chunk_batch", {
-      p_parent_content_entity_id: params.parentContentEntityId,
-      // The SQL function accepts null for work without a user; the
-      // generated argument types cannot express a nullable argument.
-      p_user_id: (params.userId ?? null) as string,
-      p_selector_rows: params.selectorRows,
-      p_relationship_rows: params.relationshipRows,
-      p_search_chunk_rows: params.searchChunkRows,
-      p_anchor_rows: params.anchorRows,
-      p_embedding_jobs: params.embeddingJobs,
-      // Chunk readers read the whole text through chunk_text, so a
-      // chunk may be stored as its context alone.
-      p_store_context_only: true,
-    });
-    if (error) {
-      throw error;
-    }
+  persistContentIndexChunkBatch(
+    ...args: Args<typeof chunks.persistContentIndexChunkBatch>
+  ) {
+    return chunks.persistContentIndexChunkBatch(this.db, ...args);
   }
 
-  async cleanupStaleContentIndexRows(params: {
-    parentContentEntityId: string;
-    keepSearchChunkIds: string[];
-    keepSelectorContentIds: string[];
-    pruneStaleSelectorRows: boolean;
-  }): Promise<void> {
-    const { error } = await this.db.rpc("cleanup_stale_content_index_rows", {
-      p_parent_content_entity_id: params.parentContentEntityId,
-      p_keep_search_chunk_ids: params.keepSearchChunkIds,
-      p_keep_selector_content_ids: params.keepSelectorContentIds,
-      p_prune_stale_selector_rows: params.pruneStaleSelectorRows,
-    });
-    if (error) {
-      throw error;
-    }
+  cleanupStaleContentIndexRows(
+    ...args: Args<typeof chunks.cleanupStaleContentIndexRows>
+  ) {
+    return chunks.cleanupStaleContentIndexRows(this.db, ...args);
   }
 
-  async hasPriorContentIndexRows(params: {
-    parentContentEntityId: string;
-    pruneStaleSelectorRows: boolean;
-  }): Promise<boolean> {
-    const { data, error } = await this.db.rpc("has_prior_content_index_rows", {
-      p_parent_content_entity_id: params.parentContentEntityId,
-      p_prune_stale_selector_rows: params.pruneStaleSelectorRows,
-    });
-    if (error) throw error;
-    return data === true;
+  hasPriorContentIndexRows(
+    ...args: Args<typeof chunks.hasPriorContentIndexRows>
+  ) {
+    return chunks.hasPriorContentIndexRows(this.db, ...args);
   }
 
   async getValidRewriteCacheEntry(params: {
@@ -1400,25 +1086,10 @@ export class SearchStorage {
     return messages;
   }
 
-  async deferPendingSearchChunkEmbeddings(params: {
-    contentEntityId: string;
-    searchChunkIds: string[];
-    nextRetryAt: string;
-  }): Promise<void> {
-    if (params.searchChunkIds.length === 0) {
-      return;
-    }
-
-    const { error } = await this.db
-      .from("content_search_chunks")
-      .update({ embedding_next_retry_at: params.nextRetryAt })
-      .eq("content_entity_id", params.contentEntityId)
-      .in("id", params.searchChunkIds)
-      .eq("embedding_status", "pending");
-
-    if (error) {
-      throw error;
-    }
+  deferPendingSearchChunkEmbeddings(
+    ...args: Args<typeof embeddings.deferPendingSearchChunkEmbeddings>
+  ) {
+    return embeddings.deferPendingSearchChunkEmbeddings(this.db, ...args);
   }
 
   async hasUserProfile(userId: string): Promise<boolean> {

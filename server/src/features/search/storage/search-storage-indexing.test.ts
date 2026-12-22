@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { SearchStorage } from "./search-storage";
-import {
-  createTestSearchDatabase,
-  runSearchStorage,
-} from "./test-search-database";
+import { SearchStorage } from "./search-storage";
+import { testSearchDatabase } from "../utils/test-search-database";
+
+const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
+  (db, directQueries) => new SearchStorage(db, directQueries),
+);
 
 describe("content indexing work", () => {
   test("merges running and enriched requests in creation order", async () => {

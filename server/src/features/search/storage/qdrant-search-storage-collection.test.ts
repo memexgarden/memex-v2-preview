@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import {
-  createTestQdrantHttp,
+  testQdrantHttp,
   type QdrantHttpRequest,
-} from "./test-qdrant-http";
+} from "../utils/test-qdrant-http";
+
+const createTestQdrantHttp = testQdrantHttp(
+  (config) => new QdrantSearchStorage(config),
+);
 
 const COLLECTION = "/collections/memex_test";
 

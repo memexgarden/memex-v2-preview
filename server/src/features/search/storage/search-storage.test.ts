@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { SearchStorage } from "./search-storage";
-import {
-  createTestSearchDatabase,
-  runSearchStorage,
-} from "./test-search-database";
+import { SearchStorage } from "./search-storage";
+import { testSearchDatabase } from "../utils/test-search-database";
+
+const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
+  (db, directQueries) => new SearchStorage(db, directQueries),
+);
 
 const PAGE = "11111111-1111-4111-8111-111111111111";
 const NOTE = "22222222-2222-4222-8222-222222222222";
