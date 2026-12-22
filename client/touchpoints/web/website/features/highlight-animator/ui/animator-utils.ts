@@ -1,4 +1,4 @@
-import type { FrameRect, PageFrameSize } from "./logic";
+import type { FrameRect, PageFrameSize } from "./animator-types";
 
 export const MIN_SPEED_DURATION_MS = 700;
 export const MAX_SPEED_DURATION_MS = 3600;
@@ -134,4 +134,15 @@ export function getFrameExportSize(
     width: Math.max(320, Math.round(frameWidthPx * scale)),
     height: Math.max(240, Math.round(frameHeightPx * scale)),
   };
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
