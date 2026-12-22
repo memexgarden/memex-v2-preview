@@ -38,11 +38,9 @@ export class ViewsGlobalLogicPlugin extends LogicPlugin<
     this.setState(update);
   }
 
-  constructor(
-    private readonly dependencies: ViewsGlobalLogicPluginDependencies,
-  ) {
+  constructor(deps: ViewsGlobalLogicPluginDependencies) {
     super({
-      deps: dependencies,
+      deps,
       initialState: {
         loadState: "pristine",
         loadError: null,
@@ -80,7 +78,7 @@ export class ViewsGlobalLogicPlugin extends LogicPlugin<
   }
 
   private getReferencedTagEntities(views: ViewListItem[]): TagEntity[] {
-    const tagEntities = this.dependencies.getTagsState().tagEntities;
+    const tagEntities = this.deps.getTagsState().tagEntities;
     const tagIds = new Set(
       views.flatMap((view) =>
         collectViewExpressionTagIds(view.scope.expression),
@@ -97,7 +95,7 @@ export class ViewsGlobalLogicPlugin extends LogicPlugin<
       return;
     }
 
-    this.dependencies.cacheTagEntities(tagEntities);
+    this.deps.cacheTagEntities(tagEntities);
   }
 
   loadViewsIntoCache = async (
@@ -126,7 +124,7 @@ export class ViewsGlobalLogicPlugin extends LogicPlugin<
 
       try {
         const resources =
-          await this.dependencies.loadLibraryResourcesIntoGlobalCache(options);
+          await this.deps.loadLibraryResourcesIntoGlobalCache(options);
         const output = {
           views: resources.views,
           tagEntities: resources.tags,
@@ -159,7 +157,7 @@ export class ViewsGlobalLogicPlugin extends LogicPlugin<
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
-        this.dependencies.events.emitDetached({
+        this.deps.events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
           message: "Error loading views: " + (error as Error).message,

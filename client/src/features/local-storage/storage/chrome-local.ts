@@ -2,11 +2,9 @@ import { WEB_STORAGE_AREA_KEY_PREFIX } from "./types";
 
 export class WebChromeLocalStorageAdapter {
   constructor(
-    private readonly storage: Pick<
-      Storage,
-      "getItem" | "setItem" | "removeItem"
-    >,
-    private readonly prefix = WEB_STORAGE_AREA_KEY_PREFIX,
+    private readonly deps: {
+      storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+    },
   ) {}
 
   async get(
@@ -23,7 +21,9 @@ export class WebChromeLocalStorageAdapter {
         ? [keys]
         : Object.keys(keys);
     for (const key of keyList) {
-      const value = this.storage.getItem(`${this.prefix}${key}`);
+      const value = this.deps.storage.getItem(
+        `${WEB_STORAGE_AREA_KEY_PREFIX}${key}`,
+      );
       result[key] = value ? JSON.parse(value) : null;
     }
     return result;
@@ -31,14 +31,17 @@ export class WebChromeLocalStorageAdapter {
 
   async set(values: Record<string, unknown>): Promise<void> {
     for (const [key, value] of Object.entries(values)) {
-      this.storage.setItem(`${this.prefix}${key}`, JSON.stringify(value));
+      this.deps.storage.setItem(
+        `${WEB_STORAGE_AREA_KEY_PREFIX}${key}`,
+        JSON.stringify(value),
+      );
     }
   }
 
   async remove(keys: string | string[]): Promise<void> {
     const keyList = Array.isArray(keys) ? keys : [keys];
     for (const key of keyList) {
-      this.storage.removeItem(`${this.prefix}${key}`);
+      this.deps.storage.removeItem(`${WEB_STORAGE_AREA_KEY_PREFIX}${key}`);
     }
   }
 }

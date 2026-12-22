@@ -10,7 +10,9 @@ afterEach(() => {
 
 describe("getDashboardPageLocalStorage", () => {
   it("reads at once what the web app's storage area saved", async () => {
-    await new WebChromeLocalStorageAdapter(window.localStorage).set({
+    await new WebChromeLocalStorageAdapter({
+      storage: window.localStorage,
+    }).set({
       layout: { columns: 2 },
     });
 

@@ -62,11 +62,9 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): void {
     this.setState(update);
   }
-  constructor(
-    private readonly dependencies: SettingsGlobalLogicPluginDependencies,
-  ) {
+  constructor(deps: SettingsGlobalLogicPluginDependencies) {
     super({
-      deps: dependencies,
+      deps,
       initialState: {
         settings: undefined,
         settingsLoadState: "pristine",
@@ -83,7 +81,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
 
   async loadXSyncStatus(): Promise<void> {
     await loadXSyncStatus({
-      deps: this.dependencies,
+      deps: this.deps,
       signal: this.signal,
       setState: (update) => this.setState(update),
     });
@@ -106,7 +104,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     const shouldRefreshImmediately = this.deferredSettingsRefreshRequested;
     this.deferredSettingsRefreshRequested = false;
     this.releaseSettingsBindings();
-    const user = this.dependencies.getUser() ?? null;
+    const user = this.deps.getUser() ?? null;
     this.setState({
       settingsLoadState: "running",
       settingsLoadError: null,
@@ -119,7 +117,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     });
     if (user) {
       this.unsubscribeSettingsListener = listenToUserSettingsChanges({
-        deps: this.dependencies,
+        deps: this.deps,
         onSettingsChanged: (eventSettings) => {
           const { backfilledSettings, settings } = getSettingsFromChangedEvent(
             eventSettings,
@@ -132,7 +130,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       });
       this.unsubscribeAiExecutionsListener =
         listenToAiProviderConnectionChanges({
-          deps: this.dependencies,
+          deps: this.deps,
           onConnectionChanged: (connection) => {
             this.aiProviderConnectionsRevision++;
             this.upsertAiProviderConnection(connection);
@@ -168,9 +166,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     }
     try {
       const settings =
-        user && !user.settings
-          ? await this.dependencies.settings.getSettings()
-          : null;
+        user && !user.settings ? await this.deps.settings.getSettings() : null;
       if (signal.aborted) return;
       await this.syncFromUserProfile(
         user,
@@ -238,7 +234,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       aiProviderConnectionsLoadError:
         error instanceof Error ? error.message : String(error),
     });
-    this.dependencies.errorHandling.events.emitDetached({
+    this.deps.errorHandling.events.emitDetached({
       type: "captureError",
       error,
       options: {
@@ -257,7 +253,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     settingsRefreshAttempt: number,
   ): Promise<void> {
     const aiProviderConnectionsRevision = this.aiProviderConnectionsRevision;
-    const result = await this.dependencies.settings.refreshSettings().then(
+    const result = await this.deps.settings.refreshSettings().then(
       (settings) => ({
         status: "success" as const,
         settings,
@@ -284,10 +280,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
             result.settings,
             getAiRuntimeConnectionSummaries(this.state.settings),
           );
-    await this.syncFromUserProfile(
-      this.dependencies.getUser() ?? null,
-      settings,
-    );
+    await this.syncFromUserProfile(this.deps.getUser() ?? null, settings);
     if (settingsRefreshAttempt === this.settingsRefreshAttempt) {
       this.setState({
         aiProviderConnectionsLoadState: "success",
@@ -307,10 +300,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     this.unsubscribeAiExecutionsListener = null;
     this.settingsRefreshAttempt++;
     this.aiProviderConnectionsRevision = 0;
-    unbindSettingsShortcuts(
-      this.dependencies.keyboardShortcuts,
-      this.state.settings,
-    );
+    unbindSettingsShortcuts(this.deps.keyboardShortcuts, this.state.settings);
     this.shortcutsAllowedForPage = false;
   }
   async syncFromUserProfile(
@@ -336,9 +326,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       settingsLoadError: null,
     });
     if (user) {
-      this.dependencies.updateUserSettings(
-        settingsWithCurrentAiProviderConnections,
-      );
+      this.deps.updateUserSettings(settingsWithCurrentAiProviderConnections);
     }
   }
   private upsertAiProviderConnection(connection: AiRuntimeConnection): void {
@@ -362,7 +350,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   }
   private async refreshSettingsAfterConnectionChange(): Promise<void> {
     try {
-      await this.dependencies.settings.refreshSettings({
+      await this.deps.settings.refreshSettings({
         afterPending: true,
       });
     } catch (error) {
@@ -382,7 +370,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     if (!nextSettings) {
       return;
     }
-    this.dependencies.updateUserSettings(nextSettings);
+    this.deps.updateUserSettings(nextSettings);
     this.setState({
       settings: nextSettings,
       aiProviderConnectionsLoadState: "success",
@@ -390,11 +378,11 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     });
   }
   private syncParentUserSettings(settings: UserSettings): void {
-    const currentUser = this.dependencies.getUser();
+    const currentUser = this.deps.getUser();
     if (!currentUser) {
       return;
     }
-    this.dependencies.updateUserSettings(settings);
+    this.deps.updateUserSettings(settings);
   }
   private enqueueMutation<T>(mutation: () => Promise<T>): Promise<T> {
     const trackedMutation = async (): Promise<T> => {
@@ -434,8 +422,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     const hasHighlightColorsChanged =
       this.state.settings?.highlightColors?.config.colors !==
       settings.highlightColors?.config.colors;
-    const persistedSettings =
-      await this.dependencies.settings.updateSettings(settings);
+    const persistedSettings = await this.deps.settings.updateSettings(settings);
     const nextState = backfillSettings(persistedSettings);
     this.rebindShortcutsForNextState(nextState);
     this.setState({
@@ -443,7 +430,8 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     });
     this.syncParentUserSettings(persistedSettings);
     if (hasHighlightColorsChanged) {
-      this.dependencies.events.emitDetached({
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the page highlights must match the saved colors also when the plugin has closed during the save.
+      this.deps.events.emitDetached({
         type: "highlightColorSettingChange",
       });
     }
@@ -464,7 +452,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   }
   async loadMissingProviderRuntimeModels(): Promise<void> {
     await loadMissingProviderRuntimeModels({
-      deps: this.dependencies,
+      deps: this.deps,
       signal: this.signal,
       getSettings: () => this.state.settings,
       updateSettingConfig: (settingId, config) =>
@@ -499,7 +487,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   private rebindShortcutsForNextState(nextState: UserSettings) {
     const prevState = this.state?.settings;
     this.shortcutsAllowedForPage = rebindSettingsShortcuts({
-      deps: this.dependencies,
+      deps: this.deps,
       prevState,
       prevShortcutsAllowed: prevState ? this.shortcutsAllowedForPage : false,
       nextState,
@@ -531,7 +519,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     const nextSettings = withHighlightColorValue(settings, colorId, value);
     if (nextSettings) {
       this.setState({ settings: nextSettings });
-      this.dependencies.events.emitDetached({
+      this.deps.events.emitDetached({
         type: "highlightColorSettingChange",
       });
     }

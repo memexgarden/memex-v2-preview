@@ -81,11 +81,9 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
     this.setState(update);
   }
 
-  constructor(
-    private readonly dependencies: OnboardingGlobalLogicPluginDependencies,
-  ) {
+  constructor(deps: OnboardingGlobalLogicPluginDependencies) {
     super({
-      deps: dependencies,
+      deps,
       initialState: {
         refreshPathState: "pristine",
         refreshPathError: null,
@@ -96,35 +94,32 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
   }
 
   protected async onInitialize(): Promise<void> {
-    this.unsubscribeUIEvents = this.listen(
-      this.dependencies.events,
-      (event) => {
-        if (event.type === "page_urlChanged") {
-          void this.syncForCurrentPage(event.url);
-          return;
-        }
+    this.unsubscribeUIEvents = this.listen(this.deps.events, (event) => {
+      if (event.type === "page_urlChanged") {
+        void this.syncForCurrentPage(event.url);
+        return;
+      }
 
-        if (event.type === "onboarding_completeSubsteps") {
-          void this.completeSubsteps(event.substepIds);
-          return;
-        }
+      if (event.type === "onboarding_completeSubsteps") {
+        void this.completeSubsteps(event.substepIds);
+        return;
+      }
 
-        if (
-          (event.type === "entityCreated" || event.type === "entityUpdated") &&
-          isOnboardingContentType(event.entity.type)
-        ) {
-          void this.trackContentSaved(event.entity.type).catch((error) => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the write of the saved content finishes after cleanup, so its failure is still logged.
-            this.deps.logger.error("Failed to track saved onboarding content", {
-              error,
-            });
+      if (
+        (event.type === "entityCreated" || event.type === "entityUpdated") &&
+        isOnboardingContentType(event.entity.type)
+      ) {
+        void this.trackContentSaved(event.entity.type).catch((error) => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the write of the saved content finishes after cleanup, so its failure is still logged.
+          this.deps.logger.error("Failed to track saved onboarding content", {
+            error,
           });
-        }
-      },
-    );
+        });
+      }
+    });
 
     this.unsubscribeBackgroundEvents = this.listen(
-      this.dependencies.onboarding.events,
+      this.deps.onboarding.events,
       (rpcEvent: OnboardingBackgroundEvent | RpcEvent) => {
         const event = (
           rpcEvent.type === "RPC_EVENT" ? rpcEvent.args[0] : rpcEvent
@@ -133,7 +128,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
         if (
           event.type === "onboardingPathChanged" &&
           (event.userId == null ||
-            event.userId === this.dependencies.getCurrentUserId())
+            event.userId === this.deps.getCurrentUserId())
         ) {
           this.applyPath(event.onboardingPath);
         }
@@ -152,7 +147,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
 
   /** Re-evaluates the current page after the signed-in user's onboarding state changed. */
   async refreshForCurrentPage(): Promise<void> {
-    await this.syncForCurrentPage(this.dependencies.getCurrentUrl());
+    await this.syncForCurrentPage(this.deps.getCurrentUrl());
   }
 
   async completeSubsteps(
@@ -163,7 +158,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
     }
 
     const signal = this.signal;
-    const nextPath = await this.dependencies.onboarding
+    const nextPath = await this.deps.onboarding
       .completeSubsteps({
         substepIds,
       })
@@ -202,7 +197,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
         }),
       );
     }
-    const nextPath = await this.dependencies.onboarding.trackContentSaved({
+    const nextPath = await this.deps.onboarding.trackContentSaved({
       contentType,
     });
     if (nextPath && !signal.aborted) {
@@ -228,7 +223,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
     // The profile carries the path, and path changes arrive as events.
     // Only an active extension tutorial can move on the server (it checks
     // for saved content), so any other path needs no second read.
-    const userPath = this.dependencies.getUserOnboardingPath();
+    const userPath = this.deps.getUserOnboardingPath();
     if (userPath !== undefined && !isActiveExtensionTutorialPath(userPath)) {
       this.applyPath(userPath, { fromUserProfile: true });
       return;
@@ -243,7 +238,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
     await this.executeTask("refreshPath", async () => {
       try {
         const onboardingPath =
-          await this.dependencies.onboarding.getCurrentOnboardingPath();
+          await this.deps.onboarding.getCurrentOnboardingPath();
         if (!signal.aborted) {
           this.applyPath(onboardingPath);
         }
@@ -271,7 +266,7 @@ export class OnboardingGlobalLogicPlugin extends LogicPlugin<
         isOnboardingTutorialUrl(this.state.currentUrl ?? ""),
     });
     if (!options.fromUserProfile) {
-      this.dependencies.applyTrackedOnboardingPath(path);
+      this.deps.applyTrackedOnboardingPath(path);
     }
     this.updatePolling();
   }

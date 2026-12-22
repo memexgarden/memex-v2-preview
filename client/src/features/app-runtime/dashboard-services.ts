@@ -8,5 +8,5 @@ export const dashboardServices: DashboardServices = {
   appUpdate: new AppUpdateService(),
   createInPageMcp: (deps) => new InPageMcpService(deps),
   createWebMcpToolRegistration: ({ document, logger }) =>
-    new NativeWebMcpToolRegistrationService(document, logger),
+    new NativeWebMcpToolRegistrationService({ document, logger }),
 };

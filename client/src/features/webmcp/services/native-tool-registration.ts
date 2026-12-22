@@ -15,8 +15,10 @@ export class NativeWebMcpToolRegistrationService implements WebMcpToolRegistrati
   private registrationController: AbortController | null = null;
 
   constructor(
-    private readonly document: Document,
-    private readonly logger: LoggerServiceInterface,
+    private readonly deps: {
+      document: Document;
+      logger: LoggerServiceInterface;
+    },
   ) {}
 
   mount(tools: WebMcpToolDefinition[]): void {
@@ -25,7 +27,7 @@ export class NativeWebMcpToolRegistrationService implements WebMcpToolRegistrati
     }
 
     const modelContext = (
-      this.document as Document & { modelContext?: NativeModelContext }
+      this.deps.document as Document & { modelContext?: NativeModelContext }
     ).modelContext;
     if (modelContext == null) {
       return;
@@ -39,13 +41,13 @@ export class NativeWebMcpToolRegistrationService implements WebMcpToolRegistrati
             signal: this.registrationController.signal,
           }),
         ).catch((error) => {
-          this.logger.warn("Could not register WebMCP tool", {
+          this.deps.logger.warn("Could not register WebMCP tool", {
             toolName: tool.name,
             error,
           });
         });
       } catch (error) {
-        this.logger.warn("Could not register WebMCP tool", {
+        this.deps.logger.warn("Could not register WebMCP tool", {
           toolName: tool.name,
           error,
         });

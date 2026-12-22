@@ -15,13 +15,11 @@ export class BackgroundSentryErrorHandler implements ErrorHandlingServiceInterfa
   private loading?: Promise<void>;
   private pending: Array<(client: CaptureClient) => void> = [];
   private user?: Pick<UserDoc, "id" | "email">;
+  private readonly enabled =
+    import.meta.env?.MODE === "production" &&
+    Boolean(import.meta.env?.VITE_SENTRY_DSN);
 
-  constructor(
-    private readonly deps: { logger: LoggerServiceInterface },
-    private readonly enabled = import.meta.env?.MODE === "production" &&
-      Boolean(import.meta.env?.VITE_SENTRY_DSN),
-    private readonly load: () => Promise<CaptureClient> = loadClient,
-  ) {}
+  constructor(private readonly deps: { logger: LoggerServiceInterface }) {}
 
   private capture(send: (client: CaptureClient) => void): void {
     if (!this.enabled) return;
@@ -32,7 +30,7 @@ export class BackgroundSentryErrorHandler implements ErrorHandlingServiceInterfa
 
     if (this.pending.length === 50) this.pending.shift();
     this.pending.push(send);
-    this.loading ??= this.load()
+    this.loading ??= loadClient()
       .then((client) => {
         this.client = client;
         for (const capture of this.pending.splice(0)) capture(client);

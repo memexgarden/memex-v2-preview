@@ -4,8 +4,8 @@ import { WebsiteSessionStorage } from "@/features/website-session/storage";
 
 export const websiteSessionBackground: WebsiteSessionBackgroundRemoteInterface =
   new WebsiteSessionBackgroundLogic({
-    storage: new WebsiteSessionStorage(
-      typeof window === "undefined" ? null : window,
-    ),
+    storage: new WebsiteSessionStorage({
+      window: typeof window === "undefined" ? null : window,
+    }),
     now: () => Date.now(),
   });

@@ -45,9 +45,9 @@ export function setupContentScriptServices(
     siteLogics: createSiteLogicLifecycle({
       getLogics: () => getSiteLogics(services),
     }),
-    webMcpToolRegistration: new NativeWebMcpToolRegistrationService(
-      deps.document,
-      services.logger,
-    ),
+    webMcpToolRegistration: new NativeWebMcpToolRegistrationService({
+      document: deps.document,
+      logger: services.logger,
+    }),
   });
 }

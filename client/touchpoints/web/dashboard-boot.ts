@@ -83,7 +83,7 @@ const SESSION_REFRESH_MARGIN_MS = 90_000;
 function getWebStorageArea(): BrowserStorageArea {
   return (
     (globalThis as { chrome?: typeof chrome }).chrome?.storage?.local ??
-    new WebChromeLocalStorageAdapter(window.localStorage)
+    new WebChromeLocalStorageAdapter({ storage: window.localStorage })
   );
 }
 

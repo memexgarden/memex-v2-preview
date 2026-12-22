@@ -14,7 +14,7 @@ export class IconsServices implements IconsServiceInterface {
   private inlinedIcons: Record<string, string> = {};
   private requestedProxiedIconUrls = new Set<string>();
 
-  constructor(private deps: IconsServicesDeps) {}
+  constructor(private readonly deps: IconsServicesDeps) {}
 
   async initialize() {
     this.inlinedIcons = {

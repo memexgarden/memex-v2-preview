@@ -97,7 +97,9 @@ export function setupMockChrome(options: {
 
   // MockWebExtAPIs already provides a fresh in-memory storage area.
   if (!options.memoryOnly) {
-    const webStorage = new WebChromeLocalStorageAdapter(localStorage);
+    const webStorage = new WebChromeLocalStorageAdapter({
+      storage: localStorage,
+    });
     mutableStorage.local = {
       ...mockChrome.storage.local,
       get:
