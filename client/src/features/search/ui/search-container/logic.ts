@@ -258,6 +258,7 @@ import { createSearchViewSettings } from "./search-view-settings";
 import { createSearchRelatedContent } from "./search-related-content";
 import { createSearchResultProcessing } from "./search-result-processing";
 import { createSearchScopedContentSet } from "./search-scoped-content-set";
+import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -361,6 +362,12 @@ export class SearchLogic extends Logic<
     runtime: this.runtime,
     results: () => this.results,
     loadContent: (...args) => this.loadContent(...args),
+  });
+  private readonly inbox = createSearchFailedUrlInbox({
+    ...this.core,
+    merges: () => this.merges,
+    recordUrlIngestionSuccess: (...args) =>
+      this.recordUrlIngestionSuccess(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -1190,8 +1197,8 @@ export class SearchLogic extends Logic<
     if (options.forceDomainsReload || !this.hasStartedDomainFilterLoad) {
       void this.loadWebDomainFilterOptions("");
     }
-    if (this.shouldLoadFailedUrlInboxEntries()) {
-      void this.loadFailedUrlInboxEntries();
+    if (this.inbox.shouldLoadFailedUrlInboxEntries()) {
+      void this.inbox.loadFailedUrlInboxEntries();
     }
     if (options.includeDashboardViews) {
       void this.loadDashboardViews({ searchMode: "none" });
@@ -1325,67 +1332,6 @@ export class SearchLogic extends Logic<
         ...this.deps,
         ...this.currentInputs,
       }),
-    });
-  }
-
-  private loadFailedUrlInboxEntries = async (): Promise<void> => {
-    const signal = this.signal;
-    const loadPromise = this.pendingFailedUrlInboxLoad.then(async () => {
-      if (signal.aborted) {
-        return;
-      }
-      const load = this.fetchFailedUrlInboxEntries(signal);
-      // The task records the failure in state, where the toolbar shows it.
-      await this.executeTask("failedUrlInboxLoad", () => load);
-      await load.catch((error: unknown) => {
-        if (signal.aborted) {
-          return;
-        }
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-failed-url-inbox-load-failed",
-            errorClass: "yellow",
-          },
-        });
-      });
-    });
-    this.pendingFailedUrlInboxLoad = loadPromise;
-    await loadPromise;
-  };
-
-  private async fetchFailedUrlInboxEntries(signal: AbortSignal): Promise<void> {
-    const failedUrlInboxEntries =
-      await this.deps.bgModules.pageInteractions.listFailedUrlInboxEntries();
-    if (signal.aborted) {
-      return;
-    }
-
-    const legacyShareKeyEntries = failedUrlInboxEntries.filter(
-      (entry) =>
-        entry.url === "memexShareKey" ||
-        entry.normalized_url === "mobileappsharekey",
-    );
-    if (legacyShareKeyEntries.length > 0) {
-      await Promise.allSettled(
-        legacyShareKeyEntries.map((entry) =>
-          this.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntry({
-            id: entry.id,
-          }),
-        ),
-      );
-      if (signal.aborted) {
-        return;
-      }
-    }
-
-    this.setState({
-      failedUrlInboxEntries: failedUrlInboxEntries.filter(
-        (entry) =>
-          entry.url !== "memexShareKey" &&
-          entry.normalized_url !== "mobileappsharekey",
-      ),
     });
   }
 
@@ -1635,13 +1581,6 @@ export class SearchLogic extends Logic<
         : [...this.state.selectedDomains, domain],
     });
   };
-
-  private shouldLoadFailedUrlInboxEntries(): boolean {
-    return (
-      this.currentInputs.displayContext === "dashboard" &&
-      this.currentInputs.hideSearchChrome !== true
-    );
-  }
 
   private getPendingDashboardViewDeepLinkId(): string | undefined {
     if (
@@ -2044,8 +1983,8 @@ export class SearchLogic extends Logic<
       // A replayed save leaves its failed save in a new state, which
       // the list read at page load does not show.
       if (event.type === "queuedSavesReplayed") {
-        if (this.shouldLoadFailedUrlInboxEntries()) {
-          void this.loadFailedUrlInboxEntries();
+        if (this.inbox.shouldLoadFailedUrlInboxEntries()) {
+          void this.inbox.loadFailedUrlInboxEntries();
         }
         return;
       }
@@ -3170,7 +3109,6 @@ export class SearchLogic extends Logic<
     this.setState({ dragSelection: selection });
   }
   private libraryBrowseCursor?: string;
-  private pendingFailedUrlInboxLoad: Promise<void> = Promise.resolve();
   private pendingMobileShareRead: Promise<void> = Promise.resolve();
   private pendingMobileShareRemoval: Promise<void> = Promise.resolve();
   private pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
@@ -4071,7 +4009,7 @@ export class SearchLogic extends Logic<
     failure_message: string;
   }) {
     void params;
-    await this.loadFailedUrlInboxEntries();
+    await this.inbox.loadFailedUrlInboxEntries();
   }
 
   async recordUrlIngestionSuccess(params: {
@@ -4097,123 +4035,10 @@ export class SearchLogic extends Logic<
       trigger: "search-bar",
     });
   }
-
-  retryFailedUrlInboxEntry = async (params: {
-    id: string;
-    url: string;
-  }): Promise<void> => {
-    const failedEntry = this.state.failedUrlInboxEntries.find(
-      (entry) => entry.id === params.id,
-    );
-
-    this.setState({
-      failedUrlInboxEntries: this.state.failedUrlInboxEntries.filter(
-        (entry) => entry.id !== params.id,
-      ),
-    });
-
-    try {
-      if (!isUuidString(params.id)) {
-        const trigger =
-          this.deps.globalLogic.getPendingUrlImportTrigger(params.id) ??
-          "add-content";
-        this.deps.globalLogic.removePendingUrlImportByFailedInboxId(params.id);
-        this.merges.removePendingSearchEntriesForUrl(params.url);
-        this.merges.removePendingSearchEntryResult({
-          id: params.id,
-          url: params.url,
-        });
-        await this.deps.globalLogic.importDashboardUrls({
-          urls: [params.url],
-          source: failedEntry?.source ?? "dashboard-manual",
-          trigger,
-        });
-        return;
-      }
-      const importedEntity =
-        await this.deps.bgModules.pageInteractions.retryFailedUrlInboxEntry({
-          id: params.id,
-        });
-      this.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
-      this.merges.removePendingSearchEntriesForUrl(params.url);
-      this.merges.removePendingSearchEntryResult({
-        id: params.id,
-        url: params.url,
-      });
-      await this.recordUrlIngestionSuccess({
-        normalizedUrl: failedEntry?.normalized_url ?? normalizeUrl(params.url),
-      });
-    } catch (error) {
-      await this.loadFailedUrlInboxEntries();
-      throw error;
-    }
-  };
-
-  readonly failedUrlInboxAnchor = new DomHost<HTMLButtonElement>();
-
-  setIsFailedUrlInboxPopoverOpen = (
-    isFailedUrlInboxPopoverOpen: boolean,
-  ): void =>
-    this.setState({
-      isFailedUrlInboxPopoverOpen,
-    });
-
-  removeFailedUrlInboxEntry = async (id: string): Promise<void> => {
-    if (this.state.deletingFailedUrlInboxEntryIds.includes(id)) {
-      return;
-    }
-
-    this.setState({
-      deletingFailedUrlInboxEntryIds: [
-        ...this.state.deletingFailedUrlInboxEntryIds,
-        id,
-      ],
-    });
-
-    try {
-      if (isUuidString(id)) {
-        await this.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntry({
-          id,
-        });
-      } else {
-        await this.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntryByNormalizedUrl(
-          { normalizedUrl: id },
-        );
-      }
-      this.deps.globalLogic.removePendingUrlImportByFailedInboxId(id);
-      this.setState({
-        failedUrlInboxEntries: this.state.failedUrlInboxEntries.filter(
-          (entry) => entry.id !== id,
-        ),
-        filteredResults: this.state.filteredResults.filter(
-          (result) => result.pendingSearchEntryFailedUrlInboxEntryId !== id,
-        ),
-      });
-    } catch (error) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "failed-url-inbox-entry-deletion-failed",
-          errorClass: "yellow",
-        },
-      });
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: isFetchTransportError(error)
-          ? "Connection failed. Try again."
-          : normalizeErrorMessage(error, "Failed to remove saved URL"),
-      });
-    } finally {
-      this.setState({
-        deletingFailedUrlInboxEntryIds:
-          this.state.deletingFailedUrlInboxEntryIds.filter(
-            (entryId) => entryId !== id,
-          ),
-      });
-    }
-  };
+  retryFailedUrlInboxEntry = this.inbox.retryFailedUrlInboxEntry;
+  readonly failedUrlInboxAnchor = this.inbox.failedUrlInboxAnchor;
+  setIsFailedUrlInboxPopoverOpen = this.inbox.setIsFailedUrlInboxPopoverOpen;
+  removeFailedUrlInboxEntry = this.inbox.removeFailedUrlInboxEntry;
 
   async importSharedUrl(
     url: string,
