@@ -1,10 +1,8 @@
 import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import Icon from "@/features/icons/icon";
-import {
-  AI_RUNTIME_PROVIDER_COLOR_ICONS,
-  AI_RUNTIME_PROVIDER_LABELS,
-} from "../constants";
+import { AI_RUNTIME_PROVIDER_COLOR_ICONS } from "../constants";
+import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
 
 export function ProviderModelLabel({
   provider,

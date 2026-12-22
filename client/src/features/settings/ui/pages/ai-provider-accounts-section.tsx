@@ -13,10 +13,8 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/providers";
 import Icon from "@/features/icons/icon";
-import {
-  AI_RUNTIME_PROVIDER_ICONS,
-  AI_RUNTIME_PROVIDER_LABELS,
-} from "../constants";
+import { AI_RUNTIME_PROVIDER_ICONS } from "../constants";
+import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
 import type { SettingsPageProps } from "./types";
 
 function formatConnectionStatus(authMode: string, status: string): string {
