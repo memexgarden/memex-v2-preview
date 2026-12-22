@@ -4,7 +4,7 @@ import {
   mapHybridSearchRowsToContentEntities,
   mapSearchReferenceRows,
   type HybridSearchRow,
-} from "@app/common/features/page-interactions/storage";
+} from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
 import { mapTagRowToEntity } from "@app/common/features/page-interactions/utils/tag-row-mapping";
 import type {
   SearchResultNotePresence,
