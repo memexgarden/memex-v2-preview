@@ -20,6 +20,7 @@ import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-sa
 import { GlobalUINoteActionsController } from "./global-ui-note-actions-controller";
 import { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 import { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
+import { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -44,6 +45,7 @@ export type GlobalUIParts = {
   noteActions: GlobalUINoteActionsController;
   backgroundListeners: GlobalUIBackgroundListenersController;
   urlImports: GlobalUIUrlImportsController;
+  contentRefresh: GlobalUIContentRefreshController;
 };
 
 /**
@@ -55,6 +57,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
   const links: GlobalUILinks = {
     addContentEntitiesToCache: (...args) =>
       parts.contentCache.addContentEntitiesToCache(...args),
+    applyContentEntityChanges: (...args) =>
+      parts.contentRefresh.applyContentEntityChanges(...args),
     applyCurrentUserPublicProfile: (...args) =>
       parts.publicProfiles.applyCurrentUserPublicProfile(...args),
     applyOptimisticNoteToCache: (...args) =>
@@ -112,6 +116,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.currentUserLoad.loadCurrentUserState(...args),
     loadCurrentUserStateFromBootBundle: (...args) =>
       parts.currentUserLoad.loadCurrentUserStateFromBootBundle(...args),
+    loadNotesForContentId: (...args) =>
+      parts.notesLoad.loadNotesForContentId(...args),
     markOptimisticNotePersisted: (...args) =>
       parts.optimisticNotes.markOptimisticNotePersisted(...args),
     mergeContentReferencesIntoCache: (...args) =>
@@ -130,6 +136,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.entitlements.requestUpgradeFlow(...args),
     resolveOnboardingSubstepIdsForNoteSave: (...args) =>
       parts.annotationSaveQueue.resolveOnboardingSubstepIdsForNoteSave(...args),
+    resyncContentEntities: (...args) =>
+      parts.contentRefresh.resyncContentEntities(...args),
     rollbackOptimisticNoteCache: (...args) =>
       parts.optimisticNotes.rollbackOptimisticNoteCache(...args),
     savePage: (...args) => parts.pageSave.savePage(...args),
@@ -192,6 +200,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     noteActions: new GlobalUINoteActionsController(deps),
     backgroundListeners: new GlobalUIBackgroundListenersController(deps),
     urlImports: new GlobalUIUrlImportsController(deps),
+    contentRefresh: new GlobalUIContentRefreshController(deps),
   };
   return parts;
 }

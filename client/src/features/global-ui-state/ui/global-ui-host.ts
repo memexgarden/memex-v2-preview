@@ -27,6 +27,7 @@ import type { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-n
 import type { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
 import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
+import type { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -71,14 +72,13 @@ export type GlobalUIHost = {
   withTabBlocking: HostLogic["withTabBlocking"];
   beginTabBlocking: HostLogic["beginTabBlocking"];
   endTabBlocking: HostLogic["endTabBlocking"];
-  applyContentEntityChanges: HostLogic["applyContentEntityChanges"];
   checkExtensionValidity: HostLogic["checkExtensionValidity"];
-  resyncContentEntities: HostLogic["resyncContentEntities"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
 export type GlobalUILinks = {
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
+  applyContentEntityChanges: GlobalUIContentRefreshController["applyContentEntityChanges"];
   applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
   applyOptimisticNoteToCache: GlobalUIOptimisticNotesController["applyOptimisticNoteToCache"];
   applyQueuedAnnotationSaveOptimisticState: GlobalUIOptimisticNotesController["applyQueuedAnnotationSaveOptimisticState"];
@@ -108,6 +108,7 @@ export type GlobalUILinks = {
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
+  loadNotesForContentId: GlobalUINotesLoadController["loadNotesForContentId"];
   markOptimisticNotePersisted: GlobalUIOptimisticNotesController["markOptimisticNotePersisted"];
   mergeContentReferencesIntoCache: GlobalUIContentCacheController["mergeContentReferencesIntoCache"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
@@ -117,6 +118,7 @@ export type GlobalUILinks = {
   reportContentChangesError: GlobalUIContentChangesController["reportContentChangesError"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
   resolveOnboardingSubstepIdsForNoteSave: GlobalUIAnnotationSaveQueueController["resolveOnboardingSubstepIdsForNoteSave"];
+  resyncContentEntities: GlobalUIContentRefreshController["resyncContentEntities"];
   rollbackOptimisticNoteCache: GlobalUIOptimisticNotesController["rollbackOptimisticNoteCache"];
   savePage: GlobalUIPageSaveController["savePage"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];

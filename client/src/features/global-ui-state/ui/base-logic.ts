@@ -343,10 +343,7 @@ export abstract class BaseGlobalUILogic<
     withTabBlocking: (...args) => this.withTabBlocking(...args),
     beginTabBlocking: (...args) => this.beginTabBlocking(...args),
     endTabBlocking: (...args) => this.endTabBlocking(...args),
-    applyContentEntityChanges: (...args) =>
-      this.applyContentEntityChanges(...args),
     checkExtensionValidity: (...args) => this.checkExtensionValidity(...args),
-    resyncContentEntities: (...args) => this.resyncContentEntities(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -402,6 +399,8 @@ export abstract class BaseGlobalUILogic<
   readonly removePendingSearchEntry =
     this.parts.urlImports.removePendingSearchEntry;
   readonly importDashboardUrls = this.parts.urlImports.importDashboardUrls;
+  readonly refreshContentEntities =
+    this.parts.contentRefresh.refreshContentEntities;
   readonly removePendingUrlImportByFailedInboxId =
     this.parts.urlImports.removePendingUrlImportByFailedInboxId;
   readonly getPendingUrlImportTrigger =
@@ -954,110 +953,6 @@ export abstract class BaseGlobalUILogic<
     return this.parts.noteReferences.hasInFlightSourceContentSave(
       targetContentId,
     );
-  }
-
-  /**
-   * Reads these content entities again and shows the result wherever they
-   * appear. While URL imports are pending, also fetches unknown ids to match
-   * and swap any pending placeholder by URL; unmatched unknown ids are ignored.
-   */
-  async refreshContentEntities(contentIds: string[]): Promise<void> {
-    const uniqueIds = [...new Set(contentIds)];
-    const cachedIds = uniqueIds.filter(
-      (id) => this.state.contentEntities[id] != null,
-    );
-    const urlImportController =
-      this.parts.urlImports.getDashboardUrlImportController();
-    const unknownIds = urlImportController.hasRunningPendingImports()
-      ? uniqueIds.filter((id) => this.state.contentEntities[id] == null)
-      : [];
-    const idsToFetch = [...cachedIds, ...unknownIds];
-    if (idsToFetch.length === 0) {
-      return;
-    }
-    const entities =
-      await this.deps.bgModules.pageInteractions.getContentEntities({
-        contentIds: idsToFetch,
-      });
-    if (this.signal.aborted) {
-      return;
-    }
-    const cachedIdSet = new Set(cachedIds);
-    const entitiesToCache: ContentEntity[] = [];
-    const updatedEntities: ContentEntity[] = [];
-    const swappedPairs: Array<{
-      pendingId: string;
-      entity: ContentEntity;
-    }> = [];
-
-    for (const entity of entities) {
-      const matchedPending =
-        urlImportController.findMatchingRunningPending(entity);
-      if (matchedPending) {
-        entitiesToCache.push(entity);
-        swappedPairs.push({
-          pendingId: matchedPending.pendingId,
-          entity,
-        });
-        continue;
-      }
-      if (cachedIdSet.has(entity.id)) {
-        entitiesToCache.push(entity);
-        updatedEntities.push(entity);
-      }
-    }
-    if (entitiesToCache.length === 0) {
-      return;
-    }
-    this.addContentEntitiesToCache(entitiesToCache);
-    for (const entity of entitiesToCache) {
-      urlImportController.markEntityFetchedFromBroadcast(entity.id);
-    }
-    for (const pair of swappedPairs) {
-      urlImportController.markSwappedFromBroadcast(pair.pendingId, pair.entity);
-    }
-    for (const entity of updatedEntities) {
-      this.emitSharedEvent({ type: "entityUpdated", entity });
-    }
-    const refreshedTagIds = entitiesToCache.flatMap(
-      (entity) => entity.tag_ids ?? [],
-    );
-    if (refreshedTagIds.length > 0) {
-      await this.plugins.tags.ensureTagEntitiesLoaded(refreshedTagIds);
-      if (this.signal.aborted) {
-        return;
-      }
-    }
-  }
-
-  /** Loads the notes of these entities again where they were loaded. */
-  private reloadLoadedNotes(contentIds: string[]): void {
-    for (const contentId of new Set(contentIds)) {
-      if (this.state.notesLoadStateByContentEntityId[contentId] !== "success") {
-        continue;
-      }
-      void this.loadNotesForContentId(contentId, true).catch((error) =>
-        this.parts.contentChanges.reportContentChangesError(
-          error,
-          "reload-notes",
-        ),
-      );
-    }
-  }
-
-  private async applyContentEntityChanges(entityIds: string[]): Promise<void> {
-    this.reloadLoadedNotes(entityIds);
-    this.emitSharedEvent({ type: "contentEntitiesChanged", entityIds });
-    await this.refreshContentEntities(entityIds);
-  }
-
-  private resyncContentEntities(): void {
-    this.reloadLoadedNotes(
-      Object.keys(this.state.notesLoadStateByContentEntityId).filter(
-        (contentId) => this.state.contentEntities[contentId] != null,
-      ),
-    );
-    this.emitSharedEvent({ type: "contentEntitiesResyncRequired" });
   }
 
   setCurrentUser(user: ExtGlobalUIState["user"]): void {
