@@ -17,6 +17,7 @@ import { GlobalUINoteReferencesController } from "./global-ui-note-references-co
 import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
+import { GlobalUINoteActionsController } from "./global-ui-note-actions-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -38,6 +39,7 @@ export type GlobalUIParts = {
   optimisticNotes: GlobalUIOptimisticNotesController;
   noteSaveRequest: GlobalUINoteSaveRequestController;
   annotationSaveQueue: GlobalUIAnnotationSaveQueueController;
+  noteActions: GlobalUINoteActionsController;
 };
 
 /**
@@ -157,6 +159,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     optimisticNotes: new GlobalUIOptimisticNotesController(deps),
     noteSaveRequest: new GlobalUINoteSaveRequestController(deps),
     annotationSaveQueue: new GlobalUIAnnotationSaveQueueController(deps),
+    noteActions: new GlobalUINoteActionsController(deps),
   };
   return parts;
 }

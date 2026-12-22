@@ -40,15 +40,12 @@ import { fileToBase64 } from "@/features/images/utils/file-to-base64";
 import type {
   AnnotationEntity,
   ContentEntity,
-  SelectorEntity,
   ContentType,
   ImageContentEntity,
-  ContentEntityReference,
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
-import { emitErrorToContentScript } from "@/content-script/events";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
   SettingsGlobalLogicPlugin,
@@ -125,11 +122,7 @@ export type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
-import {
-  resolveCachedContentEntityByAnyId,
-  getAnnotationReferenceIds,
-  isSelectorReferencedByAnotherCachedEntity,
-} from "../utils/content-reference-cache";
+import { resolveCachedContentEntityByAnyId } from "../utils/content-reference-cache";
 
 export { OVERLAY_STACK_BASE_Z_INDEX } from "..";
 
@@ -418,6 +411,8 @@ export abstract class BaseGlobalUILogic<
   readonly waitForEditor = this.parts.editors.waitForEditor;
   readonly loadNotesForContentId = this.parts.notesLoad.loadNotesForContentId;
   readonly saveNoteToPage = this.parts.annotationSaveQueue.saveNoteToPage;
+  readonly setNotePrivate = this.parts.noteActions.setNotePrivate;
+  readonly deleteAnnotation = this.parts.noteActions.deleteAnnotation;
   readonly loadUnsavedAnnotationSavesFromLocalStorage =
     this.parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage;
   readonly retryUnsavedAnnotationSaves =
@@ -2296,207 +2291,4 @@ export abstract class BaseGlobalUILogic<
   protected clearSourceContentUnsavedReferenceForNoteSave(
     _targetContentId: ContentEntity["id"],
   ): void {}
-
-  setNotePrivate = async (
-    noteId: AnnotationEntity["id"],
-    isPrivate: boolean,
-    _options?: {
-      sharedResourceId?: string;
-    },
-  ): Promise<void> => {
-    if (!this.ensureValidContext()) {
-      return;
-    }
-
-    return this.withTabBlocking(async () => {
-      const note = this.state.contentEntities[noteId];
-      if (note?.type !== "annotation") {
-        throw new Error("Note not found");
-      }
-
-      const annotation = note as AnnotationEntity;
-      const previousAnnotation = annotation;
-      const nextAnnotation: AnnotationEntity = {
-        ...annotation,
-        updated_at: Date.now(),
-      };
-      if (isPrivate) {
-        nextAnnotation.private = true;
-      } else {
-        delete nextAnnotation.private;
-      }
-
-      this.setSharedState({
-        contentEntities: {
-          ...this.state.contentEntities,
-          [noteId]: nextAnnotation,
-        },
-      });
-
-      const signal = this.signal;
-      try {
-        await this.deps.bgModules.pageInteractions.setAnnotationPrivate({
-          annotationId: noteId,
-          isPrivate,
-        });
-      } catch (error) {
-        this.setSharedState({
-          contentEntities: {
-            ...this.state.contentEntities,
-            [noteId]: previousAnnotation,
-          },
-        });
-        if (!signal.aborted) {
-          this.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Error saving note privacy: " + (error as Error).message,
-          } as EventType);
-        }
-        throw error;
-      }
-    });
-  };
-
-  deleteAnnotation = async (id: AnnotationEntity["id"]) => {
-    if (!this.ensureValidContext()) {
-      return;
-    }
-    try {
-      return await this.withTabBlocking(async () => {
-        const userId = this.state.user?.id;
-        const pageId = this.state.currentContentEntity;
-        const contentEntities = { ...this.state.contentEntities };
-        const annotation = contentEntities[id];
-        delete contentEntities[id];
-        const wasAwaitingConfirmation =
-          this.annotationIdsAwaitingReadConfirmation.delete(id);
-
-        const referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
-          { ...this.state.referencesByContentEntityId };
-        const removedReferences: Array<{
-          contentId: string;
-          index: number;
-          reference: ContentEntityReference;
-        }> = [];
-        for (const [contentId, refs] of Object.entries(
-          referencesByContentEntityId,
-        )) {
-          const index = refs.contentEntityIds.findIndex(
-            (reference) => reference.id === id,
-          );
-          if (index >= 0) {
-            removedReferences.push({
-              contentId,
-              index,
-              reference: refs.contentEntityIds[index],
-            });
-            referencesByContentEntityId[contentId] = {
-              ...refs,
-              contentEntityIds: filterContentEntityReferences(
-                refs.contentEntityIds,
-                (reference) => reference.id !== id,
-              ),
-            };
-          }
-        }
-
-        const removedSelectors: SelectorEntity[] = [];
-        const annotationReferenceIds =
-          annotation?.type === "annotation"
-            ? getAnnotationReferenceIds(this.state, annotation)
-            : [];
-        for (const selectorId of annotationReferenceIds) {
-          const referencedEntity = contentEntities[selectorId];
-          if (
-            referencedEntity?.type !== "selector" ||
-            isSelectorReferencedByAnotherCachedEntity(this.state, {
-              selectorId,
-              deletedAnnotationId: id,
-              contentEntities,
-              referencesByContentEntityId,
-            })
-          ) {
-            continue;
-          }
-          removedSelectors.push(referencedEntity);
-          this.emitSharedEvent({
-            type: "removeHighlight",
-            contentId: selectorId,
-          });
-          delete contentEntities[selectorId];
-        }
-
-        this.setSharedState({
-          contentEntities,
-          referencesByContentEntityId,
-        });
-
-        try {
-          await this.deps.bgModules.pageInteractions.deleteAnnotation({
-            annotationContentId: id,
-          });
-        } catch (error) {
-          if (!this.signal.aborted && this.state.user?.id === userId) {
-            const currentEntities: ExtGlobalUIState["contentEntities"] = {
-              ...this.state.contentEntities,
-            };
-            const currentReferences: ExtGlobalUIState["referencesByContentEntityId"] =
-              { ...this.state.referencesByContentEntityId };
-            if (annotation && !currentEntities[id]) {
-              currentEntities[id] = annotation;
-            }
-            if (wasAwaitingConfirmation) {
-              this.annotationIdsAwaitingReadConfirmation.add(id);
-            }
-            for (const selector of removedSelectors) {
-              currentEntities[selector.id] ??= selector;
-            }
-            for (const { contentId, index, reference } of removedReferences) {
-              const refs = currentReferences[contentId];
-              if (
-                !refs ||
-                refs.contentEntityIds.some((item) => item.id === id)
-              ) {
-                continue;
-              }
-              const contentEntityIds = [...refs.contentEntityIds];
-              contentEntityIds.splice(index, 0, reference);
-              currentReferences[contentId] = {
-                ...refs,
-                contentEntityIds,
-              };
-            }
-            this.setSharedState({
-              contentEntities: currentEntities,
-              referencesByContentEntityId: currentReferences,
-            });
-            if (
-              removedSelectors.length > 0 &&
-              this.state.currentContentEntity === pageId
-            ) {
-              void this.plugins.highlightAnchoring
-                .renderHighlights(removedSelectors)
-                .catch((renderError) => {
-                  this.reportContentProcessingError(
-                    renderError,
-                    "restore-deleted-note-highlights",
-                  );
-                });
-            }
-          }
-          throw error;
-        }
-      });
-    } catch (error) {
-      this.reportContentProcessingError(error, "delete-annotation");
-      if (this.signal.aborted) return;
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.events,
-        message: "Error deleting note: " + (error as Error).message,
-        errorCategory: "red",
-      });
-    }
-  };
 }

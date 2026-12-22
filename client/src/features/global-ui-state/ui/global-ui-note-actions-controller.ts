@@ -1,0 +1,251 @@
+import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type { ExtGlobalUIState } from "../types";
+import type {
+  AnnotationEntity,
+  SelectorEntity,
+  ContentEntityReference,
+} from "@app/common/features/page-interactions/types";
+import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
+import { emitErrorToContentScript } from "@/content-script/events";
+import type { ExtUIEvent } from "@/ui-scripts/types";
+import {
+  getAnnotationReferenceIds,
+  isSelectorReferencedByAnotherCachedEntity,
+} from "../utils/content-reference-cache";
+import type { GlobalUIPartDeps } from "./global-ui-host";
+
+type GlobalUINoteActionsControllerDeps = Pick<
+  GlobalUIPartDeps,
+  | "annotationIdsAwaitingReadConfirmation"
+  | "bgModules"
+  | "emitSharedEvent"
+  | "ensureValidContext"
+  | "events"
+  | "getSignal"
+  | "getState"
+  | "plugins"
+  | "reportContentProcessingError"
+  | "services"
+  | "setSharedState"
+  | "withTabBlocking"
+>;
+
+/**
+ * Changes the privacy of a note and deletes notes, with an optimistic cache
+ * update that rolls back when the request fails.
+ */
+export class GlobalUINoteActionsController {
+  constructor(private readonly deps: GlobalUINoteActionsControllerDeps) {}
+
+  private get state() {
+    return this.deps.getState();
+  }
+
+  private get signal() {
+    return this.deps.getSignal();
+  }
+
+  setNotePrivate = async (
+    noteId: AnnotationEntity["id"],
+    isPrivate: boolean,
+    _options?: {
+      sharedResourceId?: string;
+    },
+  ): Promise<void> => {
+    if (!this.deps.ensureValidContext()) {
+      return;
+    }
+
+    return this.deps.withTabBlocking(async () => {
+      const note = this.state.contentEntities[noteId];
+      if (note?.type !== "annotation") {
+        throw new Error("Note not found");
+      }
+
+      const annotation = note as AnnotationEntity;
+      const previousAnnotation = annotation;
+      const nextAnnotation: AnnotationEntity = {
+        ...annotation,
+        updated_at: Date.now(),
+      };
+      if (isPrivate) {
+        nextAnnotation.private = true;
+      } else {
+        delete nextAnnotation.private;
+      }
+
+      this.deps.setSharedState({
+        contentEntities: {
+          ...this.state.contentEntities,
+          [noteId]: nextAnnotation,
+        },
+      });
+
+      const signal = this.signal;
+      try {
+        await this.deps.bgModules.pageInteractions.setAnnotationPrivate({
+          annotationId: noteId,
+          isPrivate,
+        });
+      } catch (error) {
+        this.deps.setSharedState({
+          contentEntities: {
+            ...this.state.contentEntities,
+            [noteId]: previousAnnotation,
+          },
+        });
+        if (!signal.aborted) {
+          this.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Error saving note privacy: " + (error as Error).message,
+          } as ExtUIEvent);
+        }
+        throw error;
+      }
+    });
+  };
+
+  deleteAnnotation = async (id: AnnotationEntity["id"]) => {
+    if (!this.deps.ensureValidContext()) {
+      return;
+    }
+    try {
+      return await this.deps.withTabBlocking(async () => {
+        const userId = this.state.user?.id;
+        const pageId = this.state.currentContentEntity;
+        const contentEntities = { ...this.state.contentEntities };
+        const annotation = contentEntities[id];
+        delete contentEntities[id];
+        const wasAwaitingConfirmation =
+          this.deps.annotationIdsAwaitingReadConfirmation.delete(id);
+
+        const referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
+          { ...this.state.referencesByContentEntityId };
+        const removedReferences: Array<{
+          contentId: string;
+          index: number;
+          reference: ContentEntityReference;
+        }> = [];
+        for (const [contentId, refs] of Object.entries(
+          referencesByContentEntityId,
+        )) {
+          const index = refs.contentEntityIds.findIndex(
+            (reference) => reference.id === id,
+          );
+          if (index >= 0) {
+            removedReferences.push({
+              contentId,
+              index,
+              reference: refs.contentEntityIds[index],
+            });
+            referencesByContentEntityId[contentId] = {
+              ...refs,
+              contentEntityIds: filterContentEntityReferences(
+                refs.contentEntityIds,
+                (reference) => reference.id !== id,
+              ),
+            };
+          }
+        }
+
+        const removedSelectors: SelectorEntity[] = [];
+        const annotationReferenceIds =
+          annotation?.type === "annotation"
+            ? getAnnotationReferenceIds(this.state, annotation)
+            : [];
+        for (const selectorId of annotationReferenceIds) {
+          const referencedEntity = contentEntities[selectorId];
+          if (
+            referencedEntity?.type !== "selector" ||
+            isSelectorReferencedByAnotherCachedEntity(this.state, {
+              selectorId,
+              deletedAnnotationId: id,
+              contentEntities,
+              referencesByContentEntityId,
+            })
+          ) {
+            continue;
+          }
+          removedSelectors.push(referencedEntity);
+          this.deps.emitSharedEvent({
+            type: "removeHighlight",
+            contentId: selectorId,
+          });
+          delete contentEntities[selectorId];
+        }
+
+        this.deps.setSharedState({
+          contentEntities,
+          referencesByContentEntityId,
+        });
+
+        try {
+          await this.deps.bgModules.pageInteractions.deleteAnnotation({
+            annotationContentId: id,
+          });
+        } catch (error) {
+          if (!this.signal.aborted && this.state.user?.id === userId) {
+            const currentEntities: ExtGlobalUIState["contentEntities"] = {
+              ...this.state.contentEntities,
+            };
+            const currentReferences: ExtGlobalUIState["referencesByContentEntityId"] =
+              { ...this.state.referencesByContentEntityId };
+            if (annotation && !currentEntities[id]) {
+              currentEntities[id] = annotation;
+            }
+            if (wasAwaitingConfirmation) {
+              this.deps.annotationIdsAwaitingReadConfirmation.add(id);
+            }
+            for (const selector of removedSelectors) {
+              currentEntities[selector.id] ??= selector;
+            }
+            for (const { contentId, index, reference } of removedReferences) {
+              const refs = currentReferences[contentId];
+              if (
+                !refs ||
+                refs.contentEntityIds.some((item) => item.id === id)
+              ) {
+                continue;
+              }
+              const contentEntityIds = [...refs.contentEntityIds];
+              contentEntityIds.splice(index, 0, reference);
+              currentReferences[contentId] = {
+                ...refs,
+                contentEntityIds,
+              };
+            }
+            this.deps.setSharedState({
+              contentEntities: currentEntities,
+              referencesByContentEntityId: currentReferences,
+            });
+            if (
+              removedSelectors.length > 0 &&
+              this.state.currentContentEntity === pageId
+            ) {
+              void this.deps.plugins.highlightAnchoring
+                .renderHighlights(removedSelectors)
+                .catch((renderError) => {
+                  this.deps.reportContentProcessingError(
+                    renderError,
+                    "restore-deleted-note-highlights",
+                  );
+                });
+            }
+          }
+          throw error;
+        }
+      });
+    } catch (error) {
+      this.deps.reportContentProcessingError(error, "delete-annotation");
+      if (this.signal.aborted) return;
+      emitErrorToContentScript({
+        logger: this.deps.services.logger,
+        // The host gives the Logic event emitter with a narrower type.
+        events: this.deps.events as EventEmitter<ExtUIEvent>,
+        message: "Error deleting note: " + (error as Error).message,
+        errorCategory: "red",
+      });
+    }
+  };
+}
