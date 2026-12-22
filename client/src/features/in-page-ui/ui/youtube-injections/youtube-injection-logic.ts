@@ -1,4 +1,3 @@
-import { getCurrentRuntimeVersion } from "./youtube-runtime-version";
 import { applyTemporaryInlineStyles } from "./temporary-inline-styles";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
@@ -24,7 +23,6 @@ import type {
   MediaRangeSelectorEntity,
   SelectorEntity,
   YoutubeContentEntity,
-  YoutubeVideoContentType,
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
@@ -33,20 +31,11 @@ import { sleep } from "@/utils/sleep";
 import { debounce } from "@/utils/debounce";
 import type { VideoPlayer } from "@/features/video/types";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
 import {
   getMobileYoutubePlayerContainer,
-  hasViewerYoutubeEmbedSurfaceMarker,
-  isLandingYoutubeDemoInjectionSurfaceInDocument,
-  isMobileYoutubeInjectionDevice,
-  isYoutubeInjectionPage,
   isYoutubeVideoEntityType,
   normalizePlaybackSpeed,
 } from "../../utils/youtube-injection-surface";
-import {
-  type CachedContentEntity,
-  resolveCurrentContentEntity,
-} from "@/ui-scripts/content-entity-cache";
 import {
   mapSharedContentIdDeterministicSync,
   mapUserTimedSelectorContentIdDeterministic,
@@ -60,8 +49,13 @@ import {
   type MobileYoutubeChromeCleanupHandle,
 } from "./mobile-youtube-cleanup";
 import { createYouTubeInjectionInitialState } from "./youtube-injection-initial-state";
+import {
+  createYoutubeInjectionPage,
+  getYoutubeEntityVideoId,
+} from "./youtube-injection-page";
 import type {
   DisplayTranscriptSegment,
+  YouTubeInjectionCore,
   YouTubeInjectionLogicDeps,
   YouTubeInjectionLogicProps,
   YouTubeInjectionLogicState,
@@ -76,6 +70,16 @@ export class YouTubeInjectionLogic extends Logic<
   YouTubeInjectionLogicState
 > {
   readonly viewIdentity = Symbol();
+
+  private readonly core: YouTubeInjectionCore = {
+    deps: this.deps,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getSignal: () => this.signal,
+    getInputs: () => this.currentInputs,
+    executeTask: (name, task) => this.executeTask(name, task),
+  };
+  private readonly page = createYoutubeInjectionPage(this.core);
 
   private connected = false;
   private disconnectEvents: (() => void) | null = null;
@@ -95,8 +99,6 @@ export class YouTubeInjectionLogic extends Logic<
   private pendingPagePlaybackRateSync: number | null = null;
   private initGeneration = 0;
   private observer: MutationObserver | null = null;
-  private urlChangeListenerUnsubscribe: (() => void) | null = null;
-  private currentTranscriptVideoId: string | null = null;
   private listenersSet = false;
   private lastSeekTime: number | null = null;
   private lastSeekTimestamp: number = 0;
@@ -114,14 +116,10 @@ export class YouTubeInjectionLogic extends Logic<
     typeof applyTemporaryInlineStyles
   > | null = null;
 
-  private getRuntimeVersion() {
-    return getCurrentRuntimeVersion(this.deps.services.webExtension);
-  }
-
   private stopIfRuntimeContextInvalidated() {
     if (
       this.currentInputs.viewerSourceUrl != null ||
-      this.getViewerYoutubeInjectionIntegration() != null
+      this.page.getViewerIntegration() != null
     ) {
       return false;
     }
@@ -153,7 +151,7 @@ export class YouTubeInjectionLogic extends Logic<
     this.cancelPendingMobileYoutubeCleanup();
 
     const cleanup = startMobileYoutubeChromeCleanup({
-      document: this.getInjectionDocument(),
+      document: this.page.getDocument(),
       window,
       isCurrent: () => this.isCurrentGeneration(generation),
     });
@@ -206,23 +204,23 @@ export class YouTubeInjectionLogic extends Logic<
   private markMainMountPoint(container: HTMLElement) {
     container.setAttribute(
       YOUTUBE_RUNTIME_VERSION_ATTRIBUTE,
-      this.getRuntimeVersion(),
+      this.page.getRuntimeVersion(),
     );
   }
 
   private getMainMountPointCandidates(): HTMLElement[] {
     return Array.from(
-      this.getInjectionDocument().querySelectorAll<HTMLElement>(
-        `#${REACT_ROOTS.youtubeInterface}`,
-      ),
+      this.page
+        .getDocument()
+        .querySelectorAll<HTMLElement>(`#${REACT_ROOTS.youtubeInterface}`),
     );
   }
 
   private getMobileSpeedControlAnchorCandidates(): HTMLElement[] {
     return Array.from(
-      this.getInjectionDocument().querySelectorAll<HTMLElement>(
-        `#${MOBILE_SPEED_CONTROL_CONTAINER_ID}`,
-      ),
+      this.page
+        .getDocument()
+        .querySelectorAll<HTMLElement>(`#${MOBILE_SPEED_CONTROL_CONTAINER_ID}`),
     );
   }
 
@@ -237,7 +235,7 @@ export class YouTubeInjectionLogic extends Logic<
       return this.state.mountPoint;
     }
 
-    const currentRuntimeVersion = this.getRuntimeVersion();
+    const currentRuntimeVersion = this.page.getRuntimeVersion();
     const matchingRuntimeCandidate = candidates.find(
       (candidate) =>
         candidate.getAttribute(YOUTUBE_RUNTIME_VERSION_ATTRIBUTE) ===
@@ -297,7 +295,7 @@ export class YouTubeInjectionLogic extends Logic<
     if (
       this.state.mountPoint === existingContainer ||
       existingContainer.getAttribute(YOUTUBE_RUNTIME_VERSION_ATTRIBUTE) ===
-        this.getRuntimeVersion()
+        this.page.getRuntimeVersion()
     ) {
       if (this.state.mountPoint !== existingContainer) {
         existingContainer.replaceChildren();
@@ -329,7 +327,7 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    if (this.isMobileInjectionMode()) {
+    if (this.page.isMobile()) {
       this.cancelPendingMobileMountPublish();
       this.cancelPendingMobileYoutubeCleanup();
       this.pendingMobileMainMountGeneration = null;
@@ -392,7 +390,7 @@ export class YouTubeInjectionLogic extends Logic<
 
     const signal = this.signal;
     try {
-      const storedInterfaceVisible = this.isMobileInjectionMode()
+      const storedInterfaceVisible = this.page.isMobile()
         ? true
         : await this.deps.bgModules.settings.getLocalSetting(
             STORAGE_KEYS.isInterfaceVisible,
@@ -522,10 +520,6 @@ export class YouTubeInjectionLogic extends Logic<
     this.disconnectEvents = null;
     this.listenersSet = false;
     this.removeInjectedUI();
-    if (this.urlChangeListenerUnsubscribe) {
-      this.urlChangeListenerUnsubscribe();
-      this.urlChangeListenerUnsubscribe = null;
-    }
   };
 
   protected async onInitialize(): Promise<void> {
@@ -543,7 +537,8 @@ export class YouTubeInjectionLogic extends Logic<
   protected onInputsChange(previous: YouTubeInjectionLogicProps): void {
     const current = this.currentInputs;
     const sourceChanged = previous.viewerSourceUrl !== current.viewerSourceUrl;
-    if (sourceChanged) this.setState({ isYoutubePage: this.isYoutubePage() });
+    if (sourceChanged)
+      this.setState({ isYoutubePage: this.page.isYoutubePage() });
     if (
       sourceChanged ||
       previous.viewerActionBarMountPoint !== current.viewerActionBarMountPoint
@@ -554,74 +549,6 @@ export class YouTubeInjectionLogic extends Logic<
 
   protected async onCleanup(): Promise<void> {
     this.disconnectInjection();
-  }
-
-  private getViewerYoutubeInjectionIntegration() {
-    return getCurrentViewerYoutubeInjectionIntegration();
-  }
-
-  private getViewerActionBarMountPoint() {
-    const mountPoint = this.currentInputs.viewerActionBarMountPoint;
-    if (!mountPoint?.isConnected) {
-      return null;
-    }
-
-    return mountPoint;
-  }
-
-  private getInjectionDocument() {
-    return (
-      this.getViewerActionBarMountPoint()?.ownerDocument ??
-      this.getViewerYoutubeInjectionIntegration()?.ownerDocument ??
-      document
-    );
-  }
-
-  private getInjectionSourceUrl() {
-    return (
-      this.currentInputs.viewerSourceUrl ??
-      this.getViewerYoutubeInjectionIntegration()?.sourceUrl ??
-      window.location.href
-    );
-  }
-
-  private isYoutubePage() {
-    return isYoutubeInjectionPage({
-      deviceInfo: this.deps.globalLogic.state.deviceInfo,
-      viewerSourceUrl: this.currentInputs.viewerSourceUrl,
-    });
-  }
-
-  private getDesktopYoutubePlayerMountAnchor() {
-    return this.getInjectionDocument().querySelector(
-      "ytd-watch-flexy #player, #player",
-    );
-  }
-
-  private isTutorialPage() {
-    return isMemexTutorialPage(this.getInjectionSourceUrl());
-  }
-
-  private isLandingYoutubeDemoPage() {
-    return isLandingYoutubeDemoInjectionSurfaceInDocument(
-      this.getInjectionDocument(),
-      this.getInjectionSourceUrl(),
-    );
-  }
-
-  private isViewerYoutubeEmbedPage() {
-    if (this.getViewerActionBarMountPoint()) {
-      return true;
-    }
-
-    return (
-      this.getViewerYoutubeInjectionIntegration() != null &&
-      hasViewerYoutubeEmbedSurfaceMarker(this.getInjectionDocument())
-    );
-  }
-
-  private isEmbedYoutubeSurface() {
-    return this.isLandingYoutubeDemoPage() || this.isViewerYoutubeEmbedPage();
   }
 
   private hasCurrentVideoStarted() {
@@ -642,44 +569,16 @@ export class YouTubeInjectionLogic extends Logic<
   }
 
   private shouldBlockEmbedNoteUntilPlayback() {
-    return this.isEmbedYoutubeSurface() && !this.hasEmbedVideoStarted();
-  }
-
-  private getActiveAIChatEditorId() {
-    return (
-      [
-        this.deps.globalLogic.state.activeEditorId,
-        this.deps.globalLogic.state.lastActiveEditorId,
-      ].find((editorId) => editorId?.startsWith("agent-chat-")) ?? null
-    );
-  }
-
-  private getActiveNotesEditorId() {
-    return (
-      [
-        this.deps.globalLogic.state.activeEditorId,
-        this.deps.globalLogic.state.lastActiveEditorId,
-      ].find((editorId) => editorId?.startsWith("notes-list-")) ?? null
-    );
-  }
-
-  private hasActiveAIChat() {
-    return this.getActiveAIChatEditorId() != null;
-  }
-
-  private isMobileInjectionMode() {
-    return isMobileYoutubeInjectionDevice(
-      this.deps.globalLogic.state.deviceInfo,
-    );
+    return this.page.isEmbedSurface() && !this.hasEmbedVideoStarted();
   }
 
   private isMobileYoutubePlayerLoaded() {
-    if (!this.isMobileInjectionMode() || !this.isYoutubePage()) {
+    if (!this.page.isMobile() || !this.page.isYoutubePage()) {
       return true;
     }
 
     if (
-      this.getViewerYoutubeInjectionIntegration() != null &&
+      this.page.getViewerIntegration() != null &&
       this.isCurrentYoutubeContent()
     ) {
       return true;
@@ -687,16 +586,16 @@ export class YouTubeInjectionLogic extends Logic<
 
     return (
       this.videoPlayer != null ||
-      getMobileYoutubePlayerContainer(this.getInjectionDocument()) != null
+      getMobileYoutubePlayerContainer(this.page.getDocument()) != null
     );
   }
 
   private hideMobileYoutubeAppWhileWaitingForPlayer() {
-    if (!this.isMobileInjectionMode() || !this.isYoutubePage()) {
+    if (!this.page.isMobile() || !this.page.isYoutubePage()) {
       return;
     }
 
-    const youtubeApp = this.getInjectionDocument().querySelector("#app");
+    const youtubeApp = this.page.getDocument().querySelector("#app");
     if (this.mobileAppStyles?.element === youtubeApp) {
       return;
     }
@@ -714,54 +613,15 @@ export class YouTubeInjectionLogic extends Logic<
     this.mobileAppStyles = null;
   }
 
-  private getCurrentContentEntity(): CachedContentEntity | undefined {
-    const resolved = resolveCurrentContentEntity(this.deps.globalLogic.state);
-    if (resolved) {
-      return resolved;
-    }
-
-    const rawCurrentContentEntity = this.deps.globalLogic.state
-      .currentContentEntity as unknown;
-    if (
-      typeof rawCurrentContentEntity === "object" &&
-      rawCurrentContentEntity != null &&
-      "id" in rawCurrentContentEntity &&
-      typeof rawCurrentContentEntity.id === "string"
-    ) {
-      return rawCurrentContentEntity as CachedContentEntity;
-    }
-
-    return undefined;
-  }
-
-  private getYoutubeEntityVideoId(
-    entity:
-      | ContentEntity
-      | (CachedContentEntity & {
-          external_id?: string | null;
-          url?: string | null;
-        }),
-  ): string | undefined {
-    if (!isYoutubeVideoEntityType(entity.type)) {
-      return undefined;
-    }
-
-    if (typeof entity.external_id === "string" && entity.external_id) {
-      return entity.external_id;
-    }
-
-    return extractYoutubeIdFromUrl(entity.url ?? "") ?? entity.id;
-  }
-
   private applyCurrentVideoSaveFeedback(entity: ContentEntity) {
-    const updatedVideoId = this.getYoutubeEntityVideoId(entity);
+    const updatedVideoId = getYoutubeEntityVideoId(entity);
     if (!updatedVideoId) {
       return;
     }
 
-    const currentEntity = this.getCurrentContentEntity();
+    const currentEntity = this.page.getCurrentContentEntity();
     const currentVideoId = currentEntity
-      ? this.getYoutubeEntityVideoId(currentEntity)
+      ? getYoutubeEntityVideoId(currentEntity)
       : this.getVideoMetadata()?.videoId;
     if (updatedVideoId !== currentVideoId) {
       return;
@@ -775,13 +635,13 @@ export class YouTubeInjectionLogic extends Logic<
 
   private isCurrentYoutubeContent() {
     return (
-      isYoutubeVideoEntityType(this.getCurrentContentEntity()?.type) ||
+      isYoutubeVideoEntityType(this.page.getCurrentContentEntity()?.type) ||
       this.videoPlayer != null ||
-      this.isYoutubePage() ||
-      this.isTutorialPage() ||
-      this.isLandingYoutubeDemoPage() ||
-      this.isViewerYoutubeEmbedPage() ||
-      this.getViewerYoutubeInjectionIntegration() != null
+      this.page.isYoutubePage() ||
+      this.page.isTutorialPage() ||
+      this.page.isLandingDemoPage() ||
+      this.page.isViewerEmbedPage() ||
+      this.page.getViewerIntegration() != null
     );
   }
 
@@ -806,12 +666,12 @@ export class YouTubeInjectionLogic extends Logic<
           };
         }
       }
-    } else if (this.isYoutubePage()) {
-      const videoId = extractYoutubeIdFromUrl(this.getInjectionSourceUrl());
+    } else if (this.page.isYoutubePage()) {
+      const videoId = extractYoutubeIdFromUrl(this.page.getSourceUrl());
       if (videoId) {
         return {
           videoId,
-          videoUrl: this.getInjectionSourceUrl(),
+          videoUrl: this.page.getSourceUrl(),
           videoTitle:
             (
               this.deps.globalLogic.state.contentEntities[
@@ -822,12 +682,12 @@ export class YouTubeInjectionLogic extends Logic<
         };
       }
     } else {
-      const currentEntity = this.getCurrentContentEntity();
+      const currentEntity = this.page.getCurrentContentEntity();
       if (!currentEntity || !isYoutubeVideoEntityType(currentEntity.type)) {
         return;
       }
       const entity = currentEntity as YoutubeVideoLikeContentEntity;
-      const videoId = this.getYoutubeEntityVideoId(entity);
+      const videoId = getYoutubeEntityVideoId(entity);
       if (videoId) {
         return {
           videoId,
@@ -953,7 +813,7 @@ export class YouTubeInjectionLogic extends Logic<
       }
     });
     this.observer = observer;
-    observer.observe(this.getInjectionDocument().body, {
+    observer.observe(this.page.getDocument().body, {
       childList: true,
       subtree: true,
     });
@@ -962,22 +822,6 @@ export class YouTubeInjectionLogic extends Logic<
   private isVideoPlayerConnected(): boolean {
     return (
       this.videoPlayer != null && this.videoPlayer.isConnected?.() !== false
-    );
-  }
-
-  private isYoutubeAdShowing(): boolean {
-    if (!this.isYoutubePage()) {
-      return false;
-    }
-    const doc = this.getInjectionDocument();
-    const player =
-      doc.getElementById("movie_player") ?? doc.getElementById("shorts-player");
-    if (!player) {
-      return false;
-    }
-    return (
-      player.classList.contains("ad-showing") ||
-      player.classList.contains("ad-interrupting")
     );
   }
 
@@ -994,8 +838,8 @@ export class YouTubeInjectionLogic extends Logic<
     const videoUrl = player.getVideoUrl();
     const videoId =
       (videoUrl ? extractYoutubeIdFromUrl(videoUrl) : undefined) ??
-      (this.isYoutubePage()
-        ? extractYoutubeIdFromUrl(this.getInjectionSourceUrl())
+      (this.page.isYoutubePage()
+        ? extractYoutubeIdFromUrl(this.page.getSourceUrl())
         : undefined);
     if (!videoId) {
       return;
@@ -1061,14 +905,14 @@ export class YouTubeInjectionLogic extends Logic<
       !this.isCurrentGeneration(generation) ||
       !this.videoPlayer ||
       this.pagePlaybackRateSyncInFlight ||
-      this.isYoutubeAdShowing()
+      this.page.isAdShowing()
     ) {
       return;
     }
 
-    if (this.isYoutubePage() && this.activeVideoSessionId != null) {
+    if (this.page.isYoutubePage() && this.activeVideoSessionId != null) {
       const currentUrlVideoId = extractYoutubeIdFromUrl(
-        this.getInjectionSourceUrl(),
+        this.page.getSourceUrl(),
       );
       if (
         currentUrlVideoId != null &&
@@ -1152,15 +996,15 @@ export class YouTubeInjectionLogic extends Logic<
 
     if (
       !this.videoPlayer &&
-      !this.isYoutubePage() &&
-      !this.isTutorialPage() &&
-      !this.isLandingYoutubeDemoPage() &&
-      !this.isViewerYoutubeEmbedPage()
+      !this.page.isYoutubePage() &&
+      !this.page.isTutorialPage() &&
+      !this.page.isLandingDemoPage() &&
+      !this.page.isViewerEmbedPage()
     ) {
       return;
     }
     this.checkMainMountPoint();
-    if (this.isMobileInjectionMode()) {
+    if (this.page.isMobile()) {
       this.removePlayerButtonMountPoint();
     } else {
       this.removeMobileSpeedControlAnchor();
@@ -1173,8 +1017,8 @@ export class YouTubeInjectionLogic extends Logic<
   };
 
   private checkMainMountPoint() {
-    const explicitViewerMountPoint = this.getViewerActionBarMountPoint();
-    if (explicitViewerMountPoint || !this.isMobileInjectionMode()) {
+    const explicitViewerMountPoint = this.page.getViewerActionBarMountPoint();
+    if (explicitViewerMountPoint || !this.page.isMobile()) {
       this.restoreMobileBodyStyles();
     }
     if (explicitViewerMountPoint) {
@@ -1187,7 +1031,7 @@ export class YouTubeInjectionLogic extends Logic<
 
     const existingContainer = this.getExistingMainMountPoint();
 
-    if (this.isMobileInjectionMode()) {
+    if (this.page.isMobile()) {
       if (!this.isMobileYoutubePlayerLoaded()) {
         this.hideMobileYoutubeAppWhileWaitingForPlayer();
         return;
@@ -1202,32 +1046,32 @@ export class YouTubeInjectionLogic extends Logic<
     let targetParent: Element | null = null;
     let insertMethod: "afterbegin" | "afterend" = "afterbegin";
 
-    if (this.isViewerYoutubeEmbedPage()) {
-      const playerContainer = this.getInjectionDocument().querySelector(
-        "#player-container-id",
-      );
+    if (this.page.isViewerEmbedPage()) {
+      const playerContainer = this.page
+        .getDocument()
+        .querySelector("#player-container-id");
       if (playerContainer) {
         targetParent = playerContainer;
         insertMethod = "afterend";
       }
-    } else if (this.isLandingYoutubeDemoPage()) {
-      const iframe = this.getInjectionDocument().querySelector(
-        'iframe[src*="youtube.com/embed"]',
-      );
+    } else if (this.page.isLandingDemoPage()) {
+      const iframe = this.page
+        .getDocument()
+        .querySelector('iframe[src*="youtube.com/embed"]');
       if (iframe && iframe.parentElement) {
         targetParent = iframe.parentElement;
         insertMethod = "afterend";
       }
-    } else if (this.isTutorialPage()) {
-      const iframe = this.getInjectionDocument().querySelector(
-        'iframe[src*="youtube.com/embed"]',
-      );
+    } else if (this.page.isTutorialPage()) {
+      const iframe = this.page
+        .getDocument()
+        .querySelector('iframe[src*="youtube.com/embed"]');
       if (iframe && iframe.parentElement) {
         targetParent = iframe.parentElement;
         insertMethod = "afterbegin";
       }
-    } else if (this.isYoutubePage()) {
-      const playerAnchor = this.getDesktopYoutubePlayerMountAnchor();
+    } else if (this.page.isYoutubePage()) {
+      const playerAnchor = this.page.getDesktopPlayerMountAnchor();
       if (playerAnchor) {
         targetParent = playerAnchor;
         insertMethod = "afterend";
@@ -1240,7 +1084,7 @@ export class YouTubeInjectionLogic extends Logic<
 
     let container = this.getReusableMainMountPoint(existingContainer);
     if (!container) {
-      container = this.getInjectionDocument().createElement("div");
+      container = this.page.getDocument().createElement("div");
       container.id = REACT_ROOTS.youtubeInterface;
       if (existingContainer?.isConnected) {
         this.markInternalMainMountPointRemoval(existingContainer);
@@ -1248,7 +1092,7 @@ export class YouTubeInjectionLogic extends Logic<
       }
     }
     this.markMainMountPoint(container);
-    const isTutorial = this.isTutorialPage();
+    const isTutorial = this.page.isTutorialPage();
     container.style.width = "100%";
     if (isTutorial) {
       container.style.height = "100%";
@@ -1266,7 +1110,7 @@ export class YouTubeInjectionLogic extends Logic<
     }
 
     const isCorrectPosition =
-      this.getInjectionDocument().contains(container) &&
+      this.page.getDocument().contains(container) &&
       (insertMethod === "afterbegin"
         ? container.parentElement === targetParent
         : container.parentElement === targetParent.parentElement &&
@@ -1319,7 +1163,7 @@ export class YouTubeInjectionLogic extends Logic<
   }
 
   private applyMobileYoutubeDocumentLayout() {
-    const body = this.getInjectionDocument().body;
+    const body = this.page.getDocument().body;
     if (this.mobileBodyStyles?.element === body) {
       return;
     }
@@ -1348,10 +1192,10 @@ export class YouTubeInjectionLogic extends Logic<
     existingContainer: HTMLElement | null,
     generation: number,
   ) {
-    const target = getMobileYoutubePlayerContainer(this.getInjectionDocument());
+    const target = getMobileYoutubePlayerContainer(this.page.getDocument());
     let container = this.getReusableMainMountPoint(existingContainer);
     if (!container) {
-      container = this.getInjectionDocument().createElement("div");
+      container = this.page.getDocument().createElement("div");
       container.id = REACT_ROOTS.youtubeInterface;
       if (existingContainer?.isConnected) {
         this.markInternalMainMountPointRemoval(existingContainer);
@@ -1383,7 +1227,7 @@ export class YouTubeInjectionLogic extends Logic<
     const isCorrectPosition =
       target instanceof HTMLElement
         ? target.nextElementSibling === container
-        : container.parentElement === this.getInjectionDocument().body;
+        : container.parentElement === this.page.getDocument().body;
 
     if (
       target instanceof HTMLElement &&
@@ -1398,7 +1242,7 @@ export class YouTubeInjectionLogic extends Logic<
       if (container.isConnected) {
         this.markInternalMainMountPointRemoval(container);
       }
-      this.getInjectionDocument().body.appendChild(container);
+      this.page.getDocument().body.appendChild(container);
     }
     this.removeDuplicateMainMountPoints(container);
     const speedControlAnchor = this.checkMobileSpeedControlAnchor(target);
@@ -1421,7 +1265,7 @@ export class YouTubeInjectionLogic extends Logic<
       target instanceof HTMLElement
         ? target.parentElement === anchor.parentElement &&
           target.previousElementSibling === anchor
-        : anchor.parentElement === this.getInjectionDocument().body;
+        : anchor.parentElement === this.page.getDocument().body;
 
     if (
       target instanceof HTMLElement &&
@@ -1430,7 +1274,7 @@ export class YouTubeInjectionLogic extends Logic<
     ) {
       target.parentElement?.insertBefore(anchor, target);
     } else if (!isCorrectPosition) {
-      this.getInjectionDocument().body.appendChild(anchor);
+      this.page.getDocument().body.appendChild(anchor);
     }
 
     return anchor;
@@ -1438,7 +1282,7 @@ export class YouTubeInjectionLogic extends Logic<
 
   private getOrCreateMobileSpeedControlAnchor() {
     const candidates = this.getMobileSpeedControlAnchorCandidates();
-    const currentRuntimeVersion = this.getRuntimeVersion();
+    const currentRuntimeVersion = this.page.getRuntimeVersion();
     const existingAnchor =
       (this.state.mobileSpeedControlAnchor instanceof HTMLElement &&
       this.state.mobileSpeedControlAnchor.isConnected &&
@@ -1464,7 +1308,7 @@ export class YouTubeInjectionLogic extends Logic<
       return existingAnchor;
     }
 
-    const anchor = this.getInjectionDocument().createElement("div");
+    const anchor = this.page.getDocument().createElement("div");
     anchor.id = MOBILE_SPEED_CONTROL_CONTAINER_ID;
     anchor.setAttribute(
       YOUTUBE_RUNTIME_VERSION_ATTRIBUTE,
@@ -1479,17 +1323,16 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    const leftControls =
-      this.getInjectionDocument().querySelector<HTMLElement>(
-        ".ytp-left-controls",
-      );
+    const leftControls = this.page
+      .getDocument()
+      .querySelector<HTMLElement>(".ytp-left-controls");
     if (!leftControls) {
       return;
     }
 
     let container = this.getReusablePlayerButtonContainer(leftControls);
     if (!container) {
-      container = this.getInjectionDocument().createElement("div");
+      container = this.page.getDocument().createElement("div");
       container.id = PLAYER_BUTTON_CONTAINER_ID;
     }
 
@@ -1509,17 +1352,17 @@ export class YouTubeInjectionLogic extends Logic<
 
   private getPlayerButtonContainers() {
     return Array.from(
-      this.getInjectionDocument().querySelectorAll<HTMLElement>(
-        `#${PLAYER_BUTTON_CONTAINER_ID}`,
-      ),
+      this.page
+        .getDocument()
+        .querySelectorAll<HTMLElement>(`#${PLAYER_BUTTON_CONTAINER_ID}`),
     );
   }
 
   private getPlayerButtonWrappers() {
     return Array.from(
-      this.getInjectionDocument().querySelectorAll<HTMLElement>(
-        `#${PLAYER_BUTTON_WRAPPER_ID}`,
-      ),
+      this.page
+        .getDocument()
+        .querySelectorAll<HTMLElement>(`#${PLAYER_BUTTON_WRAPPER_ID}`),
     );
   }
 
@@ -1534,7 +1377,7 @@ export class YouTubeInjectionLogic extends Logic<
         (container) => container.closest(".ytp-left-controls") === leftControls,
       ) ??
       containers.find((container) =>
-        this.getInjectionDocument().contains(container),
+        this.page.getDocument().contains(container),
       ) ??
       null
     );
@@ -1550,7 +1393,7 @@ export class YouTubeInjectionLogic extends Logic<
         : null;
 
     if (!wrapper) {
-      wrapper = this.getInjectionDocument().createElement("div");
+      wrapper = this.page.getDocument().createElement("div");
       wrapper.id = PLAYER_BUTTON_WRAPPER_ID;
     }
 
@@ -1589,14 +1432,14 @@ export class YouTubeInjectionLogic extends Logic<
 
     return (
       globalState.loadState === "success" &&
-      (this.isLandingYoutubeDemoPage() ||
-        this.isViewerYoutubeEmbedPage() ||
+      (this.page.isLandingDemoPage() ||
+        this.page.isViewerEmbedPage() ||
         this.videoPlayer != null ||
         globalState.csLoadState === "success") &&
-      (isYoutubeVideoEntityType(this.getCurrentContentEntity()?.type) ||
+      (isYoutubeVideoEntityType(this.page.getCurrentContentEntity()?.type) ||
         this.videoPlayer != null ||
-        this.isLandingYoutubeDemoPage() ||
-        this.isViewerYoutubeEmbedPage())
+        this.page.isLandingDemoPage() ||
+        this.page.isViewerEmbedPage())
     );
   }
 
@@ -1619,9 +1462,9 @@ export class YouTubeInjectionLogic extends Logic<
   }
 
   private removeMobileSpeedControlAnchor() {
-    const anchor = this.getInjectionDocument().getElementById(
-      MOBILE_SPEED_CONTROL_CONTAINER_ID,
-    );
+    const anchor = this.page
+      .getDocument()
+      .getElementById(MOBILE_SPEED_CONTROL_CONTAINER_ID);
     if (anchor instanceof HTMLElement) {
       anchor.remove();
     }
@@ -1666,7 +1509,7 @@ export class YouTubeInjectionLogic extends Logic<
   private applyPlaybackSpeedToPlayer(options?: { forcePageSync?: boolean }) {
     const speed = this.state.playbackSpeed;
     this.videoPlayer?.setPlaybackRate?.(speed);
-    if (!this.isYoutubePage()) {
+    if (!this.page.isYoutubePage()) {
       return;
     }
     const shouldSyncPage =
@@ -1829,7 +1672,7 @@ export class YouTubeInjectionLogic extends Logic<
   };
 
   takeSnapshot = async () => {
-    if (this.getViewerYoutubeInjectionIntegration() || !this.isYoutubePage()) {
+    if (this.page.getViewerIntegration() || !this.page.isYoutubePage()) {
       this.deps.globalLogic.showFullScreenOverlay(
         "extension-only-feature",
         undefined,
@@ -1843,7 +1686,7 @@ export class YouTubeInjectionLogic extends Logic<
     await this.executeTask("takeSnapshotLoad", async () => {
       try {
         const player = this.videoPlayer;
-        const currentContent = this.getCurrentContentEntity();
+        const currentContent = this.page.getCurrentContentEntity();
         if (!player || !currentContent) {
           return;
         }
@@ -1863,8 +1706,8 @@ export class YouTubeInjectionLogic extends Logic<
         const [from, to] = timelineSelection;
         const startTime = currentTime ?? ((from ?? 0) / 100) * videoDuration;
         const endTime = to == null ? undefined : (to / 100) * videoDuration;
-        const sourceUrl = this.getInjectionSourceUrl();
-        const sourceTitle = this.getInjectionDocument().title;
+        const sourceUrl = this.page.getSourceUrl();
+        const sourceTitle = this.page.getDocument().title;
         const screenshot = await player.getScreenshot();
         if (signal.aborted || !screenshot) {
           return;
@@ -2050,7 +1893,7 @@ export class YouTubeInjectionLogic extends Logic<
         },
       },
       instantExecute:
-        options?.adjustPrompt === true ? false : !this.hasActiveAIChat(),
+        options?.adjustPrompt === true ? false : !this.page.hasActiveAIChat(),
     });
   };
 
@@ -2081,7 +1924,7 @@ export class YouTubeInjectionLogic extends Logic<
   private findCachedYoutubeEntity(
     videoId: string,
   ): (YoutubeVideoLikeContentEntity & { unsaved?: boolean }) | undefined {
-    const currentContentEntity = this.getCurrentContentEntity();
+    const currentContentEntity = this.page.getCurrentContentEntity();
     if (
       currentContentEntity &&
       isYoutubeVideoEntityType(currentContentEntity.type) &&
@@ -2148,9 +1991,9 @@ export class YouTubeInjectionLogic extends Logic<
   }
 
   saveVideo = async () => {
-    if (this.isYoutubePage()) {
+    if (this.page.isYoutubePage()) {
       const { csLoadState } = this.deps.globalLogic.state;
-      const currentContentEntity = this.getCurrentContentEntity();
+      const currentContentEntity = this.page.getCurrentContentEntity();
       if (
         csLoadState !== "success" ||
         !isYoutubeVideoEntityType(currentContentEntity?.type)
@@ -2163,14 +2006,14 @@ export class YouTubeInjectionLogic extends Logic<
     let videoId = videoMetadata?.videoId;
 
     if (
-      (!this.isYoutubePage() ||
-        this.getCurrentContentEntity()?.unsaved === true) &&
+      (!this.page.isYoutubePage() ||
+        this.page.getCurrentContentEntity()?.unsaved === true) &&
       videoId
     ) {
       this.prepareCachedVideoForSave(videoId);
       void this.deps.globalLogic.saveCurrentPage();
 
-      if (this.isTutorialPage()) {
+      if (this.page.isTutorialPage()) {
         this.currentInputs.events.emitDetached({
           type: "sidebarOpen",
           tab: "search",
@@ -2221,7 +2064,7 @@ export class YouTubeInjectionLogic extends Logic<
     // routing can move focus to the permanent new-note composer.
     const targetEditorId =
       selectorReferenceRouting === "last-active-editor"
-        ? this.getActiveNotesEditorId()
+        ? this.page.getActiveNotesEditorId()
         : null;
 
     const { videoDuration, timelineSelection } = this.state;
@@ -2328,7 +2171,7 @@ export class YouTubeInjectionLogic extends Logic<
     this.initGeneration += 1;
     this.restoreMobileAppStyles();
     this.restoreMobileBodyStyles();
-    if (this.isMobileInjectionMode()) {
+    if (this.page.isMobile()) {
       this.cancelPendingMobileMountPublish();
       this.cancelPendingMobileYoutubeCleanup();
       this.pendingMobileMainMountGeneration = null;
@@ -2349,9 +2192,9 @@ export class YouTubeInjectionLogic extends Logic<
     this.removePlayerButtonMountPoint();
     this.removeMobileSpeedControlAnchor();
 
-    const chapterButtonContainer = this.getInjectionDocument().getElementById(
-      "memex-chapter-summarize-container",
-    );
+    const chapterButtonContainer = this.page
+      .getDocument()
+      .getElementById("memex-chapter-summarize-container");
     if (chapterButtonContainer) {
       chapterButtonContainer.remove();
     }

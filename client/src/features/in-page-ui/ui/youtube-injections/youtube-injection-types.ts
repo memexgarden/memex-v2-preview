@@ -1,4 +1,8 @@
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import type {
+  LogicInputs,
+  TaskName,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import type { getCurrentViewerYoutubeInjectionIntegration } from "@/features/content-viewer";
@@ -51,3 +55,26 @@ export type YouTubeInjectionLogicProps = Omit<
   YouTubeInjectionLogicDependencies,
   keyof YouTubeInjectionLogicDeps | "globalState"
 >;
+
+/** The deps that the YouTubeInjectionLogic receives. */
+export type YouTubeInjectionDeps = YouTubeInjectionLogicDeps & {
+  initialInputs: YouTubeInjectionLogicProps;
+};
+
+/**
+ * The parts of the YouTubeInjectionLogic that its modules use. The Logic owns
+ * the state, the signal and the inputs; each module picks only the parts it
+ * calls.
+ */
+export interface YouTubeInjectionCore {
+  readonly deps: YouTubeInjectionDeps;
+  getState(): Readonly<YouTubeInjectionLogicState>;
+  setState(updates: Partial<YouTubeInjectionLogicState>): void;
+  /** The signal of the current run. A restart replaces it. */
+  getSignal(): AbortSignal;
+  getInputs(): LogicInputs<YouTubeInjectionDeps>;
+  executeTask(
+    name: TaskName<YouTubeInjectionLogicState>,
+    task: () => Promise<void>,
+  ): Promise<void>;
+}
