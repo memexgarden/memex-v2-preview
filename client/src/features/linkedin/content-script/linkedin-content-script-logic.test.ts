@@ -317,6 +317,8 @@ it("asks for tags once for each press and hides the press from LinkedIn", async 
     menu.addEventListener(name, () => seen.push(name));
   }
   const pill = byClass("add-tags-pill");
+  const onWindow = () => seen.push("window");
+  window.addEventListener("pointerdown", onWindow, true);
   const pressPill = () => {
     for (const name of names) {
       pill.dispatchEvent(new Event(name, { bubbles: true, cancelable: true }));
@@ -339,6 +341,7 @@ it("asks for tags once for each press and hides the press from LinkedIn", async 
   press(pill, "Enter");
   vi.runAllTimers();
   expect(emitted).toHaveLength(2);
+  window.removeEventListener("pointerdown", onWindow, true);
   expect(seen).toEqual([]);
   expect(saves).toEqual([]);
 });
@@ -418,6 +421,16 @@ it("shows that a private group post cannot be saved", async () => {
     "Open Post in new Tab",
     "Report",
   ]);
+  for (const link of menu.querySelectorAll('a[href*="embed-modal"]')) {
+    link.setAttribute("href", reportHref);
+  }
+  menu.setAttribute("class", "private");
+  await settle();
+  expect(labels(menu)).toEqual([
+    "Save",
+    "Private post - can't be saved to Memex",
+    "Report",
+  ]);
 });
 
 it("leaves other menus alone", async () => {
@@ -427,9 +440,12 @@ it("leaves other menus alone", async () => {
     item("Save") + item("Embed", "/preload/embed-modal/?targetUrn=urn:li:x:1"),
     item("Unsave") + item("Embed", embedHref(post(1))),
   ].map((html) => show(html));
+  const group = show(feedMenu(post(1)) + item("Report", reportHref));
   await settle();
 
   expect(menus.map((menu) => labels(menu).length)).toEqual([2, 2, 2]);
+  // A public post in a group can be saved.
+  expect(byClass("private-post-menu-item", group)).toBeNull();
 });
 
 const detailMenu = `<div class="feed-shared-control-menu__content artdeco-dropdown__content--is-open" aria-hidden="false" aria-label="Control Menu Options"><ul><li class="feed-shared-control-menu__item"><div role="button"><span data-token-id="1" id="icon"></span><div><h5 class="feed-shared-control-menu__headline"> Save </h5></div></div></li><li class="feed-shared-control-menu__item"><div role="button"><h5 class="feed-shared-control-menu__headline">Copy</h5></div></li></ul></div>`;
