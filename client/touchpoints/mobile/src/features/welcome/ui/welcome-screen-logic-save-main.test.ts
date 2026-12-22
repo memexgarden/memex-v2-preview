@@ -11,7 +11,7 @@ import {
   emptyShareIntent,
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 const API_ORIGIN = "http://127.0.0.1:54321";
 const ARTICLE_URL = "https://example.com/article";

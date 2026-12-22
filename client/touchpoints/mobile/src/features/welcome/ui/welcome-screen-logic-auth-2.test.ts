@@ -7,7 +7,7 @@ import {
   setupWelcomeScreenTest,
   webViewMessage,
   type WebViewSurfaceName,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 const ORIGIN = "http://127.0.0.1:3000";
 const OTHER_SITE = "https://other.example.com/page";

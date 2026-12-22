@@ -4,7 +4,7 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import {
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 const ORIGIN = "http://127.0.0.1:3000";
 const AUTH_URL = `${ORIGIN}/auth?mobileApp=1&mobilePlatform=ios&mobileOauthCallbackUrl=memex%3A%2F%2Fauth%2Fcallback`;

@@ -12,7 +12,7 @@ import {
 import {
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 const MEMEX = "http://127.0.0.1:3000";
 const SITE = "https://example.com/article";

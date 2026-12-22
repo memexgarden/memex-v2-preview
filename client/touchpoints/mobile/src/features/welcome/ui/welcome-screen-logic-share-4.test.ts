@@ -3,7 +3,7 @@ import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 import {
   emptyShareIntent,
   setupWelcomeScreenTest,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 const NOW = Date.parse("2026-03-01T10:00:00Z");
 const DASHBOARD =

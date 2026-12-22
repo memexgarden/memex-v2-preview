@@ -14,7 +14,7 @@ import {
 import {
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 type Setup = Awaited<ReturnType<typeof setupWelcomeScreenTest>>;
 

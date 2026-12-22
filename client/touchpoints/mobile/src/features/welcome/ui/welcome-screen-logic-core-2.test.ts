@@ -14,7 +14,7 @@ import { setupMobileAppTest } from "~/features/testing/setup";
 import {
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 type WelcomeTest = Awaited<ReturnType<typeof setupWelcomeScreenTest>>;
 

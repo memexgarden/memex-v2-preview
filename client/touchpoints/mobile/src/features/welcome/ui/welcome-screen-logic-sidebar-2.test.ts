@@ -25,7 +25,7 @@ import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/m
 import {
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 type Test = Awaited<ReturnType<typeof setupWelcomeScreenTest>>;
 type Dispatched = Record<string, unknown>;

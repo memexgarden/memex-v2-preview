@@ -7,7 +7,7 @@ import { MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE } from "@app/common/features/mobil
 import {
   setupWelcomeScreenTest,
   webViewMessage,
-} from "./welcome-screen-test-setup";
+} from "./test-welcome-screen-setup";
 
 const API_ORIGIN = "http://127.0.0.1:54321";
 const ORIGIN = "http://127.0.0.1:3000";
