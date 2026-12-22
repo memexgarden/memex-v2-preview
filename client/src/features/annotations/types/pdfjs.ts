@@ -177,7 +177,7 @@ export type PDFPageView = {
 
   pdfPage: PDFPageProxy;
   textLayer: TextLayer | null;
-  /** See `RenderingStates` in `../utils/pdf-page-view.ts`. */
+  /** PDF.js rendering state: 0 initial, 1 running, 2 paused, 3 finished. */
   renderingState: number;
 
   /**
