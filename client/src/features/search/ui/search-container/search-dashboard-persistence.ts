@@ -132,6 +132,7 @@ export function createSearchDashboardPersistence(
     void ctx.deps.bgModules.dashboard
       .persistBootSearchParams(canReplay ? replayParams : null)
       .catch((error: unknown) => {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -148,6 +149,7 @@ export function createSearchDashboardPersistence(
     void ctx.deps.bgModules.dashboard
       .persistStateCachePatch({ search: { gridMaxColumnCount } })
       .catch((error: unknown) => {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
