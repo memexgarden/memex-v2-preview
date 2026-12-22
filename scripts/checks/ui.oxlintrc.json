@@ -57,7 +57,19 @@
       }
     },
     {
-      "files": ["**/features/editor/ui/nodes.tsx"],
+      "files": [
+        "**/features/editor/ui/nodes.tsx",
+        "**/features/editor/ui/annotations-pill.tsx",
+        "**/features/editor/ui/async-favicon.tsx",
+        "**/features/editor/ui/content-reference-pill.tsx",
+        "**/features/editor/ui/everything-memex-pill.tsx",
+        "**/features/editor/ui/image-pill.tsx",
+        "**/features/editor/ui/tag-pill.tsx",
+        "**/features/editor/ui/text-selector-pill.tsx",
+        "**/features/editor/ui/view-reference-pill.tsx",
+        "**/features/editor/ui/youtube-pill.tsx",
+        "**/features/editor/ui/youtube-reference-content.tsx"
+      ],
       "rules": {
         "shadcn/no-unknown-classes": [
           "error",

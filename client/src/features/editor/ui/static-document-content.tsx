@@ -22,11 +22,8 @@ import {
   type StaticDocument,
 } from "../static-document";
 import { MemexImageView } from "./image-node";
-import {
-  BlockMentionDispatcher,
-  InlineMentionDispatcher,
-  InlineUserLabel,
-} from "./nodes";
+import { BlockMentionDispatcher, InlineMentionDispatcher } from "./nodes";
+import { InlineUserLabel } from "./inline-user-label";
 
 type StaticChildren = ReactNode | ReactNode[];
 type StaticNodeProps = NodeProps<ProseMirrorNode, StaticChildren>;
