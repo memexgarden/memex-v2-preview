@@ -36,13 +36,15 @@ type GlobalUIHarnessInputs = ConstructorParameters<
   typeof TestGlobalUILogic
 >[0]["initialInputs"];
 
-export async function setupGlobalUILogicTest(options?: {
+type GlobalUIHarnessOptions = {
   remote?: GlobalUIHarnessRemote;
   remoteEvents?: Record<string, EventEmitter<unknown>>;
   initialUser?: UserDoc;
   /** Extra Logic inputs, for example `deferBootBundleUntilSearchSettled`. */
   initialInputs?: Partial<GlobalUIHarnessInputs>;
-}) {
+};
+
+export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
   const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
   const errorHandlingEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
   errorHandlingEvents.listen((event) => {
@@ -173,4 +175,73 @@ export function buildAnnotationEntity(
     updated_at: 1,
     ...overrides,
   };
+}
+
+type BackgroundEmitters = {
+  auth: EventEmitter<unknown>;
+  pageInteractions: EventEmitter<unknown>;
+  imageSupport: EventEmitter<unknown>;
+  aiExecutions: EventEmitter<unknown>;
+};
+
+/**
+ * A global UI Logic after its global state load, so its background
+ * listeners run. The test gives the background events through `emitters`.
+ */
+export async function setupLoadedGlobalUILogicTest(options?: {
+  remote?: GlobalUIHarnessRemote;
+  user?: UserDoc;
+  initialInputs?: GlobalUIHarnessOptions["initialInputs"];
+}) {
+  const user = options?.user ?? buildTestUser();
+  const emitters: BackgroundEmitters = {
+    auth: new EventEmitter<unknown>(),
+    pageInteractions: new EventEmitter<unknown>(),
+    imageSupport: new EventEmitter<unknown>(),
+    aiExecutions: new EventEmitter<unknown>(),
+  };
+  const remote: GlobalUIHarnessRemote = {
+    ...options?.remote,
+    auth: {
+      readCachedCurrentUserForBoot: async () => user,
+      hydrateCurrentUserBootBundle: async () => null,
+      hydrateCurrentUserProfile: async () => user,
+      ...options?.remote?.auth,
+    },
+    globalUI: {
+      getAskAiDebugPreference: async () => false,
+      ...options?.remote?.globalUI,
+    },
+    libraryResources: {
+      listResources: async () => ({
+        views: [],
+        tags: [],
+        tagFolders: [],
+        tagsIncluded: true,
+      }),
+      ...options?.remote?.libraryResources,
+    },
+    pageInteractions: {
+      subscribeToContentChanges: async () => undefined,
+      unsubscribeFromContentChanges: async () => undefined,
+      ...options?.remote?.pageInteractions,
+    },
+  };
+  // The global state load listens to these modules too.
+  const otherEmitters = Object.fromEntries(
+    ["settings", "tagPicker", "userProfile", "entitlements", "globalUI"].map(
+      (name) => [name, new EventEmitter<unknown>()],
+    ),
+  );
+  const harness = await setupGlobalUILogicTest({
+    remote,
+    remoteEvents: { ...otherEmitters, ...emitters },
+    initialInputs: options?.initialInputs,
+  });
+  await harness.globalLogic.refreshGlobalState();
+  const events: Array<{ type: string } & Record<string, unknown>> = [];
+  harness.globalLogic.events.listen((event) => {
+    events.push(event as { type: string } & Record<string, unknown>);
+  });
+  return { ...harness, emitters, events, user };
 }

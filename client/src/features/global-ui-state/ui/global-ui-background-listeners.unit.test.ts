@@ -1,91 +1,20 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { UserDoc } from "@app/common/features/users/types";
 import {
   buildPageEntity,
-  buildTestUser,
-  setupGlobalUILogicTest,
-  type GlobalUIHarnessRemote,
+  setupLoadedGlobalUILogicTest,
 } from "./test-fixtures/global-ui-harness";
-
-type BackgroundEmitters = {
-  auth: EventEmitter<unknown>;
-  pageInteractions: EventEmitter<unknown>;
-  imageSupport: EventEmitter<unknown>;
-  aiExecutions: EventEmitter<unknown>;
-};
-
-/**
- * A global UI Logic after its global state load, so its background
- * listeners run. The test gives the background events through `emitters`.
- */
-async function setupLoadedGlobalUI(options?: {
-  remote?: GlobalUIHarnessRemote;
-  user?: UserDoc;
-}) {
-  const user = options?.user ?? buildTestUser();
-  const emitters: BackgroundEmitters = {
-    auth: new EventEmitter<unknown>(),
-    pageInteractions: new EventEmitter<unknown>(),
-    imageSupport: new EventEmitter<unknown>(),
-    aiExecutions: new EventEmitter<unknown>(),
-  };
-  const remote: GlobalUIHarnessRemote = {
-    ...options?.remote,
-    auth: {
-      readCachedCurrentUserForBoot: async () => user,
-      hydrateCurrentUserBootBundle: async () => null,
-      hydrateCurrentUserProfile: async () => user,
-      ...options?.remote?.auth,
-    },
-    globalUI: {
-      getAskAiDebugPreference: async () => false,
-      ...options?.remote?.globalUI,
-    },
-    libraryResources: {
-      listResources: async () => ({
-        views: [],
-        tags: [],
-        tagFolders: [],
-        tagsIncluded: true,
-      }),
-      ...options?.remote?.libraryResources,
-    },
-    pageInteractions: {
-      subscribeToContentChanges: async () => undefined,
-      unsubscribeFromContentChanges: async () => undefined,
-      ...options?.remote?.pageInteractions,
-    },
-  };
-  // The global state load listens to these modules too.
-  const otherEmitters = Object.fromEntries(
-    ["settings", "tagPicker", "userProfile", "entitlements", "globalUI"].map(
-      (name) => [name, new EventEmitter<unknown>()],
-    ),
-  );
-  const harness = await setupGlobalUILogicTest({
-    remote,
-    remoteEvents: { ...otherEmitters, ...emitters },
-  });
-  await harness.globalLogic.refreshGlobalState();
-  const events: Array<{ type: string } & Record<string, unknown>> = [];
-  harness.globalLogic.events.listen((event) => {
-    events.push(event as { type: string } & Record<string, unknown>);
-  });
-  return { ...harness, emitters, events, user };
-}
 
 describe("global UI background listeners", () => {
   it("loads the global state with the cached user", async () => {
-    const { globalLogic, user } = await setupLoadedGlobalUI();
+    const { globalLogic, user } = await setupLoadedGlobalUILogicTest();
 
     expect(globalLogic.state.loadState).toBe("success");
     expect(globalLogic.state.user?.id).toBe(user.id);
   });
 
   it("forwards a saved entity from the background and caches nothing new", async () => {
-    const { emitters, events } = await setupLoadedGlobalUI();
+    const { emitters, events } = await setupLoadedGlobalUILogicTest();
     const entity = buildPageEntity("page-1");
 
     emitters.pageInteractions.emit({ type: "entityUpdated", entity });
@@ -98,9 +27,10 @@ describe("global UI background listeners", () => {
   it("reads changed entities again when they are in the cache", async () => {
     const updated = buildPageEntity("page-1", { title: "New title" });
     const getContentEntities = vi.fn(async () => [updated]);
-    const { globalLogic, emitters, events } = await setupLoadedGlobalUI({
-      remote: { pageInteractions: { getContentEntities } },
-    });
+    const { globalLogic, emitters, events } =
+      await setupLoadedGlobalUILogicTest({
+        remote: { pageInteractions: { getContentEntities } },
+      });
     globalLogic.addContentEntitiesToCache([buildPageEntity("page-1")]);
 
     emitters.pageInteractions.emit({
@@ -121,7 +51,7 @@ describe("global UI background listeners", () => {
 
   it("ignores changed entities that are not in the cache", async () => {
     const getContentEntities = vi.fn(async () => []);
-    const { emitters, events } = await setupLoadedGlobalUI({
+    const { emitters, events } = await setupLoadedGlobalUILogicTest({
       remote: { pageInteractions: { getContentEntities } },
     });
 
@@ -138,7 +68,7 @@ describe("global UI background listeners", () => {
   });
 
   it("applies tag storage changes to the tag cache", async () => {
-    const { globalLogic, emitters } = await setupLoadedGlobalUI();
+    const { globalLogic, emitters } = await setupLoadedGlobalUILogicTest();
     const tag = {
       id: "tag-1",
       type: "tag",
@@ -175,7 +105,7 @@ describe("global UI background listeners", () => {
   });
 
   it("reports a content processing Realtime error", async () => {
-    const { emitters, capturedErrors } = await setupLoadedGlobalUI();
+    const { emitters, capturedErrors } = await setupLoadedGlobalUILogicTest();
 
     emitters.pageInteractions.emit({
       type: "contentProcessingRealtimeError",
@@ -196,7 +126,8 @@ describe("global UI background listeners", () => {
   });
 
   it("forwards image upload progress and caches an uploaded image entity", async () => {
-    const { globalLogic, emitters, events } = await setupLoadedGlobalUI();
+    const { globalLogic, emitters, events } =
+      await setupLoadedGlobalUILogicTest();
     const imageEntity = buildPageEntity("image-1");
 
     emitters.imageSupport.emit({
@@ -231,7 +162,8 @@ describe("global UI background listeners", () => {
   });
 
   it("shows an error when a cached reference image fails to upload", async () => {
-    const { globalLogic, emitters, events } = await setupLoadedGlobalUI();
+    const { globalLogic, emitters, events } =
+      await setupLoadedGlobalUILogicTest();
     globalLogic.addContentEntitiesToCache([buildPageEntity("image-2")]);
 
     emitters.imageSupport.emit({
@@ -253,9 +185,10 @@ describe("global UI background listeners", () => {
   it("reads the entities that an agent run changed once per event", async () => {
     const changed = buildPageEntity("page-2", { title: "Agent title" });
     const getContentEntities = vi.fn(async () => [changed]);
-    const { globalLogic, emitters, events } = await setupLoadedGlobalUI({
-      remote: { pageInteractions: { getContentEntities } },
-    });
+    const { globalLogic, emitters, events } =
+      await setupLoadedGlobalUILogicTest({
+        remote: { pageInteractions: { getContentEntities } },
+      });
     const executionEvent = {
       type: "executionEvent",
       event: {
@@ -281,7 +214,8 @@ describe("global UI background listeners", () => {
   });
 
   it("applies a changed user document from the auth events", async () => {
-    const { globalLogic, emitters, user } = await setupLoadedGlobalUI();
+    const { globalLogic, emitters, user } =
+      await setupLoadedGlobalUILogicTest();
     const renamedUser = { ...user, name: "Renamed reader" };
 
     emitters.auth.emit({
@@ -297,7 +231,7 @@ describe("global UI background listeners", () => {
 
   it("handles its own Logic events", async () => {
     const getCurrentUser = vi.fn(async () => null);
-    const { globalLogic } = await setupLoadedGlobalUI({
+    const { globalLogic } = await setupLoadedGlobalUILogicTest({
       remote: { auth: { getCurrentUser } },
     });
 
@@ -319,7 +253,7 @@ describe("global UI background listeners", () => {
 
   it("checks the account settings again when the window gets focus", async () => {
     const getCurrentUser = vi.fn(async () => null);
-    const { globalLogic } = await setupLoadedGlobalUI({
+    const { globalLogic } = await setupLoadedGlobalUILogicTest({
       remote: { auth: { getCurrentUser } },
     });
 
@@ -334,7 +268,8 @@ describe("global UI background listeners", () => {
   });
 
   it("stops the listeners on cleanup", async () => {
-    const { globalLogic, emitters, events } = await setupLoadedGlobalUI();
+    const { globalLogic, emitters, events } =
+      await setupLoadedGlobalUILogicTest();
 
     await globalLogic.cleanup();
     emitters.pageInteractions.emit({ type: "queuedSavesReplayed" });
