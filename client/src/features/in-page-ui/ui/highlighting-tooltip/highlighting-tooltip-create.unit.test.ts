@@ -227,32 +227,38 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     await tooltip.logic.cleanup();
   });
 
-  it("adds a clicked highlight to an editor without a new selector", async () => {
-    const tooltip = createTooltip();
-    await tooltip.logic.initialize();
-    const { range } = selectText("Highlighted words");
-    document.getSelection()!.removeAllRanges();
-    tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
-    tooltip.globalState.contentEntities["selector-9"] = {
-      id: "selector-9",
-      type: "selector",
-      target_id: PAGE_ID,
-    };
-    await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
+  it.each([
+    { props: { addToActiveEditor: true }, routing: "last-active-editor" },
+    { props: { openEditor: true }, routing: "new-note" },
+  ])(
+    "adds a clicked highlight to the $routing editor without a new selector",
+    async ({ props, routing }) => {
+      const tooltip = createTooltip();
+      await tooltip.logic.initialize();
+      const { range } = selectText("Highlighted words");
+      document.getSelection()!.removeAllRanges();
+      tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
+      tooltip.globalState.contentEntities["selector-9"] = {
+        id: "selector-9",
+        type: "selector",
+        target_id: PAGE_ID,
+      };
+      await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
 
-    await tooltip.logic.createHighlight({ addToActiveEditor: true });
+      await tooltip.logic.createHighlight(props);
 
-    expect(tooltip.eventsOfType("selectorReferenceAddRequested")).toEqual([
-      {
-        type: "selectorReferenceAddRequested",
-        selectorId: "selector-9",
-        routing: "last-active-editor",
-      },
-    ]);
-    expect(tooltip.logic.state.isOpen).toBe(false);
-    expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
-    await tooltip.logic.cleanup();
-  });
+      expect(tooltip.eventsOfType("selectorReferenceAddRequested")).toEqual([
+        {
+          type: "selectorReferenceAddRequested",
+          selectorId: "selector-9",
+          routing,
+        },
+      ]);
+      expect(tooltip.logic.state.isOpen).toBe(false);
+      expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
+      await tooltip.logic.cleanup();
+    },
+  );
 
   it("creates highlights from the context menu only with a selection", async () => {
     const tooltip = createTooltip();
