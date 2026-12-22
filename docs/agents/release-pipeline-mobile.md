@@ -40,6 +40,9 @@ loads the production `EXPO_PUBLIC_*` variables.
    `testing/e2e/mobile/ci-device-provider.ts`. A device `.ipa` cannot run in
    the iOS Simulator, so iOS tests the Release simulator build of the commit.
    Android tests on an API 36 emulator. A failure stops the release.
+   iOS uses the larger `macos-26-xlarge` runner, because the free one is too
+   slow for the simulator. It is billed per minute, so the organization's
+   GitHub Actions budget must allow it.
 3. Build the signed store app: `fastlane/build-ios-release.sh` for the `.ipa`
    and `fastlane/build-android-release.sh` for the `.aab`.
 4. Submit with fastlane (`client/touchpoints/mobile/fastlane/Fastfile`):
