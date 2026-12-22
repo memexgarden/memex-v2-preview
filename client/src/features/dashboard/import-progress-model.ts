@@ -2,7 +2,7 @@ import type {
   SaveContentBulkImportProgressJob,
   SaveContentBulkImportProgressState,
   SaveContentBulkImportProgressTrigger,
-} from "@/features/global-ui-state/ui/base-logic";
+} from "@/features/global-ui-state/ui/global-ui-logic-types";
 
 export type DashboardImportProgressJobStatus =
   "queued" | "running" | "completed" | "failed";

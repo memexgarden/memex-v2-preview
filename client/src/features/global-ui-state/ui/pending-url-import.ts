@@ -6,7 +6,7 @@ import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import type {
   EnsureCreditsResult,
   SaveContentBulkImportProgressTrigger,
-} from "./base-logic";
+} from "./global-ui-logic-types";
 
 export const PENDING_URL_IMPORT_ID_PREFIX = "pending-url-import:";
 

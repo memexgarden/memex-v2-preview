@@ -4,7 +4,7 @@ import { detectContentType } from "@app/common/features/page-interactions/utils"
 import type {
   PendingSearchEntry,
   SaveContentBulkImportProgressTrigger,
-} from "./base-logic";
+} from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIUrlImportsControllerDeps = Pick<

@@ -11,7 +11,7 @@ import {
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
 import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { SaveContentBulkImportProgressJob } from "./base-logic";
+import type { SaveContentBulkImportProgressJob } from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIBulkImportCacheControllerDeps = Pick<

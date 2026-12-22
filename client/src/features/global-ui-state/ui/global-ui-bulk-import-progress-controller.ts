@@ -2,7 +2,7 @@ import type {
   SaveContentBulkImportProgressJob,
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
-} from "./base-logic";
+} from "./global-ui-logic-types";
 import { Effect } from "effect";
 import {
   isSaveContentBulkImportItemCloudBacked,

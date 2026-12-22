@@ -12,13 +12,15 @@ import type {
 import {
   BaseGlobalUILogic,
   getBaseGlobalUIInitialState,
-  type ExtUIProps,
   resolveCurrentContentEntity,
   type CachedContentEntity,
   type ExtGlobalUIState,
-  type ExtUIDependencies,
-  type ExtUIPlugins,
 } from "./base-logic";
+import type {
+  ExtUIProps,
+  ExtUIDependencies,
+  ExtUIPlugins,
+} from "./global-ui-logic-types";
 import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
 import { ContentViewerFilesStorage } from "@/features/content-viewer/storage";
 

@@ -9,7 +9,7 @@ import type {
   PendingSearchEntry,
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
-} from "./base-logic";
+} from "./global-ui-logic-types";
 
 export interface DashboardUrlImportHost {
   readonly bgModules: ExtDependencies["bgModules"];

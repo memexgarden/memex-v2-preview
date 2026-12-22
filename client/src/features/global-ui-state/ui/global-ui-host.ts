@@ -2,12 +2,12 @@ import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
+import type { BaseGlobalUILogic } from "./base-logic";
 import type {
-  BaseGlobalUILogic,
   ExtUIDependencies,
   ExtUIPlugins,
   ExtUIProps,
-} from "./base-logic";
+} from "./global-ui-logic-types";
 import type { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import type { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import type { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";

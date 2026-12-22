@@ -18,7 +18,7 @@ import type {
   DashboardUrlImportHost,
   QueuedImportSuccess,
 } from "./dashboard-url-import-types";
-import type { SaveContentBulkImportProgressTrigger } from "./base-logic";
+import type { SaveContentBulkImportProgressTrigger } from "./global-ui-logic-types";
 
 export type { DashboardUrlImportHost } from "./dashboard-url-import-types";
 

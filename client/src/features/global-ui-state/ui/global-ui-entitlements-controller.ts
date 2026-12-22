@@ -8,7 +8,7 @@ import {
   hasSufficientUsageBalanceMicros,
 } from "@app/common/features/entitlements/utils/usage-balance";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
-import type { EnsureCreditsResult } from "./base-logic";
+import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIEntitlementsControllerDeps = Pick<

@@ -8,11 +8,8 @@ import { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin"
 import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { ExtGlobalUIState } from "../types";
-import type {
-  BaseGlobalUILogic,
-  ExtUIDependencies,
-  ExtUIPlugins,
-} from "./base-logic";
+import type { BaseGlobalUILogic } from "./base-logic";
+import type { ExtUIDependencies, ExtUIPlugins } from "./global-ui-logic-types";
 
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
 

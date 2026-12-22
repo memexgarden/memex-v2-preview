@@ -6,21 +6,14 @@ import type {
   LogicPluginLifecycle,
   TaskName,
 } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtDependencies } from "@/types";
 import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highlight-user-bubbles";
 import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
-import type { RpcTransport } from "@/features/web-extension-rpc/types";
 import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type {
-  SaveContentBulkImportProgressItem,
-  SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type {
   AnnotationEntity,
@@ -29,15 +22,8 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { SettingsGlobalLogicPlugin } from "@/features/settings/logic-plugin";
-import { TagsGlobalLogicPlugin } from "@/features/tag-picker/logic-plugin";
-import { ViewsGlobalLogicPlugin } from "@/features/views/logic-plugin";
-import { AutoTaggingGlobalLogicPlugin } from "@/features/auto-tagging/logic-plugin";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { HighlightAnchoringGlobalLogicPlugin } from "@/features/annotations/global-logic-plugin";
-import { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
   resolveUIThemePreference,
@@ -56,6 +42,12 @@ import {
 } from "./content-entity-cache";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
+import type {
+  ExtUIDependencies,
+  ExtUIPlugins,
+  ExtUIProps,
+  ExtUIRemoteInterface,
+} from "./global-ui-logic-types";
 import { getCurrentPageIcon } from "./current-page-icon";
 import {
   createGlobalUIPluginFactories,
@@ -73,16 +65,6 @@ import { resolveCachedContentEntityByAnyId } from "../utils/content-reference-ca
 
 export { OVERLAY_STACK_BASE_Z_INDEX } from "..";
 
-export interface PendingSearchEntry {
-  url: string;
-  loadState: TaskState;
-  errorMessage?: string;
-  contentType?: ContentType;
-  tagIds?: string[];
-  createdAt?: number;
-  failedUrlInboxEntryId?: string;
-}
-
 export type {
   CachedContentEntity,
   NormalizedContentReferences,
@@ -95,80 +77,6 @@ export {
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
 } from "./content-entity-cache";
-
-export type SaveContentBulkImportProgressListItem = {
-  processingRequestId: string;
-  url: string;
-  status: SaveContentBulkImportProgressItem["status"];
-  contentEntityId?: string;
-  error?: string;
-  entityFetched?: boolean;
-};
-
-export type SaveContentBulkImportProgressTrigger = "add-content" | "search-bar";
-
-export type SaveContentBulkImportProgressJob = {
-  id: string;
-  trigger: SaveContentBulkImportProgressTrigger;
-  items: SaveContentBulkImportProgressListItem[];
-  tagIds: string[];
-  isExpanded: boolean;
-  pollState: TaskState;
-  errorMessage?: string;
-  createdAt: number;
-};
-
-export type SaveContentBulkImportProgressState = {
-  jobs: SaveContentBulkImportProgressJob[];
-};
-
-export interface ExtUIDependencies extends ExtDependencies {
-  rpcTransport: RpcTransport;
-}
-
-export interface ExtUIProps {
-  initialTheme?: "light" | "dark";
-  initialThemePreference?: UIThemePreference;
-  /**
-   * True when the caller supplies the preference in `initialThemePreference`
-   * (read once from storage, or set by the host), so the Logic does not
-   * read the stored one.
-   */
-  skipStoredThemePreferenceRead?: boolean;
-  isTutorialDomain?: boolean;
-  disableSystemThemeDetection?: boolean;
-  /**
-   * True on the dashboard search route so the 278 KB boot bundle and library
-   * resources wait until the initial search stream completes (or an earlier
-   * user interaction requests them).
-   */
-  deferBootBundleUntilSearchSettled?: boolean;
-}
-
-export type EnsureCreditsResult =
-  | {
-      allowed: true;
-      reason: "has-credits" | "upgraded";
-      upgradeResult?: UpgradeFlowResult;
-    }
-  | {
-      allowed: false;
-      reason: "opened-pricing" | "cancelled" | "error";
-      upgradeResult?: UpgradeFlowResult;
-    };
-
-export interface ExtUIRemoteInterface<
-  EventType,
-> extends RemotelyCallableInterface<EventType> {}
-
-export interface ExtUIPlugins extends Record<string, LogicPluginLifecycle> {
-  settings: SettingsGlobalLogicPlugin;
-  tags: TagsGlobalLogicPlugin;
-  views: ViewsGlobalLogicPlugin;
-  autoTagging: AutoTaggingGlobalLogicPlugin;
-  highlightAnchoring: HighlightAnchoringGlobalLogicPlugin;
-  onboarding: OnboardingGlobalLogicPlugin;
-}
 
 export function getBaseGlobalUIInitialState(
   props: ExtUIProps,

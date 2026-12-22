@@ -18,7 +18,7 @@ import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import type {
   PendingSearchEntry,
   SaveContentBulkImportProgressState,
-} from "./ui/base-logic";
+} from "./ui/global-ui-logic-types";
 
 export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
@@ -159,12 +159,12 @@ export interface ExternalCurrentPage {
   saveCurrentPage(): Promise<void>;
 }
 
+export type { BaseGlobalUILogic } from "./ui/base-logic";
 export type {
-  BaseGlobalUILogic,
   ExtUIDependencies,
   ExtUIRemoteInterface,
   ExtUIPlugins,
-} from "./ui/base-logic";
+} from "./ui/global-ui-logic-types";
 export type { FullScreenOverlayGlobalLogic } from "./ui/full-screen-overlay/logic";
 
 export type GlobalUIReader =
