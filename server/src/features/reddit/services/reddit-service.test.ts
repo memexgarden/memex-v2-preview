@@ -220,6 +220,25 @@ it("maps a captured video post", () => {
   `);
 });
 
+it("adds the gallery images of a post once", () => {
+  const response = structuredClone(loadRedditFixture().rawBody);
+  const post = response.body?.post;
+  if (!post) {
+    throw new Error("The captured response has no post");
+  }
+  const image = { s: { u: "https://preview.redd.it/two.png?a=1&amp;b=2" } };
+  post.media_metadata = { one: image, two: image } as never;
+
+  expect(
+    mapReddit3PostToEntity(response).media?.map((entry) => entry.original_url),
+  ).toMatchInlineSnapshot(`
+    [
+      "https://i.redd.it/vtskcjbg6ymf1.jpeg",
+      "https://preview.redd.it/two.png?a=1&b=2",
+    ]
+  `);
+});
+
 it("maps a captured subreddit and refuses an answer without one", () => {
   expect(mapSubredditAboutToEntity(loadSubredditFixture().rawBody))
     .toMatchInlineSnapshot(`

@@ -38,7 +38,7 @@ const row = {
 };
 
 const transcription = {
-  transcription_info: { language: "EN" },
+  transcription_info: { language: " English " },
   segments: [
     { text: "Hello", start: 1, end: 3, speakerId: "s1" },
     { text: "  ", start: 3, end: 4 },

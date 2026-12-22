@@ -105,9 +105,10 @@ it("builds a summary from candidate windows and one consolidation", async () => 
   const { logic, requests, translations } = createSummaryLogic((request) =>
     isExtraction(request)
       ? "```json\n" +
+        // The trailing comma makes the answer need a repair.
         JSON.stringify({
           candidates: [candidate("A point", ["novel"], [12, 3]), { text: "" }],
-        }) +
+        }).replace(/\}$/, ",}") +
         "\n```"
       : JSON.stringify({
           overview: "An overview.",
@@ -267,6 +268,7 @@ it("falls back to a ranked summary when two consolidations cannot be parsed", as
     isExtraction(request)
       ? JSON.stringify({
           candidates: [
+            candidate("Weak point", [], [45]),
             candidate("Context only", ["context"], [50]),
             candidate("Use this tool!", ["practical", "example"], [40]),
             candidate("A secret.", ["insider"], [10, 20]),
@@ -303,6 +305,8 @@ it("falls back to a ranked summary when two consolidations cannot be parsed", as
     → Use this tool! [00:40]
 
     🧩 More Context
+
+    → Weak point [00:45]
 
     → Context only [00:50]
 
