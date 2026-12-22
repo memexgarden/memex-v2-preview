@@ -3,6 +3,7 @@ import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
 import { GlobalUIContentCacheController } from "./global-ui-content-cache-controller";
 import { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
+import { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -10,6 +11,7 @@ export type GlobalUIParts = {
   saveNotification: GlobalUISaveNotificationController;
   contentCache: GlobalUIContentCacheController;
   bulkImport: GlobalUIBulkImportProgressController;
+  bulkImportCache: GlobalUIBulkImportCacheController;
 };
 
 /**
@@ -21,6 +23,16 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
   const links: GlobalUILinks = {
     addContentEntitiesToCache: (...args) =>
       parts.contentCache.addContentEntitiesToCache(...args),
+    applySaveContentBulkImportProgressItems: (...args) =>
+      parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
+    ensureSaveContentBulkImportPolling: (...args) =>
+      parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
+    persistSaveContentBulkImportProgressCache: (...args) =>
+      parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
+    setSaveContentBulkImportPollState: (...args) =>
+      parts.bulkImport.setSaveContentBulkImportPollState(...args),
+    stopSaveContentBulkImportPolling: (...args) =>
+      parts.bulkImport.stopSaveContentBulkImportPolling(...args),
   };
   const deps = { ...host, ...links };
   const parts: GlobalUIParts = {
@@ -28,6 +40,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     saveNotification: new GlobalUISaveNotificationController(deps),
     contentCache: new GlobalUIContentCacheController(deps),
     bulkImport: new GlobalUIBulkImportProgressController(deps),
+    bulkImportCache: new GlobalUIBulkImportCacheController(deps),
   };
   return parts;
 }

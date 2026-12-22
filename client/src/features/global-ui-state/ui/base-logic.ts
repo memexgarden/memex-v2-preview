@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import {
   combinePageNotes,
   loadPageNoteSources,
@@ -26,15 +25,6 @@ import type {
   UnsavedAnnotationSavesStorage,
 } from "./annotation-save-types";
 import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
-import {
-  getCachedSaveContentBulkImportProgressJobs,
-  isSaveContentBulkImportItemCloudBacked,
-  isSaveContentBulkImportItemTerminal,
-  isSaveContentBulkImportJobTerminal,
-  normalizeCachedSaveContentBulkImportProgressState,
-  normalizeImportProgressErrorMessage,
-  SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
-} from "./bulk-import-progress-cache";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import { isReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-only-error";
@@ -547,8 +537,6 @@ export abstract class BaseGlobalUILogic<
       this.executeTask(name as TaskName<State>, task),
     getDashboardUrlImportController: (...args) =>
       this.getDashboardUrlImportController(...args),
-    persistSaveContentBulkImportProgressCache: (...args) =>
-      this.persistSaveContentBulkImportProgressCache(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -561,6 +549,12 @@ export abstract class BaseGlobalUILogic<
   readonly unregisterOverlay = this.parts.overlays.unregisterOverlay;
   readonly getOverlayZIndex = this.parts.overlays.getOverlayZIndex;
   readonly shouldHandleEscape = this.parts.overlays.shouldHandleEscape;
+  readonly hydrateSaveContentBulkImportProgressFromCache =
+    this.parts.bulkImportCache.hydrateSaveContentBulkImportProgressFromCache;
+  readonly toggleSaveContentBulkImportFailures =
+    this.parts.bulkImportCache.toggleSaveContentBulkImportFailures;
+  readonly hideSaveContentBulkImportProgress =
+    this.parts.bulkImportCache.hideSaveContentBulkImportProgress;
   readonly addContentEntitiesToCache =
     this.parts.contentCache.addContentEntitiesToCache;
   readonly addContentEntitiesAndReferencesToCache =
@@ -682,7 +676,7 @@ export abstract class BaseGlobalUILogic<
             this.setSharedState({
               saveContentBulkImportProgress: jobs.length ? { jobs } : null,
             });
-            this.persistSaveContentBulkImportProgressCache();
+            this.parts.bulkImportCache.persistSaveContentBulkImportProgressCache();
           },
           ensureCreditsOrPromptUpgrade: (params) =>
             this.ensureCreditsOrPromptUpgrade(params),
@@ -2028,212 +2022,6 @@ export abstract class BaseGlobalUILogic<
         : {}),
     });
   }
-
-  private async writeSaveContentBulkImportProgressCache(): Promise<void> {
-    const jobs = getCachedSaveContentBulkImportProgressJobs(
-      this.state.saveContentBulkImportProgress,
-    );
-    if (jobs.length === 0) {
-      await this.deps.bgModules.globalUI.clearSaveContentBulkImportProgressCache();
-    } else {
-      await this.deps.bgModules.globalUI.setSaveContentBulkImportProgressCache({
-        version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
-        jobs,
-      });
-    }
-  }
-
-  private persistSaveContentBulkImportProgressCache(): void {
-    void this.writeSaveContentBulkImportProgressCache().catch((error) => {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the progress cache write runs to the end after cleanup, so its failure is still logged.
-      this.deps.services.logger.error(
-        "Failed to persist save-content bulk import progress",
-        { error },
-      );
-    });
-  }
-
-  hydrateSaveContentBulkImportProgressFromCache = async (): Promise<void> => {
-    const signal = this.signal;
-    await this.executeTask(
-      "restoreSaveContentBulkImportProgress" as TaskName<State>,
-      () =>
-        Effect.tryPromise({
-          try: async () => {
-            let recoveredFailure: { error: unknown } | undefined;
-            try {
-              const cachedState =
-                normalizeCachedSaveContentBulkImportProgressState(
-                  await this.deps.bgModules.globalUI.getSaveContentBulkImportProgressCache(),
-                );
-              if (signal.aborted) return;
-              if (!cachedState) {
-                await this.deps.bgModules.globalUI.clearSaveContentBulkImportProgressCache();
-                return;
-              }
-
-              const existingJobs =
-                this.state.saveContentBulkImportProgress?.jobs ?? [];
-              const existingJobIds = new Set(existingJobs.map((job) => job.id));
-              const restoredJobs: SaveContentBulkImportProgressJob[] =
-                cachedState.jobs
-                  .filter((job) => !existingJobIds.has(job.id))
-                  .map((job) => ({
-                    id: job.id,
-                    trigger: job.trigger,
-                    items: job.items,
-                    tagIds: job.tagIds,
-                    isExpanded: job.isExpanded,
-                    pollState: "running",
-                    createdAt: job.createdAt,
-                  }));
-
-              if (restoredJobs.length > 0) {
-                this.setSharedState({
-                  saveContentBulkImportProgress: {
-                    jobs: [...existingJobs, ...restoredJobs],
-                  },
-                });
-              }
-
-              const cachedItemsById = new Map(
-                cachedState.jobs.flatMap((job) =>
-                  job.items
-                    .filter(
-                      (item) =>
-                        !isSaveContentBulkImportItemTerminal(item) &&
-                        isSaveContentBulkImportItemCloudBacked(item),
-                    )
-                    .map((item) => [item.processingRequestId, item]),
-                ),
-              );
-              const processingRequestIds = [...cachedItemsById.keys()];
-              if (processingRequestIds.length === 0) {
-                if (signal.aborted) return;
-                await this.deps.bgModules.globalUI.clearSaveContentBulkImportProgressCache();
-                return;
-              }
-
-              this.parts.bulkImport.setSaveContentBulkImportPollState({
-                requestIds: processingRequestIds,
-                pollState: "running",
-              });
-
-              if (signal.aborted) return;
-              try {
-                const progress =
-                  await this.deps.bgModules.pageInteractions.getSaveContentBulkImportProgress(
-                    { processingRequestIds },
-                  );
-                if (signal.aborted) return;
-                const returnedIds = new Set(
-                  progress.items.map((item) => item.processingRequestId),
-                );
-                const missingItems: SaveContentBulkImportProgressItem[] =
-                  processingRequestIds.flatMap((processingRequestId) => {
-                    if (returnedIds.has(processingRequestId)) {
-                      return [];
-                    }
-
-                    return [
-                      {
-                        processingRequestId,
-                        url:
-                          cachedItemsById.get(processingRequestId)?.url ?? "",
-                        status: "failed",
-                        error: "Import status could not be found.",
-                      },
-                    ];
-                  });
-
-                await this.parts.bulkImport.applySaveContentBulkImportProgressItems(
-                  [...progress.items, ...missingItems],
-                  signal,
-                );
-              } catch (error) {
-                if (signal.aborted) return;
-                this.reportContentProcessingError(
-                  error,
-                  "restore-bulk-import-progress",
-                );
-                recoveredFailure = { error };
-                this.parts.bulkImport.setSaveContentBulkImportPollState({
-                  requestIds: processingRequestIds,
-                  pollState: "error",
-                  errorMessage: normalizeImportProgressErrorMessage(error),
-                });
-                this.deps.services.logger.error(
-                  "Failed to hydrate save-content bulk import progress",
-                  { error },
-                );
-              }
-
-              if (!signal.aborted) {
-                this.parts.bulkImport.ensureSaveContentBulkImportPolling();
-              }
-            } catch (error) {
-              if (signal.aborted) return;
-              this.reportContentProcessingError(
-                error,
-                "restore-bulk-import-progress",
-              );
-              this.deps.services.logger.error(
-                "Failed to hydrate save-content bulk import progress",
-                { error },
-              );
-              throw error;
-            }
-            if (recoveredFailure) throw recoveredFailure.error;
-          },
-          catch: (error) => error,
-        }),
-    );
-  };
-
-  toggleSaveContentBulkImportFailures = (jobId?: string): void => {
-    const progress = this.state.saveContentBulkImportProgress;
-    if (!progress) {
-      return;
-    }
-
-    const targetJobId = jobId ?? progress.jobs[0]?.id;
-    if (!targetJobId) {
-      return;
-    }
-
-    this.setSharedState({
-      saveContentBulkImportProgress: {
-        jobs: progress.jobs.map((job) =>
-          job.id === targetJobId
-            ? { ...job, isExpanded: !job.isExpanded }
-            : job,
-        ),
-      },
-    });
-    this.persistSaveContentBulkImportProgressCache();
-  };
-
-  hideSaveContentBulkImportProgress = (): void => {
-    const progress = this.state.saveContentBulkImportProgress;
-    const nextJobs =
-      progress?.jobs.filter(
-        (job) => !isSaveContentBulkImportJobTerminal(job),
-      ) ?? [];
-
-    if (nextJobs.length === 0) {
-      this.parts.bulkImport.stopSaveContentBulkImportPolling();
-    }
-
-    this.setSharedState({
-      saveContentBulkImportProgress:
-        nextJobs.length > 0
-          ? {
-              jobs: nextJobs,
-            }
-          : null,
-    });
-    this.persistSaveContentBulkImportProgressCache();
-  };
 
   importDashboardUrls = async (
     params: {

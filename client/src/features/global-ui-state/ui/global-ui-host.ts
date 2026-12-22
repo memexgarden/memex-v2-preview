@@ -9,6 +9,8 @@ import type {
 } from "./base-logic";
 import type { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import type { GlobalUIContentCacheController } from "./global-ui-content-cache-controller";
+import type { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
+import type { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -44,12 +46,16 @@ export type GlobalUIHost = {
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
   getDashboardUrlImportController: HostLogic["getDashboardUrlImportController"];
-  persistSaveContentBulkImportProgressCache: HostLogic["persistSaveContentBulkImportProgressCache"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
 export type GlobalUILinks = {
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
+  applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
+  ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
+  persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
+  setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
+  stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */
