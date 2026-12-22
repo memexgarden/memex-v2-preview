@@ -1,7 +1,4 @@
-import {
-  FaviconDiscoveryService,
-  type FaviconFetch,
-} from "./services/favicon-discovery-service";
+import type { FaviconDiscoveryServiceInterface } from "./services/types";
 
 export interface FaviconFetchResult {
   errorType: "not-found" | "cors-error" | null;
@@ -9,18 +6,11 @@ export interface FaviconFetchResult {
   faviconData: string | null;
 }
 
-let faviconDiscoveryService: FaviconDiscoveryService | null = null;
-
-/** Favicon URLs come from fetched pages, so the caller supplies a fetch that vets destinations. */
-export function setFaviconFetch(fetchFn: FaviconFetch): void {
-  faviconDiscoveryService = new FaviconDiscoveryService({ fetchFn });
-}
-
-function getFaviconDiscoveryService(): FaviconDiscoveryService {
-  if (!faviconDiscoveryService) {
-    throw new Error("setFaviconFetch must run before fetching favicons");
-  }
-  return faviconDiscoveryService;
+interface FaviconLookup {
+  /** Favicon URLs come from fetched pages, so its fetch must vet destinations. */
+  discovery: FaviconDiscoveryServiceInterface;
+  domain: string;
+  signal?: AbortSignal;
 }
 
 export function inferMimeTypeFromUrl(
@@ -47,29 +37,23 @@ function hasKnownImageFileExtension(url: string): boolean {
   }
 }
 
-export interface FaviconExhaustiveOptions {
-  signal?: AbortSignal;
-}
-
 export async function fetchFaviconExhaustive(
-  domain: string,
-  options?: FaviconExhaustiveOptions,
+  params: FaviconLookup,
 ): Promise<FaviconFetchResult> {
+  const { discovery, domain, signal } = params;
   // Validate domain to prevent SSRF
   if (!validateDomain(domain)) {
     console.warn(`Rejected potentially unsafe domain: ${domain}`);
     return { errorType: "not-found", favicon_url: null, faviconData: null };
   }
 
-  const { signal } = options || {};
-
   const strategies = [
-    () => extractFaviconFromHTML(domain, signal),
-    () => extractFromManifest(domain, signal),
+    () => extractFaviconFromHTML({ discovery, domain, signal }),
+    () => extractFromManifest({ discovery, domain, signal }),
     () =>
-      tryExpandedCommonLocations(domain, signal).then((url) =>
+      tryExpandedCommonLocations({ discovery, domain, signal }).then((url) =>
         url
-          ? fetchFaviconData(url, signal).then((data) => ({
+          ? fetchFaviconData({ discovery, url, signal }).then((data) => ({
               errorType: null,
               favicon_url: url,
               faviconData: data,
@@ -101,7 +85,7 @@ export async function fetchFaviconExhaustive(
     return bestResult;
   }
 
-  const fallback = await externalFallback(domain, signal);
+  const fallback = await externalFallback({ discovery, domain, signal });
   if (fallback?.faviconData) {
     return fallback;
   }
@@ -110,18 +94,19 @@ export async function fetchFaviconExhaustive(
 }
 
 async function externalFallback(
-  domain: string,
-  signal?: AbortSignal,
+  params: FaviconLookup,
 ): Promise<FaviconFetchResult | null> {
+  const { discovery, domain, signal } = params;
   if (signal?.aborted) return null;
   try {
     const ddgoUrl = `https://duckduckgo.com/i.js?q=${encodeURIComponent(domain)}&o=json`;
-    const iconUrl = await getFaviconDiscoveryService().fetchDuckDuckGoIconUrl(
-      ddgoUrl,
-      signal,
-    );
+    const iconUrl = await discovery.fetchDuckDuckGoIconUrl(ddgoUrl, signal);
     if (iconUrl && validateUrl(iconUrl)) {
-      const faviconData = await fetchFaviconData(iconUrl, signal);
+      const faviconData = await fetchFaviconData({
+        discovery,
+        url: iconUrl,
+        signal,
+      });
       if (faviconData) {
         return {
           errorType: null,
@@ -140,13 +125,10 @@ async function externalFallback(
  * Updated extractFaviconFromHTML without CORS mode and with retry
  */
 async function extractFaviconFromHTML(
-  domain: string,
-  signal?: AbortSignal,
+  params: FaviconLookup,
 ): Promise<FaviconFetchResult> {
-  const html = await getFaviconDiscoveryService().fetchPageHtml(
-    `https://${domain}`,
-    signal,
-  );
+  const { discovery, domain, signal } = params;
+  const html = await discovery.fetchPageHtml(`https://${domain}`, signal);
   if (!html) {
     return { errorType: "not-found", favicon_url: null, faviconData: null };
   }
@@ -192,7 +174,7 @@ async function extractFaviconFromHTML(
       continue;
     }
     if (!validateUrl(url)) continue;
-    const faviconData = await fetchFaviconData(url, signal);
+    const faviconData = await fetchFaviconData({ discovery, url, signal });
     if (faviconData) {
       return { errorType: null, favicon_url: url, faviconData };
     }
@@ -202,11 +184,11 @@ async function extractFaviconFromHTML(
 }
 
 async function extractFromManifest(
-  domain: string,
-  signal?: AbortSignal,
+  params: FaviconLookup,
 ): Promise<FaviconFetchResult | null> {
+  const { discovery, domain, signal } = params;
   try {
-    const manifest = await getFaviconDiscoveryService().fetchManifest(
+    const manifest = await discovery.fetchManifest(
       `https://${domain}/manifest.json`,
       signal,
     );
@@ -217,7 +199,11 @@ async function extractFromManifest(
           ? icon.src
           : `https://${domain}${icon.src.startsWith("/") ? "" : "/"}${icon.src}`;
         if (validateUrl(iconUrl)) {
-          const data = await fetchFaviconData(iconUrl, signal);
+          const data = await fetchFaviconData({
+            discovery,
+            url: iconUrl,
+            signal,
+          });
           if (data) {
             return {
               errorType: null,
@@ -235,9 +221,9 @@ async function extractFromManifest(
 }
 
 async function tryExpandedCommonLocations(
-  domain: string,
-  signal?: AbortSignal,
+  params: FaviconLookup,
 ): Promise<string | null> {
+  const { discovery, domain, signal } = params;
   const variants = [domain, `www.${domain}`];
   const paths = [
     "/favicon.ico",
@@ -255,28 +241,30 @@ async function tryExpandedCommonLocations(
   const allUrls = variants.flatMap((v) => paths.map((p) => `https://${v}${p}`));
 
   for (const url of allUrls) {
-    if (await verifyFaviconUrl(url, signal)) {
+    if (await verifyFaviconUrl({ discovery, url, signal })) {
       return url;
     }
   }
   return null;
 }
 
-export async function fetchFaviconData(
-  url: string,
-  signal?: AbortSignal,
-  options?: { logFailures?: boolean },
-): Promise<string | null> {
+export async function fetchFaviconData(params: {
+  discovery: FaviconDiscoveryServiceInterface;
+  url: string;
+  signal?: AbortSignal;
+  logFailures?: boolean;
+}): Promise<string | null> {
+  const { discovery, url, signal, logFailures } = params;
   // Validate URL to prevent SSRF
   if (!validateUrl(url)) {
     console.warn(`Rejected potentially unsafe URL: ${url}`);
     return null;
   }
 
-  const data = await getFaviconDiscoveryService().fetchFaviconData(url, {
+  const data = await discovery.fetchFaviconData(url, {
     signal,
     acceptKnownImageExtension: hasKnownImageFileExtension(url),
-    logFailures: options?.logFailures,
+    logFailures,
   });
 
   return data ? validateImageData(data) : null;
@@ -393,17 +381,19 @@ function validateUrl(url: string): boolean {
 /**
  * Updated verifyFaviconUrl with retry and no CORS
  */
-async function verifyFaviconUrl(
-  url: string,
-  signal?: AbortSignal,
-): Promise<boolean> {
+async function verifyFaviconUrl(params: {
+  discovery: FaviconDiscoveryServiceInterface;
+  url: string;
+  signal?: AbortSignal;
+}): Promise<boolean> {
+  const { discovery, url, signal } = params;
   // Validate URL to prevent SSRF
   if (!validateUrl(url)) {
     console.warn(`Rejected potentially unsafe URL: ${url}`);
     return false;
   }
 
-  return getFaviconDiscoveryService().verifyFaviconUrl(url, signal);
+  return discovery.verifyFaviconUrl(url, signal);
 }
 
 function validateImageData(base64: string): string | null {

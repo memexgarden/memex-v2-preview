@@ -50,7 +50,7 @@ import { KindleClippingsService } from "../../kindle-clippings/services/kindle-c
 import { CloudFunctionService } from "../services/cloud-function-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
-import { setFaviconFetch } from "@app/common/features/favicons/utils";
+import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import {
   fetchRemoteRasterImage,
   RemoteImageService,
@@ -125,15 +125,6 @@ export function createBackendServices(options?: {
   const logger = backendLogger;
   const safeOutboundRequests = new SafeOutboundRequestService(
     globalThis.fetch.bind(globalThis),
-  );
-  setFaviconFetch((url, init) =>
-    safeOutboundRequests.fetchResponse(url, {
-      allowedProtocols: ["https:"],
-      method: init.method === "HEAD" ? "HEAD" : "GET",
-      headers: init.headers,
-      signal: init.signal ?? undefined,
-      maxResponseBytes: FAVICON_MAX_RESPONSE_BYTES,
-    }),
   );
   const pageInteractions = new FetchPageInteractionsService({
     fetch: globalThis.fetch.bind(globalThis),
@@ -359,6 +350,16 @@ export function createBackendServices(options?: {
     }),
     emojiData: new EmojiDataService({
       fetch: globalThis.fetch.bind(globalThis),
+    }),
+    faviconDiscovery: new FaviconDiscoveryService({
+      fetchFn: (url, init) =>
+        safeOutboundRequests.fetchResponse(url, {
+          allowedProtocols: ["https:"],
+          method: init.method === "HEAD" ? "HEAD" : "GET",
+          headers: init.headers,
+          signal: init.signal ?? undefined,
+          maxResponseBytes: FAVICON_MAX_RESPONSE_BYTES,
+        }),
     }),
     typeSafe: new TypeSafeService({
       apiKey: getEnv("TYPESAFE_API_KEY"),

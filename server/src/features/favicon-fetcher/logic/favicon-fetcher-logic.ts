@@ -3,6 +3,7 @@ import {
   fetchFaviconExhaustive,
   inferMimeTypeFromUrl,
 } from "@app/common/features/favicons/utils";
+import type { FaviconDiscoveryServiceInterface } from "@app/common/features/favicons/services/types";
 import { base64ToBytes } from "@app/common/utils/blob-utils";
 import { parse } from "tldjs";
 import type {
@@ -13,6 +14,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 interface FaviconFetcherLogicProps {
   storage: FunctionHandlerDeps["storage"]["faviconFetcher"];
+  discovery: FaviconDiscoveryServiceInterface;
   logger: FunctionHandlerDeps["services"]["logger"];
 }
 
@@ -31,12 +33,11 @@ export class FaviconFetcherLogic extends Logic<
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10_000);
       try {
-        const { favicon_url, faviconData } = await fetchFaviconExhaustive(
-          rootDomain,
-          {
-            signal: controller.signal,
-          },
-        );
+        const { favicon_url, faviconData } = await fetchFaviconExhaustive({
+          discovery: this.deps.discovery,
+          domain: rootDomain,
+          signal: controller.signal,
+        });
         if (!faviconData || !favicon_url) {
           return { status: "not-found", domain: rootDomain };
         }

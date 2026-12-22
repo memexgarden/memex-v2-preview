@@ -12,10 +12,7 @@ interface DuckDuckGoIconResult {
 const USER_AGENT = "Mozilla/5.0 (compatible; FaviconFetcher/1.0)";
 const REQUEST_TIMEOUT_MS = 3000;
 
-export type FaviconFetch = (
-  url: string,
-  init: RequestInit,
-) => Promise<Response>;
+type FaviconFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface {
   constructor(private readonly deps: { fetchFn: FaviconFetch }) {}

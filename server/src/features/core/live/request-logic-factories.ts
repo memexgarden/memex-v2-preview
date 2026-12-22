@@ -123,6 +123,7 @@ export function createFaviconRequestLogic(): FunctionHandlerDeps["faviconWorkflo
         await import("~/features/favicon-fetcher/logic/favicon-fetcher-logic");
       return new FaviconFetcherLogic({
         storage: storage.faviconFetcher,
+        discovery: services.faviconDiscovery,
         logger: services.logger,
       });
     },

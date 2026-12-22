@@ -165,16 +165,22 @@ async function uploadPageFavicon(params: {
     return null;
   }
 
+  const discovery = params.deps.services.faviconDiscovery;
   let faviconUrl: string | null = params.sourceUrl ?? null;
   let faviconData: string | null = null;
 
   if (faviconUrl) {
-    faviconData = await fetchFaviconData(faviconUrl, undefined, {
+    faviconData = await fetchFaviconData({
+      discovery,
+      url: faviconUrl,
       logFailures: false,
     });
   } else {
     const hostname = new URL(params.pageUrl).hostname;
-    const result = await fetchFaviconExhaustive(hostname);
+    const result = await fetchFaviconExhaustive({
+      discovery,
+      domain: hostname,
+    });
     faviconUrl = result.favicon_url;
     faviconData = result.faviconData;
   }

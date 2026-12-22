@@ -127,6 +127,7 @@ import type { AutoTaggingStorageInterface } from "../auto-tagging/storage/types"
 import type { ContentFetchStorageInterface } from "../content-api/storage/types";
 import type { SettingsStorageInterface } from "../settings/storage/types";
 import type { MemexServicesStorageInterface } from "../memex-services/storage/types";
+import type { FaviconDiscoveryServiceInterface } from "@app/common/features/favicons/services/types";
 
 interface CoreServices {
   logger: LoggerServiceInterface;
@@ -155,6 +156,7 @@ export interface BackendServicesModules extends CoreServices {
   blog: BlogServiceInterface;
   kindleClippings: KindleClippingsServiceInterface;
   emojiData: EmojiDataServiceInterface;
+  faviconDiscovery: FaviconDiscoveryServiceInterface;
   openRouter: OpenRouterServiceInterface;
   openRouterChat: OpenRouterChatServiceInterface;
   openRouterEmbeddings: OpenRouterEmbeddingServiceInterface;
