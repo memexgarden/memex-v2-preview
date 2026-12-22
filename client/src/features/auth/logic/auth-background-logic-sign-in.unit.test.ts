@@ -160,7 +160,13 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
       "auth.refreshIdToken",
       initializes({ userId: "anon" }, "access"),
     ]);
-    expect(t.trace.slice(-2)).toEqual(["cache.remove", "event null true"]);
+    expect(t.takeTrace().slice(-2)).toEqual([
+      "cache.remove",
+      "event null true",
+    ]);
+    // The session counts as loaded, so this does not read the profile again.
+    await expect(t.logic.hydrateCurrentUserProfile()).resolves.toBeNull();
+    expect(t.trace).toEqual([]);
   });
 
   it("reuses the session, and initializes an anonymous one again", async () => {
