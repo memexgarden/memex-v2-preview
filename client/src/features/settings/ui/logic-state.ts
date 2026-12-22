@@ -4,7 +4,7 @@ import type {
 } from "@app/common/features/x-sync/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { SensitiveSettingHints } from "@/features/settings/logic/types";
-import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
+import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/types";
 import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/types";
 import type {
   UserProfileSocialLinks,

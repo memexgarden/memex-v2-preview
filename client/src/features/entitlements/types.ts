@@ -7,6 +7,7 @@ export {
   MOBILE_UPGRADE_RESULT_EVENT_TYPE,
   type MobileUpgradeBridgeResult,
 } from "@app/common/features/entitlements/mobile-upgrade-bridge";
+export type { MobileRestorePurchaseBridgeResult } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
 
 export interface UpgradeFlowRequest {
   source: string;
