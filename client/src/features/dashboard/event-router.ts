@@ -15,19 +15,13 @@ import type {
 import { isAgentChatEditorCommandTarget } from "./editor-command-types";
 import type { JSONContent } from "@tiptap/core";
 
-export type {
-  EditorCommandPostAction,
-  EditorCommandRequest,
-  EditorCommandRouting,
-  EditorCommandTarget,
-  EditorOperation,
-} from "./editor-command-types";
+export type { EditorCommandRequest } from "./editor-command-types";
 
 export type DashboardRoute =
   "search" | "agent-chat" | "notes" | "transcript" | "settings";
 
-export type DashboardMentionTarget = "agent-chat" | "notes";
-export type DashboardMentionRouting = "new-note" | "last-active-editor";
+type DashboardMentionTarget = "agent-chat" | "notes";
+type DashboardMentionRouting = "new-note" | "last-active-editor";
 
 export type DashboardRouteRequest = {
   route: DashboardRoute;

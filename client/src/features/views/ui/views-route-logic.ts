@@ -1,4 +1,4 @@
-export type { ViewsCreateDraft, ViewsRouteOpenRequest } from "../types";
+export type { ViewsCreateDraft } from "../types";
 import type {
   TaskName,
   TaskState,
@@ -39,8 +39,6 @@ import {
   rulesToViewExpression,
   viewExpressionToRules,
 } from "./view-rules-draft";
-
-export type { ViewsRouteOperator, ViewsRouteViewActionRequest } from "../types";
 
 export interface ViewsRouteState {
   loadState: TaskState;
@@ -182,7 +180,7 @@ function getAiFilterHydrationError(view: ViewListItem): string | null {
   return null;
 }
 
-export function viewScopeToSharedDefinition(
+function viewScopeToSharedDefinition(
   scope: ViewScopeV1,
 ): SharedSearchScopeDefinition {
   const definition: SharedSearchScopeDefinition = {
