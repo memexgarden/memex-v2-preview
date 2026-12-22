@@ -10,7 +10,6 @@ import {
   clusterTranscript,
   getTranscriptClusterDurationBounds,
 } from "@app/common/features/youtube/utils/cluster-transcript";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
@@ -19,21 +18,9 @@ import {
   resolveCurrentContentEntity,
   type CachedContentEntity,
 } from "@/ui-scripts/content-entity-cache";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/page-interactions/utils/required-media-ready";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
 import type { ReaderSidebarContent } from "../types";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
-import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
-import { getTweetIdFromUrl } from "@/features/twitter/utils.ts/extract-twitter-metadata";
-import {
-  getFirstVideoTranscript,
-  hasUnloadedVideoTranscript,
-  resolveReaderContent,
-} from "./reader-content";
+import { resolveReaderContent } from "./reader-content";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
-import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
 import { getReaderContentKey } from "../utils/reader-content-key";
 import { formatTranscriptForCopy } from "../utils/transcript-copy-format";
@@ -41,26 +28,15 @@ import { buildTranscriptSegmentSelectors } from "../utils/transcript-segment-sel
 import {
   stopTranscriptionWatch,
   TranscriptionWatchCancelledError,
-  watchTranscriptionJob,
-  type TranscriptionWatchDeps,
   type TranscriptionWatchHandle,
 } from "./transcription-job-watch";
+import {
+  showPostVideoTranscript,
+  type PostVideoContentTranscriptDeps,
+} from "./post-video-transcript";
 import { getAudioTranscriptionCostLabel } from "../utils/transcription-labels";
 import type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 export type { ReaderSidebarLogicState } from "./reader-sidebar-types";
-
-/** How often the job transcribing a post is looked up by the post's id. */
-const POST_JOB_LOOKUP_INTERVAL_MS = 1_000;
-
-/**
- * Unfinished jobs older than this are left over from failed runs, not the
- * current save.
- */
-const POST_JOB_LOOKUP_WINDOW_MS = 15 * 60_000;
-
-type PostSaveOutcome =
-  | { ok: true; saved: SavedContentEntityWithJob }
-  | { ok: false; error: unknown };
 
 export interface ReaderSidebarLogicDependencies extends ExtUIContextType {
   readerContent?: ReaderSidebarContent;
@@ -300,25 +276,22 @@ export class ReaderSidebarLogic extends Logic<
         content.type === "twitter-video-transcript" ||
         content.type === "social-video-transcript"
       ) {
-        // The post has a video, so show progress while the post is
-        // fetched, before the transcription job reports any.
-        this.setState({
-          transcription: {
-            stage: null,
-            completedChunks: 0,
-            totalChunks: null,
-          },
-        });
-        const transcript =
-          content.type === "twitter-video-transcript"
-            ? await this.loadTwitterVideoTranscript(content, signal)
-            : await this.loadSocialVideoTranscript(content, signal);
-        if (signal.aborted || this.state.contentKey !== contentKey) {
+        await showPostVideoTranscript(
+          this.postVideoTranscriptDeps(signal),
+          content,
+          contentKey,
+        );
+      } else {
+        const result =
+          await this.deps.api.background.youtubeTranscripts.fetchTranscript(
+            content.videoId,
+            "en",
+          );
+        if (signal.aborted) {
           return;
         }
-        this.setState({ transcription: null });
 
-        if (!transcript.length) {
+        if (!result) {
           this.setState({
             transcript: null,
             showTranscript: "error",
@@ -327,32 +300,8 @@ export class ReaderSidebarLogic extends Logic<
           return;
         }
 
-        this.setState({
-          transcript,
-          showTranscript: "success",
-        });
-        return;
+        this.applyYoutubeTranscriptResult(result);
       }
-
-      const result =
-        await this.deps.api.background.youtubeTranscripts.fetchTranscript(
-          content.videoId,
-          "en",
-        );
-      if (signal.aborted) {
-        return;
-      }
-
-      if (!result) {
-        this.setState({
-          transcript: null,
-          showTranscript: "error",
-          error: "No transcript available",
-        });
-        return;
-      }
-
-      this.applyYoutubeTranscriptResult(result);
     } catch (error) {
       if (
         signal.aborted ||
@@ -448,305 +397,21 @@ export class ReaderSidebarLogic extends Logic<
     });
   };
 
-  private async loadTwitterVideoTranscript(
-    content: Extract<
-      ReaderSidebarContent,
-      { type: "twitter-video-transcript" }
-    >,
+  private postVideoTranscriptDeps(
     signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    const tweetId = getTweetIdFromUrl(content.sourceUrl);
-    if (!tweetId) {
-      throw new Error("Could not identify this post");
-    }
-    this.activePageVideoElement = findCurrentTweetVideoElement({
-      document,
-      pageUrl: content.sourceUrl,
-    });
-
-    const currentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    if (
-      currentEntity?.type === "twitter" &&
-      currentEntity.external_id === tweetId
-    ) {
-      const storedTranscript = extractTwitterVideoTranscriptGroups(
-        currentEntity.media,
-      )[0]?.segments;
-      if (storedTranscript?.length) {
-        return storedTranscript;
-      }
-      if (hasUnloadedVideoTranscript(currentEntity)) {
-        return this.readPostTranscript(currentEntity.id, signal);
-      }
-    }
-
-    return this.loadPostVideoTranscript(
-      {
-        data: { type: "twitter", external_id: tweetId },
-        contentEntityId: mapSharedContentIdDeterministicSync({
-          type: "twitter",
-          externalId: tweetId,
-        }),
-      },
-      signal,
-    );
-  }
-
-  private async loadSocialVideoTranscript(
-    content: Extract<ReaderSidebarContent, { type: "social-video-transcript" }>,
-    signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    this.activePageVideoElement = findCurrentSocialPostVideoElement({
-      document,
-      pageUrl: content.sourceUrl,
-    });
-
-    const currentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    if (
-      currentEntity != null &&
-      "media" in currentEntity &&
-      currentEntity.url === content.sourceUrl
-    ) {
-      const storedTranscript = extractTwitterVideoTranscriptGroups(
-        currentEntity.media,
-      )[0]?.segments;
-      if (storedTranscript?.length) {
-        return storedTranscript;
-      }
-      if (hasUnloadedVideoTranscript(currentEntity)) {
-        return this.readPostTranscript(currentEntity.id, signal);
-      }
-    }
-
-    return this.loadPostVideoTranscript(
-      { data: { url: content.sourceUrl } },
-      signal,
-    );
-  }
-
-  /**
-   * Saves the post without waiting for its video to be transcribed, then
-   * follows the job transcribing it so progress and the transcript so far
-   * can be shown while transcription runs.
-   */
-  private async loadPostVideoTranscript(
-    params: {
-      data: SaveContentItemInput["data"];
-      /** Known before saving when the post's id is deterministic. */
-      contentEntityId?: string;
-    },
-    signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    const pageInteractions = this.deps.api.background.pageInteractions;
-    const contentKey = this.state.contentKey;
-    // Until the transcript job is done, a failed save shows in the
-    // transcript panel; afterwards it shows as a toast.
-    let isSaveFailureShownInPanel = true;
-    const save: Promise<PostSaveOutcome> = pageInteractions
-      .saveContentEntity(
-        {
-          data: params.data,
-          skipUserLibrary: true,
-          waitForFetch: true,
-        },
-        // The fetch includes downloading the post from the platform,
-        // which can take longer than the default RPC timeout.
-        { timeoutMs: 0 },
-      )
-      .then(
-        (saved): PostSaveOutcome => ({ ok: true, saved }),
-        (error: unknown): PostSaveOutcome => ({ ok: false, error }),
-      );
-    void save.then((outcome) => {
-      if (outcome.ok || signal.aborted) {
-        return;
-      }
-      this.deps.api.background.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: outcome.error,
-        options: {
-          context: "reader-sidebar:save-post-for-transcript",
-          errorClass: "red",
-        },
-      });
-      if (!isSaveFailureShownInPanel) {
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message:
-            outcome.error instanceof Error
-              ? `Saving this post failed: ${outcome.error.message}`
-              : "Saving this post failed",
-        });
-      }
-    });
-
-    // The save replies only once the posts this one quotes are saved
-    // too, so a post with a known id has its job looked up by that id
-    // and followed as soon as the job starts.
-    const jobId =
-      params.contentEntityId != null
-        ? await this.findPostJob({
-            contentEntityId: params.contentEntityId,
-            save,
-            signal,
-          })
-        : null;
-    if (signal.aborted) {
-      return [];
-    }
-
-    if (jobId != null && params.contentEntityId != null) {
-      const saveFailure = save.then((outcome) =>
-        outcome.ok
-          ? new Promise<never>(() => undefined)
-          : Promise.reject(outcome.error),
-      );
-      try {
-        await Promise.race([
-          watchTranscriptionJob(this.transcriptionWatchDeps(), {
-            jobId,
-            contentKey,
-          }),
-          saveFailure,
-        ]);
-      } finally {
-        isSaveFailureShownInPanel = false;
-        // A newer load aborts this one and owns the current watch.
-        if (!signal.aborted) {
-          stopTranscriptionWatch(this.transcriptionWatch);
-        }
-      }
-      if (signal.aborted) {
-        return [];
-      }
-      return this.readPostTranscript(params.contentEntityId, signal);
-    }
-
-    const outcome = await save;
-    if (signal.aborted) {
-      return [];
-    }
-    if (!outcome.ok) {
-      throw outcome.error;
-    }
-    const saved = outcome.saved;
-    this.cachePostEntity(saved);
-
-    if (hasUnloadedVideoTranscript(saved)) {
-      return this.readPostTranscript(saved.id, signal);
-    }
-    const storedTranscript = getFirstVideoTranscript(saved);
-    const savedJobId = saved.jobId?.trim();
-    if (
-      storedTranscript.length > 0 ||
-      !savedJobId ||
-      !hasSocialPostVideoAwaitingTranscript(saved)
-    ) {
-      return storedTranscript;
-    }
-
-    await watchTranscriptionJob(this.transcriptionWatchDeps(), {
-      jobId: savedJobId,
-      contentKey,
-    });
-    if (signal.aborted) {
-      return [];
-    }
-
-    return this.readPostTranscript(saved.id, signal);
-  }
-
-  /**
-   * Looks up the job enriching the post by the post's id until one is
-   * found. Null when the save replies first or the load is cancelled.
-   */
-  private async findPostJob(params: {
-    contentEntityId: string;
-    save: Promise<PostSaveOutcome>;
-    signal: AbortSignal;
-  }): Promise<string | null> {
-    let hasSaveReplied = false;
-    void params.save.then(() => {
-      hasSaveReplied = true;
-    });
-    const createdAfter = new Date(
-      Date.now() - POST_JOB_LOOKUP_WINDOW_MS,
-    ).toISOString();
-
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- hasSaveReplied is flipped asynchronously by params.save.then(...) while the loop awaits each poll
-    while (!hasSaveReplied && !params.signal.aborted) {
-      let jobId: string | null;
-      try {
-        jobId =
-          await this.deps.api.background.pageInteractions.getActiveContentProcessingJobIdForContentEntity(
-            {
-              contentEntityId: params.contentEntityId,
-              createdAfter,
-            },
-          );
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed job lookup is reported also when the page has closed.
-        this.deps.api.background.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reader-sidebar:find-post-transcription-job",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-      if (jobId != null) {
-        return jobId;
-      }
-      await Promise.race([
-        params.save,
-        new Promise((resolve) =>
-          setTimeout(resolve, POST_JOB_LOOKUP_INTERVAL_MS),
-        ),
-      ]);
-    }
-    return null;
-  }
-
-  private async readPostTranscript(
-    contentEntityId: string,
-    signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    const [entity] =
-      await this.deps.api.background.pageInteractions.getContentEntities({
-        contentIds: [contentEntityId],
-        includeTranscript: true,
-      });
-    if (signal.aborted) {
-      return [];
-    }
-    if (!entity) {
-      throw new Error("Could not retrieve the transcript for this post");
-    }
-    this.cachePostEntity(entity);
-    return getFirstVideoTranscript(entity);
-  }
-
-  private cachePostEntity(entity: ContentEntity) {
-    this.deps.globalLogic.addContentEntitiesToCache([entity]);
-    this.currentInputs.events.emitDetached({
-      type: "contentViewerEntityUpdated",
-      entity,
-    });
-  }
-
-  private transcriptionWatchDeps(): TranscriptionWatchDeps {
+  ): PostVideoContentTranscriptDeps {
     return {
       pageInteractions: this.deps.api.background.pageInteractions,
+      errorHandling: this.deps.api.background.errorHandling,
+      globalLogic: this.deps.globalLogic,
+      getEvents: () => this.currentInputs.events,
       handle: this.transcriptionWatch,
       getState: () => this.state,
       setState: (patch) => this.setState(patch),
+      setActivePageVideoElement: (element) => {
+        this.activePageVideoElement = element;
+      },
+      signal,
     };
   }
 
