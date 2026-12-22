@@ -400,11 +400,12 @@ describe("DashboardActionBarLogic help chat", () => {
   it("opens the help chat with the given anchor and help desk choice", async () => {
     const { logic, uiCapabilities, capturedErrors } =
       await setupDashboardActionBarTest();
-    const calls: { anchor: Element; fallbackToHelpDesk: boolean }[] = [];
+    const calls: { anchor?: Element | null; fallbackToHelpDesk?: boolean }[] =
+      [];
     uiCapabilities.supportChat.toggleSupportChat = async (params) => {
       calls.push({
-        anchor: params.anchor,
-        fallbackToHelpDesk: params.fallbackToHelpDesk,
+        anchor: params?.anchor,
+        fallbackToHelpDesk: params?.fallbackToHelpDesk,
       });
     };
 
