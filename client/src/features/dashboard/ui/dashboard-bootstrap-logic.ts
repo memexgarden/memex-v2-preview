@@ -12,7 +12,7 @@ export interface DashboardBootstrapLogicProps<Value> {
     uid: string;
     isAnonymous?: boolean;
   } | null>;
-  startLandingDemoSignup: (userId: string) => void;
+  startLandingDemoSignup: (userId: string) => Promise<void>;
 }
 
 export interface DashboardBootstrapLogicState<Value> {
@@ -90,7 +90,7 @@ export class DashboardBootstrapLogic<Value> extends Logic<
           this.setState({ isLandingDemoBannerVisible: false });
           return;
         }
-        this.currentInputs.startLandingDemoSignup(authUser.uid);
+        await this.currentInputs.startLandingDemoSignup(authUser.uid);
       } catch (error) {
         this.deps.services.logger.error("Failed to start landing demo signup", {
           error,

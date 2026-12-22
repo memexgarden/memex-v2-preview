@@ -194,6 +194,22 @@ export type SaveContentBulkImportProgressState = {
   jobs: SaveContentBulkImportProgressJob[];
 };
 
+/** Whether an import that this trigger started has items that are not settled. */
+export function isBulkImportRunning(
+  progress: SaveContentBulkImportProgressState | null | undefined,
+  trigger: SaveContentBulkImportProgressTrigger,
+): boolean {
+  return (
+    progress?.jobs.some(
+      (job) =>
+        job.trigger === trigger &&
+        job.items.some(
+          (item) => item.status === "queued" || item.status === "running",
+        ),
+    ) === true
+  );
+}
+
 export interface PendingSearchEntry {
   url: string;
   loadState: TaskState;

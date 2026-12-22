@@ -171,11 +171,21 @@ const YouTubeInjection = lazy(() =>
     default: module.YouTubeInjection,
   })),
 );
+const ImportProgressButton = lazySurface(
+  async () =>
+    (await import("@/features/dashboard/ui/import-progress-button"))
+      .DashboardImportProgressButton,
+);
 // Not suspending, so the dashboard's initial search surface renders at once
 // instead of tripping React's 300 ms Suspense fallback throttle.
-const SearchComponent = lazySurface(
-  async () => (await lazySearchContainer.load()).SearchComponent,
-);
+const SearchComponent = lazySurface(async () => {
+  // The dashboard's search field shows the import button, so both load together.
+  const [module] = await Promise.all([
+    lazySearchContainer.load(),
+    ImportProgressButton.preload(),
+  ]);
+  return module.SearchComponent;
+});
 export const preloadSearchComponent = (): Promise<void> =>
   SearchComponent.preload();
 const ResultTemplateEditor = lazy(() =>
@@ -318,6 +328,12 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     SettingsComponent,
     preloadSettings: preloadSettingsUI,
     ViewsRoute,
+    ImportProgressButton,
+    startLandingDemoSignup: async (userId) =>
+      (await import("@/features/demo-mode/config")).startLandingDemoSignup(
+        userId,
+      ),
+    postWebViewReady: () => postMobileWebViewReady("dashboard"),
     services: dashboardServices,
     getPageLocalStorage: getDashboardPageLocalStorage,
   },

@@ -5,6 +5,7 @@ import type {
   DashboardRouteRequest,
   DashboardSelectorNotesRequest,
 } from "./event-router";
+import type { DashboardImportProgressModel } from "./import-progress-model";
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { ViewEntity } from "@app/common/features/views/types";
 import type { DashboardActionMode } from "./utils/dashboard-overlay-meta";
@@ -15,6 +16,7 @@ import {
   type PersistedDashboardSurfaceLayoutState,
 } from "./utils/dashboard-persisted-layout";
 import { type DashboardSidebarShellState } from "./ui/action-bar/dashboard-action-bar-types";
+import type { MouseEventHandler } from "react";
 import type { ReactNode } from "@/features/core/logic/react-types";
 import type {
   ExtUIContextType,
@@ -226,3 +228,23 @@ export type DashboardFilterSidebarStateCache = {
 
 export const ASK_INSTANT_EXECUTE_FALLBACK_PROMPT =
   DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT;
+
+export interface DashboardImportProgressButtonProps {
+  progress: DashboardImportProgressModel | null | undefined;
+  isImportActive?: boolean;
+  label?: ReactNode;
+  ariaLabel: string;
+  /**
+   * Accessible description while a finished import shows, for a button
+   * whose press then only hides that import's summary.
+   */
+  finishedAriaDescription?: string;
+  actionId?: string;
+  tooltip?: string;
+  tooltipPlacement?: "top" | "bottom" | "left" | "right";
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  showPrimaryChrome?: boolean;
+  fullWidth?: boolean;
+  /** The round glass button of the mobile top bar. */
+  isGlass?: boolean;
+}

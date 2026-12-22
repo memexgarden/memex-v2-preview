@@ -1,6 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import {
   preloadAccountMenu,
   preloadAgentChatView,
@@ -145,7 +144,7 @@ export class DashboardBootLogic extends Logic<
         readyTimer = setTimeout(() => {
           readyTimer = null;
           if (!isCancelled) {
-            postMobileWebViewReady("dashboard");
+            this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
           }
         }, 0);
       });
@@ -169,7 +168,7 @@ export class DashboardBootLogic extends Logic<
           readyTimer = setTimeout(() => {
             readyTimer = null;
             if (!isCancelled) {
-              postMobileWebViewReady("dashboard");
+              this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
             }
           }, 0);
         });

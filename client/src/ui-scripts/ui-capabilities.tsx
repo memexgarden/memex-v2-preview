@@ -39,7 +39,10 @@ import type {
   ContentEntityNotesOverlayProps,
   ContentEntityOverlayFrameProps,
 } from "@/features/content-entity-actions/types";
-import type { DashboardServices } from "@/features/dashboard/types";
+import type {
+  DashboardImportProgressButtonProps,
+  DashboardServices,
+} from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type {
@@ -245,6 +248,9 @@ export type ExtUICapabilities = {
       errorHandling?: ErrorHandlingBackgroundRemoteInterface,
     ): void;
     ViewsRoute: ComponentType<ViewsRouteProps>;
+    ImportProgressButton: ComponentType<DashboardImportProgressButtonProps>;
+    startLandingDemoSignup(userId: string): Promise<void>;
+    postWebViewReady(): void;
     services: DashboardServices;
     /** The page's stored dashboard values. Null where the page holds none. */
     getPageLocalStorage: () => PageLocalStorageInterface | null;
@@ -321,6 +327,13 @@ export function useLazyUIModule<Module>(
   });
   return state;
 }
+/** Nothing while the module loads, the message after a failed load. */
+const LoadErrorAlert = ({ error }: { error: string | null }) =>
+  error == null ? null : (
+    <Alert role="alert" variant="error">
+      {error}
+    </Alert>
+  );
 export const MemexEditor = forwardRef<MemexEditorRef, MemexEditorProps>(
   (props, ref) => {
     const { module, loadError } = useLazyUIModule(
@@ -328,11 +341,7 @@ export const MemexEditor = forwardRef<MemexEditorRef, MemexEditorProps>(
       "Failed to load the editor",
     );
     if (module == null) {
-      return loadError == null ? null : (
-        <Alert role="alert" variant="error">
-          {loadError}
-        </Alert>
-      );
+      return <LoadErrorAlert error={loadError} />;
     }
     const EditorComponent = module.MemexEditor;
     return <EditorComponent {...props} ref={ref} />;
@@ -348,11 +357,7 @@ export const MemexEditorWithRuntime = forwardRef<
     "Failed to load the editor",
   );
   if (module == null) {
-    return loadError == null ? null : (
-      <Alert role="alert" variant="error">
-        {loadError}
-      </Alert>
-    );
+    return <LoadErrorAlert error={loadError} />;
   }
   const EditorComponent = module.MemexEditorWithRuntime;
   return <EditorComponent {...props} ref={ref} />;
@@ -372,11 +377,7 @@ export const MemexStaticContent = (
     props.runtime.bgModules.errorHandling,
   );
   if (module == null) {
-    return loadError == null ? null : (
-      <Alert role="alert" variant="error">
-        {loadError}
-      </Alert>
-    );
+    return <LoadErrorAlert error={loadError} />;
   }
   const StaticContentComponent = module.MemexStaticContent;
   return <StaticContentComponent {...props} />;
@@ -399,11 +400,7 @@ export const UniversalResultCard: FC<
     "Failed to load the result card",
   );
   if (module == null) {
-    return loadError == null ? null : (
-      <Alert role="alert" variant="error">
-        {loadError}
-      </Alert>
-    );
+    return <LoadErrorAlert error={loadError} />;
   }
   const UniversalResultCard = module.UniversalResultCard;
   return <UniversalResultCard {...props} />;
