@@ -4,15 +4,8 @@ import {
   exitComposerCodeBlockOnTrailingBlankLines,
   insertComposerIndentedCodeNewline,
 } from "../t3-composer-keyboard";
+import type { EditorPopup, EditorPopupProgress } from "./editor-popups";
 import type { EditorContext } from "./live-editor";
-
-export type EditorPopup = "mention" | "tagPicker";
-
-export type EditorPopupInteraction = {
-  isOpen: boolean;
-  /** The user moved in the open popup with the keyboard. */
-  hasInteracted: boolean;
-};
 
 /** Handles a key before Tiptap, and returns true when Tiptap must not see it. */
 export function handleEditorKeydown(
@@ -25,7 +18,7 @@ export function handleEditorKeydown(
     confirmEdit,
   }: {
     event: KeyboardEvent;
-    popups: Readonly<Record<EditorPopup, Readonly<EditorPopupInteraction>>>;
+    popups: EditorPopupProgress;
     onPopupInteraction: (popup: EditorPopup) => void;
     isSoftwareKeyboardOpen: () => boolean;
     confirmEdit: (options: EditorConfirmEditOptions) => void;

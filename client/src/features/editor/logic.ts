@@ -1,9 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import { type Content, type Editor } from "@tiptap/react";
-import { exitSuggestion } from "@tiptap/suggestion";
-import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { MemexContentEntityResolver } from "./content-entity-resolver";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
 import { observeComposerSoftwareKeyboard } from "./t3-composer-keyboard";
@@ -14,13 +11,11 @@ import type {
 } from "@/features/dashboard/types";
 import { createContentEntityResolverFromState } from "./content-entity-resolver";
 import type {
-  EditorPopupState,
   MemexEditorDependencies,
   MemexEditorLogicProps,
   MemexEditorRef,
   MemexEditorState,
 } from "./types";
-import { mentionSuggestionPluginKey } from "./suggestion-extensions";
 import { createEditorActions } from "./utils/editor-actions";
 import { isAskAiDebugEnabled } from "./utils/ask-ai-debug";
 import { runPendingEditorCommands } from "./utils/editor-bootstrap";
@@ -37,25 +32,11 @@ import {
 import { convertContentForInputs } from "./utils/editor-runtime-content";
 import { blurEditor } from "./utils/editor-focus";
 import { type EditorSelectionRange } from "./utils/editor-selection";
-import {
-  cacheEditorSelectionRange,
-  type EditorContext,
-  getCurrentLiveEditor,
-} from "./utils/live-editor";
+import { type EditorContext, getCurrentLiveEditor } from "./utils/live-editor";
 import { listenToEditorSelection } from "./utils/editor-listeners";
 import { listenToPageImageDrags } from "./utils/page-image-drags";
-import {
-  type EditorPopup,
-  type EditorPopupInteraction,
-  handleEditorKeydown,
-} from "./utils/editor-keydown";
+import { createEditorPopups, NO_OPEN_POPUPS } from "./utils/editor-popups";
 import { createEditorOptions } from "./utils/editor-options";
-import {
-  deleteCachedMentionTrigger,
-  insertSelectedMention,
-  insertSelectedTag,
-  type SelectedMention,
-} from "./utils/selected-suggestion";
 
 export class MemexEditorLogic extends Logic<
   MemexEditorDependencies & { initialInputs: MemexEditorLogicProps },
@@ -76,6 +57,18 @@ export class MemexEditorLogic extends Logic<
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
   };
   private readonly actions = createEditorActions(this.editorContext);
+  private popupProgress = NO_OPEN_POPUPS;
+  private readonly popups = createEditorPopups(this.editorContext, {
+    getProgress: () => this.popupProgress,
+    setProgress: (progress) => {
+      this.popupProgress = progress;
+    },
+    isMentionShown: () => this.state.mentionState?.isActive === true,
+    showMention: (mentionState) => this.setState({ mentionState }),
+    showTagPicker: (tagPickerState) => this.setState({ tagPickerState }),
+    isSoftwareKeyboardOpen: () => this.softwareKeyboard?.isOpen() === true,
+    confirmEdit: (options) => this.confirmEdit(options),
+  });
   hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
   private softwareKeyboard: ReturnType<
@@ -88,7 +81,6 @@ export class MemexEditorLogic extends Logic<
   private readonly editorBootstrapRequests = new LatestRequest(this.signal);
   private editorBootstrapPromise: Promise<void> | undefined;
   private hasNotifiedInitialDisplayReady = false;
-  private hadActiveExternalReferenceSearch = false;
   private readonly initialDocumentCommand: InitialEditorDocumentCommand | null;
   private readonly fallbackContentEntityResolver =
     createContentEntityResolverFromState(() => this.deps.globalLogic.state);
@@ -98,10 +90,7 @@ export class MemexEditorLogic extends Logic<
   private notesOutsideMouseDownCleanup: (() => void) | null = null;
   private editorRefValue: MemexEditorRef | null = null;
   private lastKnownSelection: EditorSelectionRange | null = null;
-  private readonly popups: Record<EditorPopup, EditorPopupInteraction> = {
-    mention: { isOpen: false, hasInteracted: false },
-    tagPicker: { isOpen: false, hasInteracted: false },
-  };
+
   constructor(
     deps: MemexEditorDependencies & {
       initialInputs: MemexEditorLogicProps;
@@ -139,30 +128,7 @@ export class MemexEditorLogic extends Logic<
     );
     if (!this.hasInitialized && this.currentInputs.events) {
       this.hasInitialized = true;
-      this.listen(this.currentInputs.events, (event: ExtUIEvent) => {
-        if (
-          event.type === "mentionStart" &&
-          event.editorInstanceId === this.currentInputs.editorId
-        ) {
-          cacheEditorSelectionRange(this.editorContext, event.range);
-          this.openMentionPopup(event.query, event.position);
-        } else if (
-          event.type === "mentionClose" &&
-          event.editorInstanceId === this.currentInputs.editorId
-        ) {
-          this.closeMentionPopup();
-        } else if (
-          event.type === "tagPickerStart" &&
-          event.editorInstanceId === this.currentInputs.editorId
-        ) {
-          this.openTagPickerPopup(event.query, event.position);
-        } else if (
-          event.type === "tagPickerClose" &&
-          event.editorInstanceId === this.currentInputs.editorId
-        ) {
-          this.closeTagPickerPopup();
-        }
-      });
+      this.listen(this.currentInputs.events, this.popups.handleSuggestionEvent);
     }
   }
 
@@ -256,7 +222,7 @@ export class MemexEditorLogic extends Logic<
   private releaseEditorOwnership() {
     this.detachDragListeners();
     this.detachNotesOutsideMouseDownListener();
-    if (this.hadActiveExternalReferenceSearch) {
+    if (this.popupProgress.isExternalSearchOpen) {
       this.closeExternalReferenceSearch();
     }
     this.unregisterEditorRef();
@@ -478,36 +444,6 @@ export class MemexEditorLogic extends Logic<
     });
   }
 
-  handleMentionSelect = (params: SelectedMention) => {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (!editor) return;
-    this.closeMentionPopup();
-    insertSelectedMention(this.editorContext, editor, params);
-  };
-
-  handleTagPickerSelect = async (tag: TagEntity) => {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (!editor) return;
-    this.closeTagPickerPopup();
-    insertSelectedTag(this.editorContext, editor, tag);
-  };
-
-  closeMentionPopupAndEmit = () => {
-    this.closeMentionPopup();
-    this.currentInputs.events?.emitDetached({
-      type: "mentionClose",
-      editorInstanceId: this.currentInputs.editorId,
-    });
-  };
-
-  closeTagPickerPopupAndEmit = () => {
-    this.closeTagPickerPopup();
-    this.currentInputs.events?.emitDetached({
-      type: "tagPickerClose",
-      editorInstanceId: this.currentInputs.editorId,
-    });
-  };
-
   confirmEdit(externalOrOptions?: boolean | EditorConfirmEditOptions) {
     const external = externalOrOptions === true;
     const options =
@@ -526,89 +462,18 @@ export class MemexEditorLogic extends Logic<
     this.editor?.commands.setContent(this.state.initialContent);
   }
 
-  consumeCachedMentionTriggerRange() {
-    deleteCachedMentionTrigger(this.editorContext);
-  }
-
-  openMentionPopup(query: string, position: { x: number; y: number }) {
-    this.setMentionState({
-      isActive: true,
-      query,
-      position,
-    });
-    this.openExternalReferenceSearch();
-  }
-
-  closeMentionPopup() {
-    this.setMentionState(null);
-  }
-
-  private openExternalReferenceSearch() {
-    if (
-      !this.currentInputs.onReferenceSearchStateChange ||
-      this.hadActiveExternalReferenceSearch ||
-      !this.state.mentionState?.isActive
-    ) {
-      return;
-    }
-    this.hadActiveExternalReferenceSearch = true;
-    this.currentInputs.onReferenceSearchStateChange({
-      editorId: this.currentInputs.editorId,
-      onClose: this.closeExternalReferenceSearchFromOverlay,
-    });
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (editor) exitSuggestion(editor.view, mentionSuggestionPluginKey);
-    this.consumeCachedMentionTriggerRange();
-  }
-
-  closeExternalReferenceSearch = () => {
-    this.hadActiveExternalReferenceSearch = false;
-    this.currentInputs.onReferenceSearchStateChange?.(null);
-  };
-
-  private closeExternalReferenceSearchFromOverlay = () => {
-    this.closeMentionPopupAndEmit();
-    this.closeExternalReferenceSearch();
-  };
-
-  openTagPickerPopup(query: string, position: { x: number; y: number }) {
-    this.setTagPickerState({
-      isActive: true,
-      query,
-      position,
-    });
-  }
-
-  closeTagPickerPopup() {
-    this.setTagPickerState(null);
-  }
-
-  private setMentionState(state: EditorPopupState) {
-    this.setState({ mentionState: state });
-    this.notePopupState("mention", state);
-  }
-
-  private setTagPickerState(state: EditorPopupState) {
-    this.setState({ tagPickerState: state });
-    this.notePopupState("tagPicker", state);
-  }
-
-  private notePopupState(popup: EditorPopup, state: EditorPopupState) {
-    this.popups[popup].isOpen = state?.isActive || false;
-    if (!state?.isActive) this.popups[popup].hasInteracted = false;
-  }
-
-  handleCentralizedKeydown = (event: KeyboardEvent): boolean =>
-    handleEditorKeydown(this.editorContext, {
-      event,
-      popups: this.popups,
-      onPopupInteraction: (popup) => {
-        this.popups[popup].hasInteracted = true;
-      },
-      isSoftwareKeyboardOpen: () => this.softwareKeyboard?.isOpen() === true,
-      confirmEdit: (options) => this.confirmEdit(options),
-    });
-
+  handleMentionSelect = this.popups.handleMentionSelect;
+  handleTagPickerSelect = this.popups.handleTagPickerSelect;
+  closeMentionPopupAndEmit = this.popups.closeMentionPopupAndEmit;
+  closeTagPickerPopupAndEmit = this.popups.closeTagPickerPopupAndEmit;
+  consumeCachedMentionTriggerRange =
+    this.popups.consumeCachedMentionTriggerRange;
+  openMentionPopup = this.popups.openMentionPopup;
+  closeMentionPopup = this.popups.closeMentionPopup;
+  closeExternalReferenceSearch = this.popups.closeExternalReferenceSearch;
+  openTagPickerPopup = this.popups.openTagPickerPopup;
+  closeTagPickerPopup = this.popups.closeTagPickerPopup;
+  handleCentralizedKeydown = this.popups.handleCentralizedKeydown;
   insertReferenceContent = this.actions.insertReferenceContent;
   insertMentionFromEntity = this.actions.insertMentionFromEntity;
   insertTagReference = this.actions.insertTagReference;
