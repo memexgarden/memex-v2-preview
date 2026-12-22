@@ -1,14 +1,6 @@
 import type { UserDoc } from "@app/common/features/users/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-
-export type SentryOperation =
-  | {
-      type: "error";
-      error: unknown;
-      context?: string;
-      errorClass: string;
-    }
-  | { type: "message"; message: string; context?: string };
+import type { SentryErrorHandlerInterface, SentryOperation } from "./types";
 
 type ParsedSentryDsn = {
   storeUrl: string;
@@ -142,11 +134,6 @@ function getSentryUser(user: UserDoc | null) {
     email: user.email,
     username: user.memexHandle ?? user.name ?? undefined,
   };
-}
-
-export interface SentryErrorHandlerInterface {
-  isEnabled(): boolean;
-  sendOperation(operation: SentryOperation, user: UserDoc | null): void;
 }
 
 export class SentryErrorHandler implements SentryErrorHandlerInterface {

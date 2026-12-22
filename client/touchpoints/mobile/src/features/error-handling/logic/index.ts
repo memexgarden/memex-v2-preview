@@ -1,9 +1,9 @@
-import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
+import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type {
   SentryErrorHandlerInterface,
   SentryOperation,
-} from "../services/sentry";
+} from "../services/types";
 
 const MAX_QUEUED_SENTRY_OPERATIONS = 50;
 
