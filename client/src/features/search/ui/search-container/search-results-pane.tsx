@@ -112,7 +112,9 @@ export const SearchResultsPane = (props: SearchResultsPaneProps) => {
     selectedIndex,
   } = props;
   const { handleResultCardFocus } = observers;
-  const { virtualLayout } = virtual;
+  // Read before the condition below. Otherwise React Compiler keeps `cardShared`
+  // only while the whole layout, new on each scroll, stays the same.
+  const { handleResultCardHeightMayChange } = virtual.virtualLayout;
   const cardShared: SearchResultCardShared | null =
     UniversalResultCardComponent == null
       ? null
@@ -167,8 +169,7 @@ export const SearchResultsPane = (props: SearchResultsPaneProps) => {
             resultsViewMode === "grid" && !isSingleColumnGrid
               ? gridLayout.cardWidthPx
               : resultCardWidthMeasurementKey,
-          onResultCardHeightMayChange:
-            virtualLayout.handleResultCardHeightMayChange,
+          onResultCardHeightMayChange: handleResultCardHeightMayChange,
           shouldWaitForAnnotationContent:
             contentEntitySetUpdateMode !== "patch",
           getRevealedAnnotationReadinessKey:
