@@ -1,3 +1,9 @@
+import {
+  PendingExternalOAuthState,
+  MobileBrowserWebViewSurface,
+  SaveUrlRequestState,
+  ChildContentScriptInjectionAttempt,
+} from "../utils/screen-helpers";
 import type {
   ForwardedImageShare,
   MobileSidebarRelayMessage,
@@ -5,11 +11,6 @@ import type {
   WelcomeScreenOperationBase,
 } from "./welcome-screen-state";
 import { type MobileSidebarCommandMessage } from "@app/common/features/mobile-browser/page-bridge-protocol";
-import {
-  MobileBrowserWebViewSurface,
-  SaveUrlRequestState,
-  ChildContentScriptInjectionAttempt,
-} from "../utils/screen-helpers";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import { type MobileDashboardReturnState } from "./mobile-navigation-stack";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";
@@ -106,6 +107,15 @@ export interface WelcomeScreenSessions {
     lastAuthSessionAcceptedAt: number;
     lastCompletedAuthWebViewSessionKey: string | null;
   };
+  /** Native OAuth sign-ins and their callbacks. */
+  oauth: {
+    nativeSignInInFlight: boolean;
+    pendingNativeOAuthResume: string | null;
+    pendingExternalOAuth: PendingExternalOAuthState | null;
+    lastHandledOAuthCallbackUrl: string | null;
+    pendingOAuthFallbackCallback: Promise<string | null> | null;
+    resumedNativeOAuthUrl: string | null;
+  };
 }
 
 /** The part of the operation base that a function reads. */
@@ -185,5 +195,13 @@ export const createWelcomeScreenSessions = (
     pendingAuthRequired: null,
     lastAuthSessionAcceptedAt: 0,
     lastCompletedAuthWebViewSessionKey: null,
+  },
+  oauth: {
+    nativeSignInInFlight: false,
+    pendingNativeOAuthResume: null,
+    pendingExternalOAuth: null,
+    lastHandledOAuthCallbackUrl: null,
+    pendingOAuthFallbackCallback: null,
+    resumedNativeOAuthUrl: null,
   },
 });

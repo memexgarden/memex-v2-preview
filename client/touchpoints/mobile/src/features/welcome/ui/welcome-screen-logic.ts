@@ -18,7 +18,6 @@ import {
   type MobileOAuthBridgeRequest,
   type MobileOAuthBridgeResult,
 } from "@app/common/features/auth/mobile-oauth-bridge";
-import { OAuthTwoFactorRequired } from "@app/common/features/auth";
 import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-state-bridge";
 import {
   MOBILE_AUTH_REQUIRED_MESSAGE_TYPE,
@@ -67,7 +66,6 @@ import {
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
-  getSupportedMobileOAuthProviderForUrl,
   MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE,
   parseMobileWebViewBridgeMessage,
   type MobileWebViewBridgeMessage,
@@ -76,10 +74,6 @@ import {
   shouldOpenUrlInMobileWebViewBrowser,
   type SupportedMobileOAuthProvider,
 } from "./mobile-webview-bridge";
-import {
-  isMatchingOAuthCallbackUrl,
-  resolveOAuthCallbackParam,
-} from "../utils/auth-callback-routing";
 import {
   extractFirstHttpUrl,
   getSharedHttpUrlFromShareIntent,
@@ -103,9 +97,7 @@ import {
   buildFeaturebaseHelpUrl,
   buildInjectedJavaScriptBeforeContentLoaded,
   buildNativeSafeAreaInsetScript,
-  buildMobileOAuthResultDispatchScript,
   buildOriginGuardedScript,
-  buildWebOAuthCompletionUrl,
   ChildWebViewState,
   createMobileSaveUrlRequestId,
   createMobileSaveUrlTopUpRequestId,
@@ -115,9 +107,7 @@ import {
   getMobileBrowserUserAgentForUrl,
   isHttpUrl,
   isInternalWebViewUrl,
-  hasAuthSessionFragment,
   isMobileSidebarPageUrl,
-  isNativeOAuthCallbackUrl,
   isSameOriginAsDashboard,
   isTopFrameNavigation,
   isXTwitterUrl,
@@ -126,10 +116,8 @@ import {
   MOBILE_SAVE_URL_TOP_UP_SOURCE,
   MobileBrowserWebViewSurface,
   MobileSharedPayloadItem,
-  PendingExternalOAuthState,
   SaveUrlRequestState,
   shouldInjectMobileContentScriptIntoUrl,
-  shouldUseEmbeddedOAuthOverlay,
 } from "../utils/screen-helpers";
 import { extractForwardableShareItems } from "./shared-file";
 import { createWelcomeScreenInitialState } from "./welcome-screen-launch";
@@ -151,7 +139,6 @@ import {
   setIsWebViewLoaded,
   setMainWebViewError,
   setNativeShareSavePageLoadingState,
-  setOAuthOverlayState,
   setPendingSharedSaveUrl,
   setSaveUrlRequestFailureState,
   setSaveUrlSentPillState,
@@ -159,10 +146,8 @@ import {
 import {
   getHostEnvironment,
   getMainHostEnvironment,
-  getMobileAuthUrl,
   getMobileContentScriptRuntimeVersion,
   getMobileDashboardUrl,
-  getMobileOAuthCallbackUrl,
   getNativeApiUrl,
   getRawOAuthCallbackUrl,
   isIosPlatform,
@@ -170,7 +155,6 @@ import {
 } from "./native-session-values";
 import {
   dispatchBrowserBridgeMessageToWebView,
-  injectJavaScriptIntoWebViewSurface,
   removeChildWebViewLoadingOverlay,
   syncNativeSafeAreaInsetToWebViews,
   syncShellThemeToWebViews,
@@ -184,6 +168,40 @@ import {
   switchToDefaultInstance,
 } from "./native-bridge-requests";
 import { createWelcomeScreenSessions } from "./welcome-screen-sessions";
+import {
+  handleShouldStartLoad,
+  handleShouldStartLoadForSurface,
+} from "./web-view-load-requests";
+import {
+  handleAuthShouldStartLoad,
+  handleAuthWebViewMessage,
+  handleAuthWebViewNavigationStateChange,
+  handleAuthWebViewOpenWindow,
+  isAuthSessionNavigation,
+} from "./auth-web-view-events";
+import {
+  handleIncomingOAuthCallbackUrl,
+  handleInitialOAuthCallbackParam,
+  handleOAuthOverlayCallback,
+  handleOAuthOverlayShouldStartLoad,
+  handlePendingExternalOAuthCallback,
+  resumeNativeOAuth,
+  subscribeIncomingOAuthCallbacks,
+  syncInitialOAuthCallbackUrl,
+} from "./native-oauth-callbacks";
+import {
+  resumePendingOAuthFallback,
+  runNativeOAuth,
+  runNativeOAuthFallback,
+} from "./native-oauth-sign-in";
+import {
+  closeOAuthOverlay,
+  completeNativeOAuthSession,
+  dispatchOAuthResult,
+  handleOAuthOverlayClose,
+  handleOAuthOverlayError,
+  navigateWebViewToOAuthCompletion,
+} from "./native-oauth-results";
 import {
   completeSharedImageUrl,
   saveSharedImageUrlForDashboard,
@@ -228,7 +246,6 @@ import {
   handleNativeAuthSessionBackendMismatch,
   handlePendingAuthRequired,
   hasRecentlyAcceptedAuthSession,
-  isTrustedAuthWebViewMessage,
   openAuthWebView,
   requestAuthFromWebViewSurface,
   shouldIgnoreStaleEmptyAuthSessionSync,
@@ -314,7 +331,6 @@ import {
   createMobileDocumentKey,
   isAllowedPageHelperMessage,
   MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS,
-  nativeOAuthFailure,
 } from "./welcome-screen-helpers";
 // A test imports this type from here.
 export type { WelcomeScreenLogicDependencies } from "./welcome-screen-state";
@@ -339,6 +355,49 @@ export class WelcomeScreenLogic extends Logic<
     base: this.base,
     ...createWelcomeScreenSessions(this.signal),
   };
+  handleShouldStartLoadForSurface = (
+    request: ShouldStartLoadRequest,
+    surface: Exclude<MobileBrowserWebViewSurface, "auth" | "bridge">,
+  ) => handleShouldStartLoadForSurface(this.ctx, request, surface);
+  handleShouldStartLoad = (request: ShouldStartLoadRequest) =>
+    handleShouldStartLoad(this.ctx, request);
+  handleAuthWebViewMessage = (event: WebViewMessageEvent) =>
+    handleAuthWebViewMessage(this.ctx, event);
+  handleAuthWebViewOpenWindow = (event: WebViewOpenWindowEvent) =>
+    handleAuthWebViewOpenWindow(this.ctx, event);
+  handleAuthWebViewNavigationStateChange = (
+    navigationState: WebViewNavigation,
+  ) => handleAuthWebViewNavigationStateChange(this.ctx, navigationState);
+  handleAuthShouldStartLoad = (request: ShouldStartLoadRequest) =>
+    handleAuthShouldStartLoad(this.ctx, request);
+  handleOAuthOverlayCallback = (callbackUrl: string) =>
+    handleOAuthOverlayCallback(this.ctx, callbackUrl);
+  handlePendingExternalOAuthCallback = (callbackUrl: string) =>
+    handlePendingExternalOAuthCallback(this.ctx, callbackUrl);
+  handleIncomingOAuthCallbackUrl = (callbackUrl: string) =>
+    handleIncomingOAuthCallbackUrl(this.ctx, callbackUrl);
+  handleOAuthOverlayShouldStartLoad = (request: ShouldStartLoadRequest) =>
+    handleOAuthOverlayShouldStartLoad(this.ctx, request);
+  runNativeOAuth = (
+    request: MobileOAuthBridgeRequest,
+    target: MobileBrowserWebViewSurface = "main",
+  ) => runNativeOAuth(this.ctx, request, target);
+  runNativeOAuthFallback = (params: {
+    authorizeUrl: string;
+    provider: SupportedMobileOAuthProvider;
+  }) => runNativeOAuthFallback(this.ctx, params);
+  dispatchOAuthResult = (
+    result: MobileOAuthBridgeResult,
+    target: MobileBrowserWebViewSurface = "main",
+  ) => dispatchOAuthResult(this.ctx, result, target);
+  closeOAuthOverlay = (error?: string) => closeOAuthOverlay(this.ctx, error);
+  navigateWebViewToOAuthCompletion = (callbackUrl: string) =>
+    navigateWebViewToOAuthCompletion(this.ctx, callbackUrl);
+  completeNativeOAuthSession = (callbackUrl: string) =>
+    completeNativeOAuthSession(this.ctx, callbackUrl);
+  handleOAuthOverlayClose = () => handleOAuthOverlayClose(this.ctx);
+  handleOAuthOverlayError = (description: string) =>
+    handleOAuthOverlayError(this.ctx, description);
   saveSharedImageUrlForDashboard = (
     url: string,
     placeholderId: string,
@@ -508,18 +567,12 @@ export class WelcomeScreenLogic extends Logic<
     null;
   private featurebaseJwtRequests: Record<string, FeaturebaseJwtRequestState> =
     {};
-  private nativeSignInInFlight: boolean = false;
-  private pendingExternalOAuth: PendingExternalOAuthState | null = null;
   private lastHandledShareSignature: string | null = null;
   private inFlightFileShare: {
     signature: string;
     signal: AbortSignal;
   } | null = null;
   private lastHandledRouteParamUrl: string | null = null;
-  private lastHandledOAuthCallbackUrl: string | null = null;
-  private pendingOAuthFallbackCallback: Promise<string | null> | null = null;
-  private pendingNativeOAuthResume: string | null = null;
-  private resumedNativeOAuthUrl: string | null = null;
   private shareAccountId: string | null = null;
   private didNotifyInitialPresentationReady = false;
   constructor(
@@ -538,7 +591,7 @@ export class WelcomeScreenLogic extends Logic<
   protected async onInitialize(): Promise<void> {
     this.registerCleanup(this.connectSaveQueue());
     logInitialLaunchDiagnostic(this.ctx);
-    this.registerCleanup(this.subscribeIncomingOAuthCallbacks());
+    this.registerCleanup(subscribeIncomingOAuthCallbacks(this.ctx));
     this.registerCleanup(this.subscribeMobileBackHandler());
     this.registerCleanup(loadMobileActionSidebarVisibility(this.ctx));
     this.registerCleanup(() => cancelChildWebViewMountFrame(this.ctx));
@@ -558,7 +611,7 @@ export class WelcomeScreenLogic extends Logic<
     const snapshot = this.readReactionSnapshot();
     this.reactionSnapshot = snapshot;
     this.runStateReactions(null, snapshot);
-    void this.resumePendingOAuthFallback(this.signal);
+    void resumePendingOAuthFallback(this.ctx, this.signal);
   }
 
   protected async onCleanup(): Promise<void> {
@@ -635,7 +688,7 @@ export class WelcomeScreenLogic extends Logic<
         s.inputs.searchParams.oauthCallbackUrl,
       ])
     ) {
-      this.syncInitialOAuthCallbackUrl();
+      syncInitialOAuthCallbackUrl(this.ctx);
     }
     if (
       changed((s) => [
@@ -667,7 +720,7 @@ export class WelcomeScreenLogic extends Logic<
         s.state.isWebViewLoaded,
       ])
     ) {
-      this.handleInitialOAuthCallbackParam();
+      handleInitialOAuthCallbackParam(this.ctx);
     }
     if (
       changed((s) => [
@@ -786,12 +839,6 @@ export class WelcomeScreenLogic extends Logic<
       request.resolve(undefined);
     }
     this.featurebaseJwtRequests = {};
-  };
-  private syncInitialOAuthCallbackUrl = () => {
-    this.lastHandledOAuthCallbackUrl = resolveOAuthCallbackParam({
-      rawValue: getRawOAuthCallbackUrl(this.base),
-      expectedCallbackUrl: getMobileOAuthCallbackUrl(this.base),
-    });
   };
   private ensureInitialShareDashboardReturnState = () => {
     const initialSaveUrl = initialNativeShareSaveUrl(this.ctx);
@@ -1076,22 +1123,6 @@ export class WelcomeScreenLogic extends Logic<
       this.shareIntentRequest.cancel();
     };
   };
-  private subscribeIncomingOAuthCallbacks = (): (() => void) => {
-    return this.services.nativeLinking.subscribeToUrls((url) => {
-      this.handleIncomingOAuthCallbackUrl(url);
-    });
-  };
-  private handleInitialOAuthCallbackParam = () => {
-    const callbackUrl = resolveOAuthCallbackParam({
-      rawValue: getRawOAuthCallbackUrl(this.base),
-      expectedCallbackUrl: getMobileOAuthCallbackUrl(this.base),
-      lastHandledCallbackUrl: this.lastHandledOAuthCallbackUrl,
-    });
-    if (!callbackUrl || this.state.currentWebViewUrl == null) {
-      return;
-    }
-    this.handleIncomingOAuthCallbackUrl(callbackUrl);
-  };
   private subscribeMobileBackHandler = (): (() => void) => {
     return this.services.nativeInteraction.subscribeToHardwareBackPress(
       this.handleHardwareBackPress,
@@ -1200,432 +1231,6 @@ export class WelcomeScreenLogic extends Logic<
     prepareChildRuntimeForUrl(this.ctx, url);
     setMainWebViewError(this.base, null);
   };
-  dispatchOAuthResult = (
-    result: MobileOAuthBridgeResult,
-    target: MobileBrowserWebViewSurface = "main",
-  ) => {
-    injectJavaScriptIntoWebViewSurface(
-      this.base,
-      target,
-      buildMobileOAuthResultDispatchScript(
-        result,
-        new URL(getMobileAuthUrl(this.base)).origin,
-      ),
-    );
-  };
-  closeOAuthOverlay = (error?: string) => {
-    const overlayState = this.state.oauthOverlayState;
-    if (!overlayState) return;
-    setOAuthOverlayState(this.base, null);
-    this.nativeSignInInFlight = false;
-    if (error && overlayState.mode === "bridge" && overlayState.requestId) {
-      this.dispatchOAuthResult(
-        {
-          requestId: overlayState.requestId,
-          provider: overlayState.provider,
-          error,
-        },
-        overlayState.targetSurface,
-      );
-    }
-  };
-  navigateWebViewToOAuthCompletion = (callbackUrl: string) => {
-    if (new URL(callbackUrl).searchParams.has("memex_native_oauth")) {
-      this.pendingNativeOAuthResume = callbackUrl;
-    }
-    const completionUrl = buildWebOAuthCompletionUrl({
-      callbackUrl,
-      mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(this.base),
-      mobileAuthUrl: getMobileAuthUrl(this.base),
-      mobilePlatform: this.services.nativeRuntime.platform,
-    });
-    const serializedUrl = JSON.stringify(completionUrl);
-    this.webViewRef.current?.injectJavaScript(
-      `window.location.assign(${serializedUrl}); true;`,
-    );
-  };
-  completeNativeOAuthSession = async (
-    callbackUrl: string,
-  ): Promise<AuthSessionPayload> => {
-    const session =
-      await this.services.nativeOAuth.completeFromCallbackUrl(callbackUrl);
-    this.globalLogic.plugins.auth.setNativeAuthSession(session);
-    return session;
-  };
-  private resumeNativeOAuth = async (pageUrl: string) => {
-    const page = new URL(pageUrl);
-    const authPage = new URL(getMobileAuthUrl(this.base));
-    if (
-      page.origin !== authPage.origin ||
-      page.pathname !== authPage.pathname ||
-      page.searchParams.get("resumeNativeOAuth") !== "1"
-    )
-      return;
-    const callbackUrl =
-      this.pendingNativeOAuthResume || getRawOAuthCallbackUrl(this.base);
-    if (
-      !callbackUrl ||
-      callbackUrl === this.resumedNativeOAuthUrl ||
-      !isMatchingOAuthCallbackUrl(
-        callbackUrl,
-        getMobileOAuthCallbackUrl(this.base),
-      )
-    )
-      return;
-    const callback = new URL(callbackUrl);
-    const provider = callback.searchParams.get("memex_native_provider");
-    if (
-      !callback.searchParams.has("memex_native_oauth") ||
-      (provider !== "apple" && provider !== "google" && provider !== "twitter")
-    )
-      return;
-    this.pendingNativeOAuthResume = null;
-    this.resumedNativeOAuthUrl = callbackUrl;
-    const result = { requestId: "", provider, resumed: true } as const;
-    const signal = this.signal;
-    try {
-      const session = await this.completeNativeOAuthSession(callbackUrl);
-      if (signal.aborted) return;
-      this.dispatchOAuthResult({ ...result, session });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.dispatchOAuthResult({
-        ...result,
-        ...nativeOAuthFailure(error),
-      });
-    }
-  };
-  handleOAuthOverlayCallback = (callbackUrl: string) => {
-    const overlayState = this.state.oauthOverlayState;
-    if (!overlayState) {
-      return;
-    }
-    setOAuthOverlayState(this.base, null);
-    if (overlayState.mode === "bridge" && overlayState.requestId) {
-      const signal = this.signal;
-      void this.completeNativeOAuthSession(callbackUrl)
-        .then((session) => {
-          if (signal.aborted) return;
-          this.dispatchOAuthResult(
-            {
-              requestId: overlayState.requestId!,
-              provider: overlayState.provider,
-              session,
-            },
-            overlayState.targetSurface,
-          );
-        })
-        .catch((error) => {
-          if (!(error instanceof OAuthTwoFactorRequired)) {
-            this.services.errorHandling.captureError(error, {
-              context: "mobile-oauth:overlay-completion",
-              errorClass: "yellow",
-            });
-          }
-          if (signal.aborted) return;
-          this.dispatchOAuthResult(
-            {
-              requestId: overlayState.requestId!,
-              provider: overlayState.provider,
-              ...nativeOAuthFailure(error),
-            },
-            overlayState.targetSurface,
-          );
-        })
-        .finally(() => {
-          this.nativeSignInInFlight = false;
-        });
-      return;
-    }
-    this.nativeSignInInFlight = false;
-    this.navigateWebViewToOAuthCompletion(callbackUrl);
-  };
-  handlePendingExternalOAuthCallback = (callbackUrl: string): boolean => {
-    const pendingOAuth = this.pendingExternalOAuth;
-    if (!pendingOAuth) {
-      return false;
-    }
-    this.pendingExternalOAuth = null;
-    this.nativeSignInInFlight = false;
-    if (pendingOAuth.mode === "bridge" && pendingOAuth.requestId) {
-      const signal = this.signal;
-      void this.completeNativeOAuthSession(callbackUrl)
-        .then((session) => {
-          if (signal.aborted) return;
-          this.dispatchOAuthResult({
-            requestId: pendingOAuth.requestId!,
-            provider: pendingOAuth.provider,
-            session,
-          });
-        })
-        .catch((error) => {
-          if (signal.aborted) return;
-          this.dispatchOAuthResult({
-            requestId: pendingOAuth.requestId!,
-            provider: pendingOAuth.provider,
-            ...nativeOAuthFailure(error),
-          });
-        });
-      return true;
-    }
-    this.navigateWebViewToOAuthCompletion(callbackUrl);
-    return true;
-  };
-  handleIncomingOAuthCallbackUrl = (callbackUrl: string): boolean => {
-    if (
-      !isMatchingOAuthCallbackUrl(
-        callbackUrl,
-        getMobileOAuthCallbackUrl(this.base),
-      )
-    ) {
-      return false;
-    }
-    if (this.lastHandledOAuthCallbackUrl === callbackUrl) {
-      return true;
-    }
-    this.lastHandledOAuthCallbackUrl = callbackUrl;
-    // Every sign-in the app starts names its pending request in the
-    // callback, which native checks before it accepts a session. Anyone
-    // can open any other callback, so it never reaches a Memex page.
-    if (!isNativeOAuthCallbackUrl(callbackUrl)) {
-      return true;
-    }
-    if (this.handlePendingExternalOAuthCallback(callbackUrl)) {
-      return true;
-    }
-    if (this.state.oauthOverlayState) {
-      this.handleOAuthOverlayCallback(callbackUrl);
-      return true;
-    }
-    if (new URL(callbackUrl).searchParams.has("memex_native_oauth")) {
-      if (this.nativeSignInInFlight) return true;
-      this.pendingNativeOAuthResume = callbackUrl;
-    }
-    if (!this.state.isWebViewLoaded) {
-      openUrlInMainWebView(
-        this.ctx,
-        buildWebOAuthCompletionUrl({
-          callbackUrl,
-          mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(this.base),
-          mobileAuthUrl: getMobileAuthUrl(this.base),
-          mobilePlatform: this.services.nativeRuntime.platform,
-        }),
-      );
-      return true;
-    }
-    this.navigateWebViewToOAuthCompletion(callbackUrl);
-    return true;
-  };
-  runNativeOAuth = async (
-    request: MobileOAuthBridgeRequest,
-    target: MobileBrowserWebViewSurface = "main",
-  ) => {
-    if (this.nativeSignInInFlight) {
-      this.dispatchOAuthResult(
-        {
-          requestId: request.requestId,
-          provider: request.provider,
-          error: "Another OAuth request is already in progress",
-        },
-        target,
-      );
-      return;
-    }
-    const signal = this.signal;
-    this.nativeSignInInFlight = true;
-    let unsubscribeAuthSession: (() => void) | null = null;
-    let overlayOpened = false;
-    try {
-      if (
-        !isMatchingOAuthCallbackUrl(
-          request.returnUrl,
-          getMobileOAuthCallbackUrl(this.base),
-        )
-      ) {
-        throw new Error("Unregistered mobile sign-in callback");
-      }
-      const authorizeUrl = await this.services.nativeOAuth.requestAuthorizeUrl({
-        provider: request.provider,
-        callbackUrl: getMobileOAuthCallbackUrl(this.base),
-        scopes: request.scopes,
-        linkAccessToken: request.linkAccessToken,
-      });
-      if (signal.aborted) return;
-      if (
-        shouldUseEmbeddedOAuthOverlay(
-          request.provider,
-          this.services.nativeRuntime.platform,
-        )
-      ) {
-        setOAuthOverlayState(this.base, {
-          mode: "bridge",
-          provider: request.provider,
-          requestId: request.requestId,
-          callbackUrl: request.returnUrl,
-          authorizeUrl,
-          targetSurface: target,
-          error: null,
-        });
-        overlayOpened = true;
-        return;
-      }
-      let capturedDeepLinkUrl: string | null = null;
-      unsubscribeAuthSession = this.services.nativeLinking.subscribeToUrls(
-        (url) => {
-          if (isMatchingOAuthCallbackUrl(url, request.returnUrl)) {
-            capturedDeepLinkUrl = url;
-          }
-        },
-      );
-      const authSessionResult =
-        await this.services.nativeAuthBrowser.openAuthSession(
-          authorizeUrl,
-          request.returnUrl,
-        );
-      const resultUrl =
-        authSessionResult.status === "success" &&
-        typeof authSessionResult.url === "string"
-          ? authSessionResult.url
-          : null;
-      const callbackUrl = resultUrl ?? capturedDeepLinkUrl;
-      if (!callbackUrl) {
-        throw new Error(
-          authSessionResult.status === "cancelled"
-            ? "OAuth login cancelled"
-            : "OAuth login failed",
-        );
-      }
-      this.lastHandledOAuthCallbackUrl = callbackUrl;
-      const session = await this.completeNativeOAuthSession(callbackUrl);
-      if (signal.aborted) return;
-      this.dispatchOAuthResult(
-        {
-          requestId: request.requestId,
-          provider: request.provider,
-          session,
-        },
-        target,
-      );
-    } catch (error) {
-      if (signal.aborted) return;
-      this.pendingExternalOAuth = null;
-      this.nativeSignInInFlight = false;
-      this.dispatchOAuthResult(
-        {
-          requestId: request.requestId,
-          provider: request.provider,
-          ...nativeOAuthFailure(error),
-        },
-        target,
-      );
-    } finally {
-      unsubscribeAuthSession?.();
-      if (!overlayOpened) this.nativeSignInInFlight = false;
-    }
-  };
-  runNativeOAuthFallback = async (params: {
-    authorizeUrl: string;
-    provider: SupportedMobileOAuthProvider;
-  }) => {
-    if (this.nativeSignInInFlight) {
-      return;
-    }
-    const signal = this.signal;
-    this.nativeSignInInFlight = true;
-    let authorizeUrl: string;
-    try {
-      authorizeUrl = await this.services.nativeOAuth.requestAuthorizeUrl({
-        provider: params.provider,
-        callbackUrl: getMobileOAuthCallbackUrl(this.base),
-        scopes:
-          new URL(params.authorizeUrl).searchParams.get("scopes") || undefined,
-      });
-      if (signal.aborted) {
-        this.nativeSignInInFlight = false;
-        return;
-      }
-    } catch (error) {
-      this.nativeSignInInFlight = false;
-      this.services.errorHandling.captureError(error, {
-        context: "Start mobile sign-in",
-        errorClass: "yellow",
-      });
-      if (signal.aborted) return;
-      const returnUrl = new URL(getMobileOAuthCallbackUrl(this.base));
-      returnUrl.searchParams.set(
-        "error_description",
-        "Could not start sign-in. Please try again.",
-      );
-      this.navigateWebViewToOAuthCompletion(returnUrl.href);
-      return;
-    }
-    if (
-      shouldUseEmbeddedOAuthOverlay(
-        params.provider,
-        this.services.nativeRuntime.platform,
-      )
-    ) {
-      setOAuthOverlayState(this.base, {
-        mode: "fallback",
-        provider: params.provider,
-        callbackUrl: getMobileOAuthCallbackUrl(this.base),
-        authorizeUrl,
-        targetSurface: "main",
-        error: null,
-      });
-      return;
-    }
-    let capturedDeepLinkUrl: string | null = null;
-    const unsubscribe = this.services.nativeLinking.subscribeToUrls((url) => {
-      if (
-        isMatchingOAuthCallbackUrl(url, getMobileOAuthCallbackUrl(this.base))
-      ) {
-        capturedDeepLinkUrl = url;
-      }
-    });
-    // Keep the browser result available if the screen restarts.
-    this.pendingOAuthFallbackCallback = (async () => {
-      try {
-        const authSessionResult =
-          await this.services.nativeAuthBrowser.openAuthSession(
-            authorizeUrl,
-            getMobileOAuthCallbackUrl(this.base),
-          );
-        const resultUrl =
-          authSessionResult.status === "success" &&
-          typeof authSessionResult.url === "string"
-            ? authSessionResult.url
-            : null;
-        return resultUrl ?? capturedDeepLinkUrl;
-      } finally {
-        unsubscribe();
-        this.nativeSignInInFlight = false;
-      }
-    })();
-    return this.resumePendingOAuthFallback(signal);
-  };
-  private async resumePendingOAuthFallback(signal: AbortSignal): Promise<void> {
-    const pendingCallback = this.pendingOAuthFallbackCallback;
-    if (!pendingCallback) return;
-    try {
-      const callbackUrl = await pendingCallback;
-      if (
-        signal.aborted ||
-        this.pendingOAuthFallbackCallback !== pendingCallback
-      )
-        return;
-      if (callbackUrl) this.navigateWebViewToOAuthCompletion(callbackUrl);
-    } catch {
-      // A failed browser session leaves the sign-in page open.
-    } finally {
-      if (
-        !signal.aborted &&
-        this.pendingOAuthFallbackCallback === pendingCallback
-      ) {
-        this.pendingOAuthFallbackCallback = null;
-      }
-    }
-  }
   connectSaveQueue = () => {
     const queue = this.background.linkSaveQueue;
     queue.configureAuth({
@@ -1843,7 +1448,7 @@ export class WelcomeScreenLogic extends Logic<
       const mainWebViewUrl =
         this.ctx.main.mainWebViewNativeUrl ?? this.state.currentWebViewUrl;
       if (mainWebViewUrl) {
-        void this.resumeNativeOAuth(mainWebViewUrl);
+        void resumeNativeOAuth(this.ctx, mainWebViewUrl);
       }
       return;
     }
@@ -1856,7 +1461,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_OAUTH_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeOAuth(message, "main");
+      void runNativeOAuth(this.ctx, message, "main");
       return;
     }
     if (message.type === MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE) {
@@ -2057,111 +1662,6 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
   };
-  handleAuthWebViewMessage = (event: WebViewMessageEvent) => {
-    if (!isTrustedAuthWebViewMessage(this.ctx, event)) {
-      return;
-    }
-    const message = parseMobileWebViewBridgeMessage(event.nativeEvent.data);
-    if (!message) {
-      return;
-    }
-    if (message.type === MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE) {
-      this.services.nativeInteraction.vibrate(message.pattern);
-      return;
-    }
-    if (message.type === MOBILE_OAUTH_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeOAuth(message, "auth");
-      return;
-    }
-    if (message.type === MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE) {
-      if (
-        isInstanceSelectionRequestAllowed(
-          this.ctx,
-          event.nativeEvent.url,
-          this.ctx.auth.authWebViewNavigationUrl ??
-            this.state.authWebViewState?.url,
-        )
-      ) {
-        void runInstanceSelection(this.ctx, message, "auth");
-      }
-      return;
-    }
-    if (message.type === MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE) {
-      void this.globalLogic.plugins.auth.setWebAuthState({
-        hasAuthSession: message.hasAuthSession,
-        userId: message.userId ?? null,
-        remainingUsageBalanceMicros:
-          message.remainingUsageBalanceMicros ?? null,
-      });
-      return;
-    }
-    if (message.type === MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE) {
-      this.globalLogic.plugins.auth.setNativeAuthSession(message.session);
-      if (message.session) {
-        completeAuthWebViewSignIn(this.ctx, message.session);
-        openPendingChildWebViewWithNativeSession(this.ctx, message.session);
-      }
-      return;
-    }
-    if (message.type === MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE) {
-      void runNativeUpgrade(
-        this.ctx,
-        {
-          requestId: message.requestId,
-          source: message.source,
-        },
-        "auth",
-      );
-      return;
-    }
-    if (message.type === MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE) {
-      void runNativeRestorePurchase(
-        this.ctx,
-        {
-          requestId: message.requestId,
-          source: message.source,
-        },
-        "auth",
-      );
-      return;
-    }
-    if (message.type === MOBILE_SHARE_REQUEST_MESSAGE_TYPE) {
-      void runNativeShare(
-        this.ctx,
-        {
-          requestId: message.requestId,
-          source: message.source,
-          title: message.title,
-          text: message.text,
-          url: message.url,
-        },
-        "auth",
-      );
-      return;
-    }
-    if (message.type === MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE) {
-      if (message.command === "back") {
-        this.authWebViewRef.current?.goBack();
-      } else {
-        this.authWebViewRef.current?.goForward();
-      }
-      return;
-    }
-    if (message.type === MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE) {
-      openExternalHttpUrl(this.ctx, message.url);
-      return;
-    }
-    if (message.type === MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE) {
-      handleImageFullscreenRequest(this.ctx, message);
-      return;
-    }
-    if (message.type === MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE) {
-      this.services.errorHandling.captureError(new Error(message.error), {
-        context: "auth-webview:sidebar-runtime-boot",
-        errorClass: "yellow",
-      });
-    }
-  };
   handleNavigationStateChange = (navigationState: WebViewNavigation) => {
     this.ctx.main.mainWebViewNativeUrl = navigationState.url;
     const message: MobileBrowserNavigationStateMessage = {
@@ -2193,7 +1693,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (isMainWebViewOnAuthRoute(this.ctx)) {
-      this.handleAuthWebViewOpenWindow(event);
+      handleAuthWebViewOpenWindow(this.ctx, event);
       return;
     }
     if (shouldOpenUrlInMobileWebViewBrowser(targetUrl)) {
@@ -2222,18 +1722,6 @@ export class WelcomeScreenLogic extends Logic<
       openUrlInMainWebView(this.ctx, targetUrl);
       return;
     }
-  };
-  handleAuthWebViewOpenWindow = (event: WebViewOpenWindowEvent) => {
-    const targetUrl = event.nativeEvent.targetUrl;
-    if (!targetUrl || !isHttpUrl(targetUrl)) {
-      return;
-    }
-    void this.services.nativeLinking.openUrl(targetUrl);
-  };
-  handleAuthWebViewNavigationStateChange = (
-    navigationState: WebViewNavigation,
-  ) => {
-    this.ctx.auth.authWebViewNavigationUrl = navigationState.url;
   };
   /**
    * Android delivers messages from every frame, ad iframes included, and
@@ -2788,56 +2276,6 @@ export class WelcomeScreenLogic extends Logic<
         : state,
     );
   };
-  handleShouldStartLoadForSurface = (
-    request: ShouldStartLoadRequest,
-    surface: Exclude<MobileBrowserWebViewSurface, "auth" | "bridge">,
-  ) => {
-    const isTopFrame = isTopFrameNavigation(request);
-    // A website's own sign-in in the website view stays the website's.
-    const oauthProvider =
-      isTopFrame && surface === "main"
-        ? getSupportedMobileOAuthProviderForUrl(request.url)
-        : null;
-    if (oauthProvider) {
-      requestAuthFromWebViewSurface(
-        this.ctx,
-        `${surface}-webview-oauth-navigation`,
-        surface,
-      );
-      return false;
-    }
-    if (shouldBlockMobileWebViewExternalAppNavigation(request.url)) {
-      return false;
-    }
-    if (this.isAuthSessionNavigation(request.url)) {
-      return false;
-    }
-    if (
-      isHttpUrl(request.url) ||
-      isSameOriginAsDashboard(request.url, getMobileDashboardUrl(this.base)) ||
-      (isInternalWebViewUrl(request.url) && !isTopFrame) ||
-      !isTopFrame
-    ) {
-      return true;
-    }
-    return false;
-  };
-  handleShouldStartLoad = (request: ShouldStartLoadRequest) => {
-    return this.handleShouldStartLoadForSurface(request, "main");
-  };
-  /**
-   * A navigation to a Memex page with a session in its fragment: that page
-   * would sign the shared origin storage into the session's account.
-   */
-  private isAuthSessionNavigation(url: string): boolean {
-    return (
-      isSameOriginAsDashboard(url, getMobileDashboardUrl(this.base)) &&
-      hasAuthSessionFragment(url)
-    );
-  }
-  handleAuthShouldStartLoad = (request: ShouldStartLoadRequest) => {
-    return !this.isAuthSessionNavigation(request.url);
-  };
   handleChildShouldStartLoad = (request: ShouldStartLoadRequest) => {
     // A website may frame or open Memex's own pages, which share the
     // signed-in origin storage. Frames are blocked; a top-level Memex
@@ -2879,19 +2317,7 @@ export class WelcomeScreenLogic extends Logic<
       });
       return false;
     }
-    return this.handleShouldStartLoadForSurface(request, "child");
-  };
-  handleOAuthOverlayShouldStartLoad = (request: ShouldStartLoadRequest) => {
-    const callbackUrl = this.state.oauthOverlayState?.callbackUrl;
-    if (
-      callbackUrl &&
-      isTopFrameNavigation(request) &&
-      isMatchingOAuthCallbackUrl(request.url, callbackUrl)
-    ) {
-      this.handleOAuthOverlayCallback(request.url);
-      return false;
-    }
-    return true;
+    return handleShouldStartLoadForSurface(this.ctx, request, "child");
   };
   handleChildOpenWindow = (event: WebViewOpenWindowEvent) => {
     const targetUrl = event.nativeEvent.targetUrl;
@@ -2925,19 +2351,6 @@ export class WelcomeScreenLogic extends Logic<
   };
   closeImageFullscreen = () => {
     setImageFullscreenState(this.base, null);
-  };
-  handleOAuthOverlayClose = () => {
-    this.closeOAuthOverlay("OAuth login cancelled");
-  };
-  handleOAuthOverlayError = (description: string) => {
-    setOAuthOverlayState(this.base, (currentState) =>
-      currentState
-        ? {
-            ...currentState,
-            error: description,
-          }
-        : currentState,
-    );
   };
   /**
    * Messages from the sidebar view: the page relay, its panel, and the
@@ -3076,7 +2489,7 @@ export class WelcomeScreenLogic extends Logic<
    * website view; every other scheme is blocked.
    */
   handleSidebarShouldStartLoad = (request: ShouldStartLoadRequest) => {
-    if (this.isAuthSessionNavigation(request.url)) {
+    if (isAuthSessionNavigation(this.ctx, request.url)) {
       return false;
     }
     if (!isTopFrameNavigation(request)) {
