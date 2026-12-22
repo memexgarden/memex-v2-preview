@@ -8,6 +8,7 @@ type PairingStatus = {
   status: "pending" | "waiting_for_user" | "completed" | "failed" | "expired";
   userCode?: string;
   verificationUrl?: string;
+  codeSubmitted?: boolean;
   error?: string;
 };
 
@@ -336,6 +337,26 @@ describe("Claude authorization code", () => {
       ...WAITING,
       codeSubmitted: true,
     });
+  });
+
+  it("does not submit again when the provider reports a submitted code", async () => {
+    const service = createLoginService();
+    service.start.mockResolvedValueOnce({ ...WAITING, codeSubmitted: true });
+    const { logic } = await openClaude(service);
+
+    await logic.submitClaudeAuthorizationCode();
+
+    expect(service.submitCode).not.toHaveBeenCalled();
+  });
+
+  it("clears the code of the previous login after a restart", async () => {
+    const { logic } = await openClaude();
+    await logic.cleanup();
+
+    await logic.initialize();
+    await flush();
+
+    expect(logic.state.claudeAuthorizationCode).toBe("");
   });
 
   it("keeps the code after a rejected submit, so the user can retry", async () => {

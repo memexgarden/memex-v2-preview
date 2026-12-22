@@ -59,6 +59,12 @@ export interface AuthPageLogicState {
   grokPairing: GrokLoginStatus | null;
 }
 
+/** The login run of one provider. A new operation number ends the run before it. */
+export interface SubscriptionLoginRun {
+  operation: number;
+  pollTimer?: ReturnType<typeof setTimeout>;
+}
+
 export interface AuthPreflightHooks {
   hasInstalledExtension?: boolean;
   waitForExtensionSyncIfInstalled?: () => Promise<void>;

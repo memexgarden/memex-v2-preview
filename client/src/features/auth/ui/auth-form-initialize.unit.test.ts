@@ -53,23 +53,30 @@ describe("auth form start", () => {
     expect(logic.state.initializeState).toBe("success");
   });
 
-  it("opens the recovery form, and keeps it for a signed-in user", async () => {
-    window.history.replaceState(null, "", "/?mode=recovery");
-    const needsAdmin = vi.fn(async () => true);
-    const form = createWithUser(async () => oldUser as never, {
-      instanceAdminSetup: { needsAdmin, createAdmin: async () => {} },
-    });
+  it.each([
+    ["signed-in", oldUser],
+    ["anonymous", { ...oldUser, isAnonymous: true }],
+  ])(
+    "opens the recovery form, and keeps it for a user who is %s",
+    async (_name, user) => {
+      window.history.replaceState(null, "", "/?mode=recovery");
+      const needsAdmin = vi.fn(async () => true);
+      const form = createWithUser(async () => user as never, {
+        instanceAdminSetup: { needsAdmin, createAdmin: async () => {} },
+      });
 
-    await form.logic.initialize();
+      await form.logic.initialize();
 
-    expect(form.logic.state).toMatchObject({
-      mode: "recovery",
-      success: false,
-      preflightStage: "ready",
-    });
-    expect(form.onSuccess).not.toHaveBeenCalled();
-    expect(needsAdmin).not.toHaveBeenCalled();
-  });
+      expect(form.logic.state).toMatchObject({
+        mode: "recovery",
+        isConvertingAnonymousUser: false,
+        success: false,
+        preflightStage: "ready",
+      });
+      expect(form.onSuccess).not.toHaveBeenCalled();
+      expect(needsAdmin).not.toHaveBeenCalled();
+    },
+  );
 
   it("shows a failed admin check and stops", async () => {
     const getCurrentUser = vi.fn(async () => null);

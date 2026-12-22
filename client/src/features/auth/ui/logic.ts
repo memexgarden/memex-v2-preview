@@ -1,28 +1,36 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { captureLoginHashInFrame } from "@/features/auth/utils/capture-login-hash-in-frame";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { ChatgptLoginStatus } from "@/features/auth/services/chatgpt-login-types";
-import type { ClaudeLoginStatus } from "@/features/auth/services/claude-login-types";
-import type { GrokLoginStatus } from "@/features/auth/services/grok-login-types";
 import {
   formatAuthError,
   isAuthSessionMissing,
-  type AuthError,
 } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
   isPasswordConfirmationError,
 } from "@/features/auth/utils/auth-password-validation";
+import { readAuthRedirectResult } from "@/features/auth/utils/auth-redirect-result";
 import { isRecentlyCreatedAuthUser } from "@/features/auth/utils/recently-created-auth-user";
 import {
   peekPairingProvider,
   type SubscriptionLoginProvider,
 } from "@/features/auth/utils/subscription-login-provider";
+import { copyChatgptCode, runChatgptLogin } from "./chatgpt-login-operations";
+import {
+  runClaudeLogin,
+  submitClaudeAuthorizationCode,
+} from "./claude-login-operations";
+import { copyGrokCode, runGrokLogin } from "./grok-login-operations";
+import { completeExistingSession } from "./existing-session-operations";
+import {
+  performOAuthSignIn,
+  startSubscriptionLoginInFrame,
+} from "./oauth-sign-in-operations";
 import type {
   AuthPageLogicState,
   AuthPageLogicDependencies,
+  SubscriptionLoginRun,
 } from "./logic-types";
 
 export type AuthMode = "login" | "signup" | "forgot-password";
@@ -56,13 +64,14 @@ export class AuthPageLogic extends Logic<
 > {
   private unsubscribeMigration?: () => void;
   private unsubscribeAuthState?: () => void;
-  private chatgptPollTimer?: ReturnType<typeof setTimeout>;
-  private chatgptOperation = 0;
-  private claudePollTimer?: ReturnType<typeof setTimeout>;
-  private claudeOperation = 0;
-  private grokPollTimer?: ReturnType<typeof setTimeout>;
-  private grokOperation = 0;
-  private subscriptionLoginFrame: AbortController | null = null;
+  private readonly chatgptRun: SubscriptionLoginRun = { operation: 0 };
+  private readonly claudeRun: SubscriptionLoginRun = { operation: 0 };
+  private readonly grokRun: SubscriptionLoginRun = { operation: 0 };
+  private readonly subscriptionLoginFrame: { current: AbortController | null } =
+    { current: null };
+
+  private readonly applyPatch = (updates: Partial<AuthPageLogicState>): void =>
+    this.setState(updates);
 
   constructor(deps: {
     services: { logger: LoggerServiceInterface };
@@ -70,7 +79,6 @@ export class AuthPageLogic extends Logic<
   }) {
     super({
       deps,
-
       initialState: {
         mode: "signup",
         email: "",
@@ -140,7 +148,7 @@ export class AuthPageLogic extends Logic<
           initializeState: "success",
           preflightStage: "ready",
         });
-        void this.resumeChatgptLogin();
+        this.resumeLogin("chatgpt");
         return;
       }
       if (this.currentInputs.claudeLogin?.resume()) {
@@ -148,7 +156,7 @@ export class AuthPageLogic extends Logic<
           initializeState: "success",
           preflightStage: "ready",
         });
-        void this.resumeClaudeLogin();
+        this.resumeLogin("claude");
         return;
       }
       if (this.currentInputs.grokLogin?.resume()) {
@@ -156,7 +164,7 @@ export class AuthPageLogic extends Logic<
           initializeState: "success",
           preflightStage: "ready",
         });
-        void this.resumeGrokLogin();
+        this.resumeLogin("grok");
         return;
       }
     } catch (error) {
@@ -168,29 +176,18 @@ export class AuthPageLogic extends Logic<
       });
       throw new Error(formatAuthError(error));
     }
-    let isRecoveryMode = false;
+    const { isRecoveryMode, error: redirectError } = readAuthRedirectResult();
 
-    if (typeof window !== "undefined") {
-      const urlParams = new URLSearchParams(window.location.search);
-      const hashParams = new URLSearchParams(window.location.hash.substring(1));
-      isRecoveryMode = urlParams.get("mode") === "recovery";
-      const error =
-        urlParams.get("error_description") ||
-        urlParams.get("error") ||
-        hashParams.get("error_description") ||
-        hashParams.get("error");
-
-      if (isRecoveryMode) {
-        this.setState({ mode: "recovery" });
-      }
-      if (error && !/auth session missing/i.test(error)) {
-        try {
-          this.setState({ error: decodeURIComponent(error) });
-        } catch (decodingError) {
-          this.setState({
-            error: formatAuthError(decodingError),
-          });
-        }
+    if (isRecoveryMode) {
+      this.setState({ mode: "recovery" });
+    }
+    if (redirectError && !/auth session missing/i.test(redirectError)) {
+      try {
+        this.setState({ error: decodeURIComponent(redirectError) });
+      } catch (decodingError) {
+        this.setState({
+          error: formatAuthError(decodingError),
+        });
       }
     }
 
@@ -252,117 +249,52 @@ export class AuthPageLogic extends Logic<
           });
       });
 
-    try {
-      if (!this.currentInputs.authService.getCurrentUser) {
-        return;
-      }
-
-      const hasInstalledExtension =
-        this.currentInputs.preflight?.hasInstalledExtension === true;
-      let didExtensionSyncComplete = false;
-      const extensionSyncPromise =
-        hasInstalledExtension &&
-        this.currentInputs.preflight?.waitForExtensionSyncIfInstalled
-          ? this.currentInputs.preflight
-              .waitForExtensionSyncIfInstalled()
-              .finally(() => {
-                didExtensionSyncComplete = true;
-              })
-          : null;
-
-      const signal = this.signal;
-      let user = await this.currentInputs.authService.getCurrentUser();
-
-      if (extensionSyncPromise) {
-        if (!didExtensionSyncComplete) {
-          this.setState({ preflightStage: "syncing-extension" });
-        }
-
-        await extensionSyncPromise;
-
-        if (!user) {
-          if (signal.aborted) return;
-          user = await this.currentInputs.authService.getCurrentUser();
-        }
-      }
-
-      if (user?.isAnonymous && !isRecoveryMode) {
-        this.setState({
-          mode: "signup",
-          isConvertingAnonymousUser: true,
-        });
-        return;
-      }
-
-      if (user && !isRecoveryMode) {
-        this.setState({ preflightStage: "completing-existing-session" });
-        this.setSuccessAndClose({
-          isNewUser: isRecentlyCreatedAuthUser(user),
-        });
-      }
-    } catch (e) {
-      if (!isAuthSessionMissing(e)) {
-        this.setState({ error: formatAuthError(e) });
-        throw new Error(formatAuthError(e));
-      }
-    } finally {
-      this.setState({ preflightStage: "ready" });
-    }
+    await completeExistingSession({
+      isRecoveryMode,
+      signal: this.signal,
+      getInputs: () => this.currentInputs,
+      setState: this.applyPatch,
+      setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+    });
   }
 
   protected async onCleanup() {
-    this.subscriptionLoginFrame?.abort();
-    this.chatgptOperation++;
-    clearTimeout(this.chatgptPollTimer);
-    this.claudeOperation++;
-    clearTimeout(this.claudePollTimer);
-    this.grokOperation++;
-    clearTimeout(this.grokPollTimer);
+    this.subscriptionLoginFrame.current?.abort();
+    this.chatgptRun.operation++;
+    clearTimeout(this.chatgptRun.pollTimer);
+    this.claudeRun.operation++;
+    clearTimeout(this.claudeRun.pollTimer);
+    this.grokRun.operation++;
+    clearTimeout(this.grokRun.pollTimer);
     this.unsubscribeMigration?.();
     this.unsubscribeMigration = undefined;
     this.unsubscribeAuthState?.();
     this.unsubscribeAuthState = undefined;
   }
 
-  private async resumeChatgptLogin(): Promise<void> {
-    const service = this.currentInputs.chatgptLogin!;
-    const operation = ++this.chatgptOperation;
-    this.setState({
-      chatgptPairing: { status: "pending" },
-      isLoading: true,
-      pendingOAuthProvider: "chatgpt",
-      error: null,
-    });
-    const update = async (status: ChatgptLoginStatus): Promise<void> => {
-      if (operation !== this.chatgptOperation) return;
-      this.setState({ chatgptPairing: status });
-      if (status.status === "completed") {
-        await service.complete();
-      } else if (["failed", "expired", "cancelled"].includes(status.status)) {
-        this.setState({
-          isLoading: false,
-          error:
-            status.error || "ChatGPT sign-in ended. Go back and try again.",
-        });
-      } else {
-        this.chatgptPollTimer = setTimeout(() => {
-          if (this.signal.aborted) return;
-          void service.getStatus().then(update).catch(failed);
-        }, 2000);
-      }
+  private resumeLogin(providerId: SubscriptionLoginProvider): void {
+    const page = {
+      getSignal: () => this.signal,
+      setState: this.applyPatch,
     };
-    const failed = (error: unknown) => {
-      if (this.signal.aborted || operation !== this.chatgptOperation) return;
-      this.setState({
-        chatgptPairing: { status: "failed" },
-        isLoading: false,
-        error: formatAuthError(error),
+    if (providerId === "chatgpt") {
+      void runChatgptLogin({
+        ...page,
+        service: this.currentInputs.chatgptLogin!,
+        run: this.chatgptRun,
       });
-    };
-    try {
-      await update(await service.start());
-    } catch (error) {
-      failed(error);
+    } else if (providerId === "claude") {
+      void runClaudeLogin({
+        ...page,
+        service: this.currentInputs.claudeLogin!,
+        run: this.claudeRun,
+      });
+    } else {
+      void runGrokLogin({
+        ...page,
+        service: this.currentInputs.grokLogin!,
+        run: this.grokRun,
+      });
     }
   }
 
@@ -370,26 +302,20 @@ export class AuthPageLogic extends Logic<
     const pairing = this.state.chatgptPairing;
     if (!pairing?.userCode || !pairing.verificationUrl) return;
     const { userCode, verificationUrl } = pairing;
-    await this.executeTask("copyCode", async () => {
-      try {
-        await this.currentInputs.chatgptLogin!.copyAndOpen(
-          userCode,
-          verificationUrl,
-        );
-        this.setState({ error: null });
-      } catch {
-        const message =
-          "The code could not be copied automatically. Select and copy the code above before continuing.";
-        this.setState({ error: message });
-        throw new Error(message);
-      }
-    });
+    await this.executeTask("copyCode", () =>
+      copyChatgptCode({
+        service: this.currentInputs.chatgptLogin!,
+        userCode,
+        verificationUrl,
+        setState: this.applyPatch,
+      }),
+    );
   };
 
   cancelChatgptLogin = async (): Promise<void> => {
-    this.subscriptionLoginFrame?.abort();
-    this.chatgptOperation++;
-    clearTimeout(this.chatgptPollTimer);
+    this.subscriptionLoginFrame.current?.abort();
+    this.chatgptRun.operation++;
+    clearTimeout(this.chatgptRun.pollTimer);
     this.setState({
       chatgptPairing: null,
       isLoading: false,
@@ -404,50 +330,6 @@ export class AuthPageLogic extends Logic<
       });
     });
   };
-
-  private async resumeClaudeLogin(): Promise<void> {
-    const service = this.currentInputs.claudeLogin!;
-    const operation = ++this.claudeOperation;
-    this.setState({
-      claudePairing: { status: "pending" },
-      claudeAuthorizationCode: "",
-      submitCodeState: "pristine",
-      submitCodeError: null,
-      isLoading: true,
-      pendingOAuthProvider: "claude",
-      error: null,
-    });
-    const update = async (status: ClaudeLoginStatus): Promise<void> => {
-      if (operation !== this.claudeOperation) return;
-      this.setState({ claudePairing: status });
-      if (status.status === "completed") {
-        await service.complete();
-      } else if (["failed", "expired", "cancelled"].includes(status.status)) {
-        this.setState({
-          isLoading: false,
-          error: status.error || "Claude sign-in ended. Go back and try again.",
-        });
-      } else {
-        this.claudePollTimer = setTimeout(() => {
-          if (this.signal.aborted) return;
-          void service.getStatus().then(update).catch(failed);
-        }, 2000);
-      }
-    };
-    const failed = (error: unknown) => {
-      if (this.signal.aborted || operation !== this.claudeOperation) return;
-      this.setState({
-        claudePairing: { status: "failed" },
-        isLoading: false,
-        error: formatAuthError(error),
-      });
-    };
-    try {
-      await update(await service.start());
-    } catch (error) {
-      failed(error);
-    }
-  }
 
   openClaudeLogin = (): void => {
     const url = this.state.claudePairing?.verificationUrl;
@@ -464,53 +346,19 @@ export class AuthPageLogic extends Logic<
     this.setState({ claudeAuthorizationCode: code });
   };
 
-  submitClaudeAuthorizationCode = async (): Promise<void> => {
-    const code = this.state.claudeAuthorizationCode.trim();
-    const pairing = this.state.claudePairing;
-    if (
-      !code ||
-      !pairing ||
-      pairing.codeSubmitted ||
-      this.state.submitCodeState === "running" ||
-      this.state.submitCodeState === "success"
-    ) {
-      return;
-    }
-    const operation = this.claudeOperation;
-    this.setState({
-      submitCodeState: "running",
-      submitCodeError: null,
-      error: null,
+  submitClaudeAuthorizationCode = (): Promise<void> =>
+    submitClaudeAuthorizationCode({
+      getService: () => this.currentInputs.claudeLogin!,
+      run: this.claudeRun,
+      getSignal: () => this.signal,
+      getState: () => this.state,
+      setState: this.applyPatch,
     });
-    try {
-      await this.currentInputs.claudeLogin!.submitCode(code);
-      const currentPairing = this.state.claudePairing;
-      if (
-        this.signal.aborted ||
-        operation !== this.claudeOperation ||
-        !currentPairing
-      )
-        return;
-      this.setState({
-        claudeAuthorizationCode: "",
-        submitCodeState: "success",
-        claudePairing: { ...currentPairing, codeSubmitted: true },
-        error: null,
-      });
-    } catch (error) {
-      if (this.signal.aborted || operation !== this.claudeOperation) return;
-      this.setState({
-        submitCodeState: "error",
-        submitCodeError: formatAuthError(error),
-        error: formatAuthError(error),
-      });
-    }
-  };
 
   cancelClaudeLogin = async (): Promise<void> => {
-    this.subscriptionLoginFrame?.abort();
-    this.claudeOperation++;
-    clearTimeout(this.claudePollTimer);
+    this.subscriptionLoginFrame.current?.abort();
+    this.claudeRun.operation++;
+    clearTimeout(this.claudeRun.pollTimer);
     this.setState({
       claudePairing: null,
       claudeAuthorizationCode: "",
@@ -529,71 +377,24 @@ export class AuthPageLogic extends Logic<
     });
   };
 
-  private async resumeGrokLogin(): Promise<void> {
-    const service = this.currentInputs.grokLogin!;
-    const operation = ++this.grokOperation;
-    this.setState({
-      grokPairing: { status: "pending" },
-      isLoading: true,
-      pendingOAuthProvider: "grok",
-      error: null,
-    });
-    const update = async (status: GrokLoginStatus): Promise<void> => {
-      if (operation !== this.grokOperation) return;
-      this.setState({ grokPairing: status });
-      if (status.status === "completed") {
-        await service.complete();
-      } else if (["failed", "expired", "cancelled"].includes(status.status)) {
-        this.setState({
-          isLoading: false,
-          error: status.error || "Grok sign-in ended. Go back and try again.",
-        });
-      } else {
-        this.grokPollTimer = setTimeout(() => {
-          if (this.signal.aborted) return;
-          void service.getStatus().then(update).catch(failed);
-        }, 2000);
-      }
-    };
-    const failed = (error: unknown) => {
-      if (this.signal.aborted || operation !== this.grokOperation) return;
-      this.setState({
-        grokPairing: { status: "failed" },
-        isLoading: false,
-        error: formatAuthError(error),
-      });
-    };
-    try {
-      await update(await service.start());
-    } catch (error) {
-      failed(error);
-    }
-  }
-
   copyGrokCodeAndOpen = async (): Promise<void> => {
     const pairing = this.state.grokPairing;
     if (!pairing?.userCode || !pairing.verificationUrl) return;
     const { userCode, verificationUrl } = pairing;
-    await this.executeTask("copyCode", async () => {
-      try {
-        await this.currentInputs.grokLogin!.copyAndOpen(
-          userCode,
-          verificationUrl,
-        );
-        this.setState({ error: null });
-      } catch {
-        const message =
-          "The code could not be copied automatically. Select and copy the code above before continuing.";
-        this.setState({ error: message });
-        throw new Error(message);
-      }
-    });
+    await this.executeTask("copyCode", () =>
+      copyGrokCode({
+        service: this.currentInputs.grokLogin!,
+        userCode,
+        verificationUrl,
+        setState: this.applyPatch,
+      }),
+    );
   };
 
   cancelGrokLogin = async (): Promise<void> => {
-    this.subscriptionLoginFrame?.abort();
-    this.grokOperation++;
-    clearTimeout(this.grokPollTimer);
+    this.subscriptionLoginFrame.current?.abort();
+    this.grokRun.operation++;
+    clearTimeout(this.grokRun.pollTimer);
     this.setState({
       grokPairing: null,
       isLoading: false,
@@ -767,152 +568,26 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
-    await this.executeTask("oauth", () => this.performOAuthSignIn(providerId));
+    await this.executeTask("oauth", () =>
+      performOAuthSignIn({
+        providerId,
+        signal: this.signal,
+        getInputs: () => this.currentInputs,
+        setState: this.applyPatch,
+        startLoginInFrame: (subscriptionProviderId, loginUrl) =>
+          startSubscriptionLoginInFrame({
+            providerId: subscriptionProviderId,
+            loginUrl,
+            loginFrame: this.subscriptionLoginFrame,
+            getSignal: () => this.signal,
+            getInputs: () => this.currentInputs,
+            setState: this.applyPatch,
+            resumeLogin: (loginProviderId) => this.resumeLogin(loginProviderId),
+          }),
+        setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+      }),
+    );
   };
-
-  private getSubscriptionLoginService(providerId: SubscriptionLoginProvider) {
-    return providerId === "chatgpt"
-      ? this.currentInputs.chatgptLogin
-      : providerId === "claude"
-        ? this.currentInputs.claudeLogin
-        : this.currentInputs.grokLogin;
-  }
-
-  private setSubscriptionPairingPending(
-    providerId: SubscriptionLoginProvider,
-    isPending: boolean,
-  ) {
-    const pairing = isPending ? { status: "pending" as const } : null;
-    if (providerId === "chatgpt") this.setState({ chatgptPairing: pairing });
-    else if (providerId === "claude") this.setState({ claudePairing: pairing });
-    else this.setState({ grokPairing: pairing });
-  }
-
-  /**
-   * Shows the provider's pairing card at once and runs the authorize
-   * redirects in a hidden frame, so the page never reloads between the
-   * click and the sign-in code.
-   */
-  private async startSubscriptionLoginInFrame(
-    providerId: SubscriptionLoginProvider,
-    loginUrl: string,
-  ): Promise<void> {
-    this.subscriptionLoginFrame?.abort();
-    const frame = new AbortController();
-    this.subscriptionLoginFrame = frame;
-    this.setSubscriptionPairingPending(providerId, true);
-    this.setState({
-      isLoading: true,
-      pendingOAuthProvider: providerId,
-      error: null,
-    });
-    try {
-      const hash = await captureLoginHashInFrame({
-        url: loginUrl,
-        hashKey: `${providerId}_login`,
-        signal: frame.signal,
-      });
-      if (this.signal.aborted || frame.signal.aborted) return;
-      this.getSubscriptionLoginService(providerId)!.resume(hash);
-    } catch (error) {
-      if (this.signal.aborted || frame.signal.aborted) return;
-      this.setSubscriptionPairingPending(providerId, false);
-      this.setState({
-        isLoading: false,
-        pendingOAuthProvider: null,
-        error: formatAuthError(error),
-      });
-      throw error;
-    } finally {
-      if (this.subscriptionLoginFrame === frame) {
-        this.subscriptionLoginFrame = null;
-      }
-    }
-    if (providerId === "chatgpt") void this.resumeChatgptLogin();
-    else if (providerId === "claude") void this.resumeClaudeLogin();
-    else void this.resumeGrokLogin();
-  }
-
-  private async performOAuthSignIn(providerId: OAuthProviderId): Promise<void> {
-    let shouldKeepPendingOAuthState = false;
-    const signal = this.signal;
-
-    this.setState({
-      pendingOAuthProvider: providerId,
-      error: null,
-    });
-    try {
-      if (
-        providerId === "chatgpt" ||
-        providerId === "claude" ||
-        providerId === "grok"
-      ) {
-        const loginUrl = this.getSubscriptionLoginService(providerId)
-          ? await this.currentInputs.authService.getSubscriptionLoginUrl?.(
-              providerId,
-            )
-          : null;
-        if (loginUrl) {
-          // The pairing card owns the loading state from here on.
-          shouldKeepPendingOAuthState = true;
-          await this.startSubscriptionLoginInFrame(providerId, loginUrl);
-          return;
-        }
-      }
-      if (
-        this.currentInputs.oauthMode === "mobile-bridge" &&
-        (providerId === "apple" ||
-          providerId === "google" ||
-          providerId === "twitter")
-      ) {
-        if (!this.currentInputs.mobileOAuthBridge) {
-          throw new Error("Missing mobile OAuth bridge");
-        }
-        if (signal.aborted) return;
-        const result =
-          await this.currentInputs.mobileOAuthBridge.requestOAuth(providerId);
-        this.setSuccessAndClose(result ?? undefined);
-        return;
-      }
-
-      if (signal.aborted) return;
-      const result =
-        await this.currentInputs.authService.signInWithOAuth(providerId);
-      if (!result) {
-        // Keep the clicked button pending until the browser leaves the page.
-        shouldKeepPendingOAuthState = true;
-        this.setState({ isLoading: true });
-        return;
-      }
-      this.setSuccessAndClose(result);
-    } catch (error) {
-      const authError = error as AuthError;
-      if (authError.code === "auth/account-exists-with-different-credential") {
-        try {
-          await this.handleAccountLinking(authError);
-        } catch (linkingError) {
-          this.setState({
-            error: formatAuthError(linkingError),
-            isLoading: false,
-          });
-          throw new Error(formatAuthError(linkingError));
-        }
-      } else {
-        this.setState({
-          error: formatAuthError(error),
-          isLoading: false,
-        });
-        throw new Error(formatAuthError(error));
-      }
-    } finally {
-      if (!shouldKeepPendingOAuthState) {
-        this.setState({
-          isLoading: false,
-          pendingOAuthProvider: null,
-        });
-      }
-    }
-  }
 
   private setSuccessAndClose(params?: AuthSuccessPayload) {
     if (this.state.success) {
@@ -923,10 +598,7 @@ export class AuthPageLogic extends Logic<
 
     if (this.currentInputs.disableSuccessState) {
       this.setState({ isLoading: false });
-
-      if (this.currentInputs.onSuccess) {
-        this.currentInputs.onSuccess(successParams);
-      }
+      this.currentInputs.onSuccess?.(successParams);
       return;
     }
 
@@ -944,42 +616,6 @@ export class AuthPageLogic extends Logic<
     if (typeof window !== "undefined" && window.close) {
       window.close();
     }
-  }
-
-  private async handleAccountLinking(error: AuthError) {
-    const errorWithCustomData = error as { customData?: { email?: string } };
-    const email = errorWithCustomData.customData?.email;
-
-    if (!email) {
-      throw new Error(
-        "This account is already registered with a different sign-in method. Please use the original sign-in method.",
-      );
-    }
-
-    const signInMethods =
-      await this.currentInputs.authService.fetchSignInMethodsForEmail(email);
-
-    if (signInMethods.length === 0) {
-      throw new Error(
-        "Unable to determine existing sign-in methods for this account.",
-      );
-    }
-
-    const methodNames = signInMethods
-      .map((method) => {
-        if (method === "apple.com") return "Apple";
-        if (method === "google.com") return "Google";
-        if (method === "twitter.com") return "Twitter";
-        if (method === "facebook.com") return "Facebook";
-        if (method === "github.com") return "GitHub";
-        if (method === "password") return "Email/Password";
-        return method;
-      })
-      .join(", ");
-
-    throw new Error(
-      `An account with this email already exists using: ${methodNames}. Please sign in with that method first, then you can link additional sign-in methods in your account settings.`,
-    );
   }
 
   private isAuthBusy(): boolean {
