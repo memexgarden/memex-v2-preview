@@ -1,9 +1,3 @@
-export type UploadImageFileInput = {
-  bytes: ArrayBuffer | Uint8Array | string;
-  mimeType: string;
-  fileName?: string;
-};
-
 export function toWebpFileName(fileName: string): string {
   const extensionStart = fileName.lastIndexOf(".");
   const baseName =

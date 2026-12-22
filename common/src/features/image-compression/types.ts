@@ -7,3 +7,9 @@ export const UPLOAD_IMAGE_QUALITY = 1;
 export const UPLOAD_IMAGE_QUALITY_PERCENT = Math.round(
   UPLOAD_IMAGE_QUALITY * 100,
 );
+
+export type UploadImageFileInput = {
+  bytes: ArrayBuffer | Uint8Array | string;
+  mimeType: string;
+  fileName?: string;
+};
