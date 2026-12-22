@@ -45,7 +45,6 @@ import {
   type PdfAnnotationObject,
   PdfAnnotationSubtype,
   type PdfEngineError,
-  type PdfLinkAnnoObject,
   type Rect,
 } from "@embedpdf/models";
 import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
@@ -84,6 +83,12 @@ import {
   nativeAnnotationToSelectors,
 } from "../embedpdf-annotations";
 import {
+  getEmbedPdfAnnotationClientRect,
+  getEmbedPdfTextSelectionClientRect,
+  getEmbedPdfViewportElement,
+  type PdfSelectionClientRect,
+} from "../utils/embedpdf-client-rects";
+import {
   getEmbedPdfActiveDocumentId,
   getEmbedPdfCapability,
 } from "../utils/embedpdf-capabilities";
@@ -97,7 +102,6 @@ import {
   type ViewerAnnotationIntegration,
   type ViewerRenderSelectorResult,
 } from "../../../annotation-integration";
-import { clampPdfZoomPercent } from "../utils/pdf-zoom-percent";
 import {
   PdfDocumentRendererLogic,
   type PdfRendererViewerActions,
@@ -115,6 +119,11 @@ import {
   PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS,
   removeEmbedPdfUiCommands,
 } from "../utils/embedpdf-ui-commands";
+import { setupEmbedPdfLinkClickNavigation } from "../utils/embedpdf-link-navigation";
+import {
+  applyEmbedPdfZoomPercent,
+  setupEmbedPdfPinchZoomGestures,
+} from "../utils/embedpdf-zoom";
 import {
   lockPdfDrawingScrollContainer,
   unlockPdfDrawingScrollContainer,
@@ -221,34 +230,15 @@ const PDF_ANNOTATION_HISTORY_TOPIC = "annotations";
 const PDF_IMAGE_SELECTION_STROKE_WIDTH = 4;
 const PDF_IMAGE_SELECTION_OPACITY = 0.5;
 const PDF_TRANSPARENT_ANNOTATION_FILL = "transparent";
-const PDF_LINK_CLICK_MAX_MOVEMENT_PX = 3;
 
 type PdfImageSelectionTarget = {
   targetElement: HTMLElement;
   cleanup?: () => void;
 };
 
-type EmbedPdfGeometryRect = {
-  origin: {
-    x: number;
-    y: number;
-  };
-  size: {
-    width: number;
-    height: number;
-  };
-};
-
 type ActiveEmbedPdfTextSelection = {
   selectionId: string;
   documentId: string;
-};
-
-type EmbedPdfPinchZoomState = {
-  documentId: string;
-  startDistance: number;
-  startZoom: number;
-  previousCenter: { x: number; y: number };
 };
 
 type CachedEmbedPdfTextSelection = {
@@ -260,21 +250,6 @@ type EmbedPdfRectangleAnnotation = Extract<
   PdfAnnotationObject,
   { type: PdfAnnotationSubtype.SQUARE }
 >;
-
-type EmbedPdfNavigableLinkAnnotation = PdfLinkAnnoObject & {
-  target: NonNullable<PdfLinkAnnoObject["target"]>;
-};
-
-type PdfSelectionClientRect = {
-  x: number;
-  y: number;
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-  width: number;
-  height: number;
-};
 
 type PendingEmbedPdfImageSelection = {
   selectionId: string;
@@ -4437,481 +4412,6 @@ function createEmbedPdfViewerAnnotationIntegration(params: {
   };
 }
 
-function getEmbedPdfViewportElement(container: HTMLElement): HTMLElement {
-  const host = container.querySelector("embedpdf-container") as
-    (HTMLElement & { shadowRoot?: ShadowRoot | null }) | null;
-  const shadowRoot = host?.shadowRoot;
-  if (!shadowRoot) {
-    return container;
-  }
-
-  const scrollCandidate = Array.from(
-    shadowRoot.querySelectorAll<HTMLElement>("*"),
-  ).find((element) => {
-    const style = window.getComputedStyle(element);
-    const scrollsVertically =
-      style.overflowY === "auto" || style.overflowY === "scroll";
-    return (
-      element.clientHeight > 0 &&
-      (scrollsVertically || element.scrollHeight > element.clientHeight + 1)
-    );
-  });
-  const documentContent =
-    shadowRoot.querySelector<HTMLElement>("#document-content");
-
-  return scrollCandidate ?? documentContent ?? container;
-}
-
-function getTouchDistance(touches: TouchList): number | null {
-  if (touches.length < 2) {
-    return null;
-  }
-
-  const first = touches[0];
-  const second = touches[1];
-  return Math.hypot(
-    second.clientX - first.clientX,
-    second.clientY - first.clientY,
-  );
-}
-
-function getTouchZoomCenter(
-  element: HTMLElement,
-  touches: TouchList,
-): { vx: number; vy: number } | null {
-  if (touches.length < 2) {
-    return null;
-  }
-
-  const first = touches[0];
-  const second = touches[1];
-  const elementRect = element.getBoundingClientRect();
-  return {
-    vx: (first.clientX + second.clientX) / 2 - elementRect.left,
-    vy: (first.clientY + second.clientY) / 2 - elementRect.top,
-  };
-}
-
-function getTouchClientCenter(
-  touches: TouchList,
-): { x: number; y: number } | null {
-  if (touches.length < 2) {
-    return null;
-  }
-
-  const first = touches[0];
-  const second = touches[1];
-  return {
-    x: (first.clientX + second.clientX) / 2,
-    y: (first.clientY + second.clientY) / 2,
-  };
-}
-
-export function setupEmbedPdfPinchZoomGestures(params: {
-  element: HTMLElement;
-  zoom: ZoomCapability;
-  viewport?: ViewportCapability | null;
-  getIsNavigationLocked?: () => boolean;
-  getDocumentId: () => string | null;
-}): () => void {
-  let pinchState: EmbedPdfPinchZoomState | null = null;
-
-  const handleTouchStart = (event: TouchEvent) => {
-    if (params.getIsNavigationLocked?.() === true) {
-      pinchState = null;
-      return;
-    }
-
-    const startDistance = getTouchDistance(event.touches);
-    if (startDistance == null || startDistance <= 0) {
-      pinchState = null;
-      return;
-    }
-
-    const documentId = params.getDocumentId();
-    if (!documentId) {
-      pinchState = null;
-      return;
-    }
-
-    const center = getTouchClientCenter(event.touches);
-    if (!center) {
-      pinchState = null;
-      return;
-    }
-
-    pinchState = {
-      documentId,
-      startDistance,
-      startZoom: params.zoom.forDocument(documentId).getState()
-        .currentZoomLevel,
-      previousCenter: center,
-    };
-  };
-
-  const handleTouchMove = (event: TouchEvent) => {
-    if (
-      !pinchState ||
-      event.touches.length < 2 ||
-      params.getIsNavigationLocked?.() === true
-    ) {
-      return;
-    }
-
-    const currentDistance = getTouchDistance(event.touches);
-    const center = getTouchZoomCenter(params.element, event.touches);
-    const clientCenter = getTouchClientCenter(event.touches);
-    if (
-      currentDistance == null ||
-      currentDistance <= 0 ||
-      !center ||
-      !clientCenter ||
-      pinchState.startDistance <= 0
-    ) {
-      return;
-    }
-
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-
-    const nextZoom =
-      clampPdfZoomPercent(
-        pinchState.startZoom *
-          (currentDistance / pinchState.startDistance) *
-          100,
-      ) / 100;
-    params.zoom
-      .forDocument(pinchState.documentId)
-      .requestZoom(nextZoom, center);
-
-    const viewportScope = params.viewport?.forDocument(pinchState.documentId);
-    if (viewportScope) {
-      const metrics = viewportScope.getMetrics();
-      viewportScope.scrollTo({
-        x: metrics.scrollLeft - (clientCenter.x - pinchState.previousCenter.x),
-        y: metrics.scrollTop - (clientCenter.y - pinchState.previousCenter.y),
-      });
-    }
-    pinchState.previousCenter = clientCenter;
-  };
-
-  const resetPinchState = () => {
-    pinchState = null;
-  };
-
-  const touchStartOptions: AddEventListenerOptions = {
-    passive: true,
-  };
-  const touchMoveOptions: AddEventListenerOptions = {
-    passive: false,
-  };
-  const touchEndOptions: AddEventListenerOptions = {
-    passive: true,
-  };
-
-  params.element.addEventListener("touchstart", handleTouchStart, {
-    ...touchStartOptions,
-  });
-  params.element.addEventListener("touchmove", handleTouchMove, {
-    ...touchMoveOptions,
-  });
-  params.element.addEventListener("touchend", resetPinchState, {
-    ...touchEndOptions,
-  });
-  params.element.addEventListener("touchcancel", resetPinchState, {
-    ...touchEndOptions,
-  });
-
-  return () => {
-    resetPinchState();
-    params.element.removeEventListener(
-      "touchstart",
-      handleTouchStart,
-      touchStartOptions,
-    );
-    params.element.removeEventListener(
-      "touchmove",
-      handleTouchMove,
-      touchMoveOptions,
-    );
-    params.element.removeEventListener(
-      "touchend",
-      resetPinchState,
-      touchEndOptions,
-    );
-    params.element.removeEventListener(
-      "touchcancel",
-      resetPinchState,
-      touchEndOptions,
-    );
-  };
-}
-
-function getEmbedPdfTextSelectionClientRect(params: {
-  container: HTMLElement;
-  documentId: string;
-  placement: {
-    pageIndex: number;
-    rect: EmbedPdfGeometryRect;
-    isVisible: boolean;
-  };
-  scroll: ScrollCapability;
-  viewport: ViewportCapability;
-}) {
-  const viewportRect = params.scroll
-    .forDocument(params.documentId)
-    .getRectPositionForPage(params.placement.pageIndex, params.placement.rect);
-  if (!viewportRect) {
-    return null;
-  }
-
-  const metrics = params.viewport.forDocument(params.documentId).getMetrics();
-  const viewportElementRect = getEmbedPdfViewportElement(
-    params.container,
-  ).getBoundingClientRect();
-  const left =
-    viewportElementRect.left + viewportRect.origin.x - metrics.scrollLeft;
-  const top =
-    viewportElementRect.top + viewportRect.origin.y - metrics.scrollTop;
-  const width = viewportRect.size.width;
-  const height = viewportRect.size.height;
-
-  return {
-    x: left,
-    y: top,
-    left,
-    top,
-    right: left + width,
-    bottom: top + height,
-    width,
-    height,
-  };
-}
-
-function getEmbedPdfPageRectClientRect(params: {
-  container: HTMLElement;
-  documentId: string;
-  pageIndex: number;
-  rect: Rect;
-  scroll: ScrollCapability;
-  viewport: ViewportCapability;
-}): PdfSelectionClientRect | null {
-  const viewportRect = params.scroll
-    .forDocument(params.documentId)
-    .getRectPositionForPage(params.pageIndex, params.rect);
-  if (!viewportRect) {
-    return null;
-  }
-
-  const metrics = params.viewport.forDocument(params.documentId).getMetrics();
-  const viewportElementRect = getEmbedPdfViewportElement(
-    params.container,
-  ).getBoundingClientRect();
-  const left =
-    viewportElementRect.left + viewportRect.origin.x - metrics.scrollLeft;
-  const top =
-    viewportElementRect.top + viewportRect.origin.y - metrics.scrollTop;
-  const width = viewportRect.size.width;
-  const height = viewportRect.size.height;
-
-  return {
-    x: left,
-    y: top,
-    left,
-    top,
-    right: left + width,
-    bottom: top + height,
-    width,
-    height,
-  };
-}
-
-function isEmbedPdfNavigableLinkAnnotation(
-  annotation: PdfAnnotationObject,
-): annotation is EmbedPdfNavigableLinkAnnotation {
-  return (
-    annotation.type === PdfAnnotationSubtype.LINK && annotation.target != null
-  );
-}
-
-function isClientPointInsideRect(params: {
-  clientX: number;
-  clientY: number;
-  rect: Pick<PdfSelectionClientRect, "left" | "top" | "right" | "bottom">;
-}): boolean {
-  return (
-    params.clientX >= params.rect.left &&
-    params.clientX <= params.rect.right &&
-    params.clientY >= params.rect.top &&
-    params.clientY <= params.rect.bottom
-  );
-}
-
-function getEmbedPdfLinkAnnotationAtClientPoint(params: {
-  annotation: AnnotationCapability;
-  container: HTMLElement;
-  documentId: string;
-  scroll: ScrollCapability;
-  viewport: ViewportCapability;
-  clientX: number;
-  clientY: number;
-}): EmbedPdfNavigableLinkAnnotation | null {
-  const annotationScope = params.annotation.forDocument(params.documentId);
-  const linkAnnotations = annotationScope
-    .getAnnotations()
-    .map((trackedAnnotation) => trackedAnnotation.object)
-    .filter(isEmbedPdfNavigableLinkAnnotation);
-
-  for (let index = linkAnnotations.length - 1; index >= 0; index -= 1) {
-    const linkAnnotation = linkAnnotations[index];
-    const rect = getEmbedPdfPageRectClientRect({
-      container: params.container,
-      documentId: params.documentId,
-      pageIndex: linkAnnotation.pageIndex,
-      rect: linkAnnotation.rect,
-      scroll: params.scroll,
-      viewport: params.viewport,
-    });
-    if (
-      rect &&
-      isClientPointInsideRect({
-        clientX: params.clientX,
-        clientY: params.clientY,
-        rect,
-      })
-    ) {
-      return linkAnnotation;
-    }
-  }
-
-  return null;
-}
-
-function setupEmbedPdfLinkClickNavigation(params: {
-  element: HTMLElement;
-  container: HTMLElement;
-  annotation: AnnotationCapability;
-  selection: SelectionCapability;
-  scroll: ScrollCapability;
-  viewport: ViewportCapability;
-  getDocumentId: () => string | null;
-}): () => void {
-  let pointerDownLink: {
-    documentId: string;
-    annotationId: string;
-    clientX: number;
-    clientY: number;
-  } | null = null;
-
-  const getLinkAtEventPoint = (
-    event: Pick<MouseEvent, "clientX" | "clientY">,
-  ) => {
-    const documentId = params.getDocumentId();
-    if (!documentId) {
-      return null;
-    }
-
-    const linkAnnotation = getEmbedPdfLinkAnnotationAtClientPoint({
-      annotation: params.annotation,
-      container: params.container,
-      documentId,
-      scroll: params.scroll,
-      viewport: params.viewport,
-      clientX: event.clientX,
-      clientY: event.clientY,
-    });
-    return linkAnnotation ? { documentId, linkAnnotation } : null;
-  };
-
-  const handlePointerDown = (event: PointerEvent) => {
-    if (event.button !== 0) {
-      pointerDownLink = null;
-      return;
-    }
-
-    const linkAtPoint = getLinkAtEventPoint(event);
-    pointerDownLink = linkAtPoint
-      ? {
-          documentId: linkAtPoint.documentId,
-          annotationId: linkAtPoint.linkAnnotation.id,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        }
-      : null;
-  };
-
-  const resetPointerDownLink = () => {
-    pointerDownLink = null;
-  };
-
-  const handleClick = (event: MouseEvent) => {
-    if (!pointerDownLink) {
-      return;
-    }
-
-    const movementPx = Math.hypot(
-      event.clientX - pointerDownLink.clientX,
-      event.clientY - pointerDownLink.clientY,
-    );
-    if (movementPx > PDF_LINK_CLICK_MAX_MOVEMENT_PX) {
-      resetPointerDownLink();
-      return;
-    }
-
-    const linkAtPoint = getLinkAtEventPoint(event);
-    if (
-      !linkAtPoint ||
-      linkAtPoint.documentId !== pointerDownLink.documentId ||
-      linkAtPoint.linkAnnotation.id !== pointerDownLink.annotationId
-    ) {
-      resetPointerDownLink();
-      return;
-    }
-
-    const annotationScope = params.annotation.forDocument(
-      linkAtPoint.documentId,
-    );
-    params.selection.forDocument(linkAtPoint.documentId).clear();
-    annotationScope.deselectAnnotation();
-    annotationScope.navigateTarget(linkAtPoint.linkAnnotation.target);
-    resetPointerDownLink();
-
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-    event.stopImmediatePropagation();
-  };
-
-  const listenerOptions: AddEventListenerOptions = { capture: true };
-  params.element.addEventListener(
-    "pointerdown",
-    handlePointerDown,
-    listenerOptions,
-  );
-  params.element.addEventListener(
-    "pointercancel",
-    resetPointerDownLink,
-    listenerOptions,
-  );
-  params.element.addEventListener("click", handleClick, listenerOptions);
-
-  return () => {
-    resetPointerDownLink();
-    params.element.removeEventListener(
-      "pointerdown",
-      handlePointerDown,
-      listenerOptions,
-    );
-    params.element.removeEventListener(
-      "pointercancel",
-      resetPointerDownLink,
-      listenerOptions,
-    );
-    params.element.removeEventListener("click", handleClick, listenerOptions);
-  };
-}
-
 function trackEmbedPdfTextSelection(params: {
   registry: PluginRegistry;
   activeSelectionRef: MutableRefObject<ActiveEmbedPdfTextSelection | null>;
@@ -4968,26 +4468,6 @@ function trackEmbedPdfTextSelection(params: {
     params.activeSelectionRef.current = null;
     params.onSelectionDataChanged?.(null);
   };
-}
-
-function getEmbedPdfAnnotationClientRect(params: {
-  container: HTMLElement;
-  documentId: string;
-  annotation: PdfAnnotationObject;
-  scroll: ScrollCapability;
-  viewport: ViewportCapability;
-}) {
-  return getEmbedPdfTextSelectionClientRect({
-    container: params.container,
-    documentId: params.documentId,
-    placement: {
-      pageIndex: params.annotation.pageIndex,
-      rect: params.annotation.rect,
-      isVisible: true,
-    },
-    scroll: params.scroll,
-    viewport: params.viewport,
-  });
 }
 
 function getEmbedPdfAnnotationToolId(
@@ -5240,18 +4720,6 @@ function buildEmbedPdfAnnotationSyncPatch(params: {
   }
 
   return patch as Partial<PdfAnnotationObject>;
-}
-
-function applyEmbedPdfZoomPercent(
-  registry: PluginRegistry | null,
-  zoomPercent: number | null | undefined,
-) {
-  if (zoomPercent == null) {
-    return;
-  }
-
-  const zoom = getEmbedPdfCapability<ZoomCapability>(registry, "zoom");
-  zoom?.requestZoom(clampPdfZoomPercent(zoomPercent) / 100);
 }
 
 export function markPdfImageSelectionSaved(

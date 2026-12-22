@@ -4,7 +4,7 @@ import type {
   ViewportCapability,
   ZoomCapability,
 } from "@embedpdf/react-pdf-viewer";
-import { setupEmbedPdfPinchZoomGestures } from "../ui/renderer";
+import { setupEmbedPdfPinchZoomGestures } from "./embedpdf-zoom";
 import { DOCUMENT_ID } from "./test-fixtures/embedpdf-fakes";
 
 function touchEvent(type: string, points: Array<[number, number]>): Event {
