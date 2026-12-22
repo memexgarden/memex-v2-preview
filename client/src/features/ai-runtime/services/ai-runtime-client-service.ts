@@ -121,7 +121,7 @@ async function* readNdjsonStream<T>(
   }
 }
 
-export class AiRuntimeClient implements AiRuntimeServiceInterface {
+export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   private readonly baseUrl?: string;
   private readonly fetchImpl: typeof fetch;
 
@@ -489,7 +489,7 @@ export function createAiRuntimeClient(params: {
   fetch?: typeof fetch;
   baseUrl?: string;
   runtimeConfig: import("@app/common/services/runtime-config").RuntimeConfig;
-}): AiRuntimeClient {
+}): AiRuntimeClientService {
   const configuredBaseUrl =
     params.baseUrl ??
     resolveMemexApiUrl(params.runtimeConfig.publicOrigin, "provider");
@@ -499,7 +499,7 @@ export function createAiRuntimeClient(params: {
       ? DEFAULT_LOCAL_PROVIDER_RUNTIME_URL
       : undefined);
 
-  return new AiRuntimeClient({
+  return new AiRuntimeClientService({
     baseUrl: baseUrl?.trim() || undefined,
     getAccessToken: params.getAccessToken,
     refreshAccessToken: params.refreshAccessToken,

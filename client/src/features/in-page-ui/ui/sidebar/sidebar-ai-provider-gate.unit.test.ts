@@ -17,7 +17,7 @@ import type { CommonDatabase } from "@app/common/storage/database-client-types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
-import { AiRuntimeClient } from "@/features/ai-runtime/services";
+import { AiRuntimeClientService } from "@/features/ai-runtime/services";
 import { AuthService } from "@/features/auth/services";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
@@ -187,7 +187,7 @@ async function setupSidebarProviderGateTest() {
   // Fake only the outside provider-runtime service boundary so tests control
   // when provider connections resolve or fail while SettingsBackgroundLogic and
   // SettingsGlobalLogicPlugin stay real.
-  bgServices.aiRuntime = new (class extends AiRuntimeClient {
+  bgServices.aiRuntime = new (class extends AiRuntimeClientService {
     override async listConnections(): Promise<AiRuntimeConnection[]> {
       const pending = Promise.withResolvers<AiRuntimeConnection[]>();
       if (connectionRequestWaiter) {

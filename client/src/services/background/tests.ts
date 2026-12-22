@@ -11,7 +11,7 @@ import { TestPermissionsService } from "@/features/permissions/services/test-ser
 import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime-service";
 import { ContentChangesRealtimeService } from "@/features/page-interactions/services/content-changes-realtime-service";
 import { createAppRuntimeConfig } from "../shared/runtime-config";
-import { AiRuntimeClient } from "@/features/ai-runtime/services";
+import { AiRuntimeClientService } from "@/features/ai-runtime/services";
 
 interface TestBackgroundServices extends BackgroundServices {
   pageInteractions: TestPageInteractionsServices;
@@ -59,7 +59,7 @@ export function setupBackgroundTestServices(
     auth: new AuthService(deps),
     twitter: new TestTwitterService(),
     permissions: new TestPermissionsService(),
-    aiRuntime: new (class extends AiRuntimeClient {
+    aiRuntime: new (class extends AiRuntimeClientService {
       async listConnections() {
         return [];
       }
