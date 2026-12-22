@@ -129,6 +129,7 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     checkExtensionValidity: vi.fn(() => false),
     setPermissionRequestVisible: vi.fn(),
     showFullScreenOverlay: vi.fn(),
+    remoteInterface: undefined as unknown,
   };
   const errorEvents = { emitDetached: vi.fn() };
   const bgModules = {

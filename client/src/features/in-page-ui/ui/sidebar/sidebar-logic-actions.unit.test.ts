@@ -232,3 +232,80 @@ describe("SidebarLogic user actions", () => {
     expect(sidebar.logic.state.mode).toBe("sidebar");
   });
 });
+
+// Seeded image: server/database/seed/landing-demo-diverse-library.sql.
+const IMAGE_URL = "https://i.ytimg.com/vi/JErXHCGXOxU/maxresdefault.jpg";
+
+describe("SidebarLogic dragged images", () => {
+  function dragImage() {
+    const image = document.createElement("img");
+    image.src = IMAGE_URL;
+    document.body.appendChild(image);
+    image.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+    image.remove();
+  }
+
+  it("keeps the dragged page image until the drag ends", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+
+    dragImage();
+    expect(sidebar.logic.state.draggedImageUrl).toBe(IMAGE_URL);
+    sidebar.logic.setDraggedImageDropZoneOver(true);
+    expect(sidebar.logic.state.isDraggedImageOverDropZone).toBe(true);
+
+    document.dispatchEvent(new DragEvent("dragend"));
+    expect(sidebar.logic.state.draggedImageUrl).toBeUndefined();
+    expect(sidebar.logic.state.isDraggedImageOverDropZone).toBe(false);
+  });
+
+  it("forgets the dragged image when a drag without an image starts", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+    dragImage();
+
+    document.body.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+
+    expect(sidebar.logic.state.draggedImageUrl).toBeUndefined();
+  });
+
+  it("stops following drags when the sidebar disconnects", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+    dragImage();
+    sidebar.logic.disconnect();
+
+    document.dispatchEvent(new DragEvent("dragend"));
+    document.body.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+
+    expect(sidebar.logic.state.draggedImageUrl).toBe(IMAGE_URL);
+  });
+
+  it("saves the dropped image, or the fallback image", async () => {
+    const sidebar = createSidebar();
+    const saveImage = vi.fn(async () => undefined);
+    sidebar.globalLogic.remoteInterface = { contextMenu: { saveImage } };
+    await sidebar.logic.initialize();
+    dragImage();
+
+    await sidebar.logic.saveDraggedImage();
+    expect(saveImage).toHaveBeenLastCalledWith({ imageUrl: IMAGE_URL });
+    expect(sidebar.logic.state.draggedImageUrl).toBeUndefined();
+
+    await sidebar.logic.saveDraggedImage(IMAGE_URL);
+    expect(saveImage).toHaveBeenCalledTimes(2);
+    await sidebar.logic.saveDraggedImage();
+    expect(saveImage).toHaveBeenCalledTimes(2);
+    expect(sidebar.logic.state.saveDraggedImageState).toBe("success");
+  });
+
+  it("fails the image save where the UI cannot save images", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+
+    await expect(sidebar.logic.saveDraggedImage(IMAGE_URL)).rejects.toThrow(
+      "Image save is not available in this UI runtime",
+    );
+    expect(sidebar.logic.state.saveDraggedImageState).toBe("error");
+  });
+});
