@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { SearchStorage } from "./search-storage";
+import type { SearchStorageInterface } from "./types";
 import { testSearchDatabase } from "../utils/test-search-database";
 
 const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
@@ -403,7 +404,9 @@ test("a failed database request rejects each kind of call", async () => {
   const error = { error: "database is down" };
   const failing = (table: string) =>
     createTestSearchDatabase({ [table]: error }).storage;
-  const calls: Array<[string, (storage: SearchStorage) => Promise<unknown>]> = [
+  const calls: Array<
+    [string, (storage: SearchStorageInterface) => Promise<unknown>]
+  > = [
     ["content_entities", (s) => s.getContentEntityId("page")],
     ["content_entities", (s) => s.listUserSearchIndexTargets("user-1")],
     ["content_entities_relationships", (s) => s.getRelationshipTargets("a")],
