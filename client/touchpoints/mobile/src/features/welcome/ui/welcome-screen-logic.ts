@@ -14,11 +14,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import { buildWebViewPreloadScript } from "./webview-preload-script";
 import {
-  isTabletSizedViewport,
-  type NativeMobileDeviceType,
-} from "@app/common/features/ui-environment/viewport-size";
-import type { HostEnvironment } from "@app/common/features/ui-environment/host-environment";
-import {
   MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
   MOBILE_OAUTH_RESUME_MESSAGE_TYPE,
   type MobileOAuthBridgeRequest,
@@ -111,7 +106,6 @@ import {
   type SupportedMobileOAuthProvider,
 } from "./mobile-webview-bridge";
 import {
-  extractOAuthCallbackUrl,
   isMatchingOAuthCallbackUrl,
   resolveOAuthCallbackParam,
 } from "../utils/auth-callback-routing";
@@ -193,7 +187,6 @@ import {
 import { extractForwardableShareItems } from "./shared-file";
 import {
   resolveWelcomeScreenShareLaunch,
-  getWelcomeScreenWebViewUrl,
   getWelcomeScreenInitialWebViewUrl,
   createWelcomeScreenInitialState,
 } from "./welcome-screen-launch";
@@ -227,7 +220,23 @@ import {
   setSaveUrlRequestFailureState,
   setSaveUrlSentPillState,
 } from "./welcome-screen-state-updates";
-import { getMobileDashboardUrl } from "./native-session-values";
+import {
+  doesNativeAuthSessionMatchApiUrl,
+  getEffectiveNativeAuthSession,
+  getHostEnvironment,
+  getMainHostEnvironment,
+  getMobileAuthUrl,
+  getMobileContentScriptRuntimeVersion,
+  getMobileDashboardUrl,
+  getMobileOAuthCallbackUrl,
+  getNativeApiUrl,
+  getNativeAuthSession,
+  getNativeFunctionsUrl,
+  getNativePublishableKey,
+  getRawOAuthCallbackUrl,
+  isIosPlatform,
+  isNativeDesktop,
+} from "./native-session-values";
 import {
   dispatchBrowserBridgeMessageToWebView,
   injectJavaScriptIntoWebViewSurface,
@@ -307,9 +316,6 @@ export class WelcomeScreenLogic extends Logic<
   private get authWebViewRef() {
     return this.currentInputs.authWebViewRef;
   }
-  private get sidebarWebViewRef() {
-    return this.currentInputs.sidebarWebViewRef;
-  }
   /** The website view's main-frame URL and title, from native events only. */
   private childMainFrameUrl: string | null = null;
   private childMainFrameTitle: string | null = null;
@@ -360,7 +366,6 @@ export class WelcomeScreenLogic extends Logic<
   private nativeShareSaveStartedAt: number = 0;
   private featurebaseJwtRequests: Record<string, FeaturebaseJwtRequestState> =
     {};
-  private lastBridgeEventTarget: MobileBrowserWebViewSurface = "child";
   private nativeSignInInFlight: boolean = false;
   private isInstanceSelectionInFlight = false;
   /** The auth web view's top-level page, as its navigation reports it. */
@@ -644,7 +649,7 @@ export class WelcomeScreenLogic extends Logic<
   private logInitialLaunchDiagnostic = () => {
     if (
       !this.services.nativeRuntime.isDevelopment ||
-      this.rawOAuthCallbackUrl
+      getRawOAuthCallbackUrl(this.base)
     ) {
       return;
     }
@@ -699,8 +704,8 @@ export class WelcomeScreenLogic extends Logic<
   };
   private syncInitialOAuthCallbackUrl = () => {
     this.lastHandledOAuthCallbackUrl = resolveOAuthCallbackParam({
-      rawValue: this.rawOAuthCallbackUrl,
-      expectedCallbackUrl: this.mobileOAuthCallbackUrl,
+      rawValue: getRawOAuthCallbackUrl(this.base),
+      expectedCallbackUrl: getMobileOAuthCallbackUrl(this.base),
     });
   };
   private ensureInitialShareDashboardReturnState = () => {
@@ -712,7 +717,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     this.dashboardReturnState = createMobileDashboardReturnState({
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: this.initialNativeShareSaveUrl,
       returnToDashboard: true,
     });
@@ -1107,7 +1112,7 @@ export class WelcomeScreenLogic extends Logic<
         const placeholderId = `pending-mobile-image-fetch:${Date.now()}:${Math.random().toString(36).slice(2)}`;
         const share = {
           id: placeholderId,
-          apiUrl: this.nativeApiUrl,
+          apiUrl: getNativeApiUrl(this.base),
           accountGeneration: this.shareAccountGeneration,
           cancelled: false,
         };
@@ -1183,11 +1188,11 @@ export class WelcomeScreenLogic extends Logic<
         if (
           !this.state.currentWebViewUrl &&
           !signal.aborted &&
-          this.rawOAuthCallbackUrl != null &&
+          getRawOAuthCallbackUrl(this.base) != null &&
           this.shouldLoadInitialMainWebView()
         ) {
           const resolvedInitialWebViewUrl =
-            this.initialWebViewUrl ?? this.mobileDashboardUrl;
+            this.initialWebViewUrl ?? getMobileDashboardUrl(this.base);
           this.openUrlInMainWebView(resolvedInitialWebViewUrl);
         }
         return;
@@ -1234,7 +1239,7 @@ export class WelcomeScreenLogic extends Logic<
     // Only a Memex page gets the shared items, never another site.
     webView.injectJavaScript(
       buildOriginGuardedScript(
-        new URL(this.mobileDashboardUrl).origin,
+        new URL(getMobileDashboardUrl(this.base)).origin,
         this.background.welcome.buildWebViewSharePayloadStorageScript({
           sharedPayload: payload,
         }),
@@ -1250,8 +1255,8 @@ export class WelcomeScreenLogic extends Logic<
   };
   private handleInitialOAuthCallbackParam = () => {
     const callbackUrl = resolveOAuthCallbackParam({
-      rawValue: this.rawOAuthCallbackUrl,
-      expectedCallbackUrl: this.mobileOAuthCallbackUrl,
+      rawValue: getRawOAuthCallbackUrl(this.base),
+      expectedCallbackUrl: getMobileOAuthCallbackUrl(this.base),
       lastHandledCallbackUrl: this.lastHandledOAuthCallbackUrl,
     });
     if (!callbackUrl || this.state.currentWebViewUrl == null) {
@@ -1266,7 +1271,7 @@ export class WelcomeScreenLogic extends Logic<
     if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
       return;
     }
-    if (!this.effectiveNativeAuthSession) {
+    if (!getEffectiveNativeAuthSession(this.base)) {
       setNativeShareSavePageLoadingState(this.base, null);
       this.openAuthWebView("native-share-save-missing-shell-session", "child");
       return;
@@ -1282,7 +1287,7 @@ export class WelcomeScreenLogic extends Logic<
     const shouldInjectUrl = childUrl
       ? shouldInjectMobileContentScriptIntoUrl(
           childUrl,
-          this.mobileDashboardUrl,
+          getMobileDashboardUrl(this.base),
         )
       : false;
     if (childWebViewState) {
@@ -1306,11 +1311,14 @@ export class WelcomeScreenLogic extends Logic<
           childIsRuntimeReady: childWebViewState.isRuntimeReady,
           childDocumentId: childDocumentReadyState?.documentId ?? null,
           hasEffectiveNativeAuthSession:
-            this.effectiveNativeAuthSession != null,
+            getEffectiveNativeAuthSession(this.base) != null,
           hasMobileContentScriptSource:
             this.state.mobileContentScriptSource != null,
           shouldInjectUrl,
-          runtimeVersion: this.mobileContentScriptRuntimeVersion,
+          runtimeVersion: getMobileContentScriptRuntimeVersion(
+            this.base,
+            this.state,
+          ),
         });
       }
     }
@@ -1380,7 +1388,7 @@ export class WelcomeScreenLogic extends Logic<
       !childUrl ||
       !shouldInjectMobileContentScriptIntoUrl(
         childUrl,
-        this.mobileDashboardUrl,
+        getMobileDashboardUrl(this.base),
       ) ||
       this.state.mobileContentScriptSource
     ) {
@@ -1407,7 +1415,10 @@ export class WelcomeScreenLogic extends Logic<
     );
   };
   private handleNativeAuthSessionBackendMismatch = () => {
-    if (!this.nativeAuthSession || this.nativeAuthSessionMatchesApiUrl) {
+    if (
+      !getNativeAuthSession(this.base) ||
+      doesNativeAuthSessionMatchApiUrl(this.base)
+    ) {
       return;
     }
     this.openAuthWebView("native-auth-session-backend-mismatch", "child");
@@ -1417,7 +1428,7 @@ export class WelcomeScreenLogic extends Logic<
       !this.state.childWebViewState ||
       this.state.childWebViewState.error ||
       this.globalLogic.plugins.auth.state.hasAuthSession == null ||
-      this.effectiveNativeAuthSession
+      getEffectiveNativeAuthSession(this.base)
     ) {
       return;
     }
@@ -1433,7 +1444,7 @@ export class WelcomeScreenLogic extends Logic<
     ) {
       return;
     }
-    if (this.initialSharedUrl || this.rawOAuthCallbackUrl) {
+    if (this.initialSharedUrl || getRawOAuthCallbackUrl(this.base)) {
       return;
     }
     if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
@@ -1508,82 +1519,6 @@ export class WelcomeScreenLogic extends Logic<
       this.sidebarVisibilityRequest.cancel();
     };
   };
-  private get mobileOAuthCallbackUrl() {
-    return this.services.nativeRuntime.getMobileOAuthCallbackUrl();
-  }
-  private get isIosPlatform() {
-    return this.services.nativeRuntime.platform === "ios";
-  }
-  private get isNativeDesktop() {
-    return this.services.nativeHostEnvironment.isNativeDesktopHost();
-  }
-  private isNativeTablet(
-    windowDimensions: WelcomeScreenLogicProps["windowDimensions"],
-  ) {
-    return this.isIosPlatform
-      ? this.services.nativeHostEnvironment.isNativeTabletHost()
-      : isTabletSizedViewport({
-          viewportWidth: windowDimensions.width,
-          viewportHeight: windowDimensions.height,
-        });
-  }
-  private getHostEnvironment(
-    windowDimensions: WelcomeScreenLogicProps["windowDimensions"],
-  ): HostEnvironment {
-    const deviceType: NativeMobileDeviceType = this.isNativeDesktop
-      ? "desktop"
-      : this.isNativeTablet(windowDimensions)
-        ? "tablet"
-        : "phone";
-    return {
-      presentation: deviceType === "desktop" ? "web" : "touch",
-      deviceType,
-      capabilities: {
-        nativeShell: true,
-        nativeOAuth: true,
-        nativePurchases: deviceType !== "desktop",
-        nativeRestorePurchases: deviceType !== "desktop",
-        nativeShare: true,
-        nativeBrowser: true,
-        nativeKeyboardAvoidance: this.services.nativeRuntime.platform === "ios",
-      },
-    };
-  }
-  /** Only Memex's own pages (main and auth web views) learn the instance and may switch it; the child web view shows other sites. */
-  private getMainHostEnvironment(
-    hostEnvironment: HostEnvironment,
-    instance: HostEnvironment["instance"],
-  ): HostEnvironment {
-    if (!instance) {
-      return hostEnvironment;
-    }
-    return {
-      ...hostEnvironment,
-      capabilities: {
-        ...hostEnvironment.capabilities,
-        nativeInstanceSelection: true,
-      },
-      instance,
-    };
-  }
-  private get mobileDashboardUrl() {
-    return getMobileDashboardUrl(this.base);
-  }
-  private get mobileAuthUrl() {
-    return getWelcomeScreenWebViewUrl(this.services, "/auth");
-  }
-  private get directOAuthCallbackUrl() {
-    return this.currentAppUrl
-      ? extractOAuthCallbackUrl(this.currentAppUrl)
-      : null;
-  }
-  private get rawOAuthCallbackUrl() {
-    return (
-      getFirstParamValue(this.searchParams.oauthCallbackUrl) ??
-      this.directOAuthCallbackUrl ??
-      undefined
-    );
-  }
   private get shareLaunchState() {
     return resolveWelcomeScreenShareLaunch(
       this.currentInputs,
@@ -1618,69 +1553,10 @@ export class WelcomeScreenLogic extends Logic<
   }
   private shouldLoadInitialMainWebView = () => {
     return (
-      this.rawOAuthCallbackUrl != null ||
-      this.effectiveNativeAuthSession != null
+      getRawOAuthCallbackUrl(this.base) != null ||
+      getEffectiveNativeAuthSession(this.base) != null
     );
   };
-  private get mobileContentScriptRuntimeVersion() {
-    return this.getMobileContentScriptRuntimeVersion(this.state);
-  }
-  private getMobileContentScriptRuntimeVersion(
-    state: Readonly<WelcomeScreenState>,
-  ): string | undefined {
-    return this.services.nativeRuntime.isDevelopment &&
-      state.mobileContentScriptSource
-      ? `dev-source:${state.mobileContentScriptSourceKey}`
-      : (state.mobileContentScriptManifestRuntimeVersion ?? undefined);
-  }
-  private get nativeAuthSession() {
-    return this.globalLogic.plugins.auth.state.currentAuthSession;
-  }
-  private get nativeApiUrl() {
-    return this.services.nativeRuntime.getNativeMobileApiUrl();
-  }
-  private get nativeFunctionsUrl() {
-    return this.services.nativeRuntime.getNativeMobileFunctionsUrl();
-  }
-  private get nativePublishableKey() {
-    return this.services.nativeRuntime.getNativeMobilePublishableKey();
-  }
-  private get nativeAuthSessionMatchesApiUrl() {
-    return doesAuthSessionMatchApiUrl(
-      this.nativeAuthSession,
-      this.nativeApiUrl,
-    );
-  }
-  private get effectiveNativeAuthSession() {
-    return this.nativeAuthSessionMatchesApiUrl ? this.nativeAuthSession : null;
-  }
-  private get mobileShellBackground() {
-    return this.currentInputs.tokens.background;
-  }
-  private get saveFailureTextPrimary() {
-    return this.currentInputs.tokens.foreground;
-  }
-  private get saveFailureTextSecondary() {
-    return this.currentInputs.tokens.mutedForeground;
-  }
-  private get saveFailureButtonBackground() {
-    return this.currentInputs.tokens.foreground;
-  }
-  private get saveFailureButtonText() {
-    return this.currentInputs.tokens.background;
-  }
-  private get saveFailureErrorBackground() {
-    return this.currentInputs.tokens.muted;
-  }
-  private get saveFailureSecondaryBorder() {
-    return this.currentInputs.tokens.border;
-  }
-  private get saveFailureIconBackground() {
-    return this.currentInputs.tokens.destructive;
-  }
-  private get mobileShellStatusBarStyle(): StatusBarStyle {
-    return this.globalState.colorTheme === "dark" ? "light" : "dark";
-  }
   private getForwardedSharePayload(state: Readonly<WelcomeScreenState>) {
     if (
       this.forwardedImageShare &&
@@ -1736,7 +1612,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   shouldKeepNativeSessionDuringAuthSettle = () => {
     return (
-      this.nativeAuthSession != null &&
+      getNativeAuthSession(this.base) != null &&
       (this.hasRecentlyAcceptedAuthSession() ||
         this.globalLogic.plugins.auth.state.currentUserId != null)
     );
@@ -1751,7 +1627,12 @@ export class WelcomeScreenLogic extends Logic<
     return this.shouldSuppressAuthPromptForNativeSession(reason);
   };
   refreshMobileContentScriptForChildUrl = (url: string) => {
-    if (!shouldInjectMobileContentScriptIntoUrl(url, this.mobileDashboardUrl)) {
+    if (
+      !shouldInjectMobileContentScriptIntoUrl(
+        url,
+        getMobileDashboardUrl(this.base),
+      )
+    ) {
       return;
     }
     this.lastChildContentScriptRetryAt = Date.now();
@@ -1813,13 +1694,13 @@ export class WelcomeScreenLogic extends Logic<
     });
   };
   private getImageShareAccountId(): string | null {
-    const session = this.effectiveNativeAuthSession;
+    const session = getEffectiveNativeAuthSession(this.base);
     return session ? getJwtSubject(session.accessToken) : null;
   }
   private isCurrentImageShare(share: ForwardedImageShare): boolean {
     return (
       !share.cancelled &&
-      share.apiUrl === this.nativeApiUrl &&
+      share.apiUrl === getNativeApiUrl(this.base) &&
       share.accountGeneration === this.shareAccountGeneration
     );
   }
@@ -1870,12 +1751,12 @@ export class WelcomeScreenLogic extends Logic<
     placeholderId: string,
     share?: ForwardedImageShare,
   ): Promise<Extract<MobileSharedPayloadItem, { kind: "image" | "url" }>> => {
-    const authSession = this.effectiveNativeAuthSession;
+    const authSession = getEffectiveNativeAuthSession(this.base);
     if (!authSession) {
       return { kind: "url", value: url, placeholderId };
     }
 
-    const apiUrl = this.nativeApiUrl;
+    const apiUrl = getNativeApiUrl(this.base);
     const userId = getJwtSubject(authSession.accessToken);
     const saveAuthSession = shouldRefreshNativeAuthSessionBeforeSave(
       authSession,
@@ -1883,8 +1764,8 @@ export class WelcomeScreenLogic extends Logic<
       ? await this.refreshNativeSaveSession(authSession)
       : authSession;
     if (
-      this.effectiveNativeAuthSession !== saveAuthSession ||
-      this.nativeApiUrl !== apiUrl ||
+      getEffectiveNativeAuthSession(this.base) !== saveAuthSession ||
+      getNativeApiUrl(this.base) !== apiUrl ||
       (share && !this.isCurrentImageShare(share))
     ) {
       throw new Error("Your sign-in changed. Share the image again.");
@@ -1892,16 +1773,16 @@ export class WelcomeScreenLogic extends Logic<
 
     const imageItem = await this.services.welcomeCloud.saveSharedImageUrl({
       url,
-      functionsUrl: this.nativeFunctionsUrl,
-      publishableKey: this.nativePublishableKey,
+      functionsUrl: getNativeFunctionsUrl(this.base),
+      publishableKey: getNativePublishableKey(this.base),
       authSession: saveAuthSession,
     });
 
-    const currentAuth = this.effectiveNativeAuthSession;
+    const currentAuth = getEffectiveNativeAuthSession(this.base);
     if (
       !currentAuth ||
       getJwtSubject(currentAuth.accessToken) !== userId ||
-      this.nativeApiUrl !== apiUrl
+      getNativeApiUrl(this.base) !== apiUrl
     ) {
       throw new Error("Your sign-in changed. Share the image again.");
     }
@@ -1971,7 +1852,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     this.dashboardReturnState = createMobileDashboardReturnState({
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: url,
       returnToDashboard: true,
     });
@@ -2023,8 +1904,9 @@ export class WelcomeScreenLogic extends Logic<
       delayMs: MOBILE_SAVE_URL_SENT_PILL_MS,
       savePageState: this.state.nativeShareSavePageLoadingState,
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: this.nativeAuthSession != null,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     this.nativeShareSaveReturnTimeout = setTimeout(() => {
       console.log("[mobile-share-startup] saved overlay hide fired", {
@@ -2033,8 +1915,9 @@ export class WelcomeScreenLogic extends Logic<
         savedUrlSource: this.state.childWebViewState?.savedUrlSource,
         globalHasAuthSession:
           this.globalLogic.plugins.auth.state.hasAuthSession,
-        hasNativeAuthSession: this.nativeAuthSession != null,
-        hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+        hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+        hasEffectiveNativeAuthSession:
+          getEffectiveNativeAuthSession(this.base) != null,
       });
       this.nativeShareSaveReturnTimeout = null;
       setNativeShareSavePageLoadingState(this.base, null);
@@ -2051,7 +1934,8 @@ export class WelcomeScreenLogic extends Logic<
       errorMessage,
       childUrl: this.state.childWebViewState.url,
       childNavigationUrl: this.state.childWebViewState.navigationState?.url,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     setChildRuntimeErrorMessage(this.base, errorMessage);
   };
@@ -2078,7 +1962,7 @@ export class WelcomeScreenLogic extends Logic<
       target,
       buildMobileOAuthResultDispatchScript(
         result,
-        new URL(this.mobileAuthUrl).origin,
+        new URL(getMobileAuthUrl(this.base)).origin,
       ),
     );
   };
@@ -2104,8 +1988,8 @@ export class WelcomeScreenLogic extends Logic<
     }
     const completionUrl = buildWebOAuthCompletionUrl({
       callbackUrl,
-      mobileOAuthCallbackUrl: this.mobileOAuthCallbackUrl,
-      mobileAuthUrl: this.mobileAuthUrl,
+      mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(this.base),
+      mobileAuthUrl: getMobileAuthUrl(this.base),
       mobilePlatform: this.services.nativeRuntime.platform,
     });
     const serializedUrl = JSON.stringify(completionUrl);
@@ -2123,7 +2007,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   private resumeNativeOAuth = async (pageUrl: string) => {
     const page = new URL(pageUrl);
-    const authPage = new URL(this.mobileAuthUrl);
+    const authPage = new URL(getMobileAuthUrl(this.base));
     if (
       page.origin !== authPage.origin ||
       page.pathname !== authPage.pathname ||
@@ -2131,11 +2015,14 @@ export class WelcomeScreenLogic extends Logic<
     )
       return;
     const callbackUrl =
-      this.pendingNativeOAuthResume || this.rawOAuthCallbackUrl;
+      this.pendingNativeOAuthResume || getRawOAuthCallbackUrl(this.base);
     if (
       !callbackUrl ||
       callbackUrl === this.resumedNativeOAuthUrl ||
-      !isMatchingOAuthCallbackUrl(callbackUrl, this.mobileOAuthCallbackUrl)
+      !isMatchingOAuthCallbackUrl(
+        callbackUrl,
+        getMobileOAuthCallbackUrl(this.base),
+      )
     )
       return;
     const callback = new URL(callbackUrl);
@@ -2238,7 +2125,12 @@ export class WelcomeScreenLogic extends Logic<
     return true;
   };
   handleIncomingOAuthCallbackUrl = (callbackUrl: string): boolean => {
-    if (!isMatchingOAuthCallbackUrl(callbackUrl, this.mobileOAuthCallbackUrl)) {
+    if (
+      !isMatchingOAuthCallbackUrl(
+        callbackUrl,
+        getMobileOAuthCallbackUrl(this.base),
+      )
+    ) {
       return false;
     }
     if (this.lastHandledOAuthCallbackUrl === callbackUrl) {
@@ -2266,8 +2158,8 @@ export class WelcomeScreenLogic extends Logic<
       this.openUrlInMainWebView(
         buildWebOAuthCompletionUrl({
           callbackUrl,
-          mobileOAuthCallbackUrl: this.mobileOAuthCallbackUrl,
-          mobileAuthUrl: this.mobileAuthUrl,
+          mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(this.base),
+          mobileAuthUrl: getMobileAuthUrl(this.base),
           mobilePlatform: this.services.nativeRuntime.platform,
         }),
       );
@@ -2299,14 +2191,14 @@ export class WelcomeScreenLogic extends Logic<
       if (
         !isMatchingOAuthCallbackUrl(
           request.returnUrl,
-          this.mobileOAuthCallbackUrl,
+          getMobileOAuthCallbackUrl(this.base),
         )
       ) {
         throw new Error("Unregistered mobile sign-in callback");
       }
       const authorizeUrl = await this.services.nativeOAuth.requestAuthorizeUrl({
         provider: request.provider,
-        callbackUrl: this.mobileOAuthCallbackUrl,
+        callbackUrl: getMobileOAuthCallbackUrl(this.base),
         scopes: request.scopes,
         linkAccessToken: request.linkAccessToken,
       });
@@ -2396,7 +2288,7 @@ export class WelcomeScreenLogic extends Logic<
     try {
       authorizeUrl = await this.services.nativeOAuth.requestAuthorizeUrl({
         provider: params.provider,
-        callbackUrl: this.mobileOAuthCallbackUrl,
+        callbackUrl: getMobileOAuthCallbackUrl(this.base),
         scopes:
           new URL(params.authorizeUrl).searchParams.get("scopes") || undefined,
       });
@@ -2411,7 +2303,7 @@ export class WelcomeScreenLogic extends Logic<
         errorClass: "yellow",
       });
       if (signal.aborted) return;
-      const returnUrl = new URL(this.mobileOAuthCallbackUrl);
+      const returnUrl = new URL(getMobileOAuthCallbackUrl(this.base));
       returnUrl.searchParams.set(
         "error_description",
         "Could not start sign-in. Please try again.",
@@ -2428,7 +2320,7 @@ export class WelcomeScreenLogic extends Logic<
       setOAuthOverlayState(this.base, {
         mode: "fallback",
         provider: params.provider,
-        callbackUrl: this.mobileOAuthCallbackUrl,
+        callbackUrl: getMobileOAuthCallbackUrl(this.base),
         authorizeUrl,
         targetSurface: "main",
         error: null,
@@ -2437,7 +2329,9 @@ export class WelcomeScreenLogic extends Logic<
     }
     let capturedDeepLinkUrl: string | null = null;
     const unsubscribe = this.services.nativeLinking.subscribeToUrls((url) => {
-      if (isMatchingOAuthCallbackUrl(url, this.mobileOAuthCallbackUrl)) {
+      if (
+        isMatchingOAuthCallbackUrl(url, getMobileOAuthCallbackUrl(this.base))
+      ) {
         capturedDeepLinkUrl = url;
       }
     });
@@ -2447,7 +2341,7 @@ export class WelcomeScreenLogic extends Logic<
         const authSessionResult =
           await this.services.nativeAuthBrowser.openAuthSession(
             authorizeUrl,
-            this.mobileOAuthCallbackUrl,
+            getMobileOAuthCallbackUrl(this.base),
           );
         const resultUrl =
           authSessionResult.status === "success" &&
@@ -2495,7 +2389,7 @@ export class WelcomeScreenLogic extends Logic<
     const signal = this.signal;
     let result: MobileUpgradeBridgeResult;
     try {
-      const authSession = this.effectiveNativeAuthSession;
+      const authSession = getEffectiveNativeAuthSession(this.base);
       const userId = authSession
         ? getJwtSubject(authSession.accessToken)
         : null;
@@ -2532,7 +2426,7 @@ export class WelcomeScreenLogic extends Logic<
     const signal = this.signal;
     let result: MobileRestorePurchaseBridgeResult;
     try {
-      if (!this.isIosPlatform) {
+      if (!isIosPlatform(this.base)) {
         throw new Error("Restore purchase is only available on iOS");
       }
       result = await this.services.revenuecat.restorePurchases(params);
@@ -2597,8 +2491,8 @@ export class WelcomeScreenLogic extends Logic<
   ): boolean {
     if (
       !topLevelUrl ||
-      !isSameOriginAsDashboard(frameUrl, this.mobileDashboardUrl) ||
-      !isSameOriginAsDashboard(topLevelUrl, this.mobileDashboardUrl)
+      !isSameOriginAsDashboard(frameUrl, getMobileDashboardUrl(this.base)) ||
+      !isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(this.base))
     ) {
       return false;
     }
@@ -2618,7 +2512,7 @@ export class WelcomeScreenLogic extends Logic<
       target,
       buildMobileSelectInstanceResultDispatchScript(
         { requestId, error },
-        new URL(this.mobileDashboardUrl).origin,
+        new URL(getMobileDashboardUrl(this.base)).origin,
       ),
     );
   };
@@ -2704,8 +2598,9 @@ export class WelcomeScreenLogic extends Logic<
       errorCode: params.errorCode,
       savePageState: this.state.nativeShareSavePageLoadingState,
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: this.nativeAuthSession != null,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     this.setState({
       nativeShareSavePageLoadingState: null,
@@ -2737,7 +2632,8 @@ export class WelcomeScreenLogic extends Logic<
       console.log("[mobile-share-startup] native share save timeout", {
         source: pendingRequest.source,
         phase: pendingRequest.phase,
-        hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+        hasEffectiveNativeAuthSession:
+          getEffectiveNativeAuthSession(this.base) != null,
         savePageState: this.state.nativeShareSavePageLoadingState,
       });
       delete this.saveUrlRequests[requestId];
@@ -2869,8 +2765,9 @@ export class WelcomeScreenLogic extends Logic<
       childIsRuntimeReady: childWebViewState?.isRuntimeReady,
       savePageState: this.state.nativeShareSavePageLoadingState,
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: this.nativeAuthSession != null,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
       errorCode: params.errorCode,
       errorMessage: params.errorMessage,
     });
@@ -2982,7 +2879,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   resumeSaveQueue = () => this.background.linkSaveQueue.resume();
   startNativeShareSaveRequest = async (url: string) => {
-    if (!this.effectiveNativeAuthSession) return;
+    if (!getEffectiveNativeAuthSession(this.base)) return;
     const activeSave = this.state.sharedSavePage;
     if (
       activeSave?.url === url &&
@@ -3119,13 +3016,13 @@ export class WelcomeScreenLogic extends Logic<
   ) => {
     // Memex's own pages share the signed-in origin storage: they open in
     // the main view, never in the website view next to other sites.
-    if (isSameOriginAsDashboard(url, this.mobileDashboardUrl)) {
+    if (isSameOriginAsDashboard(url, getMobileDashboardUrl(this.base))) {
       this.closeChildWebView();
       this.openUrlInMainWebView(url, { returnToDashboard: true });
       return;
     }
     this.dashboardReturnState = createMobileDashboardReturnState({
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: url,
       returnToDashboard: true,
     });
@@ -3155,7 +3052,7 @@ export class WelcomeScreenLogic extends Logic<
   ) => {
     if (
       !this.pendingChildWebViewOpen ||
-      (!session && !this.effectiveNativeAuthSession)
+      (!session && !getEffectiveNativeAuthSession(this.base))
     ) {
       return;
     }
@@ -3174,8 +3071,9 @@ export class WelcomeScreenLogic extends Logic<
       savePageState: this.state.nativeShareSavePageLoadingState,
       currentWebViewUrl: this.state.currentWebViewUrl,
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: this.nativeAuthSession != null,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     this.dashboardReturnState = null;
     this.pendingChildWebViewOpen = null;
@@ -3205,7 +3103,12 @@ export class WelcomeScreenLogic extends Logic<
     if (!url) {
       return;
     }
-    if (!shouldInjectMobileContentScriptIntoUrl(url, this.mobileDashboardUrl)) {
+    if (
+      !shouldInjectMobileContentScriptIntoUrl(
+        url,
+        getMobileDashboardUrl(this.base),
+      )
+    ) {
       return;
     }
     const now = Date.now();
@@ -3220,7 +3123,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     const runtimeTargetUrl = this.state.childWebViewState?.openedUrl ?? url;
-    const injectionKey = `${documentId}:${runtimeTargetUrl}:${this.state.mobileContentScriptSourceKey}:${this.mobileContentScriptRuntimeVersion ?? ""}`;
+    const injectionKey = `${documentId}:${runtimeTargetUrl}:${this.state.mobileContentScriptSourceKey}:${getMobileContentScriptRuntimeVersion(this.base, this.state) ?? ""}`;
     if (
       this.injectedChildDocumentKey === injectionKey ||
       this.failedChildContentScriptInjection === injectionKey
@@ -3266,19 +3169,27 @@ export class WelcomeScreenLogic extends Logic<
       runtimeTargetUrl,
       attemptCount: attempt.count,
       shouldCleanupExistingRuntime,
-      runtimeVersion: this.mobileContentScriptRuntimeVersion,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      runtimeVersion: getMobileContentScriptRuntimeVersion(
+        this.base,
+        this.state,
+      ),
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     childWebView.injectJavaScript(
       buildMobileContentScriptInjectionScript({
         mobileContentScriptSource: this.state.mobileContentScriptSource,
-        runtimeVersion: this.mobileContentScriptRuntimeVersion,
+        runtimeVersion: getMobileContentScriptRuntimeVersion(
+          this.base,
+          this.state,
+        ),
         cleanupExisting: shouldCleanupExistingRuntime,
         savedUrl: this.state.childWebViewState?.savedUrl,
-        hostEnvironment: this.getHostEnvironment(
+        hostEnvironment: getHostEnvironment(
+          this.base,
           this.currentInputs.windowDimensions,
         ),
-        forceDesktopSidebarLayout: this.isNativeDesktop,
+        forceDesktopSidebarLayout: isNativeDesktop(this.base),
       }),
     );
   };
@@ -3292,7 +3203,7 @@ export class WelcomeScreenLogic extends Logic<
     const url = withoutAuthSessionFragment(requestedUrl);
     this.clearMainWebViewReadyFallbackTimeout();
     this.dashboardReturnState = createMobileDashboardReturnState({
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: url,
       returnToDashboard: options.returnToDashboard,
     });
@@ -3318,7 +3229,7 @@ export class WelcomeScreenLogic extends Logic<
     this.mainWebViewNativeUrl = loadedUrl;
     const isDashboard = isMobileDashboardUrl({
       url: loadedUrl,
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
     });
     if (!isDashboard) {
       this.dashboardCanConsumeBack = false;
@@ -3340,7 +3251,7 @@ export class WelcomeScreenLogic extends Logic<
     const shouldWaitForWebFirstPaint =
       !isErrorEvent &&
       this.state.isMainWebViewLoading &&
-      isSameOriginAsDashboard(loadedUrl, this.mobileDashboardUrl);
+      isSameOriginAsDashboard(loadedUrl, getMobileDashboardUrl(this.base));
     if (shouldWaitForWebFirstPaint) {
       if (this.mainWebViewReadyFallbackTimeout == null) {
         this.mainWebViewReadyFallbackTimeout = setTimeout(() => {
@@ -3355,10 +3266,10 @@ export class WelcomeScreenLogic extends Logic<
     this.refreshDashboardAfterLinkSave();
   };
   openDashboardInMainWebView = () => {
-    this.openUrlInMainWebView(this.mobileDashboardUrl);
+    this.openUrlInMainWebView(getMobileDashboardUrl(this.base));
   };
   openAuthInMainWebView = () => {
-    this.openUrlInMainWebView(this.mobileAuthUrl);
+    this.openUrlInMainWebView(getMobileAuthUrl(this.base));
   };
   openAuthWebView = (
     reason?: string,
@@ -3396,7 +3307,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     this.lastCompletedAuthWebViewSessionKey = null;
     this.setAuthWebViewState({
-      url: this.mobileAuthUrl,
+      url: getMobileAuthUrl(this.base),
       openerSurface,
       reason,
     });
@@ -3408,7 +3319,7 @@ export class WelcomeScreenLogic extends Logic<
     // No web view gets the native session: a Memex page signs in with
     // its own origin's session, so a known session only closes the prompt.
     if (this.shouldSuppressAuthPromptForNativeSession(reason)) {
-      if (this.nativeAuthSession) {
+      if (getNativeAuthSession(this.base)) {
         this.lastAuthSessionAcceptedAt = Date.now();
         this.setAuthWebViewState(null);
       }
@@ -3416,7 +3327,10 @@ export class WelcomeScreenLogic extends Logic<
     }
     const isInvalidRuntimeAuthSession =
       reason != null && INVALID_NATIVE_AUTH_SESSION_REASONS.has(reason);
-    if (!isInvalidRuntimeAuthSession && this.effectiveNativeAuthSession) {
+    if (
+      !isInvalidRuntimeAuthSession &&
+      getEffectiveNativeAuthSession(this.base)
+    ) {
       this.lastAuthSessionAcceptedAt = Date.now();
       this.setAuthWebViewState(null);
       return;
@@ -3428,7 +3342,7 @@ export class WelcomeScreenLogic extends Logic<
       this.state.currentWebViewUrl &&
       isMobileDashboardUrl({
         url: this.state.currentWebViewUrl,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       })
     ) {
       this.refreshDashboardAfterLinkSave();
@@ -3464,7 +3378,7 @@ export class WelcomeScreenLogic extends Logic<
       this.state.currentWebViewUrl != null &&
       isMobileDashboardUrl({
         url: this.state.currentWebViewUrl,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       })
     );
   };
@@ -3480,10 +3394,11 @@ export class WelcomeScreenLogic extends Logic<
       hasSaveFailure: this.state.saveUrlRequestFailureState != null,
       hasChildWebViewState: this.state.childWebViewState != null,
       currentWebViewUrl: this.state.currentWebViewUrl,
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: this.nativeAuthSession != null,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     if (this.nativeShareSaveReturnTimeout) {
       clearTimeout(this.nativeShareSaveReturnTimeout);
@@ -3503,16 +3418,16 @@ export class WelcomeScreenLogic extends Logic<
     this.ensureDashboardInMainWebView();
   };
   private async refreshNativeSaveSession(previous: AuthSessionPayload) {
-    const apiUrl = this.nativeApiUrl;
+    const apiUrl = getNativeApiUrl(this.base);
     const userId = getJwtSubject(previous.accessToken);
     const refreshed =
       await this.services.nativeOAuth.refreshAuthSession(previous);
-    const current = this.effectiveNativeAuthSession;
+    const current = getEffectiveNativeAuthSession(this.base);
     if (
       !current ||
       !userId ||
       getJwtSubject(current.accessToken) !== userId ||
-      this.nativeApiUrl !== apiUrl
+      getNativeApiUrl(this.base) !== apiUrl
     ) {
       throw new Error("Your sign-in changed. Try the action again.");
     }
@@ -3527,7 +3442,7 @@ export class WelcomeScreenLogic extends Logic<
     return refreshed;
   }
   getSavedPageContext = async (): Promise<SavedPageContext> => {
-    let authSession = this.effectiveNativeAuthSession;
+    let authSession = getEffectiveNativeAuthSession(this.base);
     const userId = this.globalLogic.plugins.auth.state.currentUserId;
     if (!authSession || !userId)
       throw new Error("Sign in to edit your saved link.");
@@ -3537,9 +3452,9 @@ export class WelcomeScreenLogic extends Logic<
     return {
       authSession,
       userId,
-      apiUrl: this.nativeApiUrl,
-      functionsUrl: this.nativeFunctionsUrl,
-      publishableKey: this.nativePublishableKey,
+      apiUrl: getNativeApiUrl(this.base),
+      functionsUrl: getNativeFunctionsUrl(this.base),
+      publishableKey: getNativePublishableKey(this.base),
     };
   };
   openSavedPageReader = () => {
@@ -3578,7 +3493,7 @@ export class WelcomeScreenLogic extends Logic<
     const action = resolveMobileBackAction({
       returnState: this.dashboardReturnState,
       navigationState: this.state.childWebViewState.navigationState,
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
     });
     if (action === "go-back") {
       this.childWebViewRef.current?.goBack();
@@ -3595,8 +3510,9 @@ export class WelcomeScreenLogic extends Logic<
       hasChildWebViewState: this.state.childWebViewState != null,
       currentWebViewUrl: this.state.currentWebViewUrl,
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: this.nativeAuthSession != null,
-      hasEffectiveNativeAuthSession: this.effectiveNativeAuthSession != null,
+      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
+      hasEffectiveNativeAuthSession:
+        getEffectiveNativeAuthSession(this.base) != null,
     });
     if (this.nativeShareSaveReturnTimeout) {
       clearTimeout(this.nativeShareSaveReturnTimeout);
@@ -3613,7 +3529,7 @@ export class WelcomeScreenLogic extends Logic<
     const action = resolveMobileBackAction({
       returnState: this.dashboardReturnState,
       navigationState: this.latestMainNavigationState,
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
       dashboardCanConsumeBack: this.dashboardCanConsumeBack,
     });
     if (action === "dashboard") {
@@ -3661,8 +3577,11 @@ export class WelcomeScreenLogic extends Logic<
       this.mainWebViewNativeUrl ?? this.state.currentWebViewUrl;
     return (
       topLevelUrl != null &&
-      isSameOriginAsDashboard(event.nativeEvent.url, this.mobileDashboardUrl) &&
-      isSameOriginAsDashboard(topLevelUrl, this.mobileDashboardUrl)
+      isSameOriginAsDashboard(
+        event.nativeEvent.url,
+        getMobileDashboardUrl(this.base),
+      ) &&
+      isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(this.base))
     );
   }
   /** Like the main view: the auth modal's frame and top-level page on the instance origin. */
@@ -3671,8 +3590,11 @@ export class WelcomeScreenLogic extends Logic<
       this.authWebViewNavigationUrl ?? this.state.authWebViewState?.url;
     return (
       topLevelUrl != null &&
-      isSameOriginAsDashboard(event.nativeEvent.url, this.mobileAuthUrl) &&
-      isSameOriginAsDashboard(topLevelUrl, this.mobileAuthUrl)
+      isSameOriginAsDashboard(
+        event.nativeEvent.url,
+        getMobileAuthUrl(this.base),
+      ) &&
+      isSameOriginAsDashboard(topLevelUrl, getMobileAuthUrl(this.base))
     );
   }
   /** Memex pages open only web links outside the app. */
@@ -3805,7 +3727,7 @@ export class WelcomeScreenLogic extends Logic<
         currentMainWebViewUrl != null &&
         isMobileDashboardUrl({
           url: currentMainWebViewUrl,
-          dashboardUrl: this.mobileDashboardUrl,
+          dashboardUrl: getMobileDashboardUrl(this.base),
         })
       ) {
         this.dashboardCanConsumeBack = message.canConsumeBack;
@@ -3838,7 +3760,7 @@ export class WelcomeScreenLogic extends Logic<
       if (
         !isMobileDashboardUrl({
           url: message.url,
-          dashboardUrl: this.mobileDashboardUrl,
+          dashboardUrl: getMobileDashboardUrl(this.base),
         })
       ) {
         this.dashboardCanConsumeBack = false;
@@ -3859,7 +3781,7 @@ export class WelcomeScreenLogic extends Logic<
         this.latestMainNavigationState?.url ?? this.state.currentWebViewUrl;
       const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
         url: message.url,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       });
       if (viewerDestinationUrl) {
         this.openUrlInMainWebView(viewerDestinationUrl, {
@@ -3872,7 +3794,7 @@ export class WelcomeScreenLogic extends Logic<
         (currentMainWebViewUrl != null &&
           isMobileDashboardUrl({
             url: currentMainWebViewUrl,
-            dashboardUrl: this.mobileDashboardUrl,
+            dashboardUrl: getMobileDashboardUrl(this.base),
           }))
       ) {
         if (isYouTubeUrl(message.url)) {
@@ -3890,7 +3812,7 @@ export class WelcomeScreenLogic extends Logic<
           (currentMainWebViewUrl != null &&
             isMobileDashboardUrl({
               url: currentMainWebViewUrl,
-              dashboardUrl: this.mobileDashboardUrl,
+              dashboardUrl: getMobileDashboardUrl(this.base),
             })),
       });
       return;
@@ -4045,7 +3967,7 @@ export class WelcomeScreenLogic extends Logic<
     if (
       !isMobileDashboardUrl({
         url: navigationState.url,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       })
     ) {
       this.dashboardCanConsumeBack = false;
@@ -4073,7 +3995,7 @@ export class WelcomeScreenLogic extends Logic<
         this.latestMainNavigationState?.url ?? this.state.currentWebViewUrl;
       const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
         url: targetUrl,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       });
       if (viewerDestinationUrl) {
         this.openUrlInMainWebView(viewerDestinationUrl, {
@@ -4085,7 +4007,7 @@ export class WelcomeScreenLogic extends Logic<
         currentMainWebViewUrl != null &&
         isMobileDashboardUrl({
           url: currentMainWebViewUrl,
-          dashboardUrl: this.mobileDashboardUrl,
+          dashboardUrl: getMobileDashboardUrl(this.base),
         })
       ) {
         this.openUrlInChildWebView(targetUrl);
@@ -4191,7 +4113,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     const shouldWaitForChildRuntime = shouldInjectMobileContentScriptIntoUrl(
       url,
-      this.mobileDashboardUrl,
+      getMobileDashboardUrl(this.base),
     );
     this.setState({
       childDocumentReadyState: {
@@ -4453,7 +4375,7 @@ export class WelcomeScreenLogic extends Logic<
     if (
       isMobileDashboardUrl({
         url: navigationState.url,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       })
     ) {
       this.closeChildWebView();
@@ -4540,7 +4462,7 @@ export class WelcomeScreenLogic extends Logic<
     );
     const shouldWaitForChildRuntime = shouldInjectMobileContentScriptIntoUrl(
       loadedUrl,
-      this.mobileDashboardUrl,
+      getMobileDashboardUrl(this.base),
     );
     this.dashboardReturnState = updateMobileDashboardReturnState({
       state: this.dashboardReturnState,
@@ -4722,7 +4644,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (
       isHttpUrl(request.url) ||
-      isSameOriginAsDashboard(request.url, this.mobileDashboardUrl) ||
+      isSameOriginAsDashboard(request.url, getMobileDashboardUrl(this.base)) ||
       (isInternalWebViewUrl(request.url) && !isTopFrame) ||
       !isTopFrame
     ) {
@@ -4739,7 +4661,7 @@ export class WelcomeScreenLogic extends Logic<
    */
   private isAuthSessionNavigation(url: string): boolean {
     return (
-      isSameOriginAsDashboard(url, this.mobileDashboardUrl) &&
+      isSameOriginAsDashboard(url, getMobileDashboardUrl(this.base)) &&
       hasAuthSessionFragment(url)
     );
   }
@@ -4750,17 +4672,19 @@ export class WelcomeScreenLogic extends Logic<
     // A website may frame or open Memex's own pages, which share the
     // signed-in origin storage. Frames are blocked; a top-level Memex
     // page opens in the main view, without a session fragment.
-    if (isSameOriginAsDashboard(request.url, this.mobileDashboardUrl)) {
+    if (
+      isSameOriginAsDashboard(request.url, getMobileDashboardUrl(this.base))
+    ) {
       if (isTopFrameNavigation(request)) {
         this.closeChildWebView();
         if (
           isMobileDashboardUrl({
             url: request.url,
-            dashboardUrl: this.mobileDashboardUrl,
+            dashboardUrl: getMobileDashboardUrl(this.base),
           }) &&
           !resolveMobileViewerDestinationUrl({
             url: request.url,
-            dashboardUrl: this.mobileDashboardUrl,
+            dashboardUrl: getMobileDashboardUrl(this.base),
           })
         ) {
           this.ensureDashboardInMainWebView();
@@ -4775,7 +4699,7 @@ export class WelcomeScreenLogic extends Logic<
     const viewerDestinationUrl = isTopFrameNavigation(request)
       ? resolveMobileViewerDestinationUrl({
           url: request.url,
-          dashboardUrl: this.mobileDashboardUrl,
+          dashboardUrl: getMobileDashboardUrl(this.base),
         })
       : null;
     if (viewerDestinationUrl) {
@@ -4810,7 +4734,7 @@ export class WelcomeScreenLogic extends Logic<
     if (shouldOpenUrlInMobileWebViewBrowser(targetUrl)) {
       const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
         url: targetUrl,
-        dashboardUrl: this.mobileDashboardUrl,
+        dashboardUrl: getMobileDashboardUrl(this.base),
       });
       if (viewerDestinationUrl) {
         this.closeChildWebView();
@@ -4863,10 +4787,13 @@ export class WelcomeScreenLogic extends Logic<
    */
   private isTrustedSidebarViewMessage(event: WebViewMessageEvent): boolean {
     return (
-      isSameOriginAsDashboard(event.nativeEvent.url, this.mobileDashboardUrl) &&
+      isSameOriginAsDashboard(
+        event.nativeEvent.url,
+        getMobileDashboardUrl(this.base),
+      ) &&
       isMobileSidebarPageUrl(
         this.sidebarViewNavigationUrl,
-        this.mobileDashboardUrl,
+        getMobileDashboardUrl(this.base),
       )
     );
   }
@@ -5048,7 +4975,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
       url: params.url,
-      dashboardUrl: this.mobileDashboardUrl,
+      dashboardUrl: getMobileDashboardUrl(this.base),
     });
     if (viewerDestinationUrl) {
       this.closeChildWebView();
@@ -5080,7 +5007,7 @@ export class WelcomeScreenLogic extends Logic<
       keepSaveUrlRequestPending(state, params.url, "child-runtime"),
     );
     void (async () => {
-      const authSession = this.effectiveNativeAuthSession;
+      const authSession = getEffectiveNativeAuthSession(this.base);
       if (!authSession) {
         this.finishNativeShareSaveRequest({
           requestId: params.requestId,
@@ -5258,7 +5185,7 @@ export class WelcomeScreenLogic extends Logic<
     if (!isTopFrameNavigation(request)) {
       return isHttpUrl(request.url) || isInternalWebViewUrl(request.url);
     }
-    if (isMobileSidebarPageUrl(request.url, this.mobileDashboardUrl)) {
+    if (isMobileSidebarPageUrl(request.url, getMobileDashboardUrl(this.base))) {
       return true;
     }
     if (shouldOpenUrlInMobileWebViewBrowser(request.url)) {
@@ -5296,7 +5223,10 @@ export class WelcomeScreenLogic extends Logic<
     const mobileShellBackground = tokens.background;
     const mobileShellStatusBarStyle: StatusBarStyle =
       deps.globalState.colorTheme === "dark" ? "light" : "dark";
-    const hostEnvironment = this.getHostEnvironment(deps.windowDimensions);
+    const hostEnvironment = getHostEnvironment(
+      this.base,
+      deps.windowDimensions,
+    );
     const isNativeDesktop = hostEnvironment.deviceType === "desktop";
     const instance = deps.background.mobileInstance?.getInstance();
     const buildPreload = (sharedPayload?: unknown) =>
@@ -5327,7 +5257,7 @@ export class WelcomeScreenLogic extends Logic<
             // The website gets the theme, never the shared items.
             preloadScript: buildPreload(),
             mobileContentScriptRuntimeVersion:
-              this.getMobileContentScriptRuntimeVersion(state),
+              getMobileContentScriptRuntimeVersion(this.base, state),
             savedUrl: state.childWebViewState.savedUrl,
             forceInitialSidebarOpen: true,
             hostEnvironment,
@@ -5338,18 +5268,15 @@ export class WelcomeScreenLogic extends Logic<
     // backend config, shared items and instance stay on Memex's origin.
     const webViewInjectedJavaScriptBeforeContentLoaded =
       buildOriginGuardedScript(
-        new URL(this.mobileDashboardUrl).origin,
+        new URL(getMobileDashboardUrl(this.base)).origin,
         buildInjectedJavaScriptBeforeContentLoaded({
           preloadScript: `${this.services.nativeRuntime.webBackendConfigScript ?? ""}\n${buildNativeSafeAreaInsetScript(deps.nativeBottomSafeAreaInset)}\n${preloadScript}`,
-          hostEnvironment: this.getMainHostEnvironment(
-            hostEnvironment,
-            instance,
-          ),
+          hostEnvironment: getMainHostEnvironment(hostEnvironment, instance),
         }),
       );
     const sidebarInjectedJavaScriptBeforeContentLoaded =
       buildOriginGuardedScript(
-        new URL(this.mobileDashboardUrl).origin,
+        new URL(getMobileDashboardUrl(this.base)).origin,
         buildInjectedJavaScriptBeforeContentLoaded({
           preloadScript: `${this.services.nativeRuntime.webBackendConfigScript ?? ""}\n${buildNativeSafeAreaInsetScript(deps.nativeBottomSafeAreaInset)}`,
           hostEnvironment,
@@ -5362,7 +5289,7 @@ export class WelcomeScreenLogic extends Logic<
       state.mainWebViewError != null &&
       isSameOriginAsDashboard(
         state.mainWebViewError.url,
-        this.mobileDashboardUrl,
+        getMobileDashboardUrl(this.base),
       )
         ? getMemexInstanceDisplayName(instance.defaultOrigin)
         : null;
@@ -5424,7 +5351,7 @@ export class WelcomeScreenLogic extends Logic<
       handleWebViewLoadEnd: this.handleWebViewLoadEnd,
       handleWebViewMessage: this.handleWebViewMessage,
       hasChildWebViewState: state.childWebViewState != null,
-      isIosPlatform: this.isIosPlatform,
+      isIosPlatform: isIosPlatform(this.base),
       isMainWebViewLoading: state.isMainWebViewLoading,
       isOutOfCreditsSaveFailure:
         state.saveUrlRequestFailureState != null &&
