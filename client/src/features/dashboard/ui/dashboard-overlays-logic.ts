@@ -6,7 +6,7 @@ import type { DashboardDisplayContext } from "../action-bar/layout";
 import type { DashboardRouteActions } from "../types";
 import type { DashboardOverlayType } from "../utils/dashboard-overlay-meta";
 
-export interface DashboardOverlaysInputs {
+interface DashboardOverlaysInputs {
   dashboardContext: DashboardDisplayContext;
   onSidebarRouteClosed: (() => void) | undefined;
   activeOverlayType: DashboardOverlayType | null;

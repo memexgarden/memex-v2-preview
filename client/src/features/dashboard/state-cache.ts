@@ -118,8 +118,8 @@ const TAG_FILTER_MATCH_MODES: TagFilterMatchMode[] = [
   "notAny",
 ];
 
-export type DashboardSearchMode = "lexical" | "hybrid";
-export type DashboardSearchDepthMode = "fast" | "thorough";
+type DashboardSearchMode = "lexical" | "hybrid";
+type DashboardSearchDepthMode = "fast" | "thorough";
 export type DashboardSearchViewMode = "list" | "grid";
 export type FilterSectionKey =
   | "relevance"
@@ -133,8 +133,8 @@ export type FilterSectionKey =
   | "domains"
   | "namedEntities"
   | "tags";
-export type FilterSidebarGroupKey = "library" | "filters";
-export type SearchFilterRelativeTimeRange =
+type FilterSidebarGroupKey = "library" | "filters";
+type SearchFilterRelativeTimeRange =
   | "all-time"
   | "today"
   | "last-48h"
@@ -143,9 +143,9 @@ export type SearchFilterRelativeTimeRange =
   | "last-month"
   | "last-year"
   | `last-${number}-${"days" | "weeks" | "months"}`;
-export type TagFilterMatchMode = "all" | "any" | "notAll" | "notAny";
-export type DashboardContentScope = "library" | "views" | "all";
-export type DashboardFilterSidebarMode = "locked" | "overlay";
+type TagFilterMatchMode = "all" | "any" | "notAll" | "notAny";
+type DashboardContentScope = "library" | "views" | "all";
+type DashboardFilterSidebarMode = "locked" | "overlay";
 
 export type DashboardRouteStateCache = {
   openRoutes: DashboardRoute[];
@@ -153,7 +153,7 @@ export type DashboardRouteStateCache = {
   sideColumnWidthPercent: number | null;
 };
 
-export type DashboardSearchFiltersCache = {
+type DashboardSearchFiltersCache = {
   startDate?: number;
   endDate?: number;
   relativeTimeRange: SearchFilterRelativeTimeRange;
@@ -182,7 +182,7 @@ export type DashboardFilterSidebarStateCache = {
   collapsedSections: Record<FilterSectionKey, boolean> | null;
 };
 
-export type DashboardActiveSidebarStateCache = {
+type DashboardActiveSidebarStateCache = {
   isOpen: boolean;
   mode: DashboardSidebarMode;
   width: number;
@@ -291,7 +291,7 @@ function normalizeDashboardRoute(value: unknown): DashboardRoute | null {
   return isDashboardRoute(value) ? value : null;
 }
 
-export function normalizeDashboardOpenRoutes(value: unknown): DashboardRoute[] {
+function normalizeDashboardOpenRoutes(value: unknown): DashboardRoute[] {
   if (!Array.isArray(value)) {
     return ["search"];
   }

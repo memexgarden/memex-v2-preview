@@ -29,7 +29,7 @@ type CreateSelectionController = ReturnType<
   typeof useUICapabilities
 >["search"]["createSelectionController"];
 
-export interface DashboardSearchNavigationInputs {
+interface DashboardSearchNavigationInputs {
   dashboardContext: DashboardDisplayContext;
   routePathPrefix: string | undefined;
   shouldUseSingleRouteLayout: boolean;

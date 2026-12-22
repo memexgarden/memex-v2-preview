@@ -2,7 +2,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AppUpdateServiceInterface } from "../services/types";
 
-export interface DashboardUpdateLogicInputs {
+interface DashboardUpdateLogicInputs {
   /** Resolves once the initial dashboard search settles; checkForUpdate waits for it. */
   whenReady?: () => Promise<void>;
 }

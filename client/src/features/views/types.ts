@@ -24,7 +24,7 @@ export type ViewsReader = GlobalReader<
   }
 >;
 
-export type ViewsRouteOperator = ViewExpressionOperator | "NOT";
+type ViewsRouteOperator = ViewExpressionOperator | "NOT";
 
 export type ViewsCreateDraft = {
   titleDraft?: string;
@@ -43,7 +43,7 @@ export type ViewsCreateDraft = {
   rulesExpression?: RuleExpression | null;
 };
 
-export type ViewsRouteViewActionRequest = {
+type ViewsRouteViewActionRequest = {
   id: number;
   type: "share" | "edit";
   viewId: string;

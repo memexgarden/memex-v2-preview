@@ -41,12 +41,6 @@ import { DashboardActionBarSidebarViewActions } from "./dashboard-action-bar-sid
 import { DashboardActionBarThemeSelector } from "./dashboard-action-bar-theme-selector";
 import type { DashboardActionBarProps } from "./dashboard-action-bar-types";
 
-export {
-  DashboardAddContentOverlay,
-  DashboardAddContentMenuPopout,
-  DashboardImportProgressPopout,
-} from "../../action-bar/lazy-overlays";
-
 export const DashboardActionBar = ({
   activeMode,
   activeModes,

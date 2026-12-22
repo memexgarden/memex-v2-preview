@@ -3,7 +3,7 @@ import type {
   SharedResourceGrantListItem,
 } from "@app/common/features/sharing/types";
 
-export function formatSharedSourceDate(value: string): string {
+function formatSharedSourceDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return "";

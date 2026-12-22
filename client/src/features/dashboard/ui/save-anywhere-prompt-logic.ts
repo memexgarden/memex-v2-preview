@@ -10,7 +10,7 @@ import {
   IOS_APP_STORE_URL,
 } from "@/features/onboarding/types";
 
-export interface SaveAnywherePromptButton {
+interface SaveAnywherePromptButton {
   label: string;
   icon: IconKeys;
   url: string;

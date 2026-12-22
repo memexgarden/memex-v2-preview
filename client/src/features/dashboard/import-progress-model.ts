@@ -7,13 +7,13 @@ import type {
 export type DashboardImportProgressJobStatus =
   "queued" | "running" | "completed" | "failed";
 
-export type DashboardImportProgressFailedItem = {
+type DashboardImportProgressFailedItem = {
   id: string;
   label: string;
   errorMessage: string;
 };
 
-export type DashboardImportProgressJob = {
+type DashboardImportProgressJob = {
   id: string;
   kind: "bulk-content";
   title: string;

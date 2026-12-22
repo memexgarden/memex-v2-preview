@@ -16,7 +16,7 @@ import type {
 
 export type DashboardSettingsInitialRoute = "main" | "billing";
 
-export interface DashboardRouteOpenersInputs {
+interface DashboardRouteOpenersInputs {
   dashboardContext: DashboardDisplayContext;
   shouldUseSingleRouteLayout: boolean;
   dashboard: Pick<

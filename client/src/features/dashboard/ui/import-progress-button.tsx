@@ -11,7 +11,6 @@ import { MOBILE_GLASS_TOP_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 import { CheckIcon, PlusIcon, XIcon } from "@/features/icons";
 
-export { isDashboardImportProgressFinished } from "../import-progress-model";
 /** Told to assistive tech while the Add button's next press only hides a finished import's summary. */
 export const ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION =
   "Imports finished. Press to hide the import summary, then press again to add content.";
