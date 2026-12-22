@@ -1,5 +1,5 @@
 import type { RenderUnifiedSurface } from "@/features/shared-composer/types";
-import type { ExternalReferenceSearchRequest } from "@/features/editor/ui";
+import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 export interface AIChatModeChangeRequest {

@@ -1,4 +1,4 @@
-import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
+import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/utils/open-router-key-status";
 import { emitErrorToContentScript } from "@/content-script/events";
 import {
   AI_RUNTIME_PROVIDERS,

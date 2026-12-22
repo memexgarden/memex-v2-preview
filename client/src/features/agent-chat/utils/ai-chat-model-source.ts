@@ -1,4 +1,4 @@
-import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
+import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/utils/open-router-key-status";
 import type { AIChatModelSource } from "@app/common/features/users/types";
 import type { PromptTemplateModel } from "@app/common/features/prompt-templates/storage/types";
 import {

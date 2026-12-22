@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import type {

@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-logic";
+import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 
 export function resolveCurrentContentEntityWithFallback(
   state:

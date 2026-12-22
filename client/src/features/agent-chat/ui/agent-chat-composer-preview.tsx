@@ -6,7 +6,7 @@ import {
 } from "@app/common/features/ai-chat/constants";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { AIChatLogic } from "./ai-chat-logic";
 import type { AIChatInputProps } from "./ai-chat-input-props";

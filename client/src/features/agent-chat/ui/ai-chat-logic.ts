@@ -8,7 +8,7 @@ import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
 
-import { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import {
   ContentEntity,
   TagEntity,

@@ -3,7 +3,7 @@ import type {
   ChatThreadEntity,
   LegacyChatMessageEntity as ChatMessageEntity,
 } from "@app/common/features/page-interactions/types";
-import { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
   extractStoredReferenceIds,

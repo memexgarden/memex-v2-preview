@@ -1,7 +1,6 @@
 import { createPortal } from "react-dom";
-import type { ComponentProps } from "react";
 import { Button } from "@/features/core/ui/coss/button";
-import type { ContextSidebarShell } from "@/features/context-sidebar/ui";
+import type { ContextSidebarShellProps } from "@/features/context-sidebar/types";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import { PlusIcon } from "@/features/icons";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
@@ -16,9 +15,7 @@ import {
   type AIChatHistorySidebarContentProps,
 } from "./ai-chat-history-sidebar";
 
-type ContextSidebarMode = NonNullable<
-  ComponentProps<typeof ContextSidebarShell>["mode"]
->;
+type ContextSidebarMode = NonNullable<ContextSidebarShellProps["mode"]>;
 
 const AI_CHAT_HISTORY_FULLSCREEN_MAX_WIDTH_PX = 560;
 

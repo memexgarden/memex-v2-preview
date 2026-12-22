@@ -3,8 +3,8 @@ import {
   getEntityLookupIds,
   getExternalReferenceCounters,
 } from "../utils/reference-counters";
-import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-logic";
-import { MemexEditorRef } from "@/features/editor/ui";
+import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { MemexEditorRef } from "@/features/editor/types";
 import {
   ContentEntity,
   PageEntity,

@@ -1,7 +1,7 @@
 import type { AIChatComposerEvent } from "../types";
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
 import type {
