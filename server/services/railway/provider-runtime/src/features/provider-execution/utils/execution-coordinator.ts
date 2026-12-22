@@ -1,7 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
 import {
   AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
   AiRuntimeCitationValidationError,
@@ -24,21 +22,20 @@ import {
 import { ExecutionLatencyRecorder } from "./execution-latency";
 import { createProviderTurn } from "./provider-events";
 import {
+  createExecutionResources,
+  prepareProvider,
+  releaseExecutionResources,
+  type ProviderPreparationDeps,
+} from "./execution-resources";
+import { startMemexGateway } from "./execution-mcp-gateway";
+import {
   assertProviderCompleted,
   readProviderOutput,
   type ActiveExecution,
 } from "./provider-output";
-import type { RuntimeProcessHandle } from "./process-executor";
 import type { ProviderProcessRunner } from "./provider-process-runner";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
-import { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
-import { restoreNativeHomeBundle } from "../../provider-state/utils/native-home-bundle";
-import type {
-  SubscriptionCredentialOwner,
-  SubscriptionCredentialLease,
-} from "../../subscription-auth/logic/subscription-credential-logic";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import { ExecutionMcpProxy } from "./mcp-proxy";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 import { assertRestartRequestMatches } from "./conversation-restart";
 import {
@@ -83,11 +80,13 @@ export class ExecutionCoordinator {
     private readonly storage: AiRuntimeStorage,
     private readonly adapters: ProviderAdapterRegistry,
     private readonly processes: ProviderProcessRunner,
-    private readonly stateHomes: NativeStateHomeManager,
+    private readonly stateHomes: ProviderPreparationDeps["stateHomes"],
     private readonly workspaces: ExecutionWorkspaceManager,
     private readonly events: ExecutionEventSink,
     private readonly memexMcpUrl: string,
-    private readonly credentials: SubscriptionCredentialOwner,
+    private readonly credentials: ProviderPreparationDeps["credentials"] & {
+      shutdown(): void;
+    },
     private readonly capacity = new ExecutionCapacity(),
   ) {}
 
@@ -579,15 +578,7 @@ export class ExecutionCoordinator {
     let { execution } = admission;
     const { session, authority } = admission;
     const latency = new ExecutionLatencyRecorder(execution);
-    const leaseToken = randomUUID();
-    let leaseAcquired = false;
-    let subscriptionLease: SubscriptionCredentialLease | undefined;
-    let subscriptionAuthProvider: "codex" | "claude" | "muse" | undefined;
-    let nativeHome:
-      Awaited<ReturnType<NativeStateHomeManager["acquire"]>> | undefined;
-    let workspace:
-      Awaited<ReturnType<ExecutionWorkspaceManager["acquire"]>> | undefined;
-    let providerProcess: RuntimeProcessHandle | undefined;
+    const resources = createExecutionResources();
     let events = new ExecutionEventWriter(this.events, execution);
     const turn = createProviderTurn(session.nativeSessionId);
     let answer: ExecutionAnswerStream | undefined;
@@ -598,12 +589,10 @@ export class ExecutionCoordinator {
     let committedStateGeneration = session.stateGeneration;
     let finalChatPersistenceCompleted = false;
     let responseCompleted = false;
-    let issuedMcpToken = false;
-    let mcpProxy: ExecutionMcpProxy | undefined;
     let retryingAttempt = false;
     const preparedSourceEffects = getPreparedSourceEffects(execution);
     const persistSubscriptionCredential = async (): Promise<void> => {
-      await subscriptionLease?.flush();
+      await resources.subscriptionLease?.flush();
     };
     try {
       authority.signal.throwIfAborted();
@@ -618,9 +607,9 @@ export class ExecutionCoordinator {
         sessionId: session.id,
         executionId: execution.id,
         expectedGeneration: session.stateGeneration,
-        leaseToken,
+        leaseToken: resources.leaseToken,
       });
-      leaseAcquired = true;
+      resources.sessionLeased = true;
       authority.signal.throwIfAborted();
       execution = { ...execution, status: "running" };
       events = new ExecutionEventWriter(this.events, execution);
@@ -633,83 +622,22 @@ export class ExecutionCoordinator {
         messageId: `${execution.id}:assistant`,
         sources: sourceRegistry.packets,
       });
-      // Only decrypt after the lease is registered for cleanup. Each
-      // attempt gets its own fresh credential, including after a retry.
-      if (!session.workspaceId) {
-        throw new Error("Provider session has no workspace identity");
-      }
-      const connectionSecret = this.storage.decryptConnectionCredential(stored);
-      const subscriptionProvider =
-        connectionSecret.connection.provider === "codex" ||
-        connectionSecret.connection.provider === "claude" ||
-        connectionSecret.connection.provider === "muse"
-          ? connectionSecret.connection.provider
-          : undefined;
-      const prepareNativeHome = async (directory?: string) => {
-        nativeHome = await this.stateHomes.acquire({
-          directory,
-          sessionId: session.id,
-          checkpoint: session.stateBundleId
-            ? {
-                objectPath: session.stateBundleId,
-                generation: session.stateGeneration,
-                checksum: session.stateBundleChecksum,
-              }
-            : undefined,
-        });
-      };
-      const prepareProvider = async () => {
-        if (
-          subscriptionProvider &&
-          connectionSecret.connection.authMode === "subscription"
-        ) {
-          return this.credentials.acquire({
-            userId: execution.userId,
-            connectionId: execution.connectionId,
-            connectionCredential: connectionSecret,
-            prepare: prepareNativeHome,
-            forValidation: authenticationRetry,
-          });
-        }
-        await prepareNativeHome();
-        authority.signal.throwIfAborted();
-        if (
-          connectionSecret.connection.authMode === "subscription" &&
-          !session.stateBundleId
-        ) {
-          if (!nativeHome)
-            throw new Error("Provider native home was not prepared");
-          await restoreNativeHomeBundle(
-            connectionSecret.credential,
-            nativeHome.path,
-          );
-        }
-      };
-      // Workspace acquisition clears a session directory, so it must
-      // follow the lease. Wait for both resources even if one fails so
-      // cleanup cannot race the other acquisition.
-      const [providerSetup, workspaceSetup] = await Promise.allSettled([
-        prepareProvider(),
-        this.workspaces.acquire(execution.request, {
-          workspaceId: session.workspaceId,
-        }),
-      ]);
-      if (providerSetup.status === "fulfilled")
-        subscriptionLease = providerSetup.value;
-      if (workspaceSetup.status === "rejected") {
-        if (providerSetup.status === "rejected") {
-          throw new AggregateError(
-            [providerSetup.reason, workspaceSetup.reason],
-            "Provider and workspace preparation failed",
-          );
-        }
-        throw workspaceSetup.reason;
-      }
-      workspace = workspaceSetup.value;
-      if (providerSetup.status === "rejected") throw providerSetup.reason;
-      if (subscriptionLease) subscriptionAuthProvider = subscriptionProvider;
-      authority.signal.throwIfAborted();
-      if (!nativeHome) throw new Error("Provider native home was not prepared");
+      const provider = await prepareProvider(
+        {
+          storage: this.storage,
+          credentials: this.credentials,
+          stateHomes: this.stateHomes,
+          workspaces: this.workspaces,
+        },
+        {
+          execution,
+          session,
+          stored,
+          authenticationRetry,
+          resources,
+          signal: authority.signal,
+        },
+      );
       if (this.pendingCancellations.has(execution.id)) {
         throw new Error("Execution cancelled");
       }
@@ -722,52 +650,31 @@ export class ExecutionCoordinator {
         },
       };
       if (execution.request.mcpPolicy.memexGatewayEnabled) {
-        const grantedScopes = ["api:read", "api:write"];
-        const token = await this.storage.issueMcpToken({
-          execution,
-          scopes: grantedScopes,
-        });
-        issuedMcpToken = true;
-        mcpProxy = await ExecutionMcpProxy.start({
-          executionId: execution.id,
-          upstreamMcpUrl: this.memexMcpUrl,
-          upstreamAuthorization: `Bearer ${token}`,
-          grantedScopes,
-          registry: sourceRegistry,
-          onSourceEffect: async (effect) => {
-            events.appendLive({
-              type: "source_effect",
-              effect: {
-                protocolVersion: AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-                contentEntityIds: effect.contentEntityIds,
-                contentProcessingRequestIds: effect.contentProcessingRequestIds,
-              },
-            });
-            answer!.replaceSources(sourceRegistry!.packets);
+        const mcpPolicy = await startMemexGateway(
+          { storage: this.storage, memexMcpUrl: this.memexMcpUrl },
+          {
+            execution,
+            sources: sourceRegistry,
+            resources,
+            onSourceEffect: async (effect) => {
+              events.appendLive({
+                type: "source_effect",
+                effect: {
+                  protocolVersion: AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+                  contentEntityIds: effect.contentEntityIds,
+                  contentProcessingRequestIds:
+                    effect.contentProcessingRequestIds,
+                },
+              });
+              answer!.replaceSources(sourceRegistry!.packets);
+            },
           },
-        });
+        );
         launchExecution = {
           ...launchExecution,
           request: {
             ...launchExecution.request,
-            mcpPolicy: {
-              ...execution.request.mcpPolicy,
-              servers: [
-                {
-                  id: "memex",
-                  name: "Memex",
-                  transport: "http",
-                  url: mcpProxy.url,
-                  enabled: true,
-                  grantedScopes,
-                  metadata: {
-                    headers: {
-                      Authorization: mcpProxy.authorizationHeader,
-                    },
-                  },
-                },
-              ],
-            },
+            mcpPolicy,
           },
         };
       }
@@ -775,13 +682,13 @@ export class ExecutionCoordinator {
       authority.signal.throwIfAborted();
       await this.verifyConnections([admission]);
       authority.signal.throwIfAborted();
-      const launchCredential = subscriptionLease ?? connectionSecret;
+      const { launchCredential } = provider;
       const protocol = adapter.createSession({
         connection: launchCredential.connection,
         execution: launchExecution,
         session,
-        nativeHome: nativeHome.path,
-        workspace: workspace.path,
+        nativeHome: provider.nativeHome.path,
+        workspace: provider.workspace.path,
         credential: launchCredential.credential,
       });
       const processTimeoutMs = 30 * 60_000;
@@ -794,16 +701,19 @@ export class ExecutionCoordinator {
         executionId: execution.id,
         userId: execution.userId,
         provider: execution.provider,
-        nativeHome: nativeHome.path,
+        nativeHome: provider.nativeHome.path,
         process: {
           ...protocol.launchSpec,
-          signal: subscriptionLease
-            ? combineSignals(authority.signal, subscriptionLease.signal)
+          signal: resources.subscriptionLease
+            ? combineSignals(
+                authority.signal,
+                resources.subscriptionLease.signal,
+              )
             : authority.signal,
         },
         timeoutMs: processTimeoutMs,
       });
-      providerProcess = process;
+      resources.process = process;
       const active: ActiveExecution = { execution, protocol, process };
       this.active.set(execution.id, active);
       if (this.pendingCancellations.has(execution.id)) {
@@ -820,7 +730,8 @@ export class ExecutionCoordinator {
           latency,
           sources: sourceRegistry,
           preparedSourceEffects,
-          takeTransportFailure: () => mcpProxy?.takeTransportFailure(),
+          takeTransportFailure: () =>
+            resources.mcpProxy?.takeTransportFailure(),
           storage: this.storage,
           signal: authority.signal,
         });
@@ -874,34 +785,35 @@ export class ExecutionCoordinator {
         status: "checkpointing",
       });
       await persistSubscriptionCredential();
-      if (authenticationRetry) await subscriptionLease?.confirmValidation();
+      if (authenticationRetry)
+        await resources.subscriptionLease?.confirmValidation();
       const { nativeSessionId } = turn;
       if (session.capabilities.supportsSessionResume && !nativeSessionId) {
         throw new Error("Provider checkpoint is missing its native session ID");
       }
-      const checkpoint = await nativeHome.capture(
+      const checkpoint = await provider.nativeHome.capture(
         session.stateGeneration + 1,
-        subscriptionAuthProvider === "codex"
+        provider.subscriptionAuthProvider === "codex"
           ? ["auth.json", "credential-recovery.json"]
-          : subscriptionAuthProvider === "claude"
+          : provider.subscriptionAuthProvider === "claude"
             ? [".credentials.json", "credential-recovery.json"]
-            : subscriptionAuthProvider === "muse"
+            : provider.subscriptionAuthProvider === "muse"
               ? [".config/muse/auth.json", "credential-recovery.json"]
               : undefined,
-        workspace.path,
+        provider.workspace.path,
       );
       authority.signal.throwIfAborted();
       await this.storage.commitCheckpoint({
         sessionId: session.id,
         executionId: execution.id,
         expectedGeneration: session.stateGeneration,
-        leaseToken,
+        leaseToken: resources.leaseToken,
         nativeSessionId,
         stateBundlePath: checkpoint.objectPath,
         stateBundleChecksum: checkpoint.checksum,
         lastSequence: events.lastSequence,
       });
-      leaseAcquired = false;
+      resources.sessionLeased = false;
       markSessionReady();
       await events.append({
         type: "checkpoint_created",
@@ -962,8 +874,8 @@ export class ExecutionCoordinator {
       latency.record("completed");
     } catch (error) {
       latency.record("failed");
-      providerProcess?.cancel();
-      await providerProcess?.wait().catch(() => undefined);
+      resources.process?.cancel();
+      await resources.process?.wait().catch(() => undefined);
       let effectiveError = error;
       try {
         await persistSubscriptionCredential();
@@ -1052,8 +964,11 @@ export class ExecutionCoordinator {
       }
       await events.append({ type: "error", error: executionError });
       await events.flush();
-      if (subscriptionLease && status === "waiting_for_authentication") {
-        await subscriptionLease.requireReauthentication();
+      if (
+        resources.subscriptionLease &&
+        status === "waiting_for_authentication"
+      ) {
+        await resources.subscriptionLease.requireReauthentication();
       }
     } finally {
       try {
@@ -1077,51 +992,11 @@ export class ExecutionCoordinator {
       } finally {
         this.active.delete(execution.id);
         if (!retryingAttempt) this.pendingCancellations.delete(execution.id);
-        providerProcess?.cancel();
-        await providerProcess?.wait().catch(() => undefined);
-        await mcpProxy?.close().catch(() => undefined);
-        if (leaseAcquired) {
-          await this.storage
-            .releaseSessionLease({
-              sessionId: session.id,
-              executionId: execution.id,
-              leaseToken,
-            })
-            .catch(() => undefined);
-        }
-        await workspace?.dispose().catch(() => undefined);
-        await nativeHome?.dispose().catch(() => undefined);
-        try {
-          if (issuedMcpToken) {
-            await this.storage
-              .revokeMcpTokens(execution.id)
-              .catch((error: unknown) => {
-                // Report even if closing the lease also fails.
-                console.error("Provider MCP token revocation failed", {
-                  executionId: execution.id,
-                  errorType: error instanceof Error ? error.name : typeof error,
-                });
-                throw new Error("Provider MCP token revocation failed", {
-                  cause: error,
-                });
-              });
-          }
-        } finally {
-          await subscriptionLease?.close().catch((closeError) => {
-            // Credential capture was already attempted before classifying
-            // the outcome. Do not replace that outcome (or its retry).
-            if (subscriptionAuthenticationFailure(closeError)) {
-              console.warn(
-                "[provider-runtime] credential_cleanup_authentication_failed",
-                {
-                  executionId: execution.id,
-                },
-              );
-              return;
-            }
-            throw closeError;
-          });
-        }
+        await releaseExecutionResources(this.storage, {
+          executionId: execution.id,
+          sessionId: session.id,
+          resources,
+        });
       }
     }
   }
