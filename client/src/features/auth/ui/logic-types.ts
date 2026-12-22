@@ -7,15 +7,11 @@ import type {
 import type {
   ChatgptLoginServiceInterface,
   ChatgptLoginStatus,
-} from "@/features/auth/services/chatgpt-login-types";
-import type {
   ClaudeLoginServiceInterface,
   ClaudeLoginStatus,
-} from "@/features/auth/services/claude-login-types";
-import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
-} from "@/features/auth/services/grok-login-types";
+} from "@/features/auth/services/types";
 import type {
   AuthPageMode,
   AuthOAuthMode,

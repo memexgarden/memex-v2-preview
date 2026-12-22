@@ -3,7 +3,7 @@ import type {
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
 import type { MobileOAuthBridgeResult } from "@/features/auth/ui/mobile-oauth-bridge";
-import { OAuthTwoFactorRequired } from "@/features/auth/services/oauth-callback";
+import { OAuthTwoFactorRequired } from "@app/common/features/auth/oauth-callback";
 type AuthResult = {
   isNewUser?: boolean;
 };

@@ -25,7 +25,7 @@ import type { CommonDataClient } from "@app/common/storage/database-client-types
 import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
 import { withAuthTimeout } from "../utils/with-auth-timeout";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import { completeOAuthCallback } from "@/features/auth/services/oauth-callback";
+import { completeOAuthCallback } from "@app/common/features/auth/oauth-callback";
 import {
   installInstanceSession,
   createInstanceAuthRequest,

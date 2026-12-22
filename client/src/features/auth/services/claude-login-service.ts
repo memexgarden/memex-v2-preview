@@ -1,7 +1,7 @@
 import type {
   ClaudeLoginServiceInterface,
   ClaudeLoginStatus,
-} from "@/features/auth/services/claude-login-types";
+} from "@/features/auth/services/types";
 
 /** Browser transport for a single, server-owned Claude login ceremony. */
 export class ClaudeLoginService implements ClaudeLoginServiceInterface {

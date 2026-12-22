@@ -34,9 +34,9 @@ import {
   requestMobileOAuth,
 } from "./mobile-oauth-operations";
 import { toError } from "@/features/auth/utils/to-error";
-import { ChatgptLoginService } from "../services/chatgpt-login";
-import { ClaudeLoginService } from "../services/claude-login";
-import { GrokLoginService } from "../services/grok-login";
+import { ChatgptLoginService } from "../services/chatgpt-login-service";
+import { ClaudeLoginService } from "../services/claude-login-service";
+import { GrokLoginService } from "../services/grok-login-service";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import type {

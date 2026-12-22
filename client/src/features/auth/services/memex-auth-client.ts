@@ -13,7 +13,7 @@ import {
 import {
   OAuthTwoFactorRequired,
   parseOAuthCallbackUrl,
-} from "./oauth-callback";
+} from "@app/common/features/auth/oauth-callback";
 
 const REFRESH_MARGIN_MS = 90_000;
 const REFRESH_INTERVAL_MS = 30_000;

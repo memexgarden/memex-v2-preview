@@ -113,6 +113,73 @@ export type SubscriptionOAuthProvider = Extract<
   "chatgpt" | "claude" | "grok"
 >;
 
+export interface ChatgptLoginStatus {
+  status:
+    | "pending"
+    | "waiting_for_user"
+    | "completed"
+    | "failed"
+    | "expired"
+    | "cancelled";
+  userCode?: string;
+  verificationUrl?: string;
+  error?: string;
+}
+
+export interface ChatgptLoginServiceInterface {
+  resume(capturedHash?: string): boolean;
+  start(): Promise<ChatgptLoginStatus>;
+  getStatus(): Promise<ChatgptLoginStatus>;
+  complete(): Promise<void>;
+  cancel(): Promise<void>;
+  copyAndOpen(code: string, url: string): Promise<void>;
+}
+
+export interface ClaudeLoginStatus {
+  status:
+    | "pending"
+    | "waiting_for_user"
+    | "completed"
+    | "failed"
+    | "expired"
+    | "cancelled";
+  verificationUrl?: string;
+  codeSubmitted?: boolean;
+  error?: string;
+}
+
+export interface ClaudeLoginServiceInterface {
+  resume(capturedHash?: string): boolean;
+  start(): Promise<ClaudeLoginStatus>;
+  getStatus(): Promise<ClaudeLoginStatus>;
+  submitCode(code: string): Promise<ClaudeLoginStatus>;
+  complete(): Promise<void>;
+  cancel(): Promise<void>;
+  open(url: string): void;
+}
+
+export interface GrokLoginStatus {
+  status:
+    | "pending"
+    | "waiting_for_user"
+    | "completed"
+    | "failed"
+    | "expired"
+    | "cancelled";
+  userCode?: string;
+  verificationUrl?: string;
+  error?: string;
+}
+
+export interface GrokLoginServiceInterface {
+  resume(capturedHash?: string): boolean;
+  start(): Promise<GrokLoginStatus>;
+  getStatus(): Promise<GrokLoginStatus>;
+  complete(): Promise<void>;
+  cancel(): Promise<void>;
+  copyAndOpen(code: string, url: string): Promise<void>;
+}
+
 export interface AuthPageBuildConfig {
   readonly isWebApp: boolean;
   readonly subscriptionOAuthProviders: readonly SubscriptionOAuthProvider[];

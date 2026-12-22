@@ -1,7 +1,7 @@
 import type {
   ChatgptLoginServiceInterface,
   ChatgptLoginStatus,
-} from "@/features/auth/services/chatgpt-login-types";
+} from "@/features/auth/services/types";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import type { AuthPageLogicState, SubscriptionLoginRun } from "./logic-types";
 

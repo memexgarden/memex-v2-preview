@@ -1,7 +1,7 @@
 import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
-} from "@/features/auth/services/grok-login-types";
+} from "@/features/auth/services/types";
 
 /** Browser transport for a single, server-owned Grok login ceremony. */
 export class GrokLoginService implements GrokLoginServiceInterface {

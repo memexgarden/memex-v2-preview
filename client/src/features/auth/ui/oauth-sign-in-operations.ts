@@ -1,7 +1,9 @@
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import type { ChatgptLoginServiceInterface } from "@/features/auth/services/chatgpt-login-types";
-import type { ClaudeLoginServiceInterface } from "@/features/auth/services/claude-login-types";
-import type { GrokLoginServiceInterface } from "@/features/auth/services/grok-login-types";
+import type {
+  ChatgptLoginServiceInterface,
+  ClaudeLoginServiceInterface,
+  GrokLoginServiceInterface,
+} from "@/features/auth/services/types";
 import {
   formatAuthError,
   type AuthError,

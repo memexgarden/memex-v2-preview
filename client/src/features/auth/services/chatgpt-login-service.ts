@@ -1,7 +1,7 @@
 import type {
   ChatgptLoginServiceInterface,
   ChatgptLoginStatus,
-} from "@/features/auth/services/chatgpt-login-types";
+} from "@/features/auth/services/types";
 
 /** Browser transport for a single, server-owned ChatGPT login ceremony. */
 export class ChatgptLoginService implements ChatgptLoginServiceInterface {
