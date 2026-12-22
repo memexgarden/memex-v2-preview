@@ -71,6 +71,12 @@ import {
   mapPageProfileToUserDoc,
 } from "../utils/current-user-profile";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
+import {
+  consumeXSyncConnectProviderToken,
+  startXSyncConnect,
+  storeXSyncConnectProviderToken,
+  storeXSyncConnectProviderTokenFromUrl,
+} from "../utils/x-sync-connect";
 declare const self: ServiceWorkerGlobalScope;
 export class AuthBackgroundLogic extends LogicWithRPC<
   Deps,
@@ -78,9 +84,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   AuthBackgroundEvent,
   AuthBackgroundRemoteInterface
 > {
-  // As long as the auth server keeps the sign-in's state.
-  private static X_SYNC_CONNECT_REQUEST_TTL_MS = 10 * 60 * 1000;
-  private static X_SYNC_CONNECT_PROVIDER_TOKEN_TTL_MS = 2 * 60 * 1000;
   private static USER_HYDRATION_TIMEOUT_MS = 15000;
   private static USER_DOC_RETRY_ATTEMPTS = 8;
   private static USER_DOC_RETRY_INTERVAL_MS = 250;
@@ -525,78 +528,23 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       this.authStorage.consumeTwitterClaimDashboardNotice(),
     );
   }
-  async storeXSyncConnectProviderToken(params: {
-    search: string;
-    providerToken: string | null | undefined;
-    providerRefreshToken?: string | null;
-  }): Promise<void> {
-    const providerToken = params.providerToken?.trim();
-    const searchParams = new URLSearchParams(params.search);
-    if (!providerToken || searchParams.get("xSyncConnect") !== "1") {
-      return;
-    }
-    // Any site can link here with the provider token of an X account it
-    // controls. Only the top-level return of a connect this tab started counts.
-    if (
-      typeof window === "undefined" ||
-      window.top !== window.self ||
-      !this.takeXSyncConnectRequest(searchParams.get("xSyncConnectId"))
-    ) {
-      return;
-    }
-    this.authStorage.storeXSyncConnectProviderToken({
-      providerToken,
-      providerRefreshToken: params.providerRefreshToken?.trim() || null,
-      expiresAt:
-        Date.now() + AuthBackgroundLogic.X_SYNC_CONNECT_PROVIDER_TOKEN_TTL_MS,
-    });
+  storeXSyncConnectProviderToken(
+    params: Parameters<typeof storeXSyncConnectProviderToken>[1],
+  ): Promise<void> {
+    return storeXSyncConnectProviderToken(this.authStorage, params);
   }
-  async storeXSyncConnectProviderTokenFromUrl(params: {
+  storeXSyncConnectProviderTokenFromUrl(params: {
     search: string;
     hash: string;
   }): Promise<void> {
-    const hashParams = new URLSearchParams(params.hash.replace(/^#/, ""));
-    await this.storeXSyncConnectProviderToken({
-      search: params.search,
-      providerToken: hashParams.get("provider_token"),
-      providerRefreshToken: hashParams.get("provider_refresh_token"),
-    });
+    return storeXSyncConnectProviderTokenFromUrl(this.authStorage, params);
   }
-  /** Starts an X sync connect in this tab; its return URL carries the id. */
-  async startXSyncConnect(): Promise<string> {
-    if (!this.authStorage.isSessionStorageAvailable) {
-      throw new Error("X sync needs session storage.");
-    }
-    const id = Array.from(this.deps.services.crypto.randomBytes(32), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-    this.authStorage.storePendingXSyncConnect({
-      id,
-      expiresAt: Date.now() + AuthBackgroundLogic.X_SYNC_CONNECT_REQUEST_TTL_MS,
-    });
-    return id;
+  startXSyncConnect(): Promise<string> {
+    const { crypto } = this.deps.services;
+    return startXSyncConnect({ authStorage: this.authStorage, crypto });
   }
-  private takeXSyncConnectRequest(id: string | null): boolean {
-    const pending = this.authStorage.getPendingXSyncConnect();
-    if (!pending) return false;
-    const expired = pending.expiresAt <= Date.now();
-    if (!expired && pending.id !== id) return false;
-    this.authStorage.clearPendingXSyncConnect();
-    return !expired;
-  }
-  async consumeXSyncConnectProviderToken(): Promise<{
-    providerToken: string;
-    providerRefreshToken: string | null;
-  } | null> {
-    const value = this.authStorage.consumeXSyncConnectProviderToken();
-    const providerToken = value?.providerToken.trim();
-    if (!providerToken || (value?.expiresAt ?? 0) < Date.now()) {
-      return null;
-    }
-    return {
-      providerToken,
-      providerRefreshToken: value?.providerRefreshToken?.trim() || null,
-    };
+  consumeXSyncConnectProviderToken() {
+    return consumeXSyncConnectProviderToken(this.authStorage);
   }
   private initialSyncPromise: Promise<void> | null = null;
   protected async onInitialize() {
