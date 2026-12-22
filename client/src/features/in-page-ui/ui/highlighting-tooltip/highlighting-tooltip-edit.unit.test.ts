@@ -218,6 +218,29 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.cleanup();
   });
 
+  it("ignores a highlight click that a newer click replaced", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const { range } = selectText("Highlighted words");
+    document.getSelection()!.removeAllRanges();
+    tooltip.highlightAnchoring.selectHighlight.mockReturnValueOnce(range);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementationOnce(
+      (callback) => {
+        void tooltip.logic.handleHighlightClick({ contentId: "selector-gone" });
+        callback(0);
+        return 1;
+      },
+    );
+
+    await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
+
+    expect(tooltip.logic.state).toMatchObject({
+      isOpen: false,
+      clickedSelectorId: null,
+    });
+    await tooltip.logic.cleanup();
+  });
+
   it("does not delete a highlight of another user and reports a failed delete", async () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();

@@ -314,4 +314,30 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     ]);
     await tooltip.logic.cleanup();
   });
+
+  it("does not open an auto highlight again after a disconnect during its save", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    tooltip.logic.toggleAutoHighlightMode();
+    let finishSave = () => {};
+    tooltip.globalLogic.saveNoteToPage.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finishSave = () => resolve(undefined);
+        }),
+    );
+
+    selectText("Auto words");
+    mouseUp();
+    await vi.waitFor(() =>
+      expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalled(),
+    );
+    tooltip.logic.dismissTooltip();
+    tooltip.logic.disconnect();
+    finishSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(tooltip.logic.state.isOpen).toBe(false);
+    await tooltip.logic.cleanup();
+  });
 });

@@ -168,6 +168,24 @@ describe("HighlightingTooltipLogic selection", () => {
     await logic.cleanup();
   });
 
+  it("closes an open tooltip when the page becomes blocked", async () => {
+    const { logic, settings } = createTooltip();
+    await logic.initialize();
+    selectText("Selected words");
+    mouseUp();
+    expect(logic.state.isOpen).toBe(true);
+
+    settings.inpageUi.find(
+      (item) => item.id === "highlightTooltip",
+    )!.config.blocklist = ["example.com"];
+    mouseUp();
+    expect(logic.state).toMatchObject({
+      isOpen: false,
+      selectionRange: null,
+    });
+    await logic.cleanup();
+  });
+
   it("stays closed on the Memex get started page", async () => {
     const { logic } = createTooltip({
       pageUrl: "http://localhost:3000/get-started",

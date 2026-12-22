@@ -302,6 +302,34 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
     await tooltip.logic.cleanup();
   });
 
+  it("keeps a PDF image selection open for a press in the tooltip and a touch drag from the image", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const container = document.createElement("div");
+    const button = document.createElement("button");
+    container.append(button);
+    document.body.append(container);
+    tooltip.logic.setTooltipContainerRef(container);
+    await startPdfImageSelection(tooltip);
+    vi.advanceTimersByTime(400);
+    const touch = (type: string, x: number, y: number) =>
+      document.body.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }),
+      );
+
+    pointerDown(500, 500, button);
+    expect(tooltip.logic.state.isOpen).toBe(true);
+    touch("touchstart", 50, 30);
+    touch("touchend", 500, 500);
+    expect(tooltip.logic.state.isOpen).toBe(true);
+
+    touch("touchend", 500, 500);
+    expect(tooltip.logic.state.isOpen).toBe(false);
+    tooltip.logic.setTooltipContainerRef(null);
+    await tooltip.logic.cleanup();
+  });
+
   it("closes a PDF image selection on a tap outside after the creation gesture", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const tooltip = createTooltip();
