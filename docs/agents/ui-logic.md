@@ -161,14 +161,15 @@ because a background Logic has no page that closes. It cannot follow a base
 class from an outside package or a call such as `extends withRpc(Logic)`.
 
 A UI Logic can delegate async work to an operation function in another file.
-Keep that file in `ui/` with the Logic. The rule checks such a function in the
-same way as the class, also when it is in `utils/`. The function must take the
-signal explicitly, as a `signal` parameter, a `signal` property or
-`getSignal()`. The rule finds outside calls by the names `deps`, `inputs`,
-`currentInputs`, `getInputs()` and `events`, so keep these names. It also
-reports a function that takes `setState`, `getState`, `currentInputs` or
-`getInputs()` without the signal, when that function calls outside the Logic
-after a wait. A function that takes only `deps` is not checked.
+Keep that file in the `ui/` or `utils/` folder of the feature. The rule checks
+such a function in both folders, in the same way as the class. Pure helpers also
+go in `utils/`. The function must take the signal explicitly, as a `signal`
+parameter, a `signal` property or `getSignal()`. The rule finds outside calls by
+the names `deps`, `inputs`, `currentInputs`, `getInputs()` and `events`, so keep
+these names. It also reports a function that takes `setState`, `getState`,
+`currentInputs` or `getInputs()` without the signal, when that function calls
+outside the Logic after a wait. A function that takes only `deps` is not
+checked.
 
 ```ts
 export async function searchTags(
