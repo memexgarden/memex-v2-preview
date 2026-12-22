@@ -17,48 +17,27 @@ export interface FeatureFlagsLogicDeps {
   definitions?: readonly FeatureFlagDefinition[];
 }
 
-export class FeatureFlagsLogic {
-  constructor(private readonly deps: FeatureFlagsLogicDeps) {}
-
-  async isFeatureEnabledForUser(
-    userId: string,
-    flagId: FeatureFlagId,
-  ): Promise<boolean> {
-    const user = await this.deps.storage.user.getUser(userId);
-    if (!user) {
-      return false;
-    }
-
-    return isFeatureFlagEnabled({
-      flagId,
-      config: user.settings?.featureFlags.config,
-      context: {
-        isAdmin: user.isAdmin,
-        betaChannel: user.betaChannel,
-        entitlements: user.entitlements,
-        isDevMode: this.deps.isDevMode ?? isEmulator(),
-      },
-      definitions: this.deps.definitions,
-    });
-  }
-
-  async requireFeatureForUser(
-    userId: string,
-    flagId: FeatureFlagId,
-  ): Promise<void> {
-    const enabled = await this.isFeatureEnabledForUser(userId, flagId);
-    if (!enabled) {
-      throw new FeatureFlagAccessError(flagId);
-    }
-  }
-}
-
 export async function isFeatureEnabledForUser(
   deps: FeatureFlagsLogicDeps,
   userId: string,
   flagId: FeatureFlagId,
 ): Promise<boolean> {
-  return new FeatureFlagsLogic(deps).isFeatureEnabledForUser(userId, flagId);
+  const user = await deps.storage.user.getUser(userId);
+  if (!user) {
+    return false;
+  }
+
+  return isFeatureFlagEnabled({
+    flagId,
+    config: user.settings?.featureFlags.config,
+    context: {
+      isAdmin: user.isAdmin,
+      betaChannel: user.betaChannel,
+      entitlements: user.entitlements,
+      isDevMode: deps.isDevMode ?? isEmulator(),
+    },
+    definitions: deps.definitions,
+  });
 }
 
 export async function requireFeatureForUser(
@@ -66,5 +45,26 @@ export async function requireFeatureForUser(
   userId: string,
   flagId: FeatureFlagId,
 ): Promise<void> {
-  return new FeatureFlagsLogic(deps).requireFeatureForUser(userId, flagId);
+  const enabled = await isFeatureEnabledForUser(deps, userId, flagId);
+  if (!enabled) {
+    throw new FeatureFlagAccessError(flagId);
+  }
+}
+
+export class FeatureFlagsLogic {
+  constructor(private readonly deps: FeatureFlagsLogicDeps) {}
+
+  async isFeatureEnabledForUser(
+    userId: string,
+    flagId: FeatureFlagId,
+  ): Promise<boolean> {
+    return isFeatureEnabledForUser(this.deps, userId, flagId);
+  }
+
+  async requireFeatureForUser(
+    userId: string,
+    flagId: FeatureFlagId,
+  ): Promise<void> {
+    return requireFeatureForUser(this.deps, userId, flagId);
+  }
 }
