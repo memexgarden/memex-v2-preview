@@ -1,4 +1,4 @@
-import type { AgentPluginSetupProps } from "@/features/external-agent-handoff/ui/agent-plugin-setup";
+import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import type { IconSource } from "@/features/icons/types";
 import {
   ANDROID_PLAY_STORE_URL,
@@ -25,7 +25,7 @@ export type DownloadLink = {
   originalImage?: boolean;
   target?: string;
   rel?: string;
-  agentPluginId?: NonNullable<AgentPluginSetupProps["initialAgentPlugin"]>;
+  agentPluginId?: AgentPluginId;
 };
 
 export const DOWNLOAD_LINKS: DownloadLink[] = [

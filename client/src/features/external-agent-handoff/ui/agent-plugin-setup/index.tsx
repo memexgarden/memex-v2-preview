@@ -34,7 +34,6 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {
   AgentPluginSetupLogic,
-  type AgentPluginId,
   type AgentPluginLaunchContext,
   type AgentPluginSetupLogicState,
 } from "./logic";
@@ -48,6 +47,7 @@ import {
   MonitorIcon,
   XIcon,
 } from "@/features/icons";
+import type { AgentPluginId } from "../../types";
 
 const AGENT_PLUGIN_OPTIONS: Array<{
   id: AgentPluginId;

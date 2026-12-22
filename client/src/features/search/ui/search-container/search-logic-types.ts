@@ -24,7 +24,7 @@ import type {
   NotesSidebarSection,
   NotesListSourceContext,
 } from "@/features/notes-list/types";
-import type { AgentPluginId } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
+import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import type {
   SharedSearchLinkListItem,
   VisitedSharedLinkListItem,

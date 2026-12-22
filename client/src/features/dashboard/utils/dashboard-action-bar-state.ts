@@ -1,6 +1,6 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
-import type { AgentPluginId } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
+import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import {
   getKindleImportAttention,
   getKindleImportStatusState,

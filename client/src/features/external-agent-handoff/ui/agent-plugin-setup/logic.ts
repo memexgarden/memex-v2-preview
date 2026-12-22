@@ -18,10 +18,9 @@ import {
   connectProviderSubscription,
   type ProviderSubscriptionConnectionOperation,
 } from "@/features/ai-runtime/logic/connect-provider-subscription";
+import type { AgentPluginId } from "../../types";
 
 const PLUGIN_CONNECTION_POLL_INTERVAL_MS = 1_500;
-
-export type AgentPluginId = "chatgpt" | "claude" | "grok";
 export interface AgentPluginLaunchContext {
   target: ExternalAgentLaunchTarget;
   window: Window | null;

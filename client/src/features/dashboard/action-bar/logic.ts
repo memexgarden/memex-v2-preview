@@ -12,7 +12,7 @@ import {
 import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import type { AgentPluginId } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
+import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import {
   FEATUREBASE_SUPPORT_CHAT_VISIBILITY_EVENT,
   type FeaturebaseSupportChatVisibilityDetail,

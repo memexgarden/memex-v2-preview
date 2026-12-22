@@ -1,7 +1,7 @@
 import { MEMEX_CLAUDE_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/claude-plugin-install-url";
 import { MEMEX_CHATGPT_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/chatgpt-plugin-install-url";
 import { MEMEX_GROK_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/grok-plugin-install-url";
-import type { AgentPluginId } from "./logic";
+import type { AgentPluginId } from "../../types";
 
 export function getAgentPluginProvider(
   selectedAgentPlugin: AgentPluginId,
