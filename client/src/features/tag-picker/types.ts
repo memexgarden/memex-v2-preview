@@ -82,4 +82,4 @@ export interface TagPickerBackgroundRemoteInterface extends BackgroundModuleRemo
   }): Promise<void>;
 }
 
-export type { TagPickerProps } from "./ui";
+export type { TagPickerProps } from "./ui/tag-picker-props";

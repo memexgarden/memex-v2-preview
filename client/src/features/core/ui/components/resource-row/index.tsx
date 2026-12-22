@@ -7,7 +7,6 @@ import {
   MenuItem,
 } from "@/features/core/ui/components/responsive-menu";
 import { Checkbox } from "@/features/core/ui/coss/checkbox";
-import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { Button } from "@/features/core/ui/coss/button";
 import {
   TreeItem,
@@ -99,37 +98,6 @@ export interface ResourceRowProps extends Omit<
       | PointerEvent<HTMLDivElement>,
   ) => void;
   onMenuAction?: (action: ResourceRowMenuAction) => void;
-}
-
-export interface ResourceRowSkeletonProps extends HTMLAttributes<HTMLDivElement> {
-  titleWidth?: string;
-  itemType?: ResourceRowItemType;
-  /** Touch-input behavior only. Do not use this for responsive layout state. */
-  touchMode?: boolean;
-}
-
-export function ResourceRowSkeleton({
-  titleWidth = "62%",
-  itemType = "tag",
-  touchMode = false,
-  ...rootProps
-}: ResourceRowSkeletonProps) {
-  return (
-    <div
-      {...rootProps}
-      data-resource-row-type={itemType}
-      data-touch-mode={touchMode || undefined}
-    >
-      <div>
-        <div>
-          <Skeleton aria-hidden="true" />
-        </div>
-        <div>
-          <Skeleton aria-hidden="true" style={{ width: titleWidth }} />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function ResourceRow(props: ResourceRowProps) {
