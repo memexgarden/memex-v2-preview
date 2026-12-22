@@ -5,7 +5,7 @@ const LazyEmojiPicker = lazySurface<EmojiPickerProps>(
   async () => (await import("./frimousse-picker")).default,
 );
 
-export type { EmojiClickData, EmojiPickerProps } from "../types";
+export type { EmojiPickerProps } from "../types";
 
 export default function EmojiPicker(props: EmojiPickerProps) {
   return <LazyEmojiPicker {...props} />;

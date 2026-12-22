@@ -47,7 +47,6 @@ import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
 export {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
-  resolveUserLibraryIdByAnyId,
 } from "./content-entity-cache";
 
 export abstract class BaseGlobalUILogic<

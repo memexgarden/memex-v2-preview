@@ -3,7 +3,7 @@ import {
   ContentEntityNotesOverlay,
   ContentEntityOverlayFrame,
 } from "@/features/content-entity-actions/overlays";
-import type { ReaderSidebar as ReaderSidebarComponent } from "@/features/reader-sidebar/ui";
+import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import { getOverlayMeta } from "../../utils/dashboard-overlay-meta";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardInnerProps } from "../../types";
@@ -34,9 +34,7 @@ export function DashboardRouteOverlays(props: {
   selectedOverlayContentTitle: string | undefined;
   dashboardViewType: ContentEntityNotesOverlayProps["dashboardViewType"];
   portalContainer: HTMLElement | null;
-  transcriptContent: ComponentProps<
-    typeof ReaderSidebarComponent
-  >["readerContent"];
+  transcriptContent: ReaderSidebarContent | undefined;
   onClose: () => void;
   shouldClose: () => boolean;
 }) {
