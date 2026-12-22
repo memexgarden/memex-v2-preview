@@ -8,7 +8,6 @@ import {
   areStringArraysEqual,
 } from "./navigation-equality";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import { getAnnotationTitle } from "../utils/safe-content";
 import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { createEmptySearchResultsRelatedContent } from "../../utils/enrich-search-results-related-content";
 import {
@@ -36,10 +35,6 @@ import {
   shouldEnableSearchRerank,
 } from "@app/common/features/search/utils";
 import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
-import type {
-  NotesListSourceContext,
-  NotesSidebarSection,
-} from "@/features/notes-list/types";
 import {
   applyDashboardUrlImportEvent,
   buildPendingSearchResultsFromEntries,
@@ -68,11 +63,8 @@ export {
   type SearchResultsGridLayout,
 } from "./grid-layout";
 import {
-  annotateSearchResultEffect,
-  createExtensionPageOpener,
   getSearchResultEntityUrl,
   getSearchResultLinkUrl,
-  openSearchResult,
   openUrlInMobileBrowser,
   shouldOpenResultInMobileBrowser,
   type OpenSearchResultContext,
@@ -123,7 +115,6 @@ import type {
   SearchFilterSearchMode,
   DashboardFilterSidebarMode,
   SearchNotesViewState,
-  SearchLogicDependencies,
   SearchQuerySubmissionResult,
   SearchResultsGlobalState,
   SearchLogicProps,
@@ -186,6 +177,7 @@ import { createSearchMobileShare } from "./search-mobile-share";
 import { createSearchExternalAgent } from "./search-external-agent";
 import { createSearchResultSelection } from "./search-result-selection";
 import { createSearchResultClipboard } from "./search-result-clipboard";
+import { createSearchResultMutations } from "./search-result-mutations";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -311,7 +303,7 @@ export class SearchLogic extends Logic<
     runtime: this.runtime,
     getNavigableResults: (...args) => this.getNavigableResults(...args),
     removeEntitiesFromLocalCache: (...args) =>
-      this.removeEntitiesFromLocalCache(...args),
+      this.mutations.removeEntitiesFromLocalCache(...args),
     deleteEntity: (...args) => this.deleteEntity(...args),
     addTag: (...args) => this.addTag(...args),
   });
@@ -319,6 +311,20 @@ export class SearchLogic extends Logic<
     ...this.core,
     selection: () => this.selection,
     getEntityUrl: (...args) => this.getEntityUrl(...args),
+  });
+  private readonly mutations = createSearchResultMutations({
+    ...this.core,
+    selection: () => this.selection,
+    merges: () => this.merges,
+    getOpenSearchResultContext: (...args) =>
+      this.getOpenSearchResultContext(...args),
+    agent: () => this.agent,
+    addTagFilterAndOpenSidebar: (...args) =>
+      this.addTagFilterAndOpenSidebar(...args),
+    inbox: () => this.inbox,
+    view: () => this.view,
+    submitNamedEntityFeedback: (...args) =>
+      this.submitNamedEntityFeedback(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -1593,7 +1599,7 @@ export class SearchLogic extends Logic<
       if (nextResults !== this.state.filteredResults) {
         this.setState({ filteredResults: nextResults });
       }
-      this.removePendingSearchEntriesForResultIds(
+      this.mutations.removePendingSearchEntriesForResultIds(
         nextResults.map((result) => result.id),
       );
     } else {
@@ -2671,7 +2677,7 @@ export class SearchLogic extends Logic<
                 searchQualityWarning: event.meta?.searchQualityWarning,
                 searchPaginationWarning: event.meta?.searchPaginationWarning,
               });
-              this.removePendingSearchEntriesForResultIds(
+              this.mutations.removePendingSearchEntriesForResultIds(
                 processed.results.map((result) => result.id),
               );
             } else {
@@ -2710,7 +2716,7 @@ export class SearchLogic extends Logic<
                   activeSearchNextOffset:
                     event.meta?.nextOffset ?? this.state.activeSearchNextOffset,
                 });
-                this.removePendingSearchEntriesForResultIds(
+                this.mutations.removePendingSearchEntriesForResultIds(
                   dedupedResults.map((result) => result.id),
                 );
               }
@@ -4345,348 +4351,21 @@ export class SearchLogic extends Logic<
       throw e;
     }
   };
-
-  deleteEntity = async (
-    entityId: string,
-    options?: {
-      skipConfirmation?: boolean;
-      skipOptimisticCacheUpdate?: boolean;
-    },
-  ) => {
-    if (!options?.skipConfirmation) {
-      const entity = this.selection.findSelectedContentEntity(entityId);
-      const label =
-        entity?.type === "annotation"
-          ? getAnnotationTitle(entity).trim()
-          : entity &&
-            (("title" in entity && entity.title?.trim()) ||
-              ("text" in entity && entity.text?.trim()) ||
-              ("caption" in entity && entity.caption?.trim()) ||
-              ("description" in entity && entity.description?.trim()) ||
-              ("url" in entity && entity.url?.trim()));
-      const confirmed = await this.plugins.confirmation.request({
-        title: label ? `Delete: ${label}` : "Delete item",
-        truncateTitle: true,
-        description: "Do you really want to delete this item?",
-        confirmLabel: "Delete",
-      });
-      if (!confirmed) {
-        return;
-      }
-    }
-
-    if (!options?.skipOptimisticCacheUpdate) {
-      this.removeEntitiesFromLocalCache([entityId]);
-    }
-
-    await this.deps.bgModules.pageInteractions.deletePage({
-      pageId: entityId,
-    });
-  };
-
-  private removeResultsFromCurrentList(entityIds: string[]) {
-    const entityIdSet = new Set(entityIds);
-    const {
-      filteredResults,
-      gridNavigationItems,
-      snippets,
-      selectedIndex,
-      visibleResultIds,
-    } = this.state;
-    const newFilteredResults = filteredResults.filter(
-      (result) => !entityIdSet.has(result.id),
-    );
-
-    const newSnippets = { ...snippets };
-    for (const entityId of entityIdSet) {
-      delete newSnippets[entityId];
-    }
-
-    const newSelectedIndex =
-      (selectedIndex ?? 0) >= newFilteredResults.length
-        ? Math.max(0, newFilteredResults.length - 1)
-        : selectedIndex;
-
-    this.setState({
-      filteredResults: newFilteredResults,
-      gridNavigationItems: gridNavigationItems.filter(
-        (item) => !entityIdSet.has(item.resultId),
-      ),
-      snippets: newSnippets,
-      selectedIndex: newSelectedIndex,
-      visibleResultIds: visibleResultIds.filter((id) => !entityIdSet.has(id)),
-    });
-
-    if (this.currentInputs.selectionController != null) {
-      const selectionState = this.selection.getSelectionState();
-      this.currentInputs.selectionController.setSelectedContentIds(
-        selectionState.selectedContentIds.filter((id) => !entityIdSet.has(id)),
-      );
-    } else if (
-      this.state.selectedContentIds.some((id) => entityIdSet.has(id))
-    ) {
-      const nextSelectedContentIds = this.state.selectedContentIds.filter(
-        (id) => !entityIdSet.has(id),
-      );
-      this.setState({
-        selectedContentIds: nextSelectedContentIds,
-        isSelectionViewActive:
-          nextSelectedContentIds.length > 0 && this.state.isSelectionViewActive,
-      });
-      void this.deps.bgModules.searchPersistence.setSelectedContentIds(
-        nextSelectedContentIds,
-      );
-    }
-
-    const currentEntityId = this.deps.globalLogic.state.currentContentEntity;
-    if (currentEntityId != null && entityIdSet.has(currentEntityId)) {
-      this.deps.globalLogic.setCurrentContentEntity(undefined);
-    }
-  }
-
-  private removeEntitiesFromLocalCache(entityIds: string[]) {
-    this.removeResultsFromCurrentList(entityIds);
-    const entityIdSet = new Set(entityIds);
-    const contentEntities = {
-      ...this.deps.globalLogic.state.contentEntities,
-    };
-    let hasRemovedContentEntity = false;
-    for (const entityId of entityIdSet) {
-      if (contentEntities[entityId]) {
-        delete contentEntities[entityId];
-        hasRemovedContentEntity = true;
-      }
-    }
-    if (hasRemovedContentEntity) {
-      this.deps.globalLogic.replaceContentEntityCache(contentEntities);
-    }
-
-    for (const entityId of entityIdSet) {
-      this.deps.globalLogic.removePendingSearchEntry(entityId);
-    }
-  }
-
-  private updateFilteredResultTags(params: {
-    entityId: string;
-    updateTagIds: (tagIds: string[]) => string[];
-  }): void {
-    const nextFilteredResults = this.state.filteredResults.map((result) => {
-      if (result.id !== params.entityId) {
-        return result;
-      }
-
-      return {
-        ...result,
-        tag_ids: params.updateTagIds(result.tag_ids ?? []),
-      };
-    });
-
-    this.setState({ filteredResults: nextFilteredResults });
-  }
-
-  addTag = async (entityId: string, tagId: string, tagName: string) => {
-    await this.deps.globalLogic.plugins.tags.addTagForContentEntity({
-      tagId,
-      name: tagName,
-      contentId: entityId,
-    });
-
-    this.updateFilteredResultTags({
-      entityId,
-      updateTagIds: (tagIds) =>
-        tagIds.includes(tagId) ? tagIds : [tagId, ...tagIds],
-    });
-  };
-
-  addTags = async (entityId: string, tagIds: string[]) => {
-    const uniqueTagIds = [...new Set(tagIds)];
-    if (uniqueTagIds.length === 0) {
-      return;
-    }
-
-    await Promise.all(
-      uniqueTagIds.map((tagId) =>
-        this.deps.globalLogic.plugins.tags.addTagForContentEntity({
-          tagId,
-          contentId: entityId,
-        }),
-      ),
-    );
-
-    this.updateFilteredResultTags({
-      entityId,
-      updateTagIds: (existingTagIds) => [
-        ...uniqueTagIds.filter((tagId) => !existingTagIds.includes(tagId)),
-        ...existingTagIds,
-      ],
-    });
-  };
-
-  saveAnnotationToLibrary = async (
-    entityId: string,
-  ): Promise<ContentEntity | undefined> => {
-    const signal = this.signal;
-    const result = this.state.filteredResults.find((candidate) => {
-      const candidateContentId = getSearchResultContentEntityId(candidate);
-      return candidate.id === entityId || candidateContentId === entityId;
-    });
-    const contentId = result
-      ? getSearchResultContentEntityId(result)
-      : entityId;
-    const savedEntity =
-      await this.deps.bgModules.pageInteractions.saveContentEntityToUserLibrary(
-        {
-          contentId,
-        },
-      );
-    if (signal.aborted) {
-      return savedEntity;
-    }
-
-    this.deps.globalLogic.addContentEntitiesToCache([savedEntity]);
-    this.setState({
-      filteredResults: this.merges.mergeUpdatedEntityIntoResults(savedEntity),
-    });
-    return savedEntity;
-  };
-
-  saveUnsavedResult = async (
-    entity: SearchResultEntity,
-  ): Promise<ContentEntity | undefined> => {
-    if (entity.unsaved !== true) {
-      return undefined;
-    }
-
-    return this.deps.globalLogic.saveUnsavedContentEntity(entity);
-  };
-
-  removeTag = async (entityId: string, tagId: string) => {
-    try {
-      await this.deps.globalLogic.plugins.tags.removeTagForContentEntity({
-        tagId,
-        contentId: entityId,
-      });
-    } catch {
-      // The tag plugin restored the cache and reported the failure.
-      return;
-    }
-    if (this.signal.aborted) return;
-
-    this.updateFilteredResultTags({
-      entityId,
-      updateTagIds: (tagIds) => tagIds.filter((id) => id !== tagId),
-    });
-  };
-
-  setNotePrivate: SearchLogicDependencies["globalLogic"]["setNotePrivate"] = (
-    ...args
-  ) => this.deps.globalLogic.setNotePrivate(...args);
-
-  openResult = (entity: SearchResultEntity): void => {
-    openSearchResult(entity, {
-      ...this.getOpenSearchResultContext(),
-      mobileBrowser: this.deps.services.mobileBrowser,
-    });
-  };
-
-  annotateResult = (entity: SearchResultEntity): Promise<void> =>
-    this.executeTask("annotateResult", () => this.annotateResultEffect(entity));
-
-  private annotateResultEffect(
-    entity: SearchResultEntity,
-  ): Effect.Effect<void, unknown> {
-    const { runtimeConfig, webExtension, mobileBrowser } = this.deps.services;
-    return annotateSearchResultEffect(entity, {
-      ...this.getOpenSearchResultContext(),
-      mobileBrowser,
-      openPageWithSidebar: createExtensionPageOpener({
-        isWebApp: runtimeConfig.isWebApp,
-        webExtension,
-        openPageWithSidebar: (args) =>
-          this.deps.bgModules.pageInteractions.openPageWithSidebar(args),
-      }),
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search:annotate-result-failed",
-              errorClass: "yellow",
-            },
-          });
-          this.currentInputs.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: normalizeErrorMessage(
-              error,
-              "Could not open the page for annotating.",
-            ),
-          });
-        }),
-      ),
-    );
-  }
-
-  readonly resultCardActions = {
-    addSearchResultToAi: this.addSearchResultToAi,
-    addTagFilterAndOpenSidebar: this.addTagFilterAndOpenSidebar,
-    annotateResult: this.annotateResult,
-    dismissPendingSearchEntry: this.dismissPendingSearchEntry,
-    openResult: this.openResult,
-    removeFailedUrlInboxEntry: this.removeFailedUrlInboxEntry,
-    removeTag: this.removeTag,
-    retryFailedUrlInboxEntry: this.retryFailedUrlInboxEntry,
-    saveAnnotationToLibrary: this.saveAnnotationToLibrary,
-    saveUnsavedResult: this.saveUnsavedResult,
-    selectRange: this.selectRange,
-    setNotePrivate: this.setNotePrivate,
-    showNotes: this.showNotes,
-    submitNamedEntityFeedback: this.submitNamedEntityFeedback,
-    toggleSelection: this.toggleSelection,
-  };
-
-  readonly resultCardActionsWithOpenNotes = {
-    ...this.resultCardActions,
-    showNotes: (
-      contentEntityId: string,
-      sourceContext?: NotesListSourceContext,
-      initialSidebarSection?: NotesSidebarSection,
-    ) => {
-      const onOpenNotes = this.currentInputs.onOpenNotes;
-      if (onOpenNotes == null) {
-        throw new Error("Search onOpenNotes input is not set");
-      }
-      onOpenNotes(contentEntityId, sourceContext, initialSidebarSection);
-    },
-  };
-
-  addContentEntitiesToCache = (entities: ContentEntity[]) => {
-    this.deps.globalLogic.addContentEntitiesToCache(entities);
-  };
-
-  openVideoMiniPlayer: SearchLogicDependencies["globalLogic"]["openVideoMiniPlayer"] =
-    (...args) => this.deps.globalLogic.openVideoMiniPlayer(...args);
-
-  emitResultCardEvent: SearchLogicDependencies["events"]["emitDetached"] = (
-    event,
-  ) => {
-    this.currentInputs.events.emitDetached(event);
-  };
-
-  private removePendingSearchEntriesForResultIds(resultIds: string[]): void {
-    if (resultIds.length === 0) {
-      return;
-    }
-
-    const pendingEntries = this.deps.globalLogic.state.pendingSearchEntries;
-    resultIds.forEach((resultId) => {
-      if (pendingEntries[resultId] != null) {
-        this.deps.globalLogic.removePendingSearchEntry(resultId);
-      }
-    });
-  }
+  deleteEntity = this.mutations.deleteEntity;
+  addTag = this.mutations.addTag;
+  addTags = this.mutations.addTags;
+  saveAnnotationToLibrary = this.mutations.saveAnnotationToLibrary;
+  saveUnsavedResult = this.mutations.saveUnsavedResult;
+  removeTag = this.mutations.removeTag;
+  setNotePrivate = this.mutations.setNotePrivate;
+  openResult = this.mutations.openResult;
+  annotateResult = this.mutations.annotateResult;
+  readonly resultCardActions = this.mutations.resultCardActions;
+  readonly resultCardActionsWithOpenNotes =
+    this.mutations.resultCardActionsWithOpenNotes;
+  addContentEntitiesToCache = this.mutations.addContentEntitiesToCache;
+  openVideoMiniPlayer = this.mutations.openVideoMiniPlayer;
+  emitResultCardEvent = this.mutations.emitResultCardEvent;
 
   private getPendingSearchResults = (
     state = this.state,
