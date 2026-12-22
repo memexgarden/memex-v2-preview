@@ -11,7 +11,7 @@ const isChromeExtensionPage = (loc: Location = window.location) =>
   loc.protocol === "chrome-extension:" ||
   loc.href.startsWith("chrome-extension://");
 
-export const shouldSkipContentScriptMount = () => {
+const shouldSkipContentScriptMount = () => {
   if (!isChromeExtensionPage()) {
     return false;
   }

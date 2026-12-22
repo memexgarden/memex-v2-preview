@@ -10,29 +10,15 @@ import { CommentIcon, PencilIcon } from "@/features/icons";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import { MobileSheetButton } from "@/features/core/ui/mobile-sheet-button";
-import {
-  PhoneShellBars,
-  type PhoneShellActionConfig,
-  type PhoneShellBarsProps,
-} from "./bars";
+import { PhoneShellBars, type PhoneShellActionConfig } from "./bars";
 import { PhoneShellLogic } from "../phone-shell-logic";
 import type { PhoneShellActionId, PhoneShellHostAdapter } from "../types";
 
-export {
-  PhoneShellBars,
-  type PhoneShellActionConfig,
-  type PhoneShellBarsProps,
-};
-export type {
-  PhoneShellActionId,
-  PhoneShellBarsPlacement,
-  PhoneShellHostAdapter,
-  PhoneShellMenuItem,
-  ReaderDocumentPagePart,
-} from "../types";
+export type { PhoneShellActionConfig };
+export type { PhoneShellActionId, PhoneShellHostAdapter } from "../types";
 
 /** Height of the route and tag bottom sheets in the shared phone frame. */
-export const PHONE_SHELL_ROUTE_SHEET_HEIGHT = "95vh";
+const PHONE_SHELL_ROUTE_SHEET_HEIGHT = "95vh";
 
 export interface PhoneShellProps {
   adapter: PhoneShellHostAdapter;

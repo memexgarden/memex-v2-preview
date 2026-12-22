@@ -21,7 +21,7 @@ export interface PhoneShellMenuItem {
 }
 
 /** Where the frame's bars are drawn for this host. */
-export type PhoneShellBarsPlacement =
+type PhoneShellBarsPlacement =
   /** The frame draws its bars (reader; the trusted sidebar view). */
   | "shell"
   /** Another context draws the bars; the frame draws only the sheet. */

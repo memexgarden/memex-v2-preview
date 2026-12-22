@@ -36,8 +36,6 @@ import { resolveCurrentContentEntity } from "./contracts";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { EllipsisIcon } from "@/features/icons";
 
-export { getHighlightingTooltipPlacement } from "./positioning";
-
 export interface Props {
   portalRoot?: HTMLElement;
   ownerDocument?: Document;

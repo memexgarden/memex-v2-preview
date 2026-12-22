@@ -16,8 +16,6 @@ import type {
   MobileBrowserNavigationControls,
   SidebarRuntimeRenderMode,
 } from "@/features/in-page-ui/sidebar-runtime/types";
-export { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
-export type { ButtonConfig, ButtonContext } from "./sidebar-button-config";
 import { SidebarLogicDependencies } from "./logic-state";
 
 // The sidebar subscribes to the global state it shows, so callers do not pass it.
@@ -46,8 +44,6 @@ export interface Props extends Omit<SidebarLogicDependencies, "globalState"> {
   }) => void;
   dashboardHeaderActions?: ReactNode;
 }
-
-// SIDEBAR_MIN_WIDTH is exported from ./sidebar-constants above.
 
 export const Sidebar: FC<Props> = (props: Props) => {
   const page = useSidebarPageContext(props);
