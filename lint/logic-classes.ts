@@ -116,7 +116,10 @@ const importsLogic = (file: SourceFile, name: string): boolean =>
       known.set(key, false);
       const origin = readSource(target);
       const original =
-        origin && imported === "default" ? defaultName(origin.text) : imported;
+        origin &&
+        (imported === "default"
+          ? defaultName(origin.text)
+          : (exportedLocal(origin.text, imported) ?? imported));
       known.set(
         key,
         origin !== undefined &&
@@ -138,10 +141,7 @@ export const isLogicClassName = (
   }
   const base = superclassOf(file.text, name);
   if (base === undefined) {
-    const local = exportedLocal(file.text, name);
-    return local && !seen.includes(local)
-      ? isLogicClassName(file, local, [...seen, name])
-      : importsLogic(file, name);
+    return importsLogic(file, name);
   }
   return (
     base !== null &&
