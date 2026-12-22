@@ -172,6 +172,9 @@ describe("sign-in through the native app", () => {
 
       await expect(result).rejects.toThrow("Mobile sign-in was cancelled");
       expect(page.postMessage).not.toHaveBeenCalled();
+      expect(page.auth.refreshIdToken).toHaveBeenCalledTimes(
+        step === "refreshIdToken" ? 1 : 0,
+      );
     },
   );
 
@@ -252,18 +255,25 @@ describe("sign-in that the native app resumes", () => {
     },
   );
 
-  it("does not complete a page that closed during the sign-in", async () => {
-    window.history.replaceState(null, "", RESUME_URL);
-    const page = await openMobilePage();
-    const login = deferred<{ isNewUser: boolean }>();
-    page.auth.loginWithToken.mockReturnValueOnce(login.promise);
-    answer({ requestId: "", resumed: true, session });
+  it.each([
+    ["loginWithToken", 1],
+    ["refreshIdToken", 2],
+  ] as const)(
+    "does not complete a page that closed during %s",
+    async (step, messages) => {
+      window.history.replaceState(null, "", RESUME_URL);
+      const page = await openMobilePage();
+      const pending = deferred<never>();
+      page.auth[step].mockReturnValueOnce(pending.promise);
+      answer({ requestId: "", resumed: true, session });
+      await vi.waitFor(() => expect(page.auth[step]).toHaveBeenCalled());
 
-    await page.logic.cleanup();
-    login.resolve({ isNewUser: false });
-    await settle();
+      await page.logic.cleanup();
+      pending.resolve({ isNewUser: false } as never);
+      await settle();
 
-    expect(page.onSuccess).not.toHaveBeenCalled();
-    expect(page.postMessage).toHaveBeenCalledOnce();
-  });
+      expect(page.onSuccess).not.toHaveBeenCalled();
+      expect(page.postMessage).toHaveBeenCalledTimes(messages);
+    },
+  );
 });

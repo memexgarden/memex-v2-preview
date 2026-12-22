@@ -126,6 +126,27 @@ describe("auth page provider sign-in", () => {
     );
   });
 
+  it("starts no provider request after the page closed", async () => {
+    const { logic, auth } = createAuthPageLogic();
+    const user = deferred<unknown>();
+    auth.getCurrentAuthUser.mockReturnValue(user.promise);
+    await logic.initialize();
+    const { authService } = logic.getAuthPageProps();
+    const attempts = Promise.allSettled([
+      authService.signInWithOAuth("github"),
+      authService.getSubscriptionLoginUrl!("chatgpt"),
+    ]);
+
+    await logic.cleanup();
+    user.resolve(null);
+
+    expect((await attempts).map((attempt) => attempt.status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+    expect(auth.requestOAuth).not.toHaveBeenCalled();
+  });
+
   it("asks for the login address without a redirect", async () => {
     const { logic, auth } = createAuthPageLogic();
     const { authService } = logic.getAuthPageProps();
@@ -461,6 +482,20 @@ describe("hosted popup", () => {
     await vi.waitFor(() =>
       expect(anonymous.auth.linkOAuthIdentity).toHaveBeenCalledOnce(),
     );
+  });
+
+  it("starts no sign-in when the popup page closes first", async () => {
+    openAsPopup();
+    const user = deferred<unknown>();
+    const { logic, auth } = createAuthPageLogic();
+    auth.getCurrentAuthUser.mockReturnValue(user.promise);
+    await logic.initialize();
+
+    await logic.cleanup();
+    user.resolve(null);
+    await settle();
+
+    expect(auth.getCurrentAuthUser).toHaveBeenCalledOnce();
   });
 
   it("reports a failed start and reloads the page with the error", async () => {

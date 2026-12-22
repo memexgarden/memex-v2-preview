@@ -1,23 +1,18 @@
 import type { AuthPageProps as CommonAuthPageProps } from "@/features/auth/ui";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import { type SupportedMobileOAuthProvider } from "@/features/auth/ui/mobile-oauth-bridge";
 import type { AuthPageRuntimeConfig } from "./runtime";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
 import { withConnectInstanceApproval } from "./connect-instance-sign-in";
-import { getOAuthScopesForProvider } from "@/features/auth/services/oauth-scopes";
 import { getOAuthOptions } from "./oauth-callback-options";
 import { isEmulator } from "@/utils/env";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import { generateUUID } from "@app/common/utils/generate-uuid";
 import { isLocalMemexWebRuntime } from "@/utils/memex-url-utils";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
 import {
-  MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
   MOBILE_OAUTH_RESUME_MESSAGE_TYPE,
   MOBILE_OAUTH_RESULT_EVENT_TYPE,
-  type MobileOAuthBridgeResult,
 } from "@/features/auth/ui/mobile-oauth-bridge";
 import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@/features/auth/ui/mobile-auth-session-bridge";
 import {
@@ -25,15 +20,20 @@ import {
   getMemexWebRuntimeConfig,
 } from "@/setup/api-url";
 import {
-  isTrustedHostedOAuthTokenMessage,
-  replaceHostedOAuthPopup,
-} from "@/features/auth/ui/hosted-oauth-popup";
-import {
   getAuthPageRuntimeConfig,
   readBrowserParams,
   resolveMobileOAuthCallbackUrl,
 } from "./runtime";
-import { resolveMobileOAuthResult } from "./mobile-oauth-result";
+import {
+  requestHostedPopupOAuth,
+  startHostedPopupOAuth,
+} from "./hosted-oauth-popup-operations";
+import { createInstanceAdminSetup } from "./instance-admin-setup-operations";
+import {
+  handleMobileOAuthResult,
+  requestMobileOAuth,
+} from "./mobile-oauth-operations";
+import { toError } from "@/features/auth/utils/to-error";
 import { ChatgptLoginService } from "../services/chatgpt-login";
 import { ClaudeLoginService } from "../services/claude-login";
 import { GrokLoginService } from "../services/grok-login";
@@ -49,17 +49,17 @@ export type {
   AuthPageLogicDependencies,
   AuthPageLogicState,
 } from "./auth-page-logic-types";
-const HOSTED_OAUTH_POPUP_POLL_INTERVAL_MS = 250;
-// The provider a hosted popup's own page signs in with, so the auth client of
-// that origin stores the sign-in and later takes its callback.
-const HOSTED_POPUP_OAUTH_PROVIDER_PARAM = "startOAuth";
 
 export class AuthPageLogic extends Logic<
   AuthPageRuntimeDependencies,
   AuthPageLogicState
 > {
-  private pendingMobileOAuthRequest: PendingMobileOAuthRequest | null = null;
-  private pendingHostedOAuthPopup: Window | null = null;
+  private readonly pendingMobileOAuthRequest: {
+    current: PendingMobileOAuthRequest | null;
+  } = { current: null };
+  private readonly pendingHostedOAuthPopup: { current: Window | null } = {
+    current: null,
+  };
   private readonly selfHostedRuntime = getMemexWebRuntimeConfig();
   private readonly endpoints = getClientPublicEndpoints();
   private readonly subscriptionOAuthProviders = this.selfHostedRuntime
@@ -93,7 +93,13 @@ export class AuthPageLogic extends Logic<
   }
   protected async onInitialize(): Promise<void> {
     this.setupMobileOAuthResultListener();
-    this.startHostedPopupOAuth();
+    startHostedPopupOAuth({
+      auth: this.deps.bgModules.auth,
+      getSignal: () => this.signal,
+      getRuntimeConfig: () => this.getRuntimeConfig(),
+      signIn: this.signInWithOAuth,
+      reportError: (error, context) => this.reportError(error, context),
+    });
     this.registerCleanup(
       this.deps.themePreference.subscribe(() => {
         this.setState({
@@ -124,8 +130,8 @@ export class AuthPageLogic extends Logic<
   }
   protected async onCleanup(): Promise<void> {
     this.teardownMobileOAuthResultListener();
-    this.pendingHostedOAuthPopup?.close();
-    this.pendingHostedOAuthPopup = null;
+    this.pendingHostedOAuthPopup.current?.close();
+    this.pendingHostedOAuthPopup.current = null;
   }
   selectThemePreference = (themePreference: UIThemePreference) => {
     void this.deps.themePreference.setPreference(themePreference);
@@ -166,7 +172,14 @@ export class AuthPageLogic extends Logic<
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {
               requestOAuth: (providerId) =>
-                this.requestMobileOAuth(providerId, mobileOAuthCallbackUrl),
+                requestMobileOAuth({
+                  providerId,
+                  returnUrl: mobileOAuthCallbackUrl,
+                  auth: this.deps.bgModules.auth,
+                  nativeAuthBridge: this.deps.services.nativeAuthBridge,
+                  pendingRequest: this.pendingMobileOAuthRequest,
+                  getSignal: () => this.signal,
+                }),
             }
           : undefined,
       preflight: runtimeConfig.shouldEnableExtensionPreflight
@@ -198,50 +211,13 @@ export class AuthPageLogic extends Logic<
   private readonly instanceAdminSetup: CommonAuthPageProps["instanceAdminSetup"] =
     this.selfHostedRuntime &&
     this.selfHostedRuntime.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN
-      ? this.createInstanceAdminSetup(
-          new AdminUpdateService(),
-          this.selfHostedRuntime.publicOrigin,
-        )
+      ? createInstanceAdminSetup({
+          service: new AdminUpdateService(),
+          publicOrigin: this.selfHostedRuntime.publicOrigin,
+          getSignal: () => this.signal,
+          reportError: (error, context) => this.reportError(error, context),
+        })
       : undefined;
-  private createInstanceAdminSetup(
-    service: AdminUpdateService,
-    publicOrigin: string,
-  ): NonNullable<CommonAuthPageProps["instanceAdminSetup"]> {
-    const report = (error: unknown, context: string) => {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: this.toError(error),
-        options: { context, errorClass: "yellow" },
-      });
-    };
-    return {
-      needsAdmin: async () => {
-        try {
-          return (
-            await service.setupState({
-              publicOrigin,
-              signal: this.signal,
-            })
-          ).needsAdmin;
-        } catch (error) {
-          if (!this.signal.aborted) report(error, "Load instance setup state");
-          throw error;
-        }
-      },
-      createAdmin: async (email, password) => {
-        try {
-          await service.createSetupAdmin({
-            publicOrigin,
-            email,
-            password,
-          });
-        } catch (error) {
-          report(error, "Create instance admin account");
-          throw error;
-        }
-      },
-    };
-  }
   private getRuntimeConfig(
     authCapabilities = this.currentInputs.uiCapabilities.auth,
   ): AuthPageRuntimeConfig {
@@ -294,6 +270,7 @@ export class AuthPageLogic extends Logic<
     providerId: OAuthProviderId,
     runtimeConfig: AuthPageRuntimeConfig,
   ): Promise<string | null> => {
+    const { signal } = this;
     // The frame can only read the hash when the login returns to this origin.
     if (
       runtimeConfig.shouldUseHostedPopup ||
@@ -302,6 +279,7 @@ export class AuthPageLogic extends Logic<
       return null;
     }
     const currentAuthUser = await this.deps.bgModules.auth.getCurrentAuthUser();
+    if (signal.aborted) throw new Error("Sign-in was cancelled");
     const oauthOptions = {
       ...getOAuthOptions({
         providerId,
@@ -326,7 +304,9 @@ export class AuthPageLogic extends Logic<
     providerId: OAuthProviderId,
     runtimeConfig: AuthPageRuntimeConfig,
   ): Promise<AuthSuccessPayload | undefined> => {
+    const { signal } = this;
     const currentAuthUser = await this.deps.bgModules.auth.getCurrentAuthUser();
+    if (signal.aborted) throw new Error("Sign-in was cancelled");
     const oauthOptions = getOAuthOptions({
       providerId,
       authUrl: this.endpoints.authUrl,
@@ -334,7 +314,12 @@ export class AuthPageLogic extends Logic<
       isWebApp: this.deps.services.authPageBuildConfig.isWebApp,
     });
     const result = runtimeConfig.shouldUseHostedPopup
-      ? await this.requestHostedPopupOAuth(providerId)
+      ? await requestHostedPopupOAuth({
+          providerId,
+          endpoints: this.endpoints,
+          auth: this.deps.bgModules.auth,
+          pendingPopup: this.pendingHostedOAuthPopup,
+        })
       : currentAuthUser?.isAnonymous
         ? await this.deps.bgModules.auth.linkOAuthIdentity(
             providerId,
@@ -346,179 +331,6 @@ export class AuthPageLogic extends Logic<
           isNewUser: result.isNewUser,
         }
       : undefined;
-  };
-  /**
-   * In a hosted popup opened by `requestHostedPopupOAuth`, starts the
-   * requested provider sign-in from this page. A signed-in user is relayed
-   * to the opener as it is, without a new sign-in.
-   */
-  private startHostedPopupOAuth(): void {
-    if (typeof window === "undefined" || !window.opener) return;
-    const url = new URL(window.location.href);
-    const providerId = url.searchParams.get(
-      HOSTED_POPUP_OAUTH_PROVIDER_PARAM,
-    ) as OAuthProviderId | null;
-    if (
-      !providerId ||
-      url.searchParams.get("mode") !== "auth" ||
-      !url.searchParams.get("requestId")
-    ) {
-      return;
-    }
-    // The sign-in returns to this page without the start request.
-    url.searchParams.delete(HOSTED_POPUP_OAUTH_PROVIDER_PARAM);
-    window.history.replaceState(window.history.state, "", url.href);
-    const runtimeConfig = this.getRuntimeConfig();
-    if (
-      runtimeConfig.shouldUseHostedPopup ||
-      runtimeConfig.oauthMode !== "redirect" ||
-      !runtimeConfig.oauthProviders.includes(
-        providerId as (typeof runtimeConfig.oauthProviders)[number],
-      )
-    ) {
-      return;
-    }
-    void (async () => {
-      const currentUser = await this.deps.bgModules.auth.getCurrentAuthUser();
-      if (this.signal.aborted || (currentUser && !currentUser.isAnonymous))
-        return;
-      await this.signInWithOAuth(providerId, runtimeConfig);
-    })().catch((cause: unknown) => {
-      if (this.signal.aborted) return;
-      const error = this.toError(cause);
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Start hosted popup sign-in",
-          errorClass: "yellow",
-        },
-      });
-      url.searchParams.set("error_description", error.message);
-      window.location.replace(url.href);
-    });
-  }
-  private requestHostedPopupOAuth = async (
-    providerId: OAuthProviderId,
-  ): Promise<AuthSuccessPayload> => {
-    const requestId = generateUUID();
-    const url = new URL(this.endpoints.authUrl);
-    url.searchParams.set("mode", "auth");
-    url.searchParams.set("requestId", requestId);
-    // The popup's page starts the sign-in on the hosted origin, whose
-    // auth client then recognises the callback.
-    url.searchParams.set(HOSTED_POPUP_OAUTH_PROVIDER_PARAM, providerId);
-    const popupUrl = url.href;
-    const popup = window.open(
-      popupUrl,
-      "memex-auth",
-      "popup,width=520,height=720",
-    );
-    if (!popup) {
-      throw new Error("Failed to open OAuth popup window");
-    }
-    this.pendingHostedOAuthPopup = replaceHostedOAuthPopup({
-      current: this.pendingHostedOAuthPopup,
-      next: popup,
-    });
-    const hostedOrigin = this.endpoints.publicOrigin;
-    return new Promise<AuthSuccessPayload>((resolve, reject) => {
-      let pollId: number | null = null;
-      const cleanup = () => {
-        window.removeEventListener("message", handleMessage);
-        if (pollId != null) {
-          window.clearInterval(pollId);
-        }
-        if (this.pendingHostedOAuthPopup === popup) {
-          this.pendingHostedOAuthPopup = null;
-        }
-      };
-      const fail = (error: Error) => {
-        cleanup();
-        reject(error);
-      };
-      const handleMessage = (event: MessageEvent) => {
-        if (
-          !isTrustedHostedOAuthTokenMessage({
-            origin: event.origin,
-            source: event.source,
-            data: event.data,
-            expectedOrigin: hostedOrigin,
-            expectedSource: popup,
-            expectedRequestId: requestId,
-          })
-        ) {
-          return;
-        }
-        cleanup();
-        void this.deps.bgModules.auth
-          .loginWithToken(event.data.session)
-          .then((result) => {
-            popup.close();
-            resolve(result);
-          })
-          .catch((error) => {
-            reject(this.toError(error));
-          });
-      };
-      window.addEventListener("message", handleMessage);
-      pollId = window.setInterval(() => {
-        if (!popup.closed) {
-          return;
-        }
-        fail(new Error("OAuth popup closed before login completed"));
-      }, HOSTED_OAUTH_POPUP_POLL_INTERVAL_MS);
-    });
-  };
-  private requestMobileOAuth = async (
-    providerId: OAuthProviderId,
-    returnUrl: string,
-  ): Promise<AuthSuccessPayload> => {
-    if (
-      providerId !== "apple" &&
-      providerId !== "google" &&
-      providerId !== "twitter"
-    ) {
-      throw new Error(`Unsupported mobile OAuth provider: ${providerId}`);
-    }
-    if (this.pendingMobileOAuthRequest) {
-      this.pendingMobileOAuthRequest.reject(
-        new Error("OAuth request cancelled"),
-      );
-    }
-    const currentUser = await this.deps.bgModules.auth.getCurrentAuthUser();
-    if (this.signal.aborted) throw new Error("Mobile sign-in was cancelled");
-    const linkSession = currentUser?.isAnonymous
-      ? await this.deps.bgModules.auth.refreshIdToken()
-      : undefined;
-    if (this.signal.aborted) throw new Error("Mobile sign-in was cancelled");
-    const requestId = generateUUID();
-    return new Promise<AuthSuccessPayload>((resolve, reject) => {
-      this.pendingMobileOAuthRequest = {
-        requestId,
-        providerId,
-        resolve,
-        reject,
-      };
-      const payload = JSON.stringify({
-        type: MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
-        provider: providerId,
-        requestId,
-        returnUrl,
-        linkAccessToken: linkSession?.accessToken,
-        scopes: getOAuthScopesForProvider(providerId),
-      });
-      void this.deps.services.nativeAuthBridge
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
-        .postMessage(payload)
-        .catch((error) => {
-          if (this.pendingMobileOAuthRequest?.requestId !== requestId) {
-            return;
-          }
-          this.pendingMobileOAuthRequest = null;
-          reject(this.toError(error));
-        });
-    });
   };
   private setupMobileOAuthResultListener(): void {
     this.teardownMobileOAuthResultListener();
@@ -555,79 +367,27 @@ export class AuthPageLogic extends Logic<
         this.handleMobileOAuthResult as EventListener,
       );
     }
-    if (this.pendingMobileOAuthRequest) {
-      this.pendingMobileOAuthRequest.reject(
+    if (this.pendingMobileOAuthRequest.current) {
+      this.pendingMobileOAuthRequest.current.reject(
         new Error("Mobile OAuth request cancelled"),
       );
-      this.pendingMobileOAuthRequest = null;
+      this.pendingMobileOAuthRequest.current = null;
     }
   }
-  private handleMobileOAuthResult = (event: Event): void => {
-    const detail = (event as CustomEvent<MobileOAuthBridgeResult>).detail;
-    if (
-      detail?.resumed &&
-      detail.requestId === "" &&
-      new URLSearchParams(window.location.search).get("resumeNativeOAuth") ===
-        "1"
-    ) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("resumeNativeOAuth");
-      window.history.replaceState(window.history.state, "", url.href);
-      if (detail.challenge) {
-        url.searchParams.set(
-          "error_description",
-          "Two-factor verification is required to sign in to this account.",
-        );
-        window.location.replace(url.href);
-        return;
-      }
-      void (async () => {
-        const result = await resolveMobileOAuthResult({
-          detail,
-          auth: this.deps.bgModules.auth,
-        });
-        if (this.signal.aborted) return;
-        await this.syncMobileAuthSession(this.getRuntimeConfig());
-        if (this.signal.aborted) return;
-        this.handleSuccess({ isNewUser: result.isNewUser });
-      })().catch(this.handleResumedOAuthFailure);
-      return;
-    }
-    const pendingRequest = this.pendingMobileOAuthRequest;
-    if (
-      !detail ||
-      !pendingRequest ||
-      (detail.requestId !== pendingRequest.requestId &&
-        !(
-          detail.requestId.length === 0 &&
-          detail.provider === pendingRequest.providerId &&
-          detail.session
-        ))
-    ) {
-      return;
-    }
-    this.pendingMobileOAuthRequest = null;
-    void (async () => {
-      const result = await resolveMobileOAuthResult({
-        detail,
-        auth: this.deps.bgModules.auth,
-      });
-      await this.syncMobileAuthSession(this.getRuntimeConfig());
-      pendingRequest.resolve({
-        isNewUser: result.isNewUser,
-      });
-    })().catch((error) => {
-      pendingRequest.reject(this.toError(error));
+  private readonly handleMobileOAuthResult = (event: Event): void =>
+    handleMobileOAuthResult({
+      event,
+      auth: this.deps.bgModules.auth,
+      pendingRequest: this.pendingMobileOAuthRequest,
+      getSignal: () => this.signal,
+      syncSession: () => this.syncMobileAuthSession(this.getRuntimeConfig()),
+      onSuccess: this.handleSuccess,
+      onResumeFailure: this.handleResumedOAuthFailure,
     });
-  };
   private handleResumedOAuthFailure = (cause: unknown): void => {
     if (this.signal.aborted) return;
-    const error = this.toError(cause);
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: { context: "Resume mobile sign-in", errorClass: "yellow" },
-    });
+    const error = toError(cause);
+    this.reportError(error, "Resume mobile sign-in");
     const url = new URL(window.location.href);
     url.searchParams.delete("resumeNativeOAuth");
     url.searchParams.set(
@@ -647,7 +407,7 @@ export class AuthPageLogic extends Logic<
       type: MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
       session,
     });
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
+    // oxlint-disable-next-line architecture/logic-signal, unicorn/require-post-message-target-origin -- Rule W: the native app must get the session of a finished sign-in also when the page has closed. NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
     await this.deps.services.nativeAuthBridge.postMessage(payload);
   };
   private openSupportChat = async (anchor: Element): Promise<void> => {
@@ -663,6 +423,7 @@ export class AuthPageLogic extends Logic<
           anchor,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic report: a failed support chat is reported also when the page has closed.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -686,7 +447,11 @@ export class AuthPageLogic extends Logic<
   private handleSuccess = (params?: AuthSuccessPayload): void => {
     this.currentInputs.onSuccess?.(params);
   };
-  private toError(error: unknown): Error {
-    return error instanceof Error ? error : new Error(String(error));
+  private reportError(error: unknown, context: string): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: toError(error),
+      options: { context, errorClass: "yellow" },
+    });
   }
 }
