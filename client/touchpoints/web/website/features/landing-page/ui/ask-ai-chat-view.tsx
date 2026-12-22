@@ -13,6 +13,7 @@ import type {
 import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
 import { AgentChatComposerPreview } from "@/features/agent-chat/ui/agent-chat-composer-preview";
 import { MemexEditor } from "@/features/editor/ui";
+import { createEditorVoiceInputs } from "@/features/app-runtime/create-editor-voice-inputs";
 import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import {
   ExtUIContext,
@@ -307,6 +308,7 @@ export const LandingAskAIChatView: FC<{
           <div className={cn("relative z-2", undefined)}>
             <AgentChatComposerPreview
               buildReferenceRuntime={buildReferenceRuntime}
+              createVoiceInputs={createEditorVoiceInputs}
               ref={setComposerEditor}
               editorId="landing-page-ask-composer"
               onConfirm={() => undefined}

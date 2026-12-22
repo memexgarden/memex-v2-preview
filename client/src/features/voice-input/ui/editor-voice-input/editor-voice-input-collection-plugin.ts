@@ -1,23 +1,30 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
+  EditorVoiceInputCollectionPluginInterface,
   EditorVoiceInputLogicProps,
-  EditorVoiceInputPlugin,
-} from "./logic";
+  EditorVoiceInputPluginInterface,
+} from "../../types";
 
 interface EditorVoiceInputCollectionDependencies {
   /** The owning Logic creates each voice input, because a plugin must not construct another plugin. */
   createVoiceInput: (
     initialInputs: EditorVoiceInputLogicProps,
-  ) => EditorVoiceInputPlugin;
+  ) => EditorVoiceInputPluginInterface;
 }
 
-export class EditorVoiceInputCollectionPlugin extends LogicPlugin<
-  EditorVoiceInputCollectionDependencies,
-  Record<never, never>
-> {
-  private readonly controllers = new Map<string, EditorVoiceInputPlugin>();
+export class EditorVoiceInputCollectionPlugin
+  extends LogicPlugin<
+    EditorVoiceInputCollectionDependencies,
+    Record<never, never>
+  >
+  implements EditorVoiceInputCollectionPluginInterface
+{
+  private readonly controllers = new Map<
+    string,
+    EditorVoiceInputPluginInterface
+  >();
   private readonly initializationPromises = new Map<
-    EditorVoiceInputPlugin,
+    EditorVoiceInputPluginInterface,
     Promise<void>
   >();
   constructor(deps: EditorVoiceInputCollectionDependencies) {
@@ -29,7 +36,7 @@ export class EditorVoiceInputCollectionPlugin extends LogicPlugin<
   get(
     editorId: string,
     props: EditorVoiceInputLogicProps,
-  ): EditorVoiceInputPlugin {
+  ): EditorVoiceInputPluginInterface {
     let controller = this.controllers.get(editorId);
     if (!controller) {
       controller = this.deps.createVoiceInput(props);
@@ -63,7 +70,7 @@ export class EditorVoiceInputCollectionPlugin extends LogicPlugin<
     this.initializationPromises.clear();
   }
   private initializeController(
-    controller: EditorVoiceInputPlugin,
+    controller: EditorVoiceInputPluginInterface,
   ): Promise<void> {
     let initialization = this.initializationPromises.get(controller);
     if (!initialization) {

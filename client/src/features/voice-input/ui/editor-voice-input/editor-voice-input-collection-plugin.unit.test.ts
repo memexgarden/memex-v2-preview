@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorVoiceInputCollectionPlugin } from "./editor-voice-input-collection-plugin";
-import {
-  EditorVoiceInputPlugin,
-  type EditorVoiceInputLogicProps,
-} from "./logic";
+import type { EditorVoiceInputLogicProps } from "../../types";
+import { EditorVoiceInputPlugin } from "./logic";
 
 let collection: EditorVoiceInputCollectionPlugin | undefined;
 afterEach(async () => {

@@ -1,17 +1,17 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type {
-  EditorVoiceInputPlugin,
   EditorVoiceInputLogicDependencies,
   EditorVoiceInputLogicProps,
   EditorVoiceInputLogicState,
-} from "./editor-voice-input/logic";
+  EditorVoiceInputPluginInterface,
+} from "../types";
 import type { EditorVoiceInputFooter } from "./editor-voice-input";
 
 interface VoiceRecordingState {
   startRecordingState: TaskState;
   startRecordingError: string | null;
-  controller: EditorVoiceInputPlugin | null;
+  controller: EditorVoiceInputPluginInterface | null;
   recording: EditorVoiceInputLogicState | null;
   footer: typeof EditorVoiceInputFooter | null;
 }

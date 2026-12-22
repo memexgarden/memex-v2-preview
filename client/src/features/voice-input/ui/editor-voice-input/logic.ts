@@ -1,60 +1,19 @@
-import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { Content } from "@tiptap/react";
-import type { MemexEditorRef } from "@/features/editor/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { VoiceCaptureServiceInterface } from "../../types";
+import type {
+  EditorVoiceInputAction,
+  EditorVoiceInputLogicDependencies,
+  EditorVoiceInputLogicProps,
+  EditorVoiceInputLogicState,
+  EditorVoiceInputPluginInterface,
+  VoiceCaptureServiceInterface,
+} from "../../types";
 import { VoiceCaptureBusyError } from "../../utils/voice-capture-busy-error";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { convertMarkdownToEditorContent } from "@app/common/features/ai-chat/utils/markdown-to-editor-content";
 import { blobToBase64 } from "@/utils/blob-utils.browser";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { GlobalUIReader } from "@/features/global-ui-state/types";
 const VOICE_WAVEFORM_MAX_SAMPLES = 360;
 const VOICE_WAVEFORM_SAMPLE_INTERVAL_MS = 80;
-export type EditorVoiceInputAction = "stop" | "rewrite" | "send";
-type EditorVoiceInputProcessingStage =
-  "transcribing" | "transcribing-and-cleaning";
-export interface EditorVoiceInputLogicState {
-  isRecording: boolean;
-  isExpanded: boolean;
-  samples: number[];
-  durationMs: number;
-  processingStage: EditorVoiceInputProcessingStage | null;
-  error: string | null;
-  isDisabled: boolean;
-}
-export interface EditorVoiceInputController {
-  startRecording: () => Promise<void>;
-  stopRecording: (action: EditorVoiceInputAction) => Promise<void>;
-  cancelRecording: () => Promise<void>;
-  dismissError: () => void;
-}
-interface EditorVoiceInputLogicInputs {
-  editorRef?: { current: MemexEditorRef | null };
-  modelSelection: AIModelSelection;
-  disabled?: boolean;
-  onSend?: (userActionId: string) => void;
-  onTranscription?: (
-    result: {
-      userActionId: string;
-      text: string;
-    },
-    action: EditorVoiceInputAction,
-  ) => void;
-  voiceCaptureService: VoiceCaptureServiceInterface;
-  mediaTranscription: ExtUIContextType["bgModules"]["mediaTranscription"];
-  browserFile: ExtUIContextType["services"]["browserFile"];
-  globalReader: Pick<GlobalUIReader, "handleAIProviderConnectionRequiredError">;
-  bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
-}
-export type EditorVoiceInputLogicDependencies = Pick<
-  EditorVoiceInputLogicInputs,
-  "globalReader" | "bgModules"
->;
-export type EditorVoiceInputLogicProps = Omit<
-  EditorVoiceInputLogicInputs,
-  keyof EditorVoiceInputLogicDependencies
->;
 export class EditorVoiceInputPlugin
   extends LogicPlugin<
     EditorVoiceInputLogicDependencies & {
@@ -62,7 +21,7 @@ export class EditorVoiceInputPlugin
     },
     EditorVoiceInputLogicState
   >
-  implements EditorVoiceInputController
+  implements EditorVoiceInputPluginInterface
 {
   // Owners that create this Logic without a hook set these inputs directly.
   private composerInputs: Readonly<EditorVoiceInputLogicProps> | null = null;

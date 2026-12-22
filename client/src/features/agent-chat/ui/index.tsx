@@ -6,7 +6,10 @@ import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-d
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { AIChatLogic } from "./ai-chat-logic";
-import type { AIChatLogicProps } from "./ai-chat-logic-types";
+import type {
+  AIChatLogicIdentityDependencies,
+  AIChatLogicProps,
+} from "./ai-chat-logic-types";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
 import { AIChatReferenceCountersLogic } from "./ai-chat-reference-counters-logic";
 import { CHAT_TYPOGRAPHY_STYLE } from "@/features/shared-composer/types";
@@ -48,7 +51,9 @@ const ProviderConnectionOverlay = lazySurface(() =>
 );
 
 export const AgentChatView: FC<
-  AgentChatViewProps & Pick<AIChatLogicProps, "buildReferenceRuntime">
+  AgentChatViewProps &
+    Pick<AIChatLogicProps, "buildReferenceRuntime"> &
+    Pick<AIChatLogicIdentityDependencies, "createVoiceInputs">
 > = (props) => {
   const context = useUIContext();
   // The global values AIChatLogic reacts to (auth gate) and
@@ -76,6 +81,7 @@ export const AgentChatView: FC<
       globalLogic: context.globalLogic,
       bgModules: context.bgModules,
       storage: context.storage,
+      createVoiceInputs: props.createVoiceInputs,
     },
     inputs: logicInputs2,
   });

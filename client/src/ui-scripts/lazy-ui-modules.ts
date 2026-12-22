@@ -35,6 +35,10 @@ type ResultCardMobileActionSheetModule =
   typeof import("@/features/app-runtime/ui/result-card-mobile-action-sheet");
 type ResultCardTransferModule =
   typeof import("@/features/obsidian/result-card-format");
+type EditorVoiceInputModule =
+  typeof import("@/features/voice-input/ui/editor-voice-input");
+type AnnotationVoiceInputModule =
+  typeof import("@/features/voice-input/ui/annotation-voice-input");
 type MobileShareFlowModule =
   typeof import("@/features/mobile-share/ui/share-flow");
 
@@ -96,6 +100,19 @@ export const lazyMemexStaticContent =
     () => import("@/features/editor/ui/static-content"),
   );
 
+/** The voice input of the chat composers and the note editors. */
+export const lazyEditorVoiceInput = createLazyUIModule<EditorVoiceInputModule>(
+  "voice-input/ui/editor-voice-input/index.tsx",
+  () => import("@/features/voice-input/ui/editor-voice-input"),
+);
+
+/** The voice input of an annotation card. It loads the recorder on start. */
+export const lazyAnnotationVoiceInput =
+  createLazyUIModule<AnnotationVoiceInputModule>(
+    "voice-input/ui/annotation-voice-input.tsx",
+    () => import("@/features/voice-input/ui/annotation-voice-input"),
+  );
+
 /** The composer around the note editor. It loads the editor itself on mount. */
 export const lazyAnnotationEditor = createLazyUIModule<AnnotationEditorModule>(
   "annotations/ui/annotation-editor/index.tsx",
@@ -107,10 +124,12 @@ export const lazySearchResultCards =
   createLazyUIModule<SearchResultCardsModule>(
     "search/ui/result-cards/index.tsx",
     () =>
-      // An annotation card opens the annotation editor, so both load together.
+      // An annotation card opens the annotation editor with its voice input,
+      // so all load together.
       Promise.all([
         import("@/features/search/ui/result-cards"),
         lazyAnnotationEditor.load(),
+        lazyAnnotationVoiceInput.load(),
       ]).then(([module]) => module),
   );
 
@@ -124,10 +143,12 @@ export const lazyMarkdownContent = createLazyUIModule<MarkdownContentModule>(
 export const lazySearchContainer = createLazyUIModule<SearchContainerModule>(
   "search/ui/search-container/index.tsx",
   () =>
-    // Its annotation cards open the annotation editor, so both load together.
+    // Its annotation cards open the annotation editor with its voice input,
+    // so all load together.
     Promise.all([
       import("@/features/search/ui/search-container"),
       lazyAnnotationEditor.load(),
+      lazyAnnotationVoiceInput.load(),
     ]).then(([module]) => module),
 );
 
@@ -155,6 +176,7 @@ export const lazyNotesList = createLazyUIModule<NotesListModule>(
       lazyTagPicker.load(),
       lazyAnnotationEditor.load(),
       lazyShareDisplayNameGate.load(),
+      lazyEditorVoiceInput.load(),
     ]).then(([module]) => module),
 );
 

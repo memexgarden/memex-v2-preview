@@ -21,8 +21,6 @@ import type { SearchChunkContext } from "@app/common/features/cloud-functions/se
 import type { EditorCopyFormat } from "@/features/editor-copy/types";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
-import { EditorVoiceInputCollectionPlugin } from "@/features/voice-input/ui/editor-voice-input/editor-voice-input-collection-plugin";
-import { EditorVoiceInputPlugin } from "@/features/voice-input/ui/editor-voice-input/logic";
 import { getTextContent } from "./chat-message-helpers";
 import type {
   AIChatComposerProps,
@@ -371,13 +369,9 @@ export class AIChatLogic extends Logic<
       plugins: {
         confirmation: () => new ConfirmationDialogPlugin({}),
         voiceInputs: () =>
-          new EditorVoiceInputCollectionPlugin({
-            createVoiceInput: (initialInputs) =>
-              new EditorVoiceInputPlugin({
-                globalReader: deps.globalLogic.reader,
-                bgModules: deps.bgModules,
-                initialInputs,
-              }),
+          deps.createVoiceInputs({
+            globalReader: deps.globalLogic.reader,
+            bgModules: deps.bgModules,
           }),
         threadHistory: () =>
           new ThreadHistoryLogic({ bgModules: deps.bgModules }),

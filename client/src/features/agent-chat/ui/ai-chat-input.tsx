@@ -14,10 +14,10 @@ import { UnifiedComposer } from "@/features/shared-composer/ui/composer";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
-import { EditorVoiceInputTrigger } from "@/features/voice-input/ui/editor-voice-input";
 import { AIChatComposerVoiceFooter } from "./composer-voice-footer";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
+  EditorVoiceInputTrigger,
   MemexEditor,
   SearchComponent,
   TagPicker,
