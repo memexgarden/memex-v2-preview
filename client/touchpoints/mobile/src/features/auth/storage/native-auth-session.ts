@@ -1,24 +1,14 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { canonicalMobileBackendOrigin } from "~/utils/backend-origin";
+import type {
+  NativeAuthSessionAsyncStorage,
+  NativeAuthSessionStorageInterface,
+  NativeAuthSessionStorageOptions,
+} from "./types";
 
 const NATIVE_AUTH_SESSION_STORAGE_KEY = "memex-mobile-native-auth-session-v1";
 const NATIVE_AUTH_SESSION_SCOPED_STORAGE_KEY_PREFIX =
   "memex-mobile-native-auth-session-v2";
-
-export interface NativeAuthSessionAsyncStorage {
-  getItem(key: string): Promise<string | null>;
-  setItem(key: string, value: string): Promise<void>;
-  removeItem(key: string): Promise<void>;
-}
-
-export interface NativeAuthSessionStorageInterface {
-  getAuthSession(): Promise<AuthSessionPayload | null>;
-  setAuthSession(session: AuthSessionPayload | null): Promise<void>;
-}
-
-export interface NativeAuthSessionStorageOptions {
-  storageScope: string;
-}
 
 export function createNativeAuthSessionStorageScope(params: {
   dashboardUrl?: string;
@@ -85,19 +75,20 @@ function isAuthSessionPayload(value: unknown): value is AuthSessionPayload {
 }
 
 export class NativeAuthSessionStorage implements NativeAuthSessionStorageInterface {
-  private readonly storageScope: string;
   private readonly scopedStorageKey: string;
 
   constructor(
-    private readonly asyncStorage: NativeAuthSessionAsyncStorage,
-    options: NativeAuthSessionStorageOptions,
+    private readonly deps: NativeAuthSessionStorageOptions & {
+      asyncStorage: NativeAuthSessionAsyncStorage;
+    },
   ) {
-    this.storageScope = options.storageScope;
-    this.scopedStorageKey = `${NATIVE_AUTH_SESSION_SCOPED_STORAGE_KEY_PREFIX}:${getStorageScopeKey(options.storageScope) || "default"}`;
+    this.scopedStorageKey = `${NATIVE_AUTH_SESSION_SCOPED_STORAGE_KEY_PREFIX}:${getStorageScopeKey(deps.storageScope) || "default"}`;
   }
 
   async getAuthSession(): Promise<AuthSessionPayload | null> {
-    const storedValue = await this.asyncStorage.getItem(this.scopedStorageKey);
+    const storedValue = await this.deps.asyncStorage.getItem(
+      this.scopedStorageKey,
+    );
 
     if (!storedValue) {
       return null;
@@ -105,7 +96,7 @@ export class NativeAuthSessionStorage implements NativeAuthSessionStorageInterfa
 
     try {
       const parsed = JSON.parse(storedValue);
-      return isStoredNativeAuthSession(parsed, this.storageScope)
+      return isStoredNativeAuthSession(parsed, this.deps.storageScope)
         ? parsed.session
         : null;
     } catch {
@@ -116,17 +107,17 @@ export class NativeAuthSessionStorage implements NativeAuthSessionStorageInterfa
   async setAuthSession(session: AuthSessionPayload | null): Promise<void> {
     if (!session) {
       await Promise.all([
-        this.asyncStorage.removeItem(this.scopedStorageKey),
-        this.asyncStorage.removeItem(NATIVE_AUTH_SESSION_STORAGE_KEY),
+        this.deps.asyncStorage.removeItem(this.scopedStorageKey),
+        this.deps.asyncStorage.removeItem(NATIVE_AUTH_SESSION_STORAGE_KEY),
       ]);
       return;
     }
 
-    await this.asyncStorage.setItem(
+    await this.deps.asyncStorage.setItem(
       this.scopedStorageKey,
       JSON.stringify({
         v: 2,
-        storageScope: this.storageScope,
+        storageScope: this.deps.storageScope,
         session,
       } satisfies StoredNativeAuthSession),
     );

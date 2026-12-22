@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { NativeAuthSessionStorageInterface } from "../storage";
+import type { NativeAuthSessionStorageInterface } from "../storage/types";
 import type { AuthBackgroundRemoteInterface } from "./types";
 
 type AuthBackgroundDeps = { storage: NativeAuthSessionStorageInterface };
@@ -19,5 +19,3 @@ export class AuthBackgroundLogic extends Logic<
     };
   }
 }
-
-export type { AuthBackgroundRemoteInterface } from "./types";

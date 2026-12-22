@@ -1,4 +1,4 @@
-import type { NativeAuthSessionStorage } from "~/features/auth/storage";
+import type { NativeAuthSessionStorageInterface } from "~/features/auth/storage/types";
 import type {
   MobileContentScriptAsyncStorage,
   MobileContentScriptSourceFileStorage,
@@ -8,6 +8,6 @@ import type { ShellThemeStorage } from "~/features/global-ui-state/storage";
 export interface MobileStorageModules {
   asyncStorage: MobileContentScriptAsyncStorage;
   fileSystem: MobileContentScriptSourceFileStorage;
-  nativeAuthSession: NativeAuthSessionStorage;
+  nativeAuthSession: NativeAuthSessionStorageInterface;
   shellTheme: ShellThemeStorage;
 }

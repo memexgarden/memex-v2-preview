@@ -49,7 +49,8 @@ export function setupTestStorage(): MobileStorageModules {
   return {
     asyncStorage,
     fileSystem,
-    nativeAuthSession: new NativeAuthSessionStorage(asyncStorage, {
+    nativeAuthSession: new NativeAuthSessionStorage({
+      asyncStorage,
       storageScope: "test",
     }),
     shellTheme: new ShellThemeStorage({ asyncStorage }),

@@ -1,9 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ExpoFileSystem from "expo-file-system/legacy";
-import {
-  NativeAuthSessionStorage,
-  type NativeAuthSessionStorageOptions,
-} from "~/features/auth/storage";
+import { NativeAuthSessionStorage } from "~/features/auth/storage";
+import type { NativeAuthSessionStorageOptions } from "~/features/auth/storage/types";
 import {
   ShellThemeStorage,
   readPreloadedShellTheme,
@@ -53,10 +51,10 @@ export function setupStorage(
   return {
     asyncStorage,
     fileSystem: ExpoFileSystem,
-    nativeAuthSession: new NativeAuthSessionStorage(
+    nativeAuthSession: new NativeAuthSessionStorage({
+      ...deps.nativeAuthSession,
       asyncStorage,
-      deps.nativeAuthSession,
-    ),
+    }),
     shellTheme: new ShellThemeStorage({ asyncStorage }),
   };
 }
