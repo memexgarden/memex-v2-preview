@@ -16,6 +16,7 @@ import type { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-
 import type { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 import type { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
 import type { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
+import type { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -40,7 +41,6 @@ export type GlobalUIHost = {
   emitSharedEvent: (event: ExtUIEvent) => void;
   getActiveEditor: HostLogic["getActiveEditor"];
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
-  requestUpgradeFlow: HostLogic["requestUpgradeFlow"];
   annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
   ensureValidContext: HostLogic["ensureValidContext"];
   getRootReferencesFromContentReferences: HostLogic["getRootReferencesFromContentReferences"];
@@ -52,7 +52,6 @@ export type GlobalUIHost = {
   shouldSubscribeToContentChanges: HostLogic["shouldSubscribeToContentChanges"];
   getErrorCode: HostLogic["getErrorCode"];
   saveCurrentPage: HostLogic["saveCurrentPage"];
-  showOutOfCreditsOverlay: HostLogic["showOutOfCreditsOverlay"];
   getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
   refreshGlobalState: HostLogic["refreshGlobalState"];
   setUserState: HostLogic["setUserState"];
@@ -67,12 +66,18 @@ export type GlobalUILinks = {
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
+  hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
+  requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
+  showOutOfCreditsOverlay: GlobalUIEntitlementsController["showOutOfCreditsOverlay"];
+  showUpgradeErrorOverlay: GlobalUIOverlayController["showUpgradeErrorOverlay"];
+  showUpgradeStatusOverlay: GlobalUIOverlayController["showUpgradeStatusOverlay"];
+  showUpgradeSuccessOverlay: GlobalUIOverlayController["showUpgradeSuccessOverlay"];
   startCurrentUserBootBundle: GlobalUICurrentUserLoadController["startCurrentUserBootBundle"];
   stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];
   takeLibraryBootBundle: GlobalUICurrentUserLoadController["takeLibraryBootBundle"];

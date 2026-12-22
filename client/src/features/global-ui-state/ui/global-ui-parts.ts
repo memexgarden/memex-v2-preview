@@ -10,6 +10,7 @@ import { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-co
 import { GlobalUIPageSaveController } from "./global-ui-page-save-controller";
 import { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 import { GlobalUIBootController } from "./global-ui-boot-controller";
+import { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -24,6 +25,7 @@ export type GlobalUIParts = {
   pageSave: GlobalUIPageSaveController;
   currentUserLoad: GlobalUICurrentUserLoadController;
   boot: GlobalUIBootController;
+  entitlements: GlobalUIEntitlementsController;
 };
 
 /**
@@ -45,18 +47,30 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.currentUserLoad.confirmCachedUserSession(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
+    hideFullScreenOverlay: (...args) =>
+      parts.overlays.hideFullScreenOverlay(...args),
     loadCurrentUserState: (...args) =>
       parts.currentUserLoad.loadCurrentUserState(...args),
     loadCurrentUserStateFromBootBundle: (...args) =>
       parts.currentUserLoad.loadCurrentUserStateFromBootBundle(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
+    requestUpgradeFlow: (...args) =>
+      parts.entitlements.requestUpgradeFlow(...args),
     setCurrentUserPublicProfileHydratedUserId: (...args) =>
       parts.publicProfiles.setCurrentUserPublicProfileHydratedUserId(...args),
     setSaveContentBulkImportPollState: (...args) =>
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
     showFullScreenOverlay: (...args) =>
       parts.overlays.showFullScreenOverlay(...args),
+    showOutOfCreditsOverlay: (...args) =>
+      parts.entitlements.showOutOfCreditsOverlay(...args),
+    showUpgradeErrorOverlay: (...args) =>
+      parts.overlays.showUpgradeErrorOverlay(...args),
+    showUpgradeStatusOverlay: (...args) =>
+      parts.overlays.showUpgradeStatusOverlay(...args),
+    showUpgradeSuccessOverlay: (...args) =>
+      parts.overlays.showUpgradeSuccessOverlay(...args),
     startCurrentUserBootBundle: (...args) =>
       parts.currentUserLoad.startCurrentUserBootBundle(...args),
     stopSaveContentBulkImportPolling: (...args) =>
@@ -81,6 +95,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     pageSave: new GlobalUIPageSaveController(deps),
     currentUserLoad: new GlobalUICurrentUserLoadController(deps),
     boot: new GlobalUIBootController(deps),
+    entitlements: new GlobalUIEntitlementsController(deps),
   };
   return parts;
 }

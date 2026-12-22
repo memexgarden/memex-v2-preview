@@ -154,11 +154,6 @@ import {
   createMobileShellColorThemeChangedMessage,
   isMobileShellColorThemeSyncMessage,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import {
-  getTotalUsageBalanceMicros as getEntitlementTotalUsageBalanceMicros,
-  hasSufficientUsageBalanceMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
-import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
 import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
@@ -404,7 +399,6 @@ export abstract class BaseGlobalUILogic<
     getActiveEditor: (...args) => this.getActiveEditor(...args),
     reportContentProcessingError: (...args) =>
       this.reportContentProcessingError(...args),
-    requestUpgradeFlow: (...args) => this.requestUpgradeFlow(...args),
     annotationIdsAwaitingReadConfirmation:
       this.annotationIdsAwaitingReadConfirmation,
     ensureValidContext: (...args) => this.ensureValidContext(...args),
@@ -418,7 +412,6 @@ export abstract class BaseGlobalUILogic<
       this.shouldSubscribeToContentChanges(...args),
     getErrorCode: (...args) => this.getErrorCode(...args),
     saveCurrentPage: (...args) => this.saveCurrentPage(...args),
-    showOutOfCreditsOverlay: (...args) => this.showOutOfCreditsOverlay(...args),
     getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
     refreshGlobalState: (...args) => this.refreshGlobalState(...args),
     setUserState: (...args) => this.setUserState(...args),
@@ -446,6 +439,16 @@ export abstract class BaseGlobalUILogic<
   readonly cancelPageDelete = this.parts.pageSave.cancelPageDelete;
   readonly confirmPageDelete = this.parts.pageSave.confirmPageDelete;
   readonly whenDeferredBootReleased = this.parts.boot.whenDeferredBootReleased;
+  readonly syncEntitlementsState =
+    this.parts.entitlements.syncEntitlementsState;
+  readonly refreshEntitlementsOnce =
+    this.parts.entitlements.refreshEntitlementsOnce;
+  readonly refreshEntitlementsFromSourceOfTruth =
+    this.parts.entitlements.refreshEntitlementsFromSourceOfTruth;
+  readonly requestUpgradeFlow = this.parts.entitlements.requestUpgradeFlow;
+  readonly ensureCreditsOrPromptUpgrade =
+    this.parts.entitlements.ensureCreditsOrPromptUpgrade;
+  readonly setUsageEntitlement = this.parts.entitlements.setUsageEntitlement;
   readonly releaseDeferredBootBundle =
     this.parts.boot.releaseDeferredBootBundle;
   readonly loadLibraryResourcesIntoGlobalCache =
@@ -517,7 +520,6 @@ export abstract class BaseGlobalUILogic<
   private activeBlockingProcesses = 0;
   private inFlightSourceContentSaveCount = new Map<string, number>();
   private processedAgentStateChangeEventIds = new Set<string>();
-  private activeUpgradeFlow: Promise<UpgradeFlowResult> | null = null;
   protected transientState: Record<string, unknown> = {};
   protected editorRefs: Record<string, MemexEditorRef> = {};
   private editorGenerations: Record<string, number> = {};
@@ -571,7 +573,8 @@ export abstract class BaseGlobalUILogic<
           },
           ensureCreditsOrPromptUpgrade: (params) =>
             this.ensureCreditsOrPromptUpgrade(params),
-          showOutOfCreditsOverlay: () => this.showOutOfCreditsOverlay(),
+          showOutOfCreditsOverlay: () =>
+            this.parts.entitlements.showOutOfCreditsOverlay(),
           reportProcessingError: (error, step) =>
             this.reportContentProcessingError(error, step),
           recordUrlImportFailure: (params) =>
@@ -1043,7 +1046,8 @@ export abstract class BaseGlobalUILogic<
     },
   ): void {
     const previousUserId = this.state.user?.id?.trim() ?? null;
-    const nextEntitlements = this.resolveNextEntitlementsForUser(user, options);
+    const nextEntitlements =
+      this.parts.entitlements.resolveNextEntitlementsForUser(user, options);
     const builtUser = user
       ? {
           ...user,
@@ -1102,6 +1106,12 @@ export abstract class BaseGlobalUILogic<
   /** Re-evaluates the content-changes Realtime subscription of this tab. */
   protected refreshContentChangesSubscription(): void {
     this.parts.contentChanges.refreshContentChangesSubscription();
+  }
+
+  protected setUserEntitlementsState(
+    entitlements: UsageEntitlement | null,
+  ): void {
+    this.parts.entitlements.setUserEntitlementsState(entitlements);
   }
 
   /**
@@ -1206,389 +1216,6 @@ export abstract class BaseGlobalUILogic<
     );
     this.emitSharedEvent({ type: "contentEntitiesResyncRequired" });
   }
-
-  private resolveNextEntitlementsForUser(
-    user: UserDoc | null,
-    options?: {
-      trustUserEntitlements?: boolean;
-    },
-  ): UsageEntitlement | null {
-    if (!user) {
-      return null;
-    }
-
-    if (options?.trustUserEntitlements) {
-      return user.entitlements ?? null;
-    }
-
-    if (this.state.user?.id !== user.id) {
-      return user.entitlements ?? null;
-    }
-
-    const incomingEntitlements = user.entitlements ?? null;
-    const currentEntitlements = this.getCurrentEntitlements();
-
-    if (!currentEntitlements) {
-      return incomingEntitlements;
-    }
-
-    if (!incomingEntitlements) {
-      return currentEntitlements;
-    }
-
-    if (incomingEntitlements.updatedAt > currentEntitlements.updatedAt) {
-      return incomingEntitlements;
-    }
-
-    if (incomingEntitlements.updatedAt < currentEntitlements.updatedAt) {
-      return currentEntitlements;
-    }
-
-    if (
-      this.hasCreditsRemaining(currentEntitlements) &&
-      !this.hasCreditsRemaining(incomingEntitlements)
-    ) {
-      return currentEntitlements;
-    }
-
-    if (
-      currentEntitlements.status === "active" &&
-      incomingEntitlements.status !== "active"
-    ) {
-      return currentEntitlements;
-    }
-
-    return incomingEntitlements;
-  }
-
-  private getCurrentEntitlements(): UsageEntitlement | null {
-    return this.state.user?.entitlements ?? null;
-  }
-
-  protected setUserEntitlementsState(
-    entitlements: UsageEntitlement | null,
-  ): void {
-    const user = this.state.user;
-    if (
-      !user ||
-      areCacheValuesEqual(user.entitlements, entitlements ?? undefined)
-    ) {
-      return;
-    }
-    this.setSharedState({
-      user: {
-        ...user,
-        entitlements: entitlements ?? undefined,
-      },
-    });
-  }
-
-  async syncEntitlementsState(
-    entitlements: UsageEntitlement | null,
-  ): Promise<void> {
-    this.setUserEntitlementsState(entitlements);
-    await this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements);
-  }
-
-  private hasCreditsRemaining(entitlements: UsageEntitlement | null): boolean {
-    return Boolean(
-      entitlements && getEntitlementTotalUsageBalanceMicros(entitlements) > 0,
-    );
-  }
-
-  private hasEnoughCreditsForClientAction(
-    entitlements: UsageEntitlement | null,
-  ): boolean {
-    return hasSufficientUsageBalanceMicros(
-      getEntitlementTotalUsageBalanceMicros(entitlements),
-      CLIENT_ACTION_MIN_START_USAGE_MICROS,
-    );
-  }
-
-  private didEntitlementsChange(
-    previous: UsageEntitlement | null,
-    next: UsageEntitlement | null,
-  ): boolean {
-    if (!previous || !next) {
-      return previous !== next;
-    }
-
-    return (
-      previous.updatedAt !== next.updatedAt ||
-      previous.status !== next.status ||
-      previous.usageBalancePaygMicros !== next.usageBalancePaygMicros ||
-      previous.usageBalanceSubscriptionMicros !==
-        next.usageBalanceSubscriptionMicros ||
-      previous.lemonsqueezyId !== next.lemonsqueezyId
-    );
-  }
-
-  refreshEntitlementsOnce = async (): Promise<UsageEntitlement | null> => {
-    const signal = this.signal;
-    const entitlements =
-      this.getCurrentEntitlements() ??
-      (await this.deps.bgModules.auth.getCachedCurrentUser())?.entitlements ??
-      null;
-    this.setUserEntitlementsState(entitlements);
-    if (signal.aborted) return entitlements;
-    await this.deps.bgModules.auth.setCurrentUserEntitlementsInMemory(
-      entitlements,
-    );
-    return entitlements;
-  };
-
-  refreshEntitlementsFromSourceOfTruth = async (params?: {
-    previousEntitlements?: UsageEntitlement | null;
-    requireCredits?: boolean;
-    requireChange?: boolean;
-    timeoutMs?: number;
-    intervalMs?: number;
-  }): Promise<UsageEntitlement | null> => {
-    const previousEntitlements =
-      params?.previousEntitlements ?? this.getCurrentEntitlements();
-    const requireCredits = params?.requireCredits ?? false;
-    const requireChange = params?.requireChange ?? false;
-    const timeoutMs = params?.timeoutMs ?? 15000;
-    const intervalMs = params?.intervalMs ?? 500;
-    const startedAt = Date.now();
-    const signal = this.signal;
-
-    while (Date.now() - startedAt <= timeoutMs) {
-      signal.throwIfAborted();
-      const entitlements =
-        await this.deps.bgModules.entitlements.getEntitlements();
-      signal.throwIfAborted();
-      this.setUserEntitlementsState(entitlements);
-
-      const changeSatisfied =
-        !requireChange ||
-        this.didEntitlementsChange(previousEntitlements, entitlements);
-      const creditsSatisfied =
-        !requireCredits || this.hasCreditsRemaining(entitlements);
-
-      if (changeSatisfied && creditsSatisfied) {
-        await this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements);
-        return entitlements;
-      }
-
-      await new Promise<void>((resolve) => setTimeout(resolve, intervalMs));
-    }
-
-    throw new Error("Timed out waiting for entitlements to refresh");
-  };
-
-  requestUpgradeFlow = async (params: {
-    source: string;
-    /** False when the caller shows the loading and success states itself. */
-    showResultOverlay?: boolean;
-  }): Promise<UpgradeFlowResult> => {
-    const { upgradeFlow } = this.deps.services;
-    if (!upgradeFlow.hasNativePurchases()) {
-      this.showFullScreenOverlay("add-credits");
-      return {
-        requestId: generateUUID(),
-        source: params.source,
-        status: "opened-pricing",
-      };
-    }
-
-    if (this.activeUpgradeFlow) {
-      return this.activeUpgradeFlow;
-    }
-
-    const previousEntitlements = this.getCurrentEntitlements();
-    const shouldShowSyncOverlay =
-      params.source === "action-gate" || params.source === "shared-url-import";
-    const upgradePromise = (async () => {
-      const signal = this.signal;
-      const result = await upgradeFlow.requestUpgradeFlow({
-        source: params.source,
-        userId: this.state.user?.id,
-      });
-
-      if (
-        (result.status === "purchased" || result.status === "restored") &&
-        this.state.hasAuthSession
-      ) {
-        let syncedEntitlements =
-          this.getCurrentEntitlements() ?? previousEntitlements;
-        let syncMobilePurchaseError: unknown = null;
-
-        try {
-          const syncedMobilePurchase =
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user bought credits, so the purchase sync must finish after cleanup.
-            await this.deps.bgModules.entitlements.syncMobilePurchase();
-          const shouldTrustSyncedEntitlement =
-            syncedMobilePurchase.outcome === "up_to_date" ||
-            syncedMobilePurchase.outcome === "transferred";
-
-          // Transitional outcomes can contain stale snapshots while
-          // backend transfer/webhook propagation is still in flight.
-          if (
-            shouldTrustSyncedEntitlement &&
-            syncedMobilePurchase.entitlement
-          ) {
-            await this.syncEntitlementsState(syncedMobilePurchase.entitlement);
-          }
-
-          syncedEntitlements =
-            (shouldTrustSyncedEntitlement
-              ? syncedMobilePurchase.entitlement
-              : null) ?? this.getCurrentEntitlements();
-          const didSyncCredits =
-            shouldTrustSyncedEntitlement &&
-            this.didEntitlementsChange(
-              previousEntitlements,
-              syncedEntitlements,
-            ) &&
-            this.hasCreditsRemaining(syncedEntitlements);
-
-          if (didSyncCredits) {
-            if (params.showResultOverlay !== false) {
-              await this.parts.overlays.showUpgradeSuccessOverlay(
-                this.getTotalUsageBalanceMicros(syncedEntitlements),
-              );
-            }
-            return result;
-          }
-        } catch (error) {
-          syncMobilePurchaseError = error;
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase sync runs to the end after cleanup, so its failure is still logged.
-          this.deps.services.logger.error(
-            "Failed to sync mobile purchase directly",
-            { error },
-          );
-        }
-
-        if (params.showResultOverlay === false) {
-          return result;
-        }
-
-        if (!shouldShowSyncOverlay) {
-          void this.refreshEntitlementsFromSourceOfTruth({
-            previousEntitlements: syncedEntitlements ?? previousEntitlements,
-            requireChange: true,
-            requireCredits: true,
-            timeoutMs: 30000,
-          })
-            .then((refreshedEntitlements) =>
-              this.parts.overlays.showUpgradeSuccessOverlay(
-                this.getTotalUsageBalanceMicros(refreshedEntitlements),
-              ),
-            )
-            .catch((error) => {
-              if (!signal.aborted) {
-                this.deps.services.logger.error(
-                  "Failed to refresh entitlements after mobile upgrade",
-                  { error: syncMobilePurchaseError ?? error },
-                );
-              }
-            });
-
-          return result;
-        }
-
-        this.parts.overlays.showUpgradeStatusOverlay("syncing");
-
-        try {
-          const refreshedEntitlements =
-            await this.refreshEntitlementsFromSourceOfTruth({
-              previousEntitlements: syncedEntitlements ?? previousEntitlements,
-              requireChange: true,
-              requireCredits: true,
-              timeoutMs: 30000,
-            });
-          await this.parts.overlays.showUpgradeSuccessOverlay(
-            this.getTotalUsageBalanceMicros(refreshedEntitlements),
-          );
-        } catch (error) {
-          const syncErrorMessage =
-            syncMobilePurchaseError instanceof Error
-              ? syncMobilePurchaseError.message
-              : syncMobilePurchaseError != null
-                ? String(syncMobilePurchaseError)
-                : null;
-          const errorMessage =
-            error instanceof Error
-              ? error.message
-              : "Failed to refresh entitlements";
-
-          await this.parts.overlays.showUpgradeErrorOverlay(
-            syncErrorMessage == null
-              ? errorMessage
-              : `${syncErrorMessage}. ${errorMessage}`,
-          );
-
-          return {
-            ...result,
-            status: "error" as const,
-            error:
-              syncErrorMessage == null
-                ? errorMessage
-                : `${syncErrorMessage}. ${errorMessage}`,
-          };
-        }
-      }
-
-      return result;
-    })();
-
-    this.activeUpgradeFlow = upgradePromise;
-
-    try {
-      return await upgradePromise;
-    } finally {
-      if (this.activeUpgradeFlow === upgradePromise) {
-        this.activeUpgradeFlow = null;
-      }
-    }
-  };
-
-  ensureCreditsOrPromptUpgrade = async (params: {
-    source: string;
-  }): Promise<EnsureCreditsResult> => {
-    if (this.hasCreditsRemaining(this.getCurrentEntitlements())) {
-      return {
-        allowed: true,
-        reason: "has-credits",
-      };
-    }
-
-    const upgradeResult = await this.requestUpgradeFlow(params);
-    if (
-      (upgradeResult.status === "purchased" ||
-        upgradeResult.status === "restored") &&
-      this.hasCreditsRemaining(this.getCurrentEntitlements())
-    ) {
-      return {
-        allowed: true,
-        reason: "upgraded",
-        upgradeResult,
-      };
-    }
-
-    if (upgradeResult.status === "opened-pricing") {
-      return {
-        allowed: false,
-        reason: "opened-pricing",
-        upgradeResult,
-      };
-    }
-
-    if (upgradeResult.status === "cancelled") {
-      return {
-        allowed: false,
-        reason: "cancelled",
-        upgradeResult,
-      };
-    }
-
-    return {
-      allowed: false,
-      reason: "error",
-      upgradeResult,
-    };
-  };
 
   setCurrentUser(user: ExtGlobalUIState["user"]): void {
     this.setSharedState({ user });
@@ -1752,10 +1379,6 @@ export abstract class BaseGlobalUILogic<
     this.setSharedState({
       contentEntities: reconciled.entries,
     });
-  }
-
-  setUsageEntitlement(entitlements: UsageEntitlement | null): void {
-    this.setUserEntitlementsState(entitlements);
   }
 
   activateViewerContent(
@@ -2948,7 +2571,8 @@ export abstract class BaseGlobalUILogic<
             return;
           }
 
-          const previousEntitlements = this.getCurrentEntitlements();
+          const previousEntitlements =
+            this.parts.entitlements.getCurrentEntitlements();
           const isLoadAlreadyRunning = this.state.loadState === "running";
           this.setUserState(event.user, event.hasAuthSession);
           if (didAuthSessionChange || didUserIdentityChange) {
@@ -2960,7 +2584,7 @@ export abstract class BaseGlobalUILogic<
           } else {
             this.parts.saveNotification.remindWhenCreditsRunLow(
               previousEntitlements,
-              this.getCurrentEntitlements(),
+              this.parts.entitlements.getCurrentEntitlements(),
             );
             await this.plugins.settings.syncFromUserProfile(event.user);
             void this.plugins.onboarding.refreshForCurrentPage();
@@ -3269,45 +2893,22 @@ export abstract class BaseGlobalUILogic<
     // False for actions that do not cost credits, such as asking the AI.
     requiresCredits?: boolean;
   }): boolean => {
-    const entitlements = this.getCurrentEntitlements();
+    const entitlements = this.parts.entitlements.getCurrentEntitlements();
     if (!entitlements) {
       if (options?.showPricingModal) {
-        this.showOutOfCreditsOverlay();
+        this.parts.entitlements.showOutOfCreditsOverlay();
       }
       return false;
     }
     const hasEnoughCredits =
       options?.requiresCredits === false ||
-      this.hasEnoughCreditsForClientAction(entitlements);
+      this.parts.entitlements.hasEnoughCreditsForClientAction(entitlements);
     if (!hasEnoughCredits && options?.showPricingModal) {
-      this.showOutOfCreditsOverlay();
+      this.parts.entitlements.showOutOfCreditsOverlay();
       return false;
     }
     return hasEnoughCredits;
   };
-
-  private showOutOfCreditsOverlay(): void {
-    this.showFullScreenOverlay(
-      "out-of-credits",
-      {
-        onAddCredits: () => {
-          this.hideFullScreenOverlay();
-          void this.requestUpgradeFlow({
-            source: "out-of-credits",
-          });
-        },
-      },
-      "document-body",
-      false,
-      true,
-    );
-  }
-
-  private getTotalUsageBalanceMicros(
-    entitlements: UsageEntitlement | null,
-  ): number {
-    return getEntitlementTotalUsageBalanceMicros(entitlements);
-  }
 
   generateContentId = async (contentType: ContentType) => {
     if (contentType === "annotation" || contentType === "image") {
