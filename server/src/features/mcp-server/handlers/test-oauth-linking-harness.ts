@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/discovery";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { SelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
@@ -335,4 +335,32 @@ export async function callMcpInitialize(
       }),
     }),
   );
+}
+
+/**
+ * Registers the hooks of the linking suite: each test starts without the OAuth
+ * origin variables and gets them and the mocks back after it.
+ */
+export function clearMcpOAuthEnvForEachTest() {
+  const originalPublicOrigin = process.env.MEMEX_PUBLIC_ORIGIN;
+  const originalMcpAuthUrl = process.env.MEMEX_MCP_AUTH_URL;
+
+  beforeEach(() => {
+    delete process.env.MEMEX_PUBLIC_ORIGIN;
+    delete process.env.MEMEX_MCP_AUTH_URL;
+  });
+
+  afterEach(() => {
+    if (originalPublicOrigin === undefined) {
+      delete process.env.MEMEX_PUBLIC_ORIGIN;
+    } else {
+      process.env.MEMEX_PUBLIC_ORIGIN = originalPublicOrigin;
+    }
+    if (originalMcpAuthUrl === undefined) {
+      delete process.env.MEMEX_MCP_AUTH_URL;
+    } else {
+      process.env.MEMEX_MCP_AUTH_URL = originalMcpAuthUrl;
+    }
+    vi.restoreAllMocks();
+  });
 }
