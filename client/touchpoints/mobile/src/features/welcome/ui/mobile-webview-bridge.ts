@@ -23,7 +23,7 @@ import {
 import {
   parseMobileShareBridgeRequest,
   type MobileShareBridgeRequest,
-} from "@app/common/features/mobile-share/mobile-share-bridge";
+} from "@app/common/features/mobile-share/types";
 import {
   parseMobileBrowserBridgeMessage,
   parseMobilePageBridgeMessage,

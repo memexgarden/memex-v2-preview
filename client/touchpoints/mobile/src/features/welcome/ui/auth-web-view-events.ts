@@ -13,7 +13,7 @@ import {
   MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
   MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
 } from "@app/common/features/entitlements/types";
-import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
+import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/types";
 import { MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE } from "@app/common/features/self-hosting/mobile-instance-bridge";
 import {
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,

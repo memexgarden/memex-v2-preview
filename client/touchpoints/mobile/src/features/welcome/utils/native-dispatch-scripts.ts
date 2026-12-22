@@ -15,7 +15,7 @@ import {
 import {
   MOBILE_SHARE_RESULT_EVENT_TYPE,
   type MobileShareBridgeResult,
-} from "@app/common/features/mobile-share/mobile-share-bridge";
+} from "@app/common/features/mobile-share/types";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
   type MobileBrowserBridgeMessage,
