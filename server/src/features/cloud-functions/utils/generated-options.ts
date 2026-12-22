@@ -2,7 +2,7 @@
 // Do not edit manually.
 
 import type { FunctionHandlerOptions } from "../../core/handlers/types";
-import type { RegisteredFunctionName } from "./registry";
+import type { RegisteredFunctionName } from "../types";
 
 export async function loadRegisteredFunctionOptions(
   name: RegisteredFunctionName,

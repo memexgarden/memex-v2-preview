@@ -71,9 +71,12 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
   const publicGatewayRuntime = createPublicGatewayRuntime(config);
 
   const getFunctionRuntime = createLazyLoader(async () => {
-    const { createSelfHostedFunctionRuntime } =
-      await import("./function-runtime");
-    return createSelfHostedFunctionRuntime({ config, logger });
+    const [{ createSelfHostedFunctionRuntime }, functionNames] =
+      await Promise.all([
+        import("./function-runtime"),
+        dependencies.loadFunctionNames(),
+      ]);
+    return createSelfHostedFunctionRuntime({ config, logger, functionNames });
   });
   const getPairingRuntime = createLazyLoader(async () => {
     const { createExtensionPairingRuntime } = await import("./pairing-runtime");

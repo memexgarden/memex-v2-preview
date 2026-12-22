@@ -4,10 +4,8 @@ import {
   invokeDirectFunction,
   invokeDirectStreamFunction,
 } from "./direct-invoke";
-import {
-  registeredFunctionKinds,
-  type RegisteredUnaryFunctionName,
-} from "./registry";
+import type { RegisteredUnaryFunctionName } from "../types";
+import { registeredFunctionKinds } from "./registry";
 
 const unaryNames = Object.entries(registeredFunctionKinds)
   .filter(([, kind]) => kind === "unary")

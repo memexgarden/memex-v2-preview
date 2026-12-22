@@ -1,17 +1,23 @@
 import path from "node:path";
 import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
+import type { RegisteredFunctionNames } from "../../cloud-functions/types";
 import type { SelfHostedServerConfig } from "../../self-hosting/runtime/config";
 import { createConsoleLogger } from "./create-console-logger";
 
 /**
- * The Storage and Logic of the self-hosted server. Each `load` function imports
- * its code on the first call, so that the server starts without it.
+ * What the self-hosted server needs from other files: the registered function
+ * names, Storage and Logic. Each `load` function imports its code on the first
+ * call, so that the server starts without it.
  */
 export function createSelfHostedServerDependencies(
   config: SelfHostedServerConfig,
 ) {
   return {
     logger: createConsoleLogger(),
+
+    loadFunctionNames(): Promise<RegisteredFunctionNames> {
+      return import("../../cloud-functions/utils/registry");
+    },
 
     async loadUpdatePreferencesStorage() {
       const { UpdatePreferencesStorage } =

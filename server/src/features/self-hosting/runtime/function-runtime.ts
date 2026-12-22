@@ -13,11 +13,10 @@ import {
   invokeDirectStreamFunction,
 } from "~/features/cloud-functions/utils/direct-invoke";
 import { loadRegisteredFunctionOptions } from "~/features/cloud-functions/utils/generated-options";
-import {
-  isRegisteredStreamFunctionName,
-  isRegisteredUnaryFunctionName,
-  type RegisteredFunctionName,
-} from "~/features/cloud-functions/utils/registry";
+import type {
+  RegisteredFunctionName,
+  RegisteredFunctionNames,
+} from "~/features/cloud-functions/types";
 import type {
   BackgroundFunctionTaskTracker,
   FunctionHandlerDeps,
@@ -114,7 +113,10 @@ function createBackgroundTaskTracker(
   };
 }
 
-function getFunctionName(pathname: string): RegisteredFunctionName | null {
+function getFunctionName(
+  pathname: string,
+  functionNames: RegisteredFunctionNames,
+): RegisteredFunctionName | null {
   if (!pathname.startsWith(FUNCTION_PATH_PREFIX)) return null;
   const rawName = pathname.slice(FUNCTION_PATH_PREFIX.length).split("/", 1)[0];
   if (!rawName) return null;
@@ -126,8 +128,8 @@ function getFunctionName(pathname: string): RegisteredFunctionName | null {
     return null;
   }
 
-  return isRegisteredUnaryFunctionName(name) ||
-    isRegisteredStreamFunctionName(name)
+  return functionNames.isRegisteredUnaryFunctionName(name) ||
+    functionNames.isRegisteredStreamFunctionName(name)
     ? name
     : null;
 }
@@ -206,10 +208,12 @@ function getErrorMessage(error: unknown): {
 export function createSelfHostedFunctionRuntime({
   config,
   logger,
+  functionNames,
   createServices,
 }: {
   config: SelfHostedServerConfig;
   logger: LoggerServiceInterface;
+  functionNames: RegisteredFunctionNames;
   /** Supplies the Services in place of the production ones. Test mode needs it. */
   createServices?: () => FunctionHandlerDeps["services"];
 }) {
@@ -255,10 +259,10 @@ export function createSelfHostedFunctionRuntime({
           backgroundWorkerFunctionNames.has(name),
           nestedUserId === userId ? authClaims : null,
         );
-        if (isRegisteredUnaryFunctionName(name)) {
+        if (functionNames.isRegisteredUnaryFunctionName(name)) {
           return invokeDirectFunction(name, input as never, nestedDependencies);
         }
-        if (isRegisteredStreamFunctionName(name)) {
+        if (functionNames.isRegisteredStreamFunctionName(name)) {
           return invokeDirectStreamFunction(
             name,
             input as never,
@@ -277,7 +281,7 @@ export function createSelfHostedFunctionRuntime({
       response: ServerResponse;
       url: URL;
     }): Promise<void> {
-      const functionName = getFunctionName(params.url.pathname);
+      const functionName = getFunctionName(params.url.pathname, functionNames);
       if (!functionName) {
         await writeWebResponse({
           requestMethod: params.request.method ?? "GET",
@@ -471,7 +475,9 @@ export function createSelfHostedFunctionRuntime({
           hasServiceAuth,
           authClaims,
         );
-        const result = isRegisteredStreamFunctionName(functionName)
+        const result = functionNames.isRegisteredStreamFunctionName(
+          functionName,
+        )
           ? await invokeDirectStreamFunction(
               functionName,
               input as never,

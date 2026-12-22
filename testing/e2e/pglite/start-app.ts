@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
+import * as functionNames from "../../../server/src/features/cloud-functions/utils/registry.ts";
 import { createTestBackendServices } from "../../../server/src/features/core/tests/test-services.ts";
 import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/runtime/function-runtime.ts";
 import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/runtime/static-web.ts";
@@ -83,6 +84,7 @@ const logger = new ConsoleLoggerService({ minLevel: "info" });
 const functions = createSelfHostedFunctionRuntime({
   config,
   logger,
+  functionNames,
   createServices: () => createTestBackendServices(),
 });
 setExperimental("storage", true);

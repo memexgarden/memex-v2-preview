@@ -2,10 +2,12 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   isRegisteredStreamFunctionName,
   isRegisteredUnaryFunctionName,
-  type RegisteredFunctionIOMap,
-  type RegisteredStreamFunctionName,
-  type RegisteredUnaryFunctionName,
 } from "./registry";
+import type {
+  RegisteredFunctionIOMap,
+  RegisteredStreamFunctionName,
+  RegisteredUnaryFunctionName,
+} from "../types";
 
 async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
   name: Name,
