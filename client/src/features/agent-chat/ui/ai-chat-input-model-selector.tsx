@@ -99,7 +99,9 @@ export const AIChatInputModelSelector = ({
         aria-expanded={isModelDropdownOpen}
         aria-label={selectedModelLabel}
         disabled={props.readOnly || props.modelSelectionEnabled === false}
-        onClick={() => props.logic.toggleComposerModelDropdown(props.editorId)}
+        onClick={() =>
+          props.logic.composer.toggleComposerModelDropdown(props.editorId)
+        }
         ref={(element) => composerLogic.setModelSelectorButtonElement(element)}
         variant="ghost"
         type={"button"}
@@ -115,7 +117,10 @@ export const AIChatInputModelSelector = ({
           <AIChatModelSelectorDropdown
             targetRef={composerState.modelSelectorButtonElement}
             onClose={() =>
-              props.logic.setComposerModelDropdownOpen(props.editorId, false)
+              props.logic.composer.setComposerModelDropdownOpen(
+                props.editorId,
+                false,
+              )
             }
             providers={props.modelPickerProviders ?? []}
             modelsByProvider={props.modelPickerModels ?? {}}

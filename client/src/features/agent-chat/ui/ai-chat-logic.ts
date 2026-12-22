@@ -9,7 +9,6 @@ import { ThreadHistoryLogic } from "./thread-history-logic";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
 
 import { MemexEditorRef } from "@/features/editor/ui";
-import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import {
   ContentEntity,
   TagEntity,
@@ -20,17 +19,13 @@ import type { SearchChunkContext } from "@app/common/features/cloud-functions/se
 import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
-import {
-  EditorVoiceInputCollectionLogic,
-  type EditorVoiceInputLogic,
-} from "@/features/voice-input/ui/editor-voice-input/logic";
+import { EditorVoiceInputCollectionLogic } from "@/features/voice-input/ui/editor-voice-input/logic";
 import { getTextContent } from "./chat-message-helpers";
 import type {
   AIChatComposerProps,
   AIChatReferenceRequest,
 } from "./ai-chat-composer-types";
 import type {
-  AIChatComposerUiState,
   AIChatLogicIdentityDependencies,
   AIChatLogicProps,
   AIChatPlugins,
@@ -41,6 +36,7 @@ import type {
 import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
 import { createInitialAIChatState } from "../utils/ai-chat-initial-state";
 import { createAIChatModelSelectionActions } from "./ai-chat-model-selection-actions";
+import { createAIChatComposerActions } from "./ai-chat-composer-actions";
 import type {
   AIChatLogicFields,
   AIChatOperationContext,
@@ -52,24 +48,6 @@ import {
   toggleAgentActivitySection,
   toggleAgentApprovalAction,
 } from "./ai-chat-agent-activity";
-import { confirmMessage } from "./ai-chat-composer-confirm";
-import {
-  getComposerUiState,
-  getComposerVoiceInputLogic,
-  getInstantExecuteDraftContent,
-  hasPendingInstantExecuteCommand,
-  isInstantExecuteInFlight,
-  markComposerInitialDisplayReady,
-  onComposerActivation,
-  onComposerConfirm,
-  onComposerContentChanged,
-  onInactiveComposerMouseDown,
-  setComposerEditorRef,
-  setComposerModelDropdownOpen,
-  setComposerOpenRouterKeyManagerOpen,
-  toggleComposerModelDropdown,
-  updateComposer,
-} from "./ai-chat-composer-state";
 import {
   applyPromptTemplate,
   continueReadOnlyThreadInNewThread,
@@ -95,8 +73,6 @@ import {
 } from "./ai-chat-initialization";
 import {
   handleMessageListScroll,
-  isInitialComposerEditorReady,
-  markInitialComposerEditorReady,
   setChatSurfaceElement,
   setMessageListElement,
   setThreadComposerOverlayElement,
@@ -272,6 +248,7 @@ export class AIChatLogic extends Logic<
     waitForInitialization: (...args) =>
       waitForInitialization(this.ctx, ...args),
   };
+  readonly composer = createAIChatComposerActions(this.ctx);
   readonly modelSelection = createAIChatModelSelectionActions(this.ctx);
   private readonly shareButtonMutableRef: {
     current: HTMLButtonElement | null;
@@ -281,141 +258,6 @@ export class AIChatLogic extends Logic<
 
   protected onInputsChange(previous: AIChatLogicProps): void {
     applyChatInputs(this.ctx, previous);
-  }
-
-  getComposerUiState(
-    editorId: string,
-    state = this.state,
-  ): AIChatComposerUiState {
-    return getComposerUiState(this.ctx, editorId, state);
-  }
-
-  /**
-   * Receives a composer's props after each commit, from the composer's own
-   * Logic, and reacts to the changes that need the chat Logic.
-   */
-  updateComposer(props: AIChatComposerProps): void {
-    return updateComposer(this.ctx, props);
-  }
-
-  /**
-   * Reads the global editor command queue live. Render passes the chat
-   * state so the value is read again on each chat state change.
-   */
-  hasPendingInstantExecuteCommand(
-    editorId: string,
-    _state: Readonly<AIChatState>,
-  ): boolean {
-    return hasPendingInstantExecuteCommand(this.ctx, editorId, _state);
-  }
-
-  /**
-   * An instant execute runs through the draft composer: the command fills
-   * and confirms it, then the send moves the draft into the thread. Until
-   * then the timeline shows the draft as already sent.
-   */
-  isInstantExecuteInFlight(
-    editorId: string,
-    state: Readonly<AIChatState>,
-  ): boolean {
-    return isInstantExecuteInFlight(this.ctx, editorId, state);
-  }
-
-  /** The prompt of an instant execute, before the composer holds it. */
-  getInstantExecuteDraftContent(
-    editorId: string,
-    draftContent: JSONContent,
-    _state: Readonly<AIChatState>,
-  ): JSONContent {
-    return getInstantExecuteDraftContent(
-      this.ctx,
-      editorId,
-      draftContent,
-      _state,
-    );
-  }
-
-  setComposerEditorRef(
-    editorId: string,
-    instance: MemexEditorRef | null,
-    forwardedRef?:
-      | ((instance: MemexEditorRef | null) => void)
-      | { current: MemexEditorRef | null }
-      | null,
-  ): void {
-    return setComposerEditorRef(this.ctx, editorId, instance, forwardedRef);
-  }
-
-  onComposerContentChanged(editorId: string, content: JSONContent): void {
-    return onComposerContentChanged(this.ctx, editorId, content);
-  }
-
-  onComposerConfirm(
-    editorId: string,
-    options?: EditorConfirmEditOptions,
-  ): void {
-    return onComposerConfirm(this.ctx, editorId, options);
-  }
-
-  /**
-   * The confirm action of a message's composer: sends the message, or queues
-   * it as a follow-up while a reply is streaming.
-   */
-  confirmMessage(
-    msg: AIChatState["messages"][number],
-    params: {
-      index: number;
-      isLastMessage: boolean;
-      debugAskAIEnabled: boolean;
-      options?: EditorConfirmEditOptions;
-    },
-  ): void {
-    return confirmMessage(this.ctx, msg, params);
-  }
-
-  onComposerActivation(editorId: string): void {
-    return onComposerActivation(this.ctx, editorId);
-  }
-
-  onInactiveComposerMouseDown(editorId: string): void {
-    return onInactiveComposerMouseDown(this.ctx, editorId);
-  }
-
-  toggleComposerModelDropdown(editorId: string): void {
-    return toggleComposerModelDropdown(this.ctx, editorId);
-  }
-
-  setComposerModelDropdownOpen(
-    editorId: string,
-    isModelDropdownOpen: boolean,
-  ): void {
-    return setComposerModelDropdownOpen(
-      this.ctx,
-      editorId,
-      isModelDropdownOpen,
-    );
-  }
-
-  setComposerOpenRouterKeyManagerOpen(
-    editorId: string,
-    isOpenRouterKeyManagerOpen: boolean,
-  ): void {
-    return setComposerOpenRouterKeyManagerOpen(
-      this.ctx,
-      editorId,
-      isOpenRouterKeyManagerOpen,
-    );
-  }
-
-  markComposerInitialDisplayReady(editorId: string): void {
-    return markComposerInitialDisplayReady(this.ctx, editorId);
-  }
-
-  getComposerVoiceInputLogic(
-    editorId: string,
-    props: AIChatComposerProps,
-  ): EditorVoiceInputLogic {
-    return getComposerVoiceInputLogic(this.ctx, editorId, props);
   }
 
   setChatSurfaceElement = (element: HTMLDivElement | null): void =>
@@ -441,14 +283,6 @@ export class AIChatLogic extends Logic<
 
   setShareButtonElement(element: HTMLButtonElement | null): void {
     this.shareButtonMutableRef.current = element;
-  }
-
-  markInitialComposerEditorReady(editorId: string): void {
-    return markInitialComposerEditorReady(this.ctx, editorId);
-  }
-
-  isInitialComposerEditorReady(editorId: string, state = this.state): boolean {
-    return isInitialComposerEditorReady(this.ctx, editorId, state);
   }
 
   openShareDropdown = (): void => {

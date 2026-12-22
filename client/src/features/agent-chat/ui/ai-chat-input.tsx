@@ -34,7 +34,10 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
     const deviceInfo = globalState.deviceInfo;
     const { logic: chatLogic, ...composerProps } = props;
     const chatState = useLogicState(chatLogic);
-    const composerUi = chatLogic.getComposerUiState(props.editorId, chatState);
+    const composerUi = chatLogic.composer.getComposerUiState(
+      props.editorId,
+      chatState,
+    );
     const { logic: composerLogic, state: composerState } = useLogic({
       LogicClass: AIChatComposerLogic,
       deps: {
@@ -44,27 +47,29 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
       inputs: {
         composer: composerProps,
         isOpenRouterKeyManagerOpen: composerUi.isOpenRouterKeyManagerOpen,
-        updateComposer: (composer) => chatLogic.updateComposer(composer),
-        confirmComposer: (editorId) => chatLogic.onComposerConfirm(editorId),
+        updateComposer: (composer) =>
+          chatLogic.composer.updateComposer(composer),
+        confirmComposer: (editorId) =>
+          chatLogic.composer.onComposerConfirm(editorId),
         closeModelDropdown: (editorId) =>
-          chatLogic.setComposerModelDropdownOpen(editorId, false),
+          chatLogic.composer.setComposerModelDropdownOpen(editorId, false),
         activateComposer: (editorId) =>
-          chatLogic.onComposerActivation(editorId),
+          chatLogic.composer.onComposerActivation(editorId),
         changeComposerContent: (editorId, content) =>
-          chatLogic.onComposerContentChanged(editorId, content),
+          chatLogic.composer.onComposerContentChanged(editorId, content),
       } satisfies AIChatComposerInputs,
     });
-    const composerVoiceInputLogic = props.logic.getComposerVoiceInputLogic(
-      props.editorId,
-      props,
-    );
+    const composerVoiceInputLogic =
+      props.logic.composer.getComposerVoiceInputLogic(props.editorId, props);
     const voiceInput = useLogicState(composerVoiceInputLogic);
     const voiceInputLogic = props.disableVoiceInput
       ? undefined
       : composerVoiceInputLogic;
     const isInstantExecuteFlow =
-      props.logic.hasPendingInstantExecuteCommand(props.editorId, chatState) ||
-      composerUi.instantExecute.confirmed;
+      props.logic.composer.hasPendingInstantExecuteCommand(
+        props.editorId,
+        chatState,
+      ) || composerUi.instantExecute.confirmed;
     // A sent message is past the instant-execute bootstrap; its composer
     // never reports isRunning once the follow-up draft exists, so
     // `completed` cannot be relied on to restore the footer there.
@@ -230,10 +235,10 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
           minHeight={props.minHeight}
           mobileMinHeight={props.mobileMinHeight}
           onInactiveBodyMouseDown={() =>
-            props.logic.onInactiveComposerMouseDown(props.editorId)
+            props.logic.composer.onInactiveComposerMouseDown(props.editorId)
           }
           onActivationMouseDown={() =>
-            props.logic.onComposerActivation(props.editorId)
+            props.logic.composer.onComposerActivation(props.editorId)
           }
           mentionAction={
             showComposerFooterActions && props.hideMentionAction !== true
@@ -293,12 +298,16 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
           <MemexEditor
             editorId={props.editorId}
             ref={(instance) =>
-              props.logic.setComposerEditorRef(props.editorId, instance, ref)
+              props.logic.composer.setComposerEditorRef(
+                props.editorId,
+                instance,
+                ref,
+              )
             }
             focusWhenReady={props.focusWhenReady}
             onFocus={() => composerLogic.handleFocus()}
             onConfirm={(options) =>
-              props.logic.onComposerConfirm(props.editorId, options)
+              props.logic.composer.onComposerConfirm(props.editorId, options)
             }
             placeholder={props.placeholder}
             showPlaceholderWhenReadOnly
@@ -312,7 +321,9 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
             context={"agent-chat"}
             onReferenceSearchStateChange={props.onReferenceSearchStateChange}
             onInitialDisplayReady={() => {
-              props.logic.markComposerInitialDisplayReady(props.editorId);
+              props.logic.composer.markComposerInitialDisplayReady(
+                props.editorId,
+              );
             }}
           />
         </UnifiedComposer>
@@ -326,7 +337,7 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
         <AIChatModelPickerOverlay
           isOpen={composerUi.isOpenRouterKeyManagerOpen}
           onClose={() =>
-            props.logic.setComposerOpenRouterKeyManagerOpen(
+            props.logic.composer.setComposerOpenRouterKeyManagerOpen(
               props.editorId,
               false,
             )

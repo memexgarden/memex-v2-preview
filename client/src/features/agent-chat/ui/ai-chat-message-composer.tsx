@@ -146,7 +146,7 @@ const AIChatMessageComposerInput = ({
         }
       }}
       onInitialDisplayReady={() =>
-        logic.markInitialComposerEditorReady(
+        logic.composer.markInitialComposerEditorReady(
           logic.getEditorCacheId(msg.id.toString()),
         )
       }
@@ -155,7 +155,7 @@ const AIChatMessageComposerInput = ({
         logic.setEditMode(msg.id.toString(), "edit");
       }}
       onConfirm={(options) =>
-        logic.confirmMessage(msg, {
+        logic.composer.confirmMessage(msg, {
           index,
           isLastMessage,
           debugAskAIEnabled,

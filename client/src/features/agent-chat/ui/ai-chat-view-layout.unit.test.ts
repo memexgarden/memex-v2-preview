@@ -160,11 +160,11 @@ describe("AIChatLogic main view", () => {
   it("marks the initial editors of a new chat as ready", async () => {
     const { logic } = await setup();
 
-    expect(logic.isInitialComposerEditorReady("editor-a")).toBe(false);
-    logic.markInitialComposerEditorReady("editor-a");
-    logic.markInitialComposerEditorReady("editor-a");
+    expect(logic.composer.isInitialComposerEditorReady("editor-a")).toBe(false);
+    logic.composer.markInitialComposerEditorReady("editor-a");
+    logic.composer.markInitialComposerEditorReady("editor-a");
 
-    expect(logic.isInitialComposerEditorReady("editor-a")).toBe(true);
+    expect(logic.composer.isInitialComposerEditorReady("editor-a")).toBe(true);
     expect(logic.state.readyInitialComposerEditorIds).toEqual([
       "new-thread:editor-a",
     ]);
@@ -175,14 +175,16 @@ describe("AIChatLogic main view", () => {
     await logic.loadThread(THREAD_ID);
 
     for (const message of logic.state.messages) {
-      logic.markInitialComposerEditorReady(
+      logic.composer.markInitialComposerEditorReady(
         message.llmMessage?.role === "assistant"
           ? `ai-chat-${message.id}`
           : logic.getEditorCacheId(message.id.toString()),
       );
     }
 
-    expect(logic.isInitialComposerEditorReady("initial-thread")).toBe(true);
+    expect(logic.composer.isInitialComposerEditorReady("initial-thread")).toBe(
+      true,
+    );
   });
 
   it("animates the vanilla chat entry once per visible surface", async () => {

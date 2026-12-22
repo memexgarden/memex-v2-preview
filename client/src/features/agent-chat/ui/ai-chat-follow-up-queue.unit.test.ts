@@ -159,7 +159,7 @@ describe("AIChatLogic follow-up queue", () => {
     // The composer confirm of the draft saves the queued message edit.
     const draft = logic.state.messages.at(-1);
     if (!draft) throw new Error("Expected the follow-up draft");
-    logic.confirmMessage(draft, {
+    logic.composer.confirmMessage(draft, {
       index: logic.state.messages.length - 1,
       isLastMessage: true,
       debugAskAIEnabled: false,

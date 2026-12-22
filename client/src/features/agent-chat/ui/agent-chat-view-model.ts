@@ -90,17 +90,17 @@ export const useAgentChatViewModel = ({
       : logic.getEditorCacheId(activeDraftMessageId.toString());
   const isInitialDraftComposerReady =
     activeDraftEditorId != null &&
-    logic.isInitialComposerEditorReady(activeDraftEditorId, state);
+    logic.composer.isInitialComposerEditorReady(activeDraftEditorId, state);
   const hasPendingInstantExecuteCommand =
     activeDraftEditorId != null &&
-    logic.hasPendingInstantExecuteCommand(activeDraftEditorId, state);
+    logic.composer.hasPendingInstantExecuteCommand(activeDraftEditorId, state);
   // From its first frame an instant execute shows the draft as sent and the
   // run as working; the composer that sends it stays mounted but hidden.
   const instantExecuteDraft =
     activeDraftMessage != null &&
     activeDraftEditorId != null &&
     !state.isStreaming &&
-    logic.isInstantExecuteInFlight(activeDraftEditorId, state)
+    logic.composer.isInstantExecuteInFlight(activeDraftEditorId, state)
       ? activeDraftMessage
       : null;
   // A model the client knows is unusable gets its error instead of a run.
@@ -110,7 +110,7 @@ export const useAgentChatViewModel = ({
       getSendModelErrorFor(viewSource) == null);
   const instantExecuteDraftContent =
     instantExecuteDraft != null && activeDraftEditorId != null
-      ? logic.getInstantExecuteDraftContent(
+      ? logic.composer.getInstantExecuteDraftContent(
           activeDraftEditorId,
           instantExecuteDraft.content,
           state,
