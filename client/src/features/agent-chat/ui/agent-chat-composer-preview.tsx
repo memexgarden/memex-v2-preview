@@ -11,7 +11,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import { AIChatLogic } from "./ai-chat-logic";
 import type { AIChatInputProps } from "./ai-chat-input-props";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
-import { AIChatInput } from "./index";
+import { AIChatInput } from "./ai-chat-input";
 
 type AgentChatComposerPreviewProps = Pick<
   AIChatInputProps,

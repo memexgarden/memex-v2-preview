@@ -1,0 +1,311 @@
+import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useUIContext } from "@/ui-scripts/context-provider";
+import type { AgentChatViewProps } from "./agent-chat-view-props";
+import type { AIChatLogic, AIChatState } from "./ai-chat-logic";
+import { AIChatInput } from "./ai-chat-input";
+
+const EMPTY_MOBILE_DASHBOARD_COMPOSER_MIN_HEIGHT = "160px";
+
+type AIChatMessageComposerProps = {
+  logic: AIChatLogic;
+  viewProps: AgentChatViewProps;
+  msg: AIChatState["messages"][number];
+  index: number;
+  isLastMessage: boolean;
+  isSentUserMessage: boolean;
+  isActiveDraftMessage: boolean;
+  isUnifiedPrimaryComposer: boolean | undefined;
+  isRunningComposer: boolean;
+  resolvedEditMode: "edit" | "view";
+  debugAskAIEnabled: boolean;
+  canUseCustomModels: boolean;
+  usesProviderNativeModelSelector: boolean;
+  canChangeSelectedModel: boolean;
+  isAIChatReadOnly: boolean;
+  isAnonymousAuthBlocked: boolean;
+  showAnonymousSignupGate: boolean;
+  hasAssistantResponse: boolean;
+  shouldShowEmptyUnifiedComposerTitle: boolean;
+  isUnifiedComposerActive: boolean;
+  externalReferenceCounters: Record<string, number>;
+};
+
+/**
+ * Passes the message and view props to the composer input. These props can
+ * change when the chat view renders again.
+ */
+export const AIChatMessageComposer = ({
+  logic,
+  viewProps,
+  msg,
+  index,
+  isLastMessage,
+  isSentUserMessage,
+  isActiveDraftMessage,
+  isUnifiedPrimaryComposer,
+  isRunningComposer,
+  resolvedEditMode,
+  debugAskAIEnabled,
+  canUseCustomModels,
+  usesProviderNativeModelSelector,
+  canChangeSelectedModel,
+  isAIChatReadOnly,
+  isAnonymousAuthBlocked,
+  showAnonymousSignupGate,
+  hasAssistantResponse,
+  shouldShowEmptyUnifiedComposerTitle,
+  isUnifiedComposerActive,
+  externalReferenceCounters,
+}: AIChatMessageComposerProps) => (
+  <AIChatMessageComposerInput
+    logic={logic}
+    viewProps={viewProps}
+    msg={msg}
+    index={index}
+    isLastMessage={isLastMessage}
+    isSentUserMessage={isSentUserMessage}
+    isActiveDraftMessage={isActiveDraftMessage}
+    isUnifiedPrimaryComposer={isUnifiedPrimaryComposer}
+    isRunningComposer={isRunningComposer}
+    resolvedEditMode={resolvedEditMode}
+    debugAskAIEnabled={debugAskAIEnabled}
+    canUseCustomModels={canUseCustomModels}
+    usesProviderNativeModelSelector={usesProviderNativeModelSelector}
+    canChangeSelectedModel={canChangeSelectedModel}
+    isAIChatReadOnly={isAIChatReadOnly}
+    isAnonymousAuthBlocked={isAnonymousAuthBlocked}
+    showAnonymousSignupGate={showAnonymousSignupGate}
+    hasAssistantResponse={hasAssistantResponse}
+    shouldShowEmptyUnifiedComposerTitle={shouldShowEmptyUnifiedComposerTitle}
+    isUnifiedComposerActive={isUnifiedComposerActive}
+    externalReferenceCounters={externalReferenceCounters}
+  />
+);
+
+/**
+ * Observes the model, key and per-message fields of the chat state that the
+ * input shows, so it renders again only when one of them changes.
+ */
+const AIChatMessageComposerInput = ({
+  logic,
+  viewProps,
+  msg,
+  index,
+  isLastMessage,
+  isSentUserMessage,
+  isActiveDraftMessage,
+  isUnifiedPrimaryComposer,
+  isRunningComposer,
+  resolvedEditMode,
+  debugAskAIEnabled,
+  canUseCustomModels,
+  usesProviderNativeModelSelector,
+  canChangeSelectedModel,
+  isAIChatReadOnly,
+  isAnonymousAuthBlocked,
+  showAnonymousSignupGate,
+  hasAssistantResponse,
+  shouldShowEmptyUnifiedComposerTitle,
+  isUnifiedComposerActive,
+  externalReferenceCounters,
+}: AIChatMessageComposerProps) => {
+  const context = useUIContext();
+  const globalState = useLogicState(context.globalLogic);
+  const settingsState = useLogicState(context.globalLogic.plugins.settings);
+  const state = useLogicState(logic);
+  const viewSource = logic.getViewSource({
+    state,
+    storedAiChatSettings: settingsState.settings?.aiChat,
+    userEntitlements: globalState.user?.entitlements,
+  });
+  return (
+    <AIChatInput
+      logic={logic}
+      debugAskAIEnabled={debugAskAIEnabled}
+      editorId={logic.getEditorCacheId(msg.id.toString())}
+      onContentRendered={() => {
+        if (isSentUserMessage) {
+          logic.restoreUserMessageFromStoredContent(msg.id);
+        }
+      }}
+      onInitialDisplayReady={() =>
+        logic.markInitialComposerEditorReady(
+          logic.getEditorCacheId(msg.id.toString()),
+        )
+      }
+      onFocus={() => {
+        logic.setActiveEditorId(msg.id.toString());
+        logic.setEditMode(msg.id.toString(), "edit");
+      }}
+      onConfirm={(options) =>
+        logic.confirmMessage(msg, {
+          index,
+          isLastMessage,
+          debugAskAIEnabled,
+          options,
+        })
+      }
+      onCancel={() => logic.cancelMessageEdit(msg.id.toString())}
+      selectedModelValue={logic.getSelectedModelPickerValueFor(viewSource)}
+      onSelectedModelChange={(value) => void logic.selectModel(value)}
+      selectedThinkingLevel={logic.getSelectedThinkingLevelFor(viewSource)}
+      onSelectedThinkingLevelChange={(value) =>
+        void logic.setSelectedThinkingLevel(value)
+      }
+      selectedModels={logic.getSelectedModelsFor(viewSource)}
+      modelPickerProviders={logic.getModelPickerProvidersFor(viewSource)}
+      modelPickerModels={logic.getModelPickerModelsFor(viewSource)}
+      favoriteModelIds={logic.getFavoriteModelIdsFor(viewSource)}
+      onToggleFavoriteModel={(value) => void logic.toggleFavoriteModel(value)}
+      onSelectFavoriteModel={logic.selectFavoriteModel}
+      selectedSpeed={logic.getSelectedSpeedFor(viewSource)}
+      onSelectedSpeedChange={(value) => void logic.setSelectedSpeed(value)}
+      includeWebResults={logic.getIncludeWebResultsFor(viewSource)}
+      onIncludeWebResultsToggle={() => void logic.toggleIncludeWebResults()}
+      onReconnectProvider={logic.requestProviderReconnectFor}
+      modelPreferenceError={state.modelPreferenceError}
+      selectedModelIds={logic.getOpenRouterSelectedModelIdsFor(viewSource)}
+      hasOpenRouterKey={
+        canUseCustomModels && logic.getHasValidOpenRouterApiKeyFor(viewSource)
+      }
+      openRouterKeyStatus={logic.getOpenRouterApiKeyStatusFor(viewSource)}
+      isSavingOpenRouterKey={state.openRouterKeySaveState === "running"}
+      openRouterKeySaveError={state.openRouterKeySaveError}
+      openRouterKeyMutationResult={state.openRouterKeyMutationResult}
+      openRouterKeyOptimisticStatus={state.openRouterKeyOptimisticStatus}
+      canUseCustomModels={canUseCustomModels}
+      providerNativeModelSelector={usesProviderNativeModelSelector}
+      modelSelectionEnabled={canChangeSelectedModel}
+      isModelLoading={logic.isChatModelLoadingFor(viewSource)}
+      onRequestModelSelectionUpgrade={() =>
+        void logic.requestUpgradeForModelSelection()
+      }
+      onRequestModelAccessSetup={
+        usesProviderNativeModelSelector &&
+        state.providerRuntimeConnectionState !== "configured"
+          ? logic.requestProviderForInsufficientCredits
+          : undefined
+      }
+      isModelPickerOpen={state.isModelPickerOpen}
+      onModelSelectorOpen={logic.loadSelectedModelMetadata}
+      onRefreshModels={logic.refreshSelectedModelMetadata}
+      isRefreshingModels={
+        state.providerRuntimeModelsLoadState === "running" ||
+        state.availableModelsLoadState === "running"
+      }
+      onModelPickerToggle={(isOpen) => void logic.setModelPickerOpen(isOpen)}
+      openRouterKeyDraft={state.openRouterKeyDraft}
+      onOpenRouterKeyDraftChange={logic.setOpenRouterKeyDraft}
+      onSaveOpenRouterKey={() => void logic.saveOpenRouterKeyAndLoadModels()}
+      onRemoveOpenRouterKey={() => void logic.removeOpenRouterKey()}
+      availableModelsLoadState={
+        usesProviderNativeModelSelector &&
+        !logic.getHasValidOpenRouterApiKeyFor(viewSource)
+          ? state.providerRuntimeModelsLoadState
+          : state.availableModelsLoadState
+      }
+      availableModelsError={
+        usesProviderNativeModelSelector &&
+        !logic.getHasValidOpenRouterApiKeyFor(viewSource)
+          ? state.providerRuntimeModelsLoadError
+          : state.availableModelsLoadError
+      }
+      isRunning={isRunningComposer}
+      onStop={() => logic.stopStream({ preservePartialResponse: true })}
+      queuedFollowUpMessages={
+        isLastMessage ? state.queuedFollowUpMessages : undefined
+      }
+      onSteerQueuedFollowUpMessage={(messageId) =>
+        void logic
+          .steerQueuedFollowUpMessage(messageId)
+          .catch((error) => logic.handleQueuedFollowUpSteeringError(error))
+      }
+      steeringQueuedFollowUpId={
+        isLastMessage ? state.steeringQueuedFollowUpId : undefined
+      }
+      editingQueuedFollowUpId={
+        isLastMessage && msg.llmMessage == null
+          ? state.editingQueuedFollowUpId
+          : undefined
+      }
+      sendsDuringRun={
+        state.isStreaming && isLastMessage && msg.llmMessage == null
+      }
+      runCanSteer={state.isStreaming && state.activeRunSupportsSteering}
+      onAlternateSend={() =>
+        logic.sendFollowUpWhileRunning(Number(msg.id), true)
+      }
+      onEditLatestQueuedFollowUpMessage={() => logic.editLatestQueuedFollowUp()}
+      hidePrimaryAction={viewProps.readOnly}
+      placeholder={
+        shouldShowEmptyUnifiedComposerTitle
+          ? "Ask questions about everything you saved or organise your library"
+          : "Ask anything. Reference content with @"
+      }
+      mobileMinHeight={
+        shouldShowEmptyUnifiedComposerTitle
+          ? EMPTY_MOBILE_DASHBOARD_COMPOSER_MIN_HEIGHT
+          : undefined
+      }
+      editable={!isAIChatReadOnly}
+      submitLabel={isSentUserMessage ? "Rerun" : "Send"}
+      focusWhenReady={
+        isUnifiedComposerActive &&
+        isLastMessage &&
+        !msg.llmMessage &&
+        resolvedEditMode === "edit"
+      }
+      content={msg.content}
+      onContentChanged={(content) => {
+        if (debugAskAIEnabled) {
+          context.services.logger.debug(
+            "[AskAI][ai-chat-view] onContentChanged",
+            {
+              messageId: msg.id,
+            },
+          );
+        }
+        logic.handleMessageContentChanged(msg.id.toString(), content);
+      }}
+      onDraftContentChanged={(content) => {
+        if (debugAskAIEnabled) {
+          context.services.logger.debug(
+            "[AskAI][ai-chat-view] onDraftContentChanged",
+            {
+              messageId: msg.id,
+            },
+          );
+        }
+        logic.handleMessageContentChanged(msg.id.toString(), content);
+      }}
+      editMode={resolvedEditMode}
+      isSearchOpen={state.isSearchOpen?.[msg.id]}
+      onSearchToggle={(isOpen) =>
+        logic.setSearchOpen(msg.id.toString(), isOpen)
+      }
+      onSearchSelect={(entity) => {
+        return logic.handleSearchSelect(msg.id.toString(), entity);
+      }}
+      isTagPickerOpen={state.isTagPickerOpen?.[msg.id]}
+      onTagPickerToggle={(isOpen) =>
+        logic.setTagPickerOpen(msg.id.toString(), isOpen)
+      }
+      onTagSelect={(tag) => logic.handleTagSelect(msg.id.toString(), tag)}
+      externalReferenceCounters={externalReferenceCounters}
+      isUnifiedSurface={viewProps.isUnifiedSurface}
+      isActiveDraft={isActiveDraftMessage}
+      isTopLevelUnifiedDraft={false}
+      isUnifiedPrimaryComposer={isUnifiedPrimaryComposer}
+      onShareThread={hasAssistantResponse ? logic.openShareDropdown : undefined}
+      onReferenceSearchStateChange={viewProps.onReferenceSearchStateChange}
+      {...viewProps}
+      readOnly={isAIChatReadOnly}
+      onReadOnlyActivation={
+        isAnonymousAuthBlocked || viewProps.onAnonymousAuthRequest != null
+          ? viewProps.onAnonymousAuthRequest
+          : undefined
+      }
+      showAnonymousSignupGate={showAnonymousSignupGate}
+    />
+  );
+};

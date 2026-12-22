@@ -1,37 +1,14 @@
 import { CHAT_FONT_FAMILY } from "@/features/shared-composer/ui/composer-surface";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-} from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import {
   Autocomplete,
-  AutocompleteEmpty,
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
 } from "@/features/core/ui/coss/autocomplete";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/features/core/ui/coss/segmented-control";
-import { Input } from "@/features/core/ui/coss/input";
-import {
-  Menu,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-} from "@/features/core/ui/components/responsive-menu";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { Spinner } from "@/features/core/ui/coss/spinner";
-import { Tabs, TabsList, TabsTab } from "@/features/core/ui/coss/tabs";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@/features/core/ui/coss/toggle-group";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
@@ -43,59 +20,43 @@ import type {
   OpenRouterApiKeyStatus,
 } from "@app/common/features/ai-chat/types";
 import { formatAIChatModelNameWithoutProviderPrefix } from "../utils/model-provider-display";
-import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
-import {
-  AI_THINKING_LEVEL_LABELS,
-  type AIThinkingLevel,
-} from "@app/common/features/prompt-templates/storage/types";
+import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/features/core/ui/coss/empty";
-import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@/features/core/logic/use-logic-state";
-import type { IconKeys } from "@/features/icons/types";
 import {
   AIChatModelSelectorDropdownLogic,
   FAVORITE_MODEL_HOTKEY_COUNT,
-  OPENROUTER_MODEL_SORT_OPTIONS,
   OPENROUTER_RAIL_ID,
   formatPricePerMillion,
   getModelPickerView,
 } from "./ai-chat-model-selector-dropdown-logic";
-import {
-  AI_CHAT_MODEL_PICKER_FAVORITES_ID,
-  type AIChatModelPickerProvider,
-} from "./model-selection";
+import type { AIChatModelPickerProvider } from "./model-selection";
 import {
   ArrowDownToLineIcon,
   ArrowDownUpIcon,
   ArrowUpFromLineIcon,
   CheckIcon,
-  RefreshCwIcon,
   SearchIcon,
   StarIcon,
-  TriangleAlertIcon,
-  ZapIcon,
 } from "@/features/icons";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-
+import { ProviderIcon } from "./model-provider-icon";
 import {
-  getAIModelProviderIcon,
-  THEME_AWARE_AI_MODEL_PROVIDER_ICON_KEYS,
-} from "./model-provider-icons";
-
-export function isThemeAwareAIModelProviderIcon(icon: IconKeys): boolean {
-  return THEME_AWARE_AI_MODEL_PROVIDER_ICON_KEYS.has(icon);
-}
+  getSelectedModelDisplayLabel,
+  getSelectedModelDisplayName,
+} from "./model-picker-model-label";
+import { ModelPickerFooter } from "./model-picker-footer";
+import { ModelPickerListNotices } from "./model-picker-list-notices";
+import { ModelPickerProviderRail } from "./model-picker-provider-rail";
+import { ModelPickerSortMenu } from "./model-picker-sort-menu";
+import {
+  ModelPickerOpenRouterKeyForm,
+  type AIChatModelPickerOpenRouterKey,
+} from "./model-picker-open-router-key-form";
+import { ModelPickerReasoningPanel } from "./model-picker-reasoning-panel";
 
 export interface AIChatModelSelectorDropdownProps {
   targetRef?: HTMLElement | null;
@@ -133,16 +94,6 @@ export interface AIChatModelSelectorDropdownProps {
   openRouterKey?: AIChatModelPickerOpenRouterKey;
 }
 
-export interface AIChatModelPickerOpenRouterKey {
-  hasKey: boolean;
-  draft: string;
-  isSaving: boolean;
-  /** Why the saved key does not work, if it does not. */
-  error: string | null;
-  onDraftChange: (value: string) => void;
-  onSave: () => void;
-}
-
 /** The chat's model lists and favourites, for other pickers such as templates. */
 export type AIChatModelPickerSource = Pick<
   AIChatModelSelectorDropdownProps,
@@ -176,51 +127,12 @@ export interface AIChatModelPickerOverlayProps {
 export const formatModelSelectorLabel =
   formatAIChatModelNameWithoutProviderPrefix;
 
-const getSelectedModelDisplayName = (model: AIChatSelectedModel): string =>
-  model.name?.trim() || model.id;
-
-const getSelectedModelDisplayLabel = (model: AIChatSelectedModel): string =>
-  formatModelSelectorLabel(getSelectedModelDisplayName(model));
-
 // The OpenRouter key dialog loads when it first opens.
 export const AIChatModelPickerOverlay = lazySurface(() =>
   import("./model-picker-overlay").then(
     (module) => module.AIChatModelPickerOverlay,
   ),
 );
-
-const ProviderIcon = (props: {
-  model: Pick<AIChatSelectedModel, "id" | "provider">;
-  className?: string;
-}) => {
-  const context = useUIContext();
-  // An OpenRouter model without a vendor icon shows the greyed OpenRouter icon.
-  const isOpenRouterModel =
-    parseProviderRuntimeModelSelectionValue(props.model.id)?.provider ===
-    "openrouter";
-  const vendorIcon = getAIModelProviderIcon(props.model);
-  if (!vendorIcon && !isOpenRouterModel) return null;
-  const icon = vendorIcon ?? "openrouter";
-  const isThemeAware = isThemeAwareAIModelProviderIcon(icon);
-  // The icon resolves asynchronously; the fixed-size box keeps the label from shifting meanwhile.
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-flex size-4 shrink-0",
-        !vendorIcon && "opacity-50",
-        props.className,
-      )}
-    >
-      <ResolvedImage
-        src={context.services.icons.getIconURL(icon)}
-        alt=""
-        className={cn("size-full", isThemeAware && "dark:invert")}
-        data-theme-aware={isThemeAware ? "true" : undefined}
-      />
-    </span>
-  );
-};
 
 /**
  * The chat model picker, after T3 Code's: a rail of favourites and providers,
@@ -265,53 +177,12 @@ export const AIChatModelSelectorDropdown: FC<
     ? (props.selectedSpeed ?? "standard")
     : "standard";
   const reasoning = showsReasoning ? (
-    <div
-      className={cn(
-        "flex min-w-0 flex-col gap-1 p-2",
-        shouldRenderAsMobileSheet ? "w-full" : "w-48 shrink-0",
-      )}
-    >
-      <div className="flex min-w-0 items-center justify-between gap-2 px-2 py-1 text-sm">
-        <span className="text-muted-foreground">Reasoning</span>
-        {view.selectedModel ? (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
-            {getSelectedModelDisplayLabel(view.selectedModel)}
-          </span>
-        ) : null}
-      </div>
-      {view.thinkingLevels.length > 0 ? (
-        <ToggleGroup
-          aria-label="Reasoning level"
-          size="sm"
-          orientation={shouldRenderAsMobileSheet ? "horizontal" : "vertical"}
-          value={[props.selectedThinkingLevel ?? "auto"]}
-          onValueChange={logic.selectThinkingLevel}
-          className={
-            shouldRenderAsMobileSheet ? "flex-wrap" : "w-full flex-col"
-          }
-        >
-          {view.thinkingLevels.map((level) => (
-            <ToggleGroupItem
-              key={level}
-              value={level}
-              className={cn(
-                !shouldRenderAsMobileSheet && "w-full justify-between",
-              )}
-            >
-              {AI_THINKING_LEVEL_LABELS[level]}
-              {!shouldRenderAsMobileSheet &&
-              (props.selectedThinkingLevel ?? "auto") === level ? (
-                <CheckIcon aria-hidden />
-              ) : null}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      ) : (
-        <span className="px-2 py-1 text-sm text-muted-foreground">
-          This model has no reasoning levels.
-        </span>
-      )}
-    </div>
+    <ModelPickerReasoningPanel
+      view={view}
+      logic={logic}
+      selectedThinkingLevel={props.selectedThinkingLevel}
+      shouldRenderAsMobileSheet={shouldRenderAsMobileSheet}
+    />
   ) : null;
   const content = (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Picker container captures bubbled Mod+D and Alt+1..9 shortcuts from the focusable controls inside.
@@ -327,64 +198,12 @@ export const AIChatModelSelectorDropdown: FC<
           shouldRenderAsMobileSheet ? "h-72" : "h-86.5",
         )}
       >
-        <Tabs
-          orientation="vertical"
-          value={state.activeRailId}
+        <ModelPickerProviderRail
+          providers={props.providers}
+          showsFavorites={Boolean(props.favoriteModelIds)}
+          activeRailId={state.activeRailId}
           onValueChange={logic.setActiveRail}
-        >
-          <TabsList
-            variant="underline"
-            aria-label="Model providers"
-            className="w-11 justify-start"
-          >
-            {props.favoriteModelIds ? (
-              <LazyTooltip
-                content="Favourites"
-                placement="right"
-                render={
-                  <TabsTab
-                    value={AI_CHAT_MODEL_PICKER_FAVORITES_ID}
-                    aria-label="Favourites"
-                    className="grow-0 justify-center"
-                  />
-                }
-              >
-                <StarIcon className="size-4.5" />
-              </LazyTooltip>
-            ) : null}
-            {props.providers.map((provider) => (
-              <LazyTooltip
-                key={provider.id}
-                content={provider.warning ?? provider.label}
-                placement="right"
-                render={
-                  <TabsTab
-                    value={provider.id}
-                    aria-label={
-                      provider.warning
-                        ? `${provider.label}: ${provider.warning}`
-                        : provider.label
-                    }
-                    className="relative grow-0 justify-center"
-                  />
-                }
-              >
-                <ProviderIcon
-                  model={{
-                    id: provider.id,
-                    provider: provider.modelProvider ?? provider.id,
-                  }}
-                />
-                {provider.warning ? (
-                  <TriangleAlertIcon
-                    aria-hidden
-                    className="absolute -right-1 -top-1 size-3 text-warning"
-                  />
-                ) : null}
-              </LazyTooltip>
-            ))}
-          </TabsList>
-        </Tabs>
+        />
         <Separator orientation="vertical" />
         <div
           className={cn(
@@ -393,63 +212,12 @@ export const AIChatModelSelectorDropdown: FC<
           )}
         >
           {view.showsOpenRouterKeyField && props.openRouterKey ? (
-            <Empty className="justify-start">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <ProviderIcon
-                    model={{
-                      id: "openrouter",
-                      provider: "openrouter",
-                    }}
-                  />
-                </EmptyMedia>
-                <EmptyTitle>Add OpenRouter key</EmptyTitle>
-                <EmptyDescription>
-                  Pick from hundreds of models. Get a key{" "}
-                  <a
-                    href="https://openrouter.ai/settings/keys"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    here
-                  </a>
-                  .
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                {props.openRouterKey.error ? (
-                  <Alert variant="error">
-                    <AlertDescription>
-                      {props.openRouterKey.error}
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-                {props.modelLoadError ? (
-                  <Alert variant="error">
-                    <AlertDescription>{props.modelLoadError}</AlertDescription>
-                  </Alert>
-                ) : null}
-                <div className="flex w-full items-center gap-2">
-                  <Input
-                    ref={initialInputRef}
-                    value={props.openRouterKey.draft}
-                    aria-label="OpenRouter API key"
-                    placeholder="sk-or-v1-..."
-                    onChange={(event) =>
-                      props.openRouterKey?.onDraftChange(event.target.value)
-                    }
-                    onKeyDown={logic.handleOpenRouterKeyKeyDown}
-                  />
-                  <Button
-                    size="sm"
-                    loading={props.openRouterKey.isSaving}
-                    onClick={props.openRouterKey.onSave}
-                  >
-                    Save key
-                  </Button>
-                </div>
-              </EmptyContent>
-            </Empty>
+            <ModelPickerOpenRouterKeyForm
+              openRouterKey={props.openRouterKey}
+              modelLoadError={props.modelLoadError}
+              initialInputRef={initialInputRef}
+              logic={logic}
+            />
           ) : (
             <Autocomplete
               inline
@@ -493,75 +261,25 @@ export const AIChatModelSelectorDropdown: FC<
                 ) : null}
               </div>
               {isOpenRouterRail ? (
-                <Menu {...sortOverlay.rootProps} modal={false}>
-                  <MenuPopup
-                    anchor={state.sortButtonElement}
-                    {...sortOverlay.positionProps}
-                    portalProps={sortOverlay.portalProps}
-                    {...sortOverlay.popupProps}
-                    {...sortOverlay.focusProps}
-                    {...sortOverlay.menuPopupProps}
-                    aria-label="Sort models"
-                    className="w-max"
-                  >
-                    <MenuRadioGroup
-                      value={state.openRouterSort ?? ""}
-                      onValueChange={logic.setOpenRouterSort}
-                    >
-                      {OPENROUTER_MODEL_SORT_OPTIONS.map((option) => (
-                        <MenuRadioItem key={option.value} value={option.value}>
-                          {option.label}
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
-                  </MenuPopup>
-                </Menu>
+                <ModelPickerSortMenu
+                  overlay={sortOverlay}
+                  anchor={state.sortButtonElement}
+                  value={state.openRouterSort}
+                  onValueChange={logic.setOpenRouterSort}
+                />
               ) : null}
-              {view.activeWarning && !state.query.trim() ? (
-                <Alert variant="warning" className="mx-2 w-auto">
-                  <TriangleAlertIcon />
-                  <AlertDescription>{view.activeWarning}</AlertDescription>
-                  {props.onReconnectProvider ? (
-                    <AlertAction>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={logic.reconnectProvider}
-                      >
-                        Reconnect
-                      </Button>
-                    </AlertAction>
-                  ) : null}
-                </Alert>
-              ) : null}
-              {props.modelLoadError ? (
-                <Alert variant="warning" className="mx-2 w-auto">
-                  <AlertDescription>{props.modelLoadError}</AlertDescription>
-                </Alert>
-              ) : null}
-              <AutocompleteEmpty>
-                {state.activeRailId === AI_CHAT_MODEL_PICKER_FAVORITES_ID &&
-                !state.query.trim()
-                  ? "Star a model to add it to your favourites."
-                  : "No models found"}
-              </AutocompleteEmpty>
-              {props.onRequestModelAccessSetup &&
-              view.listModels.length === 0 ? (
-                <Alert variant="warning" className="mx-2 w-auto">
-                  <AlertDescription>
-                    Connect a provider account to use its models.
-                  </AlertDescription>
-                  <AlertAction>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={logic.requestModelAccessSetup}
-                    >
-                      Connect provider
-                    </Button>
-                  </AlertAction>
-                </Alert>
-              ) : null}
+              <ModelPickerListNotices
+                logic={logic}
+                query={state.query}
+                activeRailId={state.activeRailId}
+                activeWarning={view.activeWarning}
+                modelLoadError={props.modelLoadError}
+                canReconnectProvider={Boolean(props.onReconnectProvider)}
+                canRequestModelAccessSetup={Boolean(
+                  props.onRequestModelAccessSetup,
+                )}
+                hasNoModels={view.listModels.length === 0}
+              />
               <div className="flex min-h-0 flex-1 flex-col">
                 <AutocompleteList>
                   {(model: AIChatSelectedModel) => {
@@ -672,56 +390,14 @@ export const AIChatModelSelectorDropdown: FC<
         </>
       ) : null}
       <Separator />
-      <div className="flex items-center justify-between gap-2 p-2">
-        {props.onSelectedSpeedChange ? (
-          <SegmentedControl aria-label="Speed" role="group" size="sm">
-            <SegmentedControlItem
-              aria-pressed={displayedSpeed === "standard"}
-              data-checked={displayedSpeed === "standard" ? "" : undefined}
-              onClick={() => logic.selectSpeed("standard")}
-            >
-              Standard
-            </SegmentedControlItem>
-            {view.supportsFastMode ? (
-              <SegmentedControlItem
-                aria-pressed={displayedSpeed === "fast"}
-                data-checked={displayedSpeed === "fast" ? "" : undefined}
-                onClick={() => logic.selectSpeed("fast")}
-              >
-                <ZapIcon />
-                Fast
-              </SegmentedControlItem>
-            ) : (
-              <LazyTooltip
-                render={<span className="inline-flex" />}
-                placement="top"
-                content="The selected model doesn't offer fast mode on this account."
-              >
-                <SegmentedControlItem
-                  aria-label="Fast mode unavailable"
-                  disabled
-                >
-                  <ZapIcon />
-                  Fast
-                </SegmentedControlItem>
-              </LazyTooltip>
-            )}
-          </SegmentedControl>
-        ) : (
-          <span />
-        )}
-        {props.onRefreshModels ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={props.isRefreshingModels}
-            onClick={logic.refreshModels}
-          >
-            {props.isRefreshingModels ? <Spinner /> : <RefreshCwIcon />}
-            Refresh
-          </Button>
-        ) : null}
-      </div>
+      <ModelPickerFooter
+        logic={logic}
+        displayedSpeed={displayedSpeed}
+        supportsFastMode={view.supportsFastMode}
+        canSelectSpeed={Boolean(props.onSelectedSpeedChange)}
+        canRefreshModels={Boolean(props.onRefreshModels)}
+        isRefreshingModels={props.isRefreshingModels}
+      />
     </div>
   );
   const overlay = useOverlay({
