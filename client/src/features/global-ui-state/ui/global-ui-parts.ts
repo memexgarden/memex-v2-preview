@@ -15,6 +15,7 @@ import { GlobalUIEditorsController } from "./global-ui-editors-controller";
 import { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
 import { GlobalUINoteReferencesController } from "./global-ui-note-references-controller";
 import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
+import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -34,6 +35,7 @@ export type GlobalUIParts = {
   notesLoad: GlobalUINotesLoadController;
   noteReferences: GlobalUINoteReferencesController;
   optimisticNotes: GlobalUIOptimisticNotesController;
+  noteSaveRequest: GlobalUINoteSaveRequestController;
 };
 
 /**
@@ -47,31 +49,55 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentCache.addContentEntitiesToCache(...args),
     applyCurrentUserPublicProfile: (...args) =>
       parts.publicProfiles.applyCurrentUserPublicProfile(...args),
+    applyOptimisticNoteToCache: (...args) =>
+      parts.optimisticNotes.applyOptimisticNoteToCache(...args),
     applySaveContentBulkImportProgressItems: (...args) =>
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
+    applySavedUnsavedReferenceEntities: (...args) =>
+      parts.noteReferences.applySavedUnsavedReferenceEntities(...args),
+    buildOptimisticNoteEntity: (...args) =>
+      parts.optimisticNotes.buildOptimisticNoteEntity(...args),
+    buildReferencedContentUnsavedReferences: (...args) =>
+      parts.noteReferences.buildReferencedContentUnsavedReferences(...args),
+    buildSelectorUnsavedReferences: (...args) =>
+      parts.noteReferences.buildSelectorUnsavedReferences(...args),
     cachePublicUserProfiles: (...args) =>
       parts.publicProfiles.cachePublicUserProfiles(...args),
     clearAnnotationsConfirmedByOwnReferences: (...args) =>
       parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
+    collectReferencedSelectorsFromReferenceIds: (...args) =>
+      parts.noteReferences.collectReferencedSelectorsFromReferenceIds(...args),
     confirmCachedUserSession: (...args) =>
       parts.currentUserLoad.confirmCachedUserSession(...args),
+    decrementInFlightSourceContentSave: (...args) =>
+      parts.noteReferences.decrementInFlightSourceContentSave(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
     getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
     getRootReferencesFromContentReferences: (...args) =>
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
+    getSavedEntityForUnsavedReference: (...args) =>
+      parts.noteReferences.getSavedEntityForUnsavedReference(...args),
+    hasInFlightSourceContentSave: (...args) =>
+      parts.noteReferences.hasInFlightSourceContentSave(...args),
     hideFullScreenOverlay: (...args) =>
       parts.overlays.hideFullScreenOverlay(...args),
+    incrementInFlightSourceContentSave: (...args) =>
+      parts.noteReferences.incrementInFlightSourceContentSave(...args),
     loadCurrentUserState: (...args) =>
       parts.currentUserLoad.loadCurrentUserState(...args),
     loadCurrentUserStateFromBootBundle: (...args) =>
       parts.currentUserLoad.loadCurrentUserStateFromBootBundle(...args),
+    markOptimisticNotePersisted: (...args) =>
+      parts.optimisticNotes.markOptimisticNotePersisted(...args),
     mergeContentReferencesIntoCache: (...args) =>
       parts.contentCache.mergeContentReferencesIntoCache(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
     requestUpgradeFlow: (...args) =>
       parts.entitlements.requestUpgradeFlow(...args),
+    rollbackOptimisticNoteCache: (...args) =>
+      parts.optimisticNotes.rollbackOptimisticNoteCache(...args),
     setCurrentUserPublicProfileHydratedUserId: (...args) =>
       parts.publicProfiles.setCurrentUserPublicProfileHydratedUserId(...args),
     setSaveContentBulkImportPollState: (...args) =>
@@ -80,6 +106,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.overlays.showFullScreenOverlay(...args),
     showOutOfCreditsOverlay: (...args) =>
       parts.entitlements.showOutOfCreditsOverlay(...args),
+    showReadOnlyDemoAccountOverlay: (...args) =>
+      parts.overlays.showReadOnlyDemoAccountOverlay(...args),
     showUpgradeErrorOverlay: (...args) =>
       parts.overlays.showUpgradeErrorOverlay(...args),
     showUpgradeStatusOverlay: (...args) =>
@@ -115,6 +143,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     notesLoad: new GlobalUINotesLoadController(deps),
     noteReferences: new GlobalUINoteReferencesController(deps),
     optimisticNotes: new GlobalUIOptimisticNotesController(deps),
+    noteSaveRequest: new GlobalUINoteSaveRequestController(deps),
   };
   return parts;
 }

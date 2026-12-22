@@ -19,6 +19,8 @@ import type { GlobalUICurrentUserLoadController } from "./global-ui-current-user
 import type { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
 import type { GlobalUIEditorsController } from "./global-ui-editors-controller";
 import type { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
+import type { GlobalUINoteReferencesController } from "./global-ui-note-references-controller";
+import type { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -58,29 +60,49 @@ export type GlobalUIHost = {
   getInputs: () => ExtUIProps;
   isAskAiDebugEnabled: HostLogic["isAskAiDebugEnabled"];
   getPageNoteLoad: HostLogic["getPageNoteLoad"];
+  buildSourceContentUnsavedReferenceForNoteSave: HostLogic["buildSourceContentUnsavedReferenceForNoteSave"];
+  clearSourceContentUnsavedReferenceForNoteSave: HostLogic["clearSourceContentUnsavedReferenceForNoteSave"];
+  generateContentId: HostLogic["generateContentId"];
+  removeUnsavedAnnotationSaveEntries: HostLogic["removeUnsavedAnnotationSaveEntries"];
+  resolveOnboardingSubstepIdsForNoteSave: HostLogic["resolveOnboardingSubstepIdsForNoteSave"];
+  upsertUnsavedAnnotationSaveEntry: HostLogic["upsertUnsavedAnnotationSaveEntry"];
+  withTabBlocking: HostLogic["withTabBlocking"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
 export type GlobalUILinks = {
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
   applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
+  applyOptimisticNoteToCache: GlobalUIOptimisticNotesController["applyOptimisticNoteToCache"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
+  applySavedUnsavedReferenceEntities: GlobalUINoteReferencesController["applySavedUnsavedReferenceEntities"];
+  buildOptimisticNoteEntity: GlobalUIOptimisticNotesController["buildOptimisticNoteEntity"];
+  buildReferencedContentUnsavedReferences: GlobalUINoteReferencesController["buildReferencedContentUnsavedReferences"];
+  buildSelectorUnsavedReferences: GlobalUINoteReferencesController["buildSelectorUnsavedReferences"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
+  collectReferencedSelectorsFromReferenceIds: GlobalUINoteReferencesController["collectReferencedSelectorsFromReferenceIds"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
+  decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
   getRootReferencesFromContentReferences: GlobalUINotesLoadController["getRootReferencesFromContentReferences"];
+  getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
+  hasInFlightSourceContentSave: GlobalUINoteReferencesController["hasInFlightSourceContentSave"];
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
+  incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
+  markOptimisticNotePersisted: GlobalUIOptimisticNotesController["markOptimisticNotePersisted"];
   mergeContentReferencesIntoCache: GlobalUIContentCacheController["mergeContentReferencesIntoCache"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
+  rollbackOptimisticNoteCache: GlobalUIOptimisticNotesController["rollbackOptimisticNoteCache"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
   showOutOfCreditsOverlay: GlobalUIEntitlementsController["showOutOfCreditsOverlay"];
+  showReadOnlyDemoAccountOverlay: GlobalUIOverlayController["showReadOnlyDemoAccountOverlay"];
   showUpgradeErrorOverlay: GlobalUIOverlayController["showUpgradeErrorOverlay"];
   showUpgradeStatusOverlay: GlobalUIOverlayController["showUpgradeStatusOverlay"];
   showUpgradeSuccessOverlay: GlobalUIOverlayController["showUpgradeSuccessOverlay"];

@@ -13,7 +13,6 @@ import type {
 import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
 import { createReader } from "@/features/core/logic/global-reader";
-import { isReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-only-error";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
 import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime";
 import type {
@@ -55,17 +54,12 @@ import type {
   AnnotationEntity,
   ContentEntity,
   SelectorEntity,
-  TagEntity,
   ContentType,
   ImageContentEntity,
   ContentEntityReference,
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
-import {
-  filterContentEntityReferences,
-  getContentEntityReferenceIds,
-  mergeContentEntityReferences,
-} from "@app/common/features/page-interactions/types";
+import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
 import { emitErrorToContentScript } from "@/content-script/events";
 import type { ExtUIEvent } from "@/ui-scripts/types";
@@ -148,7 +142,6 @@ export type {
   SaveNotificationTagPickerState,
 } from "../types";
 import {
-  getCachedReferencesForEntity,
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,
   getAnnotationReferenceIds,
@@ -385,6 +378,18 @@ export abstract class BaseGlobalUILogic<
     getInputs: () => this.currentInputs,
     isAskAiDebugEnabled: (...args) => this.isAskAiDebugEnabled(...args),
     getPageNoteLoad: (...args) => this.getPageNoteLoad(...args),
+    buildSourceContentUnsavedReferenceForNoteSave: (...args) =>
+      this.buildSourceContentUnsavedReferenceForNoteSave(...args),
+    clearSourceContentUnsavedReferenceForNoteSave: (...args) =>
+      this.clearSourceContentUnsavedReferenceForNoteSave(...args),
+    generateContentId: (...args) => this.generateContentId(...args),
+    removeUnsavedAnnotationSaveEntries: (...args) =>
+      this.removeUnsavedAnnotationSaveEntries(...args),
+    resolveOnboardingSubstepIdsForNoteSave: (...args) =>
+      this.resolveOnboardingSubstepIdsForNoteSave(...args),
+    upsertUnsavedAnnotationSaveEntry: (...args) =>
+      this.upsertUnsavedAnnotationSaveEntry(...args),
+    withTabBlocking: (...args) => this.withTabBlocking(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -2613,455 +2618,15 @@ export abstract class BaseGlobalUILogic<
     }
 
     try {
-      return await this.executeSaveNoteToPageRequest(request);
+      return await this.parts.noteSaveRequest.executeSaveNoteToPageRequest(
+        request,
+      );
     } finally {
       if (activeSaveId != null) {
         this.activeAnnotationSaveIds.delete(activeSaveId);
         await this.drainQueuedAnnotationSave(activeSaveId);
       }
     }
-  };
-
-  private executeSaveNoteToPageRequest = async (
-    request: SaveNoteToPageRequest,
-  ): Promise<SaveNoteToPageResult> => {
-    const { note, targetContentId, pregeneratedId, isUpdate, options } =
-      request;
-
-    return this.withTabBlocking(async () => {
-      const signal = this.signal;
-      let noteId: AnnotationEntity["id"] | undefined;
-      let optimisticCacheSnapshot:
-        | ReturnType<
-            typeof this.parts.optimisticNotes.applyOptimisticNoteToCache
-          >
-        | undefined;
-      let didApplyOptimisticNote = false;
-      let optimisticReferenceTargetId = targetContentId;
-      let unsavedAnnotationSaveEntry: UnsavedAnnotationSaveEntry | undefined;
-      let trackedSourceContentSave = false;
-      let sourceSaveTrackingHandedOff = false;
-      try {
-        let existingAnnotationCandidate = pregeneratedId
-          ? this.state.contentEntities[pregeneratedId]
-          : undefined;
-        let existingAnnotation: AnnotationEntity | undefined =
-          existingAnnotationCandidate?.type === "annotation"
-            ? (existingAnnotationCandidate as AnnotationEntity)
-            : undefined;
-        let existingTagsForNote: TagEntity["id"][] = [];
-        if (existingAnnotation && isUpdate) {
-          existingTagsForNote = existingAnnotation.tag_ids ?? [];
-        } else if (!targetContentId) {
-          throw new Error("No target content ID found");
-        }
-
-        if (!note || note.content === undefined) {
-          throw new Error("No note provided");
-        }
-
-        noteId = pregeneratedId;
-        if (!noteId) {
-          noteId = await this.generateContentId("annotation");
-        }
-
-        const { referenceContentIds = [], tag_ids = [] } =
-          extractReferencesAndTagsFromTiptapJSON({
-            content: note,
-          });
-        const excludedReferenceIds = new Set(
-          options?.excludedReferenceIds ?? [],
-        );
-        const existingContentReferenceIds =
-          existingAnnotation && isUpdate
-            ? extractReferencesAndTagsFromTiptapJSON({
-                content: existingAnnotation.content as JSONContent,
-              }).referenceContentIds
-            : [];
-        const existingReferenceIds =
-          existingAnnotation && isUpdate
-            ? Array.from(
-                new Set([
-                  ...getContentEntityReferenceIds(
-                    getCachedReferencesForEntity(this.state, noteId)
-                      ?.contentEntityIds,
-                  ),
-                  ...(Array.isArray(existingAnnotation.reference_content_ids)
-                    ? existingAnnotation.reference_content_ids
-                    : []),
-                  ...(existingContentReferenceIds ?? []),
-                ]),
-              ).filter((referenceId) => !excludedReferenceIds.has(referenceId))
-            : [];
-
-        const alltag_ids = [...new Set([...tag_ids, ...existingTagsForNote])];
-
-        const allReferenceIds = Array.from(
-          new Set([...referenceContentIds, ...existingReferenceIds]),
-        ).filter((referenceId) => !excludedReferenceIds.has(referenceId));
-        const newReferenceContentIds = allReferenceIds;
-        const referencedSelectors =
-          this.parts.noteReferences.collectReferencedSelectorsFromReferenceIds({
-            referenceIds: newReferenceContentIds,
-            targetContentId,
-          });
-        const newSelectors = referencedSelectors.filter(
-          (selector) => selector.unsaved,
-        );
-        const onboardingSubstepIds =
-          await this.resolveOnboardingSubstepIdsForNoteSave({
-            newSelectors,
-            newReferenceContentIds,
-            targetContentId,
-          });
-
-        const noteEntity = this.parts.optimisticNotes.buildOptimisticNoteEntity(
-          {
-            noteId,
-            note,
-            tagIds: alltag_ids,
-            referenceIds: allReferenceIds,
-            existingAnnotation,
-            isPrivate: options?.private,
-          },
-        );
-        optimisticReferenceTargetId =
-          options?.referenceCacheKey ?? targetContentId;
-        optimisticCacheSnapshot =
-          this.parts.optimisticNotes.applyOptimisticNoteToCache({
-            noteEntity,
-            targetContentId: optimisticReferenceTargetId,
-            sourceContentId: targetContentId,
-            referenceIds: allReferenceIds,
-            tagIds: alltag_ids,
-          });
-        didApplyOptimisticNote = true;
-
-        const sourceContentUnsavedReference =
-          await this.buildSourceContentUnsavedReferenceForNoteSave(
-            targetContentId,
-          );
-        const sourceContentUnsavedReferences = sourceContentUnsavedReference
-          ? [sourceContentUnsavedReference]
-          : [];
-        const referencedContentUnsavedReferences =
-          this.parts.noteReferences.buildReferencedContentUnsavedReferences({
-            referenceIds: allReferenceIds,
-            existingReferences: sourceContentUnsavedReferences,
-          });
-        const selectorUnsavedReferences =
-          this.parts.noteReferences.buildSelectorUnsavedReferences(
-            referencedSelectors,
-          );
-        const unsavedReferences = [
-          ...sourceContentUnsavedReferences,
-          ...referencedContentUnsavedReferences,
-          ...selectorUnsavedReferences,
-        ];
-
-        if (onboardingSubstepIds.length > 0) {
-          this.emitSharedEvent({
-            type: "onboarding_completeSubsteps",
-            substepIds: onboardingSubstepIds,
-          });
-        }
-
-        unsavedAnnotationSaveEntry = {
-          annotationId: noteId,
-          targetContentId,
-          referenceCacheKey: optimisticReferenceTargetId,
-          noteEntity,
-          unsavedReferences,
-          publicToken:
-            options?.sharedResourceId != null
-              ? undefined
-              : this.state.publicTokenByContentEntityId[targetContentId],
-          sharedResourceId: options?.sharedResourceId,
-          relatedContentIds: allReferenceIds,
-          tag_ids: alltag_ids,
-          isUpdate: isUpdate ?? false,
-          savedAt: Date.now(),
-        };
-
-        if (sourceContentUnsavedReference) {
-          this.parts.noteReferences.incrementInFlightSourceContentSave(
-            targetContentId,
-          );
-          trackedSourceContentSave = true;
-        }
-
-        const saveResult =
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this note, so the save must finish after cleanup.
-          await this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
-            {
-              annotationId: noteId,
-              annotationMetadata: {
-                content: noteEntity.content,
-                ...(noteEntity.private === true ? { private: true } : {}),
-              },
-              unsavedReferences,
-              relatedContentIds: allReferenceIds,
-              publicToken:
-                options?.sharedResourceId != null
-                  ? undefined
-                  : this.state.publicTokenByContentEntityId[targetContentId],
-              sharedResourceId: options?.sharedResourceId,
-              tag_ids: alltag_ids,
-              isUpdate: isUpdate ?? false,
-            },
-          );
-        const saveContentResult =
-          saveResult && !("processingRequestId" in saveResult)
-            ? saveResult
-            : undefined;
-        const saveReceiptResult =
-          saveResult && "processingRequestId" in saveResult
-            ? saveResult
-            : undefined;
-
-        this.parts.noteReferences.applySavedUnsavedReferenceEntities({
-          saveResult: saveContentResult,
-          unsavedReferences,
-        });
-
-        if (sourceContentUnsavedReference) {
-          const savedSourceEntity =
-            this.parts.noteReferences.getSavedEntityForUnsavedReference({
-              reference: sourceContentUnsavedReference,
-              savedEntities: saveContentResult?.entities ?? [],
-            });
-          const savedTargetContentId = savedSourceEntity?.id;
-          if (
-            savedTargetContentId != null &&
-            savedTargetContentId !== targetContentId
-          ) {
-            const stateAfterReferenceSave = this.state;
-            const oldTargetReferences =
-              stateAfterReferenceSave.referencesByContentEntityId[
-                targetContentId
-              ];
-            const savedTargetReferences =
-              stateAfterReferenceSave.referencesByContentEntityId[
-                savedTargetContentId
-              ];
-            const noteReferences =
-              stateAfterReferenceSave.referencesByContentEntityId[noteId];
-            const nextReferencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
-              {
-                ...stateAfterReferenceSave.referencesByContentEntityId,
-              };
-
-            if (oldTargetReferences) {
-              nextReferencesByContentEntityId[savedTargetContentId] = {
-                contentEntityIds: mergeContentEntityReferences(
-                  savedTargetReferences?.contentEntityIds,
-                  oldTargetReferences.contentEntityIds,
-                ),
-                tagIds: [
-                  ...new Set([
-                    ...(savedTargetReferences?.tagIds ?? []),
-                    ...oldTargetReferences.tagIds,
-                  ]),
-                ],
-              };
-              delete nextReferencesByContentEntityId[targetContentId];
-            }
-
-            if (noteReferences) {
-              nextReferencesByContentEntityId[noteId] = {
-                ...noteReferences,
-                contentEntityIds: mergeContentEntityReferences(
-                  undefined,
-                  noteReferences.contentEntityIds.map((reference) => ({
-                    ...reference,
-                    id:
-                      reference.id === targetContentId
-                        ? savedTargetContentId
-                        : reference.id,
-                  })),
-                ),
-              };
-            }
-
-            this.setSharedState({
-              referencesByContentEntityId: nextReferencesByContentEntityId,
-            });
-          }
-        }
-
-        if (
-          sourceContentUnsavedReference &&
-          this.state.currentContentEntity === targetContentId
-        ) {
-          const currentContentEntity =
-            this.state.contentEntities[targetContentId];
-          if (currentContentEntity?.unsaved === true) {
-            const updatedContentEntities: State["contentEntities"] = {
-              ...this.state.contentEntities,
-              [targetContentId]: {
-                ...currentContentEntity,
-                unsaved: false,
-              } as CachedContentEntity,
-            };
-            this.setSharedState({
-              contentEntities: updatedContentEntities,
-            });
-          }
-        }
-
-        if (sourceContentUnsavedReference) {
-          if (saveReceiptResult) {
-            sourceSaveTrackingHandedOff = true;
-            const finishPendingSourceSave = (succeeded: boolean) => {
-              this.parts.noteReferences.decrementInFlightSourceContentSave(
-                targetContentId,
-              );
-              if (
-                succeeded &&
-                !this.parts.noteReferences.hasInFlightSourceContentSave(
-                  targetContentId,
-                )
-              ) {
-                this.clearSourceContentUnsavedReferenceForNoteSave(
-                  targetContentId,
-                );
-              }
-            };
-            this.parts.contentProcessing.trackContentProcessing(
-              {
-                jobId: saveReceiptResult.processingRequestId,
-                entityId: noteId,
-                contentEntityId: noteId,
-              },
-              {
-                onSaved: async (entity) => {
-                  finishPendingSourceSave(true);
-                  return entity;
-                },
-                onFailed: async (error) => {
-                  finishPendingSourceSave(false);
-                  this.deps.bgModules.errorHandling.events.emitDetached({
-                    type: "captureError",
-                    error,
-                    options: {
-                      context: "global-ui-state:note-receipt-save-failed",
-                      errorClass: "red",
-                    },
-                  });
-                  this.emitSharedEvent({
-                    type: "showError",
-                    errorCategory: "red",
-                    message:
-                      "Error saving highlight: " +
-                      (error instanceof Error ? error.message : String(error)),
-                  });
-                },
-                settled: false,
-              },
-            );
-          } else {
-            this.parts.noteReferences.decrementInFlightSourceContentSave(
-              targetContentId,
-            );
-            sourceSaveTrackingHandedOff = true;
-            if (
-              !this.parts.noteReferences.hasInFlightSourceContentSave(
-                targetContentId,
-              )
-            ) {
-              this.clearSourceContentUnsavedReferenceForNoteSave(
-                targetContentId,
-              );
-            }
-          }
-        }
-
-        if (newSelectors.length > 0) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: this records the onboarding step of the saved note, so it must finish after cleanup.
-          await this.deps.bgModules.onboarding
-            .trackAnnotationSave({
-              newSelectors,
-            })
-            .catch((error) => {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the onboarding write runs to the end after cleanup, so its failure is still logged.
-              this.deps.services.logger.error(
-                "Failed to track onboarding annotation save",
-                { error },
-              );
-            });
-        }
-        await this.removeUnsavedAnnotationSaveEntries([noteId]).catch(
-          (error) => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the local backup is cleared after cleanup too, so its failure is still logged.
-            this.deps.services.logger.error(
-              "Failed to clear persisted unsaved annotation save",
-              { error },
-            );
-          },
-        );
-        this.parts.optimisticNotes.markOptimisticNotePersisted(noteId);
-      } catch (error) {
-        if (trackedSourceContentSave && !sourceSaveTrackingHandedOff) {
-          this.parts.noteReferences.decrementInFlightSourceContentSave(
-            targetContentId,
-          );
-        }
-        // A read-only denial cannot be retried as an offline draft.
-        const readOnly = isReadOnlyDemoAccountError(error);
-        if (
-          didApplyOptimisticNote &&
-          noteId != null &&
-          optimisticCacheSnapshot != null &&
-          (readOnly || unsavedAnnotationSaveEntry == null)
-        ) {
-          this.parts.optimisticNotes.rollbackOptimisticNoteCache({
-            noteId,
-            targetContentId: optimisticReferenceTargetId,
-            ...optimisticCacheSnapshot,
-          });
-        }
-        if (readOnly) {
-          this.showReadOnlyDemoAccountOverlay();
-          return;
-        }
-        if (unsavedAnnotationSaveEntry != null) {
-          const failedNoteEntity = {
-            ...unsavedAnnotationSaveEntry.noteEntity,
-            localSaveFailed: true,
-          } as UnsavedAnnotationSaveEntry["noteEntity"];
-          const failedEntry = {
-            ...unsavedAnnotationSaveEntry,
-            noteEntity: failedNoteEntity,
-          };
-          const failedNoteId = failedEntry.annotationId;
-          this.setSharedState({
-            contentEntities: {
-              ...this.state.contentEntities,
-              [failedNoteId]: failedNoteEntity,
-            },
-          });
-          await this.upsertUnsavedAnnotationSaveEntry(failedEntry);
-          if (!signal.aborted) {
-            this.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "There was an issue saving your note. We saved it to local storage so you can retry",
-            } as EventType);
-          }
-          return noteId;
-        }
-
-        if (!signal.aborted) {
-          this.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Error saving note to page: " + (error as Error).message,
-          } as EventType);
-        }
-        throw error;
-      }
-    });
   };
 
   setNotePrivate = async (
