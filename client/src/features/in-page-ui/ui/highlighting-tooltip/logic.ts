@@ -7,16 +7,11 @@ export type {
 } from "./floating-style-types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { isInsideEditor } from "@/utils/editor-detection";
-import {
-  DEFAULT_HIGHLIGHT_COLORS,
-  SETTINGS_CONFIG,
-} from "@app/common/features/users/types";
-import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   createMobileHotkeyDiagnosticRuntimeId,
   postMobileHotkeyDiagnostic,
 } from "@/features/mobile-browser/ui/hotkey-diagnostics";
-import { resolveCurrentContentEntity } from "./contracts";
 import {
   createPdfTooltipSelectionRange,
   type PdfTooltipRectResolver,
@@ -50,6 +45,20 @@ import { askAIAboutSelection } from "./tooltip-ask-ai";
 import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import { bindTooltipDocumentListeners } from "./tooltip-document-listeners";
 import { createInitialTooltipState } from "./tooltip-initial-state";
+import {
+  createTooltipVisibility,
+  getLiveTextSelectionRange,
+} from "./tooltip-visibility";
+import {
+  addCurrentPageToTooltipBlocklist,
+  isTooltipBlockedForCurrentPage,
+  toggleHighlightTooltipSetting,
+  turnOnHighlightTooltip,
+} from "./tooltip-settings-actions";
+import {
+  selectHighlightColor,
+  selectHighlightColorByIndex,
+} from "./highlight-color-selection";
 
 export class HighlightingTooltipLogic extends Logic<
   HighlightingTooltipDeps,
@@ -68,6 +77,7 @@ export class HighlightingTooltipLogic extends Logic<
   };
   private readonly positioning = createTooltipPositioning(this.core);
   private readonly undo = createTooltipUndo(this.core);
+  private readonly visibility = createTooltipVisibility(this.core);
   private diagnosticRuntimeId = "";
   private unsubscribe: (() => void) | null = null;
   private isInitialized = false;
@@ -76,7 +86,6 @@ export class HighlightingTooltipLogic extends Logic<
   private connectionSignal = this.signal;
   private highlightClickRequest = new LatestRequest(this.signal);
   private removeOwnerDocumentListeners: (() => void) | null = null;
-  private wasJustClosedByEscape: boolean = false;
   private pendingPdfImageSelectionStartedAt = 0;
   private isPendingPdfImageSelectionPointerActive = false;
   private pressedModifierKeys = new Set<string>();
@@ -101,32 +110,12 @@ export class HighlightingTooltipLogic extends Logic<
 
   hasShortcutSelection = (): boolean =>
     this.state.pendingPdfImageSelectionId != null ||
-    this.getLiveTextSelectionRange() != null;
+    getLiveTextSelectionRange(this.getOwnerWindow()) != null;
 
   isShortcutDocumentFocused = (): boolean => this.getOwnerDocument().hasFocus();
 
   isTopLevelShortcutDocument = (): boolean =>
     this.getOwnerDocument() === document;
-
-  private clearClickedHighlightSelection(): void {
-    if (!this.state.clickedSelectorId) {
-      return;
-    }
-    this.deps.globalLogic.plugins.highlightAnchoring.clearHighlightSelection(
-      this.state.clickedSelectorId,
-    );
-  }
-
-  private clearPendingPdfImageSelection(): void {
-    const selectionId = this.state.pendingPdfImageSelectionId;
-    if (!selectionId) {
-      return;
-    }
-    this.currentInputs.events.emitDetached({
-      type: "pdfImageSelectionDismissed",
-      selectionId,
-    });
-  }
 
   constructor(deps: HighlightingTooltipDeps) {
     super({ deps, initialState: createInitialTooltipState() });
@@ -240,7 +229,7 @@ export class HighlightingTooltipLogic extends Logic<
       (previous.ownerDocument ?? document) !== this.getOwnerDocument()
     ) {
       this.bindOwnerDocumentListeners();
-      this.resetTooltipState();
+      this.visibility.resetTooltipState();
     }
     this.restartPositioning();
   }
@@ -268,54 +257,11 @@ export class HighlightingTooltipLogic extends Logic<
     return this.deps.globalLogic.state.pageReadyForStorageOps === true;
   }
 
-  private getHighlightTooltipSetting() {
-    const settings = this.deps.globalLogic.plugins.settings.state.settings;
-    return (
-      settings?.inpageUi.find((item) => item.id === "highlightTooltip") ??
-      SETTINGS_CONFIG.inpageUi.find((item) => item.id === "highlightTooltip")
-    );
-  }
-
-  private isHighlightTooltipEnabled(): boolean {
-    return this.getHighlightTooltipSetting()?.config?.enabled ?? false;
-  }
-
-  private getLiveTextSelectionRange(): Range | null {
-    const selection = this.getOwnerWindow().getSelection();
-    if (
-      !selection ||
-      selection.rangeCount === 0 ||
-      selection.isCollapsed ||
-      selection.toString().trim().length === 0
-    ) {
-      return null;
-    }
-
-    const range = selection.getRangeAt(0);
-    return range.collapsed ? null : range;
-  }
-
-  private async toggleHighlightTooltipSetting(): Promise<void> {
-    const signal = this.signal;
-    const nextEnabled = !this.isHighlightTooltipEnabled();
-
-    await this.deps.globalLogic.plugins.settings.updateSettingConfig(
-      "highlightTooltip",
-      { enabled: nextEnabled },
-    );
-    if (signal.aborted) {
-      return;
-    }
-    if (!nextEnabled) {
-      this.resetTooltipState();
-    }
-
-    this.currentInputs.events.emitDetached({
-      type: "showSaveNotification",
-      notificationType: "highlightTooltip",
-      status: nextEnabled ? "enabled" : "disabled",
+  private toggleTooltipSetting = () =>
+    toggleHighlightTooltipSetting({
+      ...this.core,
+      resetTooltipState: () => this.visibility.resetTooltipState(),
     });
-  }
 
   private getShortcutConfig(shortcutId: string) {
     const settings = this.deps.globalLogic.plugins.settings.state.settings;
@@ -384,7 +330,7 @@ export class HighlightingTooltipLogic extends Logic<
     }
 
     this.pendingNoSelectionHighlightShortcut = null;
-    void this.toggleHighlightTooltipSetting();
+    void this.toggleTooltipSetting();
   };
 
   toggleAutoHighlightMode = () => {
@@ -443,68 +389,18 @@ export class HighlightingTooltipLogic extends Logic<
     action();
   };
 
-  enableHighlightTooltip = async (): Promise<void> => {
-    const enableTooltip = (async () => {
-      const signal = this.signal;
-      await this.deps.globalLogic.plugins.settings.updateSettingConfig(
-        "highlightTooltip",
-        { enabled: true },
-      );
-      if (signal.aborted) {
-        return;
-      }
-      this.currentInputs.events.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "highlightTooltip",
-        status: "enabled",
-      });
+  enableHighlightTooltip = () => turnOnHighlightTooltip(this.core);
 
-      this.setState({
-        isDisabledForSession: false,
-        isMoreMenuOpen: false,
-      });
-    })();
-    await this.executeTask("enableTooltip", async () => {
-      await enableTooltip;
+  blockHighlightTooltipOnCurrentPage = () =>
+    addCurrentPageToTooltipBlocklist({
+      ...this.core,
+      resetTooltipState: () => this.visibility.resetTooltipState(),
     });
-    await enableTooltip;
-  };
-
-  blockHighlightTooltipOnCurrentPage = async (): Promise<void> => {
-    const blockTooltip = (async () => {
-      const signal = this.connectionSignal;
-      const setting = this.getHighlightTooltipSetting();
-      const currentContentEntity = resolveCurrentContentEntity(
-        this.deps.globalLogic.state,
-      );
-      const currentUrl =
-        currentContentEntity?.url ??
-        this.getOwnerWindow().location.href.split("#")[0];
-      const blocklist = setting?.config?.blocklist ?? [];
-
-      await this.deps.globalLogic.plugins.settings.updateSettingConfig(
-        "highlightTooltip",
-        {
-          blocklist: blocklist.includes(currentUrl)
-            ? blocklist
-            : [...blocklist, currentUrl],
-        },
-      );
-
-      if (!signal.aborted) {
-        this.resetTooltipState();
-      }
-    })();
-    await this.executeTask("blockTooltip", async () => {
-      await blockTooltip;
-    });
-    await blockTooltip;
-  };
 
   private handleNoSelectionHighlightShortcut = async (): Promise<void> => {
     const modifierKey = this.getShortcutPrimaryModifier("createHighlight");
     if (!modifierKey || !this.pressedModifierKeys.has(modifierKey)) {
-      await this.toggleHighlightTooltipSetting();
+      await this.toggleTooltipSetting();
       return;
     }
 
@@ -531,39 +427,6 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.pendingNoSelectionAnnotationShortcut = { modifierKey };
   };
-
-  private isTooltipBlockedForCurrentPage(): boolean {
-    if (!this.state.isAutoHighlightActive && this.state.isDisabledForSession) {
-      return true;
-    }
-
-    if (!this.isPageReadyForStorageOps()) {
-      return true;
-    }
-
-    const highlightTooltipSetting = this.getHighlightTooltipSetting();
-
-    if (
-      !this.state.isAutoHighlightActive &&
-      !highlightTooltipSetting?.config?.enabled
-    ) {
-      return true;
-    }
-
-    const blocklist = highlightTooltipSetting?.config?.blocklist ?? [];
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    const currentUrl = currentContentEntity?.url ?? window.location.href;
-
-    if (isMemexGetStartedPage(currentUrl)) {
-      return true;
-    }
-
-    return blocklist.some((blocklistItem) =>
-      currentUrl.includes(blocklistItem),
-    );
-  }
 
   private handlePendingPdfImagePointerDown = (event: PointerEvent) => {
     if (!this.state.pendingPdfImageSelectionId) {
@@ -614,7 +477,7 @@ export class HighlightingTooltipLogic extends Logic<
   handleSelection = (
     event?: MouseEvent | KeyboardEvent | TouchEvent | Event,
   ) => {
-    if (this.isTooltipBlockedForCurrentPage()) {
+    if (isTooltipBlockedForCurrentPage(this.core)) {
       if (
         this.state.isOpen ||
         this.state.selectionRange ||
@@ -699,8 +562,7 @@ export class HighlightingTooltipLogic extends Logic<
     }
 
     // Don't reopen tooltip on keyup if it was just closed by Escape
-    if (event?.type === "keyup" && this.wasJustClosedByEscape) {
-      this.wasJustClosedByEscape = false;
+    if (event?.type === "keyup" && this.visibility.takeClosedByEscape()) {
       return;
     }
 
@@ -709,7 +571,7 @@ export class HighlightingTooltipLogic extends Logic<
     if (
       event?.type === "selectionchange" &&
       this.shouldDismissForEmptyTextSelection() &&
-      this.getLiveTextSelectionRange() == null
+      getLiveTextSelectionRange(this.getOwnerWindow()) == null
     ) {
       this.dismissTooltip();
       return;
@@ -740,7 +602,7 @@ export class HighlightingTooltipLogic extends Logic<
       !this.state.isAutoHighlightActive &&
       !this.state.clickedSelectorId &&
       !this.state.pendingPdfImageSelectionId &&
-      !this.isTooltipBlockedForCurrentPage()
+      !isTooltipBlockedForCurrentPage(this.core)
     );
   }
 
@@ -749,34 +611,6 @@ export class HighlightingTooltipLogic extends Logic<
   handleRedo = () => this.undo.handleRedo();
 
   executeImmediateDelete = () => this.undo.executeImmediateDelete();
-
-  private resetTooltipState(options: { clearBrowserSelection?: boolean } = {}) {
-    this.clearClickedHighlightSelection();
-    this.clearPendingPdfImageSelection();
-    if (options.clearBrowserSelection) {
-      const selection = this.getOwnerWindow().getSelection();
-      if (
-        selection &&
-        selection.rangeCount > 0 &&
-        !isSelectionEventInsideEditor({
-          ownerDocument: this.getOwnerDocument(),
-          ownerWindow: this.getOwnerWindow(),
-        })
-      ) {
-        selection.removeAllRanges();
-      }
-    }
-
-    this.setState({
-      isOpen: false,
-      selectionRange: null,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
-      isMoreMenuOpen: false,
-    });
-  }
 
   handleContentScriptEvent = (event: ExtUIEvent) => {
     if (event.type === "highlightClicked") {
@@ -792,7 +626,7 @@ export class HighlightingTooltipLogic extends Logic<
       this.handlePdfImageSelectionDismissed(event);
     }
     if (event.type === "drawingSelectorDragStarted") {
-      this.resetTooltipState();
+      this.visibility.resetTooltipState();
     }
     if (event.type === "contextMenuAddHighlight") {
       this.handleContextMenuAddHighlight();
@@ -816,7 +650,7 @@ export class HighlightingTooltipLogic extends Logic<
       this.handleShortcutTriggered(event);
     }
     if (event.type === "page_urlChanged") {
-      this.resetTooltipState({ clearBrowserSelection: true });
+      this.visibility.resetTooltipState({ clearBrowserSelection: true });
     }
   };
 
@@ -826,11 +660,11 @@ export class HighlightingTooltipLogic extends Logic<
     getLiveRect?: PdfTooltipRectResolver;
     contextElement?: Element | null;
   }) => {
-    if (this.isTooltipBlockedForCurrentPage()) {
+    if (isTooltipBlockedForCurrentPage(this.core)) {
       return;
     }
-    this.clearClickedHighlightSelection();
-    this.clearPendingPdfImageSelection();
+    this.visibility.clearClickedHighlightSelection();
+    this.visibility.clearPendingPdfImageSelection();
     this.pendingPdfImageSelectionStartedAt = Date.now();
 
     const fakeRange = createPdfTooltipSelectionRange(event);
@@ -880,7 +714,7 @@ export class HighlightingTooltipLogic extends Logic<
 
   handleHighlightClick = async (event: { contentId: string }) => {
     const signal = this.highlightClickRequest.start();
-    if (this.isTooltipBlockedForCurrentPage()) {
+    if (isTooltipBlockedForCurrentPage(this.core)) {
       return;
     }
     const { contentId } = event;
@@ -978,22 +812,6 @@ export class HighlightingTooltipLogic extends Logic<
       this.deps.globalLogic.plugins.settings.state.settings,
     );
 
-  private getHighlightColorValue(colorId: number): string | undefined {
-    const settings = this.deps.globalLogic.plugins.settings.state.settings;
-    const colors =
-      settings?.highlightColors.config.colors ?? DEFAULT_HIGHLIGHT_COLORS;
-    const colorsArray = Array.isArray(colors)
-      ? colors
-      : Object.values(
-          colors as Record<
-            string,
-            { id: string; label: string; value: string }
-          >,
-        );
-
-    return colorsArray.find((color) => Number(color.id) === colorId)?.value;
-  }
-
   toggleColorPicker = () => {
     this.setState({
       isColorPickerOpen: !this.state.isColorPickerOpen,
@@ -1004,135 +822,17 @@ export class HighlightingTooltipLogic extends Logic<
     this.setState({ isColorPickerOpen: false });
   };
 
-  closeTooltip = (shiftKey: boolean) => {
-    this.clearClickedHighlightSelection();
-    this.clearPendingPdfImageSelection();
-    if (shiftKey) {
-      this.currentInputs.events.emitDetached({
-        type: "sidebarOpen",
-        tab: "settings",
-        settingsSearchQuery: "block",
-      });
-    }
-    this.setState({
-      isOpen: false,
-      selectionRange: null,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isDisabledForSession: true,
-      isColorPickerOpen: false,
-      isMoreMenuOpen: false,
-    });
-  };
+  closeTooltip = (shiftKey: boolean) => this.visibility.closeTooltip(shiftKey);
 
-  dismissTooltip = () => {
-    this.clearClickedHighlightSelection();
-    this.clearPendingPdfImageSelection();
-    this.setState({
-      isOpen: false,
-      selectionRange: null,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
-      isMoreMenuOpen: false,
-    });
-  };
+  dismissTooltip = () => this.visibility.dismissTooltip();
 
-  closeTooltipByEscape = () => {
-    this.wasJustClosedByEscape = true;
-    this.clearClickedHighlightSelection();
-    this.clearPendingPdfImageSelection();
-    this.setState({
-      isOpen: false,
-      selectionRange: null,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
-      isMoreMenuOpen: false,
-    });
-  };
+  closeTooltipByEscape = () => this.visibility.closeTooltipByEscape();
 
-  selectColor = async (colorId: number) => {
-    try {
-      const clickedSelectorId = this.state.clickedSelectorId;
-      const pendingPdfImageSelectionId = this.state.pendingPdfImageSelectionId;
-      this.setState({ isColorPickerOpen: false });
-      if (pendingPdfImageSelectionId) {
-        const colorValue = this.getHighlightColorValue(colorId);
-        this.setState({
-          pendingPdfImageSelectionColor: colorId,
-        });
-        if (colorValue) {
-          this.currentInputs.events.emitDetached({
-            type: "pdfImageSelectionColorChanged",
-            selectionId: pendingPdfImageSelectionId,
-            color: colorId,
-            colorValue,
-          });
-        }
-        return;
-      }
-      if (clickedSelectorId) {
-        await this.updateHighlightColor(clickedSelectorId, colorId);
-      } else {
-        await this.createHighlight({ color: colorId });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's new default colour is saved also after the tooltip closes
-        await this.deps.globalLogic.plugins.settings.updateHighlightColorsConfig(
-          {
-            defaultColor: colorId,
-          },
-        );
-      }
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: logs the failed colour change also after the tooltip closes
-      this.deps.services.logger.error("Error selecting color", { error });
-    }
-  };
-
-  private updateHighlightColor = async (
-    selectorId: string,
-    colorId: number,
-  ) => {
-    const signal = this.connectionSignal;
-    const contentEntities = this.deps.globalLogic.state.contentEntities ?? {};
-    const selector = contentEntities[selectorId];
-
-    if (!selector || selector.type !== "selector") {
-      return;
-    }
-
-    const annotationData =
-      this.deps.globalLogic.plugins.highlightAnchoring.findAnnotationBySelectorId(
-        selectorId,
-      );
-    if (
-      !annotationData &&
-      selector.selector_type !== "drawing" &&
-      selector.selector_type !== "image"
-    ) {
-      return;
-    }
-
-    const updatedSelector = { ...selector, color: colorId };
-    const updatedContentEntities = {
-      ...contentEntities,
-      [selectorId]: updatedSelector,
-    };
-
-    this.deps.globalLogic.replaceContentEntityCache(updatedContentEntities);
-
-    this.deps.globalLogic.plugins.highlightAnchoring.refreshHighlightColors();
-    await this.deps.bgModules.pageInteractions.updateSelector({
-      selector: updatedSelector,
-    });
-
-    if (!signal.aborted) {
-      this.closeColorPicker();
-    }
-  };
+  selectColor = (colorId: number) =>
+    selectHighlightColor(
+      { ...this.core, createHighlight: this.createHighlight },
+      colorId,
+    );
 
   deleteHighlight = () => deleteClickedHighlight(this.core);
 
@@ -1280,7 +980,7 @@ export class HighlightingTooltipLogic extends Logic<
       case "createHighlight":
         if (
           !this.state.pendingPdfImageSelectionId &&
-          !this.getLiveTextSelectionRange()
+          !getLiveTextSelectionRange(this.getOwnerWindow())
         ) {
           await this.handleNoSelectionHighlightShortcut();
           return;
@@ -1292,7 +992,7 @@ export class HighlightingTooltipLogic extends Logic<
       case "createAnnotation":
         if (
           !this.state.pendingPdfImageSelectionId &&
-          !this.getLiveTextSelectionRange()
+          !getLiveTextSelectionRange(this.getOwnerWindow())
         ) {
           this.handleNoSelectionAnnotationShortcut();
           return;
@@ -1362,34 +1062,9 @@ export class HighlightingTooltipLogic extends Logic<
     });
   };
 
-  private handleNumberKeyColorSelection = async (colorIndex: number) => {
-    const settings = this.deps.globalLogic.plugins.settings.state.settings;
-
-    const colors =
-      settings?.highlightColors?.config?.colors ?? DEFAULT_HIGHLIGHT_COLORS;
-    const colorsArray = Array.isArray(colors)
-      ? colors
-      : Object.values(
-          colors as Record<
-            string,
-            { id: string; label: string; value: string }
-          >,
-        );
-
-    if (colorIndex < 0 || colorIndex >= colorsArray.length) {
-      return;
-    }
-
-    const selectedColor = colorsArray[colorIndex];
-    const colorId = Number(selectedColor.id);
-
-    try {
-      await this.selectColor(colorId);
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: logs the failed colour change also after the tooltip closes
-      this.deps.services.logger.error("Error selecting color with number key", {
-        error,
-      });
-    }
-  };
+  private handleNumberKeyColorSelection = (colorIndex: number) =>
+    selectHighlightColorByIndex(
+      { deps: this.deps, selectColor: this.selectColor },
+      colorIndex,
+    );
 }
