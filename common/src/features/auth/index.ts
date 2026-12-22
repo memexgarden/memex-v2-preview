@@ -6,5 +6,4 @@ export {
   getOAuthTwoFactorChallenge,
   OAuthTwoFactorRequired,
   parseOAuthCallbackUrl,
-  type ParsedOAuthCallback,
 } from "./oauth-callback";

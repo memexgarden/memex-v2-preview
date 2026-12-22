@@ -8,11 +8,7 @@ import {
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
 import { z } from "zod";
-import {
-  createInstanceAuthRequest,
-  InstanceAuthError,
-  instanceAuthUser,
-} from "./instance-auth";
+import { createInstanceAuthRequest, instanceAuthUser } from "./instance-auth";
 
 const sessionResponse = z.object({
   access_token: z.string().min(1),
@@ -46,30 +42,6 @@ function transferableSession(
     providerToken: null,
     providerRefreshToken: null,
   };
-}
-
-export async function refreshOwnSession(
-  refreshToken: string,
-  deps: FunctionHandlerDeps,
-): Promise<AuthSessionPayload | null> {
-  if (!deps.userId || !refreshToken) return null;
-  try {
-    const session = await publicAuth(deps)("refresh_token", {
-      refresh_token: refreshToken,
-    });
-    return session.user.id === deps.userId
-      ? transferableSession(session)
-      : null;
-  } catch (error) {
-    if (
-      error instanceof InstanceAuthError &&
-      error.status &&
-      [400, 401, 403, 422].includes(error.status)
-    ) {
-      return null;
-    }
-    throw error;
-  }
 }
 
 export async function signInToLandingDemo(

@@ -15,7 +15,7 @@ export function normalizeNullableString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function getPublicProfileMetadataRecord(
+function getPublicProfileMetadataRecord(
   value: unknown,
 ): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -41,7 +41,7 @@ function hasOwnProperty<T extends object, K extends PropertyKey>(
   return Object.prototype.hasOwnProperty.call(value, property);
 }
 
-export function normalizeUserPublicProfileSocialLinks(
+function normalizeUserPublicProfileSocialLinks(
   value: Partial<UserProfileSocialLinks> | null | undefined,
 ): UserProfileSocialLinks {
   return {

@@ -25,10 +25,6 @@ import type {
 } from "@app/common/features/ai-runtime/types";
 import type { ResultTemplatesConfig } from "@app/common/features/result-templates/types";
 
-export type Shortcut = {
-  enabled: boolean;
-  shortcut: [string, string];
-};
 export interface SettingsId {
   id: string;
 }
@@ -137,26 +133,6 @@ export type KindleImportConfig = KindleImportSettingsConfig;
 
 export type InpageUiConfig = SharedSettingsConfig & BlocklistConfig;
 
-export type StorageSettingsConfig = Record<
-  SettingsId["id"],
-  | SharedSettingsConfig
-  | (SharedSettingsConfig & ShortcutActionConfig)
-  | HighlightColorsConfig
-  | (SharedSettingsConfig & BlocklistConfig)
-  | { type: "fullText" | "aiSearch" | "disabled" }
-  | { apiKey: string }
-  | SearchResultDateFormatConfig
-  | XIntegrationConfig
-  | InstagramIntegrationConfig
-  | TikTokIntegrationConfig
-  | FacebookReelsIntegrationConfig
-  | YoutubeShortsIntegrationConfig
-  | AIChatConfig
-  | FeatureFlagsConfig
-  | KindleImportConfig
-  | ResultTemplatesConfig
->;
-
 export type ShortcutActionId =
   | "savePage"
   | "createHighlight"
@@ -169,15 +145,3 @@ export type ShortcutActionId =
   | "toggleAudioRecording"
   | "undo"
   | "redo";
-
-export type IndexingAction = SharedUIData &
-  (
-    | {
-        id: "pageAiSearch" | "annotationAiSearch";
-        config: { enabled: boolean };
-      }
-    | {
-        id: "imageSearch";
-        config: { type: "fullText" | "aiSearch" | "disabled" };
-      }
-  );

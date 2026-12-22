@@ -4,12 +4,12 @@ export interface GetUserProfilesByIdsInput {
   userIds: string[];
 }
 
-export interface UserProfileDisplayFields {
+interface UserProfileDisplayFields {
   name: string | null;
   memexHandle: string | null;
 }
 
-export interface UserProfileEditableFields extends UserProfileDisplayFields {
+interface UserProfileEditableFields extends UserProfileDisplayFields {
   bio: string | null;
   memexHandle: string | null;
   socialLinks: UserProfileSocialLinks;
@@ -53,14 +53,6 @@ export interface UnlinkXProfileInput {}
 
 export interface UnlinkXProfileOutput {
   unlinkedIdentityIds: string[];
-}
-
-export interface FetchProfileInput {
-  userId: string;
-}
-
-export interface FetchProfileOutput {
-  profile: PublicUserProfile | null;
 }
 
 export interface PublicUserProfile {

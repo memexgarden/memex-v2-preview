@@ -1,4 +1,4 @@
-import { getEnv, isEmulator, requireEnv } from "../../core/utils/env";
+import { getEnv, isEmulator } from "../../core/utils/env";
 import jwt from "jsonwebtoken";
 import { UserDoc } from "@app/common/features/users/types";
 import {
@@ -44,7 +44,6 @@ export interface InitializeUserInput {
 }
 
 const ROOT_FOLDER_NAME = "Root";
-export const FEATUREBASE_ANONYMOUS_USER_NAME = "Anonymous User";
 const AVATAR_ASSET_BASE_PATH = "images/avatars/memex";
 
 function normalizeDisplayName(name?: string | null): string | null {
@@ -610,17 +609,6 @@ export async function initializeUser(
   });
 
   return user;
-}
-
-export function generateFeaturebaseJWT(
-  userId: string,
-  email: string,
-  name: string | null,
-  picture: string | null,
-): string {
-  const jwtSecret = requireEnv("FEATUREBASE_JWT_SECRET");
-
-  return signFeaturebaseJWT(userId, email, name, picture, jwtSecret);
 }
 
 function generateOptionalFeaturebaseJWT(
