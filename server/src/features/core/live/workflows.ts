@@ -1,4 +1,3 @@
-import { createInviteRedirectBaseUrlReader } from "../utils/invite-redirect-base-url";
 import { createJevBoundary } from "./create-jev-evaluator";
 import {
   getKindleClippingsLogic,
@@ -31,66 +30,32 @@ import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscri
 import { EntitlementsStorage } from "~/features/entitlements/storage/entitlements-storage";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { getEnv, isEmulator } from "~/features/core/utils/env";
-import {
-  IDLE_SLEEP_MINUTES_ENV,
-  parseIdleSleepMinutes,
-} from "@app/common/utils/runtime-idle-sleep";
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
-import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-action-discovery-logic";
-import { runAgentAction } from "./run-agent-action";
-import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
 import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
 import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
 import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
 import { LinkedInLogic } from "~/features/linkedIn/logic/linkedin-logic";
-import { saveContentEntity } from "~/features/page-interactions/logic/save-content-entity-logic";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
 import { StreamSearchLogic } from "~/features/search/logic/stream-search-logic";
-import { LibraryInvalidationListener } from "~/features/search/utils/library-invalidation-listener";
-import { PostgresLibraryInvalidationService } from "~/features/search/services/postgres-library-invalidation-service";
 import {
   resolveSearchFilterViewKeywords,
   resolveViewExpressionContentEntityIds,
 } from "~/features/search/utils/qdrant-view-keywords";
-import { SearchL1Cache } from "~/features/search/utils/search-l1-cache";
-import { JevSearchQueryClassificationLogic } from "~/features/search/logic/jev-search-query-classification-logic";
-import { JevNamedEntityAmbiguityLogic } from "~/features/search/logic/jev-named-entity-ambiguity-logic";
-import { JevSearchRerankLogic } from "~/features/search/logic/jev-search-rerank-logic";
-import { SearchRerankLogic } from "~/features/search/logic/search-rerank-logic";
 import { SearchRetrievalLogic } from "~/features/search/logic/search-retrieval-logic";
-import type { JevSearchDeps } from "~/features/search/logic/types";
-import {
-  normalizeInviteEmails,
-  PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE,
-} from "~/features/sharing/utils/sharing-utils";
 import { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
-import { SharingLogic } from "~/features/sharing/logic/sharing-logic";
 import { createSharingAccessWorkflow } from "~/features/sharing/utils/access";
-import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
-import { listSharedLibraryEntryLinks } from "~/features/sharing/handlers/list-shared-library-entry-links";
-import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
 import { TwitterMediaBackfillLogic } from "~/features/twitter/logic/twitter-media-backfill-logic";
-import {
-  markContentProcessingStageCompleted,
-  markContentProcessingStageFailed,
-  markContentProcessingStageRunning,
-  markContentProcessingStageSkipped,
-  patchContentProcessingResult,
-  recordSummaryAiConnectionUnavailable,
-} from "~/features/content-processing/utils/processing-requests";
+import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
 import { createContentApiWorkflow } from "./create-content-api-workflow";
 import { createMemexServicesWorkflow } from "./create-memex-services-workflow";
-import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data-logic";
 import { readContentEnrichmentTiming } from "../../content-enrichment/utils/read-content-enrichment-timing";
-import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
 import {
   parseStripePriceIds,
   type StripePriceIds,
 } from "~/features/entitlements/utils/billing-catalog";
-import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
 import {
   enrichVideoMediaSummaries,
   hasMissingVideoMediaSummaries,
@@ -100,7 +65,6 @@ import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetc
 import { TranscriptionLogic } from "~/features/transcription/logic/transcription-logic";
 import { TranscriptionsLogic } from "~/features/transcriptions/logic/transcriptions-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
-import { SearchSessionStore } from "~/features/search/utils/search-session-store";
 import {
   buildUnavatarUrl,
   getSocialAvatarAssetPath,
@@ -112,23 +76,10 @@ import {
   RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
   uploadRemoteImageWithRailwayFallback,
 } from "~/features/content-enrichment/utils/remote-image-storage";
-import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
 import { transcribeMediaUrlCandidatesWithBilling } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
 import { BooksLogic } from "~/features/books/logic/books-logic";
 import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/utils/transcribe-media-url-with-billing";
-import { resolveLandingDemoOwnerUserId } from "~/features/demo-mode/utils/landing-demo";
-import { resolveMediaRangeTextFromYoutubeEntity } from "~/features/page-interactions/utils/media-range-selector-text";
-import { normalizeWebContentEntitiesForResponse } from "~/features/page-interactions/utils/normalize-web-content-entity";
-import { recordUserQueryEvent } from "~/features/query-tracking/utils/record-user-query-event";
-import { resolveApiRouting } from "~/features/self-hosting/runtime/api-routing";
-import {
-  clearViewReadAccessCache,
-  invalidateViewReadAccessCache,
-  ViewReadAccessLogic,
-} from "~/features/views/logic/view-read-access-logic";
-import { ViewsLogic } from "~/features/views/logic/views-logic";
-import { PageInteractionsStorage } from "~/features/page-interactions/storage/page-interactions-storage";
-import { composePageInteractionsStorage } from "@app/common/features/page-interactions/logic";
+import { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
@@ -165,6 +116,20 @@ import {
 import { createSocialSaveWorkflow } from "./create-social-save-workflow";
 import { createTiktokEnrichmentWorkflow } from "./create-tiktok-enrichment-workflow";
 import { createTwitterWorkflow } from "./create-twitter-workflow";
+import { createMcpRuntimeWorkflow } from "./create-mcp-runtime-workflow";
+import { createSearchRuntimeWorkflow } from "./create-search-runtime-workflow";
+import {
+  createSearchIndexing,
+  createSearchWorkflow,
+} from "./create-search-workflow";
+import { createSharingRuntimeWorkflow } from "./create-sharing-runtime-workflow";
+import { createViewsWorkflow } from "./create-views-workflow";
+import {
+  getSearchRuntimeConfig,
+  getSharedLibraryInvalidationListener,
+  getSharedSearchL1Cache,
+  getSharedSearchSessionStore,
+} from "./search-process-state";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -180,29 +145,6 @@ const getContentEnrichmentTiming = memoizeSyncFactory(
 
 export const getMediaTranscriptionTimingLogs = (): boolean =>
   getContentEnrichmentTiming().transcription;
-const getMcpAppOrigin = memoizeSyncFactory(getMemexWebAppOrigin);
-
-const libraryInvalidationSlot = Symbol.for("memex.libraryInvalidationListener");
-const processGlobal = globalThis as typeof globalThis & {
-  [libraryInvalidationSlot]?: LibraryInvalidationListener;
-};
-
-function createLibraryInvalidationListener({
-  sentry,
-  search,
-}: {
-  sentry: FunctionHandlerDeps["services"]["backendSentry"];
-  search: FunctionHandlerDeps["storage"]["search"];
-}): LibraryInvalidationListener {
-  const url = getEnv("MEMEX_DIRECT_DATABASE_URL");
-  return new LibraryInvalidationListener({
-    sentry,
-    search,
-    idleSleepEnabled:
-      parseIdleSleepMinutes(getEnv(IDLE_SLEEP_MINUTES_ENV)) != null,
-    service: url ? new PostgresLibraryInvalidationService(url) : null,
-  });
-}
 
 export type BackendWorkflows = Pick<
   FunctionHandlerDeps,
@@ -272,20 +214,6 @@ export type BackendWorkflows = Pick<
   | "xSyncWorkflow"
 >;
 
-// Bundles in the same process share one cache and one invalidation subscriber.
-const searchSessionStoreSlot = Symbol.for("memex.searchSessionStore");
-const shared = globalThis as typeof globalThis & {
-  [searchSessionStoreSlot]?: SearchSessionStore;
-};
-
-function readSearchSessionMaxBytes(): number {
-  const mb = Number(getEnv("SEARCH_SESSION_CACHE_MAX_MB") || 512);
-  const bytes = mb * 1024 * 1024;
-  if (!Number.isFinite(bytes) || mb <= 0)
-    throw new Error("SEARCH_SESSION_CACHE_MAX_MB must be a positive number");
-  return bytes;
-}
-
 export async function createV1SubscriberBackfillWorkflow(options: {
   db: BackendDatabaseClient;
   stripeSecretKey: string;
@@ -308,28 +236,6 @@ export async function createV1SubscriberBackfillWorkflow(options: {
   };
 }
 
-function positiveIntegerSetting(name: string, defaultValue: number): number {
-  const value = getEnv(name);
-  if (!value) return defaultValue;
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new Error(`${name} must be a positive integer`);
-  }
-  return parsed;
-}
-
-const searchCacheSlot = Symbol.for("memex.searchL1Cache");
-const sharedSearchCache = globalThis as typeof globalThis & {
-  [searchCacheSlot]?: SearchL1Cache;
-};
-
-const getSearchRuntimeConfig = memoizeSyncFactory(() => ({
-  directQdrantUserScopeEnabled:
-    getEnv("QDRANT_DIRECT_USER_SCOPE_ENABLED").trim() === "true",
-  logResponseTiming:
-    getEnv("NODE_ENV") !== "test" || getEnv("SEARCH_TIMING_LOGS") === "true",
-}));
-
 export function createBackendWorkflows(
   deps: BackendLogicDeps & {
     imageUploadStorage?: ImagesStorageInterface;
@@ -345,30 +251,10 @@ export function createBackendWorkflows(
   const xSyncWorkflow = createXSyncWorkflow(
     deps.xSyncConfig ?? getLiveXSyncConfig(),
   );
-  const searchL1Cache = (sharedSearchCache[searchCacheSlot] ??=
-    new SearchL1Cache({
-      ttl: positiveIntegerSetting(
-        "MEMEX_SEARCH_L1_TTL_MS",
-        24 * 60 * 60 * 1000,
-      ),
-      embeddingMaxEntries: positiveIntegerSetting(
-        "MEMEX_SEARCH_L1_EMBEDDING_MAX_ENTRIES",
-        5000,
-      ),
-      rewriteMaxEntries: positiveIntegerSetting(
-        "MEMEX_SEARCH_L1_REWRITE_MAX_ENTRIES",
-        5000,
-      ),
-    }));
+  const searchL1Cache = getSharedSearchL1Cache();
   const config = getSearchRuntimeConfig();
-  const searchSessionStore = (shared[searchSessionStoreSlot] ??=
-    new SearchSessionStore(readSearchSessionMaxBytes()));
-  const functionRegion = getEnv("MEMEX_REGION").trim() || null;
+  const searchSessionStore = getSharedSearchSessionStore();
   const evaluateJev = createJevBoundary(services);
-  const mcpClientSources = new McpClientSourcesLogic({
-    storage: { mcpServer: storage.mcpServer },
-    services: {},
-  });
   const imageAnalysis = new ImageAnalysisLogic({
     services,
     storage: storage.images,
@@ -408,7 +294,6 @@ export function createBackendWorkflows(
   });
   const stripePriceIds =
     deps.stripePriceIds ?? parseStripePriceIds(getEnv("STRIPE_PRICE_IDS"));
-  const agentActionDiscoveryLogic = new AgentActionDiscoveryLogic();
   const agentRuntimeToken = getEnv("AGENT_RUNTIME_INTERNAL_TOKEN");
   const aiRuntimeLogic = new ProviderRuntimeTaskLogic({
     services: deps.services,
@@ -420,20 +305,9 @@ export function createBackendWorkflows(
     storage,
     services: {},
   });
-  const deleteSearchContentPoints: FunctionHandlerDeps["searchWorkflow"]["deleteSearchContentPoints"] =
-    ({ contentId }) => chunkIndexing.deleteSearchContentPoints({ contentId });
-  const syncSearchContentUserIds: FunctionHandlerDeps["searchWorkflow"]["syncSearchContentUserIds"] =
-    ({ contentId }) => chunkIndexing.syncSearchContentUserIds({ contentId });
+  const searchIndexing = createSearchIndexing(chunkIndexing);
 
   const appDeps = { services, storage };
-  const jevSearchDeps: JevSearchDeps = {
-    storage: {},
-    services,
-    evaluateJev,
-  };
-  const jevClassifier = new JevSearchQueryClassificationLogic(jevSearchDeps);
-  const jevAmbiguity = new JevNamedEntityAmbiguityLogic(jevSearchDeps);
-  const jevRerank = new JevSearchRerankLogic(jevSearchDeps);
   const aiBillingWorkflow = createAiBillingWorkflow({
     expectedServiceToken: agentRuntimeToken.trim(),
   });
@@ -451,12 +325,6 @@ export function createBackendWorkflows(
       });
     },
   });
-  const searchRerank = new SearchRerankLogic({
-    storage: {},
-    services,
-    aiBillingWorkflow,
-    executeProviderRuntimeTask,
-  });
   const instagramContentData = createInstagramContentDataLogic(services);
   const kindleClippings = getKindleClippingsLogic(services);
   const linkedIn = new LinkedInLogic();
@@ -471,32 +339,13 @@ export function createBackendWorkflows(
     selfHosted,
   });
   const getLibraryInvalidationListener = () =>
-    (processGlobal[libraryInvalidationSlot] ??=
-      createLibraryInvalidationListener({
-        sentry: services.backendSentry,
-        search: storage.search,
-      }));
+    getSharedLibraryInvalidationListener({
+      sentry: services.backendSentry,
+      search: storage.search,
+    });
   const viewReadAccess = new ViewReadAccessLogic({
     storage,
     getInvalidationListener: getLibraryInvalidationListener,
-  });
-  const views = new ViewsLogic({
-    db: deps.db,
-    services,
-    storage,
-    resolveViewAccessById:
-      viewReadAccess.resolveViewAccessById.bind(viewReadAccess),
-    searchWorkflow: {
-      resolveViewExpressionContentEntityIds: (input) =>
-        searchHandlers.searchWorkflow.resolveViewExpressionContentEntityIds(
-          input,
-        ),
-    },
-    sharingRuntimeWorkflow: {
-      normalizeInviteEmails,
-      publicSharedResourceContributeGrantRole:
-        PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE,
-    },
   });
   const isProductionApp =
     getEnv("APP_ENV") === "production" || getEnv("NODE_ENV") === "production";
@@ -692,34 +541,11 @@ export function createBackendWorkflows(
             deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
         }),
     },
-    mcpRuntimeWorkflow: {
-      touchXSyncActivity: (userId) =>
-        storage.xSync.touchActivity({ userId, memexUse: true }),
-      chargeUsageBalance: (params) => contentBilling.chargeUsageBalance(params),
-      discoverActions: (input) => agentActionDiscoveryLogic.discover(input),
-      appOrigin: getMcpAppOrigin(),
-      shareLinkOrigin: getMcpAppOrigin(),
-      ensureSharedLibraryEntryLink,
-      executeAction: runAgentAction,
-      getFormattedYoutubeTranscript: (deps, youtubeId, options) =>
-        createYoutubeTranscriptDataLogic(deps).getFormattedYoutubeTranscript(
-          deps.userId,
-          youtubeId,
-          options,
-        ),
-      getYoutubeTranscriptData: (deps, youtubeId, language) =>
-        createYoutubeTranscriptDataLogic(deps).getYoutubeTranscriptData(
-          deps.userId,
-          youtubeId,
-          language,
-        ),
-      isFeatureEnabledForUser,
-      listActiveClientSourcesForUser: (userId) =>
-        mcpClientSources.listActiveClientSourcesForUser(userId),
-      listSharedLibraryEntryLinks,
+    mcpRuntimeWorkflow: createMcpRuntimeWorkflow({
+      storage,
+      contentBilling,
       searchContentApi,
-      updateSharedLibraryEntryLinkPermission,
-    },
+    }),
     contentEnrichmentTiming: getContentEnrichmentTiming(),
     mediaTranscriptionTimingLogs: getMediaTranscriptionTimingLogs(),
     onboardingWorkflow: new OnboardingLogic({
@@ -733,84 +559,32 @@ export function createBackendWorkflows(
       selfHosted,
       contentBilling,
       sharingAccessWorkflow,
-      searchIndexing: { deleteSearchContentPoints, syncSearchContentUserIds },
+      searchIndexing,
       pdfSourceStorageBucket,
       evaluateJev,
     }),
-    searchRuntimeWorkflow: {
-      resolveLandingDemoOwnerUserId,
-      resolveMediaRangeTextFromYoutubeEntity,
-      normalizeWebContentEntitiesForResponse,
-      markContentProcessingStageCompleted,
-      markContentProcessingStageFailed,
-      markContentProcessingStageRunning,
-      markContentProcessingStageSkipped,
-      patchContentProcessingResult,
-      isFeatureEnabledForUser,
+    searchRuntimeWorkflow: createSearchRuntimeWorkflow({
       executeProviderRuntimeTask,
-      recordUserQueryEvent,
-      resolveApiRouting,
-      clearViewReadAccessCache,
-      invalidateViewReadAccessCache,
-      assertViewsAccessible: (deps, viewIds) =>
-        deps.viewReadAccessWorkflow.assertViewsAccessible(viewIds, deps.userId),
-      executeViewSearch: (deps, input) =>
-        deps.viewsWorkflow.executeViewSearch(input, deps),
-      createJevEvaluator: (deps) => new JevEvaluationLogic(deps),
-      createScopedPageInteractionsStorage: (deps, db, executor) =>
-        composePageInteractionsStorage(
-          new PageInteractionsStorage(
-            db,
-            deps.getServerTimestamp,
-            deps.storage.contentBodies,
-            executor,
-          ),
-        ),
-    },
+    }),
     redditMediaWorkflow: new RedditMediaLogic({
       storage: { reddit: storage.reddit },
       services: { reddit: services.reddit },
     }),
-    searchWorkflow: {
-      getLibraryInvalidationListener,
+    searchWorkflow: createSearchWorkflow({
+      services,
+      evaluateJev,
+      aiBillingWorkflow,
+      executeProviderRuntimeTask,
+      chunkIndexing,
+      searchIndexing,
       cache: searchL1Cache,
-      directQdrantUserScopeEnabled: config.directQdrantUserScopeEnabled,
-      retrieve: (input) => searchHandlers.searchWorkflow.retrieve(input),
-      classifyJev: (input) => jevClassifier.classify(input),
-      resolveNamedEntityAmbiguityJev: (input) => jevAmbiguity.resolve(input),
-      rerankJev: (input) => jevRerank.rerank(input),
-      rerankCandidates: (input) => searchRerank.rerankCandidates(input),
-      resolveSearchFilterViewKeywords: (input) =>
-        searchHandlers.searchWorkflow.resolveSearchFilterViewKeywords(input),
-      resolveViewExpressionContentEntityIds: (input) =>
-        searchHandlers.searchWorkflow.resolveViewExpressionContentEntityIds(
-          input,
-        ),
-      prepareSearchContentChunks: (input) => chunkIndexing.prepare(input),
-      syncSearchContentChunks: (input) => chunkIndexing.syncEntity(input),
       searchSessionStore,
-      functionRegion,
-      collectUserSearchIndexTargets: ({ userId }) =>
-        chunkIndexing.collectUserSearchIndexTargets({ userId }),
-      deleteSearchContentPoints,
+      directQdrantUserScopeEnabled: config.directQdrantUserScopeEnabled,
+      getLibraryInvalidationListener,
       searchContentApi,
-      syncDeletedUserSearchIndex: ({ ownedContentIds, libraryContentIds }) =>
-        chunkIndexing.syncDeletedUserSearchIndex({
-          ownedContentIds,
-          libraryContentIds,
-        }),
-      syncSearchContentUserIds,
-    },
-    sharingRuntimeWorkflow: {
-      getInviteRedirectBaseUrl: createInviteRedirectBaseUrlReader(),
-      normalizeInviteEmails,
-      publicSharedResourceContributeGrantRole:
-        PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE,
-      sendSharedResourceInvites: ({ deps, ...params }) =>
-        new SharingLogic(deps).sendSharedResourceInvites(params),
-      saveContentEntity,
-      searchContentApi,
-    },
+      getBoundSearchWorkflow: () => searchHandlers.searchWorkflow,
+    }),
+    sharingRuntimeWorkflow: createSharingRuntimeWorkflow({ searchContentApi }),
     socialSaveWorkflow: createSocialSaveWorkflow({
       services,
       instagramContentData,
@@ -855,33 +629,16 @@ export function createBackendWorkflows(
       },
     }),
     viewReadAccessWorkflow: viewReadAccess,
-    viewsWorkflow: {
-      addContentToView: views.addContentToView.bind(views),
-      createView: views.createView.bind(views),
-      deleteSharedViewLink: views.deleteSharedViewLink.bind(views),
-      deleteView: views.deleteView.bind(views),
-      executeViewSearch: (input, context) =>
-        views.executeViewSearch(input, {
-          userId: context.userId,
-          search: (searchInput, userId) =>
-            context.searchWorkflow.searchContentApi(searchInput, {
-              ...context,
-              userId,
-            }),
-        }),
-      getView: views.getView.bind(views),
-      joinView: views.joinView.bind(views),
-      listViews: views.listViews.bind(views),
-      removeContentFromView: views.removeContentFromView.bind(views),
-      shareView: (input, context) =>
-        views.shareView(input, context.userId, (params) =>
-          context.sharingRuntimeWorkflow.sendSharedResourceInvites({
-            ...params,
-            deps: context,
-          }),
+    viewsWorkflow: createViewsWorkflow({
+      db: deps.db,
+      storage,
+      services,
+      viewReadAccess,
+      resolveViewExpressionContentEntityIds: (input) =>
+        searchHandlers.searchWorkflow.resolveViewExpressionContentEntityIds(
+          input,
         ),
-      updateView: views.updateView.bind(views),
-    },
+    }),
     voiceInputWorkflow: new VoiceInputLogic({
       services: deps.services,
       executeProviderRuntimeTask,
