@@ -1,7 +1,6 @@
 import type {
   SaveContentBulkImportProgressJob,
   SaveContentBulkImportProgressState,
-  SaveContentBulkImportProgressTrigger,
 } from "@/features/global-ui-state/types";
 
 export type DashboardImportProgressJobStatus =
@@ -50,14 +49,6 @@ export function isDashboardImportProgressFinished(
       isDashboardImportProgressStatusTerminal(job.status),
     )
   );
-}
-
-export function filterSaveContentBulkImportProgressByTrigger(
-  progress: SaveContentBulkImportProgressState | null | undefined,
-  trigger: SaveContentBulkImportProgressTrigger,
-): SaveContentBulkImportProgressState | null {
-  const jobs = progress?.jobs.filter((job) => job.trigger === trigger) ?? [];
-  return jobs.length > 0 ? { jobs } : null;
 }
 
 export function buildDashboardImportProgress(params: {

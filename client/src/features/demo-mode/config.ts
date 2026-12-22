@@ -35,7 +35,7 @@ export function buildLandingDemoQuestionnairePath(): string {
   return `/get-started?${getLandingDemoConversionSearchParams().toString()}`;
 }
 
-export function buildLandingDemoSignupPath(userId: string): string {
+function buildLandingDemoSignupPath(userId: string): string {
   const params = getLandingDemoConversionSearchParams();
   params.set(LANDING_DEMO_CONVERSION_USER_ID_QUERY_PARAM, userId);
   params.set("next", buildLandingDemoQuestionnairePath());

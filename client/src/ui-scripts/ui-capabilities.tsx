@@ -228,7 +228,7 @@ export type ExtUICapabilities = {
     ): void;
     ViewsRoute: ComponentType<ViewsRouteProps>;
     ImportProgressButton: ComponentType<DashboardImportProgressButtonProps>;
-    startLandingDemoSignup(userId: string): Promise<void>;
+    startLandingDemoSignup(userId: string): void;
     postWebViewReady(): void;
     services: DashboardServices;
     /** The page's stored dashboard values. Null where the page holds none. */
