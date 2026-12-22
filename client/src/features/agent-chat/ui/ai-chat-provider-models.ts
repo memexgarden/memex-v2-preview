@@ -159,6 +159,7 @@ export async function loadProviderRuntimeModels(
   let modelsChanged = false;
 
   for (const connection of targetConnections) {
+    if (signal.aborted) return;
     const stored = configuredAtStart.connections[connection.id];
     const isOpenRouter = connection.provider === "openrouter";
     if (options.cachedOnly && !isOpenRouter && !stored?.availableModels.length)
@@ -195,6 +196,7 @@ export async function loadProviderRuntimeModels(
             : stored.modelsUpdatedAt,
       };
     } catch (error) {
+      if (signal.aborted) return;
       errors.push(
         `${PROVIDER_RUNTIME_LABELS[connection.provider]}: ${
           error instanceof Error ? error.message : String(error)
