@@ -10,7 +10,7 @@ import { buildProfileCardSocialRows, parseProfileSocialHandle } from "../utils";
 const PROFILE_BIO_PREVIEW_LENGTH = 200;
 const PROFILE_BIO_URL_PATTERN = /(?:https?:\/\/|www\.)[^\s<>()]+/gi;
 const TRAILING_URL_PUNCTUATION_PATTERN = /[.,!?;:)\]]+$/;
-export interface ProfileCardProps {
+interface ProfileCardProps {
   profile: PublicUserProfile | null;
   SourceIcon: ComponentType<{ icon: IconSource; size: string }>;
   userId?: string | null;
@@ -171,7 +171,7 @@ export const ProfileCard = ({
     </Card>
   );
 };
-export function LinkifiedProfileBioText({ text }: { text: string }) {
+function LinkifiedProfileBioText({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   let lastIndex = 0;
   for (const match of text.matchAll(PROFILE_BIO_URL_PATTERN)) {

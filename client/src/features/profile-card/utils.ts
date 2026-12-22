@@ -112,7 +112,7 @@ const SOCIAL_CONFIGS: SocialConfig[] = [
   },
 ];
 
-export function normalizeExternalUrl(value: string): string {
+function normalizeExternalUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
     return "";

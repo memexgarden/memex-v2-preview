@@ -1,6 +1,6 @@
 import type { TwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 
-export type BrowserKeyValueStorage = Pick<
+type BrowserKeyValueStorage = Pick<
   Storage,
   "getItem" | "setItem" | "removeItem"
 >;

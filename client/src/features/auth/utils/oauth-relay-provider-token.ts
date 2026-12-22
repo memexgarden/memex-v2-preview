@@ -60,7 +60,7 @@ export function storeOAuthRelayProviderTokenFromUrl(params: {
     storage: params.storage,
   });
 }
-export function consumeOAuthRelayProviderToken(params: {
+function consumeOAuthRelayProviderToken(params: {
   requestId: string;
   storage?: Storage | null;
 }): Pick<AuthSessionPayload, "providerToken" | "providerRefreshToken"> | null {

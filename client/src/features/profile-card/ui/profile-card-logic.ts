@@ -11,7 +11,7 @@ let activeProfileCardOverlay: {
   close: () => void;
 } | null = null;
 
-export interface ProfileCardLogicDependencies {
+interface ProfileCardLogicDependencies {
   userId?: string | null;
   cachedProfile: PublicUserProfile | null;
   globalLogic: ExtUIContextType["globalLogic"];

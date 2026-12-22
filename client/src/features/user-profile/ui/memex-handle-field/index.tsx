@@ -17,11 +17,6 @@ import {
 } from "./memex-handle-field-logic";
 
 export type { MemexHandleValidationResult } from "./memex-handle-field-logic";
-export {
-  getMemexHandleProfileEditError,
-  getMemexHandleProfileEditIssue,
-  type MemexHandleProfileEditIssue,
-} from "./memex-handle-field-logic";
 
 export interface MemexHandleFieldProps {
   id?: string;

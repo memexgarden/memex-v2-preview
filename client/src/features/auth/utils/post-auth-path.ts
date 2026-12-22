@@ -3,10 +3,9 @@ import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/quer
 const AUTH_PATH = "/auth";
 const DASHBOARD_PATH = "/dashboard";
 const NEXT_PATH_PARAM = "next";
-export const POST_AUTH_FLOW_PARAM = "flow";
-export const POST_AUTH_FLOW_RETAIN_READER_NOTES = "retain-reader-notes";
-export { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/query-params";
-export const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
+const POST_AUTH_FLOW_PARAM = "flow";
+const POST_AUTH_FLOW_RETAIN_READER_NOTES = "retain-reader-notes";
+const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
 const ONBOARDING_OFFER_CHECKOUT_VALUE = "onboarding";
 const AUTH_CONTROL_PARAM_NAMES = [
   "mode",
@@ -62,14 +61,6 @@ export function buildAuthRedirectPath(params: {
   const nextPath = `${params.pathname}${nextParams.toString() ? `?${nextParams.toString()}` : ""}`;
   const authParams = new URLSearchParams();
   authParams.set(NEXT_PATH_PARAM, nextPath);
-  return `${AUTH_PATH}?${authParams.toString()}`;
-}
-export function buildRetainReaderNotesAuthPath(params: {
-  returnPath: string;
-}): string {
-  const authParams = new URLSearchParams();
-  authParams.set(POST_AUTH_FLOW_PARAM, POST_AUTH_FLOW_RETAIN_READER_NOTES);
-  authParams.set(NEXT_PATH_PARAM, params.returnPath);
   return `${AUTH_PATH}?${authParams.toString()}`;
 }
 export function isRetainReaderNotesPostAuthFlow(search?: string): boolean {
@@ -129,14 +120,6 @@ export function buildPostAuthFallbackPath(search?: string): string {
 }
 export function getPendingCheckoutVariantId(search?: string): string | null {
   return new URLSearchParams(search ?? "").get(PENDING_CHECKOUT_VARIANT_PARAM);
-}
-export function getPendingCheckoutAppliesOnboardingOfferDiscount(
-  search?: string,
-): boolean {
-  return (
-    new URLSearchParams(search ?? "").get(PENDING_CHECKOUT_OFFER_PARAM) ===
-    ONBOARDING_OFFER_CHECKOUT_VALUE
-  );
 }
 export function extractTwitterPreviewHandleFromPostAuthPath(
   path: string | null | undefined,

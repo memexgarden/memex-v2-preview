@@ -61,7 +61,7 @@ export interface SubscriptionLoginRun {
   pollTimer?: ReturnType<typeof setTimeout>;
 }
 
-export interface AuthPreflightHooks {
+interface AuthPreflightHooks {
   hasInstalledExtension?: boolean;
   waitForExtensionSyncIfInstalled?: () => Promise<void>;
   subscribeMigrationState?: (

@@ -1,7 +1,7 @@
 import type { CommonClientServiceDeps } from "@/services/types";
 import type { PermissionsServiceInterface } from "./types";
 
-export interface Deps extends CommonClientServiceDeps {
+interface Deps extends CommonClientServiceDeps {
   webExtAPIs: typeof chrome;
 }
 

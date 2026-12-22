@@ -5,7 +5,6 @@ import {
   AuthPageLogic,
   type AuthPageLogicDependencies,
 } from "./auth-page-logic";
-export type { AuthPageLogicDependencies } from "./auth-page-logic";
 interface AuthPageProps<T = ExtUIEvent> extends AuthPageLogicDependencies<T> {}
 export default function AuthPage<T = ExtUIEvent>(props: AuthPageProps<T>) {
   const { MobileInstanceSelection, ThemePreferenceSwitch } =

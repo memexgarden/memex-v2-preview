@@ -1,1 +1,1 @@
-export { PermissionsService, type Deps } from "./permissions-service";
+export { PermissionsService } from "./permissions-service";

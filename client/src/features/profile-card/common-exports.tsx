@@ -1,5 +1,1 @@
-export {
-  LinkifiedProfileBioText,
-  ProfileCard,
-  type ProfileCardProps,
-} from "@/features/profile-card/ui/profile-card";
+export { ProfileCard } from "@/features/profile-card/ui/profile-card";

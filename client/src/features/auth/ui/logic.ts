@@ -33,10 +33,10 @@ import type {
   SubscriptionLoginRun,
 } from "./logic-types";
 
-export type AuthMode = "login" | "signup" | "forgot-password";
-export type AuthRecoveryMode = "recovery";
+type AuthMode = "login" | "signup" | "forgot-password";
+type AuthRecoveryMode = "recovery";
 /** A self-hosted instance without an admin account creates that account first. */
-export type AuthCreateAdminMode = "create-admin";
+type AuthCreateAdminMode = "create-admin";
 export type AuthPageMode = AuthMode | AuthRecoveryMode | AuthCreateAdminMode;
 export type AuthOAuthMode = "redirect" | "mobile-bridge";
 export type AuthMigrationState = "idle" | "migrating" | "complete" | "error";

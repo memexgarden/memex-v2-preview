@@ -6,12 +6,7 @@ import {
   type MemexHandleValidationResult,
 } from "@/utils/memex-handle-profile-edit";
 
-export {
-  getMemexHandleProfileEditError,
-  getMemexHandleProfileEditIssue,
-  type MemexHandleProfileEditIssue,
-  type MemexHandleValidationResult,
-} from "@/utils/memex-handle-profile-edit";
+export type { MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
 
 export interface MemexHandleFieldLogicState {
   issue: MemexHandleProfileEditIssue | null;

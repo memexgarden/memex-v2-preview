@@ -40,7 +40,7 @@ export type CurrentUserBootResult = {
   publicProfile: PublicUserProfile | null;
   libraryResources: LibraryResourceSnapshot;
 };
-export type AuthEmailPasswordResult = UserDoc & { isNewUser?: boolean };
+type AuthEmailPasswordResult = UserDoc & { isNewUser?: boolean };
 export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<AuthBackgroundEvent> {
   getCurrentAuthUser(): Promise<AuthUser | null>;
   hydrateCurrentUserProfile(): Promise<UserDoc | null>;

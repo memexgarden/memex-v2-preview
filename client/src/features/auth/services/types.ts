@@ -49,8 +49,6 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   unlinkExtensionSession(): Promise<void>;
 }
 
-export type { McpAppConnection } from "../types";
-
 export interface McpAppSessionServiceInterface {
   confirmAccount(currentUserId: string | null): Promise<void>;
   notify(

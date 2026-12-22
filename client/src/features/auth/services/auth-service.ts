@@ -33,7 +33,7 @@ import {
   readSecondFactorChallenge,
   type InstanceAuthDeps,
 } from "./instance-api";
-export type Deps = InstanceAuthDeps & { db: CommonDataClient };
+type Deps = InstanceAuthDeps & { db: CommonDataClient };
 const ANONYMOUS_SIGNUP_EMAIL_DOMAIN = "memex.garden";
 const buildAnonymousSignupMetadataEmail = (): string =>
   `anonymous-${generateUUID()}@${ANONYMOUS_SIGNUP_EMAIL_DOMAIN}`;

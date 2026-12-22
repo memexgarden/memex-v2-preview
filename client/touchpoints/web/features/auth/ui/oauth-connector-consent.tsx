@@ -39,11 +39,7 @@ import {
   type OAuthAuthorizeConfig,
 } from "./oauth-authorize-route-logic";
 
-export type { OAuthAuthorizationRequest } from "../services/oauth-relay-service";
-export type {
-  OAuthAuthorizeConfig,
-  OAuthAuthorizeRouteState,
-} from "./oauth-authorize-route-logic";
+export type { OAuthAuthorizeConfig } from "./oauth-authorize-route-logic";
 export {
   getOAuthAuthorizeRouteState,
   resolveOAuthAuthorizationClientUrl,
