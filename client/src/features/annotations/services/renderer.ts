@@ -37,7 +37,7 @@ export class AnnotationRenderer {
   private readonly userBubbles: HighlightUserBubbles;
 
   constructor(
-    private readonly deps: Pick<UIServicesDeps, "document"> & {
+    private readonly renderDeps: Pick<UIServicesDeps, "document"> & {
       logger: LoggerServiceInterface;
     },
     private readonly highlighter: Highlighter,
@@ -57,8 +57,8 @@ export class AnnotationRenderer {
 
   private isMemexViewerDocument(): boolean {
     return (
-      (this.deps.document.body?.dataset.memexViewerDocumentType?.length ?? 0) >
-      0
+      (this.renderDeps.document.body?.dataset.memexViewerDocumentType?.length ??
+        0) > 0
     );
   }
 
@@ -195,7 +195,7 @@ export class AnnotationRenderer {
       return null;
     }
 
-    const root = this.deps.document.body;
+    const root = this.renderDeps.document.body;
     const viewerIntegration = this.resolveViewerAnnotationIntegration();
     if (!viewerIntegration) {
       return null;
@@ -218,7 +218,7 @@ export class AnnotationRenderer {
         return null;
       }
       const highlights = renderDrawingPath({
-        document: this.deps.document,
+        document: this.renderDeps.document,
         pageView,
         selector,
         colorValue,
@@ -226,7 +226,10 @@ export class AnnotationRenderer {
         onDrawingDragStart: options.onDrawingDragStart,
         onPostClick: options.onPostClick,
         bindDrawingDragHandlers: (dragParams) =>
-          bindDrawingDragHandlers({ ...dragParams, logger: this.deps.logger }),
+          bindDrawingDragHandlers({
+            ...dragParams,
+            logger: this.renderDeps.logger,
+          }),
       });
       if (!highlights) {
         return null;
@@ -235,7 +238,7 @@ export class AnnotationRenderer {
       this.bindHighlightClickHandlers(highlights, options.onPostClick);
       return highlights;
     } catch (error) {
-      this.deps.logger.error("Failed to anchor drawing selector", {
+      this.renderDeps.logger.error("Failed to anchor drawing selector", {
         selectorId: selector.id,
         error,
       });
@@ -255,7 +258,7 @@ export class AnnotationRenderer {
       return null;
     }
 
-    const root = this.deps.document.body;
+    const root = this.renderDeps.document.body;
     const viewerIntegration = this.resolveViewerAnnotationIntegration();
     if (!viewerIntegration) {
       return null;
@@ -282,7 +285,7 @@ export class AnnotationRenderer {
       this.bindHighlightClickHandlers(highlights, options.onPostClick);
       return highlights;
     } catch (error) {
-      this.deps.logger.error("Failed to anchor image selector", {
+      this.renderDeps.logger.error("Failed to anchor image selector", {
         selectorId: selector.id,
         error,
       });
@@ -301,7 +304,7 @@ export class AnnotationRenderer {
     } = {},
   ): Effect.Effect<HighlightElement[] | null> {
     return Effect.gen({ self: this }, function* () {
-      const root = this.deps.document.body;
+      const root = this.renderDeps.document.body;
       const viewerIntegration = this.resolveViewerAnnotationIntegration();
       const anchoringRoot =
         viewerIntegration?.resolveRoot?.({ defaultRoot: root }) ?? root;
@@ -388,7 +391,7 @@ export class AnnotationRenderer {
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
-          this.deps.logger.error("Failed to anchor selector", {
+          this.renderDeps.logger.error("Failed to anchor selector", {
             selectorId: selector.id,
             error,
           });
@@ -427,7 +430,7 @@ export class AnnotationRenderer {
       return null;
     }
 
-    const root = this.deps.document.body;
+    const root = this.renderDeps.document.body;
     const viewerIntegration = this.resolveViewerAnnotationIntegration();
     const anchoringRoot =
       viewerIntegration?.resolveRoot?.({ defaultRoot: root }) ?? root;

@@ -3,11 +3,13 @@ import type { HighlightDom } from "./highlight-dom";
 import { AnnotationRenderer, type LoadHighlightUserBubbles } from "./renderer";
 
 export class AnnotationHighlightingService extends AnnotationRenderer {
-  constructor(deps: {
-    dom: HighlightDom;
-    logger: LoggerServiceInterface;
-    loadUserBubbles?: LoadHighlightUserBubbles;
-  }) {
+  constructor(
+    private readonly deps: {
+      dom: HighlightDom;
+      logger: LoggerServiceInterface;
+      loadUserBubbles?: LoadHighlightUserBubbles;
+    },
+  ) {
     const { dom } = deps;
     super(
       { document: dom.deps.document, logger: deps.logger },
@@ -16,6 +18,6 @@ export class AnnotationHighlightingService extends AnnotationRenderer {
       dom.bindHighlightClickHandlers.bind(dom),
       deps.loadUserBubbles,
     );
-    dom.unmountBubbleList = (list) => this.unmountBubbleList(list);
+    this.deps.dom.unmountBubbleList = (list) => this.unmountBubbleList(list);
   }
 }
