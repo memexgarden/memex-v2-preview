@@ -1,5 +1,3 @@
-import { createRequire } from "node:module";
-
 import {
   createBackendWorkflows,
   createConfiguredBackendStorage,
@@ -9,42 +7,33 @@ import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/util
 import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client";
 import { createBackendServices } from "~/features/core/live/backend-services";
 import { createObjectStorageService } from "~/features/core/live/object-storage";
-import type { TestBackendServiceOverrides } from "~/features/core/tests/test-services";
 import type { BackendContext } from "~/features/core/handlers/wrapper-types";
 import { getEnv, isTestMode } from "~/features/core/utils/env";
 
-const require = createRequire(import.meta.url);
-
 export function setupDatabaseDeps(options?: {
-  testServiceOverrides?: TestBackendServiceOverrides;
+  /** Makes the production Services also in test mode. */
   forceProductionServices?: boolean;
   fetch?: typeof globalThis.fetch;
+  /** The Services to use as they are. Test mode needs them. */
   services?: BackendContext["services"];
   xSyncConfig?: XSyncConfig;
   pdfSourceStorageBucket?: string;
 }): BackendContext {
+  if (!options?.services && !options?.forceProductionServices && isTestMode()) {
+    throw new Error(
+      "MEMEX_FUNCTIONS_TEST_MODE is on, but the caller supplied no Services. Pass the test Services in `services`.",
+    );
+  }
+
   const db = createRoutedDatabaseClient(options?.fetch);
   const getServerTimestamp = () => Date.now();
 
-  const productionServices =
+  const services =
     options?.services ??
     createBackendServices({
       db,
       authFetch: options?.fetch,
     });
-  let services = productionServices;
-  if (!options?.services && isTestMode() && !options?.forceProductionServices) {
-    // Keep test fixtures out of the production module graph. Railway's
-    // production package intentionally excludes them.
-    const { createTestBackendServices } =
-      require("../tests/test-services") as typeof import("../tests/test-services");
-    services = {
-      ...productionServices,
-      ...createTestBackendServices({
-        overrides: options?.testServiceOverrides,
-      }),
-    };
-  }
 
   const storage = createConfiguredBackendStorage({
     initDb: () => {

@@ -51,11 +51,7 @@ const DEFAULT_ALLOWED_HEADERS = [
   "x-memex-instance-id",
 ].join(", ");
 
-function setupRuntimeDependencies() {
-  return setupDatabaseDeps();
-}
-
-type RuntimeDependencies = ReturnType<typeof setupRuntimeDependencies>;
+type RuntimeDependencies = ReturnType<typeof setupDatabaseDeps>;
 
 function constantTimeEquals(expected: string, actual: string): boolean {
   const expectedHash = createHash("sha256").update(expected).digest();
@@ -210,9 +206,12 @@ function getErrorMessage(error: unknown): {
 export function createSelfHostedFunctionRuntime({
   config,
   logger,
+  createServices,
 }: {
   config: SelfHostedServerConfig;
   logger: LoggerServiceInterface;
+  /** Supplies the Services in place of the production ones. Test mode needs it. */
+  createServices?: () => FunctionHandlerDeps["services"];
 }) {
   let dependenciesPromise: Promise<RuntimeDependencies> | null = null;
   const backgroundTaskTracker = createBackgroundTaskTracker(logger);
@@ -220,7 +219,7 @@ export function createSelfHostedFunctionRuntime({
   const getDependencies = async (): Promise<RuntimeDependencies> => {
     if (!dependenciesPromise) {
       dependenciesPromise = Promise.resolve().then(() =>
-        setupRuntimeDependencies(),
+        setupDatabaseDeps({ services: createServices?.() }),
       );
     }
     try {

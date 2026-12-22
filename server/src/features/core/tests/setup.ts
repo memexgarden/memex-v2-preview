@@ -366,7 +366,6 @@ export async function setupBackendTest(
   registerTestBackgroundTaskTracker(backgroundTasks);
   const initialDeps = setupDatabaseDeps({
     pdfSourceStorageBucket: "pdf-assets",
-    testServiceOverrides: options.testServiceOverrides,
     xSyncConfig: testXSyncConfig,
     services: createTestBackendServices({
       overrides: options.testServiceOverrides,
@@ -391,7 +390,6 @@ export async function setupBackendTest(
   // The bot workflows capture the OpenRouter and Twitter bot services at setup.
   const deps = setupDatabaseDeps({
     pdfSourceStorageBucket: "pdf-assets",
-    testServiceOverrides: options.testServiceOverrides,
     xSyncConfig: testXSyncConfig,
     services: createTestBackendServices({
       overrides: options.testServiceOverrides,
