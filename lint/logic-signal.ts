@@ -5,6 +5,7 @@
 // callback, or a navigation. So after an `await` or `yield*`, such a call must come after
 // a check of the signal, or take the signal itself.
 import { currentFile } from "./architecture-shared.ts";
+import { isLogicClassName, isLogicName } from "./logic-classes.ts";
 import type { AstNode, CallExpression, Node, Rule } from "./plugin-types.ts";
 import {
   enclosingFunction,
@@ -33,7 +34,7 @@ interface Scope {
 }
 
 interface ScopeContext {
-  sourceCode: { getScope(node: AstNode): Scope };
+  sourceCode: { text: string; getScope(node: AstNode): Scope };
 }
 
 interface ClassNode extends AstNode {
@@ -204,17 +205,29 @@ export const logicSignal: Rule = {
       return {};
     }
     const { sourceCode } = context as unknown as ScopeContext;
-    const logicNames = new Set(["Logic", "LogicPlugin"]);
+    const source = {
+      filename: context.filename ?? context.getFilename(),
+      text: sourceCode.text,
+    };
+    const logicNames = new Map<string, boolean>();
     const calls: CallExpression[] = [];
     // `const { onSaved } = this.currentInputs`.
     const inputCallbacks = new Set<string>();
 
     const isLogicClass = (node: ClassNode) => {
-      const base = node.superClass;
-      return (
-        base?.type === "Identifier" &&
-        (logicNames.has(base.name ?? "") || (base.name ?? "").endsWith("Logic"))
-      );
+      const name =
+        node.superClass?.type === "Identifier" && node.superClass.name;
+      if (!name) {
+        return false;
+      }
+      // Only a UI Logic has a page that closes, so a background Logic with a
+      // base class of the project stays outside the rule.
+      const isLogic =
+        logicNames.get(name) ??
+        (isLogicName(name) ||
+          (file.role === "ui" && isLogicClassName(source, name)));
+      logicNames.set(name, isLogic);
+      return isLogic;
     };
     const inLogicClass = (node: Node) => {
       let current = node.parent;
@@ -283,7 +296,7 @@ export const logicSignal: Rule = {
     return {
       ClassDeclaration(node) {
         if (node.id?.name && isLogicClass(node as ClassNode)) {
-          logicNames.add(node.id.name);
+          logicNames.set(node.id.name, true);
         }
       },
       VariableDeclarator(node) {
