@@ -21,7 +21,6 @@ type GlobalUIPageSaveControllerDeps = Pick<
   | "addContentEntitiesToCache"
   | "bgModules"
   | "emitSharedEvent"
-  | "getErrorCode"
   | "getExternalCurrentPage"
   | "getSignal"
   | "getState"
@@ -30,6 +29,15 @@ type GlobalUIPageSaveControllerDeps = Pick<
   | "showOutOfCreditsOverlay"
   | "trackSavedContentProcessing"
 >;
+
+function getErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") {
+    return undefined;
+  }
+
+  const errorCode = (error as { errorCode?: unknown }).errorCode;
+  return typeof errorCode === "string" ? errorCode : undefined;
+}
 
 /**
  * Saves and deletes content entities with an optimistic cache update, and
@@ -129,7 +137,7 @@ export class GlobalUIPageSaveController {
         error,
         rollbackEntity: params.rollbackEntity,
       });
-      if (isSaveCreditsErrorCode(this.deps.getErrorCode(error))) {
+      if (isSaveCreditsErrorCode(getErrorCode(error))) {
         this.deps.showOutOfCreditsOverlay();
       }
     };

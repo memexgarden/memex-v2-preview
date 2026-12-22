@@ -11,10 +11,8 @@ import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -22,8 +20,6 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { generateUUID } from "@app/common/utils/generate-uuid";
 import type {
   UIThemePreference,
   UIThemeTarget,
@@ -36,6 +32,7 @@ import {
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
 import { cleanUpGlobalUIParts } from "./global-ui-parts-cleanup";
+import { createGlobalUIReaderMethods } from "./global-ui-reader-methods";
 import type {
   ExtUIDependencies,
   ExtUIPlugins,
@@ -43,6 +40,7 @@ import type {
   ExtUIRemoteInterface,
 } from "./global-ui-logic-types";
 import { getCurrentPageIcon } from "./current-page-icon";
+import { generateGlobalUIContentId } from "./current-page-id";
 import {
   createGlobalUIPluginFactories,
   type GlobalUIPluginHost,
@@ -55,7 +53,6 @@ export type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
-import { resolveCachedContentEntityByAnyId } from "../utils/content-reference-cache";
 
 export { OVERLAY_STACK_BASE_Z_INDEX } from "..";
 
@@ -114,7 +111,6 @@ export abstract class BaseGlobalUILogic<
       this.executeTask(name as TaskName<State>, task),
     shouldSubscribeToContentChanges: (...args) =>
       this.shouldSubscribeToContentChanges(...args),
-    getErrorCode: (...args) => this.getErrorCode(...args),
     saveCurrentPage: (...args) => this.saveCurrentPage(...args),
     getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
     getInputs: () => this.currentInputs,
@@ -296,42 +292,15 @@ export abstract class BaseGlobalUILogic<
     this.parts.saveNotification.openAddCreditsFromReminder;
   readonly hideSaveNotification =
     this.parts.saveNotification.hideSaveNotification;
-  readonly reader = createReader(this, {
-    hideFullScreenOverlay: () => this.hideFullScreenOverlay(),
-    handleAIProviderConnectionRequiredError: (error: unknown) =>
-      this.parts.overlays.handleAIProviderConnectionRequiredError(error),
-    getDefaultHighlightColor: () =>
-      this.plugins.settings.state.settings?.highlightColors.localConfig
-        .defaultColor,
-    addContentEntitiesToCache: (entities: ContentEntity[]) =>
-      this.addContentEntitiesToCache(entities),
-    cachePublicUserProfiles: (profiles: PublicUserProfile[]) =>
-      this.cachePublicUserProfiles(profiles),
-    cachePublicUserProfile: (profile: PublicUserProfile) =>
-      this.cachePublicUserProfile(profile),
-    hydrateCurrentUserPublicProfile: () =>
-      this.hydrateCurrentUserPublicProfile(),
-  });
+  readonly reader = createReader(
+    this,
+    createGlobalUIReaderMethods({ parts: this.parts, plugins: this.plugins }),
+  );
   protected logicRegistry: Record<
     string,
     Logic<unknown, object, unknown, Record<string, LogicPluginLifecycle>>
   > = {};
   protected transientState: Record<string, unknown> = {};
-
-  protected applyTrackedOnboardingPath(
-    onboardingPath: OnboardingPathDoc | null,
-  ): void {
-    if (!onboardingPath || !this.state.user) {
-      return;
-    }
-
-    this.setState({
-      user: {
-        ...this.state.user,
-        onboardingPath,
-      },
-    } as Partial<State>);
-  }
 
   constructor({
     deps,
@@ -362,7 +331,7 @@ export abstract class BaseGlobalUILogic<
       deleteAnnotation: (...args) => this.deleteAnnotation(...args),
       getExternalCurrentPage: () => this.getExternalCurrentPage(),
       applyTrackedOnboardingPath: (...args) =>
-        this.applyTrackedOnboardingPath(...args),
+        this.parts.hostUpdates.applyTrackedOnboardingPath(...args),
       getHighlightUserBubbleContext: () => this.getHighlightUserBubbleContext(),
       isPageReadyForStorageOps: () => {
         const readinessHost = this as {
@@ -401,15 +370,6 @@ export abstract class BaseGlobalUILogic<
 
   protected runContentEntitySaveProcess =
     this.parts.pageSave.runContentEntitySaveProcess;
-
-  private getErrorCode(error: unknown): string | undefined {
-    if (!error || typeof error !== "object") {
-      return undefined;
-    }
-
-    const errorCode = (error as { errorCode?: unknown }).errorCode;
-    return typeof errorCode === "string" ? errorCode : undefined;
-  }
 
   protected getThemeApplicationTarget(): UIThemeTarget {
     return document;
@@ -508,77 +468,25 @@ export abstract class BaseGlobalUILogic<
     return undefined;
   }
 
-  isActionAllowed = (options?: {
-    showPricingModal?: boolean;
-    // False for actions that do not cost credits, such as asking the AI.
-    requiresCredits?: boolean;
-  }): boolean => {
-    const entitlements = this.parts.entitlements.getCurrentEntitlements();
-    if (!entitlements) {
-      if (options?.showPricingModal) {
-        this.parts.entitlements.showOutOfCreditsOverlay();
-      }
-      return false;
-    }
-    const hasEnoughCredits =
-      options?.requiresCredits === false ||
-      this.parts.entitlements.hasEnoughCreditsForClientAction(entitlements);
-    if (!hasEnoughCredits && options?.showPricingModal) {
-      this.parts.entitlements.showOutOfCreditsOverlay();
-      return false;
-    }
-    return hasEnoughCredits;
-  };
+  isActionAllowed = this.parts.entitlements.isActionAllowed;
 
-  generateContentId = async (contentType: ContentType) => {
-    if (contentType === "annotation" || contentType === "image") {
-      // The mobile page helper's sidebar view creates notes and images
-      // only with ids it handed out, so the helper asks it for them.
-      if (
-        (this.deps as ExtUIDependencies & { pageHelperMode?: boolean })
-          .pageHelperMode === true
-      ) {
-        return this.deps.bgModules.pageInteractions.generateContentId();
-      }
-      return generateUUID();
-    }
-    return getContentIdForUrl(
-      this.externalCurrentPage?.url ??
-        this.deps.services.globalUIBrowser.getCurrentUrl(),
-    );
-  };
+  generateContentId = (contentType: ContentType) =>
+    generateGlobalUIContentId({
+      contentType,
+      deps: this.deps,
+      externalCurrentPage: this.externalCurrentPage,
+    });
 
   protected resolveCurrentContentEntity(): CachedContentEntity | undefined {
     return resolveCurrentContentEntity(this.state);
   }
 
-  protected async buildSourceContentUnsavedReferenceForNoteSave(
+  protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
   ): Promise<SaveContentUnsavedReference | undefined> {
-    const targetEntity = resolveCachedContentEntityByAnyId(
-      this.state,
+    return this.parts.noteReferences.buildSourceContentUnsavedReferenceForNoteSave(
       targetContentId,
     );
-    if (!targetEntity) {
-      return undefined;
-    }
-
-    if (
-      targetEntity.unsaved !== true &&
-      this.parts.noteReferences.hasInFlightSourceContentSave(targetContentId) &&
-      targetEntity.type !== "selector"
-    ) {
-      const { unsaved: _unsaved, ...entity } = targetEntity;
-      return {
-        clientReferenceId: targetContentId,
-        entity: entity as SaveContentUnsavedReference["entity"],
-      };
-    }
-
-    return this.parts.noteReferences.buildCachedContentUnsavedReference({
-      referenceId: targetContentId,
-      entity: targetEntity,
-    });
   }
 
   protected clearSourceContentUnsavedReferenceForNoteSave(

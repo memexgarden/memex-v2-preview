@@ -305,4 +305,33 @@ export class GlobalUINoteReferencesController {
       },
     }));
   }
+
+  async buildSourceContentUnsavedReferenceForNoteSave(
+    targetContentId: ContentEntity["id"],
+  ): Promise<SaveContentUnsavedReference | undefined> {
+    const targetEntity = resolveCachedContentEntityByAnyId(
+      this.state,
+      targetContentId,
+    );
+    if (!targetEntity) {
+      return undefined;
+    }
+
+    if (
+      targetEntity.unsaved !== true &&
+      this.hasInFlightSourceContentSave(targetContentId) &&
+      targetEntity.type !== "selector"
+    ) {
+      const { unsaved: _unsaved, ...entity } = targetEntity;
+      return {
+        clientReferenceId: targetContentId,
+        entity: entity as SaveContentUnsavedReference["entity"],
+      };
+    }
+
+    return this.buildCachedContentUnsavedReference({
+      referenceId: targetContentId,
+      entity: targetEntity,
+    });
+  }
 }

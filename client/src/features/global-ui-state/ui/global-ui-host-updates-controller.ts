@@ -136,4 +136,17 @@ export class GlobalUIHostUpdatesController {
     if (!this.state.user) return;
     this.deps.setSharedState({ user: { ...this.state.user, onboardingPath } });
   };
+
+  applyTrackedOnboardingPath(onboardingPath: OnboardingPathDoc | null): void {
+    if (!onboardingPath || !this.state.user) {
+      return;
+    }
+
+    this.deps.setSharedState({
+      user: {
+        ...this.state.user,
+        onboardingPath,
+      },
+    });
+  }
 }

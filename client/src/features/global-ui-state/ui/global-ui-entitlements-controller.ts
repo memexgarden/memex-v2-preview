@@ -449,4 +449,26 @@ export class GlobalUIEntitlementsController {
   ): number {
     return getEntitlementTotalUsageBalanceMicros(entitlements);
   }
+
+  isActionAllowed = (options?: {
+    showPricingModal?: boolean;
+    // False for actions that do not cost credits, such as asking the AI.
+    requiresCredits?: boolean;
+  }): boolean => {
+    const entitlements = this.getCurrentEntitlements();
+    if (!entitlements) {
+      if (options?.showPricingModal) {
+        this.showOutOfCreditsOverlay();
+      }
+      return false;
+    }
+    const hasEnoughCredits =
+      options?.requiresCredits === false ||
+      this.hasEnoughCreditsForClientAction(entitlements);
+    if (!hasEnoughCredits && options?.showPricingModal) {
+      this.showOutOfCreditsOverlay();
+      return false;
+    }
+    return hasEnoughCredits;
+  };
 }

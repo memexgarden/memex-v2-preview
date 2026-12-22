@@ -63,7 +63,6 @@ export type GlobalUIHost = {
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
   shouldSubscribeToContentChanges: HostLogic["shouldSubscribeToContentChanges"];
-  getErrorCode: HostLogic["getErrorCode"];
   saveCurrentPage: HostLogic["saveCurrentPage"];
   getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
   getInputs: () => ExtUIProps;
