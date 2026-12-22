@@ -88,10 +88,10 @@ describe("post selection", () => {
   function createSite(pages: Record<string, string>) {
     const paths: string[] = [];
     const fetchImpl = (async (url: string) => {
-      const { pathname } = new URL(url);
-      paths.push(pathname);
-      return pages[pathname]
-        ? new Response(pages[pathname])
+      const path = url.replace(PUBLICATION, "/");
+      paths.push(path);
+      return pages[path]
+        ? new Response(pages[path])
         : new Response("", { status: 404 });
     }) as typeof fetch;
     return { paths, fetchImpl };
