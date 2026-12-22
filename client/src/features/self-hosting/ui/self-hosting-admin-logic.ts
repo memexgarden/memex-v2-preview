@@ -10,7 +10,7 @@ import type {
   MemexReleaseRecord,
   MemexUpdateState,
 } from "@app/common/features/self-hosting/releases";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
+import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminActionMessage, FeatureSettingsReader } from "../types";
 import {

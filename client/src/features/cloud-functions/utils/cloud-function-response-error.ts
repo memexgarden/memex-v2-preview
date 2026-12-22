@@ -4,7 +4,7 @@ import {
   type AiRuntimeProvider,
 } from "@app/common/features/ai-runtime/types";
 import { parseCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/compatibility-envelope";
-import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
 import { isCloudFunctionReachabilityError } from "./cloud-function-errors";
 

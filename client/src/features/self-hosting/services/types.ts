@@ -20,10 +20,8 @@ import type {
   MemexUpdatePreferences,
   MemexUpdateState,
 } from "@app/common/features/self-hosting/releases";
-import type {
-  MemexCompatibilityErrorEnvelope,
-  MemexCompatibilityResponse,
-} from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityResponse } from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type {
   InstanceBackupSettings,
   InstanceBackupUpdate,

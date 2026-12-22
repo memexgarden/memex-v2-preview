@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, vi } from "vitest";
-import type {
-  GlobalWithMemexWebRuntimeConfig,
-  MemexWebRuntimeConfig,
-} from "@app/common/features/self-hosting/runtime-config";
-import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
+import {
+  type GlobalWithMemexWebRuntimeConfig,
+  type MemexWebRuntimeConfig,
+  MEMEX_RUNTIME_CONFIG_GLOBAL,
+} from "@app/common/features/self-hosting/types";
 
 export const HOSTED_ORIGIN = "https://memex.garden";
 export const SELF_HOSTED_ORIGIN = "https://memex.example.com";

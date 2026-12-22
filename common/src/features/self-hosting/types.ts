@@ -21,6 +21,36 @@ export const STORAGE_PUBLIC_IMAGE_RENDER_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.s
 
 export const MEMEX_RUNTIME_CONFIG_GLOBAL = "__memexRuntimeConfig" as const;
 
+export const MEMEX_COMPATIBILITY_STATUSES = [
+  "compatible",
+  "extension_update_recommended",
+  "extension_update_required",
+  "server_update_recommended",
+  "server_update_required",
+  "server_maintenance",
+  "unknown_protocol",
+] as const;
+
+export type MemexCompatibilityStatus =
+  (typeof MEMEX_COMPATIBILITY_STATUSES)[number];
+
+/** The error of a server that refuses a request of an incompatible client. */
+export interface MemexCompatibilityErrorEnvelope {
+  error: "memex_incompatible_client";
+  errorCode: MemexCompatibilityStatus;
+  message: string;
+  blocked: boolean;
+  componentToUpdate: "extension" | "server" | null;
+  clientVersion: string;
+  serverVersion: string;
+  protocolVersion: number;
+  minExtensionVersion: string;
+  maxExtensionVersion: string | null;
+  recommendedExtensionVersion: string;
+  compatibilityRecordId: string;
+  helpUrl?: string;
+}
+
 export type { MemexInstanceDiscovery } from "./contracts";
 export type {
   GlobalWithMemexWebRuntimeConfig,

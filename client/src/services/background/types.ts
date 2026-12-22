@@ -17,7 +17,7 @@ import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/options-script/types";
 import type { PermissionsServiceInterface } from "@/features/permissions/services/types";
 import type { AiRuntimeServiceInterface } from "@/features/ai-runtime/services/types";
-import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 
 export type BackgroundServices = SharedServices &
   CommonClientServices & {

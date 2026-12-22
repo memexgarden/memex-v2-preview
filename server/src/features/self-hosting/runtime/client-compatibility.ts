@@ -2,9 +2,9 @@ import {
   MEMEX_CLIENT_HEADERS,
   memexClientDescriptorSchema,
   type MemexClientDescriptor,
-  type MemexCompatibilityErrorEnvelope,
   type MemexCompatibilityResult,
 } from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type { IncomingMessage } from "node:http";
 import type { SelfHostedServerConfig } from "./config";
 import { readHeader } from "./http";

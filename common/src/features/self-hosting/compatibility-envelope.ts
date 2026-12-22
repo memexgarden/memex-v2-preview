@@ -1,19 +1,10 @@
 import { isResponseObject } from "../../utils/response-object";
-import type {
-  MemexCompatibilityErrorEnvelope,
-  MemexCompatibilityStatus,
-} from "./contracts";
+import {
+  MEMEX_COMPATIBILITY_STATUSES,
+  type MemexCompatibilityErrorEnvelope,
+  type MemexCompatibilityStatus,
+} from "./types";
 import { getMemexVersionFormatIssue } from "./version-format";
-
-export const MEMEX_COMPATIBILITY_STATUSES = [
-  "compatible",
-  "extension_update_recommended",
-  "extension_update_required",
-  "server_update_recommended",
-  "server_update_required",
-  "server_maintenance",
-  "unknown_protocol",
-] as const;
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

@@ -20,7 +20,7 @@ import {
   getCloudFunctionUrl,
 } from "./function-request";
 import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";
-import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import {
   isCloudFunctionReachabilityError,
   isInvalidJwtError,

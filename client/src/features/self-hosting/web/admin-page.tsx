@@ -1,5 +1,5 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
+import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";

@@ -3,7 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
+import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
 import type { MemexReleaseRecord } from "@app/common/features/self-hosting/releases";
 import { AdminUpdateRequestError } from "../../admin-update-error";
 import type { AdminUpdateServiceInterface } from "../../services/types";

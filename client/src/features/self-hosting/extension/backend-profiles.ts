@@ -24,16 +24,16 @@ import {
   memexPendingPairingSchema,
 } from "@app/common/features/self-hosting/pairing";
 import { applyCompatibilitySignal } from "./compatibility-signal";
-import {
-  MEMEX_RUNTIME_CONFIG_GLOBAL,
-  createMemexWebRuntimeConfig,
-  type GlobalWithMemexWebRuntimeConfig,
-} from "@app/common/features/self-hosting/runtime-config";
+import { createMemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
 import {
   normalizeMemexInstanceOriginInput,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
+import {
+  HOSTED_MEMEX_PUBLIC_ORIGIN,
+  MEMEX_RUNTIME_CONFIG_GLOBAL,
+  type GlobalWithMemexWebRuntimeConfig,
+} from "@app/common/features/self-hosting/types";
 import { getPublishableKey } from "@/setup/api-url";
 import { discoverMemexInstance } from "@app/common/features/self-hosting/discover-instance";
 import { createServerUpdateRuntime } from "./server-update";

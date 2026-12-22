@@ -1,5 +1,5 @@
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import {
   MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,

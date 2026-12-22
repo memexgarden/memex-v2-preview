@@ -1,7 +1,9 @@
+import { isSecureOrLocalUrl } from "./compatibility-envelope";
 import {
   MEMEX_COMPATIBILITY_STATUSES,
-  isSecureOrLocalUrl,
-} from "./compatibility-envelope";
+  type MemexCompatibilityErrorEnvelope,
+  type MemexCompatibilityStatus,
+} from "./types";
 import { z } from "zod";
 import {
   compareMemexVersions,
@@ -206,10 +208,6 @@ export const memexCompatibilityStatusSchema = z.enum(
   MEMEX_COMPATIBILITY_STATUSES,
 );
 
-export type MemexCompatibilityStatus = z.infer<
-  typeof memexCompatibilityStatusSchema
->;
-
 export type MemexCompatibilityResult = {
   status: MemexCompatibilityStatus;
   blocked: boolean;
@@ -236,11 +234,7 @@ export const memexCompatibilityErrorEnvelopeSchema = z.object({
   recommendedExtensionVersion: memexVersionSchema,
   compatibilityRecordId: z.string().min(1),
   helpUrl: publicUrlSchema.optional(),
-});
-
-export type MemexCompatibilityErrorEnvelope = z.infer<
-  typeof memexCompatibilityErrorEnvelopeSchema
->;
+}) satisfies z.ZodType<MemexCompatibilityErrorEnvelope>;
 
 export const memexCompatibilityResponseSchema = z.object({
   status: memexCompatibilityStatusSchema,

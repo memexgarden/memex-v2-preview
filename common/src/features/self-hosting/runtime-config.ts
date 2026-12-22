@@ -5,9 +5,7 @@ import {
 } from "./contracts";
 import { resolveMemexPublicEndpoints } from "./endpoints";
 import { memexVersionSchema } from "./version";
-import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "./runtime-config-global";
-
-export { MEMEX_RUNTIME_CONFIG_GLOBAL };
+import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "./types";
 
 const MEMEX_RUNTIME_CONFIG_SCHEMA_VERSION = 2;
 

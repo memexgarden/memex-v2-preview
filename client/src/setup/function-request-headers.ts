@@ -2,8 +2,10 @@ import {
   MEMEX_PROTOCOL_VERSION,
   createMemexClientRequestHeaders,
 } from "@app/common/features/self-hosting/client-request-headers";
-import type { GlobalWithMemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
+import {
+  type GlobalWithMemexWebRuntimeConfig,
+  MEMEX_RUNTIME_CONFIG_GLOBAL,
+} from "@app/common/features/self-hosting/types";
 import { MEMEX_TEST_FIXTURE_BUNDLE_HEADER } from "@/features/cloud-functions/services/constants";
 
 const UI_E2E_FIXTURE_BUNDLE_QUERY_PARAM = "ui-e2e-fixture-bundle";

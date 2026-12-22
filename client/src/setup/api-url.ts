@@ -1,10 +1,10 @@
-import type {
-  GlobalWithMemexWebRuntimeConfig,
-  MemexWebRuntimeConfig,
-} from "@app/common/features/self-hosting/runtime-config";
-import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
 import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
+import {
+  HOSTED_MEMEX_PUBLIC_ORIGIN,
+  type GlobalWithMemexWebRuntimeConfig,
+  type MemexWebRuntimeConfig,
+  MEMEX_RUNTIME_CONFIG_GLOBAL,
+} from "@app/common/features/self-hosting/types";
 
 export const PRODUCTION_MEMEX_PUBLIC_ORIGIN = HOSTED_MEMEX_PUBLIC_ORIGIN;
 

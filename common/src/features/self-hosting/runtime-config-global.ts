@@ -1,7 +1,4 @@
-// Kept apart from runtime-config.ts so boot-time code can read the global
-// without loading zod.
-export { MEMEX_RUNTIME_CONFIG_GLOBAL } from "./types";
-
+// Kept apart from runtime-config.ts so boot-time code does not load zod.
 export function getMemexInstanceAuthStorageKey(instance: {
   instanceId: string;
   publicOrigin: string;
