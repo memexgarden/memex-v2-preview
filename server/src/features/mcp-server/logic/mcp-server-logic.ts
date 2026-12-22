@@ -22,8 +22,6 @@ import {
   buildApiAuthContext,
   buildMcpAuthContext,
   ensureAuthenticatedMcpUser,
-  handleAuthorizationComplete,
-  handleTokenExchange,
   handleTokenRevocation,
 } from "../utils/oauth";
 import {
@@ -37,6 +35,10 @@ import {
   isProtectedResourceMetadataRequest,
   resolveProtectedResourceMetadataContext,
 } from "../utils/oauth-discovery";
+import {
+  handleAuthorizationComplete,
+  handleTokenExchange,
+} from "../utils/oauth-grants";
 import {
   isAuthorizationServerMetadataRequest,
   isAuthorizeClientRequest,
