@@ -69,21 +69,6 @@ function resolveEnvValue(key: string): string | null {
   return null;
 }
 
-function readPdfSourceStorageBucket(): string {
-  const nodeValue = (
-    globalThis as {
-      process?: {
-        env?: Record<string, string | undefined>;
-      };
-    }
-  ).process?.env?.PDF_SOURCE_STORAGE_BUCKET?.trim();
-  if (nodeValue) {
-    return nodeValue;
-  }
-
-  return "pdf-assets";
-}
-
 export const getPdfSourceStorageBucket = memoizeSyncFactory(
   resolvePdfSourceStorageBucket,
 );
@@ -118,7 +103,7 @@ export function createPageInteractionsWorkflow({
   const deps = { storage, services };
   const pdfSave = new PdfSaveLogic({
     storage,
-    sourceStorageBucket: readPdfSourceStorageBucket(),
+    sourceStorageBucket: resolvePdfSourceStorageBucket(),
   });
   const saveTags = new SaveTagsLogic({ storage });
   const saveContentByUrlLogic = new SaveContentByUrlLogic();
