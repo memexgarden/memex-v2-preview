@@ -24,6 +24,7 @@ import { GlobalUIContentRefreshController } from "./global-ui-content-refresh-co
 import { GlobalUIPreferencesController } from "./global-ui-preferences-controller";
 import { GlobalUIViewerController } from "./global-ui-viewer-controller";
 import { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controller";
+import { GlobalUITabGuardsController } from "./global-ui-tab-guards-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -52,6 +53,7 @@ export type GlobalUIParts = {
   preferences: GlobalUIPreferencesController;
   viewer: GlobalUIViewerController;
   hostUpdates: GlobalUIHostUpdatesController;
+  tabGuards: GlobalUITabGuardsController;
 };
 
 /**
@@ -75,6 +77,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     applySavedUnsavedReferenceEntities: (...args) =>
       parts.noteReferences.applySavedUnsavedReferenceEntities(...args),
+    beginTabBlocking: (...args) => parts.tabGuards.beginTabBlocking(...args),
     buildOptimisticNoteEntity: (...args) =>
       parts.optimisticNotes.buildOptimisticNoteEntity(...args),
     buildReferencedContentUnsavedReferences: (...args) =>
@@ -83,6 +86,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.noteReferences.buildSelectorUnsavedReferences(...args),
     cachePublicUserProfiles: (...args) =>
       parts.publicProfiles.cachePublicUserProfiles(...args),
+    checkExtensionValidity: (...args) =>
+      parts.tabGuards.checkExtensionValidity(...args),
     clearAnnotationsConfirmedByOwnReferences: (...args) =>
       parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
     collectReferencedSelectorsFromReferenceIds: (...args) =>
@@ -93,10 +98,13 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.createSaveContentBulkImportJobId(...args),
     decrementInFlightSourceContentSave: (...args) =>
       parts.noteReferences.decrementInFlightSourceContentSave(...args),
+    endTabBlocking: (...args) => parts.tabGuards.endTabBlocking(...args),
     ensureCreditsOrPromptUpgrade: (...args) =>
       parts.entitlements.ensureCreditsOrPromptUpgrade(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
+    ensureValidContext: (...args) =>
+      parts.tabGuards.ensureValidContext(...args),
     executeSaveNoteToPageRequest: (...args) =>
       parts.noteSaveRequest.executeSaveNoteToPageRequest(...args),
     getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
@@ -184,6 +192,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentProcessing.trackSavedContentProcessing(...args),
     upsertUnsavedAnnotationSaveEntry: (...args) =>
       parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
+    withTabBlocking: (...args) => parts.tabGuards.withTabBlocking(...args),
   };
   const deps = { ...host, ...links };
   const parts: GlobalUIParts = {
@@ -212,6 +221,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     preferences: new GlobalUIPreferencesController(deps),
     viewer: new GlobalUIViewerController(deps),
     hostUpdates: new GlobalUIHostUpdatesController(deps),
+    tabGuards: new GlobalUITabGuardsController(deps),
   };
   return parts;
 }

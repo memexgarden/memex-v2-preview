@@ -29,6 +29,7 @@ import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotati
 import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import type { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
 import type { GlobalUIPreferencesController } from "./global-ui-preferences-controller";
+import type { GlobalUITabGuardsController } from "./global-ui-tab-guards-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -53,7 +54,6 @@ export type GlobalUIHost = {
   emitSharedEvent: (event: ExtUIEvent) => void;
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
   annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
-  ensureValidContext: HostLogic["ensureValidContext"];
   executeTask: (
     name: TaskName<ExtGlobalUIState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
@@ -69,10 +69,6 @@ export type GlobalUIHost = {
   buildSourceContentUnsavedReferenceForNoteSave: HostLogic["buildSourceContentUnsavedReferenceForNoteSave"];
   clearSourceContentUnsavedReferenceForNoteSave: HostLogic["clearSourceContentUnsavedReferenceForNoteSave"];
   generateContentId: HostLogic["generateContentId"];
-  withTabBlocking: HostLogic["withTabBlocking"];
-  beginTabBlocking: HostLogic["beginTabBlocking"];
-  endTabBlocking: HostLogic["endTabBlocking"];
-  checkExtensionValidity: HostLogic["checkExtensionValidity"];
   getThemeApplicationTarget: HostLogic["getThemeApplicationTarget"];
 };
 
@@ -85,17 +81,21 @@ export type GlobalUILinks = {
   applyQueuedAnnotationSaveOptimisticState: GlobalUIOptimisticNotesController["applyQueuedAnnotationSaveOptimisticState"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   applySavedUnsavedReferenceEntities: GlobalUINoteReferencesController["applySavedUnsavedReferenceEntities"];
+  beginTabBlocking: GlobalUITabGuardsController["beginTabBlocking"];
   buildOptimisticNoteEntity: GlobalUIOptimisticNotesController["buildOptimisticNoteEntity"];
   buildReferencedContentUnsavedReferences: GlobalUINoteReferencesController["buildReferencedContentUnsavedReferences"];
   buildSelectorUnsavedReferences: GlobalUINoteReferencesController["buildSelectorUnsavedReferences"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
+  checkExtensionValidity: GlobalUITabGuardsController["checkExtensionValidity"];
   clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
   collectReferencedSelectorsFromReferenceIds: GlobalUINoteReferencesController["collectReferencedSelectorsFromReferenceIds"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   createSaveContentBulkImportJobId: GlobalUIBulkImportProgressController["createSaveContentBulkImportJobId"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
+  endTabBlocking: GlobalUITabGuardsController["endTabBlocking"];
   ensureCreditsOrPromptUpgrade: GlobalUIEntitlementsController["ensureCreditsOrPromptUpgrade"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
+  ensureValidContext: GlobalUITabGuardsController["ensureValidContext"];
   executeSaveNoteToPageRequest: GlobalUINoteSaveRequestController["executeSaveNoteToPageRequest"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
   getContentProcessingSubscription: GlobalUIContentProcessingController["getContentProcessingSubscription"];
@@ -141,6 +141,7 @@ export type GlobalUILinks = {
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
   upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
+  withTabBlocking: GlobalUITabGuardsController["withTabBlocking"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */

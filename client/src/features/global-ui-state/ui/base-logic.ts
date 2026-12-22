@@ -288,7 +288,6 @@ export abstract class BaseGlobalUILogic<
       this.reportContentProcessingError(...args),
     annotationIdsAwaitingReadConfirmation:
       this.annotationIdsAwaitingReadConfirmation,
-    ensureValidContext: (...args) => this.ensureValidContext(...args),
     executeTask: (name, task) =>
       this.executeTask(name as TaskName<State>, task),
     shouldSubscribeToContentChanges: (...args) =>
@@ -305,10 +304,6 @@ export abstract class BaseGlobalUILogic<
     clearSourceContentUnsavedReferenceForNoteSave: (...args) =>
       this.clearSourceContentUnsavedReferenceForNoteSave(...args),
     generateContentId: (...args) => this.generateContentId(...args),
-    withTabBlocking: (...args) => this.withTabBlocking(...args),
-    beginTabBlocking: (...args) => this.beginTabBlocking(...args),
-    endTabBlocking: (...args) => this.endTabBlocking(...args),
-    checkExtensionValidity: (...args) => this.checkExtensionValidity(...args),
     getThemeApplicationTarget: (...args) =>
       this.getThemeApplicationTarget(...args),
   });
@@ -409,6 +404,9 @@ export abstract class BaseGlobalUILogic<
     this.parts.hostUpdates.applyPricingOnboardingCompletion;
   readonly setVisitedSharedLinks = this.parts.hostUpdates.setVisitedSharedLinks;
   readonly updateOnboardingPath = this.parts.hostUpdates.updateOnboardingPath;
+  readonly handleBeforeUnload = this.parts.tabGuards.handleBeforeUnload;
+  readonly runWithTabBlocking = this.parts.tabGuards.runWithTabBlocking;
+  readonly checkExtensionValidity = this.parts.tabGuards.checkExtensionValidity;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -493,7 +491,6 @@ export abstract class BaseGlobalUILogic<
     string,
     Logic<unknown, object, unknown, Record<string, LogicPluginLifecycle>>
   > = {};
-  private activeBlockingProcesses = 0;
   protected transientState: Record<string, unknown> = {};
 
   protected applyTrackedOnboardingPath(
@@ -853,6 +850,10 @@ export abstract class BaseGlobalUILogic<
     this.parts.entitlements.setUserEntitlementsState(entitlements);
   }
 
+  protected withTabBlocking<T>(process: () => Promise<T>): Promise<T> {
+    return this.parts.tabGuards.withTabBlocking(process);
+  }
+
   protected hasInFlightSourceContentSave(
     targetContentId: ContentEntity["id"],
   ): boolean {
@@ -929,14 +930,6 @@ export abstract class BaseGlobalUILogic<
       this.setColorThemePreference(preference),
   });
 
-  handleBeforeUnload = (e: BeforeUnloadEvent) => {
-    if (this.activeBlockingProcesses > 0) {
-      e.preventDefault();
-      e.returnValue = "";
-      return "";
-    }
-  };
-
   async refreshGlobalPlugins(): Promise<void> {
     await this.plugins.settings.loadSettings();
     await Promise.all([
@@ -944,70 +937,6 @@ export abstract class BaseGlobalUILogic<
       this.plugins.onboarding.refreshForCurrentPage(),
       this.plugins.highlightAnchoring.rerenderHighlightsForCurrentState(),
     ]);
-  }
-
-  checkExtensionValidity(): boolean {
-    if (this.state.extensionInvalidated) {
-      return true;
-    }
-
-    let isInvalidated = false;
-    try {
-      if (
-        !this.deps.services.webExtension.isRuntimeMessagingAvailable() ||
-        !this.deps.services.webExtension.hasRuntimeId()
-      ) {
-        isInvalidated = true;
-      } else {
-        // This is the most reliable way to check if the extension context is still valid
-        try {
-          this.deps.services.webExtension
-            .sendRuntimeMessage({ message: { type: "ping" } })
-            .then(() => {})
-            .catch((err) => {
-              // Only trigger invalidation if the error specifically says the context is gone.
-              // Ignore "disconnected port" errors as they just mean the background script is briefly unavailable.
-              if (err.message?.includes("Extension context invalidated")) {
-                this.setSharedState({
-                  extensionInvalidated: true,
-                });
-              }
-            });
-        } catch (err) {
-          if (
-            (err as Error).message?.includes("Extension context invalidated")
-          ) {
-            this.setSharedState({ extensionInvalidated: true });
-          }
-        }
-      }
-    } catch (e) {
-      if (
-        e instanceof Error &&
-        e.message?.includes("Extension context invalidated")
-      ) {
-        isInvalidated = true;
-      }
-    }
-
-    if (isInvalidated) {
-      this.setSharedState({ extensionInvalidated: true });
-      return true;
-    }
-
-    return false;
-  }
-
-  protected ensureValidContext(): boolean {
-    if (this.checkExtensionValidity()) {
-      this.emitSharedEvent({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Extension context invalidated. Please reload the page.",
-      });
-      return false;
-    }
-    return true;
   }
 
   protected getPageNoteLoad(
@@ -1057,37 +986,6 @@ export abstract class BaseGlobalUILogic<
     );
   };
 
-  private beginTabBlocking(): void {
-    if (this.activeBlockingProcesses === 0) {
-      this.deps.services.globalUIBrowser.addBeforeUnloadListener(
-        this.handleBeforeUnload,
-      );
-    }
-    this.activeBlockingProcesses++;
-  }
-
-  private endTabBlocking(): void {
-    this.activeBlockingProcesses--;
-    if (this.activeBlockingProcesses === 0) {
-      this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
-        this.handleBeforeUnload,
-      );
-    }
-  }
-
-  protected async withTabBlocking<T>(process: () => Promise<T>): Promise<T> {
-    this.beginTabBlocking();
-    try {
-      return await process();
-    } finally {
-      this.endTabBlocking();
-    }
-  }
-
-  async runWithTabBlocking<T>(process: () => Promise<T>): Promise<T> {
-    return this.withTabBlocking(process);
-  }
-
   uploadImage = async (params: {
     imageId: ContentEntity["id"];
     file?: File;
@@ -1100,13 +998,13 @@ export abstract class BaseGlobalUILogic<
     sourceTitle?: string;
     progressEventId?: string;
   }): Promise<void> => {
-    if (!this.ensureValidContext()) {
+    if (!this.parts.tabGuards.ensureValidContext()) {
       return;
     }
     let previousImage: CachedContentEntity | undefined;
     let optimisticImage: ImageContentEntity | undefined;
     try {
-      return await this.withTabBlocking(async () => {
+      return await this.parts.tabGuards.withTabBlocking(async () => {
         let base64String =
           params.base64String ??
           (params.file ? await fileToBase64(params.file) : undefined);
