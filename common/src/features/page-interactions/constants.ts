@@ -11,7 +11,6 @@ export {
   SPECIAL_TAG_TYPE_TO_NAME,
   SPECIAL_TAG_TYPES,
   TIKTOK_SAVE_TYPES,
-  X_BOOKMARK_FOLDER_TAG_TYPE,
   YOUTUBE_SHORTS_SAVE_TYPES,
   type FacebookReelSaveType,
   type InstagramSaveType,

@@ -77,7 +77,7 @@ export function getChatMessageMemexMetadata(
   return metadata?.memex;
 }
 
-export interface ChatMessageContentMetadata extends Record<string, unknown> {
+interface ChatMessageContentMetadata extends Record<string, unknown> {
   memex?: ChatMessageMemexMetadata;
 }
 
@@ -110,7 +110,7 @@ export interface ChatMessageEntity {
  * The only mutable agent state retained on a chat thread. Completed run
  * history is represented by typed chat messages correlated through `run.id`.
  */
-export interface ChatThreadCurrentExecution extends AgentRun {
+interface ChatThreadCurrentExecution extends AgentRun {
   pending_approvals?: AgentRunApproval[];
   checkpoint?: ChatMessageJsonValue;
 }
@@ -122,7 +122,7 @@ export interface ChatThreadAgentState {
   provider_runtime?: ChatThreadProviderRuntimeState;
 }
 
-export interface ChatThreadProviderRuntimeState {
+interface ChatThreadProviderRuntimeState {
   provider: AiRuntimeProvider;
   connection_id: string;
   session_binding_id: string;
@@ -133,7 +133,7 @@ export interface ChatThreadProviderRuntimeState {
   adapter_version: string;
 }
 
-export interface ChatMessageAIRunConfig {
+interface ChatMessageAIRunConfig {
   mode?: string;
   model?: string;
   thinkingLevel?: AIThinkingLevel;
@@ -152,16 +152,6 @@ export interface LegacyChatMessageEntity {
   error?: string;
   errorCode?: string;
 }
-
-/** Migration-only shape for chat threads persisted before message schema v2. */
-export type LegacyChatThreadEntity = Omit<
-  ChatThreadEntity,
-  "message_schema_version" | "messages" | "agent_state"
-> & {
-  message_schema_version?: never;
-  messages: LegacyChatMessageEntity[];
-  agent_state?: never;
-};
 
 export const DEFAULT_AI_CHAT_FALLBACK_MODEL = "openai/gpt-5.4-nano";
 
