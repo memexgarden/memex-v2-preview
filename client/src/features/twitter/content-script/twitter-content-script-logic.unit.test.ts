@@ -32,7 +32,7 @@ it("emits an interaction for each Like click while it runs", async () => {
   const logic = new TwitterContentScriptLogic({
     window,
     document,
-  } as ContentScriptServicesDeps);
+  } as unknown as ContentScriptServicesDeps);
   const saved: unknown[] = [];
   const listen = () =>
     logic.events.listen(({ interaction }) => {
@@ -79,7 +79,7 @@ it("reads the metadata messages of the page only while it runs", async () => {
   const logic = new TwitterContentScriptLogic({
     window,
     document,
-  } as ContentScriptServicesDeps);
+  } as unknown as ContentScriptServicesDeps);
 
   await logic.initialize();
   expect(postMessage).toHaveBeenCalledTimes(1);

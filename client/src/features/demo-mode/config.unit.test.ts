@@ -9,7 +9,7 @@ import {
 import { HERO_PREVIEW_SLUG } from "./types";
 
 const USER_ID_KEY = "memex-landing-demo-conversion-user-id";
-const SESSION_KEY = "memex-demo-mode-shadow-session:reader:research";
+const SESSION_KEY = "memex-demo-mode-shadow-session:dashboard:research";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function blockSessionStorage() {
@@ -19,7 +19,7 @@ function blockSessionStorage() {
 }
 
 const readSessionId = () =>
-  getDemoModeFromSearch("?demo=research", "reader")?.shadowSessionId;
+  getDemoModeFromSearch("?demo=research", "dashboard")?.shadowSessionId;
 
 afterEach(() => {
   vi.restoreAllMocks();
