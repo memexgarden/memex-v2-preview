@@ -36,14 +36,12 @@ import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
 import type { AIChatStreamRequest } from "../logic/types";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
 import {
   EditorVoiceInputCollectionLogic,
   type EditorVoiceInputLogic,
-  type EditorVoiceInputLogicProps,
 } from "@/features/voice-input/ui/editor-voice-input/logic";
 import {
   AI_CHAT_MODEL_PICKER_FAVORITES_ID,
@@ -90,6 +88,24 @@ import {
   toggleAgentActivitySection,
   toggleAgentApprovalAction,
 } from "./ai-chat-agent-activity";
+import { confirmMessage } from "./ai-chat-composer-confirm";
+import {
+  getComposerUiState,
+  getComposerVoiceInputLogic,
+  getInstantExecuteDraftContent,
+  hasPendingInstantExecuteCommand,
+  isInstantExecuteInFlight,
+  markComposerInitialDisplayReady,
+  onComposerActivation,
+  onComposerConfirm,
+  onComposerContentChanged,
+  onInactiveComposerMouseDown,
+  setComposerEditorRef,
+  setComposerModelDropdownOpen,
+  setComposerOpenRouterKeyManagerOpen,
+  toggleComposerModelDropdown,
+  updateComposer,
+} from "./ai-chat-composer-state";
 import {
   beginQueuedFollowUpEdit,
   cancelQueuedFollowUpEdit,
@@ -260,16 +276,28 @@ export class AIChatLogic extends Logic<
     messageEditSnapshots: new Map<string, JSONContent>(),
     sharedThreadLinksRequest: new LatestRequest(this.requestOwner),
     agentActivityClock: null,
+    composerRefs: new Map<
+      string,
+      {
+        editor: MemexEditorRef | null;
+        latestContent?: JSONContent;
+      }
+    >(),
+    composerProps: new Map<string, AIChatComposerProps>(),
+    cancelConfirmOnceModelLoaded: null,
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
     fields: this.fields,
     plugins: this.plugins,
+    events: this.events,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
     getSignal: () => this.signal,
     executeTask: (name, task) => this.executeTask(name, task),
+    subscribe: (listener) => this.subscribe(listener),
+    registerCleanup: (cleanup) => this.registerCleanup(cleanup),
     aiChatSettings: () => this.aiChatSettings,
     continueReadOnlyThreadInNewThread: (...args) =>
       this.continueReadOnlyThreadInNewThread(...args),
@@ -293,8 +321,6 @@ export class AIChatLogic extends Logic<
     openRouterApiKey: () => this.openRouterApiKey,
     openRouterSelectedModelIds: () => this.openRouterSelectedModelIds,
     openRouterSelectedModels: () => this.openRouterSelectedModels,
-    resetComposerInstantExecute: (...args) =>
-      this.resetComposerInstantExecute(...args),
     resolveContentEntityByAnyId: (...args) =>
       this.resolveContentEntityByAnyId(...args),
     selectedModelSelection: () => this.selectedModelSelection,
@@ -306,15 +332,6 @@ export class AIChatLogic extends Logic<
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
-  private cancelConfirmOnceModelLoaded: (() => void) | null = null;
-  private readonly composerRefs = new Map<
-    string,
-    {
-      editor: MemexEditorRef | null;
-      latestContent?: JSONContent;
-    }
-  >();
-  private readonly composerProps = new Map<string, AIChatComposerProps>();
   private chatSurfaceElement: HTMLDivElement | null = null;
   private messageListElement: HTMLDivElement | null = null;
   readonly shareButtonMutableRef: { current: HTMLButtonElement | null } = {
@@ -354,95 +371,11 @@ export class AIChatLogic extends Logic<
     }
   }
 
-  private getComposerRefs(editorId: string) {
-    let refs = this.composerRefs.get(editorId);
-    if (!refs) {
-      refs = {
-        editor: null,
-      };
-      this.composerRefs.set(editorId, refs);
-    }
-    return refs;
-  }
-
-  private getDefaultComposerUiState(): AIChatComposerUiState {
-    return {
-      isModelDropdownOpen: false,
-      isOpenRouterKeyManagerOpen: false,
-      isInitialEditorDisplayReady: false,
-      instantExecute: {
-        confirmed: false,
-        observedRunning: false,
-        completed: false,
-      },
-    };
-  }
-
   getComposerUiState(
     editorId: string,
     state = this.state,
   ): AIChatComposerUiState {
-    return (
-      state.composerUiByEditorId[editorId] ?? this.getDefaultComposerUiState()
-    );
-  }
-
-  private setComposerUiState(
-    editorId: string,
-    updates: Partial<AIChatComposerUiState>,
-  ): void {
-    const current = this.getComposerUiState(editorId);
-    this.setState({
-      composerUiByEditorId: {
-        ...this.state.composerUiByEditorId,
-        [editorId]: { ...current, ...updates },
-      },
-    });
-    if (
-      !current.isOpenRouterKeyManagerOpen &&
-      this.state.composerUiByEditorId[editorId]?.isOpenRouterKeyManagerOpen
-    ) {
-      this.events.emitDetached({
-        type: "openRouterKeyManagerOpened",
-        editorId,
-      });
-    }
-  }
-
-  private resetComposerInstantExecute(editorId?: string): void {
-    const entries = this.state.composerUiByEditorId;
-    if (editorId != null) {
-      const current = entries[editorId];
-      if (!current?.instantExecute.confirmed) return;
-      this.setComposerUiState(editorId, {
-        instantExecute: {
-          confirmed: false,
-          observedRunning: false,
-          completed: false,
-        },
-      });
-      return;
-    }
-    let changed = false;
-    const next: Record<string, AIChatComposerUiState> = {};
-    for (const [key, value] of Object.entries(entries)) {
-      if (value.instantExecute.confirmed) {
-        changed = true;
-        next[key] = {
-          ...value,
-          instantExecute: {
-            confirmed: false,
-            observedRunning: false,
-            completed: false,
-          },
-        };
-      } else {
-        next[key] = value;
-      }
-    }
-    if (changed) {
-      this.setState({ composerUiByEditorId: next });
-    }
+    return getComposerUiState(this.ctx, editorId, state);
   }
 
   /**
@@ -450,71 +383,7 @@ export class AIChatLogic extends Logic<
    * Logic, and reacts to the changes that need the chat Logic.
    */
   updateComposer(props: AIChatComposerProps): void {
-    const previous = this.composerProps.get(props.editorId);
-    this.composerProps.set(props.editorId, props);
-    const refs = this.getComposerRefs(props.editorId);
-    refs.latestContent = props.content;
-
-    if (
-      !previous ||
-      previous.content !== props.content ||
-      previous.modelSelectionEnabled !== props.modelSelectionEnabled ||
-      previous.isRunning !== props.isRunning ||
-      previous.availableModelsLoadState !== props.availableModelsLoadState ||
-      previous.selectedModelIds.join("\n") !==
-        props.selectedModelIds.join("\n") ||
-      previous.providerNativeModelSelector !== props.providerNativeModelSelector
-    ) {
-      this.syncComposerAfterRender(props.editorId);
-    }
-    if (
-      !previous ||
-      previous.selectedModelValue !== props.selectedModelValue ||
-      previous.hasOpenRouterKey !== props.hasOpenRouterKey ||
-      previous.readOnly !== props.readOnly ||
-      previous.isRunning !== props.isRunning ||
-      previous.hidePrimaryAction !== props.hidePrimaryAction ||
-      previous.hideFooterActions !== props.hideFooterActions ||
-      previous.editMode !== props.editMode
-    ) {
-      this.updateComposerVoiceInputs(props.editorId);
-    }
-  }
-
-  private syncComposerAfterRender(editorId: string): void {
-    const props = this.composerProps.get(editorId);
-    if (!props || this.signal.aborted) return;
-    const composerUi = this.getComposerUiState(editorId);
-    if (
-      props.modelSelectionEnabled === false &&
-      composerUi.isModelDropdownOpen
-    ) {
-      this.setComposerUiState(editorId, { isModelDropdownOpen: false });
-    }
-    if (!props.providerNativeModelSelector) {
-      props.onModelSelectorOpen?.();
-    }
-    if (props.onContentRendered && props.content != null) {
-      props.onContentRendered();
-    }
-    const current = this.getComposerUiState(editorId);
-    if (!current.instantExecute.confirmed) return;
-    if (props.isRunning && !current.instantExecute.observedRunning) {
-      this.setComposerUiState(editorId, {
-        instantExecute: {
-          ...current.instantExecute,
-          observedRunning: true,
-        },
-      });
-    } else if (
-      current.instantExecute.observedRunning &&
-      !props.isRunning &&
-      !current.instantExecute.completed
-    ) {
-      this.setComposerUiState(editorId, {
-        instantExecute: { ...current.instantExecute, completed: true },
-      });
-    }
+    return updateComposer(this.ctx, props);
   }
 
   /**
@@ -525,15 +394,7 @@ export class AIChatLogic extends Logic<
     editorId: string,
     _state: Readonly<AIChatState>,
   ): boolean {
-    return (
-      this.deps.globalLogic.getPendingEditorCommands?.(editorId) ?? []
-    ).some((command) =>
-      command.operations.some(
-        (operation) =>
-          operation.type === "confirmEdit" &&
-          operation.options?.instantExecute === true,
-      ),
-    );
+    return hasPendingInstantExecuteCommand(this.ctx, editorId, _state);
   }
 
   /**
@@ -545,10 +406,7 @@ export class AIChatLogic extends Logic<
     editorId: string,
     state: Readonly<AIChatState>,
   ): boolean {
-    return (
-      this.hasPendingInstantExecuteCommand(editorId, state) ||
-      this.getComposerUiState(editorId, state).instantExecute.confirmed
-    );
+    return isInstantExecuteInFlight(this.ctx, editorId, state);
   }
 
   /** The prompt of an instant execute, before the composer holds it. */
@@ -557,17 +415,12 @@ export class AIChatLogic extends Logic<
     draftContent: JSONContent,
     _state: Readonly<AIChatState>,
   ): JSONContent {
-    for (const command of this.deps.globalLogic.getPendingEditorCommands?.(
+    return getInstantExecuteDraftContent(
+      this.ctx,
       editorId,
-    ) ?? []) {
-      const operation = command.operations.find(
-        (candidate) => candidate.type === "setDocumentContent",
-      );
-      if (operation?.type === "setDocumentContent") {
-        return operation.content;
-      }
-    }
-    return draftContent;
+      draftContent,
+      _state,
+    );
   }
 
   setComposerEditorRef(
@@ -578,46 +431,18 @@ export class AIChatLogic extends Logic<
       | { current: MemexEditorRef | null }
       | null,
   ): void {
-    this.getComposerRefs(editorId).editor = instance;
-    if (typeof forwardedRef === "function") {
-      forwardedRef(instance);
-    } else if (forwardedRef) {
-      forwardedRef.current = instance;
-    }
+    return setComposerEditorRef(this.ctx, editorId, instance, forwardedRef);
   }
 
   onComposerContentChanged(editorId: string, content: JSONContent): void {
-    const props = this.composerProps.get(editorId);
-    if (!props) return;
-    this.getComposerRefs(editorId).latestContent = content;
-    if (props.debugAskAIEnabled) {
-      this.deps.services.logger.debug(
-        "[AskAI][ai-chat-input] content changed",
-        {
-          editorId,
-          editMode: props.editMode,
-        },
-      );
-    }
-    props.onDraftContentChanged?.(content);
+    return onComposerContentChanged(this.ctx, editorId, content);
   }
 
   onComposerConfirm(
     editorId: string,
     options?: EditorConfirmEditOptions,
   ): void {
-    const props = this.composerProps.get(editorId);
-    if (!props) return;
-    if (options?.instantExecute) {
-      const current = this.getComposerUiState(editorId);
-      this.setComposerUiState(editorId, {
-        instantExecute: { ...current.instantExecute, confirmed: true },
-      });
-    }
-    const content = this.getComposerRefs(editorId).latestContent;
-    if (content != null) props.onContentChanged?.(content);
-    this.getComposerRefs(editorId).editor?.onBlur();
-    props.onConfirm(options);
+    return onComposerConfirm(this.ctx, editorId, options);
   }
 
   /**
@@ -633,177 +458,52 @@ export class AIChatLogic extends Logic<
       options?: EditorConfirmEditOptions;
     },
   ): void {
-    const { index, isLastMessage, debugAskAIEnabled, options } = params;
-    const state = this.state;
-    if (debugAskAIEnabled) {
-      this.deps.services.logger.debug("[AskAI][ai-chat-view] onConfirm", {
-        messageId: msg.id,
-        threadId: state.threadId,
-        authGateState: state.authGateState,
-      });
-    }
-    setActiveEditorId(this.ctx, msg.id.toString());
-    if (
-      state.editingQueuedFollowUpId != null &&
-      isLastMessage &&
-      msg.llmMessage == null
-    ) {
-      saveQueuedFollowUpEdit(this.ctx);
-      return;
-    }
-    if (state.isStreaming && isLastMessage && msg.llmMessage == null) {
-      sendFollowUpWhileRunning(this.ctx, Number(msg.id), false);
-      return;
-    }
-    // The message waits until the provider's model has loaded; the model
-    // picker shows "Loading model..." meanwhile.
-    if (isChatModelLoadingFor(this.liveViewSource())) {
-      this.confirmOnceModelLoaded(() => this.confirmMessage(msg, params));
-      return;
-    }
-    const sentMessages = state.messages.filter(
-      (m) => m.llmMessage !== undefined,
-    );
-    const isFirstMessageInEmptyArray = sentMessages.length === 0;
-    const isFirstMessage = index === 0;
-
-    const instantSendBypass =
-      options?.instantExecute === true
-        ? {
-            bypassAuthGate: true,
-            bypassClientActionGate: true,
-          }
-        : undefined;
-
-    void sendMessage(this.ctx, Number(msg.id), {
-      ...instantSendBypass,
-      userActionId: options?.userActionId,
-    }).catch((error) =>
-      handleSendMessageError(this.ctx, error, "AI chat send message UI failed"),
-    );
-
-    if (!((isFirstMessageInEmptyArray && isFirstMessage) || isLastMessage)) {
-      setEditMode(this.ctx, msg.id.toString(), "view");
-    }
-  }
-
-  private confirmOnceModelLoaded(confirm: () => void): void {
-    this.cancelConfirmOnceModelLoaded?.();
-    const threadId = this.state.threadId;
-    const stop = () => {
-      unsubscribe();
-      if (this.cancelConfirmOnceModelLoaded === stop) {
-        this.cancelConfirmOnceModelLoaded = null;
-      }
-    };
-    const unsubscribe = this.subscribe(() => {
-      if (this.state.threadId !== threadId) {
-        stop();
-        return;
-      }
-      if (isChatModelLoadingFor(this.liveViewSource())) return;
-      stop();
-      confirm();
-    });
-    this.cancelConfirmOnceModelLoaded = stop;
-    this.registerCleanup(stop);
+    return confirmMessage(this.ctx, msg, params);
   }
 
   onComposerActivation(editorId: string): void {
-    const props = this.composerProps.get(editorId);
-    if (props?.readOnly && props.onReadOnlyActivation) {
-      props.onReadOnlyActivation();
-      return;
-    }
-    props?.onFocus?.();
+    return onComposerActivation(this.ctx, editorId);
   }
 
   onInactiveComposerMouseDown(editorId: string): void {
-    const props = this.composerProps.get(editorId);
-    if (props?.readOnly && props.onReadOnlyActivation) {
-      props.onReadOnlyActivation();
-      return;
-    }
-    this.getComposerRefs(editorId).editor?.focusWithoutHostScroll(true);
+    return onInactiveComposerMouseDown(this.ctx, editorId);
   }
 
   toggleComposerModelDropdown(editorId: string): void {
-    const current = this.getComposerUiState(editorId);
-    const isModelDropdownOpen = !current.isModelDropdownOpen;
-    this.setComposerUiState(editorId, { isModelDropdownOpen });
-    if (isModelDropdownOpen)
-      this.composerProps.get(editorId)?.onModelSelectorOpen?.();
+    return toggleComposerModelDropdown(this.ctx, editorId);
   }
 
   setComposerModelDropdownOpen(
     editorId: string,
     isModelDropdownOpen: boolean,
   ): void {
-    this.setComposerUiState(editorId, { isModelDropdownOpen });
+    return setComposerModelDropdownOpen(
+      this.ctx,
+      editorId,
+      isModelDropdownOpen,
+    );
   }
 
   setComposerOpenRouterKeyManagerOpen(
     editorId: string,
     isOpenRouterKeyManagerOpen: boolean,
   ): void {
-    this.setComposerUiState(editorId, { isOpenRouterKeyManagerOpen });
+    return setComposerOpenRouterKeyManagerOpen(
+      this.ctx,
+      editorId,
+      isOpenRouterKeyManagerOpen,
+    );
   }
 
   markComposerInitialDisplayReady(editorId: string): void {
-    this.setComposerUiState(editorId, { isInitialEditorDisplayReady: true });
-    this.composerProps.get(editorId)?.onInitialDisplayReady?.();
-  }
-
-  private getComposerVoiceInputProps(
-    editorId: string,
-    props = this.composerProps.get(editorId),
-  ): EditorVoiceInputLogicProps {
-    const refs = this.getComposerRefs(editorId);
-    const editorRef = {
-      get current() {
-        return refs.editor;
-      },
-    } as { current: MemexEditorRef | null };
-    return {
-      voiceCaptureService: this.deps.services.voiceCapture,
-      mediaTranscription: this.deps.bgModules.mediaTranscription,
-      browserFile: this.deps.services.browserFile,
-      editorRef,
-      modelSelection:
-        props?.selectedModelValue === AI_CHAT_AUTO_MODEL_ID
-          ? ({ kind: "auto" } as const)
-          : {
-              kind: "custom" as const,
-              modelId: props?.selectedModelValue ?? "",
-              fundingSource: "byok" as const,
-            },
-      disabled:
-        props?.readOnly ||
-        props?.isRunning ||
-        props?.hidePrimaryAction === true ||
-        props?.hideFooterActions === true ||
-        props?.editMode !== "edit",
-      onSend: (userActionId: string) =>
-        this.onComposerConfirm(editorId, { userActionId }),
-    };
+    return markComposerInitialDisplayReady(this.ctx, editorId);
   }
 
   getComposerVoiceInputLogic(
     editorId: string,
     props: AIChatComposerProps,
   ): EditorVoiceInputLogic {
-    return this.plugins.voiceInputs.get(
-      editorId,
-      this.getComposerVoiceInputProps(editorId, props),
-    );
-  }
-
-  private updateComposerVoiceInputs(editorId: string): void {
-    if (this.signal.aborted) return;
-    this.plugins.voiceInputs.updateComposerInputs(
-      editorId,
-      this.getComposerVoiceInputProps(editorId),
-    );
+    return getComposerVoiceInputLogic(this.ctx, editorId, props);
   }
 
   setChatSurfaceElement = (element: HTMLDivElement | null): void => {

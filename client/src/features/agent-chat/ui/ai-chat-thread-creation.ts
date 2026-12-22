@@ -15,6 +15,7 @@ import {
 } from "./chat-message-helpers";
 import type { AIChatViewSourceSnapshot } from "./ai-chat-logic-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 
@@ -22,6 +23,7 @@ export type AIChatThreadCreationContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "deps"
+  | "events"
   | "executeTask"
   | "fields"
   | "getEditorCacheId"
@@ -36,7 +38,6 @@ export type AIChatThreadCreationContext = Pick<
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "plugins"
-  | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "unavailableChatModelMessage"
@@ -114,7 +115,7 @@ export async function createNewThread(ctx: AIChatThreadCreationContext) {
   }
 
   const messages = [initialEmptyMessage];
-  ctx.resetComposerInstantExecute();
+  resetComposerInstantExecute(ctx);
   ctx.setState({
     loadState: "pristine",
     sendMessageError: null,

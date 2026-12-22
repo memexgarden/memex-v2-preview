@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
+import type { MemexEditorRef } from "@/features/editor/ui";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
 import type {
@@ -7,6 +8,7 @@ import type {
   PromptTemplateModel,
 } from "@app/common/features/prompt-templates/storage/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import type { AIChatComposerProps } from "./ai-chat-composer-types";
 import type {
   AIChatGlobalState,
   AIChatLogicIdentityDependencies,
@@ -21,6 +23,8 @@ import type { sendMessage } from "./ai-chat-send-message";
 import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 
+import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type { AIChatComposerEvent } from "../types";
 /**
  * Fields of the AI chat Logic that its operation functions read and change.
  * The Logic owns the object.
@@ -52,6 +56,12 @@ export interface AIChatLogicFields {
   messageEditSnapshots: Map<string, JSONContent>;
   sharedThreadLinksRequest: LatestRequest;
   agentActivityClock: number | null;
+  composerRefs: Map<
+    string,
+    { editor: MemexEditorRef | null; latestContent?: JSONContent }
+  >;
+  composerProps: Map<string, AIChatComposerProps>;
+  cancelConfirmOnceModelLoaded: (() => void) | null;
 }
 
 /**
@@ -62,6 +72,7 @@ export interface AIChatOperationContext {
   deps: AIChatLogicIdentityDependencies;
   fields: AIChatLogicFields;
   plugins: AIChatPlugins;
+  events: EventEmitter<AIChatComposerEvent>;
   getState: () => Readonly<AIChatState>;
   setState: (updates: Partial<AIChatState>) => void;
   getInputs: () => AIChatLogicProps;
@@ -70,6 +81,8 @@ export interface AIChatOperationContext {
     name: TaskName<AIChatState>,
     task: () => Promise<void>,
   ) => Promise<void>;
+  subscribe: (listener: () => void) => () => void;
+  registerCleanup: (cleanup: () => void) => () => void;
   aiChatSettings: () => AIChatSettings;
   continueReadOnlyThreadInNewThread: (
     messageId: number,
@@ -91,7 +104,6 @@ export interface AIChatOperationContext {
   openRouterApiKey: () => string;
   openRouterSelectedModelIds: () => string[];
   openRouterSelectedModels: () => AIChatSelectedModel[];
-  resetComposerInstantExecute: (editorId?: string) => void;
   resolveContentEntityByAnyId: (
     id: string,
     contentEntities?: { [contentId: string]: CachedContentEntity },

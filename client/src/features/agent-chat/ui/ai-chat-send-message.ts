@@ -32,6 +32,7 @@ import {
 } from "./chat-unsaved-references";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
+import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { setEditMode } from "./ai-chat-message-editing";
 import {
   getCurrentPageContentId,
@@ -49,6 +50,7 @@ export type AIChatSendMessageContext = Pick<
   | "aiChatSettings"
   | "continueReadOnlyThreadInNewThread"
   | "deps"
+  | "events"
   | "executeTask"
   | "fields"
   | "generateThreadId"
@@ -68,7 +70,6 @@ export type AIChatSendMessageContext = Pick<
   | "loadSelectedModelMetadata"
   | "openRouterSelectedModels"
   | "plugins"
-  | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
   | "selectedModels"
@@ -95,7 +96,7 @@ export async function sendMessage(
     await executeSendMessage(ctx, messageId, options);
   } finally {
     if (!ctx.getSignal().aborted && !ctx.getState().isStreaming) {
-      ctx.resetComposerInstantExecute(editorId);
+      resetComposerInstantExecute(ctx, editorId);
     }
   }
 }

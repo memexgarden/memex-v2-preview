@@ -15,6 +15,7 @@ export type AIChatResponseNotesContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "deps"
+  | "events"
   | "executeTask"
   | "fields"
   | "getEditorCacheId"
@@ -29,7 +30,6 @@ export type AIChatResponseNotesContext = Pick<
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "plugins"
-  | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "unavailableChatModelMessage"

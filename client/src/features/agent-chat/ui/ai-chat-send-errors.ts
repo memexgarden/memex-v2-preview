@@ -3,16 +3,18 @@ import { getAgentChatState } from "../utils/agent-chat-state";
 import { EMPTY_DOC } from "./chat-content-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
+import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 
 export type AIChatSendErrorsContext = Pick<
   AIChatOperationContext,
   | "deps"
+  | "events"
   | "fields"
   | "getInputs"
   | "getLiveGlobalState"
   | "getSignal"
   | "getState"
-  | "resetComposerInstantExecute"
+  | "plugins"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "waitForInitialization"
@@ -45,7 +47,7 @@ export function handleSendMessageError(
     events: ctx.getInputs().events,
     message: `Failed to send AI chat message: ${message}`,
   });
-  ctx.resetComposerInstantExecute();
+  resetComposerInstantExecute(ctx);
   // A send that failed after its reply placeholder was added shows the
   // failure on that reply, as performStream does, instead of an empty row.
   const messages = [...ctx.getState().messages];

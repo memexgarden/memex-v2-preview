@@ -42,6 +42,7 @@ import {
 } from "./chat-message-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
+import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
 import {
   cacheContentEntities,
@@ -53,6 +54,7 @@ export type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "deps"
+  | "events"
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
@@ -64,7 +66,7 @@ export type AIChatThreadLoadingContext = Pick<
   | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "resetComposerInstantExecute"
+  | "plugins"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "unavailableChatModelMessage"
@@ -104,7 +106,7 @@ export async function loadThread(
 
   ctx.fields.messageEditSnapshots.clear();
   ctx.fields.lastAuthFailureProvider = null;
-  ctx.resetComposerInstantExecute();
+  resetComposerInstantExecute(ctx);
   ctx.setState({
     threadId,
     threadTimelineKey: threadId,

@@ -58,6 +58,7 @@ export type AIChatStreamResponseContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "deps"
+  | "events"
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
@@ -73,7 +74,7 @@ export type AIChatStreamResponseContext = Pick<
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "openRouterSelectedModels"
-  | "resetComposerInstantExecute"
+  | "plugins"
   | "resolveContentEntityByAnyId"
   | "selectedModels"
   | "sendNextQueuedFollowUpMessage"
