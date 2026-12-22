@@ -82,8 +82,17 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
   it("turns the tooltip setting off and on from the highlight shortcut without a selection", async () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();
+    const { range } = selectText("Highlighted words");
+    document.getSelection()!.removeAllRanges();
+    tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
+    await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
+    expect(tooltip.logic.state.isOpen).toBe(true);
 
     await tooltip.events.emit(shortcut("createHighlight"));
+    await vi.waitFor(() => expect(tooltip.logic.state.isOpen).toBe(false));
+    expect(
+      tooltip.highlightAnchoring.clearHighlightSelection,
+    ).toHaveBeenCalledWith("selector-9");
     expect(tooltip.settingsPlugin.updateSettingConfig).toHaveBeenCalledWith(
       "highlightTooltip",
       { enabled: false },

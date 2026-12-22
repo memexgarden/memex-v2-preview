@@ -168,6 +168,18 @@ describe("HighlightingTooltipLogic selection", () => {
     await logic.cleanup();
   });
 
+  it("stays closed on the Memex get started page", async () => {
+    const { logic } = createTooltip({
+      pageUrl: "http://localhost:3000/get-started",
+    });
+    await logic.initialize();
+
+    selectText("Selected words");
+    mouseUp();
+    expect(logic.state.isOpen).toBe(false);
+    await logic.cleanup();
+  });
+
   it("does not open again on the keyup after Escape closed it", async () => {
     const { logic } = createTooltip();
     await logic.initialize();
