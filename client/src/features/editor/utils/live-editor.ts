@@ -1,6 +1,6 @@
-import type { Editor } from "@tiptap/react";
+import type { Content, Editor } from "@tiptap/react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
-import type { MemexEditorLogicProps } from "../types";
+import type { MemexEditorDependencies, MemexEditorLogicProps } from "../types";
 import {
   type EditorSelectionRange,
   getDocumentEndSelection,
@@ -12,10 +12,14 @@ import {
  * read. Each operation names only the parts that it needs.
  */
 export type EditorContext = {
+  deps: MemexEditorDependencies;
+  /** The current signal of the Logic. A restart of the Logic replaces it. */
+  getSignal: () => AbortSignal;
   getEditor: () => Editor | null;
   getInputs: () => MemexEditorLogicProps;
   getLastKnownSelection: () => EditorSelectionRange | null;
   setLastKnownSelection: (selection: EditorSelectionRange) => void;
+  toRuntimeContent: (content: Content) => Content;
 };
 
 export function captureCurrentSelection(

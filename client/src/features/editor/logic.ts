@@ -18,27 +18,17 @@ import type {
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
 import { TextSelection } from "prosemirror-state";
-import type { Node as ProseMirrorNode, Slice } from "prosemirror-model";
+import type { Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { getPublicImageUrl } from "@/utils/image-url";
 import { emitErrorToContentScript } from "@/content-script/events";
-import { buildReferenceRuntime } from "./reference-utils";
 import {
   normalizeDocForStorage,
   type MemexReferenceStorageAttrs,
 } from "./utils/reference-storage";
 import type { MemexContentEntityResolver } from "./content-entity-resolver";
-import { generateHTML } from "@tiptap/html";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
 import {
-  getContentEntityIdentityIds,
-  resolveContentEntityByAnyId,
-  resolveCurrentContentEntity,
-} from "@/ui-scripts/content-entity-cache";
-import {
-  addVoiceProcessingPlaceholder,
-  getVoiceProcessingPlaceholderPosition,
-  getVoiceProcessingReplacementRange,
   removeVoiceProcessingPlaceholder,
   VoiceProcessingPlaceholderExtension,
 } from "./extensions/voice-processing-placeholder-extension";
@@ -57,7 +47,6 @@ import {
   clipboardContainsReferences,
   compactComposerReferences,
   composerParagraphInsertion,
-  convertEditorContentToRuntime,
   inlineChipInsertion,
   plainTextParagraphInsertion,
   readPastedPlainText,
@@ -106,11 +95,33 @@ import {
   getInitialEditorDocumentCommand,
   type InitialEditorDocumentCommand,
 } from "./utils/initial-editor-document";
+import { addEditorMention } from "./utils/add-editor-mention";
 import {
-  convertSimpleHtmlToParagraphContent,
-  getInsertableContent,
-  isMeaningfullyEmpty,
-} from "./utils/editor-document-content";
+  convertContentForInputs,
+  readEditorHtml,
+} from "./utils/editor-runtime-content";
+import {
+  insertReferenceContent,
+  insertMentionFromEntity,
+  insertTagReference,
+  type InsertMentionParams,
+  type InsertReferenceOptions,
+  type InsertTagParams,
+} from "./utils/insert-editor-reference";
+import {
+  appendHtmlContent,
+  appendStructuredContent,
+  appendText,
+  clearEditorContent,
+  insertStructuredContentAtCursor,
+  setEditorContent,
+} from "./utils/editor-content-edits";
+import {
+  insertVoicePlaceholder,
+  removeVoicePlaceholder,
+  replaceVoicePlaceholder,
+} from "./utils/voice-placeholder";
+import { isMeaningfullyEmpty } from "./utils/editor-document-content";
 import {
   focusEditor,
   focusEditorEndWithoutHostScroll,
@@ -119,10 +130,6 @@ import {
 } from "./utils/editor-focus";
 import {
   type EditorSelectionRange,
-  getDocumentEndSelection,
-  getEmptyParagraphReplacementRange,
-  getMeaningfullyEmptyDocumentReplacementRange,
-  isAtStartOfTextBlock,
   isValidSelectionRange,
 } from "./utils/editor-selection";
 import {
@@ -132,7 +139,6 @@ import {
   getCurrentLiveEditor,
   isCurrentLiveEditor,
   readSelectedText,
-  resolveInsertionTarget,
   runProgrammaticEditorMutation,
 } from "./utils/live-editor";
 import { hydratePastedReferences } from "./utils/pasted-reference-hydration";
@@ -167,11 +173,14 @@ export class MemexEditorLogic extends Logic<
   /** How the editor operations read this Logic. The state stays here. */
   private readonly editorContext: EditorContext = {
     getEditor: () => this.editor,
+    deps: this.deps,
+    getSignal: () => this.signal,
     getInputs: () => this.currentInputs,
     getLastKnownSelection: () => this.lastKnownSelection,
     setLastKnownSelection: (selection) => {
       this.lastKnownSelection = selection;
     },
+    toRuntimeContent: (content) => this.toRuntimeContent(content),
   };
   hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
@@ -240,16 +249,12 @@ export class MemexEditorLogic extends Logic<
         contentEntities: initialDocumentCommand?.contentEntities,
       });
     const initialDocumentRuntimeContent = initialDocumentCommand
-      ? convertEditorContentToRuntime(
-          props.context,
-          initialDocumentCommand.content,
-          props.type ?? "user",
-          deps.globalLogic,
-          deps.services.runtimeConfig,
-          props.referenceResolutionState,
-          props.assetUserId,
-          initialDocumentContentEntityResolver,
-        )
+      ? convertContentForInputs({
+          content: initialDocumentCommand.content,
+          inputs: props,
+          deps: deps,
+          contentEntityResolver: initialDocumentContentEntityResolver,
+        })
       : undefined;
     super({
       deps,
@@ -341,31 +346,23 @@ export class MemexEditorLogic extends Logic<
   getRuntimeContent(): Content | undefined {
     const content = this.currentInputs.content;
     if (!content || typeof content === "string") return content;
-    return convertEditorContentToRuntime(
-      this.currentInputs.context,
+    return convertContentForInputs({
       content,
-      this.currentInputs.type ?? "user",
-      this.deps.globalLogic,
-      this.deps.services.runtimeConfig,
-      this.currentInputs.referenceResolutionState,
-      this.currentInputs.assetUserId,
-      this.getContentEntityResolver(),
-    );
+      inputs: this.currentInputs,
+      deps: this.deps,
+      contentEntityResolver: this.getContentEntityResolver(),
+    });
   }
 
   getInitialDocumentRuntimeContent(): Content | undefined {
     const command = this.getInitialDocumentCommand();
     if (!command) return undefined;
-    return convertEditorContentToRuntime(
-      this.currentInputs.context,
-      command.content,
-      this.currentInputs.type ?? "user",
-      this.deps.globalLogic,
-      this.deps.services.runtimeConfig,
-      this.currentInputs.referenceResolutionState,
-      this.currentInputs.assetUserId,
-      this.getInitialDocumentContentEntityResolver(),
-    );
+    return convertContentForInputs({
+      content: command.content,
+      inputs: this.currentInputs,
+      deps: this.deps,
+      contentEntityResolver: this.getInitialDocumentContentEntityResolver(),
+    });
   }
 
   getEditorInitialContent(): Content | undefined {
@@ -435,36 +432,6 @@ export class MemexEditorLogic extends Logic<
     editor.off("selectionUpdate", this.handleEditorSelectionUpdate);
     editor.off("blur", this.handleEditorBlur);
     editor.off("focus", this.handleEditorFocus);
-  }
-
-  private findReferenceNodePosition(params: {
-    editor: Editor;
-    attrs: MemexReferenceStorageAttrs;
-    referenceNodeType: string;
-    minPos?: number;
-  }): { node: ProseMirrorNode; pos: number } | null {
-    const { editor, attrs, referenceNodeType, minPos = 0 } = params;
-    let referencePosition: { node: ProseMirrorNode; pos: number } | null = null;
-
-    editor.state.doc.descendants((node, pos) => {
-      if (referencePosition != null) {
-        return false;
-      }
-
-      if (
-        pos < minPos ||
-        node.type.name !== referenceNodeType ||
-        node.attrs.contentId !== attrs.contentId ||
-        node.attrs.tagId !== (attrs.tagId ?? null)
-      ) {
-        return true;
-      }
-
-      referencePosition = { node, pos };
-      return false;
-    });
-
-    return referencePosition;
   }
 
   protected async onCleanup() {
@@ -691,16 +658,12 @@ export class MemexEditorLogic extends Logic<
 
   private toRuntimeContent(content: Content): Content {
     if (!content || typeof content === "string") return content;
-    return convertEditorContentToRuntime(
-      this.currentInputs.context,
+    return convertContentForInputs({
       content,
-      this.currentInputs.type ?? "user",
-      this.deps.globalLogic,
-      this.deps.services.runtimeConfig,
-      this.currentInputs.referenceResolutionState,
-      this.currentInputs.assetUserId,
-      this.getInitialDocumentContentEntityResolver(),
-    );
+      inputs: this.currentInputs,
+      deps: this.deps,
+      contentEntityResolver: this.getInitialDocumentContentEntityResolver(),
+    });
   }
 
   private isAskAiDebugEnabled(): boolean {
@@ -1563,242 +1526,17 @@ export class MemexEditorLogic extends Logic<
     return false;
   };
 
-  private isCurrentNoteSourceReference(contentId: string | undefined) {
-    if (contentId == null) return false;
-    const contentState = this.deps.globalLogic.state;
-    const sourceId =
-      this.currentInputs.currentContentEntityId ??
-      contentState.currentContentEntity;
-    if (typeof sourceId !== "string") return false;
-    const sourceEntity = resolveContentEntityByAnyId(contentState, sourceId);
-    return getContentEntityIdentityIds(sourceEntity, sourceId).has(contentId);
-  }
-
-  insertReferenceContent = async (
+  insertReferenceContent = (
     attrs: MemexReferenceStorageAttrs,
     editorRole: "user" | "assistant",
-    options?: {
-      rangeToDelete?: { from: number; to: number };
-      insertionTarget?: { from: number; to: number };
-      insertWithNewParagraph?: boolean;
-    },
-  ) => {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (!editor) {
-      return;
-    }
+    options?: InsertReferenceOptions,
+  ) => insertReferenceContent(this.editorContext, attrs, editorRole, options);
 
-    const {
-      rangeToDelete,
-      insertionTarget,
-      insertWithNewParagraph = false,
-    } = options ?? {};
+  insertMentionFromEntity = (params: InsertMentionParams) =>
+    insertMentionFromEntity(this.editorContext, params);
 
-    try {
-      return runProgrammaticEditorMutation(this.editorContext, editor, () => {
-        if (!isCurrentLiveEditor(this.editorContext, editor)) {
-          return;
-        }
-
-        const runtime = buildReferenceRuntime(
-          attrs,
-          editorRole,
-          this.deps.globalLogic,
-          this.deps.services.runtimeConfig,
-          "settled",
-          undefined,
-          this.currentInputs.contentEntityResolver,
-        );
-        const resolvedInsertionTarget = resolveInsertionTarget(
-          this.editorContext,
-          editor,
-          rangeToDelete ?? insertionTarget,
-        );
-        if (!isCurrentLiveEditor(this.editorContext, editor)) {
-          return;
-        }
-
-        const referenceId = runtime.attrs.contentId;
-        const isVideoTimestamp =
-          runtime.referenceType === "youtube-range-selector" &&
-          runtime.attrs.endTime == null;
-        const useInlineReference =
-          this.currentInputs.context === "agent-chat" ||
-          (this.currentInputs.context === "notes" &&
-            (isVideoTimestamp ||
-              ((runtime.referenceType === "page" ||
-                runtime.referenceType === "view" ||
-                runtime.referenceType === "chat-thread" ||
-                runtime.referenceType === "chat-message") &&
-                !this.isCurrentNoteSourceReference(
-                  typeof referenceId === "string"
-                    ? referenceId
-                    : attrs.contentId,
-                ))));
-        const referenceNodeType = useInlineReference
-          ? "memex-inline-reference"
-          : runtime.nodeName;
-        const referenceNode = {
-          type: referenceNodeType,
-          attrs: {
-            ...runtime.attrs,
-            renderType:
-              referenceNodeType === "memex-inline-reference"
-                ? "small"
-                : runtime.renderType,
-            referenceType: runtime.referenceType,
-          },
-        };
-
-        if (referenceNodeType === "memex-inline-reference") {
-          const insertion = inlineChipInsertion(
-            editor.state.doc,
-            resolvedInsertionTarget,
-            [referenceNode],
-          );
-          const chain = editor
-            .chain()
-            .focus(false, { scrollIntoView: false })
-            .command(({ tr }) => {
-              markAsClipboardEdit(tr, "paste");
-              return true;
-            })
-            .insertContentAt(insertion.range, insertion.content);
-          if (!isCurrentLiveEditor(this.editorContext, editor)) {
-            return;
-          }
-          chain.run();
-        } else {
-          const chain = editor
-            .chain()
-            .focus(false, { scrollIntoView: false })
-            .insertContentAt(resolvedInsertionTarget, referenceNode);
-          if (!isCurrentLiveEditor(this.editorContext, editor)) {
-            return;
-          }
-          chain.run();
-
-          if (insertWithNewParagraph) {
-            if (!isCurrentLiveEditor(this.editorContext, editor)) {
-              return;
-            }
-            const referencePosition = this.findReferenceNodePosition({
-              editor,
-              attrs,
-              referenceNodeType: runtime.nodeName,
-              minPos: resolvedInsertionTarget.from,
-            });
-
-            if (referencePosition) {
-              const afterReferencePos =
-                referencePosition.pos + referencePosition.node.nodeSize;
-              const trailingNode =
-                editor.state.doc.resolve(afterReferencePos).nodeAfter;
-              const needsTrailingParagraph =
-                trailingNode?.type.name !== "paragraph" ||
-                trailingNode.childCount > 0;
-
-              if (needsTrailingParagraph) {
-                if (!isCurrentLiveEditor(this.editorContext, editor)) {
-                  return;
-                }
-                editor.commands.insertContentAt(afterReferencePos, {
-                  type: "paragraph",
-                });
-              }
-
-              if (!isCurrentLiveEditor(this.editorContext, editor)) {
-                return;
-              }
-              editor.commands.setTextSelection(afterReferencePos + 1);
-            }
-            const focusChain = editor
-              .chain()
-              .focus(false, { scrollIntoView: false })
-              .scrollIntoView();
-            if (!isCurrentLiveEditor(this.editorContext, editor)) {
-              return;
-            }
-            focusChain.run();
-          }
-        }
-        if (!isCurrentLiveEditor(this.editorContext, editor)) {
-          return;
-        }
-        editor.commands.focus(false, { scrollIntoView: false });
-        captureCurrentSelection(this.editorContext, editor);
-        if (!isCurrentLiveEditor(this.editorContext, editor)) {
-          return;
-        }
-        editor.commands.scrollIntoView();
-      });
-    } catch (error) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Memex editor reference insertion failed",
-          errorClass: "red",
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.currentInputs.events,
-        message: "Could not insert the reference. Please try again.",
-        errorCategory: "red",
-      });
-    }
-  };
-
-  insertMentionFromEntity = async (params: {
-    entity: ContentEntity & {
-      searchChunkContext?: SearchChunkContext;
-    };
-    editorRole: "user" | "assistant";
-    rangeToDelete?: { from: number; to: number };
-    insertWithNewParagraph?: boolean;
-  }) => {
-    const { entity, editorRole, rangeToDelete, insertWithNewParagraph } =
-      params;
-
-    const attrs: MemexReferenceStorageAttrs = {
-      contentId: entity.id,
-      searchChunkContext: entity.searchChunkContext
-        ? JSON.stringify(entity.searchChunkContext)
-        : undefined,
-    };
-
-    await this.insertReferenceContent(attrs, editorRole, {
-      rangeToDelete,
-      insertWithNewParagraph,
-    });
-  };
-
-  insertTagReference = async (params: {
-    tag: TagEntity;
-    editorRole: "user" | "assistant";
-    rangeToDelete?: { from: number; to: number };
-    insertWithNewParagraph?: boolean;
-  }) => {
-    const { tag, editorRole, rangeToDelete, insertWithNewParagraph } = params;
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-
-    if (!currentContentEntity?.id) {
-      return;
-    }
-
-    const attrs: MemexReferenceStorageAttrs = {
-      contentId: currentContentEntity.id,
-      tagId: tag.id,
-    };
-
-    await this.insertReferenceContent(attrs, editorRole, {
-      rangeToDelete,
-      insertWithNewParagraph,
-    });
-  };
+  insertTagReference = (params: InsertTagParams) =>
+    insertTagReference(this.editorContext, params);
 
   focus = (force?: boolean) => focusEditor(this.editorContext, force);
 
@@ -1818,301 +1556,41 @@ export class MemexEditorLogic extends Logic<
 
   getSelectedText = () => readSelectedText(this.editorContext);
 
-  insertVoiceProcessingPlaceholder = (params: {
-    id: string;
-    label: string;
-  }): boolean => {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (!editor) {
-      return false;
-    }
+  insertVoiceProcessingPlaceholder = (params: { id: string; label: string }) =>
+    insertVoicePlaceholder(this.editorContext, params);
 
-    const selection = resolveInsertionTarget(
-      this.editorContext,
-      editor,
-      this.lastKnownSelection ?? undefined,
-    );
-    return addVoiceProcessingPlaceholder(editor, {
-      ...params,
-      position: selection.to,
-      replacementRange: selection.from < selection.to ? selection : undefined,
-    });
-  };
+  replaceVoiceProcessingPlaceholder = (id: string, content: Content) =>
+    replaceVoicePlaceholder(this.editorContext, id, content);
 
-  replaceVoiceProcessingPlaceholder = (
-    id: string,
-    content: Content,
-  ): boolean => {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    if (!editor) {
-      return false;
-    }
+  removeVoiceProcessingPlaceholder = (id: string) =>
+    removeVoicePlaceholder(this.editorContext, id);
 
-    const position = getVoiceProcessingPlaceholderPosition(editor, id);
-    if (position == null) {
-      return false;
-    }
+  getEditorHtmlState = (editorRole?: "user" | "assistant") =>
+    readEditorHtml(this.editorContext, editorRole);
 
-    const replacementRange = getVoiceProcessingReplacementRange(editor, id);
-    const insertableContent = getInsertableContent(content);
-    if (Array.isArray(insertableContent) && insertableContent.length === 0) {
-      return false;
-    }
-    const didInsert = runProgrammaticEditorMutation(
-      this.editorContext,
-      editor,
-      () =>
-        editor.commands.insertContentAt(
-          replacementRange ?? position,
-          insertableContent,
-        ),
-    );
-    if (!didInsert) {
-      return false;
-    }
+  setContent = (content: Content) =>
+    setEditorContent(this.editorContext, content);
 
-    removeVoiceProcessingPlaceholder(editor, id);
-    return true;
-  };
-
-  removeVoiceProcessingPlaceholder = (id: string): boolean => {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    return editor ? removeVoiceProcessingPlaceholder(editor, id) : false;
-  };
-
-  getEditorHtmlState = (editorRole?: "user" | "assistant") => {
-    if (!this.editor) return "";
-    const doc = this.editor.getJSON() || { type: "doc", content: [] };
-    const normalized = normalizeDocForStorage(doc);
-    const runtime = convertEditorContentToRuntime(
-      this.currentInputs.context,
-      normalized,
-      editorRole ?? this.currentInputs.type ?? "user",
-      this.deps.globalLogic,
-      this.deps.services.runtimeConfig,
-      "settled",
-      undefined,
-      this.currentInputs.contentEntityResolver,
-    ) as JSONContent;
-    return generateHTML(runtime, this.editor.extensionManager.extensions);
-  };
-
-  setContent = (content: Content) => {
-    const editor = this.editor;
-    if (!editor) {
-      return;
-    }
-
-    runProgrammaticEditorMutation(this.editorContext, editor, () => {
-      editor.commands.setContent(content);
-    });
-  };
-
-  addMention = async (
+  addMention = (
     mention: MemexReferenceStorageAttrs,
     editorRole?: "user" | "assistant",
     options?: AddMentionOptions,
-  ) => {
-    const initialEditor = getCurrentLiveEditor(this.editorContext);
-    if (!initialEditor) return;
-    const shouldAppendToEnd =
-      options?.appendIfNotEditable === true && !initialEditor.isEditable;
-    if (!initialEditor.isEditable && this.currentInputs.editable) {
-      initialEditor.setEditable(true);
-    }
-    if (!isCurrentLiveEditor(this.editorContext, initialEditor)) {
-      return;
-    }
-    const resolvedEditorRole = editorRole ?? this.currentInputs.type ?? "user";
-    const currentSelection = captureCurrentSelection(
-      this.editorContext,
-      initialEditor,
-    );
-    const hadKnownSelection =
-      isValidSelectionRange(initialEditor, currentSelection) &&
-      !shouldAppendToEnd;
-    const insertionTarget = resolveInsertionTarget(
-      this.editorContext,
-      initialEditor,
-      hadKnownSelection
-        ? (currentSelection ?? undefined)
-        : getDocumentEndSelection(initialEditor),
-    );
-    const emptyParagraphTarget = hadKnownSelection
-      ? insertionTarget
-      : isMeaningfullyEmpty(initialEditor)
-        ? resolveInsertionTarget(this.editorContext, initialEditor)
-        : undefined;
-    const emptyParagraphReplacementRange =
-      emptyParagraphTarget == null
-        ? null
-        : (getEmptyParagraphReplacementRange(
-            initialEditor,
-            emptyParagraphTarget,
-          ) ??
-          (isMeaningfullyEmpty(initialEditor)
-            ? getMeaningfullyEmptyDocumentReplacementRange(initialEditor)
-            : null));
-    if (!isCurrentLiveEditor(this.editorContext, initialEditor)) {
-      return;
-    }
+  ) => addEditorMention(this.editorContext, mention, editorRole, options);
 
-    await this.insertReferenceContent(mention, resolvedEditorRole, {
-      rangeToDelete: emptyParagraphReplacementRange ?? undefined,
-      insertionTarget,
-      insertWithNewParagraph: true,
-    });
-    if (this.signal.aborted) return;
-    if (!hadKnownSelection) {
-      const editor = getCurrentLiveEditor(this.editorContext);
-      if (editor == null || editor !== initialEditor) {
-        return;
-      }
+  appendContent = (htmlContent: string) =>
+    appendHtmlContent(this.editorContext, htmlContent);
 
-      runProgrammaticEditorMutation(this.editorContext, editor, () => {
-        if (!isCurrentLiveEditor(this.editorContext, editor)) {
-          return;
-        }
-        const endPos = Math.max(1, editor.state.doc.content.size - 1);
-        const chain = editor
-          .chain()
-          .focus(false, { scrollIntoView: false })
-          .setTextSelection(endPos)
-          .scrollIntoView();
-        if (!isCurrentLiveEditor(this.editorContext, editor)) {
-          return;
-        }
-        chain.run();
-        captureCurrentSelection(this.editorContext, editor);
-      });
-    }
-  };
-
-  appendContent = (htmlContent: string) => {
-    if (!this.editor) return;
-    const editor = this.editor;
-
-    runProgrammaticEditorMutation(this.editorContext, editor, () => {
-      const content = convertSimpleHtmlToParagraphContent(htmlContent);
-      if (Array.isArray(content) && content.length === 0) {
-        return;
-      }
-      const endPos = editor.state.doc.content.size;
-      editor
-        .chain()
-        .focus(false, { scrollIntoView: false })
-        .setTextSelection(endPos)
-        .insertContent(content)
-        .command(({ tr, dispatch }) => {
-          if (dispatch) {
-            const pos = tr.selection.to;
-            tr.setSelection(TextSelection.create(tr.doc, pos));
-          }
-          return true;
-        })
-        .run();
-    });
-  };
-
-  appendStructuredContent = (content: Content) => {
-    if (!this.editor) return;
-    const editor = this.editor;
-
-    runProgrammaticEditorMutation(this.editorContext, editor, () => {
-      const endPos = editor.state.doc.content.size;
-      editor
-        .chain()
-        .focus(false, { scrollIntoView: false })
-        .setTextSelection(endPos)
-        .insertContent(
-          this.currentInputs.context === "agent-chat"
-            ? getInsertableContent(this.toRuntimeContent(content))
-            : content,
-        )
-        .command(({ tr, dispatch }) => {
-          if (dispatch) {
-            const pos = tr.selection.to;
-            tr.setSelection(TextSelection.create(tr.doc, pos));
-          }
-          return true;
-        })
-        .run();
-    });
-  };
+  appendStructuredContent = (content: Content) =>
+    appendStructuredContent(this.editorContext, content);
 
   insertStructuredContentAtCursor = (
     content: Content,
     options?: { startOnNewLine?: boolean },
-  ) => {
-    if (!this.editor) {
-      return;
-    }
-    const editor = this.editor;
+  ) => insertStructuredContentAtCursor(this.editorContext, content, options);
 
-    runProgrammaticEditorMutation(this.editorContext, editor, () => {
-      const insertableContent = getInsertableContent(
-        this.currentInputs.context === "agent-chat"
-          ? this.toRuntimeContent(content)
-          : content,
-      );
-      if (Array.isArray(insertableContent) && insertableContent.length === 0) {
-        return;
-      }
+  appendText = (text: string) => appendText(this.editorContext, text);
 
-      const insertionTarget = resolveInsertionTarget(
-        this.editorContext,
-        editor,
-      );
-      const shouldInsertNewLine =
-        options?.startOnNewLine &&
-        !isAtStartOfTextBlock(editor, insertionTarget);
-
-      const chain = editor.chain().focus();
-      if (insertionTarget.from === insertionTarget.to) {
-        chain.setTextSelection(insertionTarget.from);
-      } else {
-        chain.setTextSelection(insertionTarget);
-      }
-
-      if (shouldInsertNewLine) {
-        chain.enter();
-      }
-
-      chain
-        .insertContent(insertableContent)
-        .command(({ tr, dispatch }) => {
-          if (dispatch) {
-            const pos = tr.selection.to;
-            tr.setSelection(TextSelection.create(tr.doc, pos));
-          }
-          return true;
-        })
-        .run();
-
-      captureCurrentSelection(this.editorContext, editor);
-    });
-  };
-
-  appendText = (text: string) => {
-    if (!this.editor || text.length === 0) {
-      return;
-    }
-    this.appendStructuredContent({
-      type: "text",
-      text,
-    });
-  };
-
-  clearContent = () => {
-    const editor = this.editor;
-    if (!editor) {
-      return;
-    }
-
-    runProgrammaticEditorMutation(this.editorContext, editor, () => {
-      editor.commands.clearContent();
-    });
-  };
+  clearContent = () => clearEditorContent(this.editorContext);
 
   onBlur = () => {
     this.editor?.commands.blur();
