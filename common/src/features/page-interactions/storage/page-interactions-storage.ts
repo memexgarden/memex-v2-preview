@@ -189,6 +189,14 @@ import {
   getAllTagEntities,
   getPageTagsByLibraryId,
 } from "./tag-query-storage";
+import {
+  addTagRelationship,
+  addTagToContentEntity,
+  addTagToLibraryEntry,
+  removeTagFromContentEntity,
+  removeTagFromLibraryEntry,
+  deleteTagRelationship,
+} from "./tag-relationship-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -1230,60 +1238,6 @@ export class PageInteractionsStorage {
     ...args: OperationArgs<typeof resolveContentEntityIdForUser>
   ) {
     return resolveContentEntityIdForUser(this.deps.storage, ...args);
-  }
-
-  private async upsertTagRelationshipRow(params: {
-    userId: string;
-    contentEntityId: string;
-    tagId: string;
-  }): Promise<void> {
-    const { data: libraryRow, error: libraryLookupError } =
-      await this.deps.storage
-        .from("user_content_entities")
-        .select("id")
-        .eq("user_id", params.userId)
-        .eq("content_id", params.contentEntityId)
-        .maybeSingle();
-
-    if (libraryLookupError) {
-      throw libraryLookupError;
-    }
-
-    const { error: legacyTagError } = await this.deps.storage
-      .from("user_content_entity_tags")
-      .upsert(
-        {
-          ...(libraryRow?.id ? { user_library_id: libraryRow.id } : {}),
-          user_id: params.userId,
-          content_entity_id: params.contentEntityId,
-          tag_id: params.tagId,
-        },
-        {
-          onConflict: "user_id,tag_id,content_entity_id",
-          ignoreDuplicates: true,
-        },
-      );
-
-    if (legacyTagError) {
-      throw legacyTagError;
-    }
-  }
-
-  private async deleteTagRelationshipRow(params: {
-    userId: string;
-    contentEntityId: string;
-    tagId: string;
-  }): Promise<void> {
-    const { error: legacyTagError } = await this.deps.storage
-      .from("user_content_entity_tags")
-      .delete()
-      .eq("user_id", params.userId)
-      .eq("content_entity_id", params.contentEntityId)
-      .eq("tag_id", params.tagId);
-
-    if (legacyTagError) {
-      throw legacyTagError;
-    }
   }
 
   async createContentEntity(params: {
@@ -4106,97 +4060,17 @@ export class PageInteractionsStorage {
 
   getSpecialTagTypeMapByIds = this.withDb(getSpecialTagTypeMapByIds);
 
-  addTagRelationship = async (
-    contentEntityId: string,
-    tagId: string,
-    options: { user_id: string },
-  ): Promise<void> => {
-    const userId = await this.getUserId(options);
-    if (!isUuidString(contentEntityId)) {
-      throw new Error(`Content entity not found for id ${contentEntityId}`);
-    }
+  addTagRelationship = this.withDb(addTagRelationship);
 
-    await this.upsertTagRelationshipRow({
-      userId,
-      contentEntityId,
-      tagId,
-    });
-  };
+  addTagToContentEntity = this.withDb(addTagToContentEntity);
 
-  addTagToContentEntity = async (
-    contentEntityId: string,
-    tagId: string,
-    options: { user_id: string },
-  ): Promise<ContentEntity> => {
-    const userId = await this.getUserId(options);
-    if (!isUuidString(contentEntityId)) {
-      throw new Error(`Content entity not found for id ${contentEntityId}`);
-    }
+  addTagToLibraryEntry = this.withDb(addTagToLibraryEntry);
 
-    await this.upsertTagRelationshipRow({
-      userId,
-      contentEntityId,
-      tagId,
-    });
+  removeTagFromContentEntity = this.withDb(removeTagFromContentEntity);
 
-    const entities = await getContentEntitiesByRpc(this.deps.storage, userId, [
-      contentEntityId,
-    ]);
-    return entities[0];
-  };
+  removeTagFromLibraryEntry = this.withDb(removeTagFromLibraryEntry);
 
-  addTagToLibraryEntry = async (
-    contentEntityId: string,
-    tagId: string,
-    options: { user_id: string },
-  ): Promise<ContentEntity> => {
-    return this.addTagToContentEntity(contentEntityId, tagId, options);
-  };
-
-  removeTagFromContentEntity = async (
-    contentEntityId: string,
-    tagId: string,
-    options: { user_id: string },
-  ): Promise<ContentEntity> => {
-    const userId = await this.getUserId(options);
-    if (!isUuidString(contentEntityId)) {
-      throw new Error(`Content entity not found for id ${contentEntityId}`);
-    }
-
-    await this.deleteTagRelationshipRow({
-      userId,
-      contentEntityId,
-      tagId,
-    });
-
-    const entities = await getContentEntitiesByRpc(this.deps.storage, userId, [
-      contentEntityId,
-    ]);
-    return entities[0];
-  };
-
-  removeTagFromLibraryEntry = async (
-    contentEntityId: string,
-    tagId: string,
-    options: { user_id: string },
-  ): Promise<ContentEntity> => {
-    return this.removeTagFromContentEntity(contentEntityId, tagId, options);
-  };
-
-  deleteTagRelationship = async (
-    contentEntityId: string,
-    tagId: string,
-    options: { user_id: string },
-  ): Promise<void> => {
-    const userId = await this.getUserId(options);
-    if (!isUuidString(contentEntityId)) return;
-
-    await this.deleteTagRelationshipRow({
-      userId,
-      contentEntityId,
-      tagId,
-    });
-  };
+  deleteTagRelationship = this.withDb(deleteTagRelationship);
 
   createReferenceBetweenUserLibraryEntries = async (
     userId: string,
