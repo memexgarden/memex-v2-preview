@@ -22,6 +22,7 @@ import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/ty
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import {
   createRpcClient,
   createRpcServer,
@@ -367,6 +368,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,

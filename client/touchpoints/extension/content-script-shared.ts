@@ -8,6 +8,7 @@ import { setupContentScriptServices } from "@/services/content-script";
 import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import {
   isMemexTutorialPage,
   isMemexUrl,
@@ -408,6 +409,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     uiCapabilities: createAppUICapabilities(),
     initialInputs: {
       initialTheme,

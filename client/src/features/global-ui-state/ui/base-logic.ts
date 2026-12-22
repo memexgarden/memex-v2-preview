@@ -33,10 +33,7 @@ import type {
 } from "./global-ui-logic-types";
 import { getCurrentPageIcon } from "./current-page-icon";
 import { generateGlobalUIContentId } from "./current-page-id";
-import {
-  createGlobalUIPluginFactories,
-  type GlobalUIPluginHost,
-} from "./global-ui-plugin-factories";
+import type { GlobalUIPluginHost } from "./global-ui-plugin-host";
 
 export type {
   CachedContentEntity,
@@ -278,7 +275,7 @@ export abstract class BaseGlobalUILogic<
     super({
       deps,
       initialState: deps.initialState,
-      plugins: createGlobalUIPluginFactories({
+      plugins: deps.createPluginFactories({
         deps,
         getHost: () => host,
       }) as LogicPluginFactories<Dependencies, Plugins>,

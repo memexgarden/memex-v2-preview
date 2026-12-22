@@ -14,11 +14,14 @@ import type { HighlightAnchoringGlobalPluginInterface } from "@/features/annotat
 import type { OnboardingGlobalPluginInterface } from "@/features/onboarding/types";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { CreateGlobalUIPluginFactories } from "./global-ui-plugin-host";
 
 /** The types that BaseGlobalUILogic and its parts share. */
 
 export interface ExtUIDependencies extends ExtDependencies {
   rpcTransport: RpcTransport;
+  /** Makes the global plugins when the Logic is constructed. */
+  createPluginFactories: CreateGlobalUIPluginFactories;
 }
 
 export interface ExtUIProps {

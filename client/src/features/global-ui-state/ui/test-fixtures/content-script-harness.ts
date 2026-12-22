@@ -9,6 +9,7 @@ import { TestContentExtractionService } from "@/features/content-extraction/serv
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
@@ -216,6 +217,7 @@ export async function setupContentScriptLogicTest(options: {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     ...(options.pageHelperMode ? { pageHelperMode: true } : {}),
     initialInputs: {
       unmountContentScript: () => {

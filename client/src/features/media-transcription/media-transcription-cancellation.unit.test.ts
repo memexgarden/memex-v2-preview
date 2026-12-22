@@ -17,6 +17,7 @@ import { TestCloudFunctionsService } from "@/features/cloud-functions/services/t
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import type { OptionsScriptRemoteInterface } from "@/options-script/types";
 import {
   createRpcClient,
@@ -347,6 +348,7 @@ function setupSidebar(initialFixture: MediaTranscription) {
     services: uiServices,
     bgModules: h.bgModules,
     rpcTransport: h.transport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       unmountContentScript: () => {},
       disableSystemThemeDetection: true,
