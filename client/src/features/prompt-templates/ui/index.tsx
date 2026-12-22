@@ -27,7 +27,7 @@ import type {
 } from "@app/common/features/prompt-templates/storage/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import type { AIChatModelPickerSource } from "@/features/agent-chat/ui/model-controls";
+import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
 import { Tree } from "@/features/core/ui/project-registry/tree/tree";
 import { PlusIcon } from "@/features/icons";
 

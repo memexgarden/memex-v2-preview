@@ -33,7 +33,7 @@ import {
   formatPricePerMillion,
   getModelPickerView,
 } from "./ai-chat-model-selector-dropdown-logic";
-import type { AIChatModelPickerProvider } from "./model-selection";
+import type { AIChatModelPickerSource } from "../types";
 import {
   ArrowDownToLineIcon,
   ArrowDownUpIcon,
@@ -58,7 +58,10 @@ import {
 } from "./model-picker-open-router-key-form";
 import { ModelPickerReasoningPanel } from "./model-picker-reasoning-panel";
 
-export interface AIChatModelSelectorDropdownProps {
+export interface AIChatModelSelectorDropdownProps extends Omit<
+  AIChatModelPickerSource,
+  "onOpen"
+> {
   targetRef?: HTMLElement | null;
   settingsTitle?: string;
   placement?: Placement;
@@ -66,10 +69,6 @@ export interface AIChatModelSelectorDropdownProps {
   width?: number | string;
   portalContainer?: HTMLElement | ShadowRoot;
   onClose: () => void;
-  /** The rail's provider entries; favourites come first when given. */
-  providers: AIChatModelPickerProvider[];
-  /** Each provider's models; a model's id is its selection value. */
-  modelsByProvider: Record<string, AIChatSelectedModel[]>;
   selectedModelValue: string;
   onSelectedModelChange: (value: string) => void;
   /**
@@ -77,38 +76,14 @@ export interface AIChatModelSelectorDropdownProps {
    * template's "use the chat model". It has no star.
    */
   defaultOption?: AIChatSelectedModel;
-  /** Favourite model values in order; absent hides favourites. */
-  favoriteModelIds?: string[];
-  onToggleFavoriteModel?: (value: string) => void;
   selectedThinkingLevel?: AIThinkingLevel;
   onSelectedThinkingLevelChange?: (value: AIThinkingLevel) => void;
   selectedSpeed?: AIChatModelSpeed;
   onSelectedSpeedChange?: (value: AIChatModelSpeed) => void;
-  /** Refreshes the model lists of a rail entry (favourites: all). */
-  onRefreshModels?: (railId: string) => void | Promise<void>;
-  isRefreshingModels?: boolean;
-  modelLoadError?: string | null;
-  onReconnectProvider?: (providerId: string) => void;
   onRequestModelAccessSetup?: () => void;
   /** The OpenRouter rail asks for a key while none is set. */
   openRouterKey?: AIChatModelPickerOpenRouterKey;
 }
-
-/** The chat's model lists and favourites, for other pickers such as templates. */
-export type AIChatModelPickerSource = Pick<
-  AIChatModelSelectorDropdownProps,
-  | "providers"
-  | "modelsByProvider"
-  | "favoriteModelIds"
-  | "onToggleFavoriteModel"
-  | "onRefreshModels"
-  | "isRefreshingModels"
-  | "modelLoadError"
-  | "onReconnectProvider"
-> & {
-  /** Loads the model lists when a picker opens. */
-  onOpen?: () => void;
-};
 
 export interface AIChatModelPickerOverlayProps {
   isOpen: boolean;

@@ -24,8 +24,8 @@ import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-
 import {
   AIChatModelSelectorDropdown,
   formatModelSelectorLabel,
-  type AIChatModelPickerSource,
 } from "@/features/agent-chat/ui/model-controls";
+import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
 import type {
   ContentEntity,
   TagEntity,
