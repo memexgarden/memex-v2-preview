@@ -74,6 +74,7 @@ export class DashboardUpdateLogic extends Logic<
   };
 
   update = async (): Promise<void> => {
+    // oxlint-disable-next-line stack/effect-factory -- This change only passes the Service in through deps. Follow-up: memex-ey6t.
     await this.executeTask("update", async () => {
       try {
         // Fails while offline, before the running page is given up.

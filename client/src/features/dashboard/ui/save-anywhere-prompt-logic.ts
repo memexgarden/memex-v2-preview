@@ -119,6 +119,7 @@ export class SaveAnywherePromptLogic extends Logic<
     });
     this.markMobileAppSeenIfNeeded();
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- This change only stops the failure log of a closed dashboard. Follow-up: memex-ey6t.
     await this.executeTask("load", async () => {
       try {
         const dismissed = await this.deps.bgModules.settings.getLocalSetting(
