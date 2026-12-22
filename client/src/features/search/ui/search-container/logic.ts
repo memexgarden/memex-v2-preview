@@ -145,6 +145,7 @@ import { createSearchResultList } from "./search-result-list";
 import { createSearchResultNavigation } from "./search-result-navigation";
 import { createSearchResultKeyboard } from "./search-result-keyboard";
 import { createSearchFilterOptions } from "./search-filter-options";
+import { createSearchPostInitialLoads } from "./search-post-initial-loads";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -318,6 +319,13 @@ export class SearchLogic extends Logic<
     runtime: this.runtime,
     applySearchFilterUpdates: (...args) =>
       this.applySearchFilterUpdates(...args),
+  });
+  private readonly postInitial = createSearchPostInitialLoads({
+    ...this.core,
+    runtime: this.runtime,
+    filterOptions: () => this.filterOptions,
+    inbox: () => this.inbox,
+    loadDashboardViews: (...args) => this.loadDashboardViews(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -523,7 +531,7 @@ export class SearchLogic extends Logic<
     ) {
       this.container.holdContainerWidthForSidebarTransition();
       if (inputs.controlledFilterSidebarState?.isOpen === true) {
-        this.releaseDeferredFilterSidebarData();
+        this.postInitial.releaseDeferredFilterSidebarData();
       }
     }
     if (previous.availableViews !== inputs.availableViews) {
@@ -839,92 +847,14 @@ export class SearchLogic extends Logic<
       void this.loadContent({ performance: "page-load" });
     }
     if (this.runtime.initialSearchSettled) {
-      this.runPostSearchSecondaryLoads({
+      this.postInitial.runPostSearchSecondaryLoads({
         includeDashboardViews: pendingDashboardViewId == null,
         forceDomainsReload: true,
       });
     } else {
-      this.schedulePostInitialSearchLoads({
+      this.postInitial.schedulePostInitialSearchLoads({
         includeDashboardViews: pendingDashboardViewId == null,
       });
-    }
-  }
-
-  private schedulePostInitialSearchLoads(options: {
-    includeDashboardViews: boolean;
-  }): void {
-    if (this.runtime.initialSearchSettled) {
-      this.runPostSearchSecondaryLoads(options);
-      return;
-    }
-    this.pendingPostInitialSearchLoads = {
-      includeDashboardViews:
-        (this.pendingPostInitialSearchLoads?.includeDashboardViews ?? false) ||
-        options.includeDashboardViews,
-    };
-  }
-
-  private runPostSearchSecondaryLoads(options: {
-    includeDashboardViews: boolean;
-    forceDomainsReload?: boolean;
-  }): void {
-    if (this.signal.aborted) {
-      return;
-    }
-    this.filterOptions.requestNamedEntityFilterOptions();
-    if (
-      options.forceDomainsReload ||
-      !this.runtime.hasStartedDomainFilterLoad
-    ) {
-      void this.filterOptions.loadWebDomainFilterOptions("");
-    }
-    if (this.inbox.shouldLoadFailedUrlInboxEntries()) {
-      void this.inbox.loadFailedUrlInboxEntries();
-    }
-    if (options.includeDashboardViews) {
-      void this.loadDashboardViews({ searchMode: "none" });
-    }
-  }
-
-  /**
-   * Releases secondary dashboard requests (boot bundle, views, domains,
-   * named entities, failed-links inbox) once the initial search stream's
-   * `complete` event or failure has settled. Safe to call multiple times.
-   */
-  private markInitialSearchSettled(): void {
-    if (this.runtime.initialSearchSettled) {
-      return;
-    }
-    this.runtime.initialSearchSettled = true;
-    this.deps.globalLogic.releaseDeferredBootBundle?.();
-    if (!this.pendingPostInitialSearchLoads || this.signal.aborted) {
-      return;
-    }
-    const pending = this.pendingPostInitialSearchLoads;
-    this.pendingPostInitialSearchLoads = null;
-    this.runPostSearchSecondaryLoads(pending);
-  }
-
-  /**
-   * Loads filter sidebar data immediately when the user opens filters or
-   * interacts with a filter section before the initial search settles.
-   */
-  private releaseDeferredFilterSidebarData(): void {
-    this.runtime.userRequestedFilterDataEarly = true;
-    this.deps.globalLogic.releaseDeferredBootBundle?.();
-    if (
-      !this.runtime.hasStartedDomainFilterLoad &&
-      !this.currentInputs.sharedSearchScope
-    ) {
-      void this.filterOptions.loadWebDomainFilterOptions("");
-    }
-    if (!this.runtime.hasLoadedNamedEntityFilterOptions) {
-      this.filterOptions.requestNamedEntityFilterOptions();
-    } else {
-      this.filterOptions.loadNamedEntityFilterOptionsWhenVisible();
-    }
-    if (this.currentInputs.displayContext === "dashboard") {
-      void this.loadDashboardViews({ searchMode: "none" });
     }
   }
 
@@ -1468,7 +1398,7 @@ export class SearchLogic extends Logic<
       // Keep onInitialize alive so the user can retry and secondary loads
       // (views, domains, inbox) still run after an initial search failure.
       if (!signal.aborted) {
-        this.markInitialSearchSettled();
+        this.postInitial.markInitialSearchSettled();
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -1491,7 +1421,9 @@ export class SearchLogic extends Logic<
     if (!didInitializeUiState || signal.aborted) {
       return;
     }
-    this.schedulePostInitialSearchLoads({ includeDashboardViews: true });
+    this.postInitial.schedulePostInitialSearchLoads({
+      includeDashboardViews: true,
+    });
     benchmark?.mark("search-logic:initialize:post-bootstrap");
 
     if (
@@ -1838,9 +1770,6 @@ export class SearchLogic extends Logic<
   private libraryBrowseCursor?: string;
   private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
     null;
-  private pendingPostInitialSearchLoads: {
-    includeDashboardViews: boolean;
-  } | null = null;
   private latestFilterSidebarSearchRequestId = 0;
   private hasPendingDraftQuerySubmit = false;
   dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
@@ -1973,7 +1902,7 @@ export class SearchLogic extends Logic<
 
   toggleCollapsedFilterSection = (section: FilterSectionKey) => {
     this.plugins.filterFolding.toggleSection(section);
-    this.releaseDeferredFilterSidebarData();
+    this.postInitial.releaseDeferredFilterSidebarData();
 
     if (this.currentInputs.displayContext === "dashboard") {
       this.persist.persistDashboardFilterSidebarState();
@@ -1982,7 +1911,7 @@ export class SearchLogic extends Logic<
 
   toggleCollapsedFilterSections = (sections: readonly FilterSectionKey[]) => {
     this.plugins.filterFolding.toggleSections(sections);
-    this.releaseDeferredFilterSidebarData();
+    this.postInitial.releaseDeferredFilterSidebarData();
 
     if (this.currentInputs.displayContext === "dashboard") {
       this.persist.persistDashboardFilterSidebarState();
@@ -1991,7 +1920,7 @@ export class SearchLogic extends Logic<
 
   toggleCollapsedFilterGroup = (group: FilterSidebarGroupKey) => {
     this.plugins.filterFolding.toggleGroup(group);
-    this.releaseDeferredFilterSidebarData();
+    this.postInitial.releaseDeferredFilterSidebarData();
 
     if (this.currentInputs.displayContext === "dashboard") {
       this.persist.persistDashboardFilterSidebarState();
@@ -2598,7 +2527,7 @@ export class SearchLogic extends Logic<
               event.meta?.serverTiming,
             );
             if (options.mode === "replace") {
-              this.markInitialSearchSettled();
+              this.postInitial.markInitialSearchSettled();
             }
             logSearchDebug("complete", {
               request: debugRequest,
@@ -2696,7 +2625,7 @@ export class SearchLogic extends Logic<
           options.searchId === this.runtime.latestSearchId &&
           options.mode === "replace"
         ) {
-          this.markInitialSearchSettled();
+          this.postInitial.markInitialSearchSettled();
         }
       }
     })();
@@ -2860,7 +2789,7 @@ export class SearchLogic extends Logic<
             mode: "replace",
           });
           if (!signal.aborted) {
-            this.markInitialSearchSettled();
+            this.postInitial.markInitialSearchSettled();
           }
           return;
         }
@@ -2909,7 +2838,7 @@ export class SearchLogic extends Logic<
         });
         // No request was sent: an empty source answers itself.
         this.searchPerformance.discardSearch(performanceRequestId);
-        this.markInitialSearchSettled();
+        this.postInitial.markInitialSearchSettled();
         return;
       }
       if (
@@ -2923,7 +2852,7 @@ export class SearchLogic extends Logic<
           mode: "replace",
         });
         if (!signal.aborted) {
-          this.markInitialSearchSettled();
+          this.postInitial.markInitialSearchSettled();
         }
         return;
       }
@@ -2979,7 +2908,7 @@ export class SearchLogic extends Logic<
           errorMessage: normalizeErrorMessage(e, "Search failed"),
         });
       }
-      this.markInitialSearchSettled();
+      this.postInitial.markInitialSearchSettled();
       throw e;
     } finally {
       if (this.pendingEntityEvents === pendingEntityEvents) {
@@ -3841,7 +3770,7 @@ export class SearchLogic extends Logic<
       selectedTagIds.push(tagId);
     }
     const wasFiltersOpen = this.state.isFiltersOpen;
-    this.releaseDeferredFilterSidebarData();
+    this.postInitial.releaseDeferredFilterSidebarData();
     await this.applySearchFilterUpdates(
       {
         selectedTagIds,
@@ -3870,7 +3799,7 @@ export class SearchLogic extends Logic<
       isFiltersOpen: nextIsOpen,
     });
     if (nextIsOpen) {
-      this.releaseDeferredFilterSidebarData();
+      this.postInitial.releaseDeferredFilterSidebarData();
     }
     if (this.currentInputs.displayContext === "dashboard") {
       this.persist.persistDashboardFilterSidebarState();
@@ -3891,7 +3820,7 @@ export class SearchLogic extends Logic<
     this.setState({
       isFiltersOpen: true,
     });
-    this.releaseDeferredFilterSidebarData();
+    this.postInitial.releaseDeferredFilterSidebarData();
     if (this.currentInputs.displayContext === "dashboard") {
       this.persist.persistDashboardFilterSidebarState();
     } else {
