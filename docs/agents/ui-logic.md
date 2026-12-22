@@ -170,6 +170,12 @@ reports a function that takes `setState`, `getState`, `currentInputs` or
 `getInputs()` without the signal, when that function calls outside the Logic
 after a wait. A function that takes only `deps` is not checked.
 
+The example shows existing Promise code moved out of a Logic. New async work
+follows [Effect for async work](code-architecture.md#effect-for-async-work). In
+an operation function that returns an Effect, the rule checks the calls after a
+`yield*` in `Effect.gen`. It does not check calls in the callbacks of other
+Effect functions, such as `Effect.tryPromise` or `Effect.flatMap`.
+
 ```ts
 export async function searchTags(
   ctx: Pick<TagPickerContext, "deps" | "setState" | "getSignal">,
