@@ -1,5 +1,9 @@
 import type { ComponentType } from "@/features/core/logic/react-types";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import type {
+  LogicPluginLifecycle,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type {
   AutoTaggingRuleEntity,
   TagEntity,
@@ -34,4 +38,37 @@ export interface AutoTaggingManagerOverlayProps {
   portalContainer?: Element | DocumentFragment;
   renderTagPicker: AutoTaggingTagPickerRenderer;
   onClose: () => void;
+}
+
+/** The auto tagging plugin of the global UI Logic, as other features use it. */
+export interface AutoTaggingGlobalPluginInterface
+  extends
+    LogicPluginLifecycle,
+    LogicStateStore<AutoTaggingGlobalLogicPluginState> {
+  readonly rules: AutoTaggingRuleEntity[];
+  applyViewerBridgeSnapshot(
+    update: Partial<AutoTaggingGlobalLogicPluginState>,
+  ): void;
+  loadRulesIntoCache(options?: {
+    force?: boolean;
+  }): Promise<AutoTaggingRuleEntity[]>;
+  createRule(
+    data: Partial<
+      Pick<
+        AutoTaggingRuleEntity,
+        | "tag_id"
+        | "add_tag_ids"
+        | "enabled"
+        | "text_queries"
+        | "ai_prompt"
+        | "content_types"
+        | "condition_expression"
+      >
+    >,
+  ): Promise<string>;
+  updateRule(
+    ruleId: string,
+    data: Parameters<AutoTaggingGlobalPluginInterface["createRule"]>[0],
+  ): Promise<void>;
+  deleteRule(ruleId: string): Promise<void>;
 }

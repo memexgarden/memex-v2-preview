@@ -6,12 +6,12 @@ import type { ExtDependencies } from "@/types";
 import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
 
-import type { SettingsGlobalLogicPlugin } from "@/features/settings/logic-plugin";
-import type { TagsGlobalLogicPlugin } from "@/features/tag-picker/logic-plugin";
-import type { ViewsGlobalLogicPlugin } from "@/features/views/logic-plugin";
-import type { AutoTaggingGlobalLogicPlugin } from "@/features/auto-tagging/logic-plugin";
-import type { HighlightAnchoringGlobalLogicPlugin } from "@/features/annotations/global-logic-plugin";
-import type { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin";
+import type { SettingsGlobalPluginInterface } from "@/features/settings/types";
+import type { TagsGlobalPluginInterface } from "@/features/tag-picker/types";
+import type { ViewsGlobalPluginInterface } from "@/features/views/types";
+import type { AutoTaggingGlobalPluginInterface } from "@/features/auto-tagging/types";
+import type { HighlightAnchoringGlobalPluginInterface } from "@/features/annotations/types";
+import type { OnboardingGlobalPluginInterface } from "@/features/onboarding/types";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 
@@ -57,10 +57,10 @@ export interface ExtUIRemoteInterface<
 > extends RemotelyCallableInterface<EventType> {}
 
 export interface ExtUIPlugins extends Record<string, LogicPluginLifecycle> {
-  settings: SettingsGlobalLogicPlugin;
-  tags: TagsGlobalLogicPlugin;
-  views: ViewsGlobalLogicPlugin;
-  autoTagging: AutoTaggingGlobalLogicPlugin;
-  highlightAnchoring: HighlightAnchoringGlobalLogicPlugin;
-  onboarding: OnboardingGlobalLogicPlugin;
+  settings: SettingsGlobalPluginInterface;
+  tags: TagsGlobalPluginInterface;
+  views: ViewsGlobalPluginInterface;
+  autoTagging: AutoTaggingGlobalPluginInterface;
+  highlightAnchoring: HighlightAnchoringGlobalPluginInterface;
+  onboarding: OnboardingGlobalPluginInterface;
 }

@@ -1,6 +1,10 @@
 import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
 import type { GlobalReader } from "@/features/core/logic/global-reader";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import type {
+  LogicPluginLifecycle,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type {
   TagFolder,
   FolderMember,
@@ -155,4 +159,94 @@ export function parseSearchResultDragPayload(
 
 function isValidPayloadId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
+}
+
+/** The tags plugin of the global UI Logic, as other features use it. */
+export interface TagsGlobalPluginInterface
+  extends LogicPluginLifecycle, LogicStateStore<TagsGlobalLogicPluginState> {
+  readonly reader: TagsReader;
+  applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void;
+  replaceCachedTagEntities(
+    tagEntities: TagsGlobalLogicPluginState["tagEntities"],
+  ): void;
+  setCachedLibraryTags(snapshot: Partial<TagsGlobalLogicPluginState>): void;
+  setCachedLibraryFolders(params: {
+    loadState: TaskState;
+    loadError: string | null;
+    tagFolders: TagsGlobalLogicPluginState["tagFolders"];
+    tags?: TagEntity[];
+  }): void;
+  setSharedResourceTags(tagEntities: TagEntity[], rootFolderId: string): void;
+  cacheTagEntities(tagEntities: TagEntity[]): void;
+  applyTagToContentEntityCache(params: {
+    contentId: string;
+    tagId: string;
+    tagEntity?: TagEntity;
+  }): { didChange: boolean; allowed: boolean };
+  removeTagFromContentEntityCache(params: {
+    contentId: string;
+    tagId: string;
+    emitCurrentContentEntityUpdated?: boolean;
+  }): boolean;
+  persistTagForContentEntity(params: {
+    contentId: string;
+    tagId: string;
+    name?: string;
+  }): Promise<void>;
+  persistTagRemovalForContentEntity(params: {
+    contentId: string;
+    tagId: string;
+  }): Promise<void>;
+  addTagForContentEntity(
+    params:
+      | { contentId: string; tagId: string; name?: string }
+      | { contentId: string; name: string; tagId?: string },
+  ): Promise<void>;
+  removeTagForContentEntity(params: {
+    contentId: string;
+    tagId: string;
+  }): Promise<void>;
+  createTagOrFolder(params: {
+    name: string;
+    type: "tag" | "folder";
+    parent_id: string;
+    position: number;
+    id?: string;
+    addToFolder?: boolean;
+  }): Promise<string | undefined>;
+  renameTagOrFolder(params: {
+    id: string;
+    name: string;
+    type: "tag" | "folder";
+  }): Promise<void>;
+  deleteTagOrFolder(params: {
+    id: string;
+    type: "tag" | "folder";
+  }): Promise<void>;
+  updateTag(params: {
+    tagId: string;
+    data: Partial<Omit<TagEntity, "id" | "created_at">>;
+  }): Promise<void>;
+  moveTagOrFolder(params: {
+    itemId: string;
+    itemType?: FolderMemberType;
+    newparent_id: string | undefined;
+    newPosition: number;
+    oldparent_id?: string | undefined;
+    isMove?: boolean;
+  }): Promise<void>;
+  addViewToFolder(params: {
+    folderId: string;
+    viewId: string;
+    position?: number;
+  }): Promise<void>;
+  removeFolderMember(params: {
+    folderId: string;
+    memberId: string;
+  }): Promise<void>;
+  searchUserTags(params?: SearchUserTagsParams): Promise<SearchUserTagsResult>;
+  ensureTagEntitiesLoaded(tagIds: string[]): Promise<TagEntity[]>;
+  loadAllTagsIntoCache(options?: {
+    force?: boolean;
+  }): Promise<TagEntity[] | undefined>;
 }
