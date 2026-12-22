@@ -20,6 +20,8 @@ import { DashboardLogic, type DashboardProps } from "./dashboard-logic";
 export async function setupDashboardLogicTest(options?: {
   remote?: GlobalUIHarnessRemote;
   inputs?: Partial<DashboardProps>;
+  /** Leaves the Logic before its initialization. */
+  skipInitialize?: boolean;
 }) {
   const { globalLogic, services, capturedErrors } =
     await setupGlobalUILogicTest({ initialUser: buildTestUser() });
@@ -54,7 +56,9 @@ export async function setupDashboardLogicTest(options?: {
       ...options?.inputs,
     },
   });
-  await logic.initialize();
+  if (options?.skipInitialize !== true) {
+    await logic.initialize();
+  }
 
   onTestFinished(async () => {
     await logic.cleanup();
