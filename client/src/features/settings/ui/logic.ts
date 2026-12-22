@@ -15,17 +15,13 @@ import {
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { XDeveloperCredentialInput } from "@app/common/features/twitter/x-developer-credentials";
 import type { FeatureFlagId } from "@app/common/features/feature-flags";
-import type {
-  UserProfileSocialLinks,
-  UserSettings,
-} from "@app/common/features/users/types";
+import type { UserSettings } from "@app/common/features/users/types";
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
   AiRuntimeProvider,
   AiRuntimeTaskKind,
 } from "@app/common/features/ai-runtime";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { ProcessedUserAvatarImage } from "@/features/user-profile/types";
 import { type MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
 import type {
@@ -35,10 +31,7 @@ import type {
 import { Logic } from "@app/common/features/core/logic/logic";
 import { getXSyncOAuthScopes } from "@/features/auth/services/oauth-scopes";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
-import {
-  DEFAULT_USER_PROFILE_SOCIAL_LINKS,
-  SETTINGS_CONFIG,
-} from "@app/common/features/users/types";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   hydrateUserSettingsFromStorage,
   serializeUserSettingsForStorage,
@@ -71,6 +64,21 @@ import {
 } from "@/features/kindle-import/ui/start-login-flow";
 import { getMemexHandleProfileEditIssue } from "@/utils/memex-handle-profile-edit";
 import type { SettingsLogicState } from "./logic-state";
+import { matchesSettingsSearch } from "../utils/settings-search";
+import {
+  getEditableSocialLinks,
+  getProfileEditSnapshotValues,
+  getSavedOtherSocialLinkCount,
+  mapPublicProfileToEditSource,
+  type EditableSocialLinkKey,
+  type ProfileEditSnapshot,
+  type ProfileEditSource,
+} from "../utils/settings-profile-edit";
+import {
+  getProfileFromXErrorMessage,
+  isMissingLinkedXProfileMetadataError,
+} from "../utils/x-profile-errors";
+import { createSettingsInitialState } from "../utils/settings-initial-state";
 import { mapUserDocToPublicProfile } from "./public-profile";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
@@ -96,88 +104,6 @@ export {
   type MemexHandleProfileEditIssue,
 } from "@/utils/memex-handle-profile-edit";
 const HOSTED_X_LINK_POPUP_POLL_INTERVAL_MS = 250;
-const MANUAL_LINKING_DISABLED_MESSAGE =
-  "X account linking is disabled on this Memex server. Enable manual account linking on the active server, then try again.";
-const SOCIAL_LINK_KEYS = [
-  "website",
-  "facebook",
-  "reddit",
-  "tiktok",
-  "instagram",
-  "substack",
-  "youtube",
-] as const;
-type EditableSocialLinkKey = (typeof SOCIAL_LINK_KEYS)[number];
-type SearchableText = string | null | undefined | SearchableText[];
-export type ProfileEditSnapshot = {
-  displayName: string;
-  bio: string;
-  memexHandle: string;
-  twitterHandle: string;
-  socialLinks: UserProfileSocialLinks;
-  savedOtherSocialLinkCount: number;
-};
-type ProfileEditSource = {
-  id?: string | null;
-  name?: string | null;
-  bio?: string | null;
-  memexHandle?: string | null;
-  twitterHandle?: string | null;
-  socialLinks?: UserProfileSocialLinks;
-};
-function flattenSearchableText(text: SearchableText): string[] {
-  if (Array.isArray(text)) {
-    return text.flatMap(flattenSearchableText);
-  }
-  return text ? [text] : [];
-}
-export function getSettingsSearchTerms(query?: string): string[] {
-  return (query ?? "")
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .filter((term) => term.length > 0);
-}
-export function getSettingsSearchMatchScore(
-  text: SearchableText,
-  query?: string,
-): number {
-  const terms = getSettingsSearchTerms(query);
-  if (terms.length === 0) {
-    return 0;
-  }
-  const lowerTexts = flattenSearchableText(text).map((value) =>
-    value.toLowerCase(),
-  );
-  return terms.filter((term) =>
-    lowerTexts.some((lowerText) => lowerText.includes(term)),
-  ).length;
-}
-export function matchesSettingsSearch(
-  text: SearchableText,
-  query?: string,
-): boolean {
-  const terms = getSettingsSearchTerms(query);
-  if (terms.length === 0) {
-    return true;
-  }
-  return getSettingsSearchMatchScore(text, query) > 0;
-}
-function getProfileFromXErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (message.toLowerCase().includes("manual linking is disabled")) {
-    return MANUAL_LINKING_DISABLED_MESSAGE;
-  }
-  return error instanceof Error
-    ? error.message
-    : "Failed to fetch profile from X";
-}
-function isMissingLinkedXProfileMetadataError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    error.message.toLowerCase().includes("missing linked x profile metadata")
-  );
-}
 export class SettingsLogic<
   Props extends SettingsLogicProps = SettingsLogicProps,
   Plugins extends Record<string, LogicPluginLifecycle> = Record<string, never>,
@@ -280,17 +206,20 @@ export class SettingsLogic<
     await Promise.all([
       this.checkInstanceAdminAccess(),
       this.loadSettingsForSettingsRoute().catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed settings read is logged also when the page has closed.
         this.deps.services.logger.error(
           "Failed to load full settings for settings route",
           { error },
         );
       }),
       this.loadSensitiveSettingHints().catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed hints read is logged also when the page has closed.
         this.deps.services.logger.error("Failed to load stored secret hints", {
           error,
         });
       }),
       this.refreshEntitlements().catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed entitlements refresh is logged also when the page has closed.
         this.deps.services.logger.error(
           "Failed to refresh entitlements for settings",
           { error },
@@ -593,95 +522,7 @@ export class SettingsLogic<
     super({
       deps,
       plugins: deps.plugins,
-      initialState: {
-        instanceAdminAccess: null,
-        instanceAdminAccessError: false,
-        loadSettingsState: "pristine",
-        loadSettingsError: null,
-        settingsMutationState: "pristine",
-        settingsMutationError: null,
-        billingPortalState: "pristine",
-        billingPortalError: null,
-        aiProviderConnectedState: "pristine",
-        aiProviderConnectedError: null,
-        removeAiRuntimeConnectionState: "pristine",
-        removeAiRuntimeConnectionError: null,
-        updateAiRuntimeTaskPreferenceState: "pristine",
-        updateAiRuntimeTaskPreferenceError: null,
-        xDeveloperCredentialStatusState: "pristine",
-        xDeveloperCredentialStatusError: null,
-        profileActionState: "pristine",
-        profileActionError: null,
-        profileEditLoadState: "pristine",
-        profileEditLoadError: null,
-        searchQuery: "",
-        searchLinkQuery: null,
-        showDeleteAccountConfirmation: false,
-        deleteAccountConfirmationText: "",
-        deleteAccountState: "pristine",
-        deleteAccountError: null,
-        uninstallExtensionState: "pristine",
-        generateMcpApiKeyState: "pristine",
-        generateMcpApiKeyError: null,
-        updateOpenRouterKeyState: "pristine",
-        updateOpenRouterKeyError: null,
-        updateXDeveloperCredentialsState: "pristine",
-        updateXDeveloperCredentialsError: null,
-        updateMasterPromptState: "pristine",
-        updateMasterPromptError: null,
-        restorePurchaseState: "pristine",
-        restorePurchaseError: null,
-        kindleManualSyncState: "pristine",
-        entitlementsRefreshState: "pristine",
-        entitlementsRefreshError: null,
-        updateUserProfileState: "pristine",
-        updateUserProfileError: null,
-        uploadUserAvatarState: "pristine",
-        uploadUserAvatarError: null,
-        uploadUserBannerState: "pristine",
-        uploadUserBannerError: null,
-        fetchXProfileState: "pristine",
-        fetchXProfileError: null,
-        unlinkXProfileState: "pristine",
-        unlinkXProfileError: null,
-        restorePurchaseResult: null,
-        kindleManualSyncError: null,
-        openRouterKeyError: null,
-        xDeveloperCredentialStatus: null,
-        xDeveloperCredentialError: null,
-        xSyncState: "pristine",
-        xSyncStatus: null,
-        xSyncEstimate: null,
-        xSyncError: null,
-        editDisplayName: "",
-        editBio: "",
-        editMemexHandle: "",
-        editTwitterHandle: "",
-        editSocialLinks: {
-          ...DEFAULT_USER_PROFILE_SOCIAL_LINKS,
-          other: [""],
-        },
-        savedEditOtherSocialLinkCount: 0,
-        memexHandleValidation: {
-          isValid: true,
-          message: null,
-          issueKind: null,
-          availabilityState: "pristine",
-        },
-        profileEditSnapshot: null,
-        profileEditError: null,
-        avatarRefreshKey: 0,
-        bannerRefreshKey: 0,
-        showSavedMessage: false,
-        settingsForSettingsRoute: undefined,
-        sensitiveSettingHints: null,
-        revealedMcpApiKey: null,
-        aiRuntimePreferences: {},
-        aiProviderConnectionDialog: null,
-        aiRuntimeValidatingConnections: {},
-        aiRuntimeState: "pristine",
-        aiRuntimeError: null,
-      },
+      initialState: createSettingsInitialState(),
     });
   }
   refreshAiRuntimeSettings = async (): Promise<void> => {
@@ -1114,37 +955,6 @@ export class SettingsLogic<
       searchQuery: query,
     });
   };
-  private getEditableSocialLinks(
-    user: Pick<ProfileEditSource, "socialLinks"> | null,
-  ): UserProfileSocialLinks {
-    return {
-      ...DEFAULT_USER_PROFILE_SOCIAL_LINKS,
-      ...user?.socialLinks,
-      other:
-        user?.socialLinks?.other && user.socialLinks.other.length > 0
-          ? [...user.socialLinks.other]
-          : [""],
-    };
-  }
-  private getSavedOtherSocialLinkCount(
-    user: Pick<ProfileEditSource, "socialLinks"> | null,
-  ): number {
-    return user?.socialLinks?.other?.length ?? 0;
-  }
-  private getProfileEditSnapshotValues(
-    snapshot: ProfileEditSnapshot,
-  ): Omit<ProfileEditSnapshot, "savedOtherSocialLinkCount"> {
-    return {
-      displayName: snapshot.displayName,
-      bio: snapshot.bio,
-      memexHandle: snapshot.memexHandle,
-      twitterHandle: snapshot.twitterHandle,
-      socialLinks: {
-        ...snapshot.socialLinks,
-        other: [...snapshot.socialLinks.other],
-      },
-    };
-  }
   private getCurrentProfileEditSnapshotValues(): Omit<
     ProfileEditSnapshot,
     "savedOtherSocialLinkCount"
@@ -1173,7 +983,7 @@ export class SettingsLogic<
     return (
       JSON.stringify(this.getCurrentProfileEditSnapshotValues()) !==
       JSON.stringify(
-        this.getProfileEditSnapshotValues(this.state.profileEditSnapshot),
+        getProfileEditSnapshotValues(this.state.profileEditSnapshot),
       )
     );
   };
@@ -1202,29 +1012,8 @@ export class SettingsLogic<
       updateUserProfileState: "pristine",
     });
   };
-  private mapPublicProfileToEditSource(
-    profile: PublicUserProfile,
-  ): ProfileEditSource {
-    return {
-      id: profile.userId,
-      name: profile.name,
-      bio: profile.bio,
-      memexHandle: profile.socials.memex,
-      twitterHandle: profile.socials.x_com,
-      socialLinks: {
-        website: profile.socials.website,
-        facebook: profile.socials.facebook,
-        reddit: profile.socials.reddit,
-        tiktok: profile.socials.tiktok,
-        instagram: profile.socials.instagram,
-        substack: profile.socials.substack,
-        youtube: profile.socials.youtube,
-        other: profile.socials.other,
-      },
-    };
-  }
   private applyProfileEditSource(user: ProfileEditSource | null): void {
-    const editSocialLinks = this.getEditableSocialLinks(user);
+    const editSocialLinks = getEditableSocialLinks(user);
     const profileEditSnapshot: ProfileEditSnapshot = {
       displayName: user?.name?.trim() ?? "",
       bio: user?.bio?.trim() ?? "",
@@ -1234,7 +1023,7 @@ export class SettingsLogic<
         ...editSocialLinks,
         other: [...editSocialLinks.other],
       },
-      savedOtherSocialLinkCount: this.getSavedOtherSocialLinkCount(user),
+      savedOtherSocialLinkCount: getSavedOtherSocialLinkCount(user),
     };
     this.setState({
       editDisplayName: profileEditSnapshot.displayName,
@@ -1242,7 +1031,7 @@ export class SettingsLogic<
       editMemexHandle: profileEditSnapshot.memexHandle,
       editTwitterHandle: profileEditSnapshot.twitterHandle,
       editSocialLinks,
-      savedEditOtherSocialLinkCount: this.getSavedOtherSocialLinkCount(user),
+      savedEditOtherSocialLinkCount: getSavedOtherSocialLinkCount(user),
       memexHandleValidation: {
         isValid: true,
         message: null,
@@ -1317,9 +1106,7 @@ export class SettingsLogic<
       return;
     }
     this.deps.globalLogic.cachePublicUserProfile?.(publicProfile);
-    this.applyProfileEditSource(
-      this.mapPublicProfileToEditSource(publicProfile),
-    );
+    this.applyProfileEditSource(mapPublicProfileToEditSource(publicProfile));
   };
   setEditDisplayName = (displayName: string) => {
     this.setState({
@@ -1447,6 +1234,7 @@ export class SettingsLogic<
         const availabilityError = await this.getMemexHandleAvailabilityError();
         if (availabilityError) throw new Error(availabilityError);
         const userId = this.deps.globalLogic.state.user?.id;
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the profile save must finish also when the page has closed.
         const result = await this.deps.bgModules.userProfile.updateUserProfile({
           displayName: this.state.editDisplayName,
           bio: this.state.editBio,
@@ -1454,13 +1242,17 @@ export class SettingsLogic<
           socialLinks: this.state.editSocialLinks,
         });
         if (result.user) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
           this.deps.globalLogic.setCurrentUser(result.user);
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
           this.deps.globalLogic.cachePublicUserProfile?.(
             mapUserDocToPublicProfile(result.user),
           );
         } else {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
           await this.deps.globalLogic.getCurrentUser?.();
           if (userId) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
             this.deps.globalLogic.clearPublicUserProfileCache?.(userId);
           }
         }
@@ -1496,6 +1288,7 @@ export class SettingsLogic<
           fallbackError:
             "Could not optimize profile picture. Choose an image under 600kb.",
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the avatar upload must finish also when the page has closed.
         await this.deps.bgModules.userProfile.uploadUserAvatar(processedImage);
         const user = this.deps.globalLogic.state.user;
         const userId = user?.id;
@@ -1504,6 +1297,7 @@ export class SettingsLogic<
             userId,
             this.deps.services.runtimeConfig,
           );
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached avatar must match the upload also when the page has closed.
           await this.deps.bgModules.imageSupport.invalidateImage(avatarUrl);
         }
         this.setState({
@@ -1545,6 +1339,7 @@ export class SettingsLogic<
           fallbackError:
             "Could not optimize banner picture. Choose an image under 2mb.",
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the banner upload must finish also when the page has closed.
         await this.deps.bgModules.userProfile.uploadUserBanner(processedImage);
         const user = this.deps.globalLogic.state.user;
         const userId = user?.id;
@@ -1553,6 +1348,7 @@ export class SettingsLogic<
             userId,
             this.deps.services.runtimeConfig,
           );
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached banner must match the upload also when the page has closed.
           await this.deps.bgModules.imageSupport.invalidateImage(bannerUrl);
         }
         this.setState({
@@ -1599,6 +1395,7 @@ export class SettingsLogic<
         });
       return {
         bytesBase64:
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload reads its file also when the page has closed.
           await this.currentInputs.userProfileImageService.readFileAsBase64(
             optimizedFile,
           ),
@@ -1610,6 +1407,7 @@ export class SettingsLogic<
       }
       return {
         bytesBase64:
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload reads its file also when the page has closed.
           await this.currentInputs.userProfileImageService.readFileAsBase64(
             file,
           ),
@@ -1738,6 +1536,7 @@ export class SettingsLogic<
     if (linkedSession?.providerToken) {
       return linkedSession.providerToken;
     }
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync needs this token also when the page has closed.
     const refreshedSession = await this.deps.bgModules.auth.refreshIdToken();
     if (refreshedSession.providerToken) {
       return refreshedSession.providerToken;
@@ -1759,11 +1558,13 @@ export class SettingsLogic<
           >
         >;
         if (providerToken) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
           result = await this.deps.bgModules.userProfile.syncXProfile({
             providerToken,
           });
         } else {
           try {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
             result = await this.deps.bgModules.userProfile.syncXProfile({
               providerToken: null,
             });
@@ -1773,6 +1574,7 @@ export class SettingsLogic<
             }
             const linkedProviderToken =
               await this.resolveLinkedXProviderToken();
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
             result = await this.deps.bgModules.userProfile.syncXProfile({
               providerToken: linkedProviderToken,
             });
@@ -1791,6 +1593,7 @@ export class SettingsLogic<
         });
         const userId = this.deps.globalLogic.state.user?.id;
         if (result.profile.profileImageUrl && userId) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached avatar must match the X profile also when the page has closed.
           await this.deps.bgModules.imageSupport.invalidateImage(
             getMemexUserAvatarUrl(userId, this.deps.services.runtimeConfig),
           );
@@ -1799,13 +1602,17 @@ export class SettingsLogic<
           });
         }
         if (result.user) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
           this.deps.globalLogic.setCurrentUser(result.user);
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
           this.deps.globalLogic.cachePublicUserProfile?.(
             mapUserDocToPublicProfile(result.user),
           );
         } else {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
           await this.deps.globalLogic.getCurrentUser?.();
           if (userId) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
             this.deps.globalLogic.clearPublicUserProfileCache?.(userId);
           }
         }
@@ -1861,13 +1668,17 @@ export class SettingsLogic<
           profileEditError: null,
         });
         if (result.user) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
           this.deps.globalLogic.setCurrentUser(result.user);
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
           this.deps.globalLogic.cachePublicUserProfile?.(
             mapUserDocToPublicProfile(result.user),
           );
         } else {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
           await this.deps.globalLogic.getCurrentUser?.();
           if (userId) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
             this.deps.globalLogic.clearPublicUserProfileCache?.(userId);
           }
         }
@@ -2099,6 +1910,7 @@ export class SettingsLogic<
       "xSyncConnectId",
       await this.deps.bgModules.auth.startXSyncConnect(),
     );
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X sync connect that the user started must finish also when the page has closed.
     await this.deps.bgModules.auth.linkOAuthIdentity("twitter", {
       scopes: getXSyncOAuthScopes(),
       redirectTo: redirectUrl.toString(),
@@ -2157,6 +1969,7 @@ export class SettingsLogic<
         xDeveloperCredentialError:
           error instanceof Error ? error.message : String(error),
       });
+      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed credential save is reported also when the page has closed.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -2456,6 +2269,7 @@ export class SettingsLogic<
     try {
       await this.deleteAccount();
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed account deletion is reported also when the page has closed.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -2480,15 +2294,19 @@ export class SettingsLogic<
       try {
         await this.deps.bgModules.auth.deleteAccount();
         try {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the account deletion must finish also when the page has closed.
           await this.deps.bgModules.settings.uninstallSelf();
         } catch (error) {
+          // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed uninstall is logged also when the page has closed.
           this.deps.services.logger.warn("Extension self-uninstall failed", {
             error,
           });
         }
         try {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the account deletion must finish also when the page has closed.
           await this.deps.bgModules.settings.clearLocalAuthToken();
         } catch (error) {
+          // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed token clear is logged also when the page has closed.
           this.deps.services.logger.warn("Failed to clear local auth token", {
             error,
           });
@@ -2502,6 +2320,7 @@ export class SettingsLogic<
     }).then(() => {
       if (taskFailure) throw taskFailure.error;
     });
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the account deletion must finish also when the page has closed.
     window.location.assign(getMemexUrl("/auth"));
   };
   generateMcpApiKey = async () => {
@@ -2528,6 +2347,7 @@ export class SettingsLogic<
           },
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed key generation or follow-up read is reported also when the page has closed.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -2629,6 +2449,7 @@ export class SettingsLogic<
             ? nativeResult
             : {
                 ...nativeResult,
+                // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase restore must finish also when the page has closed.
                 ...(await this.deps.bgModules.entitlements.restoreIOSPurchase()),
               };
         this.setState({

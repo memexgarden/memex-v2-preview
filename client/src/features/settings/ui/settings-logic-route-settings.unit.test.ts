@@ -5,7 +5,7 @@ import {
   getSettingsSearchMatchScore,
   getSettingsSearchTerms,
   matchesSettingsSearch,
-} from "./logic";
+} from "../utils/settings-search";
 import { createSettingsLogic, defaultSettings } from "./test-settings-logic";
 
 afterEach(() => {

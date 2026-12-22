@@ -18,7 +18,10 @@ import {
   X_INTEGRATION_DESCRIPTIONS,
   YOUTUBE_SHORTS_INTEGRATION_DESCRIPTIONS,
 } from "./constants";
-import { getSettingsSearchMatchScore, getSettingsSearchTerms } from "./logic";
+import {
+  getSettingsSearchMatchScore,
+  getSettingsSearchTerms,
+} from "../utils/settings-search";
 type SearchText = string | null | undefined | SearchText[];
 export interface SettingsSearchItem {
   /** The id of the group or row on the page, which the result scrolls to. */

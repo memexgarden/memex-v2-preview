@@ -16,7 +16,7 @@ import type {
   AiRuntimeTaskPreference,
 } from "@app/common/features/ai-runtime";
 import { type MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
-import type { ProfileEditSnapshot } from "./logic";
+import type { ProfileEditSnapshot } from "../utils/settings-profile-edit";
 
 export interface SettingsLogicState {
   instanceAdminAccess: boolean | null;
