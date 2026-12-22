@@ -3,11 +3,11 @@ import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-scree
 import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state";
-import type { FullScreenOverlayStore } from "@/features/global-ui-state/ui/full-screen-overlay/full-screen-overlay-store";
+import type { FullScreenOverlayStoreContract } from "@/features/global-ui-state/types";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 
 const ViewerFullScreenOverlayState: FC<{
-  store: FullScreenOverlayStore;
+  store: FullScreenOverlayStoreContract;
 }> = ({ store }) => {
   const fullScreenOverlay = useFullScreenOverlayState(store);
   const { fullScreenOverlayRegistry } = useUICapabilities().inPageUi;
@@ -47,7 +47,7 @@ const ViewerFullScreenOverlayState: FC<{
 };
 
 export const ViewerFullScreenOverlay: FC<{
-  store?: FullScreenOverlayStore;
+  store?: FullScreenOverlayStoreContract;
 }> = ({ store }) => {
   if (!store) {
     return null;

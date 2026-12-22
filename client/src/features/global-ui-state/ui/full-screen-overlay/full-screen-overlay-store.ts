@@ -1,9 +1,7 @@
 import type {
   FullScreenOverlayState,
   FullScreenOverlayStoreContract,
-} from "./state";
-
-export type { FullScreenOverlayState } from "./state";
+} from "../../types";
 
 export class FullScreenOverlayStore implements FullScreenOverlayStoreContract {
   private state: FullScreenOverlayState = null;

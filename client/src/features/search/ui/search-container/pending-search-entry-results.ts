@@ -4,7 +4,7 @@ import type {
   ContentType,
 } from "@app/common/features/page-interactions/types";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import type { PendingSearchEntry } from "@/features/global-ui-state/ui/global-ui-logic-types";
+import type { PendingSearchEntry } from "@/features/global-ui-state/types";
 import {
   getContentEntityIdentityIds,
   type CachedContentEntity,

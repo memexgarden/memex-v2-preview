@@ -3,6 +3,7 @@ import type { SaveContentBulkImportProgressItem } from "@app/common/features/pag
 import type {
   ContentEntity,
   ContentEntityReference,
+  ContentType,
 } from "@app/common/features/page-interactions/types";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { FeedSaveNotificationRequest } from "@/ui-scripts/types";
@@ -16,7 +17,6 @@ import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/type
 import type { BrowserDeviceInfo } from "@/features/core/ui/device-info";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import type { PendingSearchEntry } from "./ui/global-ui-logic-types";
 
 export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
@@ -193,3 +193,28 @@ export type SaveContentBulkImportProgressJob = {
 export type SaveContentBulkImportProgressState = {
   jobs: SaveContentBulkImportProgressJob[];
 };
+
+export interface PendingSearchEntry {
+  url: string;
+  loadState: TaskState;
+  errorMessage?: string;
+  contentType?: ContentType;
+  tagIds?: string[];
+  createdAt?: number;
+  failedUrlInboxEntryId?: string;
+}
+
+export type FullScreenOverlayState = {
+  type: string;
+  props?: Record<string, unknown>;
+  portalContainer?: "shadow-root" | "document-body";
+  isClickThrough?: boolean;
+  dismissible?: boolean;
+  closing?: boolean;
+  lockScroll?: boolean;
+} | null;
+
+export interface FullScreenOverlayStoreContract {
+  getSnapshot(): FullScreenOverlayState;
+  subscribe(listener: () => void): () => void;
+}

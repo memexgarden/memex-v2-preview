@@ -4,11 +4,9 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { ExtDependencies } from "@/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type {
-  EnsureCreditsResult,
   PendingSearchEntry,
-} from "./global-ui-logic-types";
-import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
 } from "../types";
