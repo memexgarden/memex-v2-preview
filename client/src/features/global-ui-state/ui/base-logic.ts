@@ -8,6 +8,25 @@ import { areNormalizedContentReferencesEqual } from "./reference-equality";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
 import {
+  CONTENT_PROCESSING_REFRESH_MAX_RETRIES,
+  isSavedCurrentContentEntity,
+  type ContentEntitySaveProcessParams,
+  type ContentProcessingSubscription,
+  type PendingContentEntitySave,
+} from "../utils/content-entity-save";
+import type {
+  OptimisticAnnotationEntity,
+  QueuedAnnotationSave,
+  ReferencedAnnotationSelector,
+  SaveNoteToPageOptions,
+  SaveNoteToPageRequest,
+  SaveNoteToPageResult,
+  SelectorWithRuntimeTarget,
+  UnsavedAnnotationSaveEntry,
+  UnsavedAnnotationSavesStorage,
+} from "./annotation-save-types";
+import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
+import {
   getCachedSaveContentBulkImportProgressJobs,
   isSaveContentBulkImportItemCloudBacked,
   isSaveContentBulkImportItemTerminal,
@@ -61,7 +80,7 @@ import type {
   ExtGlobalUIState,
 } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
-import type { AgentRunStateChanges } from "@app/common/features/agent-runs/types";
+
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
@@ -82,11 +101,11 @@ import type {
   AnnotationEntity,
   ContentEntity,
   ContentReferences,
+  PageEntity,
   SelectorEntity,
   TagEntity,
   ContentType,
   ImageContentEntity,
-  PageEntity,
   ContentEntityReference,
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
@@ -260,38 +279,6 @@ type OverlayRegistration = {
 
 export { OVERLAY_STACK_BASE_Z_INDEX } from "..";
 
-function normalizeAgentRunStateChanges(
-  value: unknown,
-): AgentRunStateChanges | undefined {
-  if (value == null || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-
-  const stateChanges = value as AgentRunStateChanges;
-  const contentEntityIds = Array.isArray(stateChanges.contentEntityIds)
-    ? stateChanges.contentEntityIds.filter(
-        (id): id is string => typeof id === "string" && id.length > 0,
-      )
-    : [];
-  const tagEntityIds = Array.isArray(stateChanges.tagEntityIds)
-    ? stateChanges.tagEntityIds.filter(
-        (id): id is string => typeof id === "string" && id.length > 0,
-      )
-    : [];
-  if (contentEntityIds.length === 0 && tagEntityIds.length === 0) {
-    return undefined;
-  }
-
-  return {
-    ...(contentEntityIds.length > 0
-      ? { contentEntityIds: [...new Set(contentEntityIds)] }
-      : {}),
-    ...(tagEntityIds.length > 0
-      ? { tagEntityIds: [...new Set(tagEntityIds)] }
-      : {}),
-  };
-}
-
 function isMobileDashboardBackRequest(
   value: unknown,
 ): value is MobileDashboardBackRequestMessage {
@@ -303,66 +290,6 @@ function isMobileDashboardBackRequest(
       MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE
   );
 }
-
-type ReferencedAnnotationSelector = {
-  id: string;
-  metadata: Record<string, unknown>;
-  targetContentId: string;
-  unsaved: boolean;
-};
-
-type SelectorWithRuntimeTarget = SelectorEntity & {
-  target_entity?: ContentEntity;
-  targetEntity?: ContentEntity;
-  target_content?: ContentEntity;
-  targetContent?: ContentEntity;
-};
-
-type OptimisticAnnotationEntity = AnnotationEntity & {
-  unsaved: true;
-};
-
-type UnsavedAnnotationSaveEntry = {
-  annotationId: AnnotationEntity["id"];
-  targetContentId: ContentEntity["id"];
-  referenceCacheKey?: string;
-  noteEntity: OptimisticAnnotationEntity & { localSaveFailed?: true };
-  relatedContentIds?: ContentEntity["id"][];
-  unsavedReferences: SaveContentUnsavedReference[];
-  publicToken?: string;
-  sharedResourceId?: string;
-  tag_ids: TagEntity["id"][];
-  isUpdate: boolean;
-  savedAt: number;
-};
-
-type SaveNoteToPageOptions = {
-  sharedResourceId?: string;
-  referenceCacheKey?: string;
-  private?: boolean;
-  skipAutoSourceReference?: boolean;
-  excludedReferenceIds?: ContentEntity["id"][];
-};
-
-type SaveNoteToPageRequest = {
-  note: JSONContent;
-  targetContentId: ContentEntity["id"];
-  pregeneratedId?: AnnotationEntity["id"];
-  isUpdate?: boolean;
-  options?: SaveNoteToPageOptions;
-};
-
-type SaveNoteToPageResult = AnnotationEntity["id"] | undefined | void;
-
-type QueuedAnnotationSave = {
-  request: SaveNoteToPageRequest;
-  resolve: (noteId: SaveNoteToPageResult) => void;
-  reject: (error: unknown) => void;
-};
-
-type UnsavedAnnotationSavesStorage = {
-  entries: UnsavedAnnotationSaveEntry[];
-};
 
 export interface PendingSearchEntry {
   url: string;
@@ -422,30 +349,6 @@ type RuntimeSaveContentEntity = ContentEntity & {
   pendingPdfImport?: unknown;
   kindleImportSaveState?: unknown;
   kindleImportSaveError?: unknown;
-};
-
-type ContentEntitySaveProcessParams = {
-  sourceEntity: ContentEntity;
-  optimisticEntity?: ContentEntity;
-  rollbackEntity?: ContentEntity;
-  saveOperation: () => Promise<ContentEntity | SaveContentReceiptOutput>;
-  onSuccess?: (params: {
-    sourceEntity: ContentEntity;
-    savedEntity: ContentEntity;
-    relatedEntities: ContentEntity[];
-  }) => void | Promise<void>;
-  onFailure?: (params: {
-    sourceEntity: ContentEntity;
-    error: unknown;
-    rollbackEntity?: ContentEntity;
-  }) => void | Promise<void>;
-};
-
-type PendingContentEntitySave = {
-  onSaved(entity: ContentEntity): Promise<ContentEntity>;
-  onFailed(error: unknown): Promise<void>;
-  settlement?: Promise<void>;
-  settled: boolean;
 };
 
 const getCanonicalSaveContentEntityId = (entity: ContentEntity): string => {
@@ -522,24 +425,6 @@ export {
   resolveUserLibraryIdByAnyId,
 } from "./content-entity-cache";
 
-function isSavedCurrentContentEntity(
-  state: Pick<
-    ExtGlobalUIState,
-    | "contentEntities"
-    | "currentContentEntity"
-    | "optimisticSavedContentEntityIds"
-  >,
-): boolean {
-  const currentContentEntity = resolveCurrentContentEntity(state);
-  const currentContentEntityId = currentContentEntity?.id;
-
-  return (
-    (currentContentEntityId != null &&
-      state.optimisticSavedContentEntityIds.has(currentContentEntityId)) ||
-    (currentContentEntity != null && currentContentEntity.unsaved !== true)
-  );
-}
-
 export type SaveContentBulkImportProgressListItem = {
   processingRequestId: string;
   url: string;
@@ -565,20 +450,6 @@ export type SaveContentBulkImportProgressJob = {
 export type SaveContentBulkImportProgressState = {
   jobs: SaveContentBulkImportProgressJob[];
 };
-
-type ContentProcessingSubscription = {
-  subscriptionId: string;
-  jobId: string;
-  entityId: string;
-  contentEntityId: string;
-  refreshVersion: number;
-  pendingSave?: PendingContentEntitySave;
-  retryId?: ReturnType<typeof globalThis.setTimeout>;
-  /** Failed refresh passes in a row, for the bounded retry. */
-  failedRefreshCount?: number;
-};
-
-const CONTENT_PROCESSING_REFRESH_MAX_RETRIES = 5;
 
 export type WaitForEditorOptions = {
   timeoutMs?: number;
@@ -1308,6 +1179,7 @@ export abstract class BaseGlobalUILogic<
       return;
     }
     const refreshVersion = ++subscription.refreshVersion;
+    const signal = this.signal;
     try {
       const status =
         await this.deps.bgModules.pageInteractions.getContentProcessingJobStatus(
@@ -1316,6 +1188,7 @@ export abstract class BaseGlobalUILogic<
           },
         );
       if (
+        signal.aborted ||
         !status ||
         refreshVersion !== subscription.refreshVersion ||
         this.contentProcessingSubscriptions.get(
@@ -1371,6 +1244,7 @@ export abstract class BaseGlobalUILogic<
           pendingSave.settlement = undefined;
         }
         if (
+          signal.aborted ||
           refreshVersion !== subscription.refreshVersion ||
           this.contentProcessingSubscriptions.get(
             subscription.contentEntityId,
@@ -1474,6 +1348,7 @@ export abstract class BaseGlobalUILogic<
     status: ContentProcessingJobStatus,
     pendingSave: PendingContentEntitySave,
   ): Promise<void> {
+    const signal = this.signal;
     if (
       status.fetchStatus === "failed" ||
       (status.overallStatus === "failed" && !status.contentEntityId)
@@ -1489,6 +1364,7 @@ export abstract class BaseGlobalUILogic<
     if (!contentEntityId) {
       throw new Error("Completed save request has no content entity ID");
     }
+    if (signal.aborted) return;
 
     const [entity] =
       await this.deps.bgModules.pageInteractions.getContentEntities({
@@ -1520,8 +1396,10 @@ export abstract class BaseGlobalUILogic<
     }
 
     this.refreshingAutoTaggingJobs.add(subscription.jobId);
+    const signal = this.signal;
     try {
       for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (signal.aborted) return;
         try {
           const [entity] =
             await this.deps.bgModules.pageInteractions.getContentEntities({
@@ -2085,6 +1963,7 @@ export abstract class BaseGlobalUILogic<
     }
 
     const hydrationPromise = (async () => {
+      const signal = this.signal;
       try {
         const references =
           await this.deps.bgModules.pageInteractions.getReferencedContentForContentId(
@@ -2139,10 +2018,12 @@ export abstract class BaseGlobalUILogic<
           },
         });
       } catch (error) {
-        this.deps.services.logger.error(
-          "Failed to hydrate annotation references",
-          { annotationId, error },
-        );
+        if (!signal.aborted) {
+          this.deps.services.logger.error(
+            "Failed to hydrate annotation references",
+            { annotationId, error },
+          );
+        }
       } finally {
         this.pendingAnnotationReferenceHydrations.delete(annotationId);
       }
@@ -2198,6 +2079,7 @@ export abstract class BaseGlobalUILogic<
     if (this.signal.aborted) {
       return;
     }
+    const signal = this.signal;
 
     if (hadDeferredBundle) {
       const cachedUserId = this.deferredBootBundleCachedUserId;
@@ -2221,10 +2103,12 @@ export abstract class BaseGlobalUILogic<
       }
       if (!options?.triggeredByLibraryLoad) {
         void this.loadLibraryResourcesIntoGlobalCache().catch((error) => {
-          this.deps.services.logger.error(
-            "Failed to initialize library resources",
-            { error },
-          );
+          if (!signal.aborted) {
+            this.deps.services.logger.error(
+              "Failed to initialize library resources",
+              { error },
+            );
+          }
         });
       }
       return;
@@ -2232,10 +2116,12 @@ export abstract class BaseGlobalUILogic<
 
     if (hadDeferredLibrary && !options?.triggeredByLibraryLoad) {
       void this.loadLibraryResourcesIntoGlobalCache().catch((error) => {
-        this.deps.services.logger.error(
-          "Failed to initialize library resources",
-          { error },
-        );
+        if (!signal.aborted) {
+          this.deps.services.logger.error(
+            "Failed to initialize library resources",
+            { error },
+          );
+        }
       });
     }
   };
@@ -2413,8 +2299,10 @@ export abstract class BaseGlobalUILogic<
   private async loadCurrentUserState(options?: {
     hasAuthSession?: boolean;
   }): Promise<void> {
+    const signal = this.signal;
     try {
       let user = await this.deps.bgModules.auth.hydrateCurrentUserProfile();
+      if (signal.aborted) return;
       if (user == null && options?.hasAuthSession === true) {
         user = await this.deps.bgModules.auth.refreshCurrentUser(false);
       }
@@ -2423,13 +2311,15 @@ export abstract class BaseGlobalUILogic<
       });
       return;
     } catch (error) {
-      this.deps.services.logger.error(
-        "Failed to load current user during UI bootstrap",
-        { error },
-      );
+      if (!signal.aborted) {
+        this.deps.services.logger.error(
+          "Failed to load current user during UI bootstrap",
+          { error },
+        );
+      }
     }
 
-    if (this.state.user != null) {
+    if (signal.aborted || this.state.user != null) {
       return;
     }
 
@@ -2437,10 +2327,12 @@ export abstract class BaseGlobalUILogic<
       const authUser = await this.deps.bgModules.auth.getCurrentAuthUser();
       this.setUserState(null, authUser != null);
     } catch (error) {
-      this.deps.services.logger.error(
-        "Failed to resolve auth session after UI bootstrap user load failure",
-        { error },
-      );
+      if (!signal.aborted) {
+        this.deps.services.logger.error(
+          "Failed to resolve auth session after UI bootstrap user load failure",
+          { error },
+        );
+      }
       this.setUserState(null, false);
     }
   }
@@ -2521,17 +2413,17 @@ export abstract class BaseGlobalUILogic<
     );
     if (jobs.length === 0) {
       await this.deps.bgModules.globalUI.clearSaveContentBulkImportProgressCache();
-      return;
+    } else {
+      await this.deps.bgModules.globalUI.setSaveContentBulkImportProgressCache({
+        version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
+        jobs,
+      });
     }
-
-    await this.deps.bgModules.globalUI.setSaveContentBulkImportProgressCache({
-      version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
-      jobs,
-    });
   }
 
   private persistSaveContentBulkImportProgressCache(): void {
     void this.writeSaveContentBulkImportProgressCache().catch((error) => {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the progress cache write runs to the end after cleanup, so its failure is still logged.
       this.deps.services.logger.error(
         "Failed to persist save-content bulk import progress",
         { error },
@@ -2978,6 +2870,7 @@ export abstract class BaseGlobalUILogic<
               );
               const processingRequestIds = [...cachedItemsById.keys()];
               if (processingRequestIds.length === 0) {
+                if (signal.aborted) return;
                 await this.deps.bgModules.globalUI.clearSaveContentBulkImportProgressCache();
                 return;
               }
@@ -2987,6 +2880,7 @@ export abstract class BaseGlobalUILogic<
                 pollState: "running",
               });
 
+              if (signal.aborted) return;
               try {
                 const progress =
                   await this.deps.bgModules.pageInteractions.getSaveContentBulkImportProgress(
@@ -3309,7 +3203,8 @@ export abstract class BaseGlobalUILogic<
           (options.requireFullTags !== true ||
             bootResources.tagsIncluded !== false)
             ? bootResources
-            : await this.deps.bgModules.libraryResources.listResources({
+            : // oxlint-disable-next-line architecture/logic-signal -- Rule W: a restarted Logic waits for this shared load through loadLibraryResourcesPromise, so the read must finish after cleanup.
+              await this.deps.bgModules.libraryResources.listResources({
                 scope: { type: "currentUser" },
               });
         this.applyLibraryResourceSnapshot(resources, "success");
@@ -3403,6 +3298,7 @@ export abstract class BaseGlobalUILogic<
       !options.force && this.shouldDeferInitialBootBundle();
     let initializationError: unknown;
     await this.executeTask("load" as TaskName<State>, async () => {
+      const signal = this.signal;
       try {
         const currentUserBootstrap = this.bootstrapCurrentUserState({
           hasAuthSession: true,
@@ -3433,18 +3329,22 @@ export abstract class BaseGlobalUILogic<
 
         const settingsInitialization = this.plugins.settings.loadSettings();
         void this.plugins.onboarding.refreshForCurrentPage().catch((error) => {
-          this.deps.services.logger.error(
-            "Failed to initialize onboarding plugin",
-            { error },
-          );
+          if (!signal.aborted) {
+            this.deps.services.logger.error(
+              "Failed to initialize onboarding plugin",
+              { error },
+            );
+          }
         });
         void this.plugins.highlightAnchoring
           .rerenderHighlightsForCurrentState()
           .catch((error) => {
-            this.deps.services.logger.error(
-              "Failed to initialize highlight anchoring plugin",
-              { error },
-            );
+            if (!signal.aborted) {
+              this.deps.services.logger.error(
+                "Failed to initialize highlight anchoring plugin",
+                { error },
+              );
+            }
           });
 
         // loadLibraryResourcesIntoGlobalCache reports a failed load
@@ -3461,10 +3361,12 @@ export abstract class BaseGlobalUILogic<
             this.releaseDeferredBootBundle();
           }
           void this.loadLibraryResourcesIntoGlobalCache().catch((error) => {
-            this.deps.services.logger.error(
-              "Failed to initialize library resources",
-              { error },
-            );
+            if (!signal.aborted) {
+              this.deps.services.logger.error(
+                "Failed to initialize library resources",
+                { error },
+              );
+            }
           });
         }
 
@@ -4557,6 +4459,7 @@ export abstract class BaseGlobalUILogic<
       return;
     }
     context.flushing = true;
+    const signal = this.signal;
     try {
       while (this.feedSaveRequests.get(context.request.id) === context) {
         const selection = [...context.tagSelections.values()].find(
@@ -4569,6 +4472,7 @@ export abstract class BaseGlobalUILogic<
         const { tag, selected } = selection;
         try {
           if (selected) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user picked this tag for the saved post, so the tag write must finish after cleanup.
             await this.deps.bgModules.pageInteractions.addTagRelationship({
               contentEntityId: entity.id,
               savedId: entity.id,
@@ -4608,13 +4512,15 @@ export abstract class BaseGlobalUILogic<
           if (context.tagSelections.get(tag.id)?.selected === selected) {
             context.tagSelections.delete(tag.id);
           }
-          this.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message:
-              "Error updating tag on saved post: " +
-              (error instanceof Error ? error.message : String(error)),
-          } as EventType);
+          if (!signal.aborted) {
+            this.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message:
+                "Error updating tag on saved post: " +
+                (error instanceof Error ? error.message : String(error)),
+            } as EventType);
+          }
         }
         this.syncSaveNotificationTagPicker(context);
       }
@@ -4710,11 +4616,13 @@ export abstract class BaseGlobalUILogic<
   }
 
   refreshEntitlementsOnce = async (): Promise<UsageEntitlement | null> => {
+    const signal = this.signal;
     const entitlements =
       this.getCurrentEntitlements() ??
       (await this.deps.bgModules.auth.getCachedCurrentUser())?.entitlements ??
       null;
     this.setUserEntitlementsState(entitlements);
+    if (signal.aborted) return entitlements;
     await this.deps.bgModules.auth.setCurrentUserEntitlementsInMemory(
       entitlements,
     );
@@ -4735,10 +4643,13 @@ export abstract class BaseGlobalUILogic<
     const timeoutMs = params?.timeoutMs ?? 15000;
     const intervalMs = params?.intervalMs ?? 500;
     const startedAt = Date.now();
+    const signal = this.signal;
 
     while (Date.now() - startedAt <= timeoutMs) {
+      signal.throwIfAborted();
       const entitlements =
         await this.deps.bgModules.entitlements.getEntitlements();
+      signal.throwIfAborted();
       this.setUserEntitlementsState(entitlements);
 
       const changeSatisfied =
@@ -4781,6 +4692,7 @@ export abstract class BaseGlobalUILogic<
     const shouldShowSyncOverlay =
       params.source === "action-gate" || params.source === "shared-url-import";
     const upgradePromise = (async () => {
+      const signal = this.signal;
       const result = await upgradeFlow.requestUpgradeFlow({
         source: params.source,
         userId: this.state.user?.id,
@@ -4796,6 +4708,7 @@ export abstract class BaseGlobalUILogic<
 
         try {
           const syncedMobilePurchase =
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user bought credits, so the purchase sync must finish after cleanup.
             await this.deps.bgModules.entitlements.syncMobilePurchase();
           const shouldTrustSyncedEntitlement =
             syncedMobilePurchase.outcome === "up_to_date" ||
@@ -4832,6 +4745,7 @@ export abstract class BaseGlobalUILogic<
           }
         } catch (error) {
           syncMobilePurchaseError = error;
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase sync runs to the end after cleanup, so its failure is still logged.
           this.deps.services.logger.error(
             "Failed to sync mobile purchase directly",
             { error },
@@ -4855,10 +4769,12 @@ export abstract class BaseGlobalUILogic<
               ),
             )
             .catch((error) => {
-              this.deps.services.logger.error(
-                "Failed to refresh entitlements after mobile upgrade",
-                { error: syncMobilePurchaseError ?? error },
-              );
+              if (!signal.aborted) {
+                this.deps.services.logger.error(
+                  "Failed to refresh entitlements after mobile upgrade",
+                  { error: syncMobilePurchaseError ?? error },
+                );
+              }
             });
 
           return result;
@@ -5012,10 +4928,11 @@ export abstract class BaseGlobalUILogic<
         this.readerDocument !== document
       )
         return;
+      const signal = this.signal;
       void part
         .anchorAndScrollToSelector({ contentId: event.contentId })
         .catch((error: unknown) => {
-          if (this.readerDocument !== document) return;
+          if (this.readerDocument !== document || signal.aborted) return;
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -6376,9 +6293,7 @@ export abstract class BaseGlobalUILogic<
           loadStateKeys: [referenceCacheKey],
         });
         return references;
-      }
-
-      if (
+      } else if (
         resolvedPublicToken ||
         publicNoteId ||
         (sharedResourceId != null && this.state.user == null)
@@ -6552,6 +6467,7 @@ export abstract class BaseGlobalUILogic<
       },
     });
 
+    const signal = this.signal;
     try {
       const publicToken =
         sourceContext?.publicToken ??
@@ -6588,6 +6504,7 @@ export abstract class BaseGlobalUILogic<
         return repliesByAnnotationId;
       }
 
+      if (signal.aborted) return;
       const references =
         await this.deps.bgModules.pageInteractions.getReferencesForContentId({
           contentId: idsToLoad[0],
@@ -6747,6 +6664,7 @@ export abstract class BaseGlobalUILogic<
       return;
     }
 
+    if (this.signal.aborted) return;
     const request = this.deps.bgModules.pageInteractions
       .getUserProfilesByIds({
         userIds: missingUserIds,
@@ -6909,10 +6827,12 @@ export abstract class BaseGlobalUILogic<
         return;
       }
 
+      const signal = this.signal;
       void this.refreshAgentRunStateChanges(
         executionEvent.id,
         stateChanges,
       ).catch((error) => {
+        if (signal.aborted) return;
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -7067,9 +6987,11 @@ export abstract class BaseGlobalUILogic<
       return;
     }
     this.accountSettingsRevalidationPending = true;
+    const signal = this.signal;
     void this.deps.bgModules.auth
       .getCurrentUser(false, { refreshIfStale: true })
       .catch((error: unknown) => {
+        if (signal.aborted) return;
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -7517,6 +7439,7 @@ export abstract class BaseGlobalUILogic<
           },
         });
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user uploads this image, so the upload must finish after cleanup.
         await this.deps.bgModules.imageSupport.uploadImage({
           id: params.imageId,
           bytes: base64String,
@@ -8261,12 +8184,11 @@ export abstract class BaseGlobalUILogic<
   ): Promise<void> {
     if (entries.length === 0) {
       await this.deps.bgModules.globalUI.clearUnsavedAnnotationSaves();
-      return;
+    } else {
+      await this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
+        entries,
+      });
     }
-
-    await this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
-      entries,
-    });
   }
 
   private async upsertUnsavedAnnotationSaveEntry(
@@ -8332,12 +8254,14 @@ export abstract class BaseGlobalUILogic<
   }
 
   loadUnsavedAnnotationSavesFromLocalStorage = async (): Promise<void> => {
+    const signal = this.signal;
     try {
       const entries = await this.getUnsavedAnnotationSaveEntries();
       for (const entry of entries) {
         this.applyUnsavedAnnotationSaveEntryToCache(entry);
       }
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.services.logger.error(
         "Failed to load unsaved annotation saves",
         { error },
@@ -8366,6 +8290,7 @@ export abstract class BaseGlobalUILogic<
     for (const entry of retryEntries) {
       try {
         const saveResult =
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to retry these unsaved notes, so the saves must finish after cleanup.
           await this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
             {
               annotationId: entry.annotationId,
@@ -8583,6 +8508,7 @@ export abstract class BaseGlobalUILogic<
       request;
 
     return this.withTabBlocking(async () => {
+      const signal = this.signal;
       let noteId: AnnotationEntity["id"] | undefined;
       let optimisticCacheSnapshot:
         ReturnType<typeof this.applyOptimisticNoteToCache> | undefined;
@@ -8734,6 +8660,7 @@ export abstract class BaseGlobalUILogic<
         }
 
         const saveResult =
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this note, so the save must finish after cleanup.
           await this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
             {
               annotationId: noteId,
@@ -8908,11 +8835,13 @@ export abstract class BaseGlobalUILogic<
         }
 
         if (newSelectors.length > 0) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: this records the onboarding step of the saved note, so it must finish after cleanup.
           await this.deps.bgModules.onboarding
             .trackAnnotationSave({
               newSelectors,
             })
             .catch((error) => {
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the onboarding write runs to the end after cleanup, so its failure is still logged.
               this.deps.services.logger.error(
                 "Failed to track onboarding annotation save",
                 { error },
@@ -8921,6 +8850,7 @@ export abstract class BaseGlobalUILogic<
         }
         await this.removeUnsavedAnnotationSaveEntries([noteId]).catch(
           (error) => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the local backup is cleared after cleanup too, so its failure is still logged.
             this.deps.services.logger.error(
               "Failed to clear persisted unsaved annotation save",
               { error },
@@ -8967,20 +8897,24 @@ export abstract class BaseGlobalUILogic<
             },
           });
           await this.upsertUnsavedAnnotationSaveEntry(failedEntry);
-          this.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message:
-              "There was an issue saving your note. We saved it to local storage so you can retry",
-          } as EventType);
+          if (!signal.aborted) {
+            this.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message:
+                "There was an issue saving your note. We saved it to local storage so you can retry",
+            } as EventType);
+          }
           return noteId;
         }
 
-        this.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Error saving note to page: " + (error as Error).message,
-        } as EventType);
+        if (!signal.aborted) {
+          this.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Error saving note to page: " + (error as Error).message,
+          } as EventType);
+        }
         throw error;
       }
     });
@@ -9022,6 +8956,7 @@ export abstract class BaseGlobalUILogic<
         },
       });
 
+      const signal = this.signal;
       try {
         await this.deps.bgModules.pageInteractions.setAnnotationPrivate({
           annotationId: noteId,
@@ -9034,11 +8969,13 @@ export abstract class BaseGlobalUILogic<
             [noteId]: previousAnnotation,
           },
         });
-        this.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Error saving note privacy: " + (error as Error).message,
-        } as EventType);
+        if (!signal.aborted) {
+          this.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Error saving note privacy: " + (error as Error).message,
+          } as EventType);
+        }
         throw error;
       }
     });
