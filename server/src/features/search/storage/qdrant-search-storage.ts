@@ -1,18 +1,16 @@
-import { getEnv } from "../../core/utils/env";
 import {
   record,
-  optionalRecord,
-  validateVector,
   validateId,
+  validatePoints,
   validateUserIds,
+  validateVector,
 } from "../utils/qdrant-search-helpers";
+import { resolveQdrantMemoryModeProfile } from "../utils/qdrant-memory-mode";
 import {
-  resolveQdrantMemoryModeProfile,
-  denseQuantizationConfig,
-  hasExpectedDenseQuantization,
-} from "../utils/qdrant-memory-mode";
+  buildSearchQueryRequest,
+  parseSearchHit,
+} from "../utils/qdrant-search-queries";
 import {
-  QDRANT_DENSE_DIMENSIONS,
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
   type QdrantFilter,
@@ -24,10 +22,18 @@ import {
   type QdrantSearchHit,
   type QdrantChunkScore,
   type QdrantSearchGroup,
-  type QdrantCollectionStorageInfo,
-  type QdrantCollectionInfo,
-  type QdrantSnapshot,
 } from "../utils/qdrant-search-types";
+import * as collections from "./qdrant-collection-storage";
+import {
+  allowsPrivateHttp,
+  requestQdrant,
+  type QdrantConnection,
+} from "./qdrant-request-storage";
+
+/** The arguments of a storage function after its connection or collection. */
+type Args<T> = T extends (first: never, ...args: infer Rest) => unknown
+  ? Rest
+  : never;
 
 export interface QdrantSearchStorageConfig {
   endpoint: string;
@@ -37,92 +43,11 @@ export interface QdrantSearchStorageConfig {
   fetch?: typeof fetch;
 }
 
-const PAYLOAD_INDEXES: Record<
-  string,
-  "keyword" | "integer" | "bool" | "datetime" | "uuid"
-> = {
-  content_id: "keyword",
-  revision: "integer",
-  chunk_type: "keyword",
-  user_ids: "uuid",
-};
-
-function extractCollectionStorageInfo(
-  info: Record<string, unknown>,
-): QdrantCollectionStorageInfo | undefined {
-  const config = optionalRecord(info.config);
-  if (!config) return undefined;
-  const params = optionalRecord(config.params);
-  const vectors = optionalRecord(params?.vectors);
-  const dense = optionalRecord(vectors?.[QDRANT_DENSE_VECTOR]);
-  const sparseVectors = optionalRecord(params?.sparse_vectors);
-  const lexical = optionalRecord(sparseVectors?.[QDRANT_LEXICAL_VECTOR]);
-  const lexicalIndex = optionalRecord(lexical?.index);
-  return {
-    denseOnDisk: typeof dense?.on_disk === "boolean" ? dense.on_disk : null,
-    lexicalIndexOnDisk:
-      typeof lexicalIndex?.on_disk === "boolean" ? lexicalIndex.on_disk : null,
-    onDiskPayload:
-      typeof params?.on_disk_payload === "boolean"
-        ? params.on_disk_payload
-        : null,
-    quantization: config.quantization_config ?? null,
-  };
-}
-
-function snapshot(value: unknown): QdrantSnapshot {
-  const result = record(value, "snapshot");
-  if (
-    typeof result.name !== "string" ||
-    typeof result.size !== "number" ||
-    !Number.isFinite(result.size) ||
-    result.size < 0
-  ) {
-    throw new Error("Invalid Qdrant snapshot");
-  }
-  const creationTime =
-    typeof result.creation_time === "string" ? result.creation_time : null;
-  return {
-    name: result.name,
-    size: result.size,
-    checksum: typeof result.checksum === "string" ? result.checksum : null,
-    // Qdrant serializes UTC snapshot times as a naive ISO datetime.
-    creationTime:
-      creationTime && !/(?:Z|[+-]\d\d:\d\d)$/.test(creationTime)
-        ? `${creationTime}Z`
-        : creationTime,
-  };
-}
-
-function allowsPrivateHttp(hostname: string): boolean {
-  // URL.hostname already canonicalizes IPv4 and bracketed IPv6 literals.
-  const host = hostname.replace(/\.$/, "");
-  if (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "[::1]" ||
-    host.endsWith(".internal") ||
-    host.endsWith(".local") ||
-    host.endsWith(".svc") ||
-    /^\[f[cd][0-9a-f]{2}:/.test(host) ||
-    /^(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+$/.test(host)
-  ) {
-    return true;
-  }
-
-  // A bare service name depends on the deployment's DNS search domain.
-  return (
-    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(hostname) &&
-    host === getEnv("QDRANT_PRIVATE_HTTP_HOST").trim().toLowerCase()
-  );
-}
-
 /** Persistence only. The synchronization queue owns per-content serialization and revisions. */
 export class QdrantSearchStorage {
-  private readonly endpoint: string;
-  private readonly fetchFn: typeof fetch;
-  private readonly timeoutMs: number;
+  private readonly connection: QdrantConnection;
   private readonly collectionPath: string;
+  private readonly collection: collections.QdrantCollectionDeps;
 
   constructor(private readonly config: QdrantSearchStorageConfig) {
     const url = new URL(config.endpoint);
@@ -142,13 +67,21 @@ export class QdrantSearchStorage {
         "Qdrant requires an API key and a valid versioned collection name",
       );
     }
-    this.timeoutMs = config.timeoutMs ?? 30_000;
-    if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs <= 0) {
+    const timeoutMs = config.timeoutMs ?? 30_000;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
       throw new Error("Qdrant timeout must be a positive integer");
     }
-    this.endpoint = url.toString().replace(/\/$/, "");
-    this.fetchFn = config.fetch ?? fetch;
+    this.connection = {
+      endpoint: url.toString().replace(/\/$/, ""),
+      apiKey: config.apiKey,
+      timeoutMs,
+      fetchFn: config.fetch ?? fetch,
+    };
     this.collectionPath = `/collections/${encodeURIComponent(config.collection)}`;
+    this.collection = {
+      collectionPath: this.collectionPath,
+      request: (...args) => this.request(...args),
+    };
   }
 
   getCollectionName(): string {
@@ -156,140 +89,11 @@ export class QdrantSearchStorage {
   }
 
   getSyncTarget(): string {
-    return `${this.endpoint}${this.collectionPath}`;
+    return `${this.connection.endpoint}${this.collectionPath}`;
   }
 
-  async ensureCollection(): Promise<void> {
-    const memoryProfile = resolveQdrantMemoryModeProfile();
-    const targetQuantization = denseQuantizationConfig(
-      memoryProfile.quantizationAlwaysRam,
-    );
-    const exists = record(
-      await this.request("GET", `${this.collectionPath}/exists`),
-      "collection existence",
-    );
-    if (typeof exists.exists !== "boolean")
-      throw new Error("Invalid Qdrant collection existence");
-    if (!exists.exists) {
-      await this.request("PUT", this.collectionPath, {
-        vectors: {
-          [QDRANT_DENSE_VECTOR]: {
-            size: QDRANT_DENSE_DIMENSIONS,
-            distance: "Cosine",
-            // Keep raw float32 vectors on disk; quantization/indexes follow memory mode.
-            on_disk: true,
-          },
-        },
-        sparse_vectors: {
-          [QDRANT_LEXICAL_VECTOR]: {
-            modifier: "idf",
-            index: { on_disk: memoryProfile.sparseIndexOnDisk },
-          },
-        },
-        quantization_config: targetQuantization,
-        on_disk_payload: memoryProfile.onDiskPayload,
-        // Shared points belong to overlapping scopes; retain the ordinary cross-scope HNSW graph.
-        hnsw_config: {
-          m: 16,
-          ef_construct: 100,
-          ...(memoryProfile.hnswOnDisk ? { on_disk: true } : {}),
-        },
-        replication_factor: 1,
-        write_consistency_factor: 1,
-      });
-    }
-    const info = record(
-      await this.request("GET", this.collectionPath),
-      "collection info",
-    );
-    const config = record(info.config, "collection config");
-    const params = record(config.params, "collection params");
-    const dense = record(
-      record(params.vectors, "vectors")[QDRANT_DENSE_VECTOR],
-      "dense vector config",
-    );
-    const lexical = record(
-      record(params.sparse_vectors, "sparse vectors")[QDRANT_LEXICAL_VECTOR],
-      "lexical vector config",
-    );
-    if (
-      dense.size !== QDRANT_DENSE_DIMENSIONS ||
-      dense.distance !== "Cosine" ||
-      lexical.modifier !== "idf"
-    ) {
-      throw new Error(
-        "Qdrant collection is incompatible; use a new collection version",
-      );
-    }
-    const lexicalIndex = optionalRecord(lexical.index);
-    const hnswConfig = optionalRecord(config.hnsw_config);
-    const patch: Record<string, unknown> = {};
-    if (memoryProfile.mode === "tenant" && dense.on_disk !== true) {
-      // Unpinned quantization inherits the raw vector's placement.
-      patch.vectors = { [QDRANT_DENSE_VECTOR]: { on_disk: true } };
-    }
-    if (
-      !hasExpectedDenseQuantization(config, memoryProfile.quantizationAlwaysRam)
-    ) {
-      patch.quantization_config = targetQuantization;
-    }
-    if (lexicalIndex?.on_disk !== memoryProfile.sparseIndexOnDisk) {
-      patch.sparse_vectors = {
-        [QDRANT_LEXICAL_VECTOR]: {
-          index: { on_disk: memoryProfile.sparseIndexOnDisk },
-        },
-      };
-    }
-    if (params.on_disk_payload !== memoryProfile.onDiskPayload) {
-      patch.params = { on_disk_payload: memoryProfile.onDiskPayload };
-    }
-    if (Boolean(hnswConfig?.on_disk) !== memoryProfile.hnswOnDisk) {
-      patch.hnsw_config = { on_disk: memoryProfile.hnswOnDisk };
-    }
-    if (Object.keys(patch).length > 0) {
-      const updated = await this.request("PATCH", this.collectionPath, patch);
-      if (updated !== true) {
-        throw new Error("Qdrant collection update was not completed");
-      }
-    }
-    const schema = record(info.payload_schema, "payload schema");
-    for (const [field, type] of Object.entries(PAYLOAD_INDEXES)) {
-      const tenant = field === "user_ids" && memoryProfile.mode === "tenant";
-      const onDisk = !tenant && memoryProfile.payloadIndexOnDisk;
-      if (schema[field] != null) {
-        const existing = record(schema[field], "payload index");
-        if (existing.data_type !== type) {
-          throw new Error(
-            `Qdrant payload index ${field} has an incompatible type`,
-          );
-        }
-        const indexParams = optionalRecord(existing.params);
-        if (
-          Boolean(indexParams?.on_disk) === onDisk &&
-          Boolean(indexParams?.is_tenant) === tenant
-        ) {
-          continue;
-        }
-        await this.request(
-          "DELETE",
-          `${this.collectionPath}/index/${encodeURIComponent(field)}?wait=true`,
-        );
-      }
-      const fieldSchema = tenant
-        ? { type, is_tenant: true, on_disk: false }
-        : onDisk
-          ? { type, on_disk: true }
-          : type;
-      const created = record(
-        await this.request("PUT", `${this.collectionPath}/index?wait=true`, {
-          field_name: field,
-          field_schema: fieldSchema,
-        }),
-        "index result",
-      );
-      if (created.status !== "completed")
-        throw new Error(`Qdrant payload index ${field} was not completed`);
-    }
+  ensureCollection() {
+    return collections.ensureCollection(this.collection);
   }
 
   async upsertPoints(
@@ -297,30 +101,7 @@ export class QdrantSearchStorage {
     updateMode: "upsert" | "insert_only" = "upsert",
   ): Promise<void> {
     if (points.length === 0) return;
-    for (const point of points) {
-      validateId(point.id);
-      validateId(point.payload.content_id);
-      if (
-        !Number.isSafeInteger(point.payload.revision) ||
-        point.payload.revision < 0
-      ) {
-        throw new Error(
-          "Qdrant point revision must be a nonnegative safe integer",
-        );
-      }
-      if (
-        point.payload.chunk_type != null &&
-        typeof point.payload.chunk_type !== "string"
-      ) {
-        throw new Error("Invalid Qdrant chunk type");
-      }
-      if (point.payload.user_ids != null) {
-        validateUserIds(point.payload.user_ids);
-      }
-      if (point.dense != null) validateVector(point.dense);
-      if (!point.text.trim())
-        throw new Error("Qdrant lexical input must not be empty");
-    }
+    validatePoints(points);
     // Full upserts overwrite the entire point, including removing a previously present dense vector.
     await this.write("PUT", "/points", {
       update_mode: updateMode,
@@ -584,75 +365,12 @@ export class QdrantSearchStorage {
     );
   }
 
-  private buildSearchQueryRequest(
-    query: QdrantSearchQuery,
-  ): Record<string, unknown> {
-    if (!Number.isSafeInteger(query.limit) || query.limit <= 0)
-      throw new Error("Qdrant query limit must be positive");
-    if (query.kind === "dense") validateVector(query.vector);
-    if (query.kind === "lexical" && !query.text.trim())
-      throw new Error("Qdrant lexical query must not be empty");
-    if (query.scoreThreshold != null && !Number.isFinite(query.scoreThreshold))
-      throw new Error("Invalid Qdrant score threshold");
-    if (
-      query.hnswEf != null &&
-      (!Number.isSafeInteger(query.hnswEf) || query.hnswEf <= 0)
-    )
-      throw new Error("Invalid Qdrant HNSW search width");
-    return {
-      query:
-        query.kind === "dense"
-          ? query.vector
-          : { text: query.text, model: "qdrant/bm25" },
-      using:
-        query.kind === "dense" ? QDRANT_DENSE_VECTOR : QDRANT_LEXICAL_VECTOR,
-      filter: query.filter,
-      limit: query.limit,
-      with_payload: ["content_id", "revision", "chunk_type"],
-      with_vector: false,
-      ...(query.scoreThreshold == null
-        ? {}
-        : { score_threshold: query.scoreThreshold }),
-      ...(query.hnswEf == null ? {} : { params: { hnsw_ef: query.hnswEf } }),
-    };
-  }
-
-  private parseSearchHit(value: unknown): QdrantSearchHit {
-    const point = record(value, "query point");
-    const payload = record(point.payload, "query payload");
-    if (
-      typeof point.id !== "string" ||
-      typeof point.score !== "number" ||
-      !Number.isFinite(point.score) ||
-      typeof payload.content_id !== "string" ||
-      typeof payload.revision !== "number" ||
-      !Number.isSafeInteger(payload.revision)
-    ) {
-      throw new Error("Invalid Qdrant query point fields");
-    }
-    validateId(point.id);
-    validateId(payload.content_id);
-    return {
-      id: point.id,
-      score: point.score,
-      payload: {
-        content_id: payload.content_id,
-        revision: payload.revision,
-        ...(typeof payload.chunk_type === "string"
-          ? { chunk_type: payload.chunk_type }
-          : {}),
-      },
-    };
-  }
-
   async queryBatch(
     queries: QdrantSearchQuery[],
     options?: { signal?: AbortSignal },
   ): Promise<QdrantSearchHit[][]> {
     if (!queries.length) return [];
-    const searches = queries.map((query) =>
-      this.buildSearchQueryRequest(query),
-    );
+    const searches = queries.map((query) => buildSearchQueryRequest(query));
     const results = await this.request(
       "POST",
       `${this.collectionPath}/points/query/batch`,
@@ -666,7 +384,7 @@ export class QdrantSearchStorage {
       const { points } = record(result, "query result");
       if (!Array.isArray(points))
         throw new Error("Invalid Qdrant query points");
-      return points.map((value) => this.parseSearchHit(value));
+      return points.map((value) => parseSearchHit(value));
     });
   }
 
@@ -682,7 +400,7 @@ export class QdrantSearchStorage {
       await this.request(
         "POST",
         `${this.collectionPath}/points/query`,
-        { ...this.buildSearchQueryRequest(query), with_payload: false },
+        { ...buildSearchQueryRequest(query), with_payload: false },
         false,
         options,
       ),
@@ -716,7 +434,7 @@ export class QdrantSearchStorage {
         "POST",
         `${this.collectionPath}/points/query/groups`,
         {
-          ...this.buildSearchQueryRequest(query),
+          ...buildSearchQueryRequest(query),
           group_by: query.groupBy,
           group_size: query.groupSize,
         },
@@ -734,7 +452,7 @@ export class QdrantSearchStorage {
       validateId(group.id);
       return {
         id: group.id,
-        hits: group.hits.map((hit) => this.parseSearchHit(hit)),
+        hits: group.hits.map((hit) => parseSearchHit(hit)),
       };
     });
   }
@@ -749,25 +467,8 @@ export class QdrantSearchStorage {
     );
   }
 
-  async getCollectionInfo(): Promise<QdrantCollectionInfo> {
-    const info = record(
-      await this.request("GET", this.collectionPath),
-      "collection info",
-    );
-    if (typeof info.status !== "string")
-      throw new Error("Invalid Qdrant collection status");
-    const storage = extractCollectionStorageInfo(info);
-    return {
-      status: info.status,
-      optimizerStatus: info.optimizer_status,
-      pointsCount:
-        typeof info.points_count === "number" ? info.points_count : null,
-      indexedVectorsCount:
-        typeof info.indexed_vectors_count === "number"
-          ? info.indexed_vectors_count
-          : null,
-      ...(storage ? { storage } : {}),
-    };
+  getCollectionInfo() {
+    return collections.getCollectionInfo(this.collection);
   }
 
   async getMemoryMetrics(): Promise<Record<string, number>> {
@@ -810,31 +511,16 @@ export class QdrantSearchStorage {
     return result.count;
   }
 
-  async createSnapshot(): Promise<QdrantSnapshot> {
-    return snapshot(
-      await this.request("POST", `${this.collectionPath}/snapshots?wait=true`),
-    );
+  createSnapshot() {
+    return collections.createSnapshot(this.collection);
   }
 
-  async listSnapshots(): Promise<QdrantSnapshot[]> {
-    const results = await this.request(
-      "GET",
-      `${this.collectionPath}/snapshots`,
-    );
-    if (!Array.isArray(results))
-      throw new Error("Invalid Qdrant snapshot list");
-    return results.map(snapshot);
+  listSnapshots() {
+    return collections.listSnapshots(this.collection);
   }
 
-  async deleteSnapshot(name: string): Promise<void> {
-    if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name === "." || name === "..")
-      throw new Error("Invalid Qdrant snapshot name");
-    const result = await this.request(
-      "DELETE",
-      `${this.collectionPath}/snapshots/${encodeURIComponent(name)}?wait=true`,
-    );
-    if (result !== true)
-      throw new Error("Qdrant snapshot deletion was not completed");
+  deleteSnapshot(...args: Args<typeof collections.deleteSnapshot>) {
+    return collections.deleteSnapshot(this.collection, ...args);
   }
 
   async warmLibraryIndex(
@@ -918,61 +604,7 @@ export class QdrantSearchStorage {
       throw new Error("Qdrant write was not completed");
   }
 
-  private async request(
-    method: string,
-    path: string,
-    body?: unknown,
-    textResponse = false,
-    options?: {
-      timeoutMs?: number;
-      signal?: AbortSignal;
-    },
-  ): Promise<unknown> {
-    const timeoutMs = options?.timeoutMs ?? this.timeoutMs;
-    const controller = new AbortController();
-    let timedOut = false;
-    const onParentAbort = () => controller.abort();
-    if (options?.signal) {
-      if (options.signal.aborted) {
-        controller.abort();
-      } else {
-        options.signal.addEventListener("abort", onParentAbort, {
-          once: true,
-        });
-      }
-    }
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, timeoutMs);
-    try {
-      const response = await this.fetchFn(`${this.endpoint}${path}`, {
-        method,
-        headers: {
-          "api-key": this.config.apiKey,
-          "Content-Type": "application/json",
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: controller.signal,
-        redirect: "error",
-      });
-      // Remote errors may echo query text or credentials. Keep errors safe for worker logs.
-      if (!response.ok)
-        throw new Error(
-          `Qdrant ${method} request failed with HTTP ${response.status}`,
-        );
-      if (textResponse) return await response.text();
-      const envelope = record(await response.json(), "response envelope");
-      if (envelope.status !== "ok" || !("result" in envelope))
-        throw new Error("Qdrant returned an unsuccessful response");
-      return envelope.result;
-    } catch (error) {
-      if (timedOut)
-        throw new Error(`Qdrant request timed out after ${timeoutMs}ms`);
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-      options?.signal?.removeEventListener("abort", onParentAbort);
-    }
+  private request(...args: Args<typeof requestQdrant>) {
+    return requestQdrant(this.connection, ...args);
   }
 }

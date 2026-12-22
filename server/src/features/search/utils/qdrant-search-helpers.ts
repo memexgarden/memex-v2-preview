@@ -1,4 +1,7 @@
-import { QDRANT_DENSE_DIMENSIONS } from "./qdrant-search-types";
+import {
+  QDRANT_DENSE_DIMENSIONS,
+  type QdrantPoint,
+} from "./qdrant-search-types";
 
 export function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value == null || Array.isArray(value)) {
@@ -45,4 +48,31 @@ export function validateUserIds(userIds: unknown): string[] {
     validateId(userId);
   }
   return [...new Set(userIds)].sort();
+}
+
+export function validatePoints(points: QdrantPoint[]): void {
+  for (const point of points) {
+    validateId(point.id);
+    validateId(point.payload.content_id);
+    if (
+      !Number.isSafeInteger(point.payload.revision) ||
+      point.payload.revision < 0
+    ) {
+      throw new Error(
+        "Qdrant point revision must be a nonnegative safe integer",
+      );
+    }
+    if (
+      point.payload.chunk_type != null &&
+      typeof point.payload.chunk_type !== "string"
+    ) {
+      throw new Error("Invalid Qdrant chunk type");
+    }
+    if (point.payload.user_ids != null) {
+      validateUserIds(point.payload.user_ids);
+    }
+    if (point.dense != null) validateVector(point.dense);
+    if (!point.text.trim())
+      throw new Error("Qdrant lexical input must not be empty");
+  }
 }
