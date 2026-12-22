@@ -52,9 +52,9 @@ export function createBackendProfileRuntime() {
       vi.fn<Runtime["backendProfileHttp"]["exchangePairingCode"]>(),
   };
   const restoreSession = vi.fn<PairingAuth["restoreSession"]>();
-  const getPairingAuth = vi.fn<Runtime["getPairingAuth"]>(
-    () => ({ restoreSession }) as Partial<PairingAuth> as PairingAuth,
-  );
+  const getPairingAuth = vi.fn<Runtime["getPairingAuth"]>(() => ({
+    restoreSession,
+  }));
   return {
     browser,
     http,
@@ -70,9 +70,7 @@ export function createBackendProfileRuntime() {
         logger: { error: vi.fn() } as Partial<
           Runtime["logger"]
         > as Runtime["logger"],
-        auth: { getSession: async () => null } as Partial<
-          Runtime["auth"]
-        > as Runtime["auth"],
+        auth: { getSession: async () => null },
         getPairingAuth,
         adminUpdate: {} as Runtime["adminUpdate"],
         backendProfileHttp: http,

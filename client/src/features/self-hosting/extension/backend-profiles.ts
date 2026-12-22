@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { MemexAuthClient } from "@/features/auth/services/memex-auth-client";
+import type { MemexAuthSessionClient } from "@/features/auth/types";
 import {
   cacheConfiguredOrigins,
   hasConfiguredExternalOrigin,
@@ -392,8 +392,10 @@ export async function applyActiveProfileCompatibility({
 
 export function setupBackendProfileRuntime(params: {
   logger: LoggerServiceInterface;
-  auth: MemexAuthClient;
-  getPairingAuth: (profile: MemexBackendProfile) => MemexAuthClient;
+  auth: Pick<MemexAuthSessionClient, "getSession">;
+  getPairingAuth: (
+    profile: MemexBackendProfile,
+  ) => Pick<MemexAuthSessionClient, "restoreSession">;
   adminUpdate: AdminUpdateServiceInterface;
   backendProfileHttp: BackendProfileHttpServiceInterface;
   extensionUpdate: ExtensionUpdateServiceInterface;

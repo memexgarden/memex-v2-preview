@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { MemexAuthClient } from "@/features/auth/services/memex-auth-client";
+import type { MemexAuthSessionClient } from "@/features/auth/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import {
   MEMEX_COMPATIBILITY_STORAGE_KEY,
@@ -54,7 +54,7 @@ async function readCompleted(): Promise<MemexServerUpdateCompleted | null> {
 
 type Dependencies = {
   logger: LoggerServiceInterface;
-  auth: MemexAuthClient;
+  auth: Pick<MemexAuthSessionClient, "getSession">;
   adminUpdate: AdminUpdateServiceInterface;
   extensionUpdate: ExtensionUpdateServiceInterface;
   getActiveProfile: () => Promise<MemexBackendProfile>;
