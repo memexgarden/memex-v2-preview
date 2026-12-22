@@ -19,7 +19,7 @@ import {
 import {
   parseMobileOnboardingCompleteBridgeRequest,
   type MobileOnboardingCompleteBridgeRequest,
-} from "@app/common/features/onboarding/mobile-onboarding-bridge";
+} from "@app/common/features/onboarding/types";
 import {
   parseMobileShareBridgeRequest,
   type MobileShareBridgeRequest,
