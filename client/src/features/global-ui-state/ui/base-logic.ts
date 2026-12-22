@@ -9,7 +9,6 @@ import type {
   SaveNoteToPageOptions,
   SaveNoteToPageRequest,
   SaveNoteToPageResult,
-  SelectorWithRuntimeTarget,
   UnsavedAnnotationSaveEntry,
   UnsavedAnnotationSavesStorage,
 } from "./annotation-save-types";
@@ -46,8 +45,6 @@ import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type {
-  SaveContentOutput,
-  SaveContentReceiptOutput,
   SaveContentBulkImportProgressItem,
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/cloud-functions/types";
@@ -511,7 +508,6 @@ export abstract class BaseGlobalUILogic<
     Logic<unknown, object, unknown, Record<string, LogicPluginLifecycle>>
   > = {};
   private activeBlockingProcesses = 0;
-  private inFlightSourceContentSaveCount = new Map<string, number>();
   private processedAgentStateChangeEventIds = new Set<string>();
   protected transientState: Record<string, unknown> = {};
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
@@ -1099,6 +1095,14 @@ export abstract class BaseGlobalUILogic<
     entitlements: UsageEntitlement | null,
   ): void {
     this.parts.entitlements.setUserEntitlementsState(entitlements);
+  }
+
+  protected hasInFlightSourceContentSave(
+    targetContentId: ContentEntity["id"],
+  ): boolean {
+    return this.parts.noteReferences.hasInFlightSourceContentSave(
+      targetContentId,
+    );
   }
 
   /**
@@ -2280,51 +2284,6 @@ export abstract class BaseGlobalUILogic<
     return resolveCurrentContentEntity(this.state);
   }
 
-  private buildCachedContentUnsavedReference(params: {
-    referenceId: ContentEntity["id"];
-    entity: CachedContentEntity;
-  }): SaveContentUnsavedReference | undefined {
-    if (params.entity.unsaved !== true || params.entity.type === "selector") {
-      return undefined;
-    }
-
-    const { unsaved: _unsaved, ...entity } = params.entity;
-    return {
-      clientReferenceId: params.referenceId,
-      entity: entity as SaveContentUnsavedReference["entity"],
-    };
-  }
-
-  protected hasInFlightSourceContentSave(
-    targetContentId: ContentEntity["id"],
-  ): boolean {
-    return (
-      (this.inFlightSourceContentSaveCount.get(targetContentId) ?? 0) > 0 ||
-      this.state.pendingSearchEntries[targetContentId]?.loadState === "running"
-    );
-  }
-
-  private incrementInFlightSourceContentSave(
-    targetContentId: ContentEntity["id"],
-  ): void {
-    this.inFlightSourceContentSaveCount.set(
-      targetContentId,
-      (this.inFlightSourceContentSaveCount.get(targetContentId) ?? 0) + 1,
-    );
-  }
-
-  private decrementInFlightSourceContentSave(
-    targetContentId: ContentEntity["id"],
-  ): void {
-    const remaining =
-      (this.inFlightSourceContentSaveCount.get(targetContentId) ?? 0) - 1;
-    if (remaining <= 0) {
-      this.inFlightSourceContentSaveCount.delete(targetContentId);
-    } else {
-      this.inFlightSourceContentSaveCount.set(targetContentId, remaining);
-    }
-  }
-
   protected async buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
   ): Promise<SaveContentUnsavedReference | undefined> {
@@ -2338,7 +2297,7 @@ export abstract class BaseGlobalUILogic<
 
     if (
       targetEntity.unsaved !== true &&
-      this.hasInFlightSourceContentSave(targetContentId) &&
+      this.parts.noteReferences.hasInFlightSourceContentSave(targetContentId) &&
       targetEntity.type !== "selector"
     ) {
       const { unsaved: _unsaved, ...entity } = targetEntity;
@@ -2348,7 +2307,7 @@ export abstract class BaseGlobalUILogic<
       };
     }
 
-    return this.buildCachedContentUnsavedReference({
+    return this.parts.noteReferences.buildCachedContentUnsavedReference({
       referenceId: targetContentId,
       entity: targetEntity,
     });
@@ -2357,151 +2316,6 @@ export abstract class BaseGlobalUILogic<
   protected clearSourceContentUnsavedReferenceForNoteSave(
     _targetContentId: ContentEntity["id"],
   ): void {}
-
-  private buildReferencedContentUnsavedReferences(params: {
-    referenceIds: ContentEntity["id"][];
-    existingReferences: SaveContentUnsavedReference[];
-  }): SaveContentUnsavedReference[] {
-    const existingClientIds = new Set(
-      params.existingReferences.map((reference) => reference.clientReferenceId),
-    );
-    const references: SaveContentUnsavedReference[] = [];
-
-    for (const referenceId of params.referenceIds) {
-      if (existingClientIds.has(referenceId)) {
-        continue;
-      }
-
-      const entity = resolveCachedContentEntityByAnyId(this.state, referenceId);
-      if (!entity) {
-        continue;
-      }
-
-      const reference = this.buildCachedContentUnsavedReference({
-        referenceId,
-        entity,
-      });
-      if (!reference) {
-        continue;
-      }
-
-      existingClientIds.add(reference.clientReferenceId);
-      references.push(reference);
-    }
-
-    return references;
-  }
-
-  private getSavedEntityForUnsavedReference(params: {
-    reference: SaveContentUnsavedReference;
-    savedEntities: ContentEntity[];
-  }): ContentEntity | undefined {
-    const referenceEntity = params.reference.entity;
-    if (!referenceEntity) {
-      return undefined;
-    }
-    return params.savedEntities.find((entity) => {
-      if (entity.id === params.reference.clientReferenceId) {
-        return true;
-      }
-      if (
-        typeof referenceEntity.id === "string" &&
-        entity.id === referenceEntity.id
-      ) {
-        return true;
-      }
-      if (entity.type !== referenceEntity.type) {
-        return false;
-      }
-
-      const referenceExternalId = (referenceEntity as { external_id?: unknown })
-        .external_id;
-      const savedExternalId = (entity as { external_id?: unknown }).external_id;
-      if (
-        typeof referenceExternalId === "string" &&
-        referenceExternalId.length > 0 &&
-        referenceExternalId === savedExternalId
-      ) {
-        return true;
-      }
-
-      const referenceUrl = (referenceEntity as { url?: unknown }).url;
-      const savedUrl = (entity as { url?: unknown }).url;
-      return (
-        typeof referenceUrl === "string" &&
-        referenceUrl.length > 0 &&
-        referenceUrl === savedUrl
-      );
-    });
-  }
-
-  private applySavedUnsavedReferenceEntities(params: {
-    saveResult?: SaveContentOutput | SaveContentReceiptOutput | void;
-    unsavedReferences: SaveContentUnsavedReference[];
-  }): void {
-    const savedEntities =
-      params.saveResult && "entities" in params.saveResult
-        ? params.saveResult.entities
-        : [];
-    if (savedEntities.length > 0) {
-      this.addContentEntitiesToCache(savedEntities);
-    }
-
-    const nonSelectorReferences = params.unsavedReferences.filter(
-      (reference) =>
-        reference.entity != null && reference.entity.type !== "selector",
-    );
-    if (nonSelectorReferences.length === 0) {
-      return;
-    }
-
-    let didUpdateState = false;
-    let nextCurrentContentEntity = this.state.currentContentEntity;
-    const nextContentEntities: ExtGlobalUIState["contentEntities"] = {
-      ...this.state.contentEntities,
-    };
-
-    for (const reference of nonSelectorReferences) {
-      const cachedEntity = resolveCachedContentEntityByAnyId(
-        this.state,
-        reference.clientReferenceId,
-      );
-      if (cachedEntity?.unsaved !== true) {
-        continue;
-      }
-
-      const savedEntity = this.getSavedEntityForUnsavedReference({
-        reference,
-        savedEntities,
-      });
-      const nextEntity = savedEntity ?? cachedEntity;
-
-      if (cachedEntity.id !== nextEntity.id) {
-        delete nextContentEntities[cachedEntity.id];
-      }
-      nextContentEntities[nextEntity.id] = {
-        ...nextEntity,
-        unsaved: false,
-      } as CachedContentEntity;
-
-      if (
-        nextCurrentContentEntity === reference.clientReferenceId ||
-        nextCurrentContentEntity === cachedEntity.id
-      ) {
-        nextCurrentContentEntity = nextEntity.id;
-      }
-      didUpdateState = true;
-    }
-
-    if (!didUpdateState) {
-      return;
-    }
-
-    this.setSharedState({
-      contentEntities: nextContentEntities,
-      currentContentEntity: nextCurrentContentEntity,
-    });
-  }
 
   private buildOptimisticNoteEntity(params: {
     noteId: AnnotationEntity["id"];
@@ -2778,89 +2592,6 @@ export abstract class BaseGlobalUILogic<
     });
   }
 
-  private collectReferencedSelectorsFromReferenceIds(params: {
-    referenceIds: ContentEntity["id"][];
-    targetContentId: ContentEntity["id"];
-  }): ReferencedAnnotationSelector[] {
-    const referencedSelectors: ReferencedAnnotationSelector[] = [];
-
-    for (const refId of params.referenceIds) {
-      const entity = resolveCachedContentEntityByAnyId(this.state, refId) as
-        ContentEntity | undefined;
-      if (entity?.type !== "selector") {
-        continue;
-      }
-
-      const selector = entity as SelectorWithRuntimeTarget;
-      const {
-        id: _id,
-        type: _type,
-        target_id,
-        target_entity: _targetEntity,
-        targetEntity: _targetEntityCamelCase,
-        target_content: _targetContent,
-        targetContent: _targetContentCamelCase,
-        user_id,
-        created_at,
-        updated_at,
-        external_id,
-        tag_ids: _tag_ids,
-        reference_content_ids,
-        unsaved,
-        ...metadata
-      } = selector as SelectorEntity & {
-        target_id: string;
-        user_id?: string;
-        created_at?: number;
-        updated_at?: number;
-        external_id?: string;
-        tag_ids?: string[];
-        reference_content_ids?: string[];
-        unsaved?: boolean;
-        target_entity?: ContentEntity;
-        targetEntity?: ContentEntity;
-        target_content?: ContentEntity;
-        targetContent?: ContentEntity;
-      };
-
-      if (!target_id) {
-        continue;
-      }
-
-      const targetEntity =
-        selector.target_entity ??
-        selector.targetEntity ??
-        selector.target_content ??
-        selector.targetContent ??
-        resolveCachedContentEntityByAnyId(this.state, target_id);
-      const resolvedTargetContentId = targetEntity?.id ?? target_id;
-
-      referencedSelectors.push({
-        id: selector.id,
-        metadata: metadata as Record<string, unknown>,
-        targetContentId: resolvedTargetContentId,
-        unsaved: unsaved === true,
-      });
-    }
-
-    return referencedSelectors;
-  }
-
-  private buildSelectorUnsavedReferences(
-    referencedSelectors: ReferencedAnnotationSelector[],
-  ): SaveContentUnsavedReference[] {
-    return referencedSelectors.map((selector) => ({
-      clientReferenceId: selector.id,
-      entity: {
-        id: selector.id,
-        type: "selector",
-        target_id: selector.targetContentId,
-        unsaved: selector.unsaved,
-        ...selector.metadata,
-      },
-    }));
-  }
-
   private async resolveOnboardingSubstepIdsForNoteSave(params: {
     newSelectors: ReferencedAnnotationSelector[];
     newReferenceContentIds: ContentEntity["id"][];
@@ -3041,7 +2772,7 @@ export abstract class BaseGlobalUILogic<
           throw new Error("The note save has not finished processing.");
         }
         if (!this.signal.aborted) {
-          this.applySavedUnsavedReferenceEntities({
+          this.parts.noteReferences.applySavedUnsavedReferenceEntities({
             saveResult,
             unsavedReferences: entry.unsavedReferences,
           });
@@ -3306,7 +3037,7 @@ export abstract class BaseGlobalUILogic<
         ).filter((referenceId) => !excludedReferenceIds.has(referenceId));
         const newReferenceContentIds = allReferenceIds;
         const referencedSelectors =
-          this.collectReferencedSelectorsFromReferenceIds({
+          this.parts.noteReferences.collectReferencedSelectorsFromReferenceIds({
             referenceIds: newReferenceContentIds,
             targetContentId,
           });
@@ -3347,12 +3078,14 @@ export abstract class BaseGlobalUILogic<
           ? [sourceContentUnsavedReference]
           : [];
         const referencedContentUnsavedReferences =
-          this.buildReferencedContentUnsavedReferences({
+          this.parts.noteReferences.buildReferencedContentUnsavedReferences({
             referenceIds: allReferenceIds,
             existingReferences: sourceContentUnsavedReferences,
           });
         const selectorUnsavedReferences =
-          this.buildSelectorUnsavedReferences(referencedSelectors);
+          this.parts.noteReferences.buildSelectorUnsavedReferences(
+            referencedSelectors,
+          );
         const unsavedReferences = [
           ...sourceContentUnsavedReferences,
           ...referencedContentUnsavedReferences,
@@ -3384,7 +3117,9 @@ export abstract class BaseGlobalUILogic<
         };
 
         if (sourceContentUnsavedReference) {
-          this.incrementInFlightSourceContentSave(targetContentId);
+          this.parts.noteReferences.incrementInFlightSourceContentSave(
+            targetContentId,
+          );
           trackedSourceContentSave = true;
         }
 
@@ -3417,16 +3152,17 @@ export abstract class BaseGlobalUILogic<
             ? saveResult
             : undefined;
 
-        this.applySavedUnsavedReferenceEntities({
+        this.parts.noteReferences.applySavedUnsavedReferenceEntities({
           saveResult: saveContentResult,
           unsavedReferences,
         });
 
         if (sourceContentUnsavedReference) {
-          const savedSourceEntity = this.getSavedEntityForUnsavedReference({
-            reference: sourceContentUnsavedReference,
-            savedEntities: saveContentResult?.entities ?? [],
-          });
+          const savedSourceEntity =
+            this.parts.noteReferences.getSavedEntityForUnsavedReference({
+              reference: sourceContentUnsavedReference,
+              savedEntities: saveContentResult?.entities ?? [],
+            });
           const savedTargetContentId = savedSourceEntity?.id;
           if (
             savedTargetContentId != null &&
@@ -3510,10 +3246,14 @@ export abstract class BaseGlobalUILogic<
           if (saveReceiptResult) {
             sourceSaveTrackingHandedOff = true;
             const finishPendingSourceSave = (succeeded: boolean) => {
-              this.decrementInFlightSourceContentSave(targetContentId);
+              this.parts.noteReferences.decrementInFlightSourceContentSave(
+                targetContentId,
+              );
               if (
                 succeeded &&
-                !this.hasInFlightSourceContentSave(targetContentId)
+                !this.parts.noteReferences.hasInFlightSourceContentSave(
+                  targetContentId,
+                )
               ) {
                 this.clearSourceContentUnsavedReferenceForNoteSave(
                   targetContentId,
@@ -3553,9 +3293,15 @@ export abstract class BaseGlobalUILogic<
               },
             );
           } else {
-            this.decrementInFlightSourceContentSave(targetContentId);
+            this.parts.noteReferences.decrementInFlightSourceContentSave(
+              targetContentId,
+            );
             sourceSaveTrackingHandedOff = true;
-            if (!this.hasInFlightSourceContentSave(targetContentId)) {
+            if (
+              !this.parts.noteReferences.hasInFlightSourceContentSave(
+                targetContentId,
+              )
+            ) {
               this.clearSourceContentUnsavedReferenceForNoteSave(
                 targetContentId,
               );
@@ -3589,7 +3335,9 @@ export abstract class BaseGlobalUILogic<
         this.markOptimisticNotePersisted(noteId);
       } catch (error) {
         if (trackedSourceContentSave && !sourceSaveTrackingHandedOff) {
-          this.decrementInFlightSourceContentSave(targetContentId);
+          this.parts.noteReferences.decrementInFlightSourceContentSave(
+            targetContentId,
+          );
         }
         // A read-only denial cannot be retried as an offline draft.
         const readOnly = isReadOnlyDemoAccountError(error);
