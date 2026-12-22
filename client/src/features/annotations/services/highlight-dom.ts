@@ -3,7 +3,7 @@ import {
   type HighlightElement,
 } from "@/features/annotations/highlighter";
 import type { UIServicesDeps } from "@/services/content-script/types";
-import type { CryptoServiceInterface } from "@app/common/services/crypto";
+import type { CryptoServiceInterface } from "@app/common/features/core/services/types";
 import { getCurrentViewerAnnotationIntegration } from "@/utils/viewer-annotation-integration";
 import {
   hslToRgb,

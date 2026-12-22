@@ -1,5 +1,5 @@
 import classnames from "classnames";
-import type { CryptoServiceInterface } from "@app/common/services/crypto";
+import type { CryptoServiceInterface } from "@app/common/features/core/services/types";
 
 import { bytesToHexString } from "./shared/random";
 import type { ShapeAnchor } from "./types/annotator";

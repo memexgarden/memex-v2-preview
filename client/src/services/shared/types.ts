@@ -1,12 +1,14 @@
 import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/types";
 import type { SearchPerformancePlatform } from "@app/common/features/search/performance-types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/services";
-import type { CryptoServiceInterface } from "@app/common/services/crypto";
 import type { UserProfileImageServiceInterface } from "@/features/user-profile/types";
 import type { LegacyMigrationAuthServiceInterface } from "@/features/user-data-migration/types";
 import type { ClientRuntimeConfig } from "./runtime-config";
 import type { LocalStorageStorageInterface } from "@/features/local-storage/storage";
-import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import type {
+  CryptoServiceInterface,
+  LoggerServiceInterface,
+} from "@app/common/features/core/services/types";
 
 export interface ClientBuildFlags {
   isWebApp: boolean;

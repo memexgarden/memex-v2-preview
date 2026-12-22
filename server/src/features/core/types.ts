@@ -56,7 +56,7 @@ import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-ru
 import type { BlogServiceInterface } from "../blog/types";
 import type { KindleClippingsServiceInterface } from "../kindle-clippings/types";
 import type { LinkedInServiceInterface } from "../linkedIn/types";
-import type { CryptoServiceInterface } from "@app/common/services/crypto";
+import type { CryptoServiceInterface } from "@app/common/features/core/services/types";
 import type { BackendSentryServiceInterface } from "../error-handling/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
 import type { UsersStorage } from "@app/common/features/users/storage";

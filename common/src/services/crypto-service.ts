@@ -1,10 +1,4 @@
-export interface CryptoServiceInterface {
-  randomBytes(length: number): Uint8Array;
-  digest(
-    algorithm: AlgorithmIdentifier,
-    data: BufferSource,
-  ): Promise<ArrayBuffer>;
-}
+import type { CryptoServiceInterface } from "../features/core/services/types";
 
 export class CryptoService implements CryptoServiceInterface {
   constructor(private readonly cryptoApi: Crypto) {}

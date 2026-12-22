@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { CryptoServiceInterface } from "@app/common/services/crypto";
+import type { CryptoServiceInterface } from "@app/common/features/core/services/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Highlighter } from "./highlighter";
 

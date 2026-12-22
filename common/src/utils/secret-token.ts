@@ -1,4 +1,4 @@
-import type { CryptoServiceInterface } from "../services/crypto";
+import type { CryptoServiceInterface } from "../features/core/services/types";
 
 const TOKEN_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
