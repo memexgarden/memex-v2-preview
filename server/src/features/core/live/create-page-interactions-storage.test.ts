@@ -195,17 +195,18 @@ describe("page metadata writes of the backend", () => {
     expect(writes[0]?.body.p_media_patch).toEqual({ transcript_ref: null });
   });
 
-  it("does not read an absent transcript as a request to clear it", async () => {
-    const { storage, writes, objects } = createWorld(ownedPage);
+  it("does not read an absent transcript as a page body", async () => {
+    const { storage, writes } = createWorld();
 
-    await storage.patchContentEntityMediaEntry({
-      contentEntityId: CONTENT_ID,
-      mediaIndex: 0,
-      patch: { transcript: undefined, summary: "Short" },
+    // Page bodies need an ID, so this write fails if the empty key counts.
+    await storage.upsertContentEntity({
+      row: {
+        type: "web",
+        metadata: { media: [{ type: "video", transcript: undefined }] },
+      },
     });
 
-    expect(writes[0]?.body.p_media_patch).toEqual({ summary: "Short" });
-    expect(objects.size).toBe(0);
+    expect(writes[0]?.body.metadata).toEqual({ media: [{ type: "video" }] });
   });
 
   it("refuses a page body for content without an ID", async () => {

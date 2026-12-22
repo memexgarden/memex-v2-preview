@@ -31,10 +31,67 @@ export interface PageInteractionsObjectStorageInterface {
   }): Promise<void>;
 }
 
-export interface PageInteractionsStorageInterface extends Pick<
+/** The operations of the common page Storage that the backend uses. */
+export type CommonPageOperations = Pick<
   CommonPageInteractionsStorage,
-  keyof CommonPageInteractionsStorage
-> {
+  | "saveUserLibraryEntry"
+  | "saveUserLibraryReference"
+  | "upsertContentEntityRelationship"
+  | "deletePageForUser"
+  | "deleteAnnotationByContentId"
+  | "deleteSelectorByContentId"
+  | "saveContentEntity"
+  | "patchContentEntityMetadata"
+  | "findOrdinaryTagsByNames"
+  | "getUserLibraryEntryIdForContentId"
+  | "setUserSelectorColor"
+  | "updateContentEntity"
+  | "patchContentEntityMediaEntry"
+  | "setContentEntityMetadataStatus"
+  | "findLibraryEntryId"
+  | "lookupUserLibraryRowByAnyId"
+  | "deleteUserLibraryLinksForContentIds"
+  | "deleteRelationshipsForContentIds"
+  | "deleteUserOwnedContentEntityRows"
+  | "getUserOwnedSelectorIdsReferencedByAnnotation"
+  | "getSearchChunkMatchContexts"
+  | "getPdfSearchSnippets"
+  | "findContentInUserLibraryByExternalId"
+  | "createTagEntity"
+  | "upsertExternalTagEntity"
+  | "deleteTagEntity"
+  | "updateTagEntity"
+  | "getAutoTaggingRules"
+  | "createAutoTaggingRuleEntity"
+  | "getOrCreateSpecialTagByType"
+  | "addTagRelationship"
+  | "addTagToContentEntity"
+  | "removeTagFromContentEntity"
+  | "saveAnnotationWithRelationships"
+  | "setAnnotationPrivate"
+  | "getPageAnnotationsForServiceUser"
+  | "getReferencesForUserLibraryEntry"
+  | "getReferencedContentForUserLibraryEntry"
+  | "getAnnotationRelationshipsForContentIds"
+  | "getContentEntityByExternalId"
+  | "getContentEntityByUserLibraryId"
+  | "getYoutubeTranscriptByExternalId"
+  | "getContentEntitiesByIds"
+  | "getDirectContentEntitiesByIds"
+  | "getTagEntities"
+  | "getTagIdsByName"
+  | "getAllTagEntities"
+  | "resolveNamedEntityScopedContentEntityIds"
+  | "loadDirectSearchAnnotationReferences"
+  | "loadDirectSearchResultNoteReferences"
+  | "loadSearchExtraEntities"
+  | "lexicalSearch"
+  | "getScopedNamedEntityIds"
+  | "getNamedEntityQueryCandidates"
+  | "hybridSearch"
+>;
+
+export interface PageInteractionsStorageInterface extends CommonPageOperations {
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];
