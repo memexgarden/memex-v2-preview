@@ -4,7 +4,7 @@ import type { ContentExtractionServiceInterface } from "@/features/content-extra
 import type { KeyboardShortcutsServiceInterface } from "@/features/keyboard-shortcuts/types";
 import type {
   AnnotationBrowserServiceInterface,
-  AnnotationHighlightingServiceInterface,
+  AnnotationsServiceInterface,
 } from "@/features/annotations/services/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { SharedServices } from "../shared/types";
@@ -36,7 +36,7 @@ export type UIServices = SharedServices & {
   pdfSource: PdfSourceServiceInterface;
   contentExtraction: ContentExtractionServiceInterface;
   keyboardShortcuts: KeyboardShortcutsServiceInterface;
-  annotations: AnnotationHighlightingServiceInterface;
+  annotations: AnnotationsServiceInterface;
   annotationBrowser: AnnotationBrowserServiceInterface;
   icons: IconsServiceInterface;
   audioExtraction: AudioExtractionServiceInterface;

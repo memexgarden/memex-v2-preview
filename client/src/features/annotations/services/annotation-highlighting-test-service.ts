@@ -1,38 +1,35 @@
 import { Effect } from "effect";
 import type { HighlightElement } from "@/features/annotations/highlighter";
-import type { AnnotationHighlightingServiceInterface } from "./types";
+import type { AnnotationsServiceInterface } from "./types";
 
 // TODO: Fully implement this
-export class AnnotationHighlightingTestService implements AnnotationHighlightingServiceInterface {
-  renderHighlights: AnnotationHighlightingServiceInterface["renderHighlights"] =
-    () => Effect.succeed(new Map<string, HighlightElement[]>());
-  renderOneHighlight: AnnotationHighlightingServiceInterface["renderOneHighlight"] =
-    () => Effect.succeed(null);
-  renderHighlightRange: AnnotationHighlightingServiceInterface["renderHighlightRange"] =
+export class AnnotationHighlightingTestService implements AnnotationsServiceInterface {
+  renderHighlights: AnnotationsServiceInterface["renderHighlights"] = () =>
+    Effect.succeed(new Map<string, HighlightElement[]>());
+  renderOneHighlight: AnnotationsServiceInterface["renderOneHighlight"] = () =>
+    Effect.succeed(null);
+  renderHighlightRange: AnnotationsServiceInterface["renderHighlightRange"] =
     () => {
       return [];
     };
-  styleHighlights: AnnotationHighlightingServiceInterface["styleHighlights"] =
-    () => {};
-  createHighlightSelector: AnnotationHighlightingServiceInterface["createHighlightSelector"] =
+  styleHighlights: AnnotationsServiceInterface["styleHighlights"] = () => {};
+  createHighlightSelector: AnnotationsServiceInterface["createHighlightSelector"] =
     async () => {
       return null;
     };
-  removeHighlights: AnnotationHighlightingServiceInterface["removeHighlights"] =
+  removeHighlights: AnnotationsServiceInterface["removeHighlights"] = () => {};
+  setHighlightFocus: AnnotationsServiceInterface["setHighlightFocus"] =
     () => {};
-  setHighlightFocus: AnnotationHighlightingServiceInterface["setHighlightFocus"] =
+  selectHighlight: AnnotationsServiceInterface["selectHighlight"] = () => {
+    return null;
+  };
+  scrollToHighlights: AnnotationsServiceInterface["scrollToHighlights"] =
     () => {};
-  selectHighlight: AnnotationHighlightingServiceInterface["selectHighlight"] =
-    () => {
-      return null;
-    };
-  scrollToHighlights: AnnotationHighlightingServiceInterface["scrollToHighlights"] =
+  refreshHighlightColor: AnnotationsServiceInterface["refreshHighlightColor"] =
     () => {};
-  refreshHighlightColor: AnnotationHighlightingServiceInterface["refreshHighlightColor"] =
+  applyColorToHighlight: AnnotationsServiceInterface["applyColorToHighlight"] =
     () => {};
-  applyColorToHighlight: AnnotationHighlightingServiceInterface["applyColorToHighlight"] =
-    () => {};
-  findHighlightsByContentId: AnnotationHighlightingServiceInterface["findHighlightsByContentId"] =
+  findHighlightsByContentId: AnnotationsServiceInterface["findHighlightsByContentId"] =
     () => {
       return [];
     };

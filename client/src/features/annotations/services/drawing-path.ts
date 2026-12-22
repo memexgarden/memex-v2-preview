@@ -1,12 +1,9 @@
 import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
 import type { HighlightElement } from "@/features/annotations/highlighter";
 import type { PDFPageView } from "@/features/annotations/types/pdfjs";
+import type { DrawingMoveHandler } from "./types";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-
-export type DrawingMoveHandler = (
-  selector: DrawingSelectorEntity,
-) => Promise<void> | void;
 
 export function renderDrawingPath(params: {
   document: Document;

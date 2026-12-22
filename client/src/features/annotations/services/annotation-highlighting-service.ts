@@ -1,8 +1,15 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { HighlightDom } from "./highlight-dom";
-import { AnnotationRenderer, type LoadHighlightUserBubbles } from "./renderer";
+import { AnnotationRenderer } from "./renderer";
+import type {
+  AnnotationHighlightingServiceInterface,
+  LoadHighlightUserBubbles,
+} from "./types";
 
-export class AnnotationHighlightingService extends AnnotationRenderer {
+export class AnnotationHighlightingService
+  extends AnnotationRenderer
+  implements AnnotationHighlightingServiceInterface
+{
   constructor(
     private readonly deps: {
       dom: HighlightDom;

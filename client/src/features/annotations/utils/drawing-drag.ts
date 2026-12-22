@@ -1,7 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
 import type { HighlightElement } from "../highlighter";
-import type { DrawingMoveHandler } from "../services/drawing-path";
+import type { DrawingMoveHandler } from "../services/types";
 import { getMovedDrawingSelector } from "../services/geometry";
 import type { PDFPageView } from "../types/pdfjs";
 

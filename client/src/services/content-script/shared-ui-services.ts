@@ -6,7 +6,6 @@ import { ContentExtractionService } from "@/features/content-extraction/services
 import { SorensenKeyboardShortcutsService } from "@/features/keyboard-shortcuts/services/sorensen-keyboard-shortcuts-service";
 import { HighlightDom } from "@/features/annotations/services/highlight-dom";
 import type { AnnotationHighlightingServiceInterface } from "@/features/annotations/services/types";
-import type { AnnotationHighlightingService } from "@/features/annotations/services";
 import { IconsServices } from "@/features/icons/services";
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
 import { BrowserLocationService } from "@/features/settings/services/browser-location-service";
@@ -23,7 +22,7 @@ import {
 export function buildSharedUIServices(deps: UIServicesDeps) {
   const sharedServices = setupSharedServices(deps);
   const dom = new HighlightDom(deps, sharedServices.crypto);
-  let renderer: AnnotationHighlightingService | undefined;
+  let renderer: AnnotationHighlightingServiceInterface | undefined;
   async function getRenderer() {
     const { AnnotationHighlightingService } =
       await import("@/features/annotations/services");
@@ -46,10 +45,7 @@ export function buildSharedUIServices(deps: UIServicesDeps) {
       },
     }));
   }
-  const rendering: Pick<
-    AnnotationHighlightingServiceInterface,
-    "renderHighlights" | "renderOneHighlight" | "createHighlightSelector"
-  > = {
+  const rendering: AnnotationHighlightingServiceInterface = {
     renderHighlights: (...args) =>
       Effect.flatMap(
         Effect.tryPromise({

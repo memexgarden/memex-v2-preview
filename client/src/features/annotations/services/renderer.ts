@@ -21,17 +21,18 @@ import type { UIServicesDeps } from "@/services/content-script/types";
 import { getCurrentViewerAnnotationIntegration } from "@/utils/viewer-annotation-integration";
 import { getHighlightRadius, isDOMRange } from "./geometry";
 import { bindDrawingDragHandlers } from "../utils/drawing-drag";
-import type { AnnotationHighlightingServiceInterface } from "./types";
-import { renderDrawingPath, type DrawingMoveHandler } from "./drawing-path";
+import type {
+  AnnotationHighlightingServiceInterface,
+  AnnotationsServiceInterface,
+  DrawingMoveHandler,
+  LoadHighlightUserBubbles,
+} from "./types";
+import { renderDrawingPath } from "./drawing-path";
 import {
   getDrawingSelectorDescriptors,
   getImageSelectorDescriptors,
 } from "./selector-descriptors";
-import {
-  HighlightUserBubbles,
-  type LoadHighlightUserBubbles,
-} from "./highlight-user-bubbles";
-export type { LoadHighlightUserBubbles } from "./highlight-user-bubbles";
+import { HighlightUserBubbles } from "./highlight-user-bubbles";
 
 export class AnnotationRenderer {
   private readonly userBubbles: HighlightUserBubbles;
@@ -41,7 +42,7 @@ export class AnnotationRenderer {
       logger: LoggerServiceInterface;
     },
     private readonly highlighter: Highlighter,
-    private readonly styleHighlights: AnnotationHighlightingServiceInterface["styleHighlights"],
+    private readonly styleHighlights: AnnotationsServiceInterface["styleHighlights"],
     private readonly bindHighlightClickHandlers: (
       highlights: HighlightElement[],
       onPostClick?: () => void,

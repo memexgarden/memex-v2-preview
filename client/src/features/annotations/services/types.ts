@@ -11,6 +11,7 @@ import type { Selector } from "@/features/annotations/types/api";
 import type {
   HighlightHoverUser,
   HighlightUserBubbleContext,
+  HighlightUserBubblesMountParams,
 } from "@/features/annotations/types";
 
 export interface AnnotationBrowserServiceInterface {
@@ -26,6 +27,22 @@ export interface AnnotationBrowserServiceInterface {
   createLiveHighlightReferenceRange(highlights: HighlightElement[]): Range;
 }
 
+/**
+ * Loads the module that mounts the avatars of a shared highlight's authors.
+ * A runtime without it renders highlights without avatars and never bundles
+ * the avatar UI.
+ */
+export type LoadHighlightUserBubbles = () => Promise<{
+  mountHighlightUserBubbles(
+    params: HighlightUserBubblesMountParams,
+  ): () => void;
+}>;
+
+export type DrawingMoveHandler = (
+  selector: DrawingSelectorEntity,
+) => Promise<void> | void;
+
+/** The part that finds text and makes highlights. It loads on the first use. */
 export interface AnnotationHighlightingServiceInterface {
   renderHighlights(
     selectors: Array<
@@ -37,9 +54,7 @@ export interface AnnotationHighlightingServiceInterface {
         isCurrent?: () => boolean;
         onPostClick?: () => void;
         onDrawingDragStart?: (selector: DrawingSelectorEntity) => void;
-        onDrawingMove?: (
-          selector: DrawingSelectorEntity,
-        ) => Promise<void> | void;
+        onDrawingMove?: DrawingMoveHandler;
       }
     >,
   ): Effect.Effect<Map<string, HighlightElement[]>, unknown>;
@@ -52,6 +67,16 @@ export interface AnnotationHighlightingServiceInterface {
       onPostClick?: () => void;
     },
   ): Effect.Effect<HighlightElement[] | null, unknown>;
+  createHighlightSelector(
+    selection: Selection | Range,
+    contentId: string,
+    externalId: string,
+    userId: string,
+    color?: number,
+  ): Promise<TextSelectorEntity | null>;
+}
+
+export interface AnnotationsServiceInterface extends AnnotationHighlightingServiceInterface {
   renderHighlightRange(
     selectorId: string,
     colorValue: string,
@@ -65,13 +90,6 @@ export interface AnnotationHighlightingServiceInterface {
     selectorId: string,
     colorValue: string,
   ): void;
-  createHighlightSelector(
-    selection: Selection | Range,
-    contentId: string,
-    externalId: string,
-    userId: string,
-    color?: number,
-  ): Promise<TextSelectorEntity | null>;
   removeHighlights(highlights: HighlightElement[]): void;
   setHighlightFocus(
     highlights: HighlightElement[],

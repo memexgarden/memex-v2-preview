@@ -13,7 +13,6 @@ import {
 } from "../utils/color-utils";
 
 import { getHighlightRadius } from "./highlight-radius";
-import type { AnnotationRenderer } from "./renderer";
 
 function getSelectionFocusColor(): string {
   return getComputedStyle(document.documentElement)
@@ -105,7 +104,7 @@ export class HighlightDom {
   private isHighlightClickDelegationInstalled = false;
   private clearFocusedHighlightSelectionOnClick: (() => void) | null = null;
   private clearFocusedHighlightSelectionTimeout: number | null = null;
-  unmountBubbleList?: AnnotationRenderer["unmountBubbleList"];
+  unmountBubbleList?: (bubbleList: HTMLElement) => void;
 
   constructor(
     readonly deps: Pick<UIServicesDeps, "document">,

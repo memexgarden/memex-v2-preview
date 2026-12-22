@@ -17,6 +17,7 @@ import type { HighlightElement } from "../highlighter";
 import type {
   AnnotationBrowserServiceInterface,
   AnnotationHighlightingServiceInterface,
+  AnnotationsServiceInterface,
 } from "../services/types";
 
 export interface HighlightAnchoringGlobalState {
@@ -45,7 +46,7 @@ type WithoutHoverContext<Selector> = Selector extends unknown
   : never;
 
 type HighlightAnchoringAnnotations = Omit<
-  AnnotationHighlightingServiceInterface,
+  AnnotationsServiceInterface,
   "findHighlightsByContentId" | "renderHighlights"
 > & {
   findHighlightsByContentId(
