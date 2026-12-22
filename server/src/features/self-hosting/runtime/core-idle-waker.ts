@@ -1,5 +1,5 @@
 import { backendLogger } from "../../core/live/backend-logger";
-import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
+import { createConsoleLogger } from "../../core/live/create-console-logger";
 import { parseIdleSleepMinutes } from "@app/common/utils/runtime-idle-sleep";
 import {
   IDLE_WAKER_WORKER_CHANNELS,
@@ -480,7 +480,7 @@ export function startCoreIdleWaker(
   const startupChecks = buildCoreIdleWakerStartupChecks(env);
 
   const workerWaker = startIdleWaker({
-    logger: new ConsoleLoggerService({ minLevel: "info" }),
+    logger: createConsoleLogger(),
     connectionString,
     workersWakeUrl,
     channels: IDLE_WAKER_WORKER_CHANNELS,

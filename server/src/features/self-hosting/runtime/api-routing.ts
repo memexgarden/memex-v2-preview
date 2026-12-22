@@ -1,4 +1,4 @@
-import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
+import { createConsoleLogger } from "../../core/live/create-console-logger";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
   resolveFunctionsEndpoint,
@@ -275,9 +275,7 @@ export function resolveApiRouting(read: (name: string) => string | undefined) {
                 withServiceWake({
                   fetchImpl: apiFetch,
                   functionsUrl: serverlessFunctionsUrl,
-                  logger: new ConsoleLoggerService({
-                    minLevel: "info",
-                  }),
+                  logger: createConsoleLogger(),
                 }),
                 functionBases,
                 resolveFunctionEndpoint,

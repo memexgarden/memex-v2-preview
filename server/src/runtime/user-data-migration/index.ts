@@ -1,11 +1,7 @@
 import { backendLogger } from "../../features/core/live/backend-logger";
-import { getEnv } from "../../features/core/utils/env";
-import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
+import { createMigrationWorkerAdmin } from "../../features/core/live/create-migration-worker-admin";
+import { createProcessSentryService } from "../../features/core/live/create-process-sentry-service";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
-import { BackendSentryService } from "../../features/error-handling/services/backend-sentry-service";
-import { MemexV1MigrationWorkerAdminLogic } from "../../features/memex-v1-migration/logic/memex-v1-migration-worker-admin-logic";
-import { MigrationWorkerHttpService } from "../../features/memex-v1-migration/services/migration-worker-http-service";
-import { MigrationAdminCredentialsStorage } from "../../features/memex-v1-migration/storage/migration-admin-credentials-storage";
 import { createUserDataMigrationRunner } from "../../features/background-workers/workers/runners/user-data-migration";
 
 const REQUIRED_ENV_NAMES = [
@@ -47,12 +43,7 @@ async function main(): Promise<void> {
   validateEnvironment();
 
   const port = Number.parseInt(process.env.PORT ?? "8080", 10);
-  const sentry = new BackendSentryService({
-    dsn: getEnv("SENTRY_DSN"),
-    isEnabled: () =>
-      Boolean(getEnv("SENTRY_DSN")) && process.env.NODE_ENV !== "test",
-    getEnvironment: () => process.env.NODE_ENV || "production",
-  });
+  const sentry = createProcessSentryService();
   const runner = createUserDataMigrationRunner({
     reportSweepError: (error) =>
       sentry.captureException(error, {
@@ -62,16 +53,8 @@ async function main(): Promise<void> {
   const consoleLike = console;
 
   let stopping = false;
-  const adminLogic = new MemexV1MigrationWorkerAdminLogic({
-    runner,
-    credentialsStorage: new MigrationAdminCredentialsStorage({
-      environment: process.env,
-      fetchFn: fetch,
-    }),
-    environment: process.env,
-    logger: new ConsoleLoggerService({ minLevel: "info" }),
-  });
-  const server = new MigrationWorkerHttpService().createServer(
+  const { adminLogic, httpService } = createMigrationWorkerAdmin(runner);
+  const server = httpService.createServer(
     (input) => adminLogic.execute(input),
     (token) =>
       stopping

@@ -9,8 +9,7 @@ import {
 import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { MemexServicesError } from "../../memex-services/utils/errors";
-import { createMemexServicesClient } from "../../memex-services/utils/create-memex-services-client";
-import type { MemexServicesClient } from "../../memex-services/utils/memex-services-client";
+import type { MemexServicesClientInterface } from "../../memex-services/types";
 import type { InstanceMemexServicesCredentials } from "../types";
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError } from "./http";
@@ -29,23 +28,23 @@ export function createMemexServicesRuntime(params: {
     InstanceMemexServicesCredentials,
     "readCredential" | "saveCredential" | "removeCredential"
   >;
+  createClient: (
+    credential: MemexServicesCredential,
+  ) => MemexServicesClientInterface;
 }) {
-  const { discovery, memexServicesOrigin, credentials } = params;
+  const { discovery, memexServicesOrigin, credentials, createClient } = params;
   let requestedToken: string | null = null;
 
   /** Resolves to null when memex.garden does not know the credential. */
   const ask = <T>(
     credential: MemexServicesCredential,
     run: (
-      client: MemexServicesClient,
+      client: MemexServicesClientInterface,
       signal: AbortSignal,
     ) => Effect.Effect<T, unknown>,
   ): Effect.Effect<T | null, RequestBodyError> =>
     Effect.suspend(() =>
-      run(
-        createMemexServicesClient(credential, memexServicesOrigin),
-        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ),
+      run(createClient(credential), AbortSignal.timeout(REQUEST_TIMEOUT_MS)),
     ).pipe(
       Effect.catch((error) => {
         if (

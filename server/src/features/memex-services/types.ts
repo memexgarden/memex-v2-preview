@@ -33,3 +33,9 @@ export interface MemexServicesLogicInterface {
 export type MemexServicesCaller =
   | { kind: "instance-token"; token: string | null }
   | { kind: "api-key"; userId: string | null };
+
+/** The account calls of memex.garden for the credential that the client was made with. */
+export interface MemexServicesClientInterface {
+  getAccount(signal: AbortSignal): Effect.Effect<MemexServicesAccount, unknown>;
+  disconnect(signal: AbortSignal): Effect.Effect<void, unknown>;
+}

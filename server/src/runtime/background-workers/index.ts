@@ -1,19 +1,16 @@
 import path from "node:path";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
-import { setSafeOutboundTransport } from "../../features/core/services/safe-outbound-request-service";
-import { nodePinnedOutboundTransport } from "../../features/core/utils/safe-outbound-node-transport";
-import { BackgroundWorkerEnvironmentService } from "../../features/background-workers/services/background-worker-environment-service";
+import { createBackgroundWorkerEnvironment } from "../../features/core/live/create-background-worker-environment";
+import { installNodeOutboundTransport } from "../../features/core/live/install-node-outbound-transport";
 import { startBackgroundWorkersRuntime } from "../../features/background-workers/workers/runtime";
 
 async function main(): Promise<void> {
   applyBackendNetworkDefaults();
-  setSafeOutboundTransport(nodePinnedOutboundTransport);
+  installNodeOutboundTransport();
   const repositoryRoot =
     process.env.MEMEX_BACKEND_REPO_ROOT ??
     path.resolve(__dirname, "../../../..");
-  const environment = new BackgroundWorkerEnvironmentService({
-    repositoryRoot,
-  });
+  const environment = createBackgroundWorkerEnvironment(repositoryRoot);
   if (!process.env.MEMEX_RUNTIME_MODE) environment.initializeEnvironment();
   const runners = [
     ...environment.getEnabledRunnerNames(),

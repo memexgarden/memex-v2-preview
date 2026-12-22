@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
 import { createAdminRequestGuard } from "./admin-request-guard";
+import type { MemexServicesClientInterface } from "../../memex-services/types";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
 import type { InstanceMemexServicesCredentials } from "../types";
 import type { BackupRuntime } from "./backup-runtime";
 import type { SelfHostedServerConfig } from "./config";
@@ -25,18 +27,22 @@ export function createAdminRuntime(params: {
     Parameters<typeof createFeatureSettingsRuntime>[0],
     "memexServicesCredentials"
   >;
-  memexServicesCredentials: InstanceMemexServicesCredentials;
+  memexServices: {
+    credentials: InstanceMemexServicesCredentials;
+    createClient: (
+      credential: MemexServicesCredential,
+    ) => MemexServicesClientInterface;
+  };
 }) {
   const { assertOrigin, authenticate } = createAdminRequestGuard(params.config);
-  const { memexServicesCredentials } = params;
   const featureSettings = createFeatureSettingsRuntime({
     ...params.settingsDependencies,
-    memexServicesCredentials,
+    memexServicesCredentials: params.memexServices.credentials,
   });
   const memexServices = createMemexServicesRuntime({
     discovery: params.config.discovery,
     memexServicesOrigin: params.config.memexServicesOrigin,
-    credentials: memexServicesCredentials,
+    ...params.memexServices,
   });
   const storageSettings = createStorageSettingsRuntime();
   const searchBackfill = createSearchBackfillRuntime({

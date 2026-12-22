@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import {
   MEMEX_CLIENT_HEADERS,
   evaluateMemexCompatibility,
@@ -25,8 +24,8 @@ import {
 } from "./config";
 import { corsHeaders, readHeader, writeJson } from "./http";
 import { createPublicGatewayRuntime } from "./public-gateway-runtime";
-import { setSafeOutboundTransport } from "../../core/services/safe-outbound-request-service";
-import { nodePinnedOutboundTransport } from "../../core/utils/safe-outbound-node-transport";
+import { createSelfHostedServerDependencies } from "../../core/live/create-self-hosted-server-dependencies";
+import { installNodeOutboundTransport } from "../../core/live/install-node-outbound-transport";
 
 const VIEWER_PROXY_PATH = "/api/proxy";
 const PAIRING_PATHS = new Set([
@@ -67,7 +66,8 @@ function parseOriginFormTarget(
 }
 
 export function createSelfHostedServer(config: SelfHostedServerConfig) {
-  const logger = new ConsoleLoggerService({ minLevel: "info" });
+  const dependencies = createSelfHostedServerDependencies(config);
+  const { logger } = dependencies;
   const publicGatewayRuntime = createPublicGatewayRuntime(config);
 
   const getFunctionRuntime = createLazyLoader(async () => {
@@ -84,14 +84,11 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createSelfHostedStaticWebRuntime(config);
   });
   const getReleaseRuntime = createLazyLoader(async () => {
-    const [{ createReleaseRuntime }, { UpdatePreferencesStorage }] =
+    const [{ createReleaseRuntime }, updatePreferencesStorage] =
       await Promise.all([
         import("./release-runtime"),
-        import("../storage/update-preferences-storage"),
+        dependencies.loadUpdatePreferencesStorage(),
       ]);
-    const updatePreferencesStorage = new UpdatePreferencesStorage({
-      filePath: path.join(config.stateRoot, "update-preferences.json"),
-    });
     return createReleaseRuntime({
       config,
       updatePreferencesStorage,
@@ -109,22 +106,11 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     });
   });
   const getPerformanceRuntime = createLazyLoader(async () => {
-    const [{ createPerformanceRuntime }, { PerformanceSettingsStorage }] =
-      await Promise.all([
-        import("./performance-runtime"),
-        import("../storage/performance-settings-storage"),
-      ]);
-    const performanceSettingsStorage = new PerformanceSettingsStorage({
-      settingsFilePath: path.join(
-        config.stateRoot,
-        "performance-settings.json",
-      ),
-      operationsDirectory: config.operationsDirectory,
-    });
-    return createPerformanceRuntime({
-      config,
-      storage: performanceSettingsStorage,
-    });
+    const [{ createPerformanceRuntime }, storage] = await Promise.all([
+      import("./performance-runtime"),
+      dependencies.loadPerformanceSettingsStorage(),
+    ]);
+    return createPerformanceRuntime({ config, storage });
   });
   const getBackupRuntime = createLazyLoader(() =>
     Effect.runPromise(
@@ -149,14 +135,12 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
   );
   const getInstanceSettingsDependencies = createLazyLoader(async () => {
     const [
-      { InstanceSetupStorage },
-      { createRoutedDatabaseClient },
+      storage,
       { createInstanceRestartService },
       { createInstanceAuthAdminService },
       { createProviderVerification },
     ] = await Promise.all([
-      import("../storage/instance-setup-storage"),
-      import("./database-client"),
+      dependencies.loadInstanceSetupStorage(),
       import("./instance-restart-service"),
       import("./instance-auth-service"),
       import("./provider-verification"),
@@ -166,15 +150,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       process.env.MEMEX_AUTH_KEY?.trim() ?? "",
     );
     return {
-      storage: new InstanceSetupStorage({
-        stateRoot: config.stateRoot,
-        envPath:
-          process.env.MEMEX_RUNTIME_MODE === "self-hosted"
-            ? process.env.MEMEX_ENV_FILE
-            : undefined,
-        database: createRoutedDatabaseClient(),
-        operationsDirectory: config.operationsDirectory,
-      }),
+      storage,
       restartService: createInstanceRestartService({
         stateRoot: config.stateRoot,
       }),
@@ -185,10 +161,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
   const getAdminRuntime = createLazyLoader(async () => {
     const [
       { createAdminRuntime },
-      { createRoutedDatabaseClient },
-      { MemexServicesCredentialLogic },
-      { MemexServicesStorage },
-      { ProviderCredentialCryptoService },
+      memexServices,
       releaseRuntime,
       diagnosticsRuntime,
       performanceRuntime,
@@ -196,10 +169,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       settingsDependencies,
     ] = await Promise.all([
       import("./admin-runtime"),
-      import("./database-client"),
-      import("../../memex-services/logic/memex-services-credential-logic"),
-      import("../../memex-services/storage/memex-services-storage"),
-      import("@app/common/features/provider-credentials/services/provider-credential-crypto-service"),
+      dependencies.loadMemexServices(),
       getReleaseRuntime(),
       getDiagnosticsRuntime(),
       getPerformanceRuntime(),
@@ -213,15 +183,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       performanceRuntime,
       backupRuntime,
       settingsDependencies,
-      memexServicesCredentials: new MemexServicesCredentialLogic({
-        storage: new MemexServicesStorage({ db: createRoutedDatabaseClient() }),
-        services: {
-          crypto: new ProviderCredentialCryptoService({
-            encryptionKey: config.openRouterKeyEncryptionKey,
-            encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
-          }),
-        },
-      }),
+      memexServices,
     });
   });
   const getSetupRuntime = createLazyLoader(async () => {
@@ -497,7 +459,7 @@ export function startSelfHostedServer(
   // A listening socket fd that core's supervisor holds across restarts.
   options: { listenFd?: number } = {},
 ) {
-  setSafeOutboundTransport(nodePinnedOutboundTransport);
+  installNodeOutboundTransport();
   const server = createSelfHostedServer(config);
   if (options.listenFd !== undefined) {
     server.listen({ fd: options.listenFd }, () => {
