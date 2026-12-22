@@ -1,0 +1,522 @@
+import type { SearchLogicCore } from "./search-logic-core";
+import { getMemexUrl } from "@/utils/memex-url-utils";
+import { buildSharedSearchPath } from "@app/common/features/sharing/shared-link-url";
+import type {
+  SharedSearchLinkListItem,
+  VisitedSharedLinkListItem,
+} from "@app/common/features/sharing/types";
+import { buildInvitePath } from "@/features/sharing/utils/invite-url";
+import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
+import { getEffectiveContentTypes } from "./filter-scope-expression";
+import { copyTextToClipboard } from "@/utils/clipboard";
+import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
+
+/** What the share links read and change in the SearchLogic. */
+export type SearchShareLinksContext = Pick<
+  SearchLogicCore,
+  | "deps"
+  | "executeTask"
+  | "getInputs"
+  | "getSignal"
+  | "getState"
+  | "plugins"
+  | "setState"
+>;
+
+/** The share modal, the shared search links and the visited shared links. */
+export function createSearchShareLinks(ctx: SearchShareLinksContext) {
+  let pendingSharedLinksLoad: Promise<void> = Promise.resolve();
+
+  let pendingVisitedSharedLinksLoad: Promise<void> = Promise.resolve();
+
+  const openShareModal = () => {
+    const wasOpen = ctx.getState().isShareModalOpen;
+    ctx.setState({
+      isShareModalOpen: true,
+      shareUrl: undefined,
+      shareCreationError: null,
+      shareCreationState:
+        ctx.getState().shareCreationState === "running"
+          ? "running"
+          : "pristine",
+    });
+    if (!wasOpen) {
+      void loadSharedSearchLinks();
+    }
+  };
+
+  const closeShareModal = () => {
+    if (!ctx.getState().isShareModalOpen) {
+      return;
+    }
+
+    ctx.setState({ isShareModalOpen: false });
+  };
+
+  const setShareTitle = (shareTitle: string) => {
+    ctx.setState({ shareTitle });
+  };
+
+  const setShareDescription = (shareDescription: string) => {
+    ctx.setState({ shareDescription });
+  };
+
+  const buildPublicSharedSearchUrl = (token: string): string => {
+    return getMemexUrl(buildSharedSearchPath({ inviteToken: token }));
+  };
+
+  const buildPublicSharedSearchUrlForLink = (
+    link: SharedSearchLinkListItem,
+  ): string => buildPublicSharedSearchUrl(link.publicToken);
+
+  const openDashboard = () => {
+    void ctx.deps.bgModules.webExtension?.openTab({
+      url: getMemexUrl("/dashboard"),
+    });
+  };
+
+  const openVisitedSharedLink = (link: VisitedSharedLinkListItem) => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const isActiveSharedLink =
+      link.sharedResourceId ===
+      ctx.getInputs().sharedSearchScope?.sharedResourceId;
+
+    const nextUrl = isActiveSharedLink
+      ? "/dashboard"
+      : buildInvitePath(link.publicToken);
+
+    dispatchOptimisticSharedNavigation({
+      token: isActiveSharedLink ? undefined : link.publicToken,
+      optimisticVisitedLink: isActiveSharedLink ? null : link,
+    });
+
+    window.history.pushState(
+      {
+        optimisticVisitedLink: isActiveSharedLink ? null : link,
+      },
+      "",
+      nextUrl,
+    );
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  };
+
+  const openPromoLearnMore = () => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.open(getMemexUrl("/"), "_blank", "noopener,noreferrer");
+  };
+
+  const dismissTwitterClaimDashboardNotice = () => {
+    ctx.deps.globalLogic.setTwitterClaimDashboardNotice(null);
+  };
+
+  const loadSharedSearchLinks = async () => {
+    const signal = ctx.getSignal();
+    const loadPromise = pendingSharedLinksLoad.then(async () => {
+      if (!signal.aborted) {
+        await ctx.executeTask("sharedLinksLoad", () =>
+          fetchSharedSearchLinks(signal),
+        );
+      }
+    });
+    pendingSharedLinksLoad = loadPromise;
+    await loadPromise;
+  };
+
+  const fetchSharedSearchLinks = async (signal: AbortSignal): Promise<void> => {
+    try {
+      const result = await ctx.deps.bgModules.search.listSharedSearchLinks({
+        accessMode: "public_link",
+      });
+      if (signal.aborted) {
+        return;
+      }
+      ctx.setState({ sharedLinks: result.links });
+    } catch (error) {
+      throw new Error(
+        error instanceof Error ? error.message : "Failed to load shared links",
+      );
+    }
+  };
+
+  const createSharedSearchLink = async () => {
+    await ctx.executeTask("shareCreation", () =>
+      performSharedSearchLinkCreation(),
+    );
+  };
+
+  const performSharedSearchLinkCreation = async (): Promise<void> => {
+    try {
+      const contentTypes = getEffectiveContentTypes({
+        contentTypes: ctx.getState().contentTypes,
+        excludedContentTypes: ctx.getState().excludedContentTypes,
+      });
+      const canShareTagIds =
+        ctx.getState().tagFilterMode === "all" ||
+        ctx.getState().tagFilterMode === "any";
+      const tagMatchStrategy =
+        ctx.getState().tagFilterMode === "all"
+          ? "AND"
+          : ctx.getState().tagFilterMode === "any"
+            ? "OR"
+            : undefined;
+      const result = await ctx.deps.bgModules.search.createSharedSearchScope({
+        accessMode: "public_link",
+        definition: {
+          query: ctx.getState().query.trim() || undefined,
+          tag_ids:
+            canShareTagIds && ctx.getState().selectedTagIds.length
+              ? ctx.getState().selectedTagIds
+              : undefined,
+          tagMatchStrategy,
+          contentTypes: contentTypes.length ? contentTypes : undefined,
+          timeRange:
+            ctx.getState().startDate != null || ctx.getState().endDate != null
+              ? {
+                  start: ctx.getState().startDate,
+                  end: ctx.getState().endDate,
+                }
+              : undefined,
+          sortBy: ctx.getState().sortBy,
+        },
+        title: ctx.getState().shareTitle,
+        description: ctx.getState().shareDescription,
+      });
+
+      if (!result.publicToken) {
+        throw new Error("Shared search did not return a public token");
+      }
+      const nextShareUrl = buildPublicSharedSearchUrl(result.publicToken);
+      ctx.setState({
+        shareUrl: nextShareUrl,
+        shareTitle: "",
+        shareDescription: "",
+      });
+      void copyTextToClipboard(ctx.deps.services.clipboard, nextShareUrl).catch(
+        () => undefined,
+      );
+      await loadSharedSearchLinks();
+    } catch (error) {
+      throw new Error(
+        error instanceof Error
+          ? error.message
+          : "Failed to create shared search link",
+      );
+    }
+  };
+
+  const copySharedSearchLink = () => {
+    const { shareUrl } = ctx.getState();
+    if (!shareUrl) {
+      return;
+    }
+
+    void copyTextToClipboard(ctx.deps.services.clipboard, shareUrl);
+  };
+
+  const copyExistingSharedSearchLink = (link: SharedSearchLinkListItem) => {
+    void copyTextToClipboard(
+      ctx.deps.services.clipboard,
+      buildPublicSharedSearchUrl(link.publicToken),
+    );
+  };
+
+  const deleteExistingSharedSearchLink = async (
+    link: SharedSearchLinkListItem,
+  ) => {
+    if (
+      !(await ctx.plugins.confirmation.request(
+        "Do you really want to revoke this shared public link?",
+      ))
+    ) {
+      return;
+    }
+
+    ctx.setState({
+      deletingSharedResourceId: link.sharedResourceId,
+      sharedLinksLoadError: null,
+    });
+
+    try {
+      await ctx.deps.bgModules.search.deleteSharedSearchLink({
+        sharedResourceId: link.sharedResourceId,
+      });
+
+      const nextSharedLinks = ctx
+        .getState()
+        .sharedLinks.filter(
+          (currentLink) =>
+            currentLink.sharedResourceId !== link.sharedResourceId,
+        );
+      const nextShareUrl =
+        ctx.getState().shareUrl === buildPublicSharedSearchUrl(link.publicToken)
+          ? undefined
+          : ctx.getState().shareUrl;
+
+      ctx.setState({
+        sharedLinks: nextSharedLinks,
+        shareUrl: nextShareUrl,
+      });
+    } catch (error) {
+      ctx.setState({
+        sharedLinksLoadError:
+          error instanceof Error
+            ? error.message
+            : "Failed to revoke shared link",
+      });
+    } finally {
+      ctx.setState({
+        deletingSharedResourceId: null,
+      });
+    }
+  };
+
+  const updateExistingSharedSearchLink = async (params: {
+    link: SharedSearchLinkListItem;
+    title?: string;
+    description?: string;
+  }) => {
+    await ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
+      sharedResourceId: params.link.sharedResourceId,
+      title: params.title,
+      description: params.description,
+    });
+
+    ctx.setState({
+      sharedLinks: ctx.getState().sharedLinks.map((link) =>
+        link.sharedResourceId === params.link.sharedResourceId
+          ? {
+              ...link,
+              title: params.title?.trim() || undefined,
+              description: params.description?.trim() || undefined,
+            }
+          : link,
+      ),
+    });
+  };
+
+  const loadVisitedSharedSearchLinks = async () => {
+    const signal = ctx.getSignal();
+    const loadPromise = pendingVisitedSharedLinksLoad.then(async () => {
+      if (!signal.aborted) {
+        await ctx.executeTask("visitedSharedLinksLoad", () =>
+          fetchVisitedSharedSearchLinks(),
+        );
+      }
+    });
+    pendingVisitedSharedLinksLoad = loadPromise;
+    await loadPromise;
+  };
+
+  const fetchVisitedSharedSearchLinks = async (): Promise<void> => {
+    const signal = ctx.getSignal();
+    if (ctx.getInputs().globalState.hasAuthSession !== true) {
+      ctx.setState({
+        visitedSharedLinks: [],
+      });
+      ctx.deps.globalLogic.setVisitedSharedLinks([]);
+      return;
+    }
+
+    try {
+      const result =
+        await ctx.deps.bgModules.search.listVisitedSharedSearchLinks({});
+      if (signal.aborted) {
+        return;
+      }
+
+      ctx.setState({
+        visitedSharedLinks: result.links,
+      });
+      ctx.deps.globalLogic.setVisitedSharedLinks(result.links);
+    } catch (error) {
+      throw new Error(
+        error instanceof Error
+          ? error.message
+          : "Failed to load visited shared links",
+      );
+    }
+  };
+
+  const startEditingVisitedSharedLinkAlias = (
+    link: VisitedSharedLinkListItem,
+  ) => {
+    ctx.setState({
+      editingVisitedSharedResourceId: link.sharedResourceId,
+      visitedLinkAliasDraft: link.alias ?? link.title ?? "",
+    });
+  };
+
+  const cancelEditingVisitedSharedLinkAlias = () => {
+    ctx.setState({
+      editingVisitedSharedResourceId: null,
+      visitedLinkAliasDraft: "",
+    });
+  };
+
+  const setVisitedLinkAliasDraft = (visitedLinkAliasDraft: string) => {
+    ctx.setState({ visitedLinkAliasDraft });
+  };
+
+  const saveVisitedSharedLinkAlias = async (
+    link: VisitedSharedLinkListItem,
+  ) => {
+    const signal = ctx.getSignal();
+    ctx.setState({
+      savingVisitedSharedResourceId: link.sharedResourceId,
+      visitedSharedLinksLoadError: null,
+    });
+
+    try {
+      await ctx.deps.bgModules.search.updateVisitedSharedSearchLinkAlias({
+        sharedResourceId: link.sharedResourceId,
+        alias: ctx.getState().visitedLinkAliasDraft,
+      });
+      if (signal.aborted) {
+        return;
+      }
+      const normalizedAlias =
+        ctx.getState().visitedLinkAliasDraft.trim() || undefined;
+      const nextLinks = ctx.getState().visitedSharedLinks.map((currentLink) =>
+        currentLink.sharedResourceId === link.sharedResourceId
+          ? {
+              ...currentLink,
+              alias: normalizedAlias,
+            }
+          : currentLink,
+      );
+
+      ctx.setState({
+        visitedSharedLinks: nextLinks,
+        editingVisitedSharedResourceId: null,
+        visitedLinkAliasDraft: "",
+      });
+      ctx.deps.globalLogic.setVisitedSharedLinks(nextLinks);
+    } catch (error) {
+      if (signal.aborted) {
+        return;
+      }
+      ctx.setState({
+        visitedSharedLinksLoadError:
+          error instanceof Error
+            ? error.message
+            : "Failed to save visited shared link alias",
+      });
+    } finally {
+      if (!signal.aborted) {
+        ctx.setState({ savingVisitedSharedResourceId: null });
+      }
+    }
+  };
+
+  const deleteVisitedSharedSearchLink = async (
+    link: VisitedSharedLinkListItem,
+  ) => {
+    const signal = ctx.getSignal();
+    if (
+      !(await ctx.plugins.confirmation.request(
+        "Do you want to remove this shared link from your visited list?",
+      ))
+    ) {
+      return;
+    }
+
+    if (!signal.aborted) {
+      ctx.setState({
+        deletingVisitedSharedResourceId: link.sharedResourceId,
+        visitedSharedLinksLoadError: null,
+      });
+    }
+
+    try {
+      await ctx.deps.bgModules.search.deleteVisitedSharedSearchLink({
+        sharedResourceId: link.sharedResourceId,
+      });
+      if (signal.aborted) {
+        return;
+      }
+
+      const nextLinks = ctx
+        .getState()
+        .visitedSharedLinks.filter(
+          (currentLink) =>
+            currentLink.sharedResourceId !== link.sharedResourceId,
+        );
+      ctx.setState({
+        visitedSharedLinks: nextLinks,
+        pendingVisitedSharedResourceId:
+          ctx.getState().pendingVisitedSharedResourceId ===
+          link.sharedResourceId
+            ? null
+            : ctx.getState().pendingVisitedSharedResourceId,
+      });
+      ctx.deps.globalLogic.setVisitedSharedLinks(nextLinks);
+    } catch (error) {
+      if (signal.aborted) {
+        return;
+      }
+      ctx.setState({
+        visitedSharedLinksLoadError:
+          error instanceof Error
+            ? error.message
+            : "Failed to remove visited shared link",
+      });
+    } finally {
+      if (!signal.aborted) {
+        ctx.setState({ deletingVisitedSharedResourceId: null });
+      }
+    }
+  };
+
+  const claimTwitterAccount = async () => {
+    const redirectTo = buildTwitterClaimOAuthRedirectUrl(
+      typeof window === "undefined" ? "" : window.location.search,
+    );
+
+    await ctx.executeTask("claimTwitterAccount", async () => {
+      try {
+        await ctx.deps.bgModules.auth.requestOAuth("twitter", {
+          redirectTo,
+        });
+      } catch (error) {
+        ctx.deps.services.logger.error("Failed to start twitter claim flow", {
+          error,
+        });
+        throw error;
+      }
+    });
+  };
+
+  return {
+    openShareModal,
+    closeShareModal,
+    setShareTitle,
+    setShareDescription,
+    buildPublicSharedSearchUrl,
+    buildPublicSharedSearchUrlForLink,
+    openDashboard,
+    openVisitedSharedLink,
+    openPromoLearnMore,
+    dismissTwitterClaimDashboardNotice,
+    loadSharedSearchLinks,
+    createSharedSearchLink,
+    copySharedSearchLink,
+    copyExistingSharedSearchLink,
+    deleteExistingSharedSearchLink,
+    updateExistingSharedSearchLink,
+    loadVisitedSharedSearchLinks,
+    startEditingVisitedSharedLinkAlias,
+    cancelEditingVisitedSharedLinkAlias,
+    setVisitedLinkAliasDraft,
+    saveVisitedSharedLinkAlias,
+    deleteVisitedSharedSearchLink,
+    claimTwitterAccount,
+  };
+}
+
+export type SearchShareLinks = ReturnType<typeof createSearchShareLinks>;

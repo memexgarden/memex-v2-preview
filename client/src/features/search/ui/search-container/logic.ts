@@ -249,6 +249,7 @@ import type {
 } from "./search-logic-core";
 import { createSearchSourceParams } from "./search-source-params";
 import { createSearchResultMerges } from "./search-result-merges";
+import { createSearchShareLinks } from "./search-share-links";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -306,6 +307,9 @@ export class SearchLogic extends Logic<
     ...this.core,
   });
   private readonly merges = createSearchResultMerges({
+    ...this.core,
+  });
+  private readonly share = createSearchShareLinks({
     ...this.core,
   });
   private inputsReady = false;
@@ -3423,8 +3427,6 @@ export class SearchLogic extends Logic<
   private summaryRequestOwner = this.signal;
   private summaryRequest = new LatestRequest(this.summaryRequestOwner);
   private pendingFailedUrlInboxLoad: Promise<void> = Promise.resolve();
-  private pendingSharedLinksLoad: Promise<void> = Promise.resolve();
-  private pendingVisitedSharedLinksLoad: Promise<void> = Promise.resolve();
   private pendingMobileShareRead: Promise<void> = Promise.resolve();
   private pendingMobileShareRemoval: Promise<void> = Promise.resolve();
   private pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
@@ -3612,453 +3614,33 @@ export class SearchLogic extends Logic<
       this.persistDashboardFilterSidebarState();
     }
   };
-
-  openShareModal = () => {
-    const wasOpen = this.state.isShareModalOpen;
-    this.setState({
-      isShareModalOpen: true,
-      shareUrl: undefined,
-      shareCreationError: null,
-      shareCreationState:
-        this.state.shareCreationState === "running" ? "running" : "pristine",
-    });
-    if (!wasOpen) {
-      void this.loadSharedSearchLinks();
-    }
-  };
-
-  closeShareModal = () => {
-    if (!this.state.isShareModalOpen) {
-      return;
-    }
-
-    this.setState({ isShareModalOpen: false });
-  };
-
-  setShareTitle = (shareTitle: string) => {
-    this.setState({ shareTitle });
-  };
-
-  setShareDescription = (shareDescription: string) => {
-    this.setState({ shareDescription });
-  };
-
-  buildPublicSharedSearchUrl = (token: string): string => {
-    return getMemexUrl(buildSharedSearchPath({ inviteToken: token }));
-  };
-
-  buildPublicSharedSearchUrlForLink = (
-    link: SharedSearchLinkListItem,
-  ): string => this.buildPublicSharedSearchUrl(link.publicToken);
-
-  openDashboard = () => {
-    void this.deps.bgModules.webExtension?.openTab({
-      url: getMemexUrl("/dashboard"),
-    });
-  };
-
-  openVisitedSharedLink = (link: VisitedSharedLinkListItem) => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const isActiveSharedLink =
-      link.sharedResourceId ===
-      this.currentInputs.sharedSearchScope?.sharedResourceId;
-
-    const nextUrl = isActiveSharedLink
-      ? "/dashboard"
-      : buildInvitePath(link.publicToken);
-
-    dispatchOptimisticSharedNavigation({
-      token: isActiveSharedLink ? undefined : link.publicToken,
-      optimisticVisitedLink: isActiveSharedLink ? null : link,
-    });
-
-    window.history.pushState(
-      {
-        optimisticVisitedLink: isActiveSharedLink ? null : link,
-      },
-      "",
-      nextUrl,
-    );
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  };
-
-  openPromoLearnMore = () => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    window.open(getMemexUrl("/"), "_blank", "noopener,noreferrer");
-  };
-
-  dismissTwitterClaimDashboardNotice = () => {
-    this.deps.globalLogic.setTwitterClaimDashboardNotice(null);
-  };
-
-  loadSharedSearchLinks = async () => {
-    const signal = this.signal;
-    const loadPromise = this.pendingSharedLinksLoad.then(async () => {
-      if (!signal.aborted) {
-        await this.executeTask("sharedLinksLoad", () =>
-          this.fetchSharedSearchLinks(signal),
-        );
-      }
-    });
-    this.pendingSharedLinksLoad = loadPromise;
-    await loadPromise;
-  };
-
-  private async fetchSharedSearchLinks(signal: AbortSignal): Promise<void> {
-    try {
-      const result = await this.deps.bgModules.search.listSharedSearchLinks({
-        accessMode: "public_link",
-      });
-      if (signal.aborted) {
-        return;
-      }
-      this.setState({ sharedLinks: result.links });
-    } catch (error) {
-      throw new Error(
-        error instanceof Error ? error.message : "Failed to load shared links",
-      );
-    }
-  }
-
-  createSharedSearchLink = async () => {
-    await this.executeTask("shareCreation", () =>
-      this.performSharedSearchLinkCreation(),
-    );
-  };
-
-  private async performSharedSearchLinkCreation(): Promise<void> {
-    try {
-      const contentTypes = getEffectiveContentTypes({
-        contentTypes: this.state.contentTypes,
-        excludedContentTypes: this.state.excludedContentTypes,
-      });
-      const canShareTagIds =
-        this.state.tagFilterMode === "all" ||
-        this.state.tagFilterMode === "any";
-      const tagMatchStrategy =
-        this.state.tagFilterMode === "all"
-          ? "AND"
-          : this.state.tagFilterMode === "any"
-            ? "OR"
-            : undefined;
-      const result = await this.deps.bgModules.search.createSharedSearchScope({
-        accessMode: "public_link",
-        definition: {
-          query: this.state.query.trim() || undefined,
-          tag_ids:
-            canShareTagIds && this.state.selectedTagIds.length
-              ? this.state.selectedTagIds
-              : undefined,
-          tagMatchStrategy,
-          contentTypes: contentTypes.length ? contentTypes : undefined,
-          timeRange:
-            this.state.startDate != null || this.state.endDate != null
-              ? {
-                  start: this.state.startDate,
-                  end: this.state.endDate,
-                }
-              : undefined,
-          sortBy: this.state.sortBy,
-        },
-        title: this.state.shareTitle,
-        description: this.state.shareDescription,
-      });
-
-      if (!result.publicToken) {
-        throw new Error("Shared search did not return a public token");
-      }
-      const nextShareUrl = this.buildPublicSharedSearchUrl(result.publicToken);
-      this.setState({
-        shareUrl: nextShareUrl,
-        shareTitle: "",
-        shareDescription: "",
-      });
-      void copyTextToClipboard(
-        this.deps.services.clipboard,
-        nextShareUrl,
-      ).catch(() => undefined);
-      await this.loadSharedSearchLinks();
-    } catch (error) {
-      throw new Error(
-        error instanceof Error
-          ? error.message
-          : "Failed to create shared search link",
-      );
-    }
-  }
-
-  copySharedSearchLink = () => {
-    if (!this.state.shareUrl) {
-      return;
-    }
-
-    void copyTextToClipboard(this.deps.services.clipboard, this.state.shareUrl);
-  };
-
-  copyExistingSharedSearchLink = (link: SharedSearchLinkListItem) => {
-    void copyTextToClipboard(
-      this.deps.services.clipboard,
-      this.buildPublicSharedSearchUrl(link.publicToken),
-    );
-  };
-
-  deleteExistingSharedSearchLink = async (link: SharedSearchLinkListItem) => {
-    if (
-      !(await this.plugins.confirmation.request(
-        "Do you really want to revoke this shared public link?",
-      ))
-    ) {
-      return;
-    }
-
-    this.setState({
-      deletingSharedResourceId: link.sharedResourceId,
-      sharedLinksLoadError: null,
-    });
-
-    try {
-      await this.deps.bgModules.search.deleteSharedSearchLink({
-        sharedResourceId: link.sharedResourceId,
-      });
-
-      const nextSharedLinks = this.state.sharedLinks.filter(
-        (currentLink) => currentLink.sharedResourceId !== link.sharedResourceId,
-      );
-      const nextShareUrl =
-        this.state.shareUrl ===
-        this.buildPublicSharedSearchUrl(link.publicToken)
-          ? undefined
-          : this.state.shareUrl;
-
-      this.setState({
-        sharedLinks: nextSharedLinks,
-        shareUrl: nextShareUrl,
-      });
-    } catch (error) {
-      this.setState({
-        sharedLinksLoadError:
-          error instanceof Error
-            ? error.message
-            : "Failed to revoke shared link",
-      });
-    } finally {
-      this.setState({
-        deletingSharedResourceId: null,
-      });
-    }
-  };
-
-  updateExistingSharedSearchLink = async (params: {
-    link: SharedSearchLinkListItem;
-    title?: string;
-    description?: string;
-  }) => {
-    await this.deps.bgModules.search.updateSharedSearchLinkMetadata({
-      sharedResourceId: params.link.sharedResourceId,
-      title: params.title,
-      description: params.description,
-    });
-
-    this.setState({
-      sharedLinks: this.state.sharedLinks.map((link) =>
-        link.sharedResourceId === params.link.sharedResourceId
-          ? {
-              ...link,
-              title: params.title?.trim() || undefined,
-              description: params.description?.trim() || undefined,
-            }
-          : link,
-      ),
-    });
-  };
-
-  loadVisitedSharedSearchLinks = async () => {
-    const signal = this.signal;
-    const loadPromise = this.pendingVisitedSharedLinksLoad.then(async () => {
-      if (!signal.aborted) {
-        await this.executeTask("visitedSharedLinksLoad", () =>
-          this.fetchVisitedSharedSearchLinks(),
-        );
-      }
-    });
-    this.pendingVisitedSharedLinksLoad = loadPromise;
-    await loadPromise;
-  };
-
-  private async fetchVisitedSharedSearchLinks(): Promise<void> {
-    const signal = this.signal;
-    if (this.currentInputs.globalState.hasAuthSession !== true) {
-      this.setState({
-        visitedSharedLinks: [],
-      });
-      this.deps.globalLogic.setVisitedSharedLinks([]);
-      return;
-    }
-
-    try {
-      const result =
-        await this.deps.bgModules.search.listVisitedSharedSearchLinks({});
-      if (signal.aborted) {
-        return;
-      }
-
-      this.setState({
-        visitedSharedLinks: result.links,
-      });
-      this.deps.globalLogic.setVisitedSharedLinks(result.links);
-    } catch (error) {
-      throw new Error(
-        error instanceof Error
-          ? error.message
-          : "Failed to load visited shared links",
-      );
-    }
-  }
-
-  startEditingVisitedSharedLinkAlias = (link: VisitedSharedLinkListItem) => {
-    this.setState({
-      editingVisitedSharedResourceId: link.sharedResourceId,
-      visitedLinkAliasDraft: link.alias ?? link.title ?? "",
-    });
-  };
-
-  cancelEditingVisitedSharedLinkAlias = () => {
-    this.setState({
-      editingVisitedSharedResourceId: null,
-      visitedLinkAliasDraft: "",
-    });
-  };
-
-  setVisitedLinkAliasDraft = (visitedLinkAliasDraft: string) => {
-    this.setState({ visitedLinkAliasDraft });
-  };
-
-  saveVisitedSharedLinkAlias = async (link: VisitedSharedLinkListItem) => {
-    const signal = this.signal;
-    this.setState({
-      savingVisitedSharedResourceId: link.sharedResourceId,
-      visitedSharedLinksLoadError: null,
-    });
-
-    try {
-      await this.deps.bgModules.search.updateVisitedSharedSearchLinkAlias({
-        sharedResourceId: link.sharedResourceId,
-        alias: this.state.visitedLinkAliasDraft,
-      });
-      if (signal.aborted) {
-        return;
-      }
-      const normalizedAlias =
-        this.state.visitedLinkAliasDraft.trim() || undefined;
-      const nextLinks = this.state.visitedSharedLinks.map((currentLink) =>
-        currentLink.sharedResourceId === link.sharedResourceId
-          ? {
-              ...currentLink,
-              alias: normalizedAlias,
-            }
-          : currentLink,
-      );
-
-      this.setState({
-        visitedSharedLinks: nextLinks,
-        editingVisitedSharedResourceId: null,
-        visitedLinkAliasDraft: "",
-      });
-      this.deps.globalLogic.setVisitedSharedLinks(nextLinks);
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      this.setState({
-        visitedSharedLinksLoadError:
-          error instanceof Error
-            ? error.message
-            : "Failed to save visited shared link alias",
-      });
-    } finally {
-      if (!signal.aborted) {
-        this.setState({ savingVisitedSharedResourceId: null });
-      }
-    }
-  };
-
-  deleteVisitedSharedSearchLink = async (link: VisitedSharedLinkListItem) => {
-    const signal = this.signal;
-    if (
-      !(await this.plugins.confirmation.request(
-        "Do you want to remove this shared link from your visited list?",
-      ))
-    ) {
-      return;
-    }
-
-    if (!signal.aborted) {
-      this.setState({
-        deletingVisitedSharedResourceId: link.sharedResourceId,
-        visitedSharedLinksLoadError: null,
-      });
-    }
-
-    try {
-      await this.deps.bgModules.search.deleteVisitedSharedSearchLink({
-        sharedResourceId: link.sharedResourceId,
-      });
-      if (signal.aborted) {
-        return;
-      }
-
-      const nextLinks = this.state.visitedSharedLinks.filter(
-        (currentLink) => currentLink.sharedResourceId !== link.sharedResourceId,
-      );
-      this.setState({
-        visitedSharedLinks: nextLinks,
-        pendingVisitedSharedResourceId:
-          this.state.pendingVisitedSharedResourceId === link.sharedResourceId
-            ? null
-            : this.state.pendingVisitedSharedResourceId,
-      });
-      this.deps.globalLogic.setVisitedSharedLinks(nextLinks);
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      this.setState({
-        visitedSharedLinksLoadError:
-          error instanceof Error
-            ? error.message
-            : "Failed to remove visited shared link",
-      });
-    } finally {
-      if (!signal.aborted) {
-        this.setState({ deletingVisitedSharedResourceId: null });
-      }
-    }
-  };
-
-  claimTwitterAccount = async () => {
-    const redirectTo = buildTwitterClaimOAuthRedirectUrl(
-      typeof window === "undefined" ? "" : window.location.search,
-    );
-
-    await this.executeTask("claimTwitterAccount", async () => {
-      try {
-        await this.deps.bgModules.auth.requestOAuth("twitter", {
-          redirectTo,
-        });
-      } catch (error) {
-        this.deps.services.logger.error("Failed to start twitter claim flow", {
-          error,
-        });
-        throw error;
-      }
-    });
-  };
+  openShareModal = this.share.openShareModal;
+  closeShareModal = this.share.closeShareModal;
+  setShareTitle = this.share.setShareTitle;
+  setShareDescription = this.share.setShareDescription;
+  buildPublicSharedSearchUrl = this.share.buildPublicSharedSearchUrl;
+  buildPublicSharedSearchUrlForLink =
+    this.share.buildPublicSharedSearchUrlForLink;
+  openDashboard = this.share.openDashboard;
+  openVisitedSharedLink = this.share.openVisitedSharedLink;
+  openPromoLearnMore = this.share.openPromoLearnMore;
+  dismissTwitterClaimDashboardNotice =
+    this.share.dismissTwitterClaimDashboardNotice;
+  loadSharedSearchLinks = this.share.loadSharedSearchLinks;
+  createSharedSearchLink = this.share.createSharedSearchLink;
+  copySharedSearchLink = this.share.copySharedSearchLink;
+  copyExistingSharedSearchLink = this.share.copyExistingSharedSearchLink;
+  deleteExistingSharedSearchLink = this.share.deleteExistingSharedSearchLink;
+  updateExistingSharedSearchLink = this.share.updateExistingSharedSearchLink;
+  loadVisitedSharedSearchLinks = this.share.loadVisitedSharedSearchLinks;
+  startEditingVisitedSharedLinkAlias =
+    this.share.startEditingVisitedSharedLinkAlias;
+  cancelEditingVisitedSharedLinkAlias =
+    this.share.cancelEditingVisitedSharedLinkAlias;
+  setVisitedLinkAliasDraft = this.share.setVisitedLinkAliasDraft;
+  saveVisitedSharedLinkAlias = this.share.saveVisitedSharedLinkAlias;
+  deleteVisitedSharedSearchLink = this.share.deleteVisitedSharedSearchLink;
+  claimTwitterAccount = this.share.claimTwitterAccount;
 
   setSelectedReferenceMode = (selectedReferenceMode: "chunk" | "summary") => {
     if (this.state.selectedReferenceMode === selectedReferenceMode) {
