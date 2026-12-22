@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseTimestamp } from "@app/common/utils/format-time";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import { getTranscriptionProgressView } from "./reader-sidebar-logic";
+import { getTranscriptionProgressView } from "../utils/transcription-labels";
 import {
   YOUTUBE_ENTITY,
   YOUTUBE_URL,

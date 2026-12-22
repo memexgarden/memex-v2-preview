@@ -49,11 +49,8 @@ import {
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
-import {
-  getTranscriptionUsageMicrosForDurationSeconds,
-  getTranscriptionUsageMicrosPerHour,
-} from "@app/common/features/transcription/billing";
-import { formatCreditsPrice } from "@app/common/features/entitlements/utils/usage-balance";
+import { getReaderContentKey } from "../utils/reader-content-key";
+import { getAudioTranscriptionCostLabel } from "../utils/transcription-labels";
 import type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 export type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 
@@ -97,73 +94,12 @@ type ReaderSidebarLogicInputs = Omit<
   currentContentEntity?: CachedContentEntity;
 };
 
-function getReaderContentKey(
-  content: ReaderSidebarContent | null,
-): string | null {
-  if (content == null) {
-    return null;
-  }
-
-  if (content.type === "youtube-transcript") {
-    return `${content.type}:${content.videoId}`;
-  }
-
-  if (
-    content.type === "twitter-video-transcript" ||
-    content.type === "social-video-transcript"
-  ) {
-    return `${content.type}:${content.sourceUrl}`;
-  }
-
-  return `${content.type}:${content.sourceUrl ?? content.title ?? content.text.slice(0, 80)}`;
-}
-
 function escapeTranscriptHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-}
-
-/** What the transcription progress header shows. */
-export function getTranscriptionProgressView(
-  transcription: NonNullable<ReaderSidebarLogicState["transcription"]>,
-): { label: string; progressPercent: number | null } {
-  const { stage, completedChunks, totalChunks } = transcription;
-  if (stage === "downloading") {
-    return { label: "Downloading video…", progressPercent: null };
-  }
-  if (stage === "identifying-speakers") {
-    return { label: "Identifying speakers…", progressPercent: 100 };
-  }
-  if (stage === "transcribing" && totalChunks != null && totalChunks > 0) {
-    const done = Math.min(completedChunks, totalChunks);
-    return {
-      label:
-        totalChunks > 1
-          ? `Transcribing… ${done} of ${totalChunks} parts done`
-          : "Transcribing…",
-      progressPercent: Math.round((done / totalChunks) * 100),
-    };
-  }
-  return {
-    label: stage === "transcribing" ? "Transcribing…" : "Preparing transcript…",
-    progressPercent: null,
-  };
-}
-
-/** The price of transcribing the audio, from the configured transcription price. */
-function getAudioTranscriptionCostLabel(
-  durationSeconds: number | undefined,
-): string {
-  if (durationSeconds == null || durationSeconds <= 0) {
-    return `${formatCreditsPrice(getTranscriptionUsageMicrosPerHour())}/h`;
-  }
-  const credits = formatCreditsPrice(
-    getTranscriptionUsageMicrosForDurationSeconds(durationSeconds),
-  );
-  return `${credits} ${credits === "1" ? "credit" : "credits"}`;
 }
 
 export class ReaderSidebarLogic extends Logic<
@@ -766,6 +702,7 @@ export class ReaderSidebarLogic extends Logic<
             },
           );
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed job lookup is reported also when the page has closed.
         this.deps.api.background.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -1058,7 +995,9 @@ export class ReaderSidebarLogic extends Logic<
             return selector;
           }),
         );
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
         this.deps.globalLogic.addContentEntitiesToCache(selectors);
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
         this.currentInputs.events.emitDetached({
           type: "editorCommandRequested",
           target: "agent-chat",
@@ -1077,6 +1016,7 @@ export class ReaderSidebarLogic extends Logic<
           ],
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's request to add references is shown also when the reader closed meanwhile.
         this.currentInputs.events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
@@ -1144,16 +1084,19 @@ export class ReaderSidebarLogic extends Logic<
           .join("")}</ul>`;
 
         if (format === "rich-text") {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
           await this.deps.services.clipboard.copyRichContent(
             { html, plainText: markdown },
             { fallbackText: markdown },
           );
         } else {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
           await this.deps.services.clipboard.copyText(
             format === "html" ? html : markdown,
           );
         }
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed copy is reported also when the page has closed.
         this.deps.api.background.errorHandling.events.emitDetached({
           type: "captureError",
           error,

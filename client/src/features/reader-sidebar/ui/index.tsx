@@ -20,10 +20,8 @@ import {
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { ReaderSidebarContent } from "../types";
-import {
-  ReaderSidebarLogic,
-  getTranscriptionProgressView,
-} from "./reader-sidebar-logic";
+import { ReaderSidebarLogic } from "./reader-sidebar-logic";
+import { getTranscriptionProgressView } from "../utils/transcription-labels";
 
 import {
   Progress,
