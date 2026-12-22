@@ -113,10 +113,7 @@ import {
 import type { Logic } from "@app/common/features/core/logic/logic";
 import type { MemexEditorRef } from "@/features/editor/ui";
 import { emitErrorToContentScript } from "@/content-script/events";
-import type {
-  ExtUIEvent,
-  FeedSaveNotificationRequest,
-} from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
   SettingsGlobalLogicPlugin,
   SettingsGlobalLogicPluginState,
@@ -194,12 +191,8 @@ import {
 import {
   getTotalUsageBalanceMicros as getEntitlementTotalUsageBalanceMicros,
   hasSufficientUsageBalanceMicros,
-  usageMicrosToCredits,
 } from "@app/common/features/entitlements/utils/usage-balance";
-import {
-  CLIENT_ACTION_MIN_START_USAGE_MICROS,
-  LOW_CREDIT_REMINDER_THRESHOLDS_MICROS,
-} from "@app/common/features/entitlements/constants";
+import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { TagFolder } from "@/features/tag-picker/types";
 import type {
@@ -242,19 +235,6 @@ export interface PendingSearchEntry {
   tagIds?: string[];
   createdAt?: number;
   failedUrlInboxEntryId?: string;
-}
-
-type SaveNotificationParams = Exclude<
-  SaveNotificationState,
-  { type: "lowCredits" }
->;
-
-interface FeedSaveRequestContext {
-  request: FeedSaveNotificationRequest;
-  status: "saving" | "success" | "error";
-  confirmedTagIds: Set<string>;
-  tagSelections: Map<string, { tag: TagEntity; selected: boolean }>;
-  flushing: boolean;
 }
 
 export type {
@@ -554,6 +534,16 @@ export abstract class BaseGlobalUILogic<
     setSharedState: (updates) => this.setSharedState(updates),
     emitSharedEvent: (event) => this.emitSharedEvent(event),
     getActiveEditor: () => this.getActiveEditor(),
+    addContentEntitiesToCache: (...args) =>
+      this.addContentEntitiesToCache(...args),
+    bgModules: this.deps.bgModules,
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    plugins: this.plugins,
+    reportContentProcessingError: (...args) =>
+      this.reportContentProcessingError(...args),
+    requestUpgradeFlow: (...args) => this.requestUpgradeFlow(...args),
+    trackContentProcessing: (...args) => this.trackContentProcessing(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -566,6 +556,20 @@ export abstract class BaseGlobalUILogic<
   readonly unregisterOverlay = this.parts.overlays.unregisterOverlay;
   readonly getOverlayZIndex = this.parts.overlays.getOverlayZIndex;
   readonly shouldHandleEscape = this.parts.overlays.shouldHandleEscape;
+  readonly showSaveNotification =
+    this.parts.saveNotification.showSaveNotification;
+  readonly setSaveNotificationInteraction =
+    this.parts.saveNotification.setSaveNotificationInteraction;
+  readonly openSaveNotificationTagPicker =
+    this.parts.saveNotification.openSaveNotificationTagPicker;
+  readonly closeSaveNotificationTagPicker =
+    this.parts.saveNotification.closeSaveNotificationTagPicker;
+  readonly selectSaveNotificationTag =
+    this.parts.saveNotification.selectSaveNotificationTag;
+  readonly openAddCreditsFromReminder =
+    this.parts.saveNotification.openAddCreditsFromReminder;
+  readonly hideSaveNotification =
+    this.parts.saveNotification.hideSaveNotification;
   readonly reader = createReader(this, {
     hideFullScreenOverlay: () => this.hideFullScreenOverlay(),
     handleAIProviderConnectionRequiredError: (error: unknown) =>
@@ -590,15 +594,6 @@ export abstract class BaseGlobalUILogic<
   private inFlightSourceContentSaveCount = new Map<string, number>();
   private processedAgentStateChangeEventIds = new Set<string>();
   private activeUpgradeFlow: Promise<UpgradeFlowResult> | null = null;
-  private saveNotificationHideTimeout: ReturnType<typeof setTimeout> | null =
-    null;
-  private saveNotificationCloseTimeout: ReturnType<typeof setTimeout> | null =
-    null;
-  private saveNotificationRemainingMs: number | null = null;
-  private saveNotificationTimerStartedAt: number | null = null;
-  private saveNotificationHovered = false;
-  private saveNotificationFocused = false;
-  private feedSaveRequests = new Map<string, FeedSaveRequestContext>();
   protected transientState: Record<string, unknown> = {};
   protected editorRefs: Record<string, MemexEditorRef> = {};
   private editorGenerations: Record<string, number> = {};
@@ -3349,9 +3344,9 @@ export abstract class BaseGlobalUILogic<
     resolveRelease?.();
     this.parts.overlays.clearFullScreenOverlayCloseTimer();
     this.fullScreenOverlayStore.setState(null);
-    this.clearSaveNotificationTimers();
-    for (const requestId of this.feedSaveRequests.keys()) {
-      this.releaseFeedSaveRequest(requestId);
+    this.parts.saveNotification.clearSaveNotificationTimers();
+    for (const requestId of this.parts.saveNotification.feedSaveRequests.keys()) {
+      this.parts.saveNotification.releaseFeedSaveRequest(requestId);
     }
     this.stopSaveContentBulkImportPolling();
     this.dashboardUrlImportControllerInstance?.clear();
@@ -4051,477 +4046,6 @@ export abstract class BaseGlobalUILogic<
       getEntitlementTotalUsageBalanceMicros(entitlements),
       CLIENT_ACTION_MIN_START_USAGE_MICROS,
     );
-  }
-
-  // Shown once each time the balance drops past a reminder threshold.
-  private remindWhenCreditsRunLow(
-    previousEntitlements: UsageEntitlement | null,
-    nextEntitlements: UsageEntitlement | null,
-  ): void {
-    if (!previousEntitlements || !nextEntitlements) {
-      return;
-    }
-
-    const previousMicros =
-      getEntitlementTotalUsageBalanceMicros(previousEntitlements);
-    const nextMicros = getEntitlementTotalUsageBalanceMicros(nextEntitlements);
-    const crossedThreshold = LOW_CREDIT_REMINDER_THRESHOLDS_MICROS.some(
-      (thresholdMicros) =>
-        previousMicros > thresholdMicros && nextMicros <= thresholdMicros,
-    );
-    if (!crossedThreshold) {
-      return;
-    }
-
-    this.clearSaveNotificationTimers();
-    this.setSharedState({
-      saveNotification: {
-        type: "lowCredits",
-        status: "reminder",
-        creditsLeft: usageMicrosToCredits(nextMicros),
-        closing: false,
-      },
-    });
-    this.saveNotificationHideTimeout = setTimeout(() => {
-      this.hideSaveNotification();
-    }, 8000);
-  }
-
-  private clearSaveNotificationTimers(): void {
-    if (this.saveNotificationHideTimeout != null) {
-      clearTimeout(this.saveNotificationHideTimeout);
-      this.saveNotificationHideTimeout = null;
-    }
-
-    if (this.saveNotificationCloseTimeout != null) {
-      clearTimeout(this.saveNotificationCloseTimeout);
-      this.saveNotificationCloseTimeout = null;
-    }
-    this.saveNotificationRemainingMs = null;
-    this.saveNotificationTimerStartedAt = null;
-  }
-
-  showSaveNotification(params: SaveNotificationParams): void {
-    const previousRequestId =
-      this.state.saveNotification &&
-      "saveRequest" in this.state.saveNotification
-        ? this.state.saveNotification.saveRequest?.id
-        : undefined;
-    const saveRequest =
-      "saveRequest" in params ? params.saveRequest : undefined;
-    if (saveRequest && params.type !== "highlightTooltip") {
-      if (params.status === "saving") {
-        this.feedSaveRequests.set(saveRequest.id, {
-          request: saveRequest,
-          status: "saving",
-          confirmedTagIds: new Set(),
-          tagSelections: new Map(),
-          flushing: false,
-        });
-      } else {
-        const context = this.feedSaveRequests.get(saveRequest.id);
-        if (!context) {
-          return;
-        }
-        context.status = params.status;
-        context.request = saveRequest;
-        if (params.status === "success" && saveRequest.entity) {
-          context.confirmedTagIds = new Set(saveRequest.entity.tag_ids ?? []);
-          this.addContentEntitiesToCache([saveRequest.entity]);
-          void this.flushFeedSaveTagSelections(context);
-        } else if (
-          params.status === "success" &&
-          saveRequest.processingRequestId
-        ) {
-          const notificationType = params.type;
-          this.trackContentProcessing(
-            {
-              jobId: saveRequest.processingRequestId,
-              entityId: saveRequest.id,
-              contentEntityId: saveRequest.id,
-            },
-            {
-              settled: false,
-              onSaved: async (entity) => {
-                this.addContentEntitiesToCache([entity]);
-                this.emitSharedEvent({
-                  type: "entityUpdated",
-                  entity,
-                });
-                this.showSaveNotification({
-                  type: notificationType,
-                  status: "success",
-                  saveRequest: { ...saveRequest, entity },
-                });
-                return entity;
-              },
-              onFailed: async (error) => {
-                this.showSaveNotification({
-                  type: notificationType,
-                  status: "error",
-                  saveRequest,
-                });
-                this.reportContentProcessingError(
-                  error,
-                  "feed-save-receipt-processing",
-                );
-                this.emitSharedEvent({
-                  type: "showError",
-                  errorCategory: "red",
-                  message: `Could not save content: ${
-                    error instanceof Error ? error.message : String(error)
-                  }`,
-                });
-              },
-            },
-          );
-        } else if (params.status === "error") {
-          context.tagSelections.clear();
-          if (
-            this.state.saveNotificationTagPicker?.requestId === saveRequest.id
-          ) {
-            this.closeSaveNotificationTagPicker();
-          }
-        }
-        this.syncSaveNotificationTagPicker(context);
-
-        // Settling an older or dismissed save must not replace a newer toast.
-        if (
-          previousRequestId !== saveRequest.id ||
-          this.state.saveNotification?.closing
-        ) {
-          this.releaseFeedSaveRequest(saveRequest.id);
-          return;
-        }
-      }
-    }
-
-    this.clearSaveNotificationTimers();
-    const saveNotification: SaveNotificationState =
-      params.type === "highlightTooltip"
-        ? {
-            type: params.type,
-            status: params.status,
-            closing: false,
-          }
-        : {
-            type: params.type,
-            status: params.status,
-            saveRequest,
-            closing: false,
-          };
-
-    this.setSharedState({
-      saveNotification,
-    });
-    if (previousRequestId && previousRequestId !== saveRequest?.id) {
-      this.releaseFeedSaveRequest(previousRequestId);
-    }
-
-    if (params.status === "saving") {
-      return;
-    }
-
-    if (params.status === "error") {
-      return;
-    }
-
-    if (saveRequest) {
-      this.saveNotificationRemainingMs = 5000;
-      this.updateSaveNotificationTimer();
-    } else {
-      this.saveNotificationHideTimeout = setTimeout(() => {
-        this.hideSaveNotification();
-      }, 2000);
-    }
-  }
-
-  setSaveNotificationInteraction = (
-    kind: "hover" | "focus",
-    active: boolean,
-  ): void => {
-    if (kind === "hover") {
-      this.saveNotificationHovered = active;
-    } else {
-      this.saveNotificationFocused = active;
-    }
-    this.updateSaveNotificationTimer();
-  };
-
-  private updateSaveNotificationTimer(): void {
-    const notification = this.state.saveNotification;
-    if (
-      !notification ||
-      !("saveRequest" in notification) ||
-      !notification.saveRequest ||
-      notification.status !== "success" ||
-      notification.closing ||
-      this.saveNotificationRemainingMs == null
-    ) {
-      return;
-    }
-
-    const paused =
-      this.saveNotificationHovered ||
-      this.saveNotificationFocused ||
-      this.state.saveNotificationTagPicker != null;
-    if (paused) {
-      if (this.saveNotificationHideTimeout != null) {
-        clearTimeout(this.saveNotificationHideTimeout);
-        this.saveNotificationHideTimeout = null;
-        this.saveNotificationRemainingMs = Math.max(
-          0,
-          this.saveNotificationRemainingMs -
-            (Date.now() - (this.saveNotificationTimerStartedAt ?? Date.now())),
-        );
-        this.saveNotificationTimerStartedAt = null;
-      }
-      return;
-    }
-
-    if (this.saveNotificationHideTimeout == null) {
-      this.saveNotificationTimerStartedAt = Date.now();
-      this.saveNotificationHideTimeout = setTimeout(() => {
-        this.saveNotificationHideTimeout = null;
-        this.hideSaveNotification();
-      }, this.saveNotificationRemainingMs);
-    }
-  }
-
-  openSaveNotificationTagPicker = (): boolean => {
-    const notification = this.state.saveNotification;
-    if (
-      !notification ||
-      !("saveRequest" in notification) ||
-      !notification.saveRequest ||
-      notification.closing ||
-      notification.status === "error"
-    ) {
-      return false;
-    }
-    const context = this.feedSaveRequests.get(notification.saveRequest.id);
-    if (!context || context.status === "error") {
-      return false;
-    }
-    const previousRequestId = this.state.saveNotificationTagPicker?.requestId;
-    this.setSharedState({
-      saveNotificationTagPicker: this.buildSaveNotificationTagPicker(context),
-    });
-    if (previousRequestId && previousRequestId !== context.request.id) {
-      this.releaseFeedSaveRequest(previousRequestId);
-    }
-    this.updateSaveNotificationTimer();
-    return true;
-  };
-
-  closeSaveNotificationTagPicker = (): void => {
-    const requestId = this.state.saveNotificationTagPicker?.requestId;
-    this.setSharedState({ saveNotificationTagPicker: undefined });
-    this.updateSaveNotificationTimer();
-    if (requestId) {
-      this.releaseFeedSaveRequest(requestId);
-    }
-  };
-
-  selectSaveNotificationTag = (tag: TagEntity): void => {
-    const requestId = this.state.saveNotificationTagPicker?.requestId;
-    const context = requestId
-      ? this.feedSaveRequests.get(requestId)
-      : undefined;
-    if (!context || context.status === "error") {
-      return;
-    }
-    const selectedTagIds = this.getFeedSaveSelectedTagIds(context);
-    context.tagSelections.set(tag.id, {
-      tag,
-      selected: !selectedTagIds.has(tag.id),
-    });
-    this.syncSaveNotificationTagPicker(context);
-    void this.flushFeedSaveTagSelections(context);
-  };
-
-  private getFeedSaveSelectedTagIds(context: FeedSaveRequestContext) {
-    const selectedTagIds = new Set(context.confirmedTagIds);
-    for (const { tag, selected } of context.tagSelections.values()) {
-      if (selected) {
-        selectedTagIds.add(tag.id);
-      } else {
-        selectedTagIds.delete(tag.id);
-      }
-    }
-    return selectedTagIds;
-  }
-
-  private buildSaveNotificationTagPicker(
-    context: FeedSaveRequestContext,
-  ): SaveNotificationTagPickerState {
-    return {
-      requestId: context.request.id,
-      selectedTagIds: [...this.getFeedSaveSelectedTagIds(context)],
-      pendingTagIds: [...context.tagSelections.values()]
-        .filter(
-          ({ tag, selected }) =>
-            selected !== context.confirmedTagIds.has(tag.id),
-        )
-        .map(({ tag }) => tag.id),
-      saving: context.status === "saving",
-    };
-  }
-
-  private syncSaveNotificationTagPicker(context: FeedSaveRequestContext) {
-    if (
-      this.state.saveNotificationTagPicker?.requestId === context.request.id
-    ) {
-      this.setSharedState({
-        saveNotificationTagPicker: this.buildSaveNotificationTagPicker(context),
-      });
-    }
-  }
-
-  private async flushFeedSaveTagSelections(
-    context: FeedSaveRequestContext,
-  ): Promise<void> {
-    const entity = context.request.entity;
-    if (context.status !== "success" || !entity || context.flushing) {
-      return;
-    }
-    context.flushing = true;
-    const signal = this.signal;
-    try {
-      while (this.feedSaveRequests.get(context.request.id) === context) {
-        const selection = [...context.tagSelections.values()].find(
-          ({ tag, selected }) =>
-            selected !== context.confirmedTagIds.has(tag.id),
-        );
-        if (!selection) {
-          break;
-        }
-        const { tag, selected } = selection;
-        try {
-          if (selected) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user picked this tag for the saved post, so the tag write must finish after cleanup.
-            await this.deps.bgModules.pageInteractions.addTagRelationship({
-              contentEntityId: entity.id,
-              savedId: entity.id,
-              url: context.request.url,
-              externalId: entity.external_id,
-              contentType: entity.type,
-              tagId: tag.id,
-              name: tag.name,
-              startSaveIfMissing: false,
-            });
-          } else {
-            await this.deps.bgModules.pageInteractions.removeTagFromContentEntity(
-              { contentId: entity.id, tagId: tag.id },
-            );
-          }
-          if (this.feedSaveRequests.get(context.request.id) !== context) {
-            return;
-          }
-          if (selected) {
-            context.confirmedTagIds.add(tag.id);
-            this.plugins.tags.applyTagToContentEntityCache({
-              contentId: entity.id,
-              tagId: tag.id,
-              tagEntity: tag,
-            });
-          } else {
-            context.confirmedTagIds.delete(tag.id);
-            this.plugins.tags.removeTagFromContentEntityCache({
-              contentId: entity.id,
-              tagId: tag.id,
-            });
-          }
-        } catch (error) {
-          if (this.feedSaveRequests.get(context.request.id) !== context) {
-            return;
-          }
-          if (context.tagSelections.get(tag.id)?.selected === selected) {
-            context.tagSelections.delete(tag.id);
-          }
-          if (!signal.aborted) {
-            this.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "Error updating tag on saved post: " +
-                (error instanceof Error ? error.message : String(error)),
-            } as EventType);
-          }
-        }
-        this.syncSaveNotificationTagPicker(context);
-      }
-    } finally {
-      context.flushing = false;
-      this.releaseFeedSaveRequest(context.request.id);
-    }
-  }
-
-  private releaseFeedSaveRequest(requestId: string): void {
-    const context = this.feedSaveRequests.get(requestId);
-    const notification = this.state.saveNotification;
-    if (
-      !context ||
-      context.status === "saving" ||
-      (context.status === "success" &&
-        context.request.processingRequestId != null &&
-        !context.request.entity) ||
-      context.flushing ||
-      (!this.signal.aborted &&
-        (this.state.saveNotificationTagPicker?.requestId === requestId ||
-          (notification &&
-            "saveRequest" in notification &&
-            notification.saveRequest?.id === requestId)))
-    ) {
-      return;
-    }
-    this.feedSaveRequests.delete(requestId);
-  }
-
-  openAddCreditsFromReminder(): void {
-    this.hideSaveNotification();
-    void this.requestUpgradeFlow({ source: "low-credits-reminder" });
-  }
-
-  hideSaveNotification(): void {
-    if (!this.state.saveNotification) {
-      return;
-    }
-
-    if (this.state.saveNotification.closing) {
-      return;
-    }
-
-    if (this.saveNotificationHideTimeout != null) {
-      clearTimeout(this.saveNotificationHideTimeout);
-      this.saveNotificationHideTimeout = null;
-    }
-    this.saveNotificationRemainingMs = null;
-    this.saveNotificationTimerStartedAt = null;
-    this.saveNotificationHovered = false;
-    this.saveNotificationFocused = false;
-
-    const requestId =
-      "saveRequest" in this.state.saveNotification
-        ? this.state.saveNotification.saveRequest?.id
-        : undefined;
-
-    this.setSharedState({
-      saveNotification: {
-        ...this.state.saveNotification,
-        closing: true,
-      },
-    });
-
-    this.saveNotificationCloseTimeout = setTimeout(() => {
-      this.saveNotificationCloseTimeout = null;
-      this.setSharedState({
-        saveNotification: undefined,
-      });
-      if (requestId) {
-        this.releaseFeedSaveRequest(requestId);
-      }
-    }, 220);
   }
 
   private didEntitlementsChange(
@@ -6598,7 +6122,7 @@ export abstract class BaseGlobalUILogic<
               void this.plugins.onboarding.refreshForCurrentPage();
             }
           } else {
-            this.remindWhenCreditsRunLow(
+            this.parts.saveNotification.remindWhenCreditsRunLow(
               previousEntitlements,
               this.getCurrentEntitlements(),
             );
