@@ -465,30 +465,3 @@ export function createPdfIngestionRunner({
       runner.initializeSource(normalizeInitializeInput(payload)),
   };
 }
-
-export async function initializePdfIngestionJob({
-  db,
-  ...input
-}: Parameters<PdfIngestionLogic["initializePdfIngestionJob"]>[0] & {
-  db: BackendDatabaseClient;
-}) {
-  return createLogic(db).initializePdfIngestionJob(input);
-}
-
-export async function processPdfIngestionPageBatch({
-  db,
-  ...input
-}: Parameters<PdfIngestionLogic["processPdfIngestionPageBatch"]>[0] & {
-  db: BackendDatabaseClient;
-}) {
-  return createLogic(db).processPdfIngestionPageBatch(input);
-}
-
-export async function finalizePdfIngestionJob({
-  db,
-  ...input
-}: Parameters<PdfIngestionLogic["finalizePdfIngestionJob"]>[0] & {
-  db: BackendDatabaseClient;
-}) {
-  return createLogic(db).finalizePdfIngestionJob(input);
-}

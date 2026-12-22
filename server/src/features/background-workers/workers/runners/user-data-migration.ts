@@ -3,10 +3,6 @@ import { createRunnerLogger } from "../../utils/runner-logger";
 import type { MemexV1MigrationWorkerService } from "../../../memex-v1-migration/utils/memex-v1-migration-worker-service";
 import { getWorkerPayload, parsePositiveInteger } from "../../types";
 
-export type UserDataMigrationRunner = ReturnType<
-  typeof createUserDataMigrationRunner
->;
-
 const DEFAULT_IDLE_INTERVAL_MS = 5_000;
 const MIN_IDLE_INTERVAL_MS = 1_000;
 const DEFAULT_BATCH_SIZE = 1;

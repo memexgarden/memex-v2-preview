@@ -5,10 +5,6 @@ import type {
   IndexContentOutput,
 } from "@app/common/features/cloud-functions/services/types";
 import type {
-  SaveContentFunctionInput,
-  SaveContentFunctionOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type {
   AutoTagContentInput,
   AutoTagContentOutput,
 } from "../../auto-tagging/handlers/auto-tag-content";
@@ -49,7 +45,7 @@ async function invokeRegisteredFunctionOnce({
   return deps.services.cloudFunctions.invoke(functionName, payload);
 }
 
-export async function invokeRegisteredFunctionAndEnsureSuccess<Output>({
+async function invokeRegisteredFunctionAndEnsureSuccess<Output>({
   deps,
   functionName,
   payload,
@@ -215,26 +211,4 @@ export async function invokeEnrichContentAndEnsureSuccess(
     payload,
     failureMessage: "enrich-content invocation returned success=false",
   });
-}
-
-export async function invokeSaveContentEntity<
-  Input extends SaveContentFunctionInput,
->(
-  deps: FunctionHandlerDeps,
-  payload: Input,
-): Promise<SaveContentFunctionOutput<Input>> {
-  const result = await invokeRegisteredFunctionAndEnsureSuccess<
-    SaveContentFunctionOutput<Input>
-  >({
-    deps,
-    functionName: "save-content-entity",
-    payload: payload as unknown as Record<string, unknown>,
-    failureMessage: "save-content-entity invocation returned success=false",
-  });
-
-  if (!result) {
-    throw new Error("save-content-entity invocation returned no data");
-  }
-
-  return result;
 }

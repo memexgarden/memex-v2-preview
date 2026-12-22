@@ -1,7 +1,7 @@
 import path from "node:path";
 import dotenv from "dotenv";
 
-export interface BackgroundWorkerEnvironmentServiceInterface {
+interface BackgroundWorkerEnvironmentServiceInterface {
   initializeEnvironment(): void;
   getEnabledRunnerNames(): string[];
   setEnabledRunnerNames(names: readonly string[]): void;
