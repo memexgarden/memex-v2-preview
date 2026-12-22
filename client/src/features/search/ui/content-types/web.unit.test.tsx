@@ -12,10 +12,11 @@ import type {
 import { renderWebResultCardContent } from "./web";
 
 const imageSources: (string | undefined)[] = [];
+let imageStatus = "ready";
 vi.mock("@/features/image-support/ui/use-resolved-image-candidate", () => ({
   useResolvedImageCandidateWithBgModules: (source?: string) => {
     imageSources.push(source);
-    return { resolvedSrc: source, status: source ? "ready" : "idle" };
+    return { resolvedSrc: source, status: imageStatus };
   },
 }));
 
@@ -72,6 +73,7 @@ const renderBody = (
 
 beforeEach(() => {
   imageSources.length = 0;
+  imageStatus = "ready";
 });
 
 /** The part below the title and the metadata line. */
@@ -182,6 +184,17 @@ describe("a saved page", () => {
       <div class="result-card-text-section">
       </div>"
     `);
+  });
+
+  it("shows a globe while its icons load", () => {
+    imageStatus = "loading";
+    const spec = renderSpec({
+      entity: { favicon_url: "https://memex.garden/favicon.ico" },
+    });
+    expect(renderBody(spec).match(/<svg.*>/g)).toEqual([
+      '<svg width="18px" class="lucide lucide-globe shrink-0 text-muted-foreground"/>',
+    ]);
+    expect(renderMarkup(spec.media)).toContain('<svg width="32px"');
   });
 
   it("loads the stored copy of the preview image", () => {

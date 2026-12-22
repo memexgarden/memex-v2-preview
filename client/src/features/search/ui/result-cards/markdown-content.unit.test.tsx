@@ -339,6 +339,12 @@ describe("MarkdownContent HTML", () => {
       </p>"
     `);
   });
+
+  it("keeps a line break inside an inline element", () => {
+    expect(render("<b>one  \ntwo</b>")).toBe(
+      "<p>\n<strong>\n<span>one</span>\n<br/>\n<span>two</span>\n</strong>\n</p>",
+    );
+  });
 });
 
 describe("MarkdownContent images", () => {

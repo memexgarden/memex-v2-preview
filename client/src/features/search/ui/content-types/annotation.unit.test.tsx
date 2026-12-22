@@ -211,6 +211,18 @@ describe("a folded note", () => {
     expect(renderNote({ blocks: [broken(4)] }).isShrinkable).toBe(true);
   });
 
+  it("ignores empty blocks around the text", () => {
+    const note = renderNote({
+      blocks: [
+        paragraph(),
+        paragraph(text("a")),
+        paragraph(text("b")),
+        paragraph(),
+      ],
+    });
+    expect(note.isShrinkable).toBe(false);
+  });
+
   it("shows the highlight and the first text, and hides the rest", () => {
     const note = renderNote({
       blocks: [
@@ -284,6 +296,23 @@ describe("a folded note", () => {
       "[data-annotation-preview-block]",
     );
     expect(highlight?.className).not.toBe(noteText?.className);
+  });
+
+  it("finds the highlight under each name of its id", () => {
+    for (const name of ["contentId", "content_id", "selectorId", "selector_id"])
+      expect(
+        renderNote({
+          blocks: [
+            paragraph({
+              type: "memex-block-reference",
+              attrs: { [name]: QUOTE_ID },
+            }),
+          ],
+          contentEntitiesById: {
+            [QUOTE_ID]: { ...quote, quote: LONG_TEXT },
+          } as never,
+        }).isShrinkable,
+      ).toBe(true);
   });
 
   it("shows a short highlight with a short text in full", () => {

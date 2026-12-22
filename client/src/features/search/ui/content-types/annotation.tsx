@@ -18,7 +18,6 @@ import { useLayoutEffect } from "react";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { AnnotationEditor } from "@/features/annotations/ui/annotation-editor";
 import { MemexStaticContent } from "@/ui-scripts/ui-capabilities";
-import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { getSafeJsonContent } from "../utils/safe-content";
 import { resolveEntityFromCache } from "../result-cards/logic";
@@ -182,76 +181,6 @@ const collectAnnotationSelectorText = ({
 const containsAnnotationReferenceNode = (node: JSONContent): boolean =>
   isAnnotationReferenceNode(node) ||
   getAnnotationJsonChildren(node).some(containsAnnotationReferenceNode);
-const getContentEntityIdentityIds = (
-  contentEntitiesById: Record<string, ContentEntity>,
-  contentEntityId?: string | null,
-): Set<string> => {
-  const trimmedContentEntityId = contentEntityId?.trim();
-  if (!trimmedContentEntityId) {
-    return new Set();
-  }
-  const contentEntity = resolveEntityFromCache(
-    contentEntitiesById,
-    trimmedContentEntityId,
-  );
-  return new Set(
-    [trimmedContentEntityId, getCanonicalContentEntityId(contentEntity)].filter(
-      (id): id is string => Boolean(id),
-    ),
-  );
-};
-const isReferenceToCurrentContentEntity = ({
-  contentEntitiesById,
-  currentContentEntityId,
-  referenceContentId,
-}: {
-  contentEntitiesById: Record<string, ContentEntity>;
-  currentContentEntityId?: string | null;
-  referenceContentId?: string | null;
-}): boolean => {
-  const currentIds = getContentEntityIdentityIds(
-    contentEntitiesById,
-    currentContentEntityId,
-  );
-  if (currentIds.size === 0) {
-    return false;
-  }
-  const referencedIds = getContentEntityIdentityIds(
-    contentEntitiesById,
-    referenceContentId,
-  );
-  return [...referencedIds].some((id) => currentIds.has(id));
-};
-const hasVisibleAnnotationPreviewContent = ({
-  node,
-  contentEntitiesById,
-  currentContentEntityId,
-}: {
-  node: JSONContent;
-  contentEntitiesById: Record<string, ContentEntity>;
-  currentContentEntityId?: string | null;
-}): boolean => {
-  if (getTrimmedTextValue(node.text).length > 0 || node.type === "image") {
-    return true;
-  }
-  if (isAnnotationReferenceNode(node)) {
-    const referenceIds = getAnnotationReferenceNodeIds(node);
-    return !referenceIds.some((referenceId) =>
-      isReferenceToCurrentContentEntity({
-        contentEntitiesById,
-        currentContentEntityId,
-        referenceContentId: referenceId,
-      }),
-    );
-  }
-  return getAnnotationJsonChildren(node).some((child) =>
-    hasVisibleAnnotationPreviewContent({
-      node: child,
-      contentEntitiesById,
-      currentContentEntityId,
-    }),
-  );
-};
 const stripAnnotationPlainTextNodes = (
   node: JSONContent,
 ): JSONContent | null => {
