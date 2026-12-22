@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { CodexSessionStateStorageInterface } from "../types";
 
-export class CodexSessionStateStorage {
+export class CodexSessionStateStorage implements CodexSessionStateStorageInterface {
   rebaseRolloutPaths(nativeHome: string): void {
     // This is the state database used by the pinned Codex runtime. Older
     // checkpoints without a database are resolved by Codex from their logs.

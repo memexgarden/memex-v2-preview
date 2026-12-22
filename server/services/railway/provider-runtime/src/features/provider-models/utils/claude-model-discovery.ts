@@ -1,9 +1,5 @@
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
-import type {
-  ProcessExecutor,
-  RuntimeProcessHandle,
-} from "../../provider-execution/utils/process-executor";
 import {
   asString,
   modelCatalogSignal,
@@ -16,6 +12,10 @@ import {
   CLAUDE_ACCOUNT_FAST_MODE_BLOCKERS,
   type JsonRecord,
 } from "./provider-model-catalog-helpers";
+import type {
+  ProcessExecutor,
+  RuntimeProcessHandle,
+} from "../../provider-execution/types";
 
 export async function listClaudeApiModels(
   credential: string,

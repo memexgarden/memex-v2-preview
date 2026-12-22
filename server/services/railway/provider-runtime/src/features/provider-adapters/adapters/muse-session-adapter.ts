@@ -5,7 +5,6 @@ import type {
 } from "../../core/types";
 import type { AiRuntimeJsonValue } from "@app/common/features/ai-runtime";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
-import type { ProcessLaunchSpec } from "../../provider-execution/utils/process-executor";
 import {
   museCommandId,
   museEnvironment,
@@ -18,11 +17,14 @@ import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
-  type ProviderFrameResult,
-  type ProviderLaunchContext,
-  type ProviderProcessAdapter,
-  type ProviderProtocolSession,
 } from "./provider-runtime-adapter";
+import type { ProcessLaunchSpec } from "../../provider-execution/types";
+import type {
+  ProviderFrameResult,
+  ProviderLaunchContext,
+  ProviderProcessAdapter,
+  ProviderProtocolSession,
+} from "../types";
 
 const capabilities: AiRuntimeCapabilitySnapshot = {
   version: 1,

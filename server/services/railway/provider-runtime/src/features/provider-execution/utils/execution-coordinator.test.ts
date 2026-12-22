@@ -10,14 +10,13 @@ import type {
   AiExecutionRequest,
   AiExecutionSessionBinding,
 } from "../../core/types";
+import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
 import { ClaudeCodeAdapter } from "../../provider-adapters/adapters/claude-code-adapter";
 import {
   CodexAppServerAdapter,
   CodexProtocolSession,
 } from "../../provider-adapters/adapters/codex-app-server-adapter";
-import type { ProviderProcessAdapter } from "../../provider-adapters/adapters/provider-runtime-adapter";
-import type { RuntimeProcessHandle } from "./process-executor";
 import type { ProviderProcessRunner } from "./provider-process-runner";
 import type { ExecutionWorkspaceManager } from "./workspace-manager";
 import type { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
@@ -39,6 +38,8 @@ import type {
   LiveEvent,
   TurnScript,
 } from "./execution-coordinator-test-helpers";
+import type { RuntimeProcessHandle } from "../types";
+import type { ProviderProcessAdapter } from "../../provider-adapters/types";
 
 // Captured from local e2e runs: a real request with its seven source packets,
 // the answer the citation validator rejected, and a valid answer to the same
@@ -428,7 +429,10 @@ describe("ExecutionCoordinator", () => {
     )!;
     const { statuses, live, persisted } = await runScenario({
       replay: {
-        adapter: new CodexAppServerAdapter("codex"),
+        adapter: new CodexAppServerAdapter(
+          "codex",
+          new CodexSessionStateStorage(),
+        ),
         process: new FakeReplayProcess(fixture.frames),
         input: fixture.input,
       },

@@ -1,5 +1,5 @@
 import type { AiExecution, AiExecutionEventPayload } from "../../core/types";
-import type { AppendOnlyEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
+import type { AppendOnlyEventPublisher } from "../../provider-state/types";
 
 export type ExecutionEventSink = Pick<
   AppendOnlyEventPublisher,

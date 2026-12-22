@@ -1,15 +1,15 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AiRuntimeCapabilitySnapshot } from "../../core/types";
+import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
+import { OPENROUTER_API_BASE_URL } from "../../subscription-auth/types";
+import type { CodexSessionStateStorageInterface } from "../../provider-state/types";
+import { CodexProtocolSession } from "./codex-app-server-adapter";
 import type {
   ProviderLaunchContext,
   ProviderProcessAdapter,
   ProviderProtocolSession,
-} from "./provider-runtime-adapter";
-import type { AiRuntimeCapabilitySnapshot } from "../../core/types";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
-import { OPENROUTER_API_BASE_URL } from "../../subscription-auth/utils/api-key-credential";
-import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
-import { CodexProtocolSession } from "./codex-app-server-adapter";
+} from "../types";
 
 const capabilities: AiRuntimeCapabilitySnapshot = {
   version: 1,
@@ -51,9 +51,11 @@ args = ["-c", "printf %s \\"$OPENROUTER_API_KEY\\""]
 export class OpenRouterCodexAdapter implements ProviderProcessAdapter {
   readonly provider = "openrouter" as const;
   readonly capabilities = capabilities;
-  private readonly state = new CodexSessionStateStorage();
 
-  constructor(private readonly command: string) {}
+  constructor(
+    private readonly command: string,
+    private readonly state: CodexSessionStateStorageInterface,
+  ) {}
 
   createSession(context: ProviderLaunchContext): ProviderProtocolSession {
     if (context.connection.authMode !== "api_key") {

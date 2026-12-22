@@ -3,9 +3,9 @@ import type {
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime";
 import { MuseHost } from "../../provider-execution/utils/muse-host";
-import type { ProcessExecutor } from "../../provider-execution/utils/process-executor";
 import { asString } from "./model-discovery-process";
 import { asRecord } from "./provider-model-catalog-helpers";
+import type { ProcessExecutor } from "../../provider-execution/types";
 
 export async function listMuseModels(params: {
   processes: ProcessExecutor;

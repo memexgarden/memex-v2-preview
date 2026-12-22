@@ -6,8 +6,8 @@ import type {
   AiExecutionSessionBinding,
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
-} from "../../core/types";
-import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime";
+  AiExecutionConversationTurn,
+} from "@app/common/features/ai-runtime";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import {
   createConnection,
@@ -38,6 +38,7 @@ import {
   putTaskPreference,
 } from "./task-preference-storage";
 import type {
+  AiRuntimeStorageInterface,
   AiRuntimeConnectionCredential,
   AiRuntimeEncryptedConnectionCredential,
   AiRuntimeTaskPreference,
@@ -107,133 +108,131 @@ import {
   persistChatExecution,
 } from "./chat-thread-storage";
 
-export class AiRuntimeStorage {
-  private readonly database: EncryptedDatabase;
+interface AiRuntimeStorageDeps {
+  db: SupabaseClient;
+  encryption: RuntimeEncryption;
+}
 
-  constructor(
-    private readonly db: SupabaseClient,
-    private readonly encryption: RuntimeEncryption,
-  ) {
-    this.database = { db, encryption };
-  }
+export class AiRuntimeStorage implements AiRuntimeStorageInterface {
+  constructor(private readonly deps: AiRuntimeStorageDeps) {}
 
   createConnection(
     params: CreateConnectionParams,
   ): Promise<AiRuntimeConnection> {
-    return createConnection(this.database, params);
+    return createConnection(this.deps, params);
   }
 
   listConnections(userId: string): Promise<AiRuntimeConnection[]> {
-    return listConnections(this.db, userId);
+    return listConnections(this.deps.db, userId);
   }
 
   getTaskSelectionContext(
     params: TaskPreferenceKey,
   ): Promise<AiRuntimeTaskSelectionContext> {
-    return getTaskSelectionContext(this.db, params);
+    return getTaskSelectionContext(this.deps.db, params);
   }
 
   decryptConnectionCredential(
     stored: AiRuntimeEncryptedConnectionCredential,
   ): AiRuntimeConnectionCredential {
-    return decryptConnectionCredential(this.encryption, stored);
+    return decryptConnectionCredential(this.deps.encryption, stored);
   }
 
   getConnection(
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnection> {
-    return getConnection(this.db, userId, connectionId);
+    return getConnection(this.deps.db, userId, connectionId);
   }
 
   getAuthorizedConnectionOwners(
     connectionIds: string[],
   ): Promise<Map<string, string>> {
-    return getAuthorizedConnectionOwners(this.db, connectionIds);
+    return getAuthorizedConnectionOwners(this.deps.db, connectionIds);
   }
 
   listConnectedConnections(
     afterId: string | undefined,
     limit: number,
   ): Promise<AiRuntimeConnection[]> {
-    return listConnectedConnections(this.db, afterId, limit);
+    return listConnectedConnections(this.deps.db, afterId, limit);
   }
 
   replaceConnectionModelCatalog(
     params: ReplaceModelCatalogParams,
   ): Promise<boolean> {
-    return replaceConnectionModelCatalog(this.db, params);
+    return replaceConnectionModelCatalog(this.deps.db, params);
   }
 
   getConnectionCredential(
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnectionCredential> {
-    return getConnectionCredential(this.database, userId, connectionId);
+    return getConnectionCredential(this.deps, userId, connectionId);
   }
 
   saveSubscriptionCredential(
     params: SaveSubscriptionCredentialParams,
   ): Promise<void> {
-    return saveSubscriptionCredential(this.database, params);
+    return saveSubscriptionCredential(this.deps, params);
   }
 
   updateSubscriptionAuthWork(
     params: UpdateSubscriptionAuthWorkParams,
   ): Promise<number> {
-    return updateSubscriptionAuthWork(this.database, params);
+    return updateSubscriptionAuthWork(this.deps, params);
   }
 
   claimSubscriptionRefresh(
     params: ClaimSubscriptionRefreshParams,
   ): Promise<SubscriptionRefreshClaim> {
-    return claimSubscriptionRefresh(this.db, params);
+    return claimSubscriptionRefresh(this.deps.db, params);
   }
 
   releaseSubscriptionRefresh(
     params: ReleaseSubscriptionRefreshParams,
   ): Promise<void> {
-    return releaseSubscriptionRefresh(this.db, params);
+    return releaseSubscriptionRefresh(this.deps.db, params);
   }
 
   connectCodexSubscription(
     params: ConnectCodexSubscriptionParams,
   ): Promise<AiRuntimeConnection> {
-    return connectCodexSubscription(this.database, params);
+    return connectCodexSubscription(this.deps, params);
   }
 
   requireSubscriptionReauthentication(
     params: RequireReauthenticationParams,
   ): Promise<void> {
-    return requireSubscriptionReauthentication(this.db, params);
+    return requireSubscriptionReauthentication(this.deps.db, params);
   }
 
   revokeConnection(userId: string, connectionId: string): Promise<void> {
-    return revokeConnection(this.db, userId, connectionId);
+    return revokeConnection(this.deps.db, userId, connectionId);
   }
 
   saveOpenRouterCredential(
     params: SaveOpenRouterCredentialParams,
   ): Promise<AiRuntimeConnection> {
-    return saveOpenRouterCredential(this.database, params);
+    return saveOpenRouterCredential(this.deps, params);
   }
 
   setConnectionValidation(
     params: SetConnectionValidationParams,
   ): Promise<AiRuntimeConnection> {
-    return setConnectionValidation(this.db, params);
+    return setConnectionValidation(this.deps.db, params);
   }
 
   createSession(
     params: SessionRequestParams,
   ): Promise<AiExecutionSessionBinding> {
-    return createSession(this.db, params);
+    return createSession(this.deps.db, params);
   }
 
   resolveConversationRestart(
     params: ResolveConversationRestartParams,
   ): Promise<ConversationRestartTarget> {
-    return resolveConversationRestart(this.db, params);
+    return resolveConversationRestart(this.deps.db, params);
   }
 
   restartConversation(params: RestartConversationParams): Promise<{
@@ -241,7 +240,7 @@ export class AiRuntimeStorage {
     execution: AiExecution;
     created: boolean;
   }> {
-    return restartConversation(this.db, params);
+    return restartConversation(this.deps.db, params);
   }
 
   getExecutionIfExists(
@@ -249,26 +248,31 @@ export class AiRuntimeStorage {
     executionId: string,
     capabilities: AiRuntimeCapabilitySnapshot,
   ): Promise<AiExecution | undefined> {
-    return getExecutionIfExists(this.db, userId, executionId, capabilities);
+    return getExecutionIfExists(
+      this.deps.db,
+      userId,
+      executionId,
+      capabilities,
+    );
   }
 
   resolveSession(
     params: SessionRequestParams,
   ): Promise<AiExecutionSessionBinding> {
-    return resolveSession(this.db, params);
+    return resolveSession(this.deps.db, params);
   }
 
   getThreadSessionConnectionId(
     userId: string,
     memexThreadId: string,
   ): Promise<string | undefined> {
-    return getThreadSessionConnectionId(this.db, userId, memexThreadId);
+    return getThreadSessionConnectionId(this.deps.db, userId, memexThreadId);
   }
 
   listConversationTurns(
     params: ConversationTurnsParams,
   ): Promise<AiExecutionConversationTurn[]> {
-    return listConversationTurns(this.db, params);
+    return listConversationTurns(this.deps.db, params);
   }
 
   getSession(
@@ -276,7 +280,7 @@ export class AiRuntimeStorage {
     sessionId: string,
     capabilities: AiRuntimeCapabilitySnapshot,
   ): Promise<AiExecutionSessionBinding> {
-    return getSession(this.db, userId, sessionId, capabilities);
+    return getSession(this.deps.db, userId, sessionId, capabilities);
   }
 
   getRecentConnectionCheckpoints(params: RecentCheckpointsParams): Promise<
@@ -289,11 +293,11 @@ export class AiRuntimeStorage {
       };
     }>
   > {
-    return getRecentConnectionCheckpoints(this.db, params);
+    return getRecentConnectionCheckpoints(this.deps.db, params);
   }
 
   createExecution(params: CreateExecutionParams): Promise<AiExecution> {
-    return createExecution(this.db, params);
+    return createExecution(this.deps.db, params);
   }
 
   getExecution(
@@ -301,31 +305,31 @@ export class AiRuntimeStorage {
     executionId: string,
     options: { includeLastEventSequence?: boolean } = {},
   ): Promise<AiExecution> {
-    return getExecution(this.db, userId, executionId, options);
+    return getExecution(this.deps.db, userId, executionId, options);
   }
 
   updateExecution(params: UpdateExecutionParams): Promise<void> {
-    return updateExecution(this.db, params);
+    return updateExecution(this.deps.db, params);
   }
 
   startExecutionAttempt(
     params: StartExecutionAttemptParams,
   ): Promise<AiRuntimeEncryptedConnectionCredential> {
-    return startExecutionAttempt(this.db, params);
+    return startExecutionAttempt(this.deps.db, params);
   }
 
   commitCheckpoint(params: CommitCheckpointParams): Promise<void> {
-    return commitCheckpoint(this.db, params);
+    return commitCheckpoint(this.deps.db, params);
   }
 
   releaseSessionLease(params: SessionLeaseParams): Promise<void> {
-    return releaseSessionLease(this.db, params);
+    return releaseSessionLease(this.deps.db, params);
   }
 
   getTaskPreference(
     params: TaskPreferenceKey,
   ): Promise<AiRuntimeTaskPreference | null> {
-    return getTaskPreference(this.db, params);
+    return getTaskPreference(this.deps.db, params);
   }
 
   putTaskPreference(params: PutTaskPreferenceParams): Promise<{
@@ -335,11 +339,11 @@ export class AiRuntimeStorage {
     betaEnabled: boolean;
     updatedAt: string;
   }> {
-    return putTaskPreference(this.db, params);
+    return putTaskPreference(this.deps.db, params);
   }
 
   deleteTaskPreference(params: TaskPreferenceKey): Promise<void> {
-    return deleteTaskPreference(this.db, params);
+    return deleteTaskPreference(this.deps.db, params);
   }
 
   listEvents(
@@ -347,38 +351,38 @@ export class AiRuntimeStorage {
     executionId: string,
     after: number,
   ): Promise<AiExecutionEvent[]> {
-    return listEvents(this.db, userId, executionId, after);
+    return listEvents(this.deps.db, userId, executionId, after);
   }
 
   hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean> {
-    return hasTerminalEventThrough(this.db, params);
+    return hasTerminalEventThrough(this.deps.db, params);
   }
 
   appendEvent(params: AppendEventParams): Promise<AiExecutionEvent> {
-    return appendEvent(this.db, params);
+    return appendEvent(this.deps.db, params);
   }
 
   createApproval(params: CreateApprovalParams): Promise<void> {
-    return createApproval(this.db, params);
+    return createApproval(this.deps.db, params);
   }
 
   decideApproval(params: DecideApprovalParams): Promise<void> {
-    return decideApproval(this.db, params);
+    return decideApproval(this.deps.db, params);
   }
 
   createArtifact(params: CreateArtifactParams): Promise<void> {
-    return createArtifact(this.db, params);
+    return createArtifact(this.deps.db, params);
   }
 
   issueMcpToken(params: IssueMcpTokenParams): Promise<string> {
-    return issueMcpToken(this.db, params);
+    return issueMcpToken(this.deps.db, params);
   }
 
   revokeMcpTokens(executionId: string): Promise<void> {
-    return revokeMcpTokens(this.db, executionId);
+    return revokeMcpTokens(this.deps.db, executionId);
   }
 
   persistChatExecution(params: PersistChatExecutionParams): Promise<void> {
-    return persistChatExecution(this.db, params);
+    return persistChatExecution(this.deps.db, params);
   }
 }

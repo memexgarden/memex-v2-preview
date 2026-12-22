@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "../../core/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type {
+  AiRuntimeStorageInterface,
   AiRuntimeConnectionCredential,
   UpdateSubscriptionAuthWorkParams,
 } from "../../provider-state/types";
@@ -128,11 +128,11 @@ function createLogic(
     claudeCredential("rotated", Date.now() + 10 * HOUR),
 ) {
   const refresher = { refresh: vi.fn(refresh) };
-  const logic = new SubscriptionCredentialLogic(
-    row as unknown as AiRuntimeStorage,
+  const logic = new SubscriptionCredentialLogic({
+    storage: row as unknown as AiRuntimeStorageInterface,
     files,
     refresher,
-  );
+  });
   return { logic, refresher };
 }
 

@@ -2,11 +2,11 @@ import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
 import {
   type CompatibleApiProvider,
   isCompatibleApiProvider,
-  OPENROUTER_API_BASE_URL,
   parseCompatibleApiKeyCredential,
   PROVIDER_API_BASE_URLS,
   serializeCompatibleApiKeyCredential,
 } from "./api-key-credential";
+import { OPENROUTER_API_BASE_URL } from "../types";
 
 export async function validateApiKey(
   provider: AiRuntimeProvider,

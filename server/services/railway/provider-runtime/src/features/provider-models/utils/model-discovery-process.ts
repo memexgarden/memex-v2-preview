@@ -1,4 +1,4 @@
-import type { RuntimeProcessHandle } from "../../provider-execution/utils/process-executor";
+import type { RuntimeProcessHandle } from "../../provider-execution/types";
 
 export function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;

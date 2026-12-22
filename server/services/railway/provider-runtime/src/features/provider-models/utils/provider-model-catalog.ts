@@ -5,7 +5,6 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime";
-import type { ProcessExecutor } from "../../provider-execution/utils/process-executor";
 import { restoreNativeHomeBundle } from "../../provider-state/utils/native-home-bundle";
 import {
   listClaudeApiModels,
@@ -16,6 +15,7 @@ import { listCompatibleApiModels } from "./compatible-api-model-discovery";
 import { listGrokModels } from "./grok-model-discovery";
 import { listKimiSubscriptionModels } from "./kimi-model-discovery";
 import { listMuseModels } from "./muse-model-discovery";
+import type { ProcessExecutor } from "../../provider-execution/types";
 
 interface ProviderCommands {
   codex: string;

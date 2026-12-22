@@ -1,6 +1,7 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeConnection } from "../../core/types";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { SubscriptionCredentialLogic } from "./subscription-credential-logic";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import type { SubscriptionCredentialOwner } from "../types";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 
 const PAGE_SIZE = 100;
@@ -20,26 +21,27 @@ function isKeepAliveConnection(connection: AiRuntimeConnection): boolean {
   );
 }
 
+interface SubscriptionKeepAliveLogicDeps {
+  storage: Pick<AiRuntimeStorageInterface, "listConnectedConnections">;
+  credentials: Pick<SubscriptionCredentialOwner, "refreshConnectionIfNeeded">;
+}
+
 /**
  * Checks connected Claude and Codex subscription accounts at startup and
  * daily. Refreshes credentials when they reach the age or expiry threshold
  * and marks revoked logins for reauthentication.
  */
-export class SubscriptionKeepAliveLogic {
+export class SubscriptionKeepAliveLogic extends Logic<
+  SubscriptionKeepAliveLogicDeps,
+  Record<string, never>
+> {
   private timer?: NodeJS.Timeout;
   private readonly abort = new AbortController();
   private cycle?: Promise<void>;
 
-  constructor(
-    private readonly storage: Pick<
-      AiRuntimeStorage,
-      "listConnectedConnections"
-    >,
-    private readonly credentials: Pick<
-      SubscriptionCredentialLogic,
-      "refreshConnectionIfNeeded"
-    >,
-  ) {}
+  constructor(deps: SubscriptionKeepAliveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   /** Sweeps once at boot, which catches up a day missed while the runtime slept. */
   start(): void {
@@ -92,7 +94,7 @@ export class SubscriptionKeepAliveLogic {
     const counts = { refreshed: 0, fresh: 0, failed: 0 };
     let afterId: string | undefined;
     while (!this.abort.signal.aborted) {
-      const connections = await this.storage.listConnectedConnections(
+      const connections = await this.deps.storage.listConnectedConnections(
         afterId,
         PAGE_SIZE,
       );
@@ -119,7 +121,7 @@ export class SubscriptionKeepAliveLogic {
     try {
       // Shares the single-flight map and the Postgres claim with runs,
       // which re-checks the persisted time after another replica's refresh.
-      const result = await this.credentials.refreshConnectionIfNeeded({
+      const result = await this.deps.credentials.refreshConnectionIfNeeded({
         userId: connection.userId,
         connectionId: connection.id,
         keepAliveAfterMs: KEEP_ALIVE_AFTER_MS,

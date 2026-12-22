@@ -1,10 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import type { ProcessExecutor, RuntimeProcessHandle } from "./process-executor";
 import {
   getRecord,
   getString,
 } from "../../provider-adapters/adapters/provider-runtime-adapter";
+import {
+  MUSE_AUTH_FILE,
+  type ProcessExecutor,
+  type RuntimeProcessHandle,
+} from "../types";
 
 // MSP requires UUIDv7 command IDs, independently of JSON-RPC request IDs.
 export function museCommandId(): string {
@@ -15,8 +19,6 @@ export function museCommandId(): string {
   const hex = bytes.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
-
-export const MUSE_AUTH_FILE = ".config/muse/auth.json";
 
 export function museEnvironment(nativeHome: string): Record<string, string> {
   return {

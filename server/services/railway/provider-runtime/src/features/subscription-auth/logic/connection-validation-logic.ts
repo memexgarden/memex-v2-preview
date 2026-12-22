@@ -1,25 +1,36 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
 import type { SubscriptionConnectionValidationServiceInterface } from "../services/types";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 
-export class ConnectionValidationLogic {
-  constructor(
-    private readonly storage: AiRuntimeStorage,
-    private readonly credentials: SubscriptionCredentialOwner,
-    private readonly subscriptions: SubscriptionConnectionValidationServiceInterface,
-    private readonly validateApiKey: (
-      provider: AiRuntimeProvider,
-      credential: string,
-    ) => Promise<string>,
-  ) {}
+interface ConnectionValidationLogicDeps {
+  storage: Pick<
+    AiRuntimeStorageInterface,
+    "getConnection" | "getConnectionCredential" | "setConnectionValidation"
+  >;
+  credentials: Pick<SubscriptionCredentialOwner, "acquire">;
+  subscriptions: SubscriptionConnectionValidationServiceInterface;
+  validateApiKey: (
+    provider: AiRuntimeProvider,
+    credential: string,
+  ) => Promise<string>;
+}
+
+export class ConnectionValidationLogic extends Logic<
+  ConnectionValidationLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ConnectionValidationLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async validate(
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnection> {
-    const stored = await this.storage.getConnectionCredential(
+    const stored = await this.deps.storage.getConnectionCredential(
       userId,
       connectionId,
     );
@@ -28,14 +39,14 @@ export class ConnectionValidationLogic {
       authMode === "subscription" &&
       (provider === "codex" || provider === "claude" || provider === "muse")
     ) {
-      const lease = await this.credentials.acquire({
+      const lease = await this.deps.credentials.acquire({
         userId,
         connectionId,
         forValidation: true,
       });
       try {
         try {
-          await this.subscriptions.validate({
+          await this.deps.subscriptions.validate({
             provider,
             credential: lease.credential,
             nativeHome: lease.path,
@@ -52,14 +63,14 @@ export class ConnectionValidationLogic {
       } finally {
         await lease.close();
       }
-      return this.storage.getConnection(userId, connectionId);
+      return this.deps.storage.getConnection(userId, connectionId);
     }
 
     try {
       if (authMode === "api_key")
-        await this.validateApiKey(provider, stored.credential);
+        await this.deps.validateApiKey(provider, stored.credential);
       else
-        await this.subscriptions.validate({
+        await this.deps.subscriptions.validate({
           provider,
           credential: stored.credential,
         });
@@ -70,7 +81,7 @@ export class ConnectionValidationLogic {
           error instanceof Error ? error.message : "",
         )
       ) {
-        await this.storage.setConnectionValidation({
+        await this.deps.storage.setConnectionValidation({
           userId,
           connectionId,
           credentialIv: stored.credentialIv,
@@ -80,7 +91,7 @@ export class ConnectionValidationLogic {
       }
       throw error;
     }
-    return this.storage.setConnectionValidation({
+    return this.deps.storage.setConnectionValidation({
       userId,
       connectionId,
       credentialIv: stored.credentialIv,

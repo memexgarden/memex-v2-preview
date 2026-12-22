@@ -2,8 +2,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AiExecutionEvent } from "@app/common/features/ai-runtime";
 import { corsHeaders } from "../../core/utils/request-headers";
 import { encodeNdjson } from "../../core/utils/http";
-import type { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type {
+  AiRuntimeStorageInterface,
+  AppendOnlyEventPublisher,
+} from "../../provider-state/types";
 import type { ExecutionRequestLogic } from "../logic/execution-request-logic";
 
 function isTerminalEvent(event: AiExecutionEvent): boolean {
@@ -17,8 +19,8 @@ export async function streamExecution(params: {
   executionId: string;
   after: number;
   executionRequests: Pick<ExecutionRequestLogic, "getExecution">;
-  eventPublisher: Pick<DurableEventPublisher, "subscribe" | "listAfter">;
-  storage: Pick<AiRuntimeStorage, "hasTerminalEventThrough">;
+  eventPublisher: Pick<AppendOnlyEventPublisher, "subscribe" | "listAfter">;
+  storage: Pick<AiRuntimeStorageInterface, "hasTerminalEventThrough">;
 }): Promise<void> {
   const startedAt = performance.now();
   await params.executionRequests.getExecution(

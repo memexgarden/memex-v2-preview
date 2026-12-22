@@ -9,17 +9,19 @@ import type {
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
 import { buildCurrentTurn } from "./prompt";
 import { toHttpMcpServers } from "./mcp";
-import type { ProcessLaunchSpec } from "../../provider-execution/utils/process-executor";
 import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
   isProviderWebSearchEnabled,
-  type ProviderFrameResult,
-  type ProviderLaunchContext,
-  type ProviderProtocolSession,
-  type ProviderProcessAdapter,
 } from "./provider-runtime-adapter";
+import type { ProcessLaunchSpec } from "../../provider-execution/types";
+import type {
+  ProviderFrameResult,
+  ProviderLaunchContext,
+  ProviderProtocolSession,
+  ProviderProcessAdapter,
+} from "../types";
 
 const capabilities: AiRuntimeCapabilitySnapshot = {
   version: 1,

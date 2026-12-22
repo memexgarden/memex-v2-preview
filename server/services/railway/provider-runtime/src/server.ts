@@ -71,6 +71,7 @@ import { NativeStateHomeManager } from "./features/provider-state/utils/native-s
 import { ObjectStorageNativeStateCheckpointStore } from "./features/provider-state/utils/object-storage-state-checkpoint-store";
 import { streamExecution } from "./features/provider-execution/utils/stream-execution";
 import { AiRuntimeStorage } from "./features/provider-state/storage/ai-runtime-storage";
+import { CodexSessionStateStorage } from "./features/provider-state/storage/codex-session-state-storage";
 import { applyBackendNetworkDefaults } from "../../../../launcher/network-defaults.mjs";
 
 applyBackendNetworkDefaults();
@@ -86,22 +87,22 @@ const { admin: authAdmin } = createClient(env.apiUrl, env.authKey, {
   global: { fetch: withMemexApiRequests(fetch, [env.apiUrl]) },
 }).auth;
 const encryption = new RuntimeEncryption(env.encryptionKey);
-const storage = new AiRuntimeStorage(db, encryption);
+const storage = new AiRuntimeStorage({ db, encryption });
 const processes = new NodeProcessExecutor(
   readProviderProcessEnvironment(process.env),
 );
-const credentials = new SubscriptionCredentialLogic(
+const credentials = new SubscriptionCredentialLogic({
   storage,
-  new SubscriptionCredentialFiles(env.authRoot, encryption),
-  new SubscriptionTokenRefreshService({
+  files: new SubscriptionCredentialFiles(env.authRoot, encryption),
+  refresher: new SubscriptionTokenRefreshService({
     processes,
     codexCommand: env.codexCommand,
   }),
-);
-const subscriptionKeepAlive = new SubscriptionKeepAliveLogic(
+});
+const subscriptionKeepAlive = new SubscriptionKeepAliveLogic({
   storage,
   credentials,
-);
+});
 const modelCatalog = new ProviderModelCatalog(processes, {
   codex: env.codexCommand,
   claude: env.claudeCommand,
@@ -113,18 +114,19 @@ const modelCatalog = new ProviderModelCatalog(processes, {
 const modelCatalogRefresh = new ModelCatalogRefreshLogic({
   storage: {
     aiRuntime: storage,
-    providerModelCatalog: new ProviderModelCatalogStorage(db),
+    providerModelCatalog: new ProviderModelCatalogStorage({ db }),
   },
   discover: (account) => connections.discoverModels(account),
 });
+const codexSessionState = new CodexSessionStateStorage();
 const adapters = new ProviderAdapterRegistry([
-  new CodexAppServerAdapter(env.codexCommand),
+  new CodexAppServerAdapter(env.codexCommand, codexSessionState),
   new ClaudeCodeAdapter(env.claudeCommand),
   new GrokAcpAdapter(env.grokCommand),
   new MuseSessionAdapter(env.museCommand),
   new KimiAcpAdapter(env.kimiCommand),
   new QwenAcpAdapter(env.qwenCommand),
-  new OpenRouterCodexAdapter(env.codexCommand),
+  new OpenRouterCodexAdapter(env.codexCommand, codexSessionState),
 ]);
 const eventPublisher = new DurableEventPublisher(storage);
 const executionCapacity = new ExecutionCapacity({
@@ -153,11 +155,12 @@ const executionCoordinator = new ExecutionCoordinator(
   executionCapacity,
 );
 const taskPreferences = new TaskPreferenceLogic({ storage });
-const taskSelection = new TaskSelectionLogic(
+const taskSelection = new TaskSelectionLogic({
   storage,
-  listConnectionModelsForUser,
-  (connection) => modelCatalogRefresh.listCached(connection),
-);
+  listConnectionModels: listConnectionModelsForUser,
+  listCachedConnectionModels: (connection) =>
+    modelCatalogRefresh.listCached(connection),
+});
 const executionRequests = new ExecutionRequestLogic({
   storage,
   createForTask: (userId, taskKind, prepareRequest) =>
@@ -199,16 +202,19 @@ const connections = new ProviderConnectionsLogic({
 });
 
 const grokIdentity = new GrokIdentityService();
-const nativeValidation = new NativeSubscriptionValidationService(processes, {
-  codex: env.codexCommand,
-  claude: env.claudeCommand,
-  muse: env.museCommand,
+const nativeValidation = new NativeSubscriptionValidationService({
+  processes,
+  commands: {
+    codex: env.codexCommand,
+    claude: env.claudeCommand,
+    muse: env.museCommand,
+  },
 });
 const kimiValidation = new KimiSubscriptionValidationService();
-const connectionValidation = new ConnectionValidationLogic(
+const connectionValidation = new ConnectionValidationLogic({
   storage,
   credentials,
-  {
+  subscriptions: {
     async validate(params) {
       if (params.provider === "grok") {
         await grokIdentity.verifyFreshLogin(params.credential);
@@ -220,7 +226,7 @@ const connectionValidation = new ConnectionValidationLogic(
     },
   },
   validateApiKey,
-);
+});
 const logins = createLoginBridges({
   env,
   subscriptionAuth,

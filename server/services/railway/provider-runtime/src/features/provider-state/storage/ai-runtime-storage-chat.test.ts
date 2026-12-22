@@ -63,7 +63,10 @@ function setup(...answers: Parameters<typeof createRecordedDatabase>[0]) {
   const database = createRecordedDatabase(answers);
   return {
     ...database,
-    storage: new AiRuntimeStorage(database.db, testEncryption),
+    storage: new AiRuntimeStorage({
+      db: database.db,
+      encryption: testEncryption,
+    }),
   };
 }
 

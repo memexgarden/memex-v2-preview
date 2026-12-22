@@ -4,19 +4,13 @@ import type {
   AiExecutionEvent,
   AiExecutionEventPayload,
 } from "../../core/types";
-import { AiRuntimeStorage } from "../storage/ai-runtime-storage";
-
-type EventListener = (event: AiExecutionEvent) => void;
-type MessageDeltaPayload = Extract<
-  AiExecutionEventPayload,
-  { type: "message_delta" | "reasoning_delta" }
->;
-
-interface EventAppendInput {
-  execution: AiExecution;
-  payload: AiExecutionEventPayload;
-  providerEventId?: string;
-}
+import type {
+  AiRuntimeStorageInterface,
+  EventListener,
+  MessageDeltaPayload,
+  EventAppendInput,
+  AppendOnlyEventPublisher,
+} from "../types";
 
 const STREAM_DELTA_FLUSH_INTERVAL_MS = 32;
 
@@ -25,23 +19,6 @@ interface PendingMessageDelta {
   payload: MessageDeltaPayload;
   providerEventId?: string;
   timeout: ReturnType<typeof setTimeout>;
-}
-
-export interface AppendOnlyEventPublisher {
-  append(params: EventAppendInput): Promise<AiExecutionEvent>;
-  appendLive(params: EventAppendInput): AiExecutionEvent;
-  bufferMessageDelta(params: {
-    execution: AiExecution;
-    payload: MessageDeltaPayload;
-    providerEventId?: string;
-  }): void;
-  flush(executionId: string): Promise<number | undefined>;
-  listAfter(
-    userId: string,
-    executionId: string,
-    sequence: number,
-  ): Promise<AiExecutionEvent[]>;
-  subscribe(executionId: string, listener: EventListener): () => void;
 }
 
 export class DurableEventPublisher implements AppendOnlyEventPublisher {
@@ -62,7 +39,12 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     Map<number, AiExecutionEvent>
   >();
 
-  constructor(private readonly storage: AiRuntimeStorage) {}
+  constructor(
+    private readonly storage: Pick<
+      AiRuntimeStorageInterface,
+      "appendEvent" | "createApproval" | "createArtifact" | "listEvents"
+    >,
+  ) {}
 
   async append(params: EventAppendInput): Promise<AiExecutionEvent> {
     this.dispatchPendingMessageDelta(params.execution.id);

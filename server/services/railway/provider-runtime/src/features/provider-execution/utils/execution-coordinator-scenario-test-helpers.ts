@@ -8,25 +8,26 @@ import type {
   AiRuntimeConnection,
 } from "../../core/types";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
-import type {
-  ProviderFrameResult,
-  ProviderLaunchContext,
-  ProviderProtocolSession,
-} from "../../provider-adapters/adapters/provider-runtime-adapter";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ExecutionCoordinator } from "./execution-coordinator";
+import type { ProviderProcessRunner } from "./provider-process-runner";
+import type { ExecutionWorkspaceManager } from "./workspace-manager";
 import type {
   RuntimeOutputLine,
   RuntimeProcessExit,
   RuntimeProcessHandle,
-} from "./process-executor";
-import type { ProviderProcessRunner } from "./provider-process-runner";
-import type { ExecutionWorkspaceManager } from "./workspace-manager";
+} from "../types";
+import type {
+  ProviderFrameResult,
+  ProviderLaunchContext,
+  ProviderProtocolSession,
+} from "../../provider-adapters/types";
 
 type Params = Record<string, unknown>;
 type CoordinatorParameters = ConstructorParameters<typeof ExecutionCoordinator>;
-type StorageOperations = CoordinatorParameters[0];
+type StorageOperations = CoordinatorParameters[0] &
+  ConstructorParameters<typeof DurableEventPublisher>[0];
 type StorageAnswers = Partial<
   Record<keyof StorageOperations, (...args: never[]) => unknown>
 >;

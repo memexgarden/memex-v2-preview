@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AiExecutionRequest,
   AiRuntimeConnection,
@@ -11,8 +12,10 @@ import {
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
 } from "@app/common/features/ai-runtime/model-selection";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { AiRuntimeTaskSelectionContext } from "../../provider-state/types";
+import type {
+  AiRuntimeStorageInterface,
+  AiRuntimeTaskSelectionContext,
+} from "../../provider-state/types";
 import { resolveModelThinkingLevel } from "../../provider-models/utils/model-catalog-policy";
 import {
   defaultBackgroundModel,
@@ -33,28 +36,35 @@ interface TaskSelectionParams {
   persistPreference?: boolean;
 }
 
+interface TaskSelectionLogicDeps {
+  storage: Pick<
+    AiRuntimeStorageInterface,
+    "getTaskSelectionContext" | "putTaskPreference"
+  >;
+  listConnectionModels: (params: {
+    userId: string;
+    connectionId: string;
+    connection?: AiRuntimeConnection;
+    /** Required for OpenRouter, whose shared catalog is never listed in full. */
+    modelIds?: string[];
+  }) => Promise<AiRuntimeModel[]>;
+  /** The cached models of a connection that is not connected right now. */
+  listCachedConnectionModels: (
+    connection: AiRuntimeConnection,
+  ) => Promise<AiRuntimeModel[]>;
+}
+
 /** Resolves every task's provider/model choice through the user's linked accounts. */
-export class TaskSelectionLogic {
-  constructor(
-    private readonly storage: Pick<
-      AiRuntimeStorage,
-      "getTaskSelectionContext" | "putTaskPreference"
-    >,
-    private readonly listConnectionModels: (params: {
-      userId: string;
-      connectionId: string;
-      connection?: AiRuntimeConnection;
-      /** Required for OpenRouter, whose shared catalog is never listed in full. */
-      modelIds?: string[];
-    }) => Promise<AiRuntimeModel[]>,
-    /** The cached models of a connection that is not connected right now. */
-    private readonly listCachedConnectionModels: (
-      connection: AiRuntimeConnection,
-    ) => Promise<AiRuntimeModel[]>,
-  ) {}
+export class TaskSelectionLogic extends Logic<
+  TaskSelectionLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: TaskSelectionLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async resolve(params: TaskSelectionParams): Promise<AiRuntimeTaskSelection> {
-    const context = await this.storage.getTaskSelectionContext(params);
+    const context = await this.deps.storage.getTaskSelectionContext(params);
     return this.resolveLoaded(params, context);
   }
 
@@ -72,7 +82,7 @@ export class TaskSelectionLogic {
     const fast = params.requestedSpeed === "fast";
     let model: AiRuntimeModel | undefined;
     if (fast || (requestedThinkingLevel && requestedThinkingLevel !== "auto")) {
-      const models = await this.listConnectionModels({
+      const models = await this.deps.listConnectionModels({
         userId: params.userId,
         connectionId: selection.connection.id,
         connection: selection.connection,
@@ -251,7 +261,7 @@ export class TaskSelectionLogic {
           taskPreference?.betaEnabled !== true ||
           savedTaskModel !== (taskPreference?.modelId ?? null))
       ) {
-        await this.storage.putTaskPreference({
+        await this.deps.storage.putTaskPreference({
           userId: params.userId,
           taskKind: params.taskKind,
           connectionId: null,
@@ -285,14 +295,14 @@ export class TaskSelectionLogic {
         unavailable
           ? modelCapability(
               resolveCatalogModel(
-                await this.listCachedConnectionModels(unavailable),
+                await this.deps.listCachedConnectionModels(unavailable),
                 modelId,
               ),
             )
           : undefined;
       for (const candidate of connected) {
         const fallback = equivalentBackgroundModel(
-          await this.listConnectionModels({
+          await this.deps.listConnectionModels({
             userId: params.userId,
             connectionId: candidate.id,
             connection: candidate,
@@ -327,7 +337,7 @@ export class TaskSelectionLogic {
       let found = false;
       for (const candidate of eligible) {
         try {
-          const models = await this.listConnectionModels({
+          const models = await this.deps.listConnectionModels({
             userId: params.userId,
             connectionId: candidate.id,
             connection: candidate,
@@ -355,7 +365,7 @@ export class TaskSelectionLogic {
         selectedModelId === AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID)
     ) {
       // OpenRouter has no account default model; Codex needs a slug.
-      const models = await this.listConnectionModels({
+      const models = await this.deps.listConnectionModels({
         userId: params.userId,
         connectionId: connection.id,
         connection,
@@ -368,7 +378,7 @@ export class TaskSelectionLogic {
         );
     }
     if (backgroundTask) {
-      const models = await this.listConnectionModels({
+      const models = await this.deps.listConnectionModels({
         userId: params.userId,
         connectionId: connection.id,
         connection,

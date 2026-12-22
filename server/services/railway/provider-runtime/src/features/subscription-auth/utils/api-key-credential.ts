@@ -15,8 +15,6 @@ export const PROVIDER_API_BASE_URLS = {
   ],
 } as const;
 
-export const OPENROUTER_API_BASE_URL = "https://openrouter.ai/api/v1";
-
 export type CompatibleApiProvider = keyof typeof PROVIDER_API_BASE_URLS;
 
 export function isCompatibleApiProvider(

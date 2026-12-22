@@ -5,10 +5,8 @@ import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/service";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import type {
-  NativeStateCheckpoint,
-  NativeStateCheckpointStore,
-} from "./native-state-home";
+import type { NativeStateCheckpointStore } from "./native-state-home";
+import type { NativeStateCheckpoint } from "../types";
 
 interface StateBundle {
   version: 1;

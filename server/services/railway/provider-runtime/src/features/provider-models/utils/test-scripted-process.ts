@@ -4,7 +4,7 @@ import type {
   RuntimeOutputLine,
   RuntimeProcessExit,
   RuntimeProcessHandle,
-} from "../../provider-execution/utils/process-executor";
+} from "../../provider-execution/types";
 
 type JsonRpcMessage = { id?: string; method?: string; [key: string]: unknown };
 

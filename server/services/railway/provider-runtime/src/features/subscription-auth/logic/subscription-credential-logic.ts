@@ -1,9 +1,12 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
-import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
+import type {
+  AiRuntimeStorageInterface,
+  SubscriptionCredentialFilesInterface,
+  AiRuntimeConnectionCredential,
+} from "../../provider-state/types";
 import {
   InvalidSubscriptionCredentialError,
   captureClaudeCredential,
@@ -11,12 +14,12 @@ import {
   captureMuseCredential,
   restoreNativeHomeBundle,
 } from "../../provider-state/utils/native-home-bundle";
-import { MUSE_AUTH_FILE } from "../../provider-execution/utils/muse-host";
-import type { SubscriptionTokenRefreshServiceInterface } from "../services/subscription-token-refresh-service";
+import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import type {
   RefreshSubscriptionConnectionResult,
   SubscriptionCredentialLease,
   SubscriptionCredentialOwner,
+  SubscriptionTokenRefreshServiceInterface,
 } from "../types";
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
 import { awaitWithSignal } from "../utils/subscription-credential-helpers";
@@ -24,8 +27,23 @@ import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
 
+interface SubscriptionCredentialLogicDeps {
+  storage: Pick<
+    AiRuntimeStorageInterface,
+    | "claimSubscriptionRefresh"
+    | "getConnectionCredential"
+    | "releaseSubscriptionRefresh"
+    | "updateSubscriptionAuthWork"
+  >;
+  files: SubscriptionCredentialFilesInterface;
+  refresher: SubscriptionTokenRefreshServiceInterface;
+}
+
 /** Independent native homes; credential writes are fenced by their read version. */
-export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner {
+export class SubscriptionCredentialLogic
+  extends Logic<SubscriptionCredentialLogicDeps, Record<string, never>>
+  implements SubscriptionCredentialOwner
+{
   private readonly shutdownController = new AbortController();
   private readonly active = new Set<AbortController>();
   private readonly inFlightRefreshes = new Map<
@@ -33,11 +51,9 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
     Promise<RefreshSubscriptionConnectionResult>
   >();
 
-  constructor(
-    private readonly storage: AiRuntimeStorage,
-    private readonly files: SubscriptionCredentialFiles,
-    private readonly refresher: SubscriptionTokenRefreshServiceInterface,
-  ) {}
+  constructor(deps: SubscriptionCredentialLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   hasActiveRefreshes(): boolean {
     return this.inFlightRefreshes.size > 0;
@@ -74,7 +90,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
     const leadMs = params.refreshLeadMs ?? DEFAULT_PRE_CLI_REFRESH_LEAD_MS;
     const initial =
       params.connectionCredential ??
-      (await this.storage.getConnectionCredential(
+      (await this.deps.storage.getConnectionCredential(
         params.userId,
         params.connectionId,
       ));
@@ -114,8 +130,8 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
         continue;
       }
       const flight = runLockedSubscriptionRefresh({
-        storage: this.storage,
-        refresher: this.refresher,
+        storage: this.deps.storage,
+        refresher: this.deps.refresher,
         shutdownSignal: this.shutdownController.signal,
         userId: params.userId,
         connectionId: params.connectionId,
@@ -171,7 +187,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
       controller.signal.throwIfAborted();
       let stored =
         params.connectionCredential ??
-        (await this.storage.getConnectionCredential(
+        (await this.deps.storage.getConnectionCredential(
           params.userId,
           params.connectionId,
         ));
@@ -205,22 +221,22 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
       if (stored.credentialWorkId) {
         // Preserve a rotation left by the old serialized runtime during
         // cutover. The version check elects a writer without a lease.
-        const previousPath = this.files.directory(
+        const previousPath = this.deps.files.directory(
           params.userId,
           params.connectionId,
           stored.credentialWorkId,
         );
         const recovered = await capture(
-          await this.files.read(previousPath),
+          await this.deps.files.read(previousPath),
           previousPath,
         );
-        await this.storage.updateSubscriptionAuthWork({
+        await this.deps.storage.updateSubscriptionAuthWork({
           ...owner,
           action: "commit",
           expectedVersion: stored.credentialVersion,
           credential: recovered,
         });
-        stored = await this.storage.getConnectionCredential(
+        stored = await this.deps.storage.getConnectionCredential(
           params.userId,
           params.connectionId,
         );
@@ -253,9 +269,9 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
         }
         rejectedCredential = undefined;
         if (credential === stored.credential) return;
-        await this.files.syncNativeCredential(path, fileName);
-        await this.files.persist(path, credential);
-        const version = await this.storage.updateSubscriptionAuthWork({
+        await this.deps.files.syncNativeCredential(path, fileName);
+        await this.deps.files.persist(path, credential);
+        const version = await this.deps.storage.updateSubscriptionAuthWork({
           ...owner,
           action: "commit",
           workId,
@@ -295,16 +311,16 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
         stored = refreshed.credential;
       }
       const workId = randomUUID();
-      const path = this.files.directory(
+      const path = this.deps.files.directory(
         params.userId,
         params.connectionId,
         workId,
       );
-      await this.files.prepare(path);
+      await this.deps.files.prepare(path);
       await params.prepare?.(path);
       await restoreNativeHomeBundle(stored.credential, path);
-      await this.files.syncNativeCredential(path, fileName);
-      await this.files.persist(path, stored.credential);
+      await this.deps.files.syncNativeCredential(path, fileName);
+      await this.deps.files.persist(path, stored.credential);
       if (failure) throw failure;
       controller.signal.throwIfAborted();
       console.warn("[provider-runtime] subscription_credential_work_started", {
@@ -347,7 +363,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
             if (rejectedCredential) throw rejectedCredential;
             controller.signal.throwIfAborted();
             if (superseded) return;
-            await this.storage.updateSubscriptionAuthWork({
+            await this.deps.storage.updateSubscriptionAuthWork({
               ...owner,
               action: "validate",
               workId,
@@ -363,7 +379,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
         requireReauthentication: async () => {
           await flush();
           if (superseded) return;
-          await this.storage.updateSubscriptionAuthWork({
+          await this.deps.storage.updateSubscriptionAuthWork({
             ...owner,
             action: "invalidate",
             workId,
@@ -379,7 +395,7 @@ export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner 
             try {
               await flush();
             } finally {
-              await this.files.remove(path);
+              await this.deps.files.remove(path);
             }
           } finally {
             this.active.delete(controller);

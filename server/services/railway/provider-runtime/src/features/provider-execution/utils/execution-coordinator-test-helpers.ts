@@ -6,7 +6,7 @@ import type {
   RuntimeOutputLine,
   RuntimeProcessExit,
   RuntimeProcessHandle,
-} from "./process-executor";
+} from "../types";
 
 export type Frame = Record<string, unknown>;
 export type LiveEvent = AiExecutionEvent;

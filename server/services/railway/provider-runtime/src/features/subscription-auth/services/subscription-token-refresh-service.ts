@@ -1,10 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  ProcessExecutor,
-  RuntimeProcessHandle,
-} from "../../provider-execution/utils/process-executor";
 import {
   InvalidSubscriptionCredentialError,
   captureCodexCredential,
@@ -13,6 +9,14 @@ import {
   restoreNativeHomeBundle,
 } from "../../provider-state/utils/native-home-bundle";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
+import type {
+  ProcessExecutor,
+  RuntimeProcessHandle,
+} from "../../provider-execution/types";
+import type {
+  SubscriptionTokenRefreshInput,
+  SubscriptionTokenRefreshServiceInterface,
+} from "../types";
 
 // Production OAuth token endpoint and first-party client ID of the pinned
 // official Claude Code CLI (verified against @anthropic-ai/claude-code).
@@ -28,16 +32,6 @@ const CLAUDE_DEFAULT_OAUTH_SCOPES = [
 
 const CLAUDE_REFRESH_TIMEOUT_MS = 30_000;
 const CODEX_REFRESH_TIMEOUT_MS = 30_000;
-
-export interface SubscriptionTokenRefreshInput {
-  provider: "claude" | "codex" | "muse";
-  credential: string;
-  signal?: AbortSignal;
-}
-
-export interface SubscriptionTokenRefreshServiceInterface {
-  refresh(params: SubscriptionTokenRefreshInput): Promise<string>;
-}
 
 interface ClaudeTokenErrorPayload {
   error?: unknown;
@@ -104,7 +98,7 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
       codexCommand?: string;
       fetch?: typeof globalThis.fetch;
       claudeTokenUrl?: string;
-    } = {},
+    },
   ) {}
 
   async refresh(params: SubscriptionTokenRefreshInput): Promise<string> {

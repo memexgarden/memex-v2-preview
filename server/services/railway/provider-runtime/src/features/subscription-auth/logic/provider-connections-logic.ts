@@ -8,11 +8,11 @@ import type {
   AiRuntimeConnection,
   AiRuntimeProvider,
 } from "../../core/types";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 
 interface ProviderConnectionsDeps {
   storage: Pick<
-    AiRuntimeStorage,
+    AiRuntimeStorageInterface,
     | "listConnections"
     | "getConnection"
     | "getConnectionCredential"

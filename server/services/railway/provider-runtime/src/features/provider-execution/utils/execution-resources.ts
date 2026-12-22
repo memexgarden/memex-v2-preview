@@ -3,20 +3,21 @@ import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import type {
   AiRuntimeConnectionCredential,
   AiRuntimeEncryptedConnectionCredential,
+  NativeStateHomeLease,
+  NativeStateHomeManagerInterface,
   SessionLeaseParams,
 } from "../../provider-state/types";
 import { restoreNativeHomeBundle } from "../../provider-state/utils/native-home-bundle";
-import type { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
 import type {
   SubscriptionCredentialLease,
   SubscriptionCredentialOwner,
 } from "../../subscription-auth/types";
 import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
 import type { ExecutionMcpProxy } from "./mcp-proxy";
-import type { RuntimeProcessHandle } from "./process-executor";
 import type { ExecutionWorkspaceManager } from "./workspace-manager";
+import type { RuntimeProcessHandle } from "../types";
 
-type NativeHome = Awaited<ReturnType<NativeStateHomeManager["acquire"]>>;
+type NativeHome = NativeStateHomeLease;
 type Workspace = Awaited<ReturnType<ExecutionWorkspaceManager["acquire"]>>;
 
 /**
@@ -50,7 +51,7 @@ export interface ProviderPreparationDeps {
     ): AiRuntimeConnectionCredential;
   };
   credentials: Pick<SubscriptionCredentialOwner, "acquire">;
-  stateHomes: Pick<NativeStateHomeManager, "acquire">;
+  stateHomes: Pick<NativeStateHomeManagerInterface, "acquire">;
   workspaces: Pick<ExecutionWorkspaceManager, "acquire">;
 }
 

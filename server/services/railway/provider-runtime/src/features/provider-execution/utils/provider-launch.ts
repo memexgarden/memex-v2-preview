@@ -1,6 +1,6 @@
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
-import type { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
+import type { ProviderAdapterRegistryInterface } from "../../provider-adapters/types";
 import type { AiRuntimeEncryptedConnectionCredential } from "../../provider-state/types";
 import type { ExecutionLatencyRecorder } from "./execution-latency";
 import { startMemexGateway } from "./execution-mcp-gateway";
@@ -24,7 +24,7 @@ type GatewayDeps = Parameters<typeof startMemexGateway>[0];
 export interface ProviderLaunchDeps extends ProviderPreparationDeps {
   storage: ProviderPreparationDeps["storage"] & GatewayDeps["storage"];
   memexMcpUrl: GatewayDeps["memexMcpUrl"];
-  adapters: Pick<ProviderAdapterRegistry, "get">;
+  adapters: Pick<ProviderAdapterRegistryInterface, "get">;
   processes: ProviderProcessRunner;
 }
 

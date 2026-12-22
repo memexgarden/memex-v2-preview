@@ -5,18 +5,20 @@ import type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeProvider,
 } from "../../core/types";
-import type { ProcessLaunchSpec } from "../../provider-execution/utils/process-executor";
 import { buildCurrentTurn } from "./prompt";
 import { toHttpMcpServers } from "./mcp";
 import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
-  type ProviderFrameResult,
-  type ProviderLaunchContext,
-  type ProviderProcessAdapter,
-  type ProviderProtocolSession,
 } from "./provider-runtime-adapter";
+import type { ProcessLaunchSpec } from "../../provider-execution/types";
+import type {
+  ProviderFrameResult,
+  ProviderLaunchContext,
+  ProviderProcessAdapter,
+  ProviderProtocolSession,
+} from "../types";
 
 interface AcpProviderLaunchConfiguration {
   args: string[];

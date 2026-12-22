@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { MUSE_AUTH_FILE } from "../../provider-execution/utils/muse-host";
+import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 
 export class InvalidSubscriptionCredentialError extends Error {
   constructor(message: string) {

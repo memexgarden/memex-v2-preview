@@ -2,9 +2,10 @@ import { mkdir, open, readFile, rename, rm, chmod } from "node:fs/promises";
 import { join, isAbsolute, dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { RuntimeEncryption } from "../../core/utils/encryption";
+import type { SubscriptionCredentialFilesInterface } from "../types";
 
 /** Recovery files must live on the service's persistent, encrypted volume. */
-export class SubscriptionCredentialFiles {
+export class SubscriptionCredentialFiles implements SubscriptionCredentialFilesInterface {
   constructor(
     private readonly root: string,
     private readonly encryption: RuntimeEncryption,

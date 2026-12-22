@@ -21,12 +21,16 @@ export interface ModelPrice {
   expirationDate: string | null;
 }
 
+interface ProviderModelCatalogStorageDeps {
+  db: SupabaseClient;
+}
+
 /** Reads the centrally refreshed OpenRouter and AI IQ catalogs. */
 export class ProviderModelCatalogStorage {
-  constructor(private readonly db: SupabaseClient) {}
+  constructor(private readonly deps: ProviderModelCatalogStorageDeps) {}
 
   async readCapabilities(signal?: AbortSignal): Promise<AiIqCatalog> {
-    let query = this.db
+    let query = this.deps.db
       .from("ai_model_capability_catalogs")
       .select("catalog")
       .eq("source", "ai_iq");
@@ -41,7 +45,7 @@ export class ProviderModelCatalogStorage {
   ): Promise<Record<string, unknown>[]> {
     const data: Record<string, unknown>[] = [];
     for (let offset = 0; ; offset += 500) {
-      let query = this.db
+      let query = this.deps.db
         .from("openrouter_models")
         .select(
           "id,input_price_per_million,output_price_per_million,context_window_tokens,release_date_unix_seconds,input_modalities,output_modalities,is_available,reasoning:raw_metadata->reasoning,supported_parameters:raw_metadata->supported_parameters,expiration_date:raw_metadata->>expiration_date",
@@ -62,7 +66,7 @@ export class ProviderModelCatalogStorage {
     isAvailable: boolean;
     supportsTools: boolean;
   }): Promise<Record<string, unknown>[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("openrouter_models")
       .select(
         "id,name,context_window_tokens,supports_thinking,reasoning:raw_metadata->reasoning,supported_parameters:raw_metadata->supported_parameters",

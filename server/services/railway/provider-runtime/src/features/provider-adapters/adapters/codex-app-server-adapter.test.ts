@@ -9,7 +9,8 @@ import {
   CodexAppServerAdapter,
   CodexProtocolSession,
 } from "./codex-app-server-adapter";
-import type { ProviderLaunchContext } from "./provider-runtime-adapter";
+import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
+import type { ProviderLaunchContext } from "../types";
 
 const MEMEX_SERVER = {
   id: "memex",
@@ -363,7 +364,10 @@ describe("CodexAppServerAdapter", () => {
     for (const file of ["config.toml", "environments.toml", "auth.json"]) {
       await writeFile(join(nativeHome, file), "x");
     }
-    const adapter = new CodexAppServerAdapter("/bin/codex");
+    const adapter = new CodexAppServerAdapter(
+      "/bin/codex",
+      new CodexSessionStateStorage(),
+    );
 
     const { launchSpec } = adapter.createSession(
       createContext({ nativeHome, authMode: "api_key" }),

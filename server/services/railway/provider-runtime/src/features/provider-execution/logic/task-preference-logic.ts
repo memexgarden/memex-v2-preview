@@ -5,11 +5,11 @@ import {
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
 } from "@app/common/features/ai-runtime/model-selection";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 
 interface TaskPreferenceDeps {
   storage: Pick<
-    AiRuntimeStorage,
+    AiRuntimeStorageInterface,
     "getConnection" | "getTaskPreference" | "putTaskPreference"
   >;
 }

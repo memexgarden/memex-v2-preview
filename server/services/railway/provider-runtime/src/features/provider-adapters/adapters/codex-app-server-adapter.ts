@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  ProviderFrameResult,
-  ProviderLaunchContext,
-  ProviderProtocolSession,
-  ProviderProcessAdapter,
-} from "./provider-runtime-adapter";
 import {
   getRecord,
   getString,
@@ -18,8 +12,7 @@ import type {
   AiExecution,
 } from "../../core/types";
 import { buildCurrentTurn } from "./prompt";
-import type { ProcessLaunchSpec } from "../../provider-execution/utils/process-executor";
-import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
+import type { CodexSessionStateStorageInterface } from "../../provider-state/types";
 import { codexCapabilities } from "./codex-capabilities";
 import { getMcpToolFailureMessage } from "./codex-app-server-adapter-helpers";
 import {
@@ -28,6 +21,13 @@ import {
   codexThreadMessage,
   codexTurnMessage,
 } from "../utils/codex-messages";
+import type { ProcessLaunchSpec } from "../../provider-execution/types";
+import type {
+  ProviderFrameResult,
+  ProviderLaunchContext,
+  ProviderProtocolSession,
+  ProviderProcessAdapter,
+} from "../types";
 
 const STEERING_RESPONSE_TIMEOUT_MS = 10_000;
 
@@ -494,9 +494,11 @@ export class CodexProtocolSession implements ProviderProtocolSession {
 export class CodexAppServerAdapter implements ProviderProcessAdapter {
   readonly provider = "codex" as const;
   readonly capabilities = codexCapabilities;
-  private readonly state = new CodexSessionStateStorage();
 
-  constructor(private readonly command: string) {}
+  constructor(
+    private readonly command: string,
+    private readonly state: CodexSessionStateStorageInterface,
+  ) {}
 
   createSession(context: ProviderLaunchContext): ProviderProtocolSession {
     if (context.session.nativeSessionId) {

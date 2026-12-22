@@ -1,22 +1,20 @@
 import type { AiExecution } from "../../core/types";
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
-import {
-  parseProviderFrame,
-  type ProviderProtocolSession,
-} from "../../provider-adapters/adapters/provider-runtime-adapter";
+import { parseProviderFrame } from "../../provider-adapters/adapters/provider-runtime-adapter";
 import type { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
   buildCitationRepairPrompt,
   canonicalizeAnswer,
 } from "./execution-citations";
 import type { ExecutionLatencyRecorder } from "./execution-latency";
-import type { RuntimeProcessHandle } from "./process-executor";
 import {
   publishProviderEvents,
   type ProviderEventContext,
   type ProviderTurn,
 } from "./provider-events";
 import type { ProviderExecutionSourceRegistry } from "./source-registry";
+import type { RuntimeProcessHandle } from "../types";
+import type { ProviderProtocolSession } from "../../provider-adapters/types";
 
 /** A provider that works on an execution, and how to talk to it. */
 export interface ActiveExecution {

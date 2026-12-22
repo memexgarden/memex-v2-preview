@@ -1,7 +1,7 @@
 import type { AiExecutionRequest } from "../../core/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
 import { toHttpMcpServers } from "../adapters/mcp";
-import type { ProviderLaunchContext } from "../adapters/provider-runtime-adapter";
+import type { ProviderLaunchContext } from "../types";
 
 function getMetadataString(
   request: AiExecutionRequest,

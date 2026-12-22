@@ -2,10 +2,6 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime";
-import type {
-  ProcessExecutor,
-  RuntimeProcessHandle,
-} from "../../provider-execution/utils/process-executor";
 import {
   asString,
   modelCatalogSignal,
@@ -14,6 +10,10 @@ import {
   withProcessTimeout,
 } from "./model-discovery-process";
 import { asRecord, type JsonRecord } from "./provider-model-catalog-helpers";
+import type {
+  ProcessExecutor,
+  RuntimeProcessHandle,
+} from "../../provider-execution/types";
 
 export async function listCodexModels(params: {
   processes: ProcessExecutor;

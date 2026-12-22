@@ -1,6 +1,8 @@
 import type { AiRuntimeConnection } from "../core/types";
 import type { AiRuntimeConnectionCredential } from "../provider-state/types";
 
+export const OPENROUTER_API_BASE_URL = "https://openrouter.ai/api/v1";
+
 export interface ChatgptIdentity {
   subject: string;
   email: string | null;
@@ -61,7 +63,7 @@ export interface SubscriptionCredentialOwner {
     forValidation?: boolean;
     prepare?: (path: string) => Promise<void>;
   }): Promise<SubscriptionCredentialLease>;
-  refreshConnectionIfNeeded?(params: {
+  refreshConnectionIfNeeded(params: {
     userId: string;
     connectionId: string;
     connectionCredential?: AiRuntimeConnectionCredential;
@@ -71,4 +73,14 @@ export interface SubscriptionCredentialOwner {
     signal?: AbortSignal;
   }): Promise<RefreshSubscriptionConnectionResult>;
   shutdown(): void;
+}
+
+export interface SubscriptionTokenRefreshInput {
+  provider: "claude" | "codex" | "muse";
+  credential: string;
+  signal?: AbortSignal;
+}
+
+export interface SubscriptionTokenRefreshServiceInterface {
+  refresh(params: SubscriptionTokenRefreshInput): Promise<string>;
 }

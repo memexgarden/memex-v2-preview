@@ -11,7 +11,7 @@ import {
   type AiRuntimeTaskKind,
   type AiRuntimeTaskSelection,
 } from "@app/common/features/ai-runtime";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 
 export function isTaskKind(value: string): value is AiRuntimeTaskKind {
   return ["chat", "voice_rewrite", "auto_tagging", "content_summary"].includes(
@@ -116,7 +116,7 @@ function parseExecutionSpeed(
 }
 
 interface ExecutionRequestDeps {
-  storage: Pick<AiRuntimeStorage, "getExecution">;
+  storage: Pick<AiRuntimeStorageInterface, "getExecution">;
   createForTask(
     userId: string,
     taskKind: AiRuntimeTaskKind,

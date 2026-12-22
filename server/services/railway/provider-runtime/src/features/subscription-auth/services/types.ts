@@ -1,4 +1,4 @@
-import type { AiRuntimeProvider } from "../../core/types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
 
 export interface SubscriptionValidationInput {
   provider: AiRuntimeProvider;

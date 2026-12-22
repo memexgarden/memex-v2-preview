@@ -17,9 +17,9 @@ import type {
   ExecutionResources,
   PreparedProvider,
 } from "./execution-resources";
-import type { RuntimeProcessHandle } from "./process-executor";
 import type { ProviderTurn } from "./provider-events";
 import type { ProviderExecutionSourceRegistry } from "./source-registry";
+import type { RuntimeProcessHandle } from "../types";
 
 type FinalAnswer = ReturnType<typeof validateFinalAnswer>;
 type Checkpoint = Awaited<

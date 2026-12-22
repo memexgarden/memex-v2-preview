@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
+import type {
+  AiRuntimeStorageInterface,
+  AiRuntimeConnectionCredential,
+} from "../../provider-state/types";
 import {
   readSubscriptionRefreshToken,
   subscriptionCredentialExpiresAt,
 } from "../../provider-state/utils/native-home-bundle";
-import type { SubscriptionTokenRefreshServiceInterface } from "../services/subscription-token-refresh-service";
-import type { RefreshSubscriptionConnectionResult } from "../types";
+import type {
+  RefreshSubscriptionConnectionResult,
+  SubscriptionTokenRefreshServiceInterface,
+} from "../types";
 import { subscriptionAuthenticationFailure } from "./subscription-auth-failure";
 import { sleepWithSignal } from "./subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "./subscription-refresh-policy";
@@ -18,7 +22,7 @@ const REFRESH_CLAIM_POLL_INTERVAL_MS = 350;
 /** Refreshes one credential under the claim that all runtime replicas share. */
 export async function runLockedSubscriptionRefresh(params: {
   storage: Pick<
-    AiRuntimeStorage,
+    AiRuntimeStorageInterface,
     | "claimSubscriptionRefresh"
     | "getConnectionCredential"
     | "releaseSubscriptionRefresh"
@@ -214,7 +218,7 @@ export async function runLockedSubscriptionRefresh(params: {
 
 async function commitRefreshedCredential(params: {
   storage: Pick<
-    AiRuntimeStorage,
+    AiRuntimeStorageInterface,
     "getConnectionCredential" | "updateSubscriptionAuthWork"
   >;
   userId: string;

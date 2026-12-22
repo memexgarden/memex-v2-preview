@@ -16,7 +16,7 @@ import type { ExecutionEventSink } from "./execution-event-writer";
 import type { ActiveExecution } from "./provider-output";
 import type { ProviderProcessRunner } from "./provider-process-runner";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { assertRestartRequestMatches } from "./conversation-restart";
 import {
   admitConversationRestart,
@@ -30,6 +30,20 @@ interface AdmittedExecution {
   session: AiExecutionSessionBinding;
   authority: AbortController;
 }
+
+type ExecutionCoordinatorStorage = ExecutionAttemptDeps["storage"] &
+  Parameters<typeof admitExecution>[0]["storage"] &
+  Parameters<typeof admitConversationRestart>[0]["storage"] &
+  Pick<
+    AiRuntimeStorageInterface,
+    | "decideApproval"
+    | "getAuthorizedConnectionOwners"
+    | "getConnection"
+    | "getExecution"
+    | "getExecutionIfExists"
+    | "persistChatExecution"
+    | "updateExecution"
+  >;
 
 const MAX_FAILED_CONNECTION_CHECKS = 5;
 
@@ -46,7 +60,7 @@ export class ExecutionCoordinator {
   private stopping = false;
 
   constructor(
-    private readonly storage: AiRuntimeStorage,
+    private readonly storage: ExecutionCoordinatorStorage,
     private readonly adapters: ExecutionAttemptDeps["adapters"],
     private readonly processes: ProviderProcessRunner,
     private readonly stateHomes: ExecutionAttemptDeps["stateHomes"],

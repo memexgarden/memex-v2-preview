@@ -1,5 +1,7 @@
+import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime";
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/provider-runtime-service";
 import type {
+  AiExecutionEvent,
   AiExecutionRequest,
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
@@ -311,4 +313,207 @@ export interface ChatRelationshipsParams {
 export interface ChatSelectorCandidates {
   userId: string;
   candidateIds: string[];
+}
+
+export type EventListener = (event: AiExecutionEvent) => void;
+
+export type MessageDeltaPayload = Extract<
+  AiExecutionEventPayload,
+  { type: "message_delta" | "reasoning_delta" }
+>;
+
+export interface EventAppendInput {
+  execution: AiExecution;
+  payload: AiExecutionEventPayload;
+  providerEventId?: string;
+}
+
+export interface AppendOnlyEventPublisher {
+  append(params: EventAppendInput): Promise<AiExecutionEvent>;
+  appendLive(params: EventAppendInput): AiExecutionEvent;
+  bufferMessageDelta(params: {
+    execution: AiExecution;
+    payload: MessageDeltaPayload;
+    providerEventId?: string;
+  }): void;
+  flush(executionId: string): Promise<number | undefined>;
+  listAfter(
+    userId: string,
+    executionId: string,
+    sequence: number,
+  ): Promise<AiExecutionEvent[]>;
+  subscribe(executionId: string, listener: EventListener): () => void;
+}
+
+export interface NativeStateCheckpoint {
+  objectPath: string;
+  generation: number;
+  checksum?: string;
+}
+
+export interface NativeStateHomeLease {
+  path: string;
+  checkpoint?: NativeStateCheckpoint;
+  restoreWorkspace(destination: string): Promise<void>;
+  capture(
+    nextGeneration: number,
+    excludeRootFiles?: readonly string[],
+    workspacePath?: string,
+  ): Promise<NativeStateCheckpoint>;
+  dispose(): Promise<void>;
+}
+
+/** The Storage of the runtime tables. Other features use a `Pick` of it. */
+export interface AiRuntimeStorageInterface {
+  createConnection(
+    params: CreateConnectionParams,
+  ): Promise<AiRuntimeConnection>;
+  listConnections(userId: string): Promise<AiRuntimeConnection[]>;
+  getTaskSelectionContext(
+    params: TaskPreferenceKey,
+  ): Promise<AiRuntimeTaskSelectionContext>;
+  decryptConnectionCredential(
+    stored: AiRuntimeEncryptedConnectionCredential,
+  ): AiRuntimeConnectionCredential;
+  getConnection(
+    userId: string,
+    connectionId: string,
+  ): Promise<AiRuntimeConnection>;
+  getAuthorizedConnectionOwners(
+    connectionIds: string[],
+  ): Promise<Map<string, string>>;
+  listConnectedConnections(
+    afterId: string | undefined,
+    limit: number,
+  ): Promise<AiRuntimeConnection[]>;
+  replaceConnectionModelCatalog(
+    params: ReplaceModelCatalogParams,
+  ): Promise<boolean>;
+  getConnectionCredential(
+    userId: string,
+    connectionId: string,
+  ): Promise<AiRuntimeConnectionCredential>;
+  saveSubscriptionCredential(
+    params: SaveSubscriptionCredentialParams,
+  ): Promise<void>;
+  updateSubscriptionAuthWork(
+    params: UpdateSubscriptionAuthWorkParams,
+  ): Promise<number>;
+  claimSubscriptionRefresh(
+    params: ClaimSubscriptionRefreshParams,
+  ): Promise<SubscriptionRefreshClaim>;
+  releaseSubscriptionRefresh(
+    params: ReleaseSubscriptionRefreshParams,
+  ): Promise<void>;
+  connectCodexSubscription(
+    params: ConnectCodexSubscriptionParams,
+  ): Promise<AiRuntimeConnection>;
+  requireSubscriptionReauthentication(
+    params: RequireReauthenticationParams,
+  ): Promise<void>;
+  revokeConnection(userId: string, connectionId: string): Promise<void>;
+  saveOpenRouterCredential(
+    params: SaveOpenRouterCredentialParams,
+  ): Promise<AiRuntimeConnection>;
+  setConnectionValidation(
+    params: SetConnectionValidationParams,
+  ): Promise<AiRuntimeConnection>;
+  createSession(
+    params: SessionRequestParams,
+  ): Promise<AiExecutionSessionBinding>;
+  resolveConversationRestart(
+    params: ResolveConversationRestartParams,
+  ): Promise<ConversationRestartTarget>;
+  restartConversation(params: RestartConversationParams): Promise<{
+    session: AiExecutionSessionBinding;
+    execution: AiExecution;
+    created: boolean;
+  }>;
+  getExecutionIfExists(
+    userId: string,
+    executionId: string,
+    capabilities: AiRuntimeCapabilitySnapshot,
+  ): Promise<AiExecution | undefined>;
+  resolveSession(
+    params: SessionRequestParams,
+  ): Promise<AiExecutionSessionBinding>;
+  getThreadSessionConnectionId(
+    userId: string,
+    memexThreadId: string,
+  ): Promise<string | undefined>;
+  listConversationTurns(
+    params: ConversationTurnsParams,
+  ): Promise<AiExecutionConversationTurn[]>;
+  getSession(
+    userId: string,
+    sessionId: string,
+    capabilities: AiRuntimeCapabilitySnapshot,
+  ): Promise<AiExecutionSessionBinding>;
+  getRecentConnectionCheckpoints(params: RecentCheckpointsParams): Promise<
+    Array<{
+      sessionId: string;
+      checkpoint: {
+        objectPath: string;
+        generation: number;
+        checksum?: string;
+      };
+    }>
+  >;
+  createExecution(params: CreateExecutionParams): Promise<AiExecution>;
+  getExecution(
+    userId: string,
+    executionId: string,
+    options?: { includeLastEventSequence?: boolean },
+  ): Promise<AiExecution>;
+  updateExecution(params: UpdateExecutionParams): Promise<void>;
+  startExecutionAttempt(
+    params: StartExecutionAttemptParams,
+  ): Promise<AiRuntimeEncryptedConnectionCredential>;
+  commitCheckpoint(params: CommitCheckpointParams): Promise<void>;
+  releaseSessionLease(params: SessionLeaseParams): Promise<void>;
+  getTaskPreference(
+    params: TaskPreferenceKey,
+  ): Promise<AiRuntimeTaskPreference | null>;
+  putTaskPreference(params: PutTaskPreferenceParams): Promise<{
+    taskKind: AiExecutionRequest["taskKind"];
+    connectionId: string | null;
+    modelId: string | null;
+    betaEnabled: boolean;
+    updatedAt: string;
+  }>;
+  deleteTaskPreference(params: TaskPreferenceKey): Promise<void>;
+  listEvents(
+    userId: string,
+    executionId: string,
+    after: number,
+  ): Promise<AiExecutionEvent[]>;
+  hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean>;
+  appendEvent(params: AppendEventParams): Promise<AiExecutionEvent>;
+  createApproval(params: CreateApprovalParams): Promise<void>;
+  decideApproval(params: DecideApprovalParams): Promise<void>;
+  createArtifact(params: CreateArtifactParams): Promise<void>;
+  issueMcpToken(params: IssueMcpTokenParams): Promise<string>;
+  revokeMcpTokens(executionId: string): Promise<void>;
+  persistChatExecution(params: PersistChatExecutionParams): Promise<void>;
+}
+
+export interface CodexSessionStateStorageInterface {
+  rebaseRolloutPaths(nativeHome: string): void;
+}
+
+export interface SubscriptionCredentialFilesInterface {
+  directory(userId: string, connectionId: string, workId: string): string;
+  prepare(path: string): Promise<void>;
+  persist(path: string, credential: string): Promise<void>;
+  read(path: string): Promise<string>;
+  syncNativeCredential(path: string, fileName: string): Promise<void>;
+  remove(path: string): Promise<void>;
+}
+
+export interface NativeStateHomeManagerInterface {
+  acquire(params: {
+    sessionId: string;
+    checkpoint?: NativeStateCheckpoint;
+    directory?: string;
+  }): Promise<NativeStateHomeLease>;
 }

@@ -1,8 +1,3 @@
-import type {
-  ProcessExecutor,
-  ProcessLaunchSpec,
-  RuntimeProcessHandle,
-} from "../../provider-execution/utils/process-executor";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 import {
   MuseHost,
@@ -17,24 +12,31 @@ import type {
   SubscriptionConnectionValidationServiceInterface,
   SubscriptionValidationInput,
 } from "./types";
+import type {
+  ProcessExecutor,
+  ProcessLaunchSpec,
+  RuntimeProcessHandle,
+} from "../../provider-execution/types";
+
+interface NativeSubscriptionValidationServiceDeps {
+  processes: ProcessExecutor;
+  commands: {
+    codex: string;
+    claude: string;
+    muse: string;
+  };
+}
 
 export class NativeSubscriptionValidationService implements SubscriptionConnectionValidationServiceInterface {
-  constructor(
-    private readonly processes: ProcessExecutor,
-    private readonly commands: {
-      codex: string;
-      claude: string;
-      muse: string;
-    },
-  ) {}
+  constructor(private readonly deps: NativeSubscriptionValidationServiceDeps) {}
 
   async validate(params: SubscriptionValidationInput): Promise<void> {
     if (!params.nativeHome)
       throw new Error("Subscription validation requires the credential owner");
     if (params.provider === "muse") {
       const host = await MuseHost.open({
-        processes: this.processes,
-        command: this.commands.muse,
+        processes: this.deps.processes,
+        command: this.deps.commands.muse,
         nativeHome: params.nativeHome,
         signal: params.signal,
         readOnly: true,
@@ -95,7 +97,7 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
     if (params.provider === "codex") {
       await this.run(
         {
-          command: this.commands.codex,
+          command: this.deps.commands.codex,
           args: ["app-server", "-c", 'cli_auth_credentials_store="file"'],
           cwd: params.nativeHome,
           env: {
@@ -126,7 +128,7 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
       // exercises the CLI's real authentication and refresh path.
       await this.run(
         {
-          command: this.commands.claude,
+          command: this.deps.commands.claude,
           args: [
             "--print",
             "--verbose",
@@ -171,7 +173,7 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
       timeout,
       ...(spec.signal ? [spec.signal] : []),
     ]);
-    const handle = await this.processes.start({ ...spec, signal });
+    const handle = await this.deps.processes.start({ ...spec, signal });
     try {
       await read(handle);
       signal.throwIfAborted();

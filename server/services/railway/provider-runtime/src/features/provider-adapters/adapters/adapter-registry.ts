@@ -1,7 +1,10 @@
 import type { AiRuntimeProvider } from "../../core/types";
-import type { ProviderProcessAdapter } from "./provider-runtime-adapter";
+import type {
+  ProviderAdapterRegistryInterface,
+  ProviderProcessAdapter,
+} from "../types";
 
-export class ProviderAdapterRegistry {
+export class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface {
   private readonly adapters: Map<AiRuntimeProvider, ProviderProcessAdapter>;
 
   constructor(adapters: ProviderProcessAdapter[]) {

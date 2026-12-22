@@ -2,7 +2,7 @@ import type {
   ProcessExecutor,
   ProcessLaunchSpec,
   RuntimeProcessHandle,
-} from "./process-executor";
+} from "../types";
 
 export interface ProviderProcessRunSpec {
   executionId: string;

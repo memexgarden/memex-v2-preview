@@ -8,16 +8,16 @@ import type {
   AiRuntimeProvider,
 } from "../../core/types";
 import { aiRuntimeProviderSupportsSubscription } from "../../core/utils/common-runtime-values";
-import type {
-  ProcessExecutor,
-  RuntimeProcessHandle,
-} from "../../provider-execution/utils/process-executor";
 import {
   captureMuseCredential,
   serializeNativeHome,
 } from "../../provider-state/utils/native-home-bundle";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { MuseHost } from "../../provider-execution/utils/muse-host";
+import type {
+  ProcessExecutor,
+  RuntimeProcessHandle,
+} from "../../provider-execution/types";
 
 export interface SubscriptionAuthCeremony {
   id: string;
@@ -84,7 +84,10 @@ export class SubscriptionAuthCoordinator {
 
   constructor(
     private readonly processExecutor: ProcessExecutor,
-    private readonly storage: AiRuntimeStorage,
+    private readonly storage: Pick<
+      AiRuntimeStorageInterface,
+      "connectCodexSubscription" | "createConnection"
+    >,
     private readonly commands: Record<AiRuntimeProvider, string>,
     private readonly capabilities: Record<
       AiRuntimeProvider,

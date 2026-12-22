@@ -1,14 +1,13 @@
 import { cp, lstat, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import type {
+  NativeStateCheckpoint,
+  NativeStateHomeLease,
+  NativeStateHomeManagerInterface,
+} from "../types";
 
 const WORKSPACE_CHECKPOINT_DIRECTORY = ".memex-workspace";
-
-export interface NativeStateCheckpoint {
-  objectPath: string;
-  generation: number;
-  checksum?: string;
-}
 
 export interface NativeStateCheckpointStore {
   restore(
@@ -23,19 +22,7 @@ export interface NativeStateCheckpointStore {
   }): Promise<NativeStateCheckpoint>;
 }
 
-export interface NativeStateHomeLease {
-  path: string;
-  checkpoint?: NativeStateCheckpoint;
-  restoreWorkspace(destination: string): Promise<void>;
-  capture(
-    nextGeneration: number,
-    excludeRootFiles?: readonly string[],
-    workspacePath?: string,
-  ): Promise<NativeStateCheckpoint>;
-  dispose(): Promise<void>;
-}
-
-export class NativeStateHomeManager {
+export class NativeStateHomeManager implements NativeStateHomeManagerInterface {
   constructor(private readonly checkpoints: NativeStateCheckpointStore) {}
 
   async acquire(params: {
