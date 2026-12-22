@@ -1,0 +1,66 @@
+import { onTestFinished } from "vitest";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import {
+  buildTestUser,
+  type GlobalUIHarnessRemote,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
+import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import type { ExtUIEvent } from "@/ui-scripts/types";
+import { DashboardLogic, type DashboardProps } from "./dashboard-logic";
+
+/**
+ * A DashboardLogic on a global UI Logic. The dashboard calls the background
+ * modules in `remote` over an RPC transport of its own; a call to another
+ * remote function rejects. `emitted` collects the UI events of the dashboard.
+ */
+export async function setupDashboardLogicTest(options?: {
+  remote?: GlobalUIHarnessRemote;
+  inputs?: Partial<DashboardProps>;
+}) {
+  const { globalLogic, services, capturedErrors } =
+    await setupGlobalUILogicTest({ initialUser: buildTestUser() });
+  const rpcTransport = new DirectRpcTransport();
+  const disposeRpcServer = createRpcServer(
+    rpcTransport,
+    Object.fromEntries(
+      ["errorHandling", ...Object.keys(options?.remote ?? {})].map((name) => [
+        name,
+        {
+          events: new EventEmitter<unknown>(),
+          remoteInterface:
+            (options?.remote as Record<string, object> | undefined)?.[name] ??
+            {},
+        },
+      ]),
+    ),
+  );
+  const bgModules =
+    createRpcClient<BackgroundModuleRemoteInterfaces>(rpcTransport);
+  const emitted: ExtUIEvent[] = [];
+  globalLogic.events.listen((event) => {
+    emitted.push(event);
+  });
+  const logic = new DashboardLogic({
+    services,
+    bgModules,
+    globalLogic,
+    initialInputs: {
+      events: globalLogic.events,
+      uiCapabilities: createAppUICapabilities(),
+      ...options?.inputs,
+    },
+  });
+  await logic.initialize();
+
+  onTestFinished(async () => {
+    await logic.cleanup();
+    disposeRpcServer();
+    rpcTransport.destroy();
+  });
+
+  return { logic, globalLogic, emitted, capturedErrors };
+}
