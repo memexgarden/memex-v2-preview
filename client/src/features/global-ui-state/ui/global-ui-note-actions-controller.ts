@@ -81,7 +81,6 @@ export class GlobalUINoteActionsController {
         },
       });
 
-      const signal = this.signal;
       try {
         await this.deps.bgModules.pageInteractions.setAnnotationPrivate({
           annotationId: noteId,
@@ -94,13 +93,12 @@ export class GlobalUINoteActionsController {
             [noteId]: previousAnnotation,
           },
         });
-        if (!signal.aborted) {
-          this.deps.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Error saving note privacy: " + (error as Error).message,
-          } as ExtUIEvent);
-        }
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the privacy write runs to the end after cleanup, so its failure is still reported.
+        this.deps.events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: "Error saving note privacy: " + (error as Error).message,
+        } as ExtUIEvent);
         throw error;
       }
     });

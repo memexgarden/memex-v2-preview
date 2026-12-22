@@ -184,7 +184,6 @@ export function createContentScriptRemoteInterface(
         let pendingUploadImageId: string | null = null;
         let pendingUploadCreatedAt: number | null = null;
         let hasEmittedPendingSidebarUpload = false;
-        const signal = deps.getSignal();
         try {
           const imageId = await deps.generateContentId("image");
           pendingUploadImageId = imageId;
@@ -204,11 +203,8 @@ export function createContentScriptRemoteInterface(
           });
           const createdAt = pendingUploadCreatedAt;
 
-          if (
-            shouldUseSidebarInsertFlow &&
-            pendingUploadTempId != null &&
-            !signal.aborted
-          ) {
+          if (shouldUseSidebarInsertFlow && pendingUploadTempId != null) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its progress is still reported.
             deps.events.emitDetached({
               type: "dashboardImageUploadStarted",
               tempId: pendingUploadTempId,
@@ -239,14 +235,14 @@ export function createContentScriptRemoteInterface(
               type: "image",
               status: "success",
             });
-          } else if (pendingUploadTempId != null && !signal.aborted) {
+          } else if (pendingUploadTempId != null) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its progress is still reported.
             deps.events.emitDetached({
               type: "dashboardImageUploadCompleted",
               tempId: pendingUploadTempId,
             });
           }
         } catch (error) {
-          if (signal.aborted) return;
           const errorMessage =
             error instanceof Error ? error.message : String(error);
           if (shouldUseSidebarInsertFlow && pendingUploadTempId != null) {
@@ -255,6 +251,7 @@ export function createContentScriptRemoteInterface(
               pendingUploadImageId != null &&
               pendingUploadCreatedAt != null
             ) {
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
               deps.events.emitDetached({
                 type: "dashboardImageUploadStarted",
                 tempId: pendingUploadTempId,
@@ -269,6 +266,7 @@ export function createContentScriptRemoteInterface(
               });
               hasEmittedPendingSidebarUpload = true;
             }
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
             deps.events.emitDetached({
               type: "dashboardImageUploadFailed",
               tempId: pendingUploadTempId,
@@ -280,6 +278,7 @@ export function createContentScriptRemoteInterface(
               status: "error",
             });
           }
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
           deps.events.emitDetached({
             type: "showError",
             errorCategory: "red",

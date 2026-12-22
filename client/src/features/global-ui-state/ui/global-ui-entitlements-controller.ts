@@ -184,13 +184,11 @@ export class GlobalUIEntitlementsController {
     const timeoutMs = params?.timeoutMs ?? 15000;
     const intervalMs = params?.intervalMs ?? 500;
     const startedAt = Date.now();
-    const signal = this.signal;
 
     while (Date.now() - startedAt <= timeoutMs) {
-      signal.throwIfAborted();
       const entitlements =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this refresh completes the user's purchase, so it polls to the end after cleanup.
         await this.deps.bgModules.entitlements.getEntitlements();
-      signal.throwIfAborted();
       this.setUserEntitlementsState(entitlements);
 
       const changeSatisfied =
@@ -200,6 +198,7 @@ export class GlobalUIEntitlementsController {
         !requireCredits || this.hasCreditsRemaining(entitlements);
 
       if (changeSatisfied && creditsSatisfied) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this stores the entitlements of the user's purchase, so it must finish after cleanup.
         await this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements);
         return entitlements;
       }
@@ -233,7 +232,6 @@ export class GlobalUIEntitlementsController {
     const shouldShowSyncOverlay =
       params.source === "action-gate" || params.source === "shared-url-import";
     const upgradePromise = (async () => {
-      const signal = this.signal;
       const result = await upgradeFlow.requestUpgradeFlow({
         source: params.source,
         userId: this.state.user?.id,
@@ -310,12 +308,11 @@ export class GlobalUIEntitlementsController {
               ),
             )
             .catch((error) => {
-              if (!signal.aborted) {
-                this.deps.services.logger.error(
-                  "Failed to refresh entitlements after mobile upgrade",
-                  { error: syncMobilePurchaseError ?? error },
-                );
-              }
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase refresh runs to the end after cleanup, so its failure is still logged.
+              this.deps.services.logger.error(
+                "Failed to refresh entitlements after mobile upgrade",
+                { error: syncMobilePurchaseError ?? error },
+              );
             });
 
           return result;

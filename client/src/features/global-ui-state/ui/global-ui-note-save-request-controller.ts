@@ -75,7 +75,6 @@ export class GlobalUINoteSaveRequestController {
       request;
 
     return this.deps.withTabBlocking(async () => {
-      const signal = this.signal;
       let noteId: AnnotationEntity["id"] | undefined;
       let optimisticCacheSnapshot:
         ReturnType<typeof this.deps.applyOptimisticNoteToCache> | undefined;
@@ -467,24 +466,22 @@ export class GlobalUINoteSaveRequestController {
             },
           });
           await this.deps.upsertUnsavedAnnotationSaveEntry(failedEntry);
-          if (!signal.aborted) {
-            this.deps.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "There was an issue saving your note. We saved it to local storage so you can retry",
-            } as ExtUIEvent);
-          }
-          return noteId;
-        }
-
-        if (!signal.aborted) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note save runs to the end after cleanup, so its failure is still reported.
           this.deps.events.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: "Error saving note to page: " + (error as Error).message,
+            message:
+              "There was an issue saving your note. We saved it to local storage so you can retry",
           } as ExtUIEvent);
+          return noteId;
         }
+
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note save runs to the end after cleanup, so its failure is still reported.
+        this.deps.events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: "Error saving note to page: " + (error as Error).message,
+        } as ExtUIEvent);
         throw error;
       }
     });

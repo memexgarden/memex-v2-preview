@@ -402,7 +402,6 @@ export class GlobalUISaveNotificationController {
       return;
     }
     context.flushing = true;
-    const signal = this.signal;
     try {
       while (this.feedSaveRequests.get(context.request.id) === context) {
         const selection = [...context.tagSelections.values()].find(
@@ -455,15 +454,14 @@ export class GlobalUISaveNotificationController {
           if (context.tagSelections.get(tag.id)?.selected === selected) {
             context.tagSelections.delete(tag.id);
           }
-          if (!signal.aborted) {
-            this.deps.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "Error updating tag on saved post: " +
-                (error instanceof Error ? error.message : String(error)),
-            } as ExtUIEvent);
-          }
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag write runs to the end after cleanup, so its failure is still reported.
+          this.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message:
+              "Error updating tag on saved post: " +
+              (error instanceof Error ? error.message : String(error)),
+          } as ExtUIEvent);
         }
         this.syncSaveNotificationTagPicker(context);
       }

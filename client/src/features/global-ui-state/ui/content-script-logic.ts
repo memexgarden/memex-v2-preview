@@ -289,7 +289,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     if (!this.isPageReadyForStorageOps()) {
       return;
     }
-    const signal = this.signal;
     try {
       return await this.contentScriptParts.pageSave.runCurrentPageSave({
         awaitResult: true,
@@ -297,13 +296,12 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
         responseMode: "content",
       });
     } catch (error) {
-      if (!signal.aborted) {
-        this.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: formatSavePageErrorMessage(error),
-        });
-      }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the page save runs to the end after cleanup, so its failure is still reported.
+      this.events.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message: formatSavePageErrorMessage(error),
+      });
       throw error;
     }
   };
