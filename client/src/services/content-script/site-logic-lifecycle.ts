@@ -35,10 +35,10 @@ export function getSiteLogics(
     services.instagram,
     services.tiktok,
     services.linkedin,
+    services.facebook,
     {
       initialize: async () => {},
       cleanup: async () => {
-        services.facebook.dispose();
         services.youtubeShorts.dispose();
       },
     },

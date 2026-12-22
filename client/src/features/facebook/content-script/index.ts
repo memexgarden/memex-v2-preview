@@ -1,6 +1,7 @@
 import type { FacebookReelSaveType } from "@app/common/features/page-interactions/constants";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { parseFacebookUrl } from "@app/common/utils/url-utils/facebook-url";
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
@@ -10,25 +11,31 @@ const LIKE_SELECTOR = '[role="button"][aria-label="Like"]';
 const REACT_SELECTOR = '[role="button"][aria-label="React"]';
 const MORE_OPTIONS_SELECTOR = '[role="button"][aria-label="More options"]';
 
-export class FacebookContentScriptLogic {
-  private events?: EventEmitter<ExtUIEvent>;
+export class FacebookContentScriptLogic extends Logic<
+  ContentScriptServicesDeps,
+  Record<string, never>
+> {
+  private uiEvents?: EventEmitter<ExtUIEvent>;
   private pendingSaves = new Set<string>();
   private menuReelUrl: string | null = null;
 
-  constructor(private deps: ContentScriptServicesDeps) {
-    const hostname = deps.window.location.hostname;
+  constructor(deps: ContentScriptServicesDeps) {
+    super({ deps, initialState: {} });
+  }
+
+  protected override async onInitialize(): Promise<void> {
+    this.menuReelUrl = null;
+    const hostname = this.deps.window.location.hostname;
     if (hostname === "facebook.com" || hostname.endsWith(".facebook.com")) {
-      deps.document.addEventListener("click", this.handleClick, true);
+      this.deps.document.addEventListener("click", this.handleClick, {
+        capture: true,
+        signal: this.signal,
+      });
     }
   }
 
   attachEvents(events: EventEmitter<ExtUIEvent>): void {
-    this.events = events;
-  }
-
-  dispose(): void {
-    this.deps.document.removeEventListener("click", this.handleClick, true);
-    this.menuReelUrl = null;
+    this.uiEvents = events;
   }
 
   private getCurrentReelUrl(): string | null {
@@ -152,25 +159,26 @@ export class FacebookContentScriptLogic {
       }
 
       saveRequest = { id: generateUUID(), url };
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "facebook",
         status: "saving",
         saveRequest,
       });
       const entity =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this reel, so the save must finish after a stop.
         await this.deps.bgModules.pageInteractions.saveFacebookReelFromFeed({
           url,
           saveType,
         });
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "facebook",
         status: "success",
         saveRequest: { ...saveRequest, entity },
       });
     } catch (error) {
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "facebook",
         status: "error",
@@ -184,12 +192,14 @@ export class FacebookContentScriptLogic {
         errorCode === "INSUFFICIENT_CREDITS" ||
         errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
       ) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so the user still sees why it failed.
         await this.deps.getServices().upgradeFlow.requestUpgradeFlow({
           source: "facebook-reel-save",
           pricingHeaderTitle: "You're out of credits",
         });
         return;
       }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
       await this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
