@@ -10,16 +10,18 @@ import type {
   DashboardInPageMcpHandlers,
   InPageMcpServiceInterface,
 } from "../services/types";
-import type { DashboardInnerProps, DashboardServices } from "../types";
-import type { DashboardRouteOpenersLogic } from "./dashboard-route-openers-logic";
-import type { DashboardSearchNavigationLogic } from "./dashboard-search-navigation-logic";
+import type {
+  DashboardInnerProps,
+  DashboardNavigationActions,
+  DashboardServices,
+} from "../types";
 
 export interface DashboardInPageMcpInputs {
   errorHandling: DashboardInnerProps["bgModules"]["errorHandling"];
   dashboardContext: DashboardDisplayContext;
-  openSearchRoute: DashboardSearchNavigationLogic["openSearchRoute"];
-  setSearchDefinitionSeed: DashboardSearchNavigationLogic["setSearchDefinitionSeed"];
-  openSettingsRoute: DashboardRouteOpenersLogic["openSettingsRoute"];
+  openSearchRoute: DashboardNavigationActions["openSearchRoute"];
+  setSearchDefinitionSeed: (definition: SharedSearchScopeDefinition) => void;
+  openSettingsRoute: () => void;
 }
 
 interface DashboardInPageMcpDeps {

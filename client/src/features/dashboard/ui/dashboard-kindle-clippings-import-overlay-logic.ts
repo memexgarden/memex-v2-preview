@@ -5,7 +5,8 @@ import type {
   KindleClippingsToolModule,
   KindleDashboardImportModule,
 } from "@/ui-scripts/ui-capabilities";
-import type { KindleClippingsToolLandingLogic } from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing-logic";
+
+type LandingLogic = InstanceType<KindleClippingsToolModule["LandingLogic"]>;
 
 interface DashboardKindleClippingsImportOverlayLogicDependencies {
   sourceText: string;
@@ -14,8 +15,10 @@ interface DashboardKindleClippingsImportOverlayLogicDependencies {
   uiContext: ExtUIContextType;
   onClose: () => void;
   tool: KindleClippingsToolModule;
-  landingLogic: KindleClippingsToolLandingLogic;
-  landingState: KindleClippingsToolLandingLogic["state"];
+  landingState: LandingLogic["state"];
+  processText: LandingLogic["processText"];
+  onEnrichChange: LandingLogic["onEnrichChange"];
+  setDateFilterFromTimestamp: LandingLogic["setDateFilterFromTimestamp"];
 }
 
 interface DashboardKindleClippingsImportOverlayLogicState {
@@ -51,16 +54,14 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
       return;
     }
     this.didProcess = true;
-    this.currentInputs.landingLogic.onEnrichChange(true);
+    this.currentInputs.onEnrichChange(true);
     if (this.currentInputs.previousManualImportStartedAt != null) {
-      this.currentInputs.landingLogic.setDateFilterFromTimestamp(
+      this.currentInputs.setDateFilterFromTimestamp(
         this.currentInputs.previousManualImportStartedAt + 1,
       );
     }
     await this.executeTask("process", () =>
-      this.currentInputs.landingLogic.processText(
-        this.currentInputs.sourceText,
-      ),
+      this.currentInputs.processText(this.currentInputs.sourceText),
     );
   }
 
