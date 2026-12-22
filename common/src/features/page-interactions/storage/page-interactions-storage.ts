@@ -1,7 +1,6 @@
 import type { Effect } from "effect";
 import { getPersonalPageStatusEffect } from "./personal-page-status";
 import type {
-  AnnotationEntity,
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
@@ -198,6 +197,12 @@ import {
   hybridSearch,
   hybridSearchWithScores,
 } from "./content-search-storage";
+import {
+  setAnnotationPrivate,
+  updateAnnotationEntity,
+  createReferenceBetweenUserLibraryEntries,
+  createReferenceBetweenUserLibraryEntriesByContentId,
+} from "./annotation-write-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -687,109 +692,13 @@ export class PageInteractionsStorage {
 
   deleteTagRelationship = this.withDb(deleteTagRelationship);
 
-  createReferenceBetweenUserLibraryEntries = async (
-    userId: string,
-    sourceLibraryId: string,
-    targetLibraryId: string,
-  ): Promise<{ id: string }> => {
-    const [sourceContentId, targetContentId] = await Promise.all([
-      this.resolveContentEntityIdForUser({
-        userId,
-        idOrContentId: sourceLibraryId,
-      }),
-      this.resolveContentEntityIdForUser({
-        userId,
-        idOrContentId: targetLibraryId,
-      }),
-    ]);
+  createReferenceBetweenUserLibraryEntries = this.withDb(
+    createReferenceBetweenUserLibraryEntries,
+  );
 
-    if (!sourceContentId) {
-      throw new Error(`Source content entity not found for ${sourceLibraryId}`);
-    }
-    if (!targetContentId) {
-      throw new Error(`Target content entity not found for ${targetLibraryId}`);
-    }
-
-    try {
-      const { data: inserted, error } = await this.deps.storage
-        .from("content_entities_relationships")
-        .upsert(
-          {
-            source_id: sourceContentId,
-            target_id: targetContentId,
-          },
-          {
-            onConflict: "source_id,target_id,relationship_type",
-          },
-        )
-        .select("id")
-        .single();
-      if (error) throw error;
-      return { id: (inserted as { id: string }).id };
-    } catch (error) {
-      console.error("error", error);
-      throw error;
-    }
-  };
-
-  createReferenceBetweenUserLibraryEntriesByContentId = async (
-    userId: string,
-    sourceContentId: string,
-    targetContentId: string,
-  ): Promise<{ id: string }> => {
-    const resolvedSourceLibraryId = await this.findLibraryEntryId(
-      sourceContentId,
-      userId,
-    );
-    if (!resolvedSourceLibraryId) {
-      throw new Error(
-        `Source user library entry not found for ${sourceContentId}`,
-      );
-    }
-
-    const resolvedTargetLibraryId = await this.findLibraryEntryId(
-      targetContentId,
-      userId,
-    );
-    if (!resolvedTargetLibraryId) {
-      throw new Error(
-        `Target user library entry not found for ${targetContentId}`,
-      );
-    }
-
-    return this.createReferenceBetweenUserLibraryEntries(
-      userId,
-      resolvedSourceLibraryId,
-      resolvedTargetLibraryId,
-    );
-  };
-
-  private async resolveLibraryContentMap(params: {
-    userId: string;
-    libraryIds: string[];
-  }): Promise<Map<string, string>> {
-    if (params.libraryIds.length === 0) {
-      return new Map();
-    }
-
-    const { data, error } = await this.deps.storage
-      .from("user_content_entities")
-      .select("id, content_id")
-      .eq("user_id", params.userId)
-      .in("id", params.libraryIds);
-
-    if (error) {
-      throw error;
-    }
-
-    return new Map(
-      (data ?? []).flatMap((row) =>
-        typeof row.id === "string" && typeof row.content_id === "string"
-          ? [[row.id, row.content_id] as const]
-          : [],
-      ),
-    );
-  }
+  createReferenceBetweenUserLibraryEntriesByContentId = this.withDb(
+    createReferenceBetweenUserLibraryEntriesByContentId,
+  );
 
   /**
    * Saves the annotation, selectors, references, and tags through the save RPC.
@@ -1420,79 +1329,9 @@ export class PageInteractionsStorage {
     }
   };
 
-  setAnnotationPrivate = async (params: {
-    annotationId: string;
-    isPrivate: boolean;
-  }): Promise<void> => {
-    const { error } = await this.deps.storage.rpc("set_annotation_private", {
-      p_annotation_id: params.annotationId,
-      p_is_private: params.isPrivate,
-    });
+  setAnnotationPrivate = this.withDb(setAnnotationPrivate);
 
-    if (error) {
-      throw new Error(
-        `Failed to set annotation privacy for ${params.annotationId}: ${error.message}`,
-      );
-    }
-  };
-
-  updateAnnotationEntity = async (
-    id: string,
-    data: AnnotationEntity,
-  ): Promise<AnnotationEntity> => {
-    const { data: libraryRow, error: libraryLookupError } =
-      await this.deps.storage
-        .from("user_content_entities")
-        .select("content_id")
-        .eq("id", id)
-        .maybeSingle();
-
-    if (libraryLookupError) {
-      throw new Error(
-        `Failed to resolve annotation ID ${id}: ${libraryLookupError.message}`,
-      );
-    }
-
-    const resolvedAnnotationEntityId = libraryRow?.content_id ?? id;
-
-    const { data: entity, error: fetchError } = await this.deps.storage
-      .from("content_entities")
-      .select("metadata")
-      .eq("id", resolvedAnnotationEntityId)
-      .maybeSingle();
-
-    if (fetchError || !entity) {
-      throw new Error(
-        `Annotation entity not found for id ${id} (resolved content id ${resolvedAnnotationEntityId})`,
-      );
-    }
-
-    const metadata = (entity.metadata as Record<string, unknown>) || {};
-    metadata.content = data.content;
-
-    const { data: updatedEntity, error: updateError } = await this.deps.storage
-      .from("content_entities")
-      .update({
-        metadata: toCommonJson(metadata),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", resolvedAnnotationEntityId)
-      .select("id")
-      .maybeSingle();
-
-    if (updateError) {
-      throw new Error(
-        `Failed to update annotation entity ${id} (resolved content id ${resolvedAnnotationEntityId}): ${updateError.message}`,
-      );
-    }
-    if (!updatedEntity) {
-      throw new Error(
-        `Failed to update annotation entity ${id} (resolved content id ${resolvedAnnotationEntityId}): no rows were updated`,
-      );
-    }
-
-    return data;
-  };
+  updateAnnotationEntity = this.withDb(updateAnnotationEntity);
 
   getPageInfo = this.withDb(getPageInfo);
 
