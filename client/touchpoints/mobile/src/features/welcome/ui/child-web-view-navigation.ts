@@ -79,7 +79,7 @@ export type ChildWebViewNavigationDeps = WelcomeScreenDeps<
   | "sidebar"
 >;
 
-export const recoverChildWebViewFromInternalXNavigation = (
+const recoverChildWebViewFromInternalXNavigation = (
   deps: ChildWebViewNavigationDeps,
 ) => {
   resetChildContentScriptInjectionState(deps);

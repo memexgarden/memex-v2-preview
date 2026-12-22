@@ -98,7 +98,7 @@ export const scheduleNativeShareSaveReturn = (deps: NativeShareSaveDeps) => {
     setNativeShareSavePageLoadingState(deps.base, null);
   }, MOBILE_SAVE_URL_SENT_PILL_MS);
 };
-export const finishSavedOnlyNativeShareSave = (deps: NativeShareSaveDeps) => {
+const finishSavedOnlyNativeShareSave = (deps: NativeShareSaveDeps) => {
   deps.save.nativeShareSaveCompletedForCurrentChild = true;
   resetChildContentScriptInjectionState(deps);
   if (deps.save.nativeShareSaveReturnTimeout) {

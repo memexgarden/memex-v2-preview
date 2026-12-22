@@ -38,7 +38,7 @@ export function shareLaunchState(deps: ShareLaunchDeps) {
     deps.share.hasResolvedInitialShareIntent,
   );
 }
-export function initialRouteParamUrl(deps: ShareLaunchDeps) {
+function initialRouteParamUrl(deps: ShareLaunchDeps) {
   return shareLaunchState(deps).initialRouteParamUrl;
 }
 export function shouldWaitForInitialShareIntent(deps: ShareLaunchDeps) {

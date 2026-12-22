@@ -71,7 +71,7 @@ export type ChildWebViewMessageDeps = WelcomeScreenDeps<
  * reports the sender's origin. Only the main frame's origin is accepted.
  * iOS delivers main-frame messages only.
  */
-export function isChildMessageFromMainFrame(
+function isChildMessageFromMainFrame(
   deps: ChildWebViewMessageDeps,
   event: WebViewMessageEvent,
 ): boolean {
@@ -93,7 +93,7 @@ export function isChildMessageFromMainFrame(
  * The app's own document-start script says a document started. Its URL
  * comes from native navigation, never from the page.
  */
-export function handleChildDocumentStarted(
+function handleChildDocumentStarted(
   deps: ChildWebViewMessageDeps,
   message: MobileWebViewDocumentStartedMessage,
 ) {
@@ -220,7 +220,7 @@ export const handleChildWebViewMessage = (
       return;
   }
 };
-export function handleChildRuntimeUiReady(deps: ChildWebViewMessageDeps) {
+function handleChildRuntimeUiReady(deps: ChildWebViewMessageDeps) {
   if (
     !deps.base.getState().childWebViewState ||
     deps.runtime.failedChildContentScriptInjection != null
@@ -247,7 +247,7 @@ export function handleChildRuntimeUiReady(deps: ChildWebViewMessageDeps) {
     scheduleNativeShareSaveReturn(deps);
   }
 }
-export function handleChildRuntimeBridgeReady(deps: ChildWebViewMessageDeps) {
+function handleChildRuntimeBridgeReady(deps: ChildWebViewMessageDeps) {
   deps.child.childPageHelperReadyDocumentKey = deps.child.childDocumentKey;
   sendPageHelperReadyToSidebarView(deps);
   logMobileShareStartup("child runtime bridge ready", {
@@ -293,7 +293,7 @@ export function handleChildRuntimeBridgeReady(deps: ChildWebViewMessageDeps) {
     );
   }
 }
-export function handleChildRuntimeBridgeError(
+function handleChildRuntimeBridgeError(
   deps: ChildWebViewMessageDeps,
   errorMessage: string,
 ) {

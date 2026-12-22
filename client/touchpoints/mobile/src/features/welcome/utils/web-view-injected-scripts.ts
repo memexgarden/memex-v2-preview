@@ -145,14 +145,14 @@ export const buildSidebarRuntimeVersionConfigScript = (
   return `globalThis.__memexSidebarRuntimeConfig = Object.assign({}, globalThis.__memexSidebarRuntimeConfig, ${JSON.stringify(config)});`;
 };
 
-export const buildSidebarRuntimeDesktopLayoutConfigScript = (
+const buildSidebarRuntimeDesktopLayoutConfigScript = (
   forceDesktopSidebarLayout: boolean | undefined,
 ): string =>
   forceDesktopSidebarLayout === undefined
     ? ""
     : `globalThis.__memexSidebarRuntimeForceDesktopLayout = ${JSON.stringify(forceDesktopSidebarLayout)};`;
 
-export const buildHostEnvironmentConfigScript = (
+const buildHostEnvironmentConfigScript = (
   hostEnvironment: HostEnvironment | undefined,
 ): string => {
   if (!hostEnvironment) {
@@ -210,6 +210,59 @@ ${params.showWebViewLoadingOverlay ? buildMobileWebViewLoadingOverlayScript({ ba
 })();
 true;`;
 };
+
+export const buildMobileContentScriptInjectionScript = (params: {
+  mobileContentScriptSource: string;
+  runtimeVersion?: string;
+  cleanupExisting?: boolean;
+  savedUrl?: string;
+  hostEnvironment?: HostEnvironment;
+  forceDesktopSidebarLayout?: boolean;
+}): string => `(() => {
+  void (async () => {
+${buildHostEnvironmentConfigScript(params.hostEnvironment)}
+${buildSidebarRuntimeDesktopLayoutConfigScript(params.forceDesktopSidebarLayout)}
+  const requestedRuntimeVersion = ${JSON.stringify(params.runtimeVersion ?? null)};
+  const shouldRestartForRuntimeVersion =
+    requestedRuntimeVersion != null &&
+    globalThis.__memexSidebarRuntimeMounted === true &&
+    globalThis.__memexSidebarRuntimeMountedVersion !== requestedRuntimeVersion;
+  if (shouldRestartForRuntimeVersion) {
+    try {
+      if (typeof globalThis.__memex_cleanup === 'function') {
+        await globalThis.__memex_cleanup();
+      }
+    } catch {
+    }
+    window.location.reload();
+    return;
+  }
+  ${
+    params.cleanupExisting
+      ? `try {
+    if (typeof globalThis.__memex_cleanup === 'function') {
+      await globalThis.__memex_cleanup();
+    }
+  } catch {
+  }`
+      : ""
+  }
+  ${
+    params.savedUrl
+      ? `try {
+${buildMobileSavedUrlSignalScript(params.savedUrl)}
+  } catch {
+  }`
+      : ""
+  }
+  try {
+${buildSidebarRuntimeVersionConfigScript(params.runtimeVersion, undefined, params.savedUrl)}
+${params.mobileContentScriptSource}
+  } catch {
+  }
+  })();
+})();
+true;`;
 
 /**
  * The website view's document-start script. The website can read all of it:

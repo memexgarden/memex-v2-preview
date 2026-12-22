@@ -1,10 +1,4 @@
-import type { HostEnvironment } from "@/features/ui-environment/host-environment";
-import {
-  buildHostEnvironmentConfigScript,
-  buildMobileSavedUrlSignalScript,
-  buildSidebarRuntimeDesktopLayoutConfigScript,
-  buildSidebarRuntimeVersionConfigScript,
-} from "./web-view-injected-scripts";
+import { buildMobileSavedUrlSignalScript } from "./web-view-injected-scripts";
 
 export const MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS = 5_000;
 
@@ -32,59 +26,6 @@ export const getMobileContentScriptSourceKey = (
 
   return `${source.length}:${(hash >>> 0).toString(36)}`;
 };
-
-export const buildMobileContentScriptInjectionScript = (params: {
-  mobileContentScriptSource: string;
-  runtimeVersion?: string;
-  cleanupExisting?: boolean;
-  savedUrl?: string;
-  hostEnvironment?: HostEnvironment;
-  forceDesktopSidebarLayout?: boolean;
-}): string => `(() => {
-  void (async () => {
-${buildHostEnvironmentConfigScript(params.hostEnvironment)}
-${buildSidebarRuntimeDesktopLayoutConfigScript(params.forceDesktopSidebarLayout)}
-  const requestedRuntimeVersion = ${JSON.stringify(params.runtimeVersion ?? null)};
-  const shouldRestartForRuntimeVersion =
-    requestedRuntimeVersion != null &&
-    globalThis.__memexSidebarRuntimeMounted === true &&
-    globalThis.__memexSidebarRuntimeMountedVersion !== requestedRuntimeVersion;
-  if (shouldRestartForRuntimeVersion) {
-    try {
-      if (typeof globalThis.__memex_cleanup === 'function') {
-        await globalThis.__memex_cleanup();
-      }
-    } catch {
-    }
-    window.location.reload();
-    return;
-  }
-  ${
-    params.cleanupExisting
-      ? `try {
-    if (typeof globalThis.__memex_cleanup === 'function') {
-      await globalThis.__memex_cleanup();
-    }
-  } catch {
-  }`
-      : ""
-  }
-  ${
-    params.savedUrl
-      ? `try {
-${buildMobileSavedUrlSignalScript(params.savedUrl)}
-  } catch {
-  }`
-      : ""
-  }
-  try {
-${buildSidebarRuntimeVersionConfigScript(params.runtimeVersion, undefined, params.savedUrl)}
-${params.mobileContentScriptSource}
-  } catch {
-  }
-  })();
-})();
-true;`;
 
 /**
  * Injects drawer chunks if the page has a registry. If both runtime versions

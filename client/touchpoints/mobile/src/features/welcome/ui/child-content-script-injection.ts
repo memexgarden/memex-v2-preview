@@ -2,8 +2,8 @@ import {
   type MobileBrowserNavigationStateMessage,
   type MobileSidebarChunksRequestMessage,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { buildMobileContentScriptInjectionScript } from "../utils/web-view-injected-scripts";
 import {
-  buildMobileContentScriptInjectionScript,
   buildMobileSidebarChunksFailureScript,
   buildMobileSidebarChunksInjectionScript,
   MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS,

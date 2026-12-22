@@ -75,7 +75,7 @@ export const startMobileContentScriptCache = (
     unsubscribeContentScript();
   });
 };
-export const loadMobileContentScriptSource = (
+const loadMobileContentScriptSource = (
   deps: ChildContentScriptSourceDeps,
   options: { reload?: boolean } = {},
 ): void => {
@@ -286,7 +286,7 @@ export const failSavedChildRuntime = (
   setChildRuntimeErrorMessage(deps.base, errorMessage);
 };
 /** The reader opened without its sidebar runtime: tell the person, in the share flow as before. */
-export const showChildRuntimeSourceUnavailable = (
+const showChildRuntimeSourceUnavailable = (
   deps: ChildContentScriptSourceDeps,
 ) => {
   if (

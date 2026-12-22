@@ -149,7 +149,7 @@ export function isInstanceSelectionRequestAllowed(
     return false;
   }
 }
-export const dispatchInstanceSelectionFailure = (
+const dispatchInstanceSelectionFailure = (
   deps: NativeBridgeRequestDeps,
   requestId: string,
   error: string,

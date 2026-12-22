@@ -104,7 +104,7 @@ export const openUrlInChildWebView = (
 ) => {
   openUrlInChildWebViewWithNativeSession(deps, url, options);
 };
-export const openUrlInChildWebViewWithNativeSession = (
+const openUrlInChildWebViewWithNativeSession = (
   deps: ChildWebViewPageDeps,
   url: string,
   options: {

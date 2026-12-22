@@ -110,7 +110,7 @@ export const handleSaveUrlRequestFailure = (
     saveUrlRequestFailureState: failureState,
   });
 };
-export const armSaveUrlRequestTimeout = (
+const armSaveUrlRequestTimeout = (
   deps: SaveUrlRequestDeps,
   requestId: string,
 ) => {

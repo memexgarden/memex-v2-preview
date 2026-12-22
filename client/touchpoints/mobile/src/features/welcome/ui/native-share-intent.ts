@@ -100,7 +100,7 @@ export function runNativeShareIntentHandling(
     deps.base.getState().currentWebViewUrl;
   handleNativeShareIntentChange(deps);
 }
-export const handleNativeShareIntentChange = (
+const handleNativeShareIntentChange = (
   deps: NativeShareIntentDeps,
 ): (() => void) => {
   if (deps.base.getInputs().hasShareIntent) {

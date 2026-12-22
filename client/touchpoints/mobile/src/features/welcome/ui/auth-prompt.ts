@@ -28,7 +28,7 @@ export type AuthPromptDeps = WelcomeScreenDeps<
   "auth" | "child" | "main" | "share"
 >;
 
-export const setAuthWebViewState = (
+const setAuthWebViewState = (
   deps: AuthPromptDeps,
   value: StateUpdate<WelcomeScreenState["authWebViewState"]>,
 ) => {
@@ -104,7 +104,7 @@ export const handleInitialNativeAuthRouting = (deps: AuthPromptDeps) => {
     openDashboardInMainWebView(deps);
   }
 };
-export const getAuthSessionCompletionKey = (
+const getAuthSessionCompletionKey = (
   deps: AuthPromptDeps,
   session: AuthSessionPayload,
 ): string =>

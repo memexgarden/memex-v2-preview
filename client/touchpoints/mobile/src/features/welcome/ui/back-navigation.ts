@@ -30,7 +30,7 @@ export const subscribeMobileBackHandler = (
   );
 };
 /** Closes the visible page's topmost overlay first, then navigates back. */
-export const handleHardwareBackPress = (deps: BackNavigationDeps): boolean => {
+const handleHardwareBackPress = (deps: BackNavigationDeps): boolean => {
   if (
     deps.base.getState().childWebViewState &&
     deps.base.getState().sidebarPanel.isOpen
