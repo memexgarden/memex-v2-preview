@@ -6,10 +6,10 @@ import type {
 import type { SearchResultProjection } from "@app/common/features/search/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import { normalizeTiktokMediaEntries } from "@app/common/features/tiktok/utils/media";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/types";
 import {
   extractTwitterVideoMediaEntries,
   extractTwitterImageMediaEntries,
+  normalizeTwitterMediaEntries,
 } from "@app/common/features/twitter/utils/media";
 
 const STREAM_RESULT_ENTITY_OMITTED_FIELDS = [

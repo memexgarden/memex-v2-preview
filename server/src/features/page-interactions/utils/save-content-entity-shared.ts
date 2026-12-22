@@ -184,7 +184,7 @@ export type { FunctionHandlerDeps };
 import { triggerAutoTagContentBestEffort } from "../../cloud-functions/utils/internal-invoke";
 export { triggerAutoTagContentBestEffort };
 import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/types";
+import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
 export { extractTwitterVideoMediaEntries, normalizeTwitterMediaEntries };
 import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
 export { normalizeRedditMediaEntries };

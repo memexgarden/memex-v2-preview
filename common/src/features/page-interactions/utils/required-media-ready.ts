@@ -1,5 +1,5 @@
 import type { ContentEntity, MediaEntry, VideoMediaEntry } from "../types";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/types";
+import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
 import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 
 function hasDescription(value: unknown): boolean {
