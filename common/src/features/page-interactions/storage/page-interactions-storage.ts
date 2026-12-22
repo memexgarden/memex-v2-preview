@@ -220,6 +220,18 @@ import {
   getGlobalSelectorsForExternalId,
   getSelectorsByEntityIds,
 } from "./selector-storage";
+import {
+  getUserOwnedAnnotationIdsForPage,
+  getUserOwnedSelectorIdsForDeletedAnnotations,
+  deleteUserLibraryLinksForContentIds,
+  deleteRelationshipsForContentIds,
+  deleteRelationshipsBySourceId,
+  deleteRelationshipsByTargetId,
+  deleteUserOwnedContentEntityRows,
+  deletePageContentAndLibraryLink,
+  getUserOwnedSelectorIdsReferencedByAnnotation,
+  getSelectorIdsWithNoNonAnchorReferences,
+} from "./content-deletion-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -1433,306 +1445,70 @@ export class PageInteractionsStorage {
     return lookupUserLibraryRowByAnyId(this.deps.storage, ...args);
   }
 
-  async getUserOwnedAnnotationIdsForPage(params: {
-    pageContentId: string;
-    userId: string;
-  }): Promise<string[]> {
-    const { data: incomingRows, error: incomingRowsError } =
-      await this.deps.storage
-        .from("content_entities_relationships")
-        .select("source_id")
-        .eq("target_id", params.pageContentId);
-
-    if (incomingRowsError) {
-      throw incomingRowsError;
-    }
-
-    const incomingSourceIds = [
-      ...new Set(
-        (incomingRows ?? [])
-          .map((row) => row.source_id)
-          .filter(
-            (id): id is string => typeof id === "string" && id.length > 0,
-          ),
-      ),
-    ];
-
-    if (incomingSourceIds.length === 0) {
-      return [];
-    }
-
-    const { data: annotationRows, error: annotationRowsError } =
-      await this.deps.storage
-        .from("content_entities")
-        .select("id")
-        .in("id", incomingSourceIds)
-        .eq("type", "annotation")
-        .eq("user_id", params.userId);
-
-    if (annotationRowsError) {
-      throw annotationRowsError;
-    }
-
-    return (annotationRows ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
+  getUserOwnedAnnotationIdsForPage(
+    ...args: OperationArgs<typeof getUserOwnedAnnotationIdsForPage>
+  ) {
+    return getUserOwnedAnnotationIdsForPage(this.deps.storage, ...args);
   }
 
-  async getUserOwnedSelectorIdsForDeletedAnnotations(params: {
-    annotationContentIds: string[];
-    userId: string;
-  }): Promise<string[]> {
-    const annotationContentIds = [...new Set(params.annotationContentIds)];
-    if (annotationContentIds.length === 0) {
-      return [];
-    }
-
-    const { data: referenceRows, error: referenceRowsError } =
-      await this.deps.storage
-        .from("content_entities_relationships")
-        .select("target_id")
-        .in("source_id", annotationContentIds);
-
-    if (referenceRowsError) {
-      throw referenceRowsError;
-    }
-
-    const referencedIds = [
-      ...new Set(
-        (referenceRows ?? [])
-          .map((row) => row.target_id)
-          .filter(
-            (id): id is string => typeof id === "string" && id.length > 0,
-          ),
-      ),
-    ];
-
-    if (referencedIds.length === 0) {
-      return [];
-    }
-
-    const { data: selectorRows, error: selectorRowsError } =
-      await this.deps.storage
-        .from("content_entities")
-        .select("id")
-        .in("id", referencedIds)
-        .eq("type", "selector")
-        .eq("user_id", params.userId);
-
-    if (selectorRowsError) {
-      throw selectorRowsError;
-    }
-
-    const userOwnedSelectorIds = (selectorRows ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-
-    if (userOwnedSelectorIds.length === 0) {
-      return [];
-    }
-
-    const { data: remainingReferenceRows, error: remainingReferenceError } =
-      await this.deps.storage
-        .from("content_entities_relationships")
-        .select("source_id, target_id")
-        .in("target_id", userOwnedSelectorIds)
-        .not("source_id", "in", `(${annotationContentIds.join(",")})`);
-
-    if (remainingReferenceError) {
-      throw remainingReferenceError;
-    }
-
-    const stillReferencedSelectorIds = new Set(
-      (remainingReferenceRows ?? [])
-        .map((row) => row.target_id)
-        .filter((id): id is string => typeof id === "string" && id.length > 0),
-    );
-
-    return userOwnedSelectorIds.filter(
-      (selectorId) => !stillReferencedSelectorIds.has(selectorId),
+  getUserOwnedSelectorIdsForDeletedAnnotations(
+    ...args: OperationArgs<typeof getUserOwnedSelectorIdsForDeletedAnnotations>
+  ) {
+    return getUserOwnedSelectorIdsForDeletedAnnotations(
+      this.deps.storage,
+      ...args,
     );
   }
 
-  async deleteUserLibraryLinksForContentIds(params: {
-    userId: string;
-    contentIds: string[];
-  }): Promise<void> {
-    const contentIds = [...new Set(params.contentIds)];
-    if (contentIds.length === 0) {
-      return;
-    }
+  deleteUserLibraryLinksForContentIds(
+    ...args: OperationArgs<typeof deleteUserLibraryLinksForContentIds>
+  ) {
+    return deleteUserLibraryLinksForContentIds(this.deps.storage, ...args);
+  }
 
-    const { error } = await this.deps.storage.rpc(
-      "memex_delete_user_library_links",
-      {
-        p_user_id: params.userId,
-        p_content_ids: contentIds,
-      },
+  deleteRelationshipsForContentIds(
+    ...args: OperationArgs<typeof deleteRelationshipsForContentIds>
+  ) {
+    return deleteRelationshipsForContentIds(this.deps.storage, ...args);
+  }
+
+  deleteRelationshipsBySourceId(
+    ...args: OperationArgs<typeof deleteRelationshipsBySourceId>
+  ) {
+    return deleteRelationshipsBySourceId(this.deps.storage, ...args);
+  }
+
+  deleteRelationshipsByTargetId(
+    ...args: OperationArgs<typeof deleteRelationshipsByTargetId>
+  ) {
+    return deleteRelationshipsByTargetId(this.deps.storage, ...args);
+  }
+
+  deleteUserOwnedContentEntityRows(
+    ...args: OperationArgs<typeof deleteUserOwnedContentEntityRows>
+  ) {
+    return deleteUserOwnedContentEntityRows(this.deps.storage, ...args);
+  }
+
+  deletePageContentAndLibraryLink(
+    ...args: OperationArgs<typeof deletePageContentAndLibraryLink>
+  ) {
+    return deletePageContentAndLibraryLink(this.deps.storage, ...args);
+  }
+
+  getUserOwnedSelectorIdsReferencedByAnnotation(
+    ...args: OperationArgs<typeof getUserOwnedSelectorIdsReferencedByAnnotation>
+  ) {
+    return getUserOwnedSelectorIdsReferencedByAnnotation(
+      this.deps.storage,
+      ...args,
     );
-    if (error) throw error;
   }
 
-  async deleteRelationshipsForContentIds(contentIds: string[]): Promise<void> {
-    const uniqueContentIds = [...new Set(contentIds)];
-    if (uniqueContentIds.length === 0) {
-      return;
-    }
-
-    const { error: sourceError } = await this.deps.storage
-      .from("content_entities_relationships")
-      .delete()
-      .in("source_id", uniqueContentIds);
-
-    if (sourceError) {
-      throw sourceError;
-    }
-
-    const { error: targetError } = await this.deps.storage
-      .from("content_entities_relationships")
-      .delete()
-      .in("target_id", uniqueContentIds);
-
-    if (targetError) {
-      throw targetError;
-    }
-  }
-
-  async deleteRelationshipsBySourceId(contentId: string): Promise<void> {
-    const { error } = await this.deps.storage
-      .from("content_entities_relationships")
-      .delete()
-      .eq("source_id", contentId);
-
-    if (error) {
-      throw error;
-    }
-  }
-
-  async deleteRelationshipsByTargetId(contentId: string): Promise<void> {
-    const { error } = await this.deps.storage
-      .from("content_entities_relationships")
-      .delete()
-      .eq("target_id", contentId);
-
-    if (error) {
-      throw error;
-    }
-  }
-
-  async deleteUserOwnedContentEntityRows(params: {
-    userId: string;
-    contentIds: string[];
-    type: ContentEntity["type"];
-  }): Promise<void> {
-    const contentIds = [...new Set(params.contentIds)];
-    if (contentIds.length === 0) {
-      return;
-    }
-
-    const { error } = await this.deps.storage
-      .from("content_entities")
-      .delete()
-      .in("id", contentIds)
-      .eq("type", params.type)
-      .eq("user_id", params.userId);
-
-    if (error) {
-      throw error;
-    }
-  }
-
-  async deletePageContentAndLibraryLink(params: {
-    pageContentId: string;
-    userId: string;
-  }): Promise<string[]> {
-    const { data, error } = await this.deps.storage.rpc(
-      "memex_delete_page_content_and_library_link",
-      {
-        p_user_id: params.userId,
-        p_content_id: params.pageContentId,
-      },
-    );
-    if (error) throw error;
-    return (data ?? []).map((row) => row.id);
-  }
-
-  async getUserOwnedSelectorIdsReferencedByAnnotation(params: {
-    annotationContentId: string;
-    userId: string;
-  }): Promise<string[]> {
-    const { data: referenceRows, error: referenceRowsError } =
-      await this.deps.storage
-        .from("content_entities_relationships")
-        .select("target_id")
-        .eq("source_id", params.annotationContentId);
-
-    if (referenceRowsError) {
-      throw referenceRowsError;
-    }
-
-    const targetIds = [
-      ...new Set(
-        (referenceRows ?? [])
-          .map((row) => row.target_id)
-          .filter(
-            (targetId): targetId is string =>
-              typeof targetId === "string" && targetId.length > 0,
-          ),
-      ),
-    ];
-
-    if (targetIds.length === 0) {
-      return [];
-    }
-
-    const { data: selectorRows, error: selectorRowsError } =
-      await this.deps.storage
-        .from("content_entities")
-        .select("id")
-        .in("id", targetIds)
-        .eq("type", "selector")
-        .eq("user_id", params.userId);
-
-    if (selectorRowsError) {
-      throw selectorRowsError;
-    }
-
-    return (selectorRows ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-  }
-
-  async getSelectorIdsWithNoNonAnchorReferences(
-    selectorIds: string[],
-  ): Promise<string[]> {
-    const uniqueSelectorIds = [...new Set(selectorIds)];
-    if (uniqueSelectorIds.length === 0) {
-      return [];
-    }
-
-    const { data: relationshipRows, error: relationshipRowsError } =
-      await this.deps.storage
-        .from("content_entities_relationships")
-        .select("source_id, target_id")
-        .or(
-          `source_id.in.(${uniqueSelectorIds.join(",")}),target_id.in.(${uniqueSelectorIds.join(",")})`,
-        );
-
-    if (relationshipRowsError) {
-      throw relationshipRowsError;
-    }
-
-    const nonAnchorReferencesBySelectorId = new Set<string>();
-    for (const row of (relationshipRows ??
-      []) as ContentEntityRelationshipRow[]) {
-      if (uniqueSelectorIds.includes(row.target_id)) {
-        nonAnchorReferencesBySelectorId.add(row.target_id);
-      }
-    }
-
-    return uniqueSelectorIds.filter(
-      (selectorId) => !nonAnchorReferencesBySelectorId.has(selectorId),
-    );
+  getSelectorIdsWithNoNonAnchorReferences(
+    ...args: OperationArgs<typeof getSelectorIdsWithNoNonAnchorReferences>
+  ) {
+    return getSelectorIdsWithNoNonAnchorReferences(this.deps.storage, ...args);
   }
 
   private async getLightweightReferencedContentEntities(
