@@ -149,7 +149,9 @@ export function createYoutubePlayerSettings(
         });
         return true;
       } catch (error) {
-        // Rule W: a failed settings read must reach the error log also when cleanup came during the read.
+        // A diagnostic report of the failed read. It goes to the error log
+        // also after cleanup, as before the split. The user sees the message
+        // below only in the current session.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

@@ -213,8 +213,9 @@ export async function createTooltipHighlight(
 
   const formattedContent = await captureFormattedHighlight(ctx, range);
 
-  // Rule W: the user's highlight, its note and its cache entry are saved also
-  // after the tooltip closes.
+  // Rule W: the user's highlight and its cache entry are saved also after the
+  // tooltip closes. Then an editor gets the highlight reference, or, without
+  // openEditor and addToActiveEditor, the note is saved here.
   const selector = props.renderImmediately
     ? await createAndRenderImmediateHighlight(ctx, {
         range,
