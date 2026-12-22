@@ -48,7 +48,7 @@ export function SidebarTrigger({
     >
       <div
         className={cn(
-          "relative rounded-full border bg-popover text-popover-foreground shadow-sm motion-safe:transition-transform motion-safe:duration-200",
+          "relative flex rounded-full border bg-popover text-popover-foreground shadow-sm motion-safe:transition-transform motion-safe:duration-200",
           state.visible
             ? "motion-safe:delay-75 motion-safe:ease-in-out motion-safe:starting:-translate-x-1"
             : "motion-safe:-translate-x-1 motion-safe:ease-out motion-safe:focus-within:translate-x-0",
