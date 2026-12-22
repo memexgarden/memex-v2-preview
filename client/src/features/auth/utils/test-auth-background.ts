@@ -98,6 +98,7 @@ export type AuthBackgroundTestOptions = {
   linkedSessionId?: string;
   hasSessionStorage?: boolean;
   tabs?: TestTab[];
+  getActiveBackendProfile?: Deps["getActiveBackendProfile"];
   tabMethods?: AuthBrowserTabMethod[];
 };
 
@@ -411,6 +412,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
           call("options.oauthError", `${tabId} ${provider} ${error.message}`),
       },
     }),
+    getActiveBackendProfile: options.getActiveBackendProfile,
     disableExtensionAuthSync: options.sessionLink !== true,
     isWebApp: options.isWebApp ?? false,
     isObsidian: options.isObsidian ?? false,

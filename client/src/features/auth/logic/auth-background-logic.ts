@@ -265,6 +265,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       optionsScriptRpcClient: this.deps.optionsScriptRpcClient,
       extensionSessionLinkStorage: this.deps.extensionSessionLinkStorage,
       extensionBrowser: this.deps.extensionBrowser,
+      getActiveBackendProfile: this.deps.getActiveBackendProfile,
       isWebApp: this.deps.isWebApp,
       isObsidian: this.deps.isObsidian,
       disableExtensionAuthSync: this.deps.disableExtensionAuthSync,

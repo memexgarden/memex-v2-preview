@@ -21,6 +21,7 @@ type ExtensionSessionLinkContext = HydrationContext &
     | "isObsidian"
     | "errorHandling"
     | "extensionSessionLinkStorage"
+    | "getActiveBackendProfile"
     | "sessionLink"
     | "setSyncState"
   >;
@@ -64,9 +65,7 @@ async function handleNavigation(
   navigation: ExtensionSessionLinkNavigation,
 ): Promise<void> {
   try {
-    const { getActiveBackendProfile } =
-      await import("@/features/self-hosting/extension/backend-profiles");
-    const { discovery } = await getActiveBackendProfile();
+    const { discovery } = await context.getActiveBackendProfile();
     const origin = new URL(navigation.url).origin;
     if (
       origin !== new URL(discovery.publicOrigin).origin &&

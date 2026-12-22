@@ -66,6 +66,11 @@ export function setupCoreBackgroundModules(
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: deps.webExtAPIs.storage.local,
     }),
+    getActiveBackendProfile: async () => {
+      const { getActiveBackendProfile } =
+        await import("@/features/self-hosting/extension/backend-profiles");
+      return getActiveBackendProfile();
+    },
     isWebApp: Boolean(import.meta.env.VITE_IS_WEB_APP),
     isObsidian: Boolean(import.meta.env.VITE_IS_OBSIDIAN),
   });
