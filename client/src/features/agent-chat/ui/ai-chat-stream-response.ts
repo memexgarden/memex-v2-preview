@@ -297,6 +297,7 @@ export async function performStreamWithSession(
           void ctx.deps.bgModules.onboarding
             .trackSummarizeStart({ url })
             .catch((error) => {
+              // Rule W: the failed onboarding progress write is reported also when the page has closed.
               ctx.deps.bgModules.errorHandling.events.emitDetached({
                 type: "captureError",
                 error,
@@ -413,7 +414,11 @@ export async function performStreamWithSession(
       if (!isCurrentRequest()) return;
       throw err;
     }
-    if (!isCurrentRequest() && !canFinalizeStoppedView) return;
+    if (
+      (!isCurrentRequest() && !canFinalizeStoppedView) ||
+      ctx.getSignal().aborted
+    )
+      return;
     if (!wasStoppedByUser)
       ctx.deps.services.logger.error("Failed to stream chat response", {
         error: err,
