@@ -1,7 +1,7 @@
 import type { Services } from "./types";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { NativeWebSocketService } from "~/features/welcome/services/native-websocket-service";
-import { SentryErrorHandler } from "~/features/error-handling/services/sentry";
+import { SentryErrorReportService } from "~/features/error-handling/services/sentry";
 import { ErrorHandlingLogic } from "~/features/error-handling/logic";
 import { createLazyRevenueCatService } from "~/features/entitlements/services/lazy";
 import * as ExpoLinking from "expo-linking";
@@ -105,7 +105,7 @@ export function setupServices(
     appearance: Appearance,
     scheduleAfterPaint: (listener) => setImmediate(listener),
   });
-  const sentry = new SentryErrorHandler({
+  const sentry = new SentryErrorReportService({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
     isProduction: process.env.NODE_ENV === "production",
     fetch: globalThis.fetch,
@@ -113,9 +113,11 @@ export function setupServices(
   });
   const services: Services = {
     appLifecycle,
-    errorHandling: new ErrorHandlingLogic(sentry, (listener) =>
-      appLifecycle.runAfterPaint(listener),
-    ),
+    errorHandling: new ErrorHandlingLogic({
+      service: sentry,
+      scheduleAfterFirstPaint: (listener) =>
+        appLifecycle.runAfterPaint(listener),
+    }),
     expoUpdates: new ExpoUpdatesService({
       updates: ExpoUpdates,
       isDevelopment: __DEV__,

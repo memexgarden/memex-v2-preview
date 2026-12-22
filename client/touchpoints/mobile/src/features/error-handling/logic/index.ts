@@ -1,22 +1,29 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type {
-  SentryErrorHandlerInterface,
+  SentryErrorReportServiceInterface,
   SentryOperation,
 } from "../services/types";
 
 const MAX_QUEUED_SENTRY_OPERATIONS = 50;
 
-export class ErrorHandlingLogic implements ErrorHandlingServiceInterface {
+interface ErrorHandlingLogicDependencies {
+  service: SentryErrorReportServiceInterface;
+  scheduleAfterFirstPaint: (listener: () => void) => void;
+}
+
+export class ErrorHandlingLogic
+  extends Logic<ErrorHandlingLogicDependencies, Record<string, never>>
+  implements ErrorHandlingServiceInterface
+{
   private isReady = false;
   private queuedOperations: SentryOperation[] = [];
   private latestUser: UserDoc | null = null;
 
-  constructor(
-    private readonly service: SentryErrorHandlerInterface,
-    scheduleAfterFirstPaint: (listener: () => void) => void,
-  ) {
-    scheduleAfterFirstPaint(() => this.start());
+  constructor(deps: ErrorHandlingLogicDependencies) {
+    super({ deps, initialState: {} });
+    deps.scheduleAfterFirstPaint(() => this.start());
   }
 
   captureError: ErrorHandlingServiceInterface["captureError"] = (
@@ -42,23 +49,23 @@ export class ErrorHandlingLogic implements ErrorHandlingServiceInterface {
   };
 
   private start(): void {
-    if (this.isReady || !this.service.isEnabled()) {
+    if (this.isReady || !this.deps.service.isEnabled()) {
       return;
     }
     this.isReady = true;
     const operations = this.queuedOperations;
     this.queuedOperations = [];
     for (const operation of operations) {
-      this.service.sendOperation(operation, this.latestUser);
+      this.deps.service.sendOperation(operation, this.latestUser);
     }
   }
 
   private runOrQueue(operation: SentryOperation): void {
-    if (!this.service.isEnabled()) {
+    if (!this.deps.service.isEnabled()) {
       return;
     }
     if (this.isReady) {
-      this.service.sendOperation(operation, this.latestUser);
+      this.deps.service.sendOperation(operation, this.latestUser);
       return;
     }
     this.queuedOperations.push(operation);

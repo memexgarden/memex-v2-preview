@@ -1,6 +1,9 @@
 import type { UserDoc } from "@app/common/features/users/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { SentryErrorHandlerInterface, SentryOperation } from "./types";
+import type {
+  SentryErrorReportServiceInterface,
+  SentryOperation,
+} from "./types";
 
 type ParsedSentryDsn = {
   storeUrl: string;
@@ -136,7 +139,7 @@ function getSentryUser(user: UserDoc | null) {
   };
 }
 
-export class SentryErrorHandler implements SentryErrorHandlerInterface {
+export class SentryErrorReportService implements SentryErrorReportServiceInterface {
   private readonly dsn: ParsedSentryDsn | null;
 
   constructor(

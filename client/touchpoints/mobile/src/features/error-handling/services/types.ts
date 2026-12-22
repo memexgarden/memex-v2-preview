@@ -9,7 +9,7 @@ export type SentryOperation =
     }
   | { type: "message"; message: string; context?: string };
 
-export interface SentryErrorHandlerInterface {
+export interface SentryErrorReportServiceInterface {
   isEnabled(): boolean;
   sendOperation(operation: SentryOperation, user: UserDoc | null): void;
 }
