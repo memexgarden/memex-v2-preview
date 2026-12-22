@@ -75,4 +75,32 @@ describe("global UI note read confirmation", () => {
       globalLogic.state.referencesByContentEntityId["page-1"]?.contentEntityIds,
     ).toEqual([]);
   });
+
+  it("keeps a new note whose delete failed until a notes read returns it", async () => {
+    const { globalLogic } = await setupGlobalUILogicTest({
+      initialUser: buildTestUser(),
+      remote: {
+        pageInteractions: {
+          saveAnnotationWithRelationships: async () => ({ entities: [] }),
+          getReferencesForContentId: async () => emptyReferences,
+          deleteAnnotation: async () => {
+            throw new Error("Delete refused");
+          },
+        },
+      },
+    });
+    globalLogic.addContentEntitiesToCache([buildPageEntity("page-1")]);
+    await globalLogic.saveNoteToPage(
+      buildNote("A new note"),
+      "page-1",
+      "note-1",
+    );
+
+    await globalLogic.deleteAnnotation("note-1");
+    await globalLogic.loadNotesForContentId("page-1", true);
+
+    expect(
+      globalLogic.state.referencesByContentEntityId["page-1"]?.contentEntityIds,
+    ).toMatchObject([{ id: "note-1" }]);
+  });
 });
