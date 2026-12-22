@@ -200,155 +200,44 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
         await import("../../page-interactions/handlers/get-pdf-search-snippets.js");
       return module.getPdfSearchSnippets as never;
     }
-    case "create-shared-search-scope": {
-      const module =
-        await import("../../sharing/handlers/create-shared-search-scope.js");
-      return module.createSharedSearchScope as never;
-    }
-    case "ensure-shared-library-entry-link": {
-      const module =
-        await import("../../sharing/handlers/ensure-shared-library-entry-link.js");
-      return module.ensureSharedLibraryEntryLink as never;
-    }
-    case "create-shared-library-entry-invite": {
-      const module =
-        await import("../../sharing/handlers/create-shared-library-entry-invite.js");
-      return module.createSharedLibraryEntryInvite as never;
-    }
-    case "claim-shared-resource-invite": {
-      const module =
-        await import("../../sharing/handlers/claim-shared-resource-invite.js");
-      return module.claimSharedResourceInvite as never;
-    }
-    case "resolve-shared-invite": {
-      const module =
-        await import("../../sharing/handlers/resolve-shared-invite.js");
-      return module.resolveSharedInvite as never;
-    }
-    case "execute-shared-search": {
-      const module =
-        await import("../../sharing/handlers/execute-shared-search.js");
-      return module.executeSharedSearch as never;
-    }
-    case "get-shared-resource": {
-      const module =
-        await import("../../sharing/handlers/get-shared-resource.js");
-      return module.getSharedResource as never;
-    }
-    case "get-shared-search-scope": {
-      const module =
-        await import("../../sharing/handlers/get-shared-search-scope.js");
-      return module.getSharedSearchScope as never;
-    }
-    case "list-shared-library-entry-links": {
-      const module =
-        await import("../../sharing/handlers/list-shared-library-entry-links.js");
-      return module.listSharedLibraryEntryLinks as never;
-    }
-    case "list-shared-note-sources-for-content": {
-      const module =
-        await import("../../sharing/handlers/list-shared-note-sources-for-content.js");
-      return module.listSharedNoteSourcesForContent as never;
-    }
-    case "list-shared-resource-grants": {
-      const module =
-        await import("../../sharing/handlers/list-shared-resource-grants.js");
-      return module.listSharedResourceGrants as never;
-    }
-    case "list-shared-search-links": {
-      const module =
-        await import("../../sharing/handlers/list-shared-search-links.js");
-      return module.listSharedSearchLinks as never;
-    }
-    case "list-visited-shared-search-links": {
-      const module =
-        await import("../../sharing/handlers/list-visited-shared-search-links.js");
-      return module.listVisitedSharedSearchLinks as never;
-    }
-    case "delete-shared-search-link": {
-      const module =
-        await import("../../sharing/handlers/delete-shared-search-link.js");
-      return module.deleteSharedSearchLink as never;
-    }
-    case "delete-shared-library-entry-link": {
-      const module =
-        await import("../../sharing/handlers/delete-shared-library-entry-link.js");
-      return module.deleteSharedLibraryEntryLink as never;
-    }
-    case "delete-shared-resource-grant": {
-      const module =
-        await import("../../sharing/handlers/delete-shared-resource-grant.js");
-      return module.deleteSharedResourceGrant as never;
-    }
-    case "update-shared-search-link-metadata": {
-      const module =
-        await import("../../sharing/handlers/update-shared-search-link-metadata.js");
-      return module.updateSharedSearchLinkMetadata as never;
-    }
-    case "update-shared-library-entry-link-metadata": {
-      const module =
-        await import("../../sharing/handlers/update-shared-library-entry-link-metadata.js");
-      return module.updateSharedLibraryEntryLinkMetadata as never;
-    }
-    case "update-shared-library-entry-link-permission": {
-      const module =
-        await import("../../sharing/handlers/update-shared-library-entry-link-permission.js");
-      return module.updateSharedLibraryEntryLinkPermission as never;
-    }
-    case "delete-visited-shared-search-link": {
-      const module =
-        await import("../../sharing/handlers/delete-visited-shared-search-link.js");
-      return module.deleteVisitedSharedSearchLink as never;
-    }
-    case "update-visited-shared-search-link-alias": {
-      const module =
-        await import("../../sharing/handlers/update-visited-shared-search-link-alias.js");
-      return module.updateVisitedSharedSearchLinkAlias as never;
-    }
-    case "create-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.createView as never;
-    }
-    case "update-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.updateView as never;
-    }
-    case "delete-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.deleteView as never;
-    }
-    case "get-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.getView as never;
-    }
-    case "join-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.joinView as never;
-    }
-    case "list-views": {
-      const module = await import("../../views/handlers/index.js");
-      return module.listViews as never;
-    }
-    case "share-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.shareView as never;
-    }
-    case "delete-shared-view-link": {
-      const module = await import("../../views/handlers/index.js");
-      return module.deleteSharedViewLink as never;
-    }
-    case "execute-view-search": {
-      const module = await import("../../views/handlers/index.js");
-      return module.executeViewSearch as never;
-    }
-    case "add-content-to-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.addContentToView as never;
-    }
-    case "remove-content-from-view": {
-      const module = await import("../../views/handlers/index.js");
-      return module.removeContentFromView as never;
-    }
+    case "create-shared-search-scope":
+    case "ensure-shared-library-entry-link":
+    case "create-shared-library-entry-invite":
+    case "claim-shared-resource-invite":
+    case "resolve-shared-invite":
+    case "execute-shared-search":
+    case "get-shared-resource":
+    case "get-shared-search-scope":
+    case "list-shared-library-entry-links":
+    case "list-shared-note-sources-for-content":
+    case "list-shared-resource-grants":
+    case "list-shared-search-links":
+    case "list-visited-shared-search-links":
+    case "delete-shared-search-link":
+    case "delete-shared-library-entry-link":
+    case "delete-shared-resource-grant":
+    case "update-shared-search-link-metadata":
+    case "update-shared-library-entry-link-metadata":
+    case "update-shared-library-entry-link-permission":
+    case "delete-visited-shared-search-link":
+    case "update-visited-shared-search-link-alias":
+      return (await import("./load-sharing-handler")).loadSharingHandler(
+        name,
+      ) as never;
+    case "create-view":
+    case "update-view":
+    case "delete-view":
+    case "get-view":
+    case "join-view":
+    case "list-views":
+    case "share-view":
+    case "delete-shared-view-link":
+    case "execute-view-search":
+    case "add-content-to-view":
+    case "remove-content-from-view":
+      return (await import("./load-view-handler")).loadViewHandler(
+        name,
+      ) as never;
     case "enrich-content": {
       const module =
         await import("../../content-enrichment/handlers/enrich-content.js");
