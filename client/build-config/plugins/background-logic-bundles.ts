@@ -5,8 +5,9 @@ import { normalizeDependencyPath } from "../dev/watch-dependency-filter.mjs";
 
 const BACKGROUND_ENTRY_NAME = "background";
 
+// A `test-` file is test support, which product code must not import.
 const BACKGROUND_LOGIC_PATTERN =
-  /\/(?:client\/)?(?:src|touchpoints\/[^/]+\/src)\/features\/[^/]+\/logic\/[^/]+-background-logic\.ts$/;
+  /\/(?:client\/)?(?:src|touchpoints\/[^/]+\/src)\/features\/[^/]+\/logic\/(?!test-)[^/]+-background-logic\.ts$/;
 
 // The web app creates these itself, in its own runtime. The extension
 // background worker does not run them.

@@ -122,6 +122,19 @@ describe("findBackgroundLogicBundleProblems", () => {
     ]);
   });
 
+  it("ignores the test support files of Background Logic", () => {
+    writeFeature(
+      "tag-picker/logic/test-tag-picker-background-logic.ts",
+      "TagPickerHarness",
+    );
+    expect(
+      run({
+        [background()]: { entry: true, imports: [featureId(TAG_PICKER)] },
+        [featureId(TAG_PICKER)]: {},
+      }),
+    ).toEqual([]);
+  });
+
   it("fails when a web-only entry is stale", () => {
     rmSync(featureId(WEB_ONLY[0]));
     const problems = run({
