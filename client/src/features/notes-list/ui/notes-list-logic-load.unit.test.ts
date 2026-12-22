@@ -494,7 +494,7 @@ describe("NotesListLogic author profiles", () => {
 
     await logic.loadCollaborativeAuthorProfiles([]);
     await logic.loadCollaborativeAuthorProfiles(notes);
-    await logic.loadCollaborativeAuthorProfiles(notes.slice().reverse());
+    await logic.loadCollaborativeAuthorProfiles(notes.toReversed());
     expect(globalLogic.loadPublicUserProfilesByIds.mock.calls).toEqual([
       [["user-2", "user-1"]],
     ]);
