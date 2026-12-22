@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import type { StatusBarStyle } from "expo-status-bar";
 import type {
   ShouldStartLoadRequest,
@@ -73,11 +72,9 @@ import {
   createMobileSelectorScrollRequestMessage,
   isMobileShellColorThemeChangedEvent,
   type MobileBrowserNavigationStateMessage,
-  type MobileContentScriptErrorReportMessage,
   type MobileImageFullscreenRequestMessage,
   getMobilePageBridgeDocumentKey,
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
-  type MobileSidebarChunksRequestMessage,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
   buildMobileWebViewUrl,
@@ -105,7 +102,6 @@ import {
   resolveMobileViewerDestinationUrl,
   resolveMobileBackAction,
   updateMobileDashboardReturnState,
-  type MobileDashboardReturnState,
 } from "./mobile-navigation-stack";
 import {
   applySaveUrlResultToChildWebViewState,
@@ -120,18 +116,14 @@ import {
   buildChildInjectedJavaScriptBeforeContentLoaded,
   buildFeaturebaseHelpUrl,
   buildInjectedJavaScriptBeforeContentLoaded,
-  buildMobileContentScriptInjectionScript,
   buildMobileNativeBridgeDispatchScript,
   buildNativeSafeAreaInsetScript,
   buildMobileOAuthResultDispatchScript,
   buildMobileSharedPayload,
   buildMobileSavedUrlInjectionScript,
-  buildMobileSidebarChunksFailureScript,
-  buildMobileSidebarChunksInjectionScript,
   buildDocumentGuardedScript,
   buildOriginGuardedScript,
   buildWebOAuthCompletionUrl,
-  ChildContentScriptInjectionAttempt,
   ChildWebViewState,
   createMobileSaveUrlRequestId,
   createMobileSaveUrlTopUpRequestId,
@@ -151,8 +143,6 @@ import {
   isXTwitterUrl,
   isYouTubeUrl,
   MainWebViewErrorState,
-  MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS,
-  MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS,
   MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS,
   MOBILE_SAVE_URL_SENT_PILL_FALLBACK_MS,
   MOBILE_SAVE_URL_SENT_PILL_MS,
@@ -193,8 +183,6 @@ import {
   setIsWebViewLoaded,
   setMainWebViewError,
   setMobileActionSidebarVisible,
-  setMobileContentScriptManifestRuntimeVersion,
-  setMobileContentScriptSource,
   setNativeShareSavePageLoadingState,
   setOAuthOverlayState,
   setPendingSharedSaveUrl,
@@ -234,16 +222,34 @@ import {
   switchToDefaultInstance,
 } from "./native-bridge-requests";
 import { createWelcomeScreenSessions } from "./welcome-screen-sessions";
+import { logMobileShareStartup } from "./mobile-share-startup-log";
 import {
-  CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX,
-  CHILD_ERROR_REPORTS_PER_MINUTE,
+  failSavedChildRuntime,
+  prepareChildRuntimeForUrl,
+  refreshChildContentScriptSourceIfMissing,
+  refreshMobileContentScriptForChildUrl,
+  releaseMobileContentScriptSource,
+  startMobileContentScriptCache,
+} from "./child-content-script-source";
+import {
+  buildChildNavigationStateForContentScript,
+  injectChildContentScriptWhenReady,
+  injectMobileContentScriptIntoChildWebView,
+  injectSidebarChunksIntoChildWebView,
+  resetChildContentScriptInjectionState,
+} from "./child-content-script-injection";
+import {
+  allowChildErrorReport,
+  captureMobileWebViewError,
+  reportWebViewRuntimeError,
+} from "./web-view-error-reports";
+import {
   createMobileDocumentKey,
   INVALID_NATIVE_AUTH_SESSION_REASONS,
   isAllowedPageHelperMessage,
   MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS,
   MOBILE_SIDEBAR_QUEUE_MAX_LENGTH,
   MOBILE_SIDEBAR_QUEUE_MAX_MESSAGES,
-  MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE,
   nativeOAuthFailure,
   POST_AUTH_SESSION_SETTLE_MS,
   shouldRefreshNativeAuthSessionBeforeSave,
@@ -265,9 +271,27 @@ export class WelcomeScreenLogic extends Logic<
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
+    registerCleanup: (cleanup) => this.registerCleanup(cleanup),
   };
   /** The operation base and the private values of each part of the screen. */
   private readonly ctx = { base: this.base, ...createWelcomeScreenSessions() };
+  refreshMobileContentScriptForChildUrl = (url: string) =>
+    refreshMobileContentScriptForChildUrl(this.ctx, url);
+  prepareChildRuntimeForUrl = (url: string) =>
+    prepareChildRuntimeForUrl(this.ctx, url);
+  failSavedChildRuntime = (errorMessage: string) =>
+    failSavedChildRuntime(this.ctx, errorMessage);
+  resetChildContentScriptInjectionState = () =>
+    resetChildContentScriptInjectionState(this.ctx);
+  buildChildNavigationStateForContentScript = (
+    message: MobileBrowserNavigationStateMessage,
+  ) => buildChildNavigationStateForContentScript(this.ctx, message);
+  injectMobileContentScriptIntoChildWebView = (
+    url: string | null | undefined,
+    documentId: string,
+  ) => injectMobileContentScriptIntoChildWebView(this.ctx, url, documentId);
+  captureMobileWebViewError = (context: string, error: unknown) =>
+    captureMobileWebViewError(this.ctx, context, error);
   syncShellThemeToWebViews = () => syncShellThemeToWebViews(this.base);
   /** Return to the default deployment from the main web view failure screen. */
   returnToDefaultInstance = () =>
@@ -316,11 +340,6 @@ export class WelcomeScreenLogic extends Logic<
   /** The website view's main-frame URL and title, from native events only. */
   private childMainFrameUrl: string | null = null;
   private childMainFrameTitle: string | null = null;
-  /** Changes with every main-frame document of the website view. */
-  private childDocumentKey: string = createMobileDocumentKey();
-  private childErrorReportTimes: number[] = [];
-  /** Open chunk requests of the website view's current document. */
-  private childChunkRequests = { documentKey: "", inFlight: 0 };
   /** The main web view's top-level URL, from native events only. */
   private mainWebViewNativeUrl: string | null = null;
   /** The sidebar view's top-level URL, from native events only. */
@@ -334,24 +353,11 @@ export class WelcomeScreenLogic extends Logic<
   private lastSentSidebarPageContext: string | null = null;
   /** The document whose page helper posted its bridge ready. */
   private childPageHelperReadyDocumentKey: string | null = null;
-  private lastChildContentScriptInjection: string | null = null;
-  // The last document the runtime went into, with its source and version.
-  // A load start keeps it: document ids are unique, and a document that
-  // already got the runtime must not get it again.
-  private injectedChildDocumentKey: string | null = null;
-  private failedChildContentScriptInjection: string | null = null;
-  private childContentScriptInjectionAttempt: ChildContentScriptInjectionAttempt | null =
-    null;
-  private lastChildContentScriptRetryAt: number = 0;
-  private lastChildRuntimeInjectionGateLogKey: string | null = null;
-  private lastChildContentScriptUnavailableReport: string | null = null;
   private latestMainNavigationState: MobileBrowserNavigationStateMessage | null =
     null;
   private dashboardCanConsumeBack = false;
   /** Whether the page in each webview has an overlay that back should close. */
   private mainWebViewHasOpenOverlay = false;
-  private childWebViewHasOpenOverlay = false;
-  private dashboardReturnState: MobileDashboardReturnState | null = null;
   private saveUrlRequests: Record<string, SaveUrlRequestState> = {};
   private saveUrlRequestTimeouts: Record<
     string,
@@ -377,7 +383,6 @@ export class WelcomeScreenLogic extends Logic<
     signature: string;
     signal: AbortSignal;
   } | null = null;
-  private hasStartedContentScriptCache = false;
   private hasResolvedInitialShareIntent = false;
   private nativeShareSaveCompletedForCurrentChild: boolean = false;
   private lastHandledRouteParamUrl: string | null = null;
@@ -560,7 +565,7 @@ export class WelcomeScreenLogic extends Logic<
         s.state.mobileContentScriptSource,
       ])
     ) {
-      this.injectChildContentScriptWhenReady();
+      injectChildContentScriptWhenReady(this.ctx);
     }
     if (
       changed((s) => [
@@ -579,7 +584,7 @@ export class WelcomeScreenLogic extends Logic<
       this.mountChildWebViewAfterLoadingFrame();
     }
     if (changed((s) => [s.state.childWebViewState == null])) {
-      this.releaseMobileContentScriptSource();
+      releaseMobileContentScriptSource(this.ctx);
       this.releaseSidebarViewWithoutChild();
     }
     if (changed((s) => [s.state.childWebViewState])) {
@@ -594,7 +599,7 @@ export class WelcomeScreenLogic extends Logic<
         s.state.nativeShareSavePageLoadingState,
       ])
     ) {
-      this.refreshChildContentScriptSourceIfMissing();
+      refreshChildContentScriptSourceIfMissing(this.ctx);
     }
     if (changed((s) => [s.currentAuthSession, s.hasAuthSession])) {
       this.handlePendingAuthRequired();
@@ -627,7 +632,7 @@ export class WelcomeScreenLogic extends Logic<
         s.inputs.globalState.colorThemePreference,
       ])
     ) {
-      this.syncShellThemeToWebViews();
+      syncShellThemeToWebViews(this.base);
     }
     if (
       !this.didNotifyInitialPresentationReady &&
@@ -708,225 +713,15 @@ export class WelcomeScreenLogic extends Logic<
     if (
       !this.initialNativeShareSaveUrl ||
       this.initialNativeShareShouldSkipPageTools ||
-      this.dashboardReturnState
+      this.ctx.main.dashboardReturnState
     ) {
       return;
     }
-    this.dashboardReturnState = createMobileDashboardReturnState({
+    this.ctx.main.dashboardReturnState = createMobileDashboardReturnState({
       dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: this.initialNativeShareSaveUrl,
       returnToDashboard: true,
     });
-  };
-  /**
-   * Starts the runtime cache for the child web view and reads the runtime
-   * from disk. Only an open child web view holds the source in memory.
-   */
-  private startMobileContentScriptCache = (): void => {
-    if (this.signal.aborted) return;
-    if (this.hasStartedContentScriptCache) {
-      this.loadMobileContentScriptSource();
-      return;
-    }
-    this.hasStartedContentScriptCache = true;
-    const signal = this.signal;
-    let devRefreshInterval: ReturnType<typeof setInterval> | undefined;
-    this.loadMobileContentScriptSource();
-    if (this.services.nativeRuntime.isDevelopment) {
-      devRefreshInterval = setInterval(() => {
-        if (signal.aborted) return;
-        void this.background.mobileContentScriptCache.refreshIfStale("manual");
-      }, MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS);
-    }
-    const unsubscribeContentScript =
-      this.background.mobileContentScriptCache.subscribe((runtimeVersion) => {
-        if (signal.aborted) return;
-        // An open page keeps the runtime it holds: injecting a
-        // new version reloads it. The next open reads the new one.
-        if (
-          this.state.childWebViewState &&
-          this.state.mobileContentScriptSource
-        ) {
-          return;
-        }
-        setMobileContentScriptManifestRuntimeVersion(this.base, runtimeVersion);
-        if (this.state.childWebViewState) {
-          this.loadMobileContentScriptSource({ reload: true });
-        }
-      });
-    this.registerCleanup(() => {
-      this.hasStartedContentScriptCache = false;
-      if (devRefreshInterval) {
-        clearInterval(devRefreshInterval);
-      }
-      unsubscribeContentScript();
-    });
-  };
-  private mobileContentScriptSourceLoad: number = 0;
-  private isLoadingMobileContentScriptSource = false;
-  private loadMobileContentScriptSource = (
-    options: { reload?: boolean } = {},
-  ): void => {
-    if (
-      this.signal.aborted ||
-      (!options.reload &&
-        (this.state.mobileContentScriptSource ||
-          this.isLoadingMobileContentScriptSource))
-    ) {
-      return;
-    }
-    const signal = this.signal;
-    const load = ++this.mobileContentScriptSourceLoad;
-    this.isLoadingMobileContentScriptSource = true;
-    this.setState({
-      loadContentScriptState: "running",
-      loadContentScriptError: null,
-    });
-    void (async () => {
-      await this.background.mobileContentScriptCache.initialize();
-      if (signal.aborted) return;
-      let runtime =
-        await this.background.mobileContentScriptCache.getReadyRuntime();
-      if (signal.aborted || load !== this.mobileContentScriptSourceLoad) {
-        return;
-      }
-      if (!runtime) {
-        // The cache reports why a refresh fails; here the person learns of it.
-        await this.background.mobileContentScriptCache.refreshIfStale("manual");
-        if (signal.aborted || load !== this.mobileContentScriptSourceLoad) {
-          return;
-        }
-        runtime =
-          await this.background.mobileContentScriptCache.getReadyRuntime();
-        if (signal.aborted || load !== this.mobileContentScriptSourceLoad) {
-          return;
-        }
-      }
-      if (!runtime) {
-        this.setState({
-          loadContentScriptState: "error",
-          loadContentScriptError: MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE,
-        });
-        this.showChildRuntimeSourceUnavailable();
-        return;
-      }
-      setMobileContentScriptManifestRuntimeVersion(this.base, runtime.version);
-      this.setState({ loadContentScriptState: "success" });
-      // Without a child web view the source stays on disk; opening one
-      // reads it again.
-      if (this.state.childWebViewState) {
-        setMobileContentScriptSource(this.base, runtime.source);
-        // A later refresh brought the runtime the reader was missing.
-        if (
-          this.state.childRuntimeErrorMessage ===
-          MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE
-        ) {
-          setChildRuntimeErrorMessage(this.base, null);
-        }
-      }
-    })()
-      .catch((error: unknown) => {
-        if (signal.aborted || load !== this.mobileContentScriptSourceLoad) {
-          return;
-        }
-        this.services.errorHandling.captureError(error, {
-          context: "child-webview:sidebar-runtime-source-load",
-          errorClass: "yellow",
-        });
-        this.setState({
-          loadContentScriptState: "error",
-          loadContentScriptError:
-            error instanceof Error ? error.message : String(error),
-        });
-      })
-      .finally(() => {
-        if (load === this.mobileContentScriptSourceLoad) {
-          this.isLoadingMobileContentScriptSource = false;
-        }
-      });
-  };
-  /**
-   * Loads the drawer chunks that the child page's chunk registry asked for
-   * and injects them. Like the drawer, the source is read from disk for each
-   * request and never kept in state.
-   */
-  private injectSidebarChunksIntoChildWebView = (
-    message: MobileSidebarChunksRequestMessage,
-  ): void => {
-    if (this.signal.aborted || !this.state.childWebViewState) return;
-    const signal = this.signal;
-    // The website can post chunk requests too: a document gets a few at
-    // a time, and each reads every chunk once (see the cache).
-    const documentKey = this.childDocumentKey;
-    const webView = this.childWebViewRef.current;
-    const isCurrentDocument = () =>
-      !signal.aborted &&
-      this.state.childWebViewState != null &&
-      this.childDocumentKey === documentKey &&
-      this.childWebViewRef.current === webView;
-    if (this.childChunkRequests.documentKey !== documentKey) {
-      this.childChunkRequests = { documentKey, inFlight: 0 };
-    }
-    if (
-      this.childChunkRequests.inFlight >= CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX
-    ) {
-      this.childWebViewRef.current?.injectJavaScript(
-        buildMobileSidebarChunksFailureScript({
-          requestId: message.requestId,
-          message: "Too many chunk requests at once",
-        }),
-      );
-      return;
-    }
-    this.childChunkRequests.inFlight += 1;
-    // A development source has no cached version; use the ready one.
-    const runtimeVersion = message.runtimeVersion?.startsWith("dev-source:")
-      ? undefined
-      : message.runtimeVersion;
-    void (async () => {
-      const chunksSource =
-        await this.background.mobileContentScriptCache.getDrawerChunksSource(
-          message.chunkIds,
-          runtimeVersion,
-        );
-      if (!isCurrentDocument()) return;
-      webView?.injectJavaScript(
-        buildMobileSidebarChunksInjectionScript({
-          chunksSource,
-          requestId: message.requestId,
-          runtimeVersion: message.runtimeVersion,
-        }),
-      );
-    })()
-      .catch((error: unknown) => {
-        if (!isCurrentDocument()) return;
-        if (this.allowChildErrorReport()) {
-          this.services.errorHandling.captureError(error, {
-            context: "child-webview:sidebar-runtime-chunks-load",
-            errorClass: "yellow",
-          });
-        }
-        webView?.injectJavaScript(
-          buildMobileSidebarChunksFailureScript({
-            requestId: message.requestId,
-            message: error instanceof Error ? error.message : String(error),
-          }),
-        );
-      })
-      .finally(() => {
-        if (this.childChunkRequests.documentKey === documentKey) {
-          this.childChunkRequests.inFlight -= 1;
-        }
-      });
-  };
-  /** Drops the runtime source once no child web view needs it. */
-  private releaseMobileContentScriptSource = (): void => {
-    if (this.state.childWebViewState) return;
-    this.mobileContentScriptSourceLoad += 1;
-    this.isLoadingMobileContentScriptSource = false;
-    if (this.state.mobileContentScriptSource) {
-      setMobileContentScriptSource(this.base, null);
-    }
   };
   private handleMainWebViewStartupFailure = (
     errorState: MainWebViewErrorState,
@@ -1035,7 +830,7 @@ export class WelcomeScreenLogic extends Logic<
       !launch.hasNativeDashboardFileShareRoute
     ) {
       if (sharedPageUrl && !shouldSkipMobileSharePageTools(sharedPageUrl)) {
-        this.startMobileContentScriptCache();
+        startMobileContentScriptCache(this.ctx);
       }
       return () => {
         this.shareIntentRequest.cancel();
@@ -1276,62 +1071,6 @@ export class WelcomeScreenLogic extends Logic<
     setPendingSharedSaveUrl(this.base, null);
     void this.startNativeShareSaveRequest(sharedSaveUrl);
   };
-  private injectChildContentScriptWhenReady = (): void => {
-    const childWebViewState = this.state.childWebViewState;
-    const childDocumentReadyState = this.state.childDocumentReadyState;
-    const childUrl = childDocumentReadyState?.url;
-    const shouldInjectUrl = childUrl
-      ? shouldInjectMobileContentScriptIntoUrl(
-          childUrl,
-          getMobileDashboardUrl(this.base),
-        )
-      : false;
-    if (childWebViewState) {
-      const gateLogKey = [
-        childUrl ?? "",
-        childWebViewState.url,
-        childWebViewState.openedUrl,
-        childWebViewState.isLoading ? "loading" : "loaded",
-        childDocumentReadyState?.documentId ?? "no-document",
-        this.state.mobileContentScriptSource ? "source" : "no-source",
-        shouldInjectUrl ? "injectable" : "not-injectable",
-        childWebViewState.isRuntimeReady ? "ready" : "not-ready",
-      ].join("|");
-      if (this.lastChildRuntimeInjectionGateLogKey !== gateLogKey) {
-        this.lastChildRuntimeInjectionGateLogKey = gateLogKey;
-        console.log("[mobile-share-startup] child runtime gate", {
-          childUrl,
-          configuredChildUrl: childWebViewState.url,
-          openedUrl: childWebViewState.openedUrl,
-          childIsLoading: childWebViewState.isLoading,
-          childIsRuntimeReady: childWebViewState.isRuntimeReady,
-          childDocumentId: childDocumentReadyState?.documentId ?? null,
-          hasEffectiveNativeAuthSession:
-            getEffectiveNativeAuthSession(this.base) != null,
-          hasMobileContentScriptSource:
-            this.state.mobileContentScriptSource != null,
-          shouldInjectUrl,
-          runtimeVersion: getMobileContentScriptRuntimeVersion(
-            this.base,
-            this.state,
-          ),
-        });
-      }
-    }
-    if (
-      !childWebViewState ||
-      !childDocumentReadyState ||
-      !childUrl ||
-      !this.state.mobileContentScriptSource ||
-      !shouldInjectUrl
-    ) {
-      return;
-    }
-    this.injectMobileContentScriptIntoChildWebView(
-      childUrl,
-      childDocumentReadyState.documentId,
-    );
-  };
   /**
    * Shows the child page when its first load ended, so the page does not
    * wait for the runtime's UI. A runtime that gets ready before the load
@@ -1356,7 +1095,7 @@ export class WelcomeScreenLogic extends Logic<
     this.cancelChildWebViewMountFrame();
     const childWebViewState = this.state.childWebViewState;
     if (!childWebViewState) return;
-    this.startMobileContentScriptCache();
+    startMobileContentScriptCache(this.ctx);
     if (this.state.shouldMountChildWebView) {
       return;
     }
@@ -1374,23 +1113,6 @@ export class WelcomeScreenLogic extends Logic<
       cancelAnimationFrame(this.childWebViewMountFrame);
       this.childWebViewMountFrame = null;
     }
-  };
-  private refreshChildContentScriptSourceIfMissing = () => {
-    const childUrl =
-      this.state.childWebViewState?.navigationState?.url ??
-      this.state.childWebViewState?.url ??
-      this.state.childWebViewState?.openedUrl;
-    if (
-      !childUrl ||
-      !shouldInjectMobileContentScriptIntoUrl(
-        childUrl,
-        getMobileDashboardUrl(this.base),
-      ) ||
-      this.state.mobileContentScriptSource
-    ) {
-      return;
-    }
-    this.refreshMobileContentScriptForChildUrl(childUrl);
   };
   private handlePendingAuthRequired = () => {
     if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
@@ -1470,7 +1192,7 @@ export class WelcomeScreenLogic extends Logic<
     const surface = this.state.childWebViewState ? "child" : "main";
     const hasOpenOverlay =
       surface === "child"
-        ? this.childWebViewHasOpenOverlay
+        ? this.ctx.child.childWebViewHasOpenOverlay
         : this.mainWebViewHasOpenOverlay;
     if (hasOpenOverlay) {
       dispatchBrowserBridgeMessageToWebView(this.base, surface, {
@@ -1571,13 +1293,6 @@ export class WelcomeScreenLogic extends Logic<
     }
     return state.childWebViewState?.error?.url || state.currentWebViewUrl;
   }
-  resetChildContentScriptInjectionState = () => {
-    this.childWebViewHasOpenOverlay = false;
-    this.lastChildContentScriptInjection = null;
-    this.failedChildContentScriptInjection = null;
-    this.childContentScriptInjectionAttempt = null;
-    setChildRuntimeErrorMessage(this.base, null);
-  };
   private getAuthSessionCompletionKey = (session: AuthSessionPayload): string =>
     `${session.accessToken}:${session.refreshToken}:${session.expiresAt ?? ""}`;
   isMainWebViewOnAuthRoute = () => {
@@ -1621,63 +1336,6 @@ export class WelcomeScreenLogic extends Logic<
   };
   shouldIgnoreStaleEmptyAuthSessionSync = (reason?: string) => {
     return this.shouldSuppressAuthPromptForNativeSession(reason);
-  };
-  refreshMobileContentScriptForChildUrl = (url: string) => {
-    if (
-      !shouldInjectMobileContentScriptIntoUrl(
-        url,
-        getMobileDashboardUrl(this.base),
-      )
-    ) {
-      return;
-    }
-    this.lastChildContentScriptRetryAt = Date.now();
-    const signal = this.signal;
-    void (async () => {
-      try {
-        const cache = this.background.mobileContentScriptCache;
-        // A ready runtime opens the page at once; its manifest is
-        // checked only when stale, and a new version waits for the
-        // next open. Without one, the manifest is fetched now.
-        if (await cache.getReadySource()) {
-          if (signal.aborted) return;
-          await cache.refreshIfStale("page-open");
-          return;
-        }
-        if (signal.aborted) return;
-        await cache.refreshIfStale("manual");
-        if (signal.aborted) return;
-        const readySource = await cache.getReadySource();
-        if (signal.aborted || readySource) {
-          return;
-        }
-        if (this.lastChildContentScriptUnavailableReport === url) {
-          this.showChildRuntimeSourceUnavailable();
-          return;
-        }
-        this.lastChildContentScriptUnavailableReport = url;
-        this.services.errorHandling.captureError(
-          new Error("Mobile sidebar runtime source unavailable"),
-          {
-            context: "child-webview:sidebar-runtime-source-unavailable",
-            errorClass: "yellow",
-          },
-        );
-        this.showChildRuntimeSourceUnavailable();
-      } catch (error) {
-        this.services.errorHandling.captureError(error, {
-          context: "child-webview:sidebar-runtime-refresh",
-          errorClass: "yellow",
-        });
-        if (!signal.aborted) this.showChildRuntimeSourceUnavailable();
-      }
-    })();
-  };
-  prepareChildRuntimeForUrl = (url: string) => {
-    this.startMobileContentScriptCache();
-    this.resetChildContentScriptInjectionState();
-    setChildRuntimeErrorMessage(this.base, null);
-    this.refreshMobileContentScriptForChildUrl(url);
   };
   forwardSharedItems = (
     sharedItems: MobileSharedPayloadItem[],
@@ -1794,7 +1452,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   showSharedFilePreparationLoader = () => {
     this.pendingChildWebViewOpen = null;
-    this.dashboardReturnState = null;
+    this.ctx.main.dashboardReturnState = null;
     this.latestMainNavigationState = null;
     setPendingSharedSaveUrl(this.base, null);
     setNativeShareSavePageLoadingState(this.base, null);
@@ -1808,7 +1466,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   openDashboardForForwardedShareFiles = () => {
     this.pendingChildWebViewOpen = null;
-    this.dashboardReturnState = null;
+    this.ctx.main.dashboardReturnState = null;
     setPendingSharedSaveUrl(this.base, null);
     setNativeShareSavePageLoadingState(this.base, null);
     setSaveUrlRequestFailureState(this.base, null);
@@ -1833,8 +1491,8 @@ export class WelcomeScreenLogic extends Logic<
     this.nativeShareSaveCompletedForCurrentChild = false;
     this.pendingChildWebViewOpen = null;
     if (shouldSkipMobileSharePageTools(url)) {
-      this.dashboardReturnState = null;
-      this.resetChildContentScriptInjectionState();
+      this.ctx.main.dashboardReturnState = null;
+      resetChildContentScriptInjectionState(this.ctx);
       setNativeShareSavePageLoadingState(this.base, "saving");
       setChildRuntimeErrorMessage(this.base, null);
       setSaveUrlRequestFailureState(this.base, null);
@@ -1847,7 +1505,7 @@ export class WelcomeScreenLogic extends Logic<
       }
       return;
     }
-    this.dashboardReturnState = createMobileDashboardReturnState({
+    this.ctx.main.dashboardReturnState = createMobileDashboardReturnState({
       dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: url,
       returnToDashboard: true,
@@ -1862,7 +1520,7 @@ export class WelcomeScreenLogic extends Logic<
       childDocumentReadyState: null,
       shouldMountChildWebView: false,
     });
-    this.prepareChildRuntimeForUrl(url);
+    prepareChildRuntimeForUrl(this.ctx, url);
     setMainWebViewError(this.base, null);
   };
   scheduleSaveUrlSentPillDismiss = (
@@ -1896,7 +1554,7 @@ export class WelcomeScreenLogic extends Logic<
     if (this.nativeShareSaveReturnTimeout) {
       clearTimeout(this.nativeShareSaveReturnTimeout);
     }
-    console.log("[mobile-share-startup] scheduling saved overlay hide", {
+    logMobileShareStartup("scheduling saved overlay hide", {
       delayMs: MOBILE_SAVE_URL_SENT_PILL_MS,
       savePageState: this.state.nativeShareSavePageLoadingState,
       globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
@@ -1905,7 +1563,7 @@ export class WelcomeScreenLogic extends Logic<
         getEffectiveNativeAuthSession(this.base) != null,
     });
     this.nativeShareSaveReturnTimeout = setTimeout(() => {
-      console.log("[mobile-share-startup] saved overlay hide fired", {
+      logMobileShareStartup("saved overlay hide fired", {
         savePageState: this.state.nativeShareSavePageLoadingState,
         hasChildWebViewState: this.state.childWebViewState != null,
         savedUrlSource: this.state.childWebViewState?.savedUrlSource,
@@ -1918,36 +1576,6 @@ export class WelcomeScreenLogic extends Logic<
       this.nativeShareSaveReturnTimeout = null;
       setNativeShareSavePageLoadingState(this.base, null);
     }, MOBILE_SAVE_URL_SENT_PILL_MS);
-  };
-  failSavedChildRuntime = (errorMessage: string) => {
-    if (
-      this.state.nativeShareSavePageLoadingState !== "saved" ||
-      !this.state.childWebViewState
-    ) {
-      return;
-    }
-    console.log("[mobile-share-startup] child runtime failed after save", {
-      errorMessage,
-      childUrl: this.state.childWebViewState.url,
-      childNavigationUrl: this.state.childWebViewState.navigationState?.url,
-      hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(this.base) != null,
-    });
-    setChildRuntimeErrorMessage(this.base, errorMessage);
-  };
-  /** The reader opened without its sidebar runtime: tell the person, in the share flow as before. */
-  private showChildRuntimeSourceUnavailable = () => {
-    if (
-      this.state.nativeShareSavePageLoadingState != null ||
-      this.state.sharedSavePage != null
-    ) {
-      this.failSavedChildRuntime("Saved, but the page tools failed to load.");
-      return;
-    }
-    if (!this.state.childWebViewState) {
-      return;
-    }
-    setChildRuntimeErrorMessage(this.base, MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE);
   };
   dispatchOAuthResult = (
     result: MobileOAuthBridgeResult,
@@ -2390,7 +2018,7 @@ export class WelcomeScreenLogic extends Logic<
       errorMessage: params.errorMessage,
       errorCode: params.errorCode,
     };
-    console.log("[mobile-share-startup] save failure state", {
+    logMobileShareStartup("save failure state", {
       requestId: params.requestId,
       errorMessage: params.errorMessage,
       errorCode: params.errorCode,
@@ -2427,7 +2055,7 @@ export class WelcomeScreenLogic extends Logic<
         delete this.saveUrlRequestTimeouts[requestId];
         return;
       }
-      console.log("[mobile-share-startup] native share save timeout", {
+      logMobileShareStartup("native share save timeout", {
         source: pendingRequest.source,
         phase: pendingRequest.phase,
         hasEffectiveNativeAuthSession:
@@ -2505,7 +2133,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   private finishSavedOnlyNativeShareSave = () => {
     this.nativeShareSaveCompletedForCurrentChild = true;
-    this.resetChildContentScriptInjectionState();
+    resetChildContentScriptInjectionState(this.ctx);
     if (this.nativeShareSaveReturnTimeout) {
       clearTimeout(this.nativeShareSaveReturnTimeout);
       this.nativeShareSaveReturnTimeout = null;
@@ -2513,14 +2141,6 @@ export class WelcomeScreenLogic extends Logic<
     setChildRuntimeErrorMessage(this.base, null);
     setNativeShareSavePageLoadingState(this.base, "saved");
     setChildWebViewState(this.base, null);
-  };
-  buildChildNavigationStateForContentScript = (
-    message: MobileBrowserNavigationStateMessage,
-  ): MobileBrowserNavigationStateMessage => {
-    return {
-      ...message,
-      canGoBack: message.canGoBack || this.dashboardReturnState != null,
-    };
   };
   finishNativeShareSaveRequest = (params: {
     requestId: string;
@@ -2554,7 +2174,7 @@ export class WelcomeScreenLogic extends Logic<
     const shouldDriveSavePageLoadingState =
       saveRequest.source === "native-share" ||
       this.state.nativeShareSavePageLoadingState === "saving";
-    console.log("[mobile-share-startup] native share save finished", {
+    logMobileShareStartup("native share save finished", {
       saveSucceeded,
       source: saveRequest.source,
       shouldDriveSavePageLoadingState,
@@ -2703,7 +2323,7 @@ export class WelcomeScreenLogic extends Logic<
     });
     this.nativeShareSaveStartedAt = Date.now();
     if (!shouldSkipMobileSharePageTools(url)) {
-      this.startMobileContentScriptCache();
+      startMobileContentScriptCache(this.ctx);
       setChildWebViewState(
         this.base,
         (state) => state ?? createInitialSharedUrlChildWebViewState(url),
@@ -2819,7 +2439,7 @@ export class WelcomeScreenLogic extends Logic<
       this.openUrlInMainWebView(url, { returnToDashboard: true });
       return;
     }
-    this.dashboardReturnState = createMobileDashboardReturnState({
+    this.ctx.main.dashboardReturnState = createMobileDashboardReturnState({
       dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: url,
       returnToDashboard: true,
@@ -2843,7 +2463,7 @@ export class WelcomeScreenLogic extends Logic<
       childDocumentReadyState: null,
       shouldMountChildWebView: false,
     });
-    this.prepareChildRuntimeForUrl(url);
+    prepareChildRuntimeForUrl(this.ctx, url);
   };
   private openPendingChildWebViewWithNativeSession = (
     session?: AuthSessionPayload,
@@ -2864,7 +2484,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   closeChildWebView = () => {
     this.setState({ sharedSavePage: null });
-    console.log("[mobile-share-startup] closing child webview", {
+    logMobileShareStartup("closing child webview", {
       hasChildWebViewState: this.state.childWebViewState != null,
       savePageState: this.state.nativeShareSavePageLoadingState,
       currentWebViewUrl: this.state.currentWebViewUrl,
@@ -2873,9 +2493,9 @@ export class WelcomeScreenLogic extends Logic<
       hasEffectiveNativeAuthSession:
         getEffectiveNativeAuthSession(this.base) != null,
     });
-    this.dashboardReturnState = null;
+    this.ctx.main.dashboardReturnState = null;
     this.pendingChildWebViewOpen = null;
-    this.resetChildContentScriptInjectionState();
+    resetChildContentScriptInjectionState(this.ctx);
     if (this.nativeShareSaveReturnTimeout) {
       clearTimeout(this.nativeShareSaveReturnTimeout);
       this.nativeShareSaveReturnTimeout = null;
@@ -2888,108 +2508,11 @@ export class WelcomeScreenLogic extends Logic<
       childRuntimeErrorMessage: null,
       saveUrlRequestFailureState: null,
     });
-    console.log("[mobile-share-startup] child webview closed", {
+    logMobileShareStartup("child webview closed", {
       hasChildWebViewState: this.state.childWebViewState != null,
       savePageState: this.state.nativeShareSavePageLoadingState,
       currentWebViewUrl: this.state.currentWebViewUrl,
     });
-  };
-  injectMobileContentScriptIntoChildWebView = (
-    url: string | null | undefined,
-    documentId: string,
-  ) => {
-    if (!url) {
-      return;
-    }
-    if (
-      !shouldInjectMobileContentScriptIntoUrl(
-        url,
-        getMobileDashboardUrl(this.base),
-      )
-    ) {
-      return;
-    }
-    const now = Date.now();
-    if (!this.state.mobileContentScriptSource) {
-      if (
-        now - this.lastChildContentScriptRetryAt >=
-        MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS
-      ) {
-        this.lastChildContentScriptRetryAt = now;
-        void this.background.mobileContentScriptCache.refreshIfStale("manual");
-      }
-      return;
-    }
-    const runtimeTargetUrl = this.state.childWebViewState?.openedUrl ?? url;
-    const injectionKey = `${documentId}:${runtimeTargetUrl}:${this.state.mobileContentScriptSourceKey}:${getMobileContentScriptRuntimeVersion(this.base, this.state) ?? ""}`;
-    if (
-      this.injectedChildDocumentKey === injectionKey ||
-      this.failedChildContentScriptInjection === injectionKey
-    ) {
-      return;
-    }
-    const previousInjectionKey = this.lastChildContentScriptInjection;
-    if (
-      this.state.childWebViewState?.isRuntimeReady &&
-      previousInjectionKey === injectionKey
-    ) {
-      return;
-    }
-    const childWebView = this.childWebViewRef.current;
-    if (!childWebView) {
-      return;
-    }
-    const previousAttempt = this.childContentScriptInjectionAttempt;
-    const attempt =
-      previousAttempt?.key === injectionKey
-        ? previousAttempt
-        : {
-            key: injectionKey,
-            count: 0,
-            firstAttemptAt: now,
-            lastAttemptAt: 0,
-            reportedStalled: false,
-          };
-    if (attempt.count > 0 && previousInjectionKey === injectionKey) {
-      this.childContentScriptInjectionAttempt = attempt;
-      return;
-    }
-    attempt.count += 1;
-    attempt.lastAttemptAt = now;
-    this.childContentScriptInjectionAttempt = attempt;
-    this.lastChildContentScriptInjection = injectionKey;
-    this.injectedChildDocumentKey = injectionKey;
-    this.failedChildContentScriptInjection = null;
-    setChildRuntimeErrorMessage(this.base, null);
-    const shouldCleanupExistingRuntime = attempt.reportedStalled;
-    console.log("[mobile-share-startup] child runtime injecting", {
-      url,
-      runtimeTargetUrl,
-      attemptCount: attempt.count,
-      shouldCleanupExistingRuntime,
-      runtimeVersion: getMobileContentScriptRuntimeVersion(
-        this.base,
-        this.state,
-      ),
-      hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(this.base) != null,
-    });
-    childWebView.injectJavaScript(
-      buildMobileContentScriptInjectionScript({
-        mobileContentScriptSource: this.state.mobileContentScriptSource,
-        runtimeVersion: getMobileContentScriptRuntimeVersion(
-          this.base,
-          this.state,
-        ),
-        cleanupExisting: shouldCleanupExistingRuntime,
-        savedUrl: this.state.childWebViewState?.savedUrl,
-        hostEnvironment: getHostEnvironment(
-          this.base,
-          this.currentInputs.windowDimensions,
-        ),
-        forceDesktopSidebarLayout: isNativeDesktop(this.base),
-      }),
-    );
   };
   openUrlInMainWebView = (
     requestedUrl: string,
@@ -3000,7 +2523,7 @@ export class WelcomeScreenLogic extends Logic<
     // A Memex page signs in with a session in its URL fragment.
     const url = withoutAuthSessionFragment(requestedUrl);
     this.clearMainWebViewReadyFallbackTimeout();
-    this.dashboardReturnState = createMobileDashboardReturnState({
+    this.ctx.main.dashboardReturnState = createMobileDashboardReturnState({
       dashboardUrl: getMobileDashboardUrl(this.base),
       openedUrl: url,
       returnToDashboard: options.returnToDashboard,
@@ -3040,8 +2563,8 @@ export class WelcomeScreenLogic extends Logic<
       canGoBack: event.nativeEvent.canGoBack,
       canGoForward: event.nativeEvent.canGoForward,
     };
-    this.dashboardReturnState = updateMobileDashboardReturnState({
-      state: this.dashboardReturnState,
+    this.ctx.main.dashboardReturnState = updateMobileDashboardReturnState({
+      state: this.ctx.main.dashboardReturnState,
       navigationUrl: loadedUrl,
     });
     setIsWebViewLoaded(this.base, true);
@@ -3187,7 +2710,7 @@ export class WelcomeScreenLogic extends Logic<
   };
   returnToDashboardFromSaveOverlay = () => {
     this.setState({ sharedSavePage: null });
-    console.log("[mobile-share-startup] save overlay go back pressed", {
+    logMobileShareStartup("save overlay go back pressed", {
       savePageState: this.state.nativeShareSavePageLoadingState,
       hasSaveFailure: this.state.saveUrlRequestFailureState != null,
       hasChildWebViewState: this.state.childWebViewState != null,
@@ -3202,9 +2725,9 @@ export class WelcomeScreenLogic extends Logic<
       clearTimeout(this.nativeShareSaveReturnTimeout);
       this.nativeShareSaveReturnTimeout = null;
     }
-    this.dashboardReturnState = null;
+    this.ctx.main.dashboardReturnState = null;
     this.pendingChildWebViewOpen = null;
-    this.resetChildContentScriptInjectionState();
+    resetChildContentScriptInjectionState(this.ctx);
     this.setState({
       childWebViewState: null,
       nativeShareSavePageLoadingState: null,
@@ -3289,7 +2812,7 @@ export class WelcomeScreenLogic extends Logic<
       return true;
     }
     const action = resolveMobileBackAction({
-      returnState: this.dashboardReturnState,
+      returnState: this.ctx.main.dashboardReturnState,
       navigationState: this.state.childWebViewState.navigationState,
       dashboardUrl: getMobileDashboardUrl(this.base),
     });
@@ -3302,7 +2825,7 @@ export class WelcomeScreenLogic extends Logic<
     return true;
   };
   handleSavePageReturnToSourceApp = () => {
-    console.log("[mobile-share-startup] returning from native share save", {
+    logMobileShareStartup("returning from native share save", {
       platform: this.services.nativeRuntime.platform,
       savePageState: this.state.nativeShareSavePageLoadingState,
       hasChildWebViewState: this.state.childWebViewState != null,
@@ -3325,7 +2848,7 @@ export class WelcomeScreenLogic extends Logic<
       return true;
     }
     const action = resolveMobileBackAction({
-      returnState: this.dashboardReturnState,
+      returnState: this.ctx.main.dashboardReturnState,
       navigationState: this.latestMainNavigationState,
       dashboardUrl: getMobileDashboardUrl(this.base),
       dashboardCanConsumeBack: this.dashboardCanConsumeBack,
@@ -3565,8 +3088,8 @@ export class WelcomeScreenLogic extends Logic<
         this.dashboardCanConsumeBack = false;
       }
       this.latestMainNavigationState = message;
-      this.dashboardReturnState = updateMobileDashboardReturnState({
-        state: this.dashboardReturnState,
+      this.ctx.main.dashboardReturnState = updateMobileDashboardReturnState({
+        state: this.ctx.main.dashboardReturnState,
         navigationUrl: message.url,
       });
       return;
@@ -3776,8 +3299,8 @@ export class WelcomeScreenLogic extends Logic<
       this.dashboardCanConsumeBack = false;
     }
     this.latestMainNavigationState = message;
-    this.dashboardReturnState = updateMobileDashboardReturnState({
-      state: this.dashboardReturnState,
+    this.ctx.main.dashboardReturnState = updateMobileDashboardReturnState({
+      state: this.ctx.main.dashboardReturnState,
       navigationUrl: navigationState.url,
     });
   };
@@ -3832,46 +3355,6 @@ export class WelcomeScreenLogic extends Logic<
   ) => {
     this.authWebViewNavigationUrl = navigationState.url;
   };
-  /** At most `CHILD_ERROR_REPORTS_PER_MINUTE` website view reports per minute. */
-  private allowChildErrorReport(): boolean {
-    const now = Date.now();
-    this.childErrorReportTimes = this.childErrorReportTimes.filter(
-      (time) => now - time < 60_000,
-    );
-    if (this.childErrorReportTimes.length >= CHILD_ERROR_REPORTS_PER_MINUTE) {
-      return false;
-    }
-    this.childErrorReportTimes.push(now);
-    return true;
-  }
-  private reportWebViewRuntimeError(
-    message: MobileContentScriptErrorReportMessage,
-    surface: "child" | "sidebar",
-  ): void {
-    const context = `${surface === "child" ? "child-webview" : "sidebar-view"}:sidebar-runtime${message.context ? `:${message.context}` : ""}`;
-    if (message.kind === "message") {
-      this.services.errorHandling.captureMessage(message.message, {
-        context,
-      });
-      return;
-    }
-    const error = new Error(message.message);
-    if (message.name) {
-      error.name = message.name;
-    }
-    if (message.stack) {
-      error.stack = message.stack;
-    }
-    // Any website writes the website view's reports: never a red alert.
-    const errorClass =
-      surface === "child" && message.errorClass === "red"
-        ? "yellow"
-        : (message.errorClass ?? "yellow");
-    this.services.errorHandling.captureError(error, {
-      context,
-      errorClass,
-    });
-  }
   /** The website view's main-frame URL, from native events only. */
   private get childPageUrl(): string | null {
     return this.childMainFrameUrl ?? this.state.childWebViewState?.url ?? null;
@@ -3969,7 +3452,8 @@ export class WelcomeScreenLogic extends Logic<
         this.sendToSidebarView(
           {
             ...message,
-            [MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD]: this.childDocumentKey,
+            [MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD]:
+              this.ctx.child.childDocumentKey,
           },
           data.length,
         );
@@ -3996,7 +3480,7 @@ export class WelcomeScreenLogic extends Logic<
         }
         return;
       case MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE:
-        this.injectSidebarChunksIntoChildWebView(message);
+        injectSidebarChunksIntoChildWebView(this.ctx, message);
         return;
       case MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE:
         if (message.command === "back") {
@@ -4006,11 +3490,11 @@ export class WelcomeScreenLogic extends Logic<
         }
         return;
       case MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE:
-        this.childWebViewHasOpenOverlay = message.hasOpenOverlay;
+        this.ctx.child.childWebViewHasOpenOverlay = message.hasOpenOverlay;
         return;
       case MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE:
-        if (this.allowChildErrorReport()) {
-          this.reportWebViewRuntimeError(message, "child");
+        if (allowChildErrorReport(this.ctx)) {
+          reportWebViewRuntimeError(this.ctx, message, "child");
         }
         return;
       case MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE:
@@ -4027,12 +3511,12 @@ export class WelcomeScreenLogic extends Logic<
   private handleChildRuntimeUiReady() {
     if (
       !this.state.childWebViewState ||
-      this.failedChildContentScriptInjection != null
+      this.ctx.runtime.failedChildContentScriptInjection != null
     ) {
       return;
     }
-    this.childContentScriptInjectionAttempt = null;
-    console.log("[mobile-share-startup] child runtime ui ready", {
+    this.ctx.runtime.childContentScriptInjectionAttempt = null;
+    logMobileShareStartup("child runtime ui ready", {
       childUrl: this.state.childWebViewState?.url,
       childNavigationUrl: this.state.childWebViewState?.navigationState?.url,
       savePageState: this.state.nativeShareSavePageLoadingState,
@@ -4051,22 +3535,22 @@ export class WelcomeScreenLogic extends Logic<
     }
   }
   private handleChildRuntimeBridgeReady() {
-    this.childPageHelperReadyDocumentKey = this.childDocumentKey;
+    this.childPageHelperReadyDocumentKey = this.ctx.child.childDocumentKey;
     this.sendPageHelperReadyToSidebarView();
-    console.log("[mobile-share-startup] child runtime bridge ready", {
+    logMobileShareStartup("child runtime bridge ready", {
       childUrl: this.state.childWebViewState?.url,
       childNavigationUrl: this.state.childWebViewState?.navigationState?.url,
-      hasInjection: this.lastChildContentScriptInjection != null,
+      hasInjection: this.ctx.runtime.lastChildContentScriptInjection != null,
     });
-    if (!this.lastChildContentScriptInjection) {
+    if (!this.ctx.runtime.lastChildContentScriptInjection) {
       return;
     }
     const latestNavigationState =
       this.state.childWebViewState?.navigationState ??
-      (this.dashboardReturnState
+      (this.ctx.main.dashboardReturnState
         ? {
             type: MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE,
-            url: this.dashboardReturnState.currentUrl,
+            url: this.ctx.main.dashboardReturnState.currentUrl,
             canGoBack: false,
             canGoForward: false,
           }
@@ -4075,7 +3559,10 @@ export class WelcomeScreenLogic extends Logic<
       dispatchBrowserBridgeMessageToWebView(
         this.base,
         "child",
-        this.buildChildNavigationStateForContentScript(latestNavigationState),
+        buildChildNavigationStateForContentScript(
+          this.ctx,
+          latestNavigationState,
+        ),
       );
     }
     const selectorId = this.state.childWebViewState?.selectorId;
@@ -4098,10 +3585,10 @@ export class WelcomeScreenLogic extends Logic<
   private handleChildRuntimeBridgeError(errorMessage: string) {
     // UI mount messages can arrive after a failed boot. Neither proves
     // recovery, and reinjecting the same runtime repeats it.
-    this.failedChildContentScriptInjection =
-      this.lastChildContentScriptInjection ??
-      this.failedChildContentScriptInjection;
-    const currentAttempt = this.childContentScriptInjectionAttempt;
+    this.ctx.runtime.failedChildContentScriptInjection =
+      this.ctx.runtime.lastChildContentScriptInjection ??
+      this.ctx.runtime.failedChildContentScriptInjection;
+    const currentAttempt = this.ctx.runtime.childContentScriptInjectionAttempt;
     if (currentAttempt) {
       currentAttempt.reportedStalled = true;
       currentAttempt.lastAttemptAt = Date.now();
@@ -4114,20 +3601,21 @@ export class WelcomeScreenLogic extends Logic<
           }
         : state,
     );
-    if (this.allowChildErrorReport()) {
+    if (allowChildErrorReport(this.ctx)) {
       this.services.errorHandling.captureError(new Error(errorMessage), {
         context: "child-webview:sidebar-runtime-boot",
         errorClass: "yellow",
       });
     }
     if (this.state.nativeShareSavePageLoadingState === "saved") {
-      this.failSavedChildRuntime(
+      failSavedChildRuntime(
+        this.ctx,
         `Saved, but the page tools failed to load: ${errorMessage}`,
       );
     }
   }
   recoverChildWebViewFromInternalXNavigation = () => {
-    this.resetChildContentScriptInjectionState();
+    resetChildContentScriptInjectionState(this.ctx);
     const state = this.state.childWebViewState;
     if (!state || !isXTwitterUrl(state.openedUrl)) {
       return;
@@ -4184,14 +3672,14 @@ export class WelcomeScreenLogic extends Logic<
       this.closeChildWebView();
       return;
     }
-    this.dashboardReturnState = updateMobileDashboardReturnState({
-      state: this.dashboardReturnState,
+    this.ctx.main.dashboardReturnState = updateMobileDashboardReturnState({
+      state: this.ctx.main.dashboardReturnState,
       navigationUrl: navigationState.url,
     });
     dispatchBrowserBridgeMessageToWebView(
       this.base,
       "child",
-      this.buildChildNavigationStateForContentScript(message),
+      buildChildNavigationStateForContentScript(this.ctx, message),
     );
     setChildWebViewState(this.base, (state) => {
       const resolvedState =
@@ -4218,12 +3706,12 @@ export class WelcomeScreenLogic extends Logic<
       this.recoverChildWebViewFromInternalXNavigation();
       return;
     }
-    this.resetChildContentScriptInjectionState();
+    resetChildContentScriptInjectionState(this.ctx);
     // A new main-frame document: the sidebar view drops its page scope,
     // and messages the previous document left in the queue go with it.
     this.childMainFrameUrl = event.nativeEvent.url;
     this.childMainFrameTitle = null;
-    this.childDocumentKey = createMobileDocumentKey();
+    this.ctx.child.childDocumentKey = createMobileDocumentKey();
     this.childPageHelperReadyDocumentKey = null;
     this.clearPendingSidebarMessages();
     // Keeps `childDocumentReadyState`: on Android the new document can
@@ -4267,8 +3755,8 @@ export class WelcomeScreenLogic extends Logic<
       loadedUrl,
       getMobileDashboardUrl(this.base),
     );
-    this.dashboardReturnState = updateMobileDashboardReturnState({
-      state: this.dashboardReturnState,
+    this.ctx.main.dashboardReturnState = updateMobileDashboardReturnState({
+      state: this.ctx.main.dashboardReturnState,
       navigationUrl: loadedUrl,
     });
     if (
@@ -4287,7 +3775,7 @@ export class WelcomeScreenLogic extends Logic<
     dispatchBrowserBridgeMessageToWebView(
       this.base,
       "child",
-      this.buildChildNavigationStateForContentScript(message),
+      buildChildNavigationStateForContentScript(this.ctx, message),
     );
     const applyLoadedNavigationState = (
       state: ChildWebViewState | null,
@@ -4311,14 +3799,9 @@ export class WelcomeScreenLogic extends Logic<
       setPendingSharedSaveUrl(this.base, pendingSaveResolution.saveUrl);
     }
   };
-  captureMobileWebViewError = (context: string, error: unknown) => {
-    this.services.errorHandling.captureError(error, {
-      context,
-      errorClass: "yellow",
-    });
-  };
   handleChildWebViewError = (event: WebViewErrorEvent) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `child-webview:error:${event.nativeEvent.code}`,
       new Error("Child WebView error"),
     );
@@ -4337,7 +3820,8 @@ export class WelcomeScreenLogic extends Logic<
     );
   };
   handleChildWebViewHttpError = (event: WebViewHttpErrorEvent) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `child-webview:http-error:${event.nativeEvent.statusCode}`,
       new Error("Child WebView HTTP error"),
     );
@@ -4355,7 +3839,8 @@ export class WelcomeScreenLogic extends Logic<
     );
   };
   handleMainWebViewError = (event: WebViewErrorEvent) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `main-webview:error:${event.nativeEvent.code}`,
       new Error("Main WebView error"),
     );
@@ -4368,7 +3853,8 @@ export class WelcomeScreenLogic extends Logic<
     );
   };
   handleMainWebViewHttpError = (event: WebViewHttpErrorEvent) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `main-webview:http-error:${event.nativeEvent.statusCode}`,
       new Error("Main WebView HTTP error"),
     );
@@ -4383,7 +3869,8 @@ export class WelcomeScreenLogic extends Logic<
   handleMainWebViewRenderProcessGone = (
     event: WebViewRenderProcessGoneEvent,
   ) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `main-webview:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
       new Error("Main WebView render process gone"),
     );
@@ -4398,7 +3885,8 @@ export class WelcomeScreenLogic extends Logic<
   handleChildWebViewRenderProcessGone = (
     event: WebViewRenderProcessGoneEvent,
   ) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `child-webview:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
       new Error("Child WebView render process gone"),
     );
@@ -4638,10 +4126,10 @@ export class WelcomeScreenLogic extends Logic<
     const context: MobileSidebarPageContext = {
       url: this.childPageUrl,
       title: this.childMainFrameTitle,
-      documentKey: this.childDocumentKey,
+      documentKey: this.ctx.child.childDocumentKey,
       canGoBack:
         (childWebViewState.navigationState?.canGoBack ?? false) ||
-        this.dashboardReturnState != null,
+        this.ctx.main.dashboardReturnState != null,
       canGoForward: childWebViewState.navigationState?.canGoForward ?? false,
       isLoading: childWebViewState.isLoading,
       savedUrl: childWebViewState.savedUrl ?? null,
@@ -4664,14 +4152,14 @@ export class WelcomeScreenLogic extends Logic<
   private sendPageHelperReadyToSidebarView() {
     if (
       !this.isSidebarViewReady ||
-      this.childPageHelperReadyDocumentKey !== this.childDocumentKey
+      this.childPageHelperReadyDocumentKey !== this.ctx.child.childDocumentKey
     ) {
       return;
     }
     this.syncSidebarPageContext();
     dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
       type: MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
-      documentKey: this.childDocumentKey,
+      documentKey: this.ctx.child.childDocumentKey,
     });
   }
   private handleSidebarViewReady() {
@@ -4749,7 +4237,8 @@ export class WelcomeScreenLogic extends Logic<
     const pageUrl = this.childPageUrl;
     if (
       !pageUrl ||
-      getMobilePageBridgeDocumentKey(message) !== this.childDocumentKey
+      getMobilePageBridgeDocumentKey(message) !==
+        this.ctx.child.childDocumentKey
     ) {
       return;
     }
@@ -4959,7 +4448,7 @@ export class WelcomeScreenLogic extends Logic<
         }
         return;
       case MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE:
-        this.reportWebViewRuntimeError(message, "sidebar");
+        reportWebViewRuntimeError(this.ctx, message, "sidebar");
         return;
       case MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE:
         this.services.errorHandling.captureError(new Error(message.error), {
@@ -5009,7 +4498,8 @@ export class WelcomeScreenLogic extends Logic<
   handleSidebarWebViewRenderProcessGone = (
     event: WebViewRenderProcessGoneEvent,
   ) => {
-    this.captureMobileWebViewError(
+    captureMobileWebViewError(
+      this.ctx,
       `sidebar-view:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
       new Error("Sidebar WebView render process gone"),
     );

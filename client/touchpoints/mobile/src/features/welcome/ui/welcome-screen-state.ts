@@ -73,6 +73,8 @@ export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
   globalLogic: WelcomeScreenLogicDeps["globalLogic"];
   getInputs: () => WelcomeScreenLogicProps;
   getSignal: () => AbortSignal;
+  /** Runs the cleanup when the Logic cleans up (see `Logic.registerCleanup`). */
+  registerCleanup: (cleanup: () => void) => () => void;
 }
 
 type SavePageLoadingState = "saving" | "saved";
