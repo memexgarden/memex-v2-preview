@@ -2,13 +2,13 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { McpServerLogic } from "../logic/mcp-server-logic";
 
 export async function mcpServer(
   payload: unknown,
   deps: FunctionHandlerDeps,
 ): Promise<Response> {
-  return new McpServerLogic(deps).execute(payload);
+  const server = await deps.mcpServerWorkflow.createLogic(deps);
+  return server.execute(payload);
 }
 
 export const mcpServerOptions: FunctionHandlerOptions = {

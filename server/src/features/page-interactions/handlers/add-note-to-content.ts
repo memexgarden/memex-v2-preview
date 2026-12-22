@@ -1,16 +1,18 @@
 import type {
+  AddNoteToContentInput,
+  AddNoteToContentOutput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
+import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { PageInteractionsLogic } from "../logic/page-interactions-logic";
-
-export { PageInteractionsLogic };
 
 export async function addNoteToContent(
-  input: Parameters<PageInteractionsLogic["addNoteToContent"]>[0],
+  input: AddNoteToContentInput,
   deps: FunctionHandlerDeps,
-): ReturnType<PageInteractionsLogic["addNoteToContent"]> {
-  return new PageInteractionsLogic(deps).addNoteToContent(input);
+): Promise<AddNoteToContentOutput> {
+  const contentNote = await deps.contentNoteWorkflow.createLogic(deps);
+  return contentNote.addNoteToContent(input);
 }
 
 export const addNoteToContentOptions: FunctionHandlerOptions = {

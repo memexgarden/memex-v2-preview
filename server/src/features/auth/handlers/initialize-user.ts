@@ -2,7 +2,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { AuthLogic } from "../logic/auth-logic";
 import type { InitializeUserOutput, InitializeUserPayload } from "../types";
 import { getMemexCorsAllowedOrigins } from "../../core/utils/web-app-origin";
 
@@ -20,5 +19,6 @@ export async function initializeUser(
   payload: InitializeUserPayload | undefined,
   deps: FunctionHandlerDeps,
 ): Promise<InitializeUserOutput | Response> {
-  return new AuthLogic(deps).initializeUser(payload);
+  const auth = await deps.authWorkflow.createLogic(deps);
+  return auth.initializeUser(payload);
 }

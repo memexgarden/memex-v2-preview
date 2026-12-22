@@ -1,10 +1,12 @@
 import { getEnv } from "~/features/core/utils/env";
-import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
-import { OffscreenOAuthDocumentLogic } from "../logic/offscreen-oauth-document-logic";
+import type {
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../core/handlers/types";
 
 export async function offscreenOAuth(
   _payload: unknown,
-  deps: WrapperDeps,
+  deps: FunctionHandlerDeps,
 ): Promise<Response> {
   const { request } = deps;
   const url = new URL(request.url);
@@ -22,7 +24,8 @@ export async function offscreenOAuth(
     .filter((id) => /^[a-p]{32}$/.test(id))
     .map((id) => `chrome-extension://${id}`);
 
-  const html = new OffscreenOAuthDocumentLogic().buildDocument({
+  const oauthDocument = await deps.offscreenOAuthWorkflow.createLogic(deps);
+  const html = oauthDocument.buildDocument({
     authOrigin,
     publishableKey,
     provider: provider ?? "",
@@ -39,7 +42,7 @@ export async function offscreenOAuth(
   });
 }
 
-export const offscreenOAuthOptions: WrapperOptions = {
+export const offscreenOAuthOptions: FunctionHandlerOptions = {
   skipBodyParsing: true,
   cors: { allowedOrigins: ["*"] },
 };

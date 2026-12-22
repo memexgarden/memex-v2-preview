@@ -7,7 +7,6 @@ import type {
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
 import { agentRuntimeServiceAuth } from "~/features/core/handlers/agent-runtime-service-auth";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const ensureSharedLibraryEntryLinkOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -18,5 +17,6 @@ export async function ensureSharedLibraryEntryLink(
   input: EnsureSharedLibraryEntryLinkInput,
   deps: FunctionHandlerDeps,
 ): Promise<EnsureSharedLibraryEntryLinkOutput> {
-  return new SharingLogic(deps).ensureSharedLibraryEntryLink(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.ensureSharedLibraryEntryLink(input);
 }

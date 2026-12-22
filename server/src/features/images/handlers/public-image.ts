@@ -2,13 +2,13 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { PublicImageLogic } from "../logic/public-image-logic";
 
 export async function publicImage(
   _payload: unknown,
   deps: FunctionHandlerDeps,
 ): Promise<Response> {
-  return new PublicImageLogic(deps).execute();
+  const image = await deps.publicImageWorkflow.createLogic(deps);
+  return image.execute();
 }
 
 export const publicImageOptions: FunctionHandlerOptions = {

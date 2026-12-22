@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
 
 export const resolveSharedInviteOptions: FunctionHandlerOptions = {
@@ -18,7 +17,8 @@ export async function resolveSharedInvite(
   deps: FunctionHandlerDeps,
 ): Promise<ResolveSharedInviteOutput> {
   try {
-    return await new SharingLogic(deps).resolveSharedInvite(input);
+    const sharing = await deps.sharingWorkflow.createLogic(deps);
+    return await sharing.resolveSharedInvite(input);
   } catch (error) {
     if (error instanceof SharedInviteLookupError) {
       Object.assign(error, {

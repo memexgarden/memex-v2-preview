@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const listSharedNoteSourcesForContentOptions: FunctionHandlerOptions = {
   demoAccess: "read",
@@ -17,5 +16,6 @@ export async function listSharedNoteSourcesForContent(
   input: ListSharedNoteSourcesForContentInput,
   deps: FunctionHandlerDeps,
 ): Promise<ListSharedNoteSourcesForContentOutput> {
-  return new SharingLogic(deps).listSharedNoteSourcesForContent(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.listSharedNoteSourcesForContent(input);
 }

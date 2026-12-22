@@ -1,16 +1,15 @@
-import type {
-  ExecuteMemexActionInput,
-  ExecuteMemexActionOutput,
-  MemexActionId,
+import {
+  type ExecuteMemexActionInput,
+  type ExecuteMemexActionOutput,
+  type MemexActionId,
+  getMemexAction,
 } from "@app/common/features/agent-actions";
-import { getMemexAction } from "@app/common/features/agent-actions";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getSavedContentByUrl } from "./get-saved-content-by-url";
 import { ActionInputError } from "./action-input-error";
 import { ensureTagOnContents } from "./ensure-tag-on-contents";
 import { ensureTagInFolder } from "./ensure-tag-in-folder";
 import { listAvailableTags } from "./tags";
-import { AgentRuntimeActionsLogic } from "../logic/agent-runtime-actions-logic";
 import {
   asRecord,
   invoke,
@@ -359,7 +358,9 @@ export async function executeActionWorkflow(
           ? Number(input.cursor)
           : 0;
       const limit = getOptionalFiniteNumber(input.limit, "limit") ?? 100;
-      const threads = await new AgentRuntimeActionsLogic(deps).listThreads({
+      const threads = await (
+        await deps.agentRuntimeActionsWorkflow.createLogic(deps)
+      ).listThreads({
         query: getOptionalString(input.query, "query"),
         referenceContentEntityId: getOptionalString(
           input.referenceContentEntityId,
@@ -378,21 +379,21 @@ export async function executeActionWorkflow(
     }
     case "agent.threads.get":
       return complete(
-        await new AgentRuntimeActionsLogic(deps).getThread(
-          getRequiredString(input.threadId, "threadId"),
-        ),
+        await (
+          await deps.agentRuntimeActionsWorkflow.createLogic(deps)
+        ).getThread(getRequiredString(input.threadId, "threadId")),
       );
     case "agent.threads.list_references":
       return complete(
-        await new AgentRuntimeActionsLogic(deps).listThreadReferences(
-          getRequiredString(input.threadId, "threadId"),
-        ),
+        await (
+          await deps.agentRuntimeActionsWorkflow.createLogic(deps)
+        ).listThreadReferences(getRequiredString(input.threadId, "threadId")),
       );
     case "agent.threads.delete":
       return complete(
-        await new AgentRuntimeActionsLogic(deps).deleteThread(
-          getRequiredString(input.threadId, "threadId"),
-        ),
+        await (
+          await deps.agentRuntimeActionsWorkflow.createLogic(deps)
+        ).deleteThread(getRequiredString(input.threadId, "threadId")),
       );
     case "library.save_url":
       return complete(

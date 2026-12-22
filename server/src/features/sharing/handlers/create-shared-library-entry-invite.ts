@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const createSharedLibraryEntryInviteOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -16,5 +15,6 @@ export async function createSharedLibraryEntryInvite(
   input: CreateSharedLibraryEntryInviteInput,
   deps: FunctionHandlerDeps,
 ): Promise<CreateSharedLibraryEntryInviteOutput> {
-  return new SharingLogic(deps).createSharedLibraryEntryInvite(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.createSharedLibraryEntryInvite(input);
 }

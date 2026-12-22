@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const deleteSharedResourceGrantOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -16,5 +15,6 @@ export async function deleteSharedResourceGrant(
   input: DeleteSharedResourceGrantInput,
   deps: FunctionHandlerDeps,
 ): Promise<DeleteSharedResourceGrantOutput> {
-  return new SharingLogic(deps).deleteSharedResourceGrant(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.deleteSharedResourceGrant(input);
 }

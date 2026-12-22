@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { CurrentUserSettingsLogic } from "../logic/current-user-settings-logic";
 
 export const getCurrentUserSettingsOptions: FunctionHandlerOptions = {
   demoAccess: "read",
@@ -21,10 +20,8 @@ export async function getCurrentUserSettings(
     throw new Error("User must be authenticated");
   }
 
-  const settings = await new CurrentUserSettingsLogic({
-    storage: deps.storage,
-    services: deps.services,
-    mcpRuntimeWorkflow: deps.mcpRuntimeWorkflow,
-  }).execute(deps.userId);
+  const currentSettings =
+    await deps.currentUserSettingsWorkflow.createLogic(deps);
+  const settings = await currentSettings.execute(deps.userId);
   return { settings };
 }

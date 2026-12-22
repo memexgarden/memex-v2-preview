@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const listSharedSearchLinksOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -16,5 +15,6 @@ export async function listSharedSearchLinks(
   input: ListSharedSearchLinksInput,
   deps: FunctionHandlerDeps,
 ): Promise<ListSharedSearchLinksOutput> {
-  return new SharingLogic(deps).listSharedSearchLinks(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.listSharedSearchLinks(input);
 }

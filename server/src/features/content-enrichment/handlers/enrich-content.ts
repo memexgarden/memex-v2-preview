@@ -7,14 +7,15 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
-import { ContentEnrichmentLogic } from "../logic/content-enrichment-logic";
 
 export async function enrichContent(
   payload: EnrichContentInput,
   deps: FunctionHandlerDeps,
 ): Promise<EnrichContentOutput> {
+  const enrichment =
+    await deps.contentEnrichmentRequestWorkflow.createLogic(deps);
   // A billing exemption is only honoured for the worker credential.
-  return new ContentEnrichmentLogic(deps).enrichContent(
+  return enrichment.enrichContent(
     deps.isServiceRequest ? payload : { ...payload, skipBilling: undefined },
   );
 }

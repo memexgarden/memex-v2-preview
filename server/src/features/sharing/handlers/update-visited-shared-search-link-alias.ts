@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const updateVisitedSharedSearchLinkAliasOptions: FunctionHandlerOptions =
   {
@@ -17,5 +16,6 @@ export async function updateVisitedSharedSearchLinkAlias(
   input: UpdateVisitedSharedSearchLinkAliasInput,
   deps: FunctionHandlerDeps,
 ): Promise<UpdateVisitedSharedSearchLinkAliasOutput> {
-  return new SharingLogic(deps).updateVisitedSharedSearchLinkAlias(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.updateVisitedSharedSearchLinkAlias(input);
 }

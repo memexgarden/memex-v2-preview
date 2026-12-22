@@ -6,16 +6,13 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { FaviconFetcherLogic } from "../logic/favicon-fetcher-logic";
 
 export async function fetchFavicon(
   params: FetchFaviconInput,
   deps: FunctionHandlerDeps,
 ): Promise<FetchFaviconOutput> {
-  return new FaviconFetcherLogic({
-    storage: deps.storage.faviconFetcher,
-    logger: deps.services.logger,
-  }).fetch(params);
+  const favicons = await deps.faviconWorkflow.createLogic(deps);
+  return favicons.fetch(params);
 }
 
 export const fetchFaviconOptions: FunctionHandlerOptions = {

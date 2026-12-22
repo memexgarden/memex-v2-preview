@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const listSharedResourceGrantsOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -16,5 +15,6 @@ export async function listSharedResourceGrants(
   input: ListSharedResourceGrantsInput,
   deps: FunctionHandlerDeps,
 ): Promise<ListSharedResourceGrantsOutput> {
-  return new SharingLogic(deps).listSharedResourceGrants(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.listSharedResourceGrants(input);
 }

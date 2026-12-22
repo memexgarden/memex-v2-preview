@@ -12,8 +12,6 @@ import {
 } from "../../content-processing/utils/processing-requests";
 import type { AutoTaggingStorageInterface } from "../storage/types";
 import type { AutoTaggingAiEvaluation } from "../types";
-import { AutoTaggingLogic } from "../logic/auto-tagging-logic";
-import { ProviderRuntimeAutoTaggingLogic } from "../logic/provider-runtime-auto-tagging-logic";
 
 export type RunAutoTaggingResult = {
   appliedTagIds: string[];
@@ -22,22 +20,6 @@ export type RunAutoTaggingResult = {
   skippedReason?: string;
   errorMessage?: string;
 };
-
-function buildAutoTaggingLogic(
-  deps: FunctionHandlerDeps,
-  userId: string,
-  storage: AutoTaggingStorageInterface,
-): AutoTaggingLogic {
-  return new AutoTaggingLogic({
-    storage,
-    contentBodies: deps.storage.contentBodies,
-    aiService: new ProviderRuntimeAutoTaggingLogic({
-      aiRuntimeWorkflow: deps.aiRuntimeWorkflow,
-      userId,
-    }),
-    billingStorage: deps.storage,
-  });
-}
 
 function isSelectorContentType(contentType?: string | null): boolean {
   return contentType === "selector";
@@ -206,11 +188,10 @@ export async function runAutoTaggingForContentEntity(params: {
       });
     }
 
-    const result = await buildAutoTaggingLogic(
+    const autoTagging = await params.deps.autoTaggingWorkflow.createLogic(
       params.deps,
-      userId,
-      storage,
-    ).applyAutoTagging({
+    );
+    const result = await autoTagging.applyAutoTagging({
       userId,
       contentEntityId: params.contentEntityId,
       ruleIds: params.ruleIds,

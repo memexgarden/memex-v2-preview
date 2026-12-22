@@ -1,17 +1,20 @@
 import type {
+  GetAgentReferenceContextInput,
+  GetAgentReferenceContextOutput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
+import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
 import { agentRuntimeServiceAuth } from "../../core/handlers/agent-runtime-service-auth";
-import { GetAgentReferenceContextLogic } from "../logic/get-agent-reference-context-logic";
-
-export { GetAgentReferenceContextLogic };
 
 export async function getAgentReferenceContext(
-  input: Parameters<GetAgentReferenceContextLogic["execute"]>[0],
+  input: GetAgentReferenceContextInput,
   deps: FunctionHandlerDeps,
-): ReturnType<GetAgentReferenceContextLogic["execute"]> {
-  return new GetAgentReferenceContextLogic(deps).execute(input);
+): Promise<GetAgentReferenceContextOutput> {
+  const referenceContext =
+    await deps.agentReferenceContextWorkflow.createLogic(deps);
+  return referenceContext.execute(input);
 }
 
 export const getAgentReferenceContextOptions: FunctionHandlerOptions = {

@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SharingLogic } from "../logic/sharing-logic";
 
 export const updateSharedLibraryEntryLinkMetadataOptions: FunctionHandlerOptions =
   {
@@ -17,5 +16,6 @@ export async function updateSharedLibraryEntryLinkMetadata(
   input: UpdateSharedLibraryEntryLinkMetadataInput,
   deps: FunctionHandlerDeps,
 ): Promise<UpdateSharedLibraryEntryLinkMetadataOutput> {
-  return new SharingLogic(deps).updateSharedLibraryEntryLinkMetadata(input);
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.updateSharedLibraryEntryLinkMetadata(input);
 }

@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { SearchNamedEntityFilterOptionsLogic } from "../logic/search-named-entity-filter-options-logic";
 
 export interface SearchNamedEntityFilterOptionsPayload {
   query?: string;
@@ -23,12 +22,9 @@ export async function searchNamedEntityFilterOptions(
     throw new Error("Authentication required");
   }
 
-  const logic = new SearchNamedEntityFilterOptionsLogic({
-    namedEntities: deps.storage.namedEntities,
-    qdrantNamedEntities: deps.storage.namedEntitiesQdrant,
-  });
-
-  return logic.execute({
+  const filterOptions =
+    await deps.namedEntityFilterOptionsWorkflow.createLogic(deps);
+  return filterOptions.execute({
     userId,
     query: typeof payload?.query === "string" ? payload.query : undefined,
     limit: typeof payload?.limit === "number" ? payload.limit : undefined,

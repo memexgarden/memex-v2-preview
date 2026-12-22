@@ -8,7 +8,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { AutoTaggingRulesLogic } from "../logic/auto-tagging-rules-logic";
 
 export const listAutoTaggingRulesOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -31,7 +30,8 @@ export async function listAutoTaggingRules(
   deps: FunctionHandlerDeps,
 ): Promise<ListAutoTaggingRulesOutput> {
   const userId = requireUserId(deps);
-  return new AutoTaggingRulesLogic(deps).list(userId);
+  const rules = await deps.autoTaggingRulesWorkflow.createLogic(deps);
+  return rules.list(userId);
 }
 
 export async function createAutoTaggingRule(
@@ -39,5 +39,6 @@ export async function createAutoTaggingRule(
   deps: FunctionHandlerDeps,
 ): Promise<CreateAutoTaggingRuleOutput> {
   const userId = requireUserId(deps);
-  return new AutoTaggingRulesLogic(deps).create(input, userId);
+  const rules = await deps.autoTaggingRulesWorkflow.createLogic(deps);
+  return rules.create(input, userId);
 }

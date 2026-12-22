@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
-import { ClaimSharedResourceInviteLogic } from "../logic/claim-shared-resource-invite-logic";
 
 export const claimSharedResourceInviteOptions: FunctionHandlerOptions = {
   requiresAuth: true,
@@ -20,7 +19,8 @@ export async function claimSharedResourceInvite(
     throw new Error("User not authenticated");
   }
 
-  return new ClaimSharedResourceInviteLogic(deps).execute({
+  const inviteClaim = await deps.sharedInviteClaimWorkflow.createLogic(deps);
+  return inviteClaim.execute({
     input,
     userId: deps.userId,
   });
