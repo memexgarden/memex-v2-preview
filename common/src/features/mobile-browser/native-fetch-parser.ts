@@ -7,7 +7,7 @@ import {
   type MobileNativeAssetFetchResponseMessage,
   type MobileNativeFetchRequestMessage,
   type MobileNativeFetchResponseMessage,
-} from "./mobile-browser-messages";
+} from "./services/types";
 
 type ParsedNativeFetchCandidate = {
   type?: string;

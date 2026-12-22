@@ -25,7 +25,7 @@ export class RevenueCatService implements RevenueCatServiceInterface {
   private isConfigured = false;
   private currentUserId: string | null = null;
 
-  constructor(private readonly deps: Deps = {}) {}
+  constructor(private readonly deps: Deps) {}
 
   private getPlatformApiKey(): string {
     return resolveRevenueCatApiKey({
