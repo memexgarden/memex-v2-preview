@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import type {
+  ContentEntity,
+  VideoScreenshotSelectorEntity,
+} from "@app/common/features/page-interactions/types";
+import { withExpectedConsoleCalls } from "@app/common/features/testing/expected-console";
+import { AnnotationEnrichmentLogic } from "./annotation-enrichment-logic";
+
+type Deps = ConstructorParameters<typeof AnnotationEnrichmentLogic>[0];
+
+const ANNOTATION = { id: "note", type: "annotation" } as ContentEntity;
+
+function screenshot(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    type: "selector",
+    selector_type: "video_screenshot",
+    image_id: `image-${id}`,
+    ...overrides,
+  } as unknown as VideoScreenshotSelectorEntity;
+}
+
+function setup(params: {
+  annotation?: ContentEntity;
+  libraryEntryId?: string;
+  selectors?: ContentEntity[];
+  analyzeImage?: Deps["analyzeImage"];
+}) {
+  const selectors = new Map(params.selectors?.map((item) => [item.id, item]));
+  const lookups: string[] = [];
+  const analyzed: string[] = [];
+  const patches: unknown[] = [];
+  const logic = new AnnotationEnrichmentLogic({
+    storage: {
+      annotations: {
+        listReferencedContentIds: async () => [...selectors.keys(), "missing"],
+      },
+      pageInteractions: {
+        findLibraryEntryId: async () => params.libraryEntryId ?? null,
+        getContentEntityByUserLibraryId: async (id: string) => {
+          lookups.push(id);
+          return params.annotation ?? null;
+        },
+        getContentEntitiesByIds: async ([id]: string[]) => {
+          const selector = selectors.get(id);
+          return selector ? [selector] : [];
+        },
+        patchContentEntityMetadata: async (patch: unknown) =>
+          void patches.push(patch),
+      },
+    } as unknown as Deps["storage"],
+    analyzeImage: (input) => {
+      analyzed.push(input.path);
+      return params.analyzeImage?.(input) ?? Promise.resolve("a slide");
+    },
+  });
+  return { logic, lookups, analyzed, patches };
+}
+
+describe("AnnotationEnrichmentLogic", () => {
+  it("adds the text of each screenshot that has an image and no text", async () => {
+    const { logic, lookups, analyzed, patches } = setup({
+      annotation: ANNOTATION,
+      libraryEntryId: "library-note",
+      selectors: [
+        screenshot("one"),
+        screenshot("with-text", { text: "known" }),
+        screenshot("without-image", { image_id: " " }),
+        { id: "page", type: "web" } as ContentEntity,
+      ],
+    });
+
+    const output = await logic.enrich({
+      entityId: "note",
+      userId: "me",
+      waitForEnrichment: true,
+    });
+
+    expect(lookups).toEqual(["library-note"]);
+    expect(analyzed).toEqual(["me/image-one"]);
+    expect(patches).toEqual([
+      { contentEntityId: "one", patch: { text: "a slide" } },
+    ]);
+    expect(output).toMatchObject({
+      success: true,
+      updated: true,
+      entity: { id: "note", type: "annotation" },
+    });
+  });
+
+  it("continues with the next screenshot after a failure", async () => {
+    const { logic, patches } = setup({
+      annotation: ANNOTATION,
+      selectors: [screenshot("one"), screenshot("two"), screenshot("three")],
+      analyzeImage: async ({ path }) => {
+        if (path.endsWith("one")) throw new Error("No image");
+        return path.endsWith("two") ? undefined : "a chart";
+      },
+    });
+
+    const output = await withExpectedConsoleCalls({
+      expectations: [
+        {
+          method: "warn",
+          messageStartsWith: "[enrichAnnotationContent] Failed to analyze",
+          minCalls: 1,
+          maxCalls: 1,
+        },
+      ],
+      run: () => logic.enrich({ entityId: "note", userId: "me" }),
+    });
+
+    expect(patches).toEqual([
+      { contentEntityId: "three", patch: { text: "a chart" } },
+    ]);
+    expect(output.updated).toBe(true);
+    expect(output).not.toHaveProperty("entity");
+  });
+
+  it("does nothing for content that is not an annotation", async () => {
+    const { logic, lookups, analyzed } = setup({
+      annotation: { id: "note", type: "web" } as ContentEntity,
+      selectors: [screenshot("one")],
+    });
+
+    expect(await logic.enrich({ entityId: "note", userId: "me" })).toEqual({
+      success: true,
+      updated: false,
+      message: "No-op: annotation not found",
+    });
+    expect(lookups).toEqual(["note"]);
+    expect(analyzed).toEqual([]);
+  });
+});
