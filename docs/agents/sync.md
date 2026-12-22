@@ -151,7 +151,7 @@ including `vendors`, fail.
   [Core Service](code-architecture.md#core-services) of the project. Storage and
   Service classes of other features may depend on its interface. Those of a
   listed feature may depend only on the Core Services in `core`. Handlers and
-  transactions still take only the template's Core Services.
+  transactions still take only the Core Services in `core`.
 - `noCacheRoutes` lists browser writes without cache changes and reasons. It
   extends `lint/api-route-lists.json`. Use `externalCaller` middleware for
   service-only routes.
