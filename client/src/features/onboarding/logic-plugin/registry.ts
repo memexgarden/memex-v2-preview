@@ -16,10 +16,6 @@ type PendingSelector = {
   targetContentId: string;
 };
 
-export function isOnboardingTutorialUrl(url: string): boolean {
-  return isKnownOnboardingTutorialUrl(url);
-}
-
 export function resolveOnboardingSubstepIdForAction(params: {
   action: OnboardingActionEvent["kind"];
   url: string;
@@ -65,14 +61,6 @@ export function resolveOnboardingSubstepIdForAction(params: {
   return null;
 }
 
-export function resolveOnboardingSubstepIdsForAction(params: {
-  action: OnboardingActionEvent["kind"];
-  url: string;
-}): OnboardingSubstepId[] {
-  const substepId = resolveOnboardingSubstepIdForAction(params);
-  return substepId ? [substepId] : [];
-}
-
 export function resolveOnboardingSummarizeSubstepId(
   url: string,
 ): OnboardingSubstepId | null {
@@ -89,28 +77,6 @@ export function resolveOnboardingSummarizeSubstepId(
   }
 
   return null;
-}
-
-export function resolveOnboardingTwitterInteractionSubstepId(params: {
-  url: string;
-  interaction: "save" | "like" | "bookmark" | "retweet";
-}): OnboardingSubstepId | null {
-  if (!isOnboardingTwitterUrl(params.url)) {
-    return null;
-  }
-
-  type OnboardingTwitterInteraction = (typeof params)["interaction"];
-  const substepIdsByInteraction: Record<
-    OnboardingTwitterInteraction,
-    OnboardingSubstepId
-  > = {
-    save: "save-tweet",
-    bookmark: "bookmark-tweet",
-    like: "like-tweet",
-    retweet: "retweet-tweet",
-  };
-
-  return substepIdsByInteraction[params.interaction];
 }
 
 export function resolveOnboardingSubstepIdsForPendingSelectors(params: {

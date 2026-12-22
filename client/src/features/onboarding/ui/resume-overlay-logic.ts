@@ -33,7 +33,7 @@ import { getOnboardingContentTypeForStepId } from "@app/common/features/onboardi
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
-export const ACTIVATION_INTRO_EXIT_DURATION_MS = 180;
+const ACTIVATION_INTRO_EXIT_DURATION_MS = 180;
 
 export const ONBOARDING_RUNTIME = {
   platform: "desktop" as const,

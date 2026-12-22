@@ -10,10 +10,10 @@ export {
   EXTENSION_ONBOARDING_STARTED_PROGRESS_ID,
 } from "./extension-progress";
 
-export const ONBOARDING_MEMEX_DOMAIN = "memex.garden";
+const ONBOARDING_MEMEX_DOMAIN = "memex.garden";
 export const ONBOARDING_MEMEX_WIKIPEDIA_URL =
   "https://en.wikipedia.org/wiki/Memex";
-export const ONBOARDING_YOUTUBE_VIDEO_IDS = ["jM-b5-uD6jU"] as const;
+const ONBOARDING_YOUTUBE_VIDEO_IDS = ["jM-b5-uD6jU"] as const;
 export const ONBOARDING_YOUTUBE_VIDEO_URLS = ONBOARDING_YOUTUBE_VIDEO_IDS.map(
   (videoId) => `https://www.youtube.com/watch?v=${videoId}`,
 );
@@ -28,14 +28,6 @@ export const ONBOARDING_TIKTOK_URL = "https://www.tiktok.com/foryou";
 export const ONBOARDING_LINKEDIN_URL = "https://www.linkedin.com/feed/";
 export const ONBOARDING_DASHBOARD_SEARCH_URL =
   "https://memex.garden/dashboard/search";
-export const ONBOARDING_TUTORIAL_URLS = [
-  ONBOARDING_MEMEX_WIKIPEDIA_URL,
-  ...ONBOARDING_YOUTUBE_VIDEO_URLS,
-  ONBOARDING_TWITTER_URL,
-  ONBOARDING_REDDIT_URL,
-  ONBOARDING_TIKTOK_URL,
-  ONBOARDING_LINKEDIN_URL,
-] as const;
 
 function normalizeComparableUrl(url: string): string {
   const trimmedUrl = url.trim();

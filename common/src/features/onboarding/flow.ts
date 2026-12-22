@@ -18,8 +18,6 @@ import {
 } from "./content-types";
 import { EXTENSION_ONBOARDING_STARTED_PROGRESS_ID } from "./extension-progress";
 import {
-  ONBOARDING_STEP_ORDER,
-  getInPageOnboardingStepCopy as getInPageOnboardingStepCopyFromDefinitions,
   getOnboardingStepDefinition,
   getOnboardingStepEntryUrl as getOnboardingStepEntryUrlFromDefinitions,
   getOnboardingStepSubsteps,
@@ -33,10 +31,8 @@ import type {
   OnboardingActionEvent,
   OnboardingAnnotationEvent,
   OnboardingContentType,
-  OnboardingJourneyEntry,
   OnboardingPathDoc,
   OnboardingPersistedProgressId,
-  OnboardingProgressId,
   OnboardingQuestionnaire,
   OnboardingQuestionnaireValidationResult,
   OnboardingResolvedState,
@@ -267,7 +263,7 @@ export function resolveOnboardingState(params: {
   };
 }
 
-export function getOrderedOnboardingStepIds(
+function getOrderedOnboardingStepIds(
   path: OnboardingPathDoc,
   runtime?: Partial<OnboardingRuntimeContext>,
 ): OnboardingStepId[] {
@@ -279,22 +275,6 @@ export function getCurrentOnboardingStepId(
   runtime?: Partial<OnboardingRuntimeContext>,
 ): OnboardingStepId | null {
   return resolveOnboardingState({ path, runtime }).currentStepId;
-}
-
-export function getCurrentOnboardingSubstepId(
-  path: OnboardingPathDoc,
-  runtime?: Partial<OnboardingRuntimeContext>,
-): OnboardingSubstepId | null {
-  if (path.status !== "in_progress") {
-    return null;
-  }
-  const state = resolveOnboardingState({ path, runtime });
-  const currentStep =
-    state.currentStepId != null ? state.steps[state.currentStepId] : null;
-  return (
-    currentStep?.substeps.find((substep) => substep.status === "in_progress")
-      ?.id ?? null
-  );
 }
 
 export function getNextOnboardingStepId(
@@ -403,48 +383,6 @@ function markOnboardingCompleteIfFinished(
   ) {
     setProgressTimestamp(path, "onboarding_complete", now);
   }
-}
-
-export function getOnboardingJourney(path: unknown): OnboardingJourneyEntry[] {
-  const normalizedPath = normalizeOnboardingPath(path);
-  const entries: OnboardingJourneyEntry[] = ONBOARDING_STEP_ORDER.flatMap(
-    (stepId) => {
-      const completedAt = getProgressTimestamp(normalizedPath, stepId);
-      return completedAt
-        ? [
-            {
-              stepId,
-              title: getOnboardingStepDefinition(stepId).title,
-              completedAt,
-            },
-          ]
-        : [];
-    },
-  );
-  const onboardingCompletedAt = getProgressTimestamp(
-    normalizedPath,
-    "onboarding_complete",
-  );
-  if (onboardingCompletedAt) {
-    entries.push({
-      stepId: "onboarding_complete",
-      title: "Onboarding complete",
-      completedAt: onboardingCompletedAt,
-    });
-  }
-  const pricingCompletedAt = getProgressTimestamp(normalizedPath, "pricing");
-  if (pricingCompletedAt) {
-    entries.push({
-      stepId: "pricing",
-      title: "Pricing",
-      completedAt: pricingCompletedAt,
-    });
-  }
-
-  return entries.sort(
-    (left, right) =>
-      Date.parse(left.completedAt) - Date.parse(right.completedAt),
-  );
 }
 
 function getVisibleSubstepOwnerStepIds(params: {
@@ -785,38 +723,6 @@ export function syncOnboardingExtensionState(params: {
   return normalizeOnboardingPath(params.path);
 }
 
-export function getVisibleOnboardingOverlay(
-  path: OnboardingPathDoc,
-  runtime?: Partial<OnboardingRuntimeContext>,
-): {
-  activeStepId: OnboardingStepId;
-  currentStepId: OnboardingStepId;
-  completedStepIds: OnboardingSubstepId[];
-} | null {
-  if (isOnboardingOverlayHidden(path)) {
-    return null;
-  }
-
-  const resolved = resolveOnboardingState({ path, runtime });
-  const currentStepId = resolved.currentStepId;
-  if (!currentStepId) {
-    return null;
-  }
-
-  const step = resolved.steps[currentStepId];
-  if (step == null || (step.kind !== "content" && step.kind !== "search")) {
-    return null;
-  }
-
-  return {
-    activeStepId: currentStepId,
-    currentStepId,
-    completedStepIds: step.substeps
-      .filter((substep) => substep.status === "completed")
-      .map((substep) => substep.id),
-  };
-}
-
 export function hideOnboardingOverlay(
   path: OnboardingPathDoc,
   now: string,
@@ -838,37 +744,4 @@ export function resumeOnboarding(path: OnboardingPathDoc): OnboardingPathDoc {
   delete nextPath.progress[ONBOARDING_OVERLAY_PAUSED_PROGRESS_ID];
 
   return nextPath;
-}
-
-export function setCurrentOnboardingStep(
-  path: OnboardingPathDoc,
-  _stepId: OnboardingStepId,
-): OnboardingPathDoc {
-  return normalizeOnboardingPath(path);
-}
-
-export function markOnboardingStepViewed(
-  path: OnboardingPathDoc,
-  _stepId: OnboardingStepId,
-  _now: string,
-): OnboardingPathDoc {
-  return normalizeOnboardingPath(path);
-}
-
-export function markDesktopInstallWarningSeen(
-  path: OnboardingPathDoc,
-  _now: string,
-): OnboardingPathDoc {
-  return normalizeOnboardingPath(path);
-}
-
-export function skipDesktopInstallStep(
-  path: OnboardingPathDoc,
-  now: string,
-): OnboardingPathDoc {
-  return completeOnboardingStep(path, "desktop-install-extension", now);
-}
-
-export function getInPageOnboardingStepCopy(stepId: OnboardingStepId | null) {
-  return getInPageOnboardingStepCopyFromDefinitions(stepId);
 }

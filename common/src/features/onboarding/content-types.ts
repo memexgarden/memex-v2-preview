@@ -9,7 +9,7 @@ import {
 } from "@app/common/features/self-hosting/types";
 import type { OnboardingContentType, OnboardingSubstepId } from "./types";
 
-export const ONBOARDING_CONTENT_TYPE_QUERY_PARAM = "onboardingContentType";
+const ONBOARDING_CONTENT_TYPE_QUERY_PARAM = "onboardingContentType";
 
 export const CONTENT_TYPE_LABELS: Record<OnboardingContentType, string> = {
   web: "Web pages",
@@ -57,7 +57,7 @@ export const ONBOARDING_CONTENT_TYPE_ORDER: OnboardingContentType[] =
     (first, second) => Number(first === "pdf") - Number(second === "pdf"),
   );
 
-export const ONBOARDING_CONTENT_TYPE_OPTIONS: {
+const ONBOARDING_CONTENT_TYPE_OPTIONS: {
   id: OnboardingContentType;
   label: string;
   contentTypes: OnboardingContentType[];

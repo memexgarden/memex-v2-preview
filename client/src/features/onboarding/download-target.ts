@@ -7,7 +7,7 @@ export const IOS_APP_STORE_URL =
 export const ANDROID_PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=garden.memex.mobile";
 
-export type WebsiteDownloadPlatform = "chrome" | "ios" | "android";
+type WebsiteDownloadPlatform = "chrome" | "ios" | "android";
 
 export interface WebsiteDownloadInfo {
   platform: WebsiteDownloadPlatform;
@@ -102,13 +102,4 @@ export function getWebsiteDownloadInfo(): WebsiteDownloadInfo {
   }
 
   return WEB_DOWNLOAD_TARGETS.chrome;
-}
-
-export function getWebsiteDownloadText(
-  platform: WebsiteDownloadPlatform,
-  type: "button" | "default",
-): string {
-  const target = WEB_DOWNLOAD_TARGETS[platform];
-
-  return type === "button" ? target.buttonText : target.defaultText;
 }

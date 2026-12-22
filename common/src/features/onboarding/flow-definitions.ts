@@ -39,27 +39,6 @@ import {
   type SpecializedOnboardingContentType,
 } from "./content-types";
 
-export {
-  ONBOARDING_MEMEX_WIKIPEDIA_URL,
-  ONBOARDING_REDDIT_URL,
-  ONBOARDING_TIKTOK_URL,
-  ONBOARDING_TWITTER_URL,
-  isOnboardingMemexWikipediaUrl,
-} from "./constants";
-
-export {
-  CONTENT_TYPE_LABELS,
-  ONBOARDING_CONTENT_TYPE_ORDER,
-} from "./content-types";
-
-export const ONBOARDING_STEP_ORDER: OnboardingStepId[] = [
-  "questionnaire",
-  ...ONBOARDING_CONTENT_TYPE_ORDER.map(getOnboardingContentStepId),
-  "search",
-  "mobile-app-share",
-  "integrations-handoff",
-];
-
 type OnboardingSubstepDefinition = Omit<OnboardingFlowStep, "url"> & {
   isVisible: (questionnaire: OnboardingQuestionnaire) => boolean;
 };
@@ -337,7 +316,7 @@ const CONTENT_TYPES_WITHOUT_ONBOARDING_STEP: OnboardingContentType[] = [
   "reddit",
 ];
 
-export function getVisibleOnboardingContentTypes(
+function getVisibleOnboardingContentTypes(
   questionnaire: OnboardingQuestionnaire,
 ): OnboardingContentType[] {
   const selectedContentTypes = normalizeOnboardingContentTypes(
@@ -367,7 +346,7 @@ export function getOnboardingTutorialContentType(
     : contentType;
 }
 
-export function getOnboardingContentStepId(
+function getOnboardingContentStepId(
   contentType: OnboardingContentType,
 ): OnboardingContentStepId {
   return `content-${contentType}`;
@@ -790,25 +769,6 @@ export function getRequiredSubstepIdsForStep(params: {
   return getOnboardingStepSubsteps(params)
     .filter((substep) => substep.optional !== true)
     .map((substep) => substep.id);
-}
-
-export function getInPageOnboardingStepCopy(stepId: OnboardingStepId | null): {
-  title: string;
-  subtitle: string;
-} | null {
-  if (stepId == null) {
-    return null;
-  }
-
-  const step = STEP_DEFINITIONS[stepId];
-  if (step.kind !== "content" && step.kind !== "search") {
-    return null;
-  }
-
-  return {
-    title: step.title,
-    subtitle: step.subtitle,
-  };
 }
 
 export function resolveOnboardingFlowTargetFromUrl(

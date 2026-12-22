@@ -103,12 +103,6 @@ export interface OnboardingPathDoc {
   progress: Partial<Record<OnboardingPersistedProgressId, string>>;
 }
 
-export interface OnboardingJourneyEntry {
-  stepId: OnboardingJourneyStepId;
-  title: string;
-  completedAt: string;
-}
-
 export interface OnboardingFlowStep {
   id: OnboardingSubstepId;
   title: string;
