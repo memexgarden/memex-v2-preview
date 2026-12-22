@@ -177,6 +177,10 @@ export const layerImports: Rule<ArchitectureOptions> = {
         "A file in {{from}}/ may depend on a Service of another feature only when it is a Core Service. Coordinate other Services in a Logic class. " +
         DOC +
         " (Class roles).",
+      coreService:
+        "'{{feature}}' has a Core Service, so its {{from}}/ may depend on a Service of another feature only when that feature is {{allowed}}. " +
+        DOC +
+        " (Core Services).",
       ownService:
         "A file in {{from}}/ must not depend on '{{name}}', a Service of its own feature that it does not implement. Coordinate Services in a Logic class. " +
         DOC +
@@ -199,6 +203,12 @@ export const layerImports: Rule<ArchitectureOptions> = {
     }
 
     const isolated = file.role === "storage" || file.role === "services";
+    const templateCore = options.coreServiceFeatures ?? [];
+    const allCore = [...templateCore, ...projectOptions.coreServiceFeatures];
+    // Two Core Services that use each other start a cycle. This also keeps the
+    // boundaries when a project lists each feature.
+    const hasCoreService = allCore.includes(file.feature);
+    const allowedCore = hasCoreService ? templateCore : allCore;
     const ownFeatureServices: { node: Node; name: string }[] = [];
     const implemented = new Set<string | undefined>();
     const imports = importVisitors((node, source, names) => {
@@ -229,13 +239,17 @@ export const layerImports: Rule<ArchitectureOptions> = {
       if (
         isolated &&
         target.feature !== file.feature &&
-        !(options.coreServiceFeatures ?? []).includes(target.feature) &&
+        !allowedCore.includes(target.feature) &&
         (names ?? []).some((name) => name?.endsWith("ServiceInterface"))
       ) {
         context.report({
           node,
-          messageId: "service",
-          data: { from: file.role },
+          messageId: hasCoreService ? "coreService" : "service",
+          data: {
+            from: file.role,
+            feature: file.feature,
+            allowed: templateCore.join(", "),
+          },
         });
         return;
       }

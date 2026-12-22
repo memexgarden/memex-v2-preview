@@ -147,6 +147,11 @@ including `vendors`, fail.
   cross-feature imports and construction.
 - `sharedFeatures` permits universal imports of features that depend only on
   `core` and `api`. `sharedRoles` permits same-role cross-feature imports.
+- `coreServiceFeatures` lists features with a
+  [Core Service](code-architecture.md#core-services) of the project. Storage and
+  Service classes of other features may depend on its interface. Those of a
+  listed feature may depend only on the Core Services in `core`. Handlers and
+  transactions still take only the template's Core Services.
 - `noCacheRoutes` lists browser writes without cache changes and reasons. It
   extends `lint/api-route-lists.json`. Use `externalCaller` middleware for
   service-only routes.
