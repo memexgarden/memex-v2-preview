@@ -1,9 +1,4 @@
 import {
-  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
-  type MobileVibrationPattern,
-  type MobileVibrationRequestMessage,
-} from "./services/types";
-import {
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
   MOBILE_SHELL_COLOR_THEME_CHANGED_EVENT,
   MOBILE_SHELL_COLOR_THEME_SYNC_MESSAGE_TYPE,
@@ -42,14 +37,5 @@ export function createMobileShellColorThemeChangedMessage(
       event: MOBILE_SHELL_COLOR_THEME_CHANGED_EVENT,
       args: [{ colorTheme, colorThemePreference }],
     },
-  };
-}
-
-export function createMobileVibrationRequestMessage(
-  pattern: MobileVibrationPattern,
-): MobileVibrationRequestMessage {
-  return {
-    type: MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
-    pattern,
   };
 }
