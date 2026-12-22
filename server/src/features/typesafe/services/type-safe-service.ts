@@ -11,7 +11,6 @@ import {
 import { DEFAULT_TYPESAFE_MODEL } from "../types";
 
 import { TypeSafeApiError } from "../utils/type-safe-api-error";
-export { DEFAULT_TYPESAFE_MODEL } from "../types";
 
 export interface TypeSafeServiceConfig {
   apiKey: string;

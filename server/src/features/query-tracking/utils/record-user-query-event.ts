@@ -1,10 +1,7 @@
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import type { Json } from "@app/common/storage/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { UserQueryEventStorageInput } from "../storage/query-tracking-storage";
-
-export type UserQueryEventType = "search-ai" | "search-fts" | "chat-ai";
 
 type SearchResultSnapshot = {
   id: string;
@@ -73,43 +70,6 @@ function buildSearchResultSnapshot(
       id: result.id,
       title: resolveResultTitle(result),
     }));
-}
-
-function extractPlainTextFromEditorNode(
-  node: JSONContent | JSONContent[] | string | null | undefined,
-): string {
-  if (!node) {
-    return "";
-  }
-  if (typeof node === "string") {
-    return node;
-  }
-  if (Array.isArray(node)) {
-    return node.map(extractPlainTextFromEditorNode).join("");
-  }
-  if (node.type === "text") {
-    return typeof node.text === "string" ? node.text : "";
-  }
-  if (node.type === "hardBreak") {
-    return "\n";
-  }
-  if (node.type === "memex-reference") {
-    return "";
-  }
-
-  const childText = extractPlainTextFromEditorNode(node.content);
-  if (node.type === "paragraph" || node.type === "heading") {
-    return childText.length > 0 ? `${childText}\n` : "";
-  }
-  return childText;
-}
-
-export function extractQueryTextFromEditorContent(
-  editorContentJson: JSONContent,
-): string {
-  return extractPlainTextFromEditorNode(editorContentJson)
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 export async function recordUserQueryEvent(

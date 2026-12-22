@@ -8,7 +8,7 @@ export type ObjectStorageTransform = {
   format?: "origin";
 };
 
-export type ObjectStorageBody = ArrayBuffer | Blob | Uint8Array | string;
+type ObjectStorageBody = ArrayBuffer | Blob | Uint8Array | string;
 
 export type ObjectUpload = {
   bucket: string;

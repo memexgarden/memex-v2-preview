@@ -19,7 +19,7 @@ export type UserQueryEventStorageInput =
       search_request_id?: string;
     };
 
-export interface QueryTrackingStorageInterface {
+interface QueryTrackingStorageInterface {
   createUserQueryEvent(input: UserQueryEventStorageInput): Promise<string>;
 }
 

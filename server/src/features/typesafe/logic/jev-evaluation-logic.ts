@@ -16,8 +16,6 @@ import type {
 
 import { OPENROUTER_JEV_MODEL } from "../types";
 
-export { OPENROUTER_JEV_MODEL } from "../types";
-
 export type JevEvaluation<Q extends TypeSafeQuestions> =
   TypeSafeEvaluation<Q> & { source: "openrouter" | "typesafe" };
 
