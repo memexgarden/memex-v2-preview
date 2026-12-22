@@ -41,6 +41,7 @@ Object.assign(process.env, {
   MEMEX_PUBLIC_ORIGIN: origin,
   MEMEX_ANON_KEY: publishableKey,
   MEMEX_SERVICE_ROLE_KEY: secretKey,
+  MEMEX_STORAGE_KEY: secretKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
 });
