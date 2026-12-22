@@ -1,27 +1,14 @@
-import type { Tables, TablesInsert } from "@app/common/storage/database.types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
 import type { ChatMessageEntity } from "@app/common/features/page-interactions/types";
-import {
-  mapHybridSearchRowsToContentEntities,
-  mapTagRowToEntity,
-  mapSearchReferenceRows,
-} from "@app/common/features/page-interactions/storage";
-import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
-import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
-import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import {
-  type createDirectSearchQueries,
-  isDirectPgSearchAvailable,
-} from "../utils/pg-direct";
+import type { createDirectSearchQueries } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import * as entities from "./content-entity-indexing-storage";
 import * as indexingWork from "./content-indexing-work-storage";
+import * as caches from "./search-cache-storage";
 import * as embeddings from "./search-chunk-embedding-storage";
 import * as chunks from "./search-chunk-storage";
+import * as resultPages from "./search-result-page-storage";
 
-type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
 /** The arguments of a storage function after its database and settings. */
 type Args<T> = T extends (first: never, ...args: infer Rest) => unknown
   ? Rest
@@ -47,51 +34,12 @@ export class SearchStorage {
     return query("SELECT 1");
   }
 
-  /** The caller's RLS also permits tag definitions shared through a view. */
-  async getBrowseTags(visibleTagIds: string[]) {
-    return fetchWithInFilter({
-      ids: visibleTagIds,
-      fetchByIds: async (ids) => {
-        const { data, error } = await this.db
-          .from("user_tags")
-          .select(
-            "id,name,user_id,created_at,updated_at,special_type,tag_type,hidden,external_id,avatar_path",
-          )
-          .in("id", ids);
-        if (error) throw error;
-        return data.map(mapTagRowToEntity);
-      },
-    });
+  getBrowseTags(...args: Args<typeof resultPages.getBrowseTags>) {
+    return resultPages.getBrowseTags(this.db, ...args);
   }
 
-  /** Only pass root IDs returned by the authenticated page read. */
-  async getBrowseReferences(
-    userId: string,
-    pageIds: string[],
-    includeNotes: SearchIncludeNotesOption | undefined,
-    projection: SearchResultProjection,
-  ) {
-    const { data, error } = await this.db.rpc(
-      "memex_library_browse_references",
-      {
-        p_user_id: userId,
-        p_page_ids: pageIds,
-        p_include_notes: includeNotes ?? false,
-      },
-    );
-    if (error) throw error;
-    const { referencedEntities, referencesByContentEntityId } =
-      mapSearchReferenceRows(
-        data.map((row) => ({ ...row, entity: { id: row.result_id } })),
-        projection,
-      );
-    const roots = new Set(pageIds);
-    return {
-      referencedEntities: referencedEntities.filter(
-        (entity) => !roots.has(entity.id),
-      ),
-      referencesByResultId: referencesByContentEntityId,
-    };
+  getBrowseReferences(...args: Args<typeof resultPages.getBrowseReferences>) {
+    return resultPages.getBrowseReferences(this.db, ...args);
   }
 
   async getSavedSocialTargetIds(sourceLibraryId: string): Promise<string[]> {
@@ -106,94 +54,18 @@ export class SearchStorage {
     return data.map(({ target }) => target.content_id);
   }
 
-  async getSocialBacklinks(
-    userId: string,
-    targets: Map<string, string>,
-    projection?: SearchResultProjection,
-  ) {
-    const { data, error } = await this.db.rpc("memex_search_social_backlinks", {
-      p_user_id: userId,
-      p_target_ids: [...targets.keys()],
-    });
-    if (error) throw error;
-    const mapped = mapSearchReferenceRows(
-      data.map((row) => ({ ...row, entity: { id: row.target_id } })),
-      projection,
-    );
-    return {
-      referencedEntities: mapped.referencedEntities,
-      referencesByContentEntityId: Object.fromEntries(
-        Object.entries(mapped.referencesByContentEntityId).map(([id, refs]) => [
-          targets.get(id) ?? id,
-          refs,
-        ]),
-      ),
-    };
+  getSocialBacklinks(...args: Args<typeof resultPages.getSocialBacklinks>) {
+    return resultPages.getSocialBacklinks(this.db, ...args);
   }
 
-  async getRankedPageEntities(userId: string, ids: string[], compact: boolean) {
-    const contentIds = [...new Set(ids.filter(isUuidString))];
-    if (!contentIds.length) return [];
-    const args = {
-      p_user_id: userId,
-      p_entity_ids: contentIds,
-      p_content_types: [],
-      p_include_selectors: false,
-    };
-    const loadRows = async () => {
-      if (isDirectPgSearchAvailable()) {
-        // Backend and Edge storage both receive the service-role client.
-        const load = compact
-          ? this.directQueries.callGetContentEntitiesSearchHydrationDirect
-          : this.directQueries.callGetContentEntitiesDirect;
-        return load(args, { role: "service_role" });
-      }
-      const { data, error } = await this.db.rpc(
-        compact
-          ? "get_content_entities_search_hydration"
-          : "get_content_entities",
-        args,
-      );
-      if (error) throw error;
-      return data ?? [];
-    };
-    const [rows, tags] = await Promise.all([
-      loadRows(),
-      this.db.rpc("get_accessible_content_entity_tags", {
-        p_user_id: userId,
-        p_content_entity_ids: contentIds,
-      }),
-    ]);
-    if (tags.error) throw tags.error;
-    const byContentId = new Map(
-      tags.data?.map((row) => [row.content_entity_id, row]),
+  getRankedPageEntities(userId: string, ids: string[], compact: boolean) {
+    return resultPages.getRankedPageEntities(
+      this.db,
+      this.directQueries,
+      userId,
+      ids,
+      compact,
     );
-    // The shared mapper normalizes web, selector and annotation payloads.
-    const { results } = mapHybridSearchRowsToContentEntities(
-      rows.map(({ payload }) => ({
-        payload,
-        fts_score: 0,
-        vector_score: 0,
-        matched_source_content_id: null,
-      })),
-    );
-    const byId = new Map(
-      results.map((entity) => {
-        const tag = byContentId.get(entity.id);
-        return [
-          entity.id,
-          {
-            ...entity,
-            tag_ids: tag?.tag_ids ?? [],
-            tag_ratings: (tag?.tag_ratings ?? {}) as Record<
-              string,
-              number | null
-            >,
-          },
-        ];
-      }),
-    );
-    return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
   async warmConnection(options?: {
@@ -575,59 +447,16 @@ export class SearchStorage {
     return chunks.hasPriorContentIndexRows(this.db, ...args);
   }
 
-  async getValidRewriteCacheEntry(params: {
-    userId: string;
-    cacheKey: string;
-    nowIso: string;
-  }): Promise<Pick<
-    SearchRewriteCacheRow,
-    "rewrite_result" | "expires_at"
-  > | null> {
-    const { data, error } = await this.db
-      .from("search_rewrite_cache")
-      .select("rewrite_result, expires_at")
-      .eq("user_id", params.userId)
-      .eq("cache_key", params.cacheKey)
-      .gt("expires_at", params.nowIso)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  getValidRewriteCacheEntry(
+    ...args: Args<typeof caches.getValidRewriteCacheEntry>
+  ) {
+    return caches.getValidRewriteCacheEntry(this.db, ...args);
   }
 
-  async upsertRewriteCacheEntry(params: {
-    userId: string;
-    cacheKey: string;
-    normalizedQuery: string;
-    searchMode: string;
-    plannerContext: CommonJson;
-    pipelineFingerprint: string;
-    rewriteResult: CommonJson;
-    expiresAt: string;
-    nowIso: string;
-  }): Promise<void> {
-    const entry: TablesInsert<"search_rewrite_cache"> = {
-      user_id: params.userId,
-      cache_key: params.cacheKey,
-      normalized_query: params.normalizedQuery,
-      search_mode: params.searchMode,
-      planner_context: params.plannerContext,
-      pipeline_fingerprint: params.pipelineFingerprint,
-      rewrite_result: params.rewriteResult,
-      expires_at: params.expiresAt,
-      updated_at: params.nowIso,
-      last_used_at: params.nowIso,
-    };
-    const { error } = await this.db
-      .from("search_rewrite_cache")
-      .upsert(entry, { onConflict: "user_id,cache_key" });
-
-    if (error) {
-      throw error;
-    }
+  upsertRewriteCacheEntry(
+    ...args: Args<typeof caches.upsertRewriteCacheEntry>
+  ) {
+    return caches.upsertRewriteCacheEntry(this.db, ...args);
   }
 
   /**
@@ -648,59 +477,16 @@ export class SearchStorage {
     return String(data?.library_version ?? 0);
   }
 
-  /**
-   * Returns the cached query embedding for a user, model, and normalized
-   * query hash using the primary key index on search_query_embeddings.
-   */
-  async getSearchQueryEmbedding(params: {
-    userId: string;
-    model: string;
-    queryHash: string;
-    nowIso: string;
-  }): Promise<number[] | undefined> {
-    const { data, error } = await this.db
-      .from("search_query_embeddings")
-      .select("embedding")
-      .eq("user_id", params.userId)
-      .eq("model", params.model)
-      .eq("query_hash", params.queryHash)
-      .gt("expires_at", params.nowIso)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    const embedding = data?.embedding;
-    return Array.isArray(embedding) &&
-      embedding.every((value) => typeof value === "number")
-      ? embedding
-      : undefined;
+  getSearchQueryEmbedding(
+    ...args: Args<typeof caches.getSearchQueryEmbedding>
+  ) {
+    return caches.getSearchQueryEmbedding(this.db, ...args);
   }
 
-  async upsertSearchQueryEmbedding(params: {
-    userId: string;
-    model: string;
-    queryHash: string;
-    embedding: number[];
-    expiresAt: string;
-    nowIso: string;
-  }): Promise<void> {
-    const entry: TablesInsert<"search_query_embeddings"> = {
-      user_id: params.userId,
-      model: params.model,
-      query_hash: params.queryHash,
-      embedding: params.embedding,
-      last_used_at: params.nowIso,
-      expires_at: params.expiresAt,
-    };
-    const { error } = await this.db
-      .from("search_query_embeddings")
-      .upsert(entry, { onConflict: "user_id,model,query_hash" });
-
-    if (error) {
-      throw error;
-    }
+  upsertSearchQueryEmbedding(
+    ...args: Args<typeof caches.upsertSearchQueryEmbedding>
+  ) {
+    return caches.upsertSearchQueryEmbedding(this.db, ...args);
   }
 
   async getChatThreadMessages(
