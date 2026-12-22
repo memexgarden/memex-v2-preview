@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { TypeSafeQuestion } from "../../typesafe/services/types";
 
 import type {

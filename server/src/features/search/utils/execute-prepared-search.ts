@@ -18,7 +18,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   getSemanticAnchorEligibilityMode,
   SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,

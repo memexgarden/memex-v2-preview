@@ -49,7 +49,7 @@ import {
   isTokenRequest,
 } from "../utils/oauth-request-paths";
 import { handleTokenRevocation } from "../utils/oauth-token-revocation";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { registerMemexApp } from "../utils/register-memex-app";
 import { registerMcpToolsFromCatalog } from "../utils/register-tools-from-catalog";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";

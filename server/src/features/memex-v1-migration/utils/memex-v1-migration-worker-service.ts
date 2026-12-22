@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { persistAnnotations } from "./annotation-import";
 import { stageContentRequests } from "./content-import";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";

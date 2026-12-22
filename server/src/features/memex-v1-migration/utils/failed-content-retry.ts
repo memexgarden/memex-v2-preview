@@ -1,4 +1,4 @@
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { persistContent } from "./content-import";
 import { earliestContentItems } from "./memex-v1-migration-worker-helpers";
 import { loadProgress, persistProgress } from "./migration-progress";

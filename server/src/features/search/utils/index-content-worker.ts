@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   IndexContentPayload,
   IndexContentResult,

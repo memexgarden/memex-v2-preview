@@ -1,4 +1,4 @@
-import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ContentBodiesLogic } from "~/features/content-bodies/logic/content-bodies-logic";
 import { NamedEntitiesLogic } from "~/features/named-entities/logic/named-entities-logic";
 import { NamedEntityIndexingLogic } from "~/features/named-entities/logic/named-entity-indexing-logic";

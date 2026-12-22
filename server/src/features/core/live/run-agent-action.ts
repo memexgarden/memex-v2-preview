@@ -3,7 +3,7 @@ import type {
   ExecuteMemexActionOutput,
 } from "@app/common/features/agent-actions/types";
 import { AgentActionsLogic } from "~/features/agent-actions/logic/agent-actions-logic";
-import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "../handlers/types";
 
 export function runAgentAction(

@@ -4,7 +4,7 @@ import {
   SETTINGS_CONFIG,
   type UserDoc,
 } from "@app/common/features/users/types";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { UsersAccountLogic } from "../types";
 
 export function ensureMcpApiKeyEffect(

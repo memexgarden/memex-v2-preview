@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { getNowIso } from "@app/common/storage/database-helpers";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { EMBED_DIMENSIONS, EMBED_MODEL } from "./constants";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";

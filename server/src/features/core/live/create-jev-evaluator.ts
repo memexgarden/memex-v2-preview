@@ -1,4 +1,4 @@
-import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
 import type {

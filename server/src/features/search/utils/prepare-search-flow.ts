@@ -9,7 +9,7 @@ import { extractPeopleSearchTerms } from "@app/common/features/search/utils/stre
 import { collectViewExpressionTagIds } from "@app/common/features/views/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hasJevKeyEffect } from "./has-jev-key";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";

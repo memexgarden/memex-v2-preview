@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type {

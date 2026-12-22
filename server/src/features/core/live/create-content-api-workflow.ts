@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
 import { resolveMemexServicesOrigin } from "@app/common/features/self-hosting/endpoints";
-import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { createMemexServicesClient } from "~/features/memex-services/utils/create-memex-services-client";
 import { FetchSocialContentLogic } from "~/features/content-api/logic/fetch-social-content-logic";
 import { GetContentLogic } from "~/features/content-api/logic/get-content-logic";

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   type AnnotationPersistenceFailure,
   persistAnnotations,

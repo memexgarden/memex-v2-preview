@@ -7,7 +7,7 @@ import { resolveMemexServicesOrigin } from "@app/common/features/self-hosting/en
 import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import { UsersStorage } from "@app/common/features/users/storage";
 import { createDirectOpenRouterBillingGateway } from "../../ai-billing/utils/direct-open-router-billing";
-import { runBoundaryEffect } from "../handlers/handler-effect";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { MemexServicesCredentialLogic } from "../../memex-services/logic/memex-services-credential-logic";
 import {
   createMemexServicesEmbeddings,

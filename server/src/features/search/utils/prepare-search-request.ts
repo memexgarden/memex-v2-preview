@@ -12,7 +12,7 @@ import {
   isLikelyNaturalLanguageSearchQuery,
   countSearchQueryTerms,
 } from "@app/common/features/search/utils";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
 import { hasJevKeyEffect } from "./has-jev-key";
 import { isSearchRewriteResult } from "./search-rewrite-normalization";

@@ -1,4 +1,4 @@
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { persistAnnotations } from "./annotation-import";
 import { persistContent } from "./content-import";
 import { getMigrationErrorMessage } from "./migration-error-message";

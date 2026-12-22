@@ -1,4 +1,4 @@
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 /** Runs a save or fetch of these URLs on content from memex.garden when this server has no social provider of its own. */
