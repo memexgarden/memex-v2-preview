@@ -31,9 +31,12 @@ function setup() {
 describe("NativeAuthSessionStorage", () => {
   it("keeps the session of each backend apart", async () => {
     const { open } = setup();
+    const other = { ...session, accessToken: "other" };
     await open("https://one.test").setAuthSession(session);
-    expect(await open("https://one.test").getAuthSession()).toEqual(session);
     expect(await open("https://two.test").getAuthSession()).toBeNull();
+    await open("https://two.test").setAuthSession(other);
+    expect(await open("https://one.test").getAuthSession()).toEqual(session);
+    expect(await open("https://two.test").getAuthSession()).toEqual(other);
   });
 
   it("does not read a session that another scope stored under its key", async () => {
