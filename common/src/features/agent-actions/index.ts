@@ -4,6 +4,5 @@ export * from "./discovery";
 export * from "./mcp";
 export * from "./mcp-checkout";
 export * from "./mcp-runtime-tools";
-export * from "./utils/mcp-agent-run-schemas";
 export * from "./types";
 export * from "./purposes";

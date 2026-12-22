@@ -1,16 +1,6 @@
 import { OpenRouterApiError } from "../types";
 
 export const OPENROUTER_CHAT_TRANSPORT_MAX_ATTEMPTS = 3;
-const OPENROUTER_CHAT_TRANSPORT_RETRY_BASE_DELAY_MS = 1_000;
-
-export function waitForTransportRetry(attempt: number): Promise<void> {
-  return new Promise((resolve) =>
-    setTimeout(
-      resolve,
-      OPENROUTER_CHAT_TRANSPORT_RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1),
-    ),
-  );
-}
 
 export function isTransientTransportError(error: unknown): boolean {
   if (!(error instanceof Error) || error.name === "AbortError") {

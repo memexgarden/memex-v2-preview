@@ -1,4 +1,1 @@
-export {
-  McpServerLogic,
-  resolveSourceProtocolVersion,
-} from "../logic/mcp-server-logic";
+export { McpServerLogic } from "../logic/mcp-server-logic";

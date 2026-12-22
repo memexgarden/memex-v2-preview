@@ -97,7 +97,7 @@ function createInsufficientCreditsPaymentLinkEffect(
   );
 }
 
-export function resolveSourceProtocolVersion(
+function resolveSourceProtocolVersion(
   request: Request,
   authType: string,
 ):
@@ -202,7 +202,7 @@ function extractMcpToolCallInfo(parsedBody: unknown): {
   return { isToolCall: false };
 }
 
-export function chargeMcpApiRequestEffect(params: {
+function chargeMcpApiRequestEffect(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   parsedBody: unknown;
@@ -281,7 +281,7 @@ export function chargeMcpApiRequestEffect(params: {
   });
 }
 
-export function chargeMcpApiRequest(params: {
+function chargeMcpApiRequest(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   parsedBody: unknown;

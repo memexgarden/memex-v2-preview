@@ -2,9 +2,7 @@ import {
   isVideoTranscriptSelectorType,
   type ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
 import type { CommonJson } from "@app/common/storage/database-client-types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
 
 /**
  * Row type returned by the get_content_entities RPC function.
@@ -128,43 +126,3 @@ export const isContentEntityLookupId = (id: string): boolean =>
   !NON_CONTENT_ENTITY_REFERENCE_PREFIXES.some((prefix) =>
     id.startsWith(prefix),
   );
-
-const EDITOR_REFERENCE_ID_ATTRS = new Set([
-  "contentId",
-  "content_id",
-  "selectorId",
-  "selector_id",
-  "imageId",
-  "image_id",
-]);
-
-export function extractContextAuthoritativeEditorReferenceIds(
-  editorContent: JSONContent,
-): string[] {
-  const removeRenderOnlyFallbackAuthority = (
-    node: JSONContent,
-  ): JSONContent => {
-    const isRenderOnlyCitationFallback =
-      typeof node.attrs?.citation_content_id === "string";
-    const attrs = isRenderOnlyCitationFallback
-      ? Object.fromEntries(
-          Object.entries(node.attrs ?? {}).filter(
-            ([key]) => !EDITOR_REFERENCE_ID_ATTRS.has(key),
-          ),
-        )
-      : node.attrs;
-    return {
-      ...node,
-      ...(attrs ? { attrs } : {}),
-      ...(node.content
-        ? {
-            content: node.content.map(removeRenderOnlyFallbackAuthority),
-          }
-        : {}),
-    };
-  };
-
-  return extractMemexReferenceIdsFromJSONContent(
-    removeRenderOnlyFallbackAuthority(editorContent),
-  );
-}

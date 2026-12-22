@@ -188,7 +188,7 @@ function mapProviderSegmentsToSegments(
     );
 }
 
-export function normalizeXaiSpeechToTextResponse(
+function normalizeXaiSpeechToTextResponse(
   payload: unknown,
 ): MediaTranscriptionResponse {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {

@@ -1,5 +1,5 @@
-import { cp, lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { cp, lstat, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const WORKSPACE_CHECKPOINT_DIRECTORY = ".memex-workspace";
@@ -33,40 +33,6 @@ export interface NativeStateHomeLease {
     workspacePath?: string,
   ): Promise<NativeStateCheckpoint>;
   dispose(): Promise<void>;
-}
-
-export class FileNativeStateCheckpointStore implements NativeStateCheckpointStore {
-  constructor(private readonly root: string) {}
-
-  async restore(
-    checkpoint: NativeStateCheckpoint,
-    destination: string,
-  ): Promise<void> {
-    await mkdir(destination, { recursive: true });
-    await cp(checkpoint.objectPath, destination, {
-      recursive: true,
-      force: true,
-    });
-  }
-
-  async capture(params: {
-    sessionId: string;
-    source: string;
-    nextGeneration: number;
-    excludeRootFiles?: readonly string[];
-  }): Promise<NativeStateCheckpoint> {
-    const sessionRoot = join(this.root, params.sessionId);
-    const objectPath = join(sessionRoot, String(params.nextGeneration));
-    await mkdir(sessionRoot, { recursive: true });
-    await rm(objectPath, { recursive: true, force: true });
-    await cp(params.source, objectPath, {
-      recursive: true,
-      force: true,
-      filter: (source) =>
-        !params.excludeRootFiles?.includes(relative(params.source, source)),
-    });
-    return { objectPath, generation: params.nextGeneration };
-  }
 }
 
 export class NativeStateHomeManager {

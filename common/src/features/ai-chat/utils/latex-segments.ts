@@ -4,8 +4,8 @@ export type LatexSegment = {
   displayMode: boolean;
 };
 
-export type TextSegment = { type: "text"; text: string };
-export type TextOrLatexSegment = LatexSegment | TextSegment;
+type TextSegment = { type: "text"; text: string };
+type TextOrLatexSegment = LatexSegment | TextSegment;
 
 function findLatexClosingDelimiter(params: {
   text: string;
@@ -48,7 +48,7 @@ function getLatexOpeningDelimiter(
   return null;
 }
 
-export function splitLatexSegments(text: string): TextOrLatexSegment[] {
+function splitLatexSegments(text: string): TextOrLatexSegment[] {
   const segments: TextOrLatexSegment[] = [];
   let textStart = 0;
   let index = 0;

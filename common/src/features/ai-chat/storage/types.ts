@@ -1,12 +1,7 @@
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 
 // Re-export types from page-interactions for backward compatibility
-export type {
-  ChatMessageEntity,
-  LegacyChatMessageEntity,
-  UnsavedReference,
-} from "@app/common/features/page-interactions/types";
-export type { SelectorEntity } from "@app/common/features/page-interactions/types";
+export type { LegacyChatMessageEntity } from "@app/common/features/page-interactions/types";
 
 export type ChatThread = ChatThreadEntity;
 
@@ -31,11 +26,4 @@ export interface ChatThreadQueryOptions {
   limit?: number;
   /** The plain list starts after this thread. */
   after?: ChatThreadHistoryCursor;
-}
-
-export interface ChatThreadSearchHit {
-  id: string;
-  title: string | null;
-  created_at: number;
-  updated_at: number;
 }

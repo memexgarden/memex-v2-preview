@@ -1,6 +1,5 @@
 import { getChatMessageMemexMetadata } from "@app/common/features/page-interactions/types";
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import type {
   ChatMessageEntity,
   ChatThreadAgentState,
@@ -84,7 +83,7 @@ export interface AIChatSelectedModel {
   supportsFastMode?: boolean;
 }
 
-export const AI_CHAT_MODEL_SPEEDS = ["standard", "fast"] as const;
+const AI_CHAT_MODEL_SPEEDS = ["standard", "fast"] as const;
 export type AIChatModelSpeed = (typeof AI_CHAT_MODEL_SPEEDS)[number];
 
 export interface OpenRouterApiKeyStatus {
@@ -96,8 +95,6 @@ export interface OpenRouterApiKeyStatus {
 }
 
 export type AIChatSelectedModelsMode = "default" | "custom";
-export type AIChatModelClassification =
-  "powerful" | "day-to-day-driver" | "quick-and-good-enough";
 
 export interface OpenRouterModelSummary extends AIChatSelectedModel {
   provider?: string;
@@ -124,7 +121,7 @@ export interface OpenRouterMessage {
   content: string | OpenRouterContentPart[];
 }
 
-export type AIChatNonStreamingPurpose = "chat" | "thread-title";
+type AIChatNonStreamingPurpose = "chat" | "thread-title";
 
 export interface AIChatNonStreamingOptions {
   userActionId: string;

@@ -11,7 +11,7 @@ import type {
 } from "./executions";
 import { extractStoredReferenceIds } from "../ai-chat/utils/reference-tokens";
 
-export function toAgentRunStatus(status: AiExecutionStatus): AgentRunStatus {
+function toAgentRunStatus(status: AiExecutionStatus): AgentRunStatus {
   switch (status) {
     case "queued":
     case "starting":

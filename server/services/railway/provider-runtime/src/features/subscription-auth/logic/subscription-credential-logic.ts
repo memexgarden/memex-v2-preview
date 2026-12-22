@@ -22,7 +22,7 @@ import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refre
 import { awaitWithSignal } from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
-export const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
+const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
 
 /** Independent native homes; credential writes are fenced by their read version. */
 export class SubscriptionCredentialLogic implements SubscriptionCredentialOwner {

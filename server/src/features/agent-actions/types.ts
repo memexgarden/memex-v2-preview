@@ -1,5 +1,3 @@
-export { agentRuntimeServiceAuth } from "../core/handlers/agent-runtime-service-auth";
-
 /** The output of the action tags.ensure_on_contents. */
 export interface EnsureTagOnContentsResult {
   operation: "ensure_flat_tag_membership";

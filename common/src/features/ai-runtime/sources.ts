@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AiRuntimeJsonObject, AiRuntimeJsonValue } from "./json";
 
-export type AiRuntimeSourceType =
+type AiRuntimeSourceType =
   | "webpage"
   | "youtube_video"
   | "audio"
@@ -10,7 +10,7 @@ export type AiRuntimeSourceType =
   | "text"
   | "other";
 
-export type AiRuntimeSourceLocation =
+type AiRuntimeSourceLocation =
   | {
       type: "webpage_block";
       blockId?: string;
@@ -41,7 +41,7 @@ export type AiRuntimeSourceLocation =
       value: AiRuntimeJsonObject;
     };
 
-export interface AiRuntimeSourceSegment {
+interface AiRuntimeSourceSegment {
   id: string;
   text: string;
   location?: AiRuntimeSourceLocation;
@@ -197,9 +197,7 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value) ?? "undefined";
 }
 
-export function validateAiRuntimeSourcePacket(
-  value: unknown,
-): AiRuntimeSourcePacket {
+function validateAiRuntimeSourcePacket(value: unknown): AiRuntimeSourcePacket {
   if (!isRecord(value)) {
     throw new Error("AI runtime source packet must be an object");
   }
@@ -236,7 +234,7 @@ export function validateAiRuntimeSourcePacket(
   return value as unknown as AiRuntimeSourcePacket;
 }
 
-export function areAiRuntimeSourcePacketsRegistrationEquivalent(
+function areAiRuntimeSourcePacketsRegistrationEquivalent(
   left: AiRuntimeSourcePacket,
   right: AiRuntimeSourcePacket,
 ): boolean {

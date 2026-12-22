@@ -25,7 +25,7 @@ import type {
 
 const DEFAULT_LOCAL_PROVIDER_RUNTIME_URL = "http://127.0.0.1:18084";
 
-export class AiRuntimeConfigurationError extends Error {
+class AiRuntimeConfigurationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AiRuntimeConfigurationError";
@@ -516,9 +516,7 @@ export function createAiRuntimeClient(params: {
 export type {
   AiRuntimeApprovalDecisionInput,
   AiRuntimeClientOptions,
-  AiRuntimeServiceInterface,
   AiRuntimeSubscriptionCeremony,
-  AiRuntimeSubscriptionCeremonyStatus,
   AiRuntimeTaskPreference,
   CreateAiRuntimeApiKeyConnectionInput,
   StartAiRuntimeSubscriptionInput,

@@ -6,9 +6,9 @@ import type {
 import type { AiRuntimeJsonObject } from "./json";
 import type { AiRuntimeSourcePacket } from "./sources";
 
-export const MEMEX_SOURCE_PACKET_VERSION = "memex-source-v1";
+const MEMEX_SOURCE_PACKET_VERSION = "memex-source-v1";
 
-export type MemexSourceKind = "content_block" | "user_annotation";
+type MemexSourceKind = "content_block" | "user_annotation";
 
 export type MemexSourcePacketMetadata = {
   rootContentEntityId?: string;

@@ -35,7 +35,7 @@ type SearchRewriteContentType =
 type SearchRewriteQueryIntent =
   "broad-information-gathering" | "specific-content-question";
 
-export interface SearchRewriteFallbackInfo {
+interface SearchRewriteFallbackInfo {
   primaryModel: string;
   fallbackModel: string;
   primaryError: unknown;
@@ -199,11 +199,6 @@ export interface OpenRouterProxyChatOptions {
   body: Record<string, unknown>;
   apiKey?: string;
   signal?: AbortSignal;
-}
-
-export interface StreamChatResult {
-  content: string;
-  usage?: OpenRouterUsageMetadata;
 }
 
 export interface OpenRouterServiceInterface {
@@ -372,7 +367,7 @@ export interface OpenRouterEmbeddingServiceInterface {
   ): Effect.Effect<OpenRouterEmbeddingDispatchResult<number[]>, unknown>;
 }
 
-export const QUERY_REWRITE_MODEL = "openai/gpt-6-luna";
+const QUERY_REWRITE_MODEL = "openai/gpt-6-luna";
 export const QUERY_REWRITE_FALLBACK_MODEL = "google/gemini-2.5-flash-lite";
 export const resolveQueryRewriteModel = (model?: string): string =>
   model?.trim() || QUERY_REWRITE_MODEL;

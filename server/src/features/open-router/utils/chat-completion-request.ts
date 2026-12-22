@@ -26,9 +26,6 @@ function buildMinimumReasoningConfig(
 export function buildReasoningConfig(
   options: OpenRouterChatOptions,
   model: string,
-  retryOptions?: {
-    forceRequiredReasoning?: boolean;
-  },
 ): OpenRouterReasoningConfig {
   if (options.reasoning) {
     return {
@@ -37,7 +34,7 @@ export function buildReasoningConfig(
     };
   }
 
-  if (retryOptions?.forceRequiredReasoning || modelRequiresReasoning(model)) {
+  if (modelRequiresReasoning(model)) {
     return buildMinimumReasoningConfig(options);
   }
 

@@ -26,17 +26,16 @@ export interface AgentPluginLaunchContext {
   target: ExternalAgentLaunchTarget;
   window: Window | null;
 }
-export type AgentPluginSetupStep =
+type AgentPluginSetupStep =
   | "select-provider"
   | "oauth-code"
   | "oauth-waiting"
   | "choose-destination"
   | "plugin-waiting"
   | "complete";
-export type AgentPluginConnectionState =
-  "idle" | "connecting" | "started" | "error";
+type AgentPluginConnectionState = "idle" | "connecting" | "started" | "error";
 
-export interface AgentPluginSetupLogicDependencies {
+interface AgentPluginSetupLogicDependencies {
   context: ExtUIContextType;
   source: "onboarding" | "dashboard-ask";
   initialAgentPlugin?: AgentPluginId;

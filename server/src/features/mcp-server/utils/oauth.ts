@@ -412,7 +412,7 @@ export async function resolveAuthenticatedRequestUser(params: {
   };
 }
 
-export async function resolveMcpAuthenticatedUser(
+async function resolveMcpAuthenticatedUser(
   request: Request,
   deps: WrapperDeps,
   context: McpAuthContext,

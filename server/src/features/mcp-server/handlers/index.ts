@@ -2,9 +2,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { chargeMcpApiRequest, McpServerLogic } from "../logic/mcp-server-logic";
-
-export { chargeMcpApiRequest, McpServerLogic };
+import { McpServerLogic } from "../logic/mcp-server-logic";
 
 export async function mcpServer(
   payload: unknown,

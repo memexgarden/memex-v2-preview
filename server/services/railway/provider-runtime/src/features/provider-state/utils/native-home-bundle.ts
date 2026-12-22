@@ -318,9 +318,7 @@ export function replaceClaudeOAuthCredential(
   } satisfies NativeHomeBundle);
 }
 
-export function claudeCredentialExpiresAt(
-  serialized: string,
-): number | undefined {
+function claudeCredentialExpiresAt(serialized: string): number | undefined {
   try {
     const bundle = JSON.parse(serialized) as NativeHomeBundle;
     const file = bundle.files?.find(
@@ -341,9 +339,7 @@ export function claudeCredentialExpiresAt(
   }
 }
 
-export function codexCredentialExpiresAt(
-  serialized: string,
-): number | undefined {
+function codexCredentialExpiresAt(serialized: string): number | undefined {
   try {
     const bundle = JSON.parse(serialized) as NativeHomeBundle;
     const file = bundle.files?.find((entry) => entry.path === "auth.json");

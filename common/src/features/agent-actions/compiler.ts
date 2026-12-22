@@ -14,7 +14,7 @@ import type {
   MemexMcpGatewayDefinition,
 } from "./types";
 
-export interface MemexActionExecutionRequest<TContext> {
+interface MemexActionExecutionRequest<TContext> {
   action: MemexActionDefinition;
   input: Record<string, unknown>;
   context: TContext;
@@ -28,12 +28,12 @@ export type MemexActionExecutorRegistry<TContext, TOutput> = Readonly<
   Partial<Record<MemexActionId, MemexActionExecutor<TContext, TOutput>>>
 >;
 
-export interface MemexMcpActionContract extends MemexActionCard {
+interface MemexMcpActionContract extends MemexActionCard {
   inputDescription: string;
   outputDescription: string;
 }
 
-export interface CompiledMemexMcpAction<
+interface CompiledMemexMcpAction<
   TContext,
   TOutput,
 > extends MemexMcpActionContract {

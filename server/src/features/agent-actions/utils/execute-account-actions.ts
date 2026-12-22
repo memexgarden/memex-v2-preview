@@ -38,7 +38,7 @@ export function isAccountActionId(actionId: string): actionId is MemexActionId {
 }
 
 /** The account and settings actions, which AgentActionsLogic runs through executeAccountActionWorkflow. */
-export function executeAccountAction({
+function executeAccountAction({
   actionId,
   input,
   deps,

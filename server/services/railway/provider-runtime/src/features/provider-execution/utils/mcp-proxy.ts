@@ -47,7 +47,7 @@ const FORWARDED_RESPONSE_HEADERS = [
   "mcp-session-id",
 ] as const;
 
-export function isLoopbackAddress(value: string | undefined): boolean {
+function isLoopbackAddress(value: string | undefined): boolean {
   return (
     value === "127.0.0.1" || value === "::1" || value === "::ffff:127.0.0.1"
   );

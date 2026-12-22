@@ -64,7 +64,7 @@ export function getOptionalBoolean(
   return value;
 }
 
-export function createAnnotationDocument(params: {
+function createAnnotationDocument(params: {
   text?: string;
   referenceIds: string[];
 }) {

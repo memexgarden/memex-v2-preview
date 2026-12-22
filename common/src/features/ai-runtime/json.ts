@@ -1,4 +1,4 @@
-export type AiRuntimeJsonPrimitive = string | number | boolean | null;
+type AiRuntimeJsonPrimitive = string | number | boolean | null;
 
 export type AiRuntimeJsonValue =
   | AiRuntimeJsonPrimitive

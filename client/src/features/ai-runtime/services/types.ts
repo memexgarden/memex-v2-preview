@@ -27,7 +27,7 @@ export interface StartAiRuntimeSubscriptionInput {
   label?: string;
 }
 
-export type AiRuntimeSubscriptionCeremonyStatus =
+type AiRuntimeSubscriptionCeremonyStatus =
   | "pending"
   | "waiting_for_user"
   | "completed"

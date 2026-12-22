@@ -18,7 +18,7 @@ import {
   type ProviderProtocolSession,
 } from "./provider-runtime-adapter";
 
-export interface AcpProviderLaunchConfiguration {
+interface AcpProviderLaunchConfiguration {
   args: string[];
   env: Record<string, string>;
   secretEnv?: Record<string, string>;

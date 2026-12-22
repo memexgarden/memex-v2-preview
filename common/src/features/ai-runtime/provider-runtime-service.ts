@@ -8,7 +8,7 @@ import type { AiRuntimeJsonValue } from "./json";
 
 export * from "./services/provider-runtime-service";
 
-export type AiExecutionBlockedStatus = Extract<
+type AiExecutionBlockedStatus = Extract<
   AiExecutionStatus,
   | "waiting_for_input"
   | "waiting_for_approval"

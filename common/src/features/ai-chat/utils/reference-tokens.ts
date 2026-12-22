@@ -65,33 +65,6 @@ export function extractStoredReferenceIdsFromOpenRouterContent(
   return ids;
 }
 
-export function extractPromptReferenceNumbers(text: string): number[] {
-  const counters: number[] = [];
-
-  for (const match of text.matchAll(PROMPT_REFERENCE_TOKEN_REGEX)) {
-    const counter = getPromptReferenceMatchNumber(match);
-    if (counter != null) {
-      counters.push(counter);
-    }
-  }
-
-  for (const match of text.matchAll(PROMPT_REFERENCE_ID_LINE_REGEX)) {
-    const counter = Number(match[1]);
-    if (Number.isFinite(counter)) {
-      counters.push(counter);
-    }
-  }
-
-  for (const match of text.matchAll(PROMPT_REFERENCE_LIST_ITEM_REGEX)) {
-    const counter = Number(match[2]);
-    if (Number.isFinite(counter)) {
-      counters.push(counter);
-    }
-  }
-
-  return counters;
-}
-
 export function replacePromptReferencesWithStoredTokens(
   text: string,
   params: {
@@ -166,52 +139,4 @@ export function stripAnyStoredOrPromptReferenceMarkers(value: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
-}
-
-export function invertReferenceMap(
-  referenceMap: Record<string, number> | undefined,
-): Record<number, string> {
-  const inverted: Record<number, string> = {};
-
-  for (const [contentId, refNumber] of Object.entries(referenceMap ?? {})) {
-    if (Number.isFinite(refNumber)) {
-      inverted[refNumber] = contentId;
-    }
-  }
-
-  return inverted;
-}
-
-export function migrateLegacyPromptTextToStoredTokens(params: {
-  text: string;
-  referenceMapByNumber: Record<number, string>;
-}): {
-  text: string;
-  hadLegacyPromptRefs: boolean;
-  hadStoredTokens: boolean;
-  unresolvedRefNumbers: number[];
-} {
-  const promptRefNumbers = extractPromptReferenceNumbers(params.text);
-  const unresolvedRefNumbers = [...new Set(promptRefNumbers)].filter(
-    (refNumber) => params.referenceMapByNumber[refNumber] == null,
-  );
-
-  if (unresolvedRefNumbers.length > 0) {
-    return {
-      text: params.text,
-      hadLegacyPromptRefs: promptRefNumbers.length > 0,
-      hadStoredTokens: extractStoredReferenceIds(params.text).length > 0,
-      unresolvedRefNumbers,
-    };
-  }
-
-  return {
-    text: replacePromptReferencesWithStoredTokens(params.text, {
-      getContentIdForRefNumber: (refNumber) =>
-        params.referenceMapByNumber[refNumber],
-    }),
-    hadLegacyPromptRefs: promptRefNumbers.length > 0,
-    hadStoredTokens: extractStoredReferenceIds(params.text).length > 0,
-    unresolvedRefNumbers: [],
-  };
 }

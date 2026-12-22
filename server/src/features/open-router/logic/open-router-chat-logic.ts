@@ -37,8 +37,6 @@ import {
   type ProviderDispatch,
 } from "./billing-dispatch-plugin";
 
-export { createOpenRouterChatModelConfig, OpenRouterDecisionTransportError };
-
 type ChatDispatch<T> = (params: {
   modelId: string;
   apiKey?: string;

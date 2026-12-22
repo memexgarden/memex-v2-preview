@@ -35,7 +35,7 @@ export interface ProviderFrameResult extends NormalizedProviderFrame {
   outboundMessages?: unknown[];
 }
 
-export interface ProviderSteerCommand {
+interface ProviderSteerCommand {
   command: unknown;
   accepted?: Promise<void>;
 }

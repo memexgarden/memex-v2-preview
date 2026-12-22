@@ -7,7 +7,7 @@ import type {
 } from "./providers";
 import type { AiRuntimeCitation, AiRuntimeSourcePacket } from "./sources";
 
-export const AI_RUNTIME_TASK_KINDS = [
+const AI_RUNTIME_TASK_KINDS = [
   "chat",
   "voice_rewrite",
   "auto_tagging",
@@ -44,7 +44,7 @@ export type AiExecutionStatus =
   | "interrupted"
   | "outcome_unknown";
 
-export type AiExecutionErrorCode =
+type AiExecutionErrorCode =
   | "authentication_required"
   | "credentials_invalid"
   | "quota_exhausted"
@@ -96,7 +96,7 @@ export interface AiExecutionSessionBinding {
   updatedAt: string;
 }
 
-export type AiExecutionInput =
+type AiExecutionInput =
   | {
       type: "text";
       text: string;
@@ -122,7 +122,7 @@ export type AiExecutionResultContract =
       schema: AiRuntimeJsonObject;
     };
 
-export type AiRuntimeToolApprovalPolicy =
+type AiRuntimeToolApprovalPolicy =
   "never" | "provider_default" | "writes_and_external" | "always";
 
 export interface AiRuntimeToolPolicy {
@@ -143,12 +143,12 @@ export interface AiRuntimeMcpServerConfig {
   metadata?: AiRuntimeJsonObject;
 }
 
-export interface AiRuntimeMcpPolicy {
+interface AiRuntimeMcpPolicy {
   memexGatewayEnabled: boolean;
   servers: AiRuntimeMcpServerConfig[];
 }
 
-export interface AiRuntimeWorkspaceFile {
+interface AiRuntimeWorkspaceFile {
   path: string;
   content?: string;
   sourcePacketId?: string;
@@ -156,11 +156,11 @@ export interface AiRuntimeWorkspaceFile {
   digest?: string;
 }
 
-export interface AiRuntimeWorkspaceManifest {
+interface AiRuntimeWorkspaceManifest {
   files: AiRuntimeWorkspaceFile[];
 }
 
-export interface AiConversationRestart {
+interface AiConversationRestart {
   messageId: string;
   expectedRevision?: number;
 }
@@ -223,7 +223,7 @@ export interface AiExecution {
   updatedAt: string;
 }
 
-export interface AiExecutionUsage {
+interface AiExecutionUsage {
   inputTokens?: number;
   outputTokens?: number;
   cachedInputTokens?: number;
@@ -232,7 +232,7 @@ export interface AiExecutionUsage {
   metadata?: AiRuntimeJsonObject;
 }
 
-export interface AiExecutionArtifact {
+interface AiExecutionArtifact {
   id: string;
   executionId: string;
   type: string;
@@ -257,7 +257,7 @@ export const AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION = 1 as const;
 export type AiExecutionSourceEffectsProtocolVersion =
   typeof AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION;
 
-export interface AiExecutionSourceEffect {
+interface AiExecutionSourceEffect {
   protocolVersion: AiExecutionSourceEffectsProtocolVersion;
   contentEntityIds: string[];
   contentProcessingRequestIds: string[];
@@ -274,7 +274,7 @@ export function parseAiExecutionSourceEffectsProtocolVersion(
   return AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION;
 }
 
-export interface AiExecutionToolCall {
+interface AiExecutionToolCall {
   id: string;
   name: string;
   title?: string;
@@ -283,7 +283,7 @@ export interface AiExecutionToolCall {
   mcpServerId?: string;
 }
 
-export interface AiExecutionToolResult {
+interface AiExecutionToolResult {
   toolCallId: string;
   status: "completed" | "failed" | "cancelled" | "unknown";
   output?: AiRuntimeJsonValue;
@@ -291,7 +291,7 @@ export interface AiExecutionToolResult {
   stateChanges?: AiExecutionStateChanges;
 }
 
-export interface AiExecutionApprovalRequest {
+interface AiExecutionApprovalRequest {
   id: string;
   toolCallId?: string;
   title: string;
@@ -301,9 +301,6 @@ export interface AiExecutionApprovalRequest {
   metadata?: AiRuntimeJsonObject;
 }
 
-export type AiExecutionApprovalStatus =
-  "pending" | "approved" | "rejected" | "expired";
-
 export interface AiExecutionApprovalDecision {
   approvalId: string;
   decision: "approved" | "rejected";
@@ -311,7 +308,7 @@ export interface AiExecutionApprovalDecision {
   decidedAt: string;
 }
 
-export interface AiExecutionInputRequest {
+interface AiExecutionInputRequest {
   id: string;
   question: string;
   details?: string;
@@ -426,7 +423,7 @@ export type AiExecutionEvent = AiExecutionEventPayload & {
   provider: AiRuntimeProvider;
 };
 
-export type AiExecutionOutput =
+type AiExecutionOutput =
   | {
       type: "text";
       text: string;
@@ -450,24 +447,3 @@ export interface AiExecutionResult {
   committedStateGeneration?: number;
   providerMetadata?: AiRuntimeJsonObject;
 }
-
-export type AiExecutionControlCommand =
-  | {
-      type: "cancel";
-      requestedAt: string;
-    }
-  | {
-      type: "steer";
-      text: string;
-      requestedAt: string;
-    }
-  | {
-      type: "provide_input";
-      inputRequestId: string;
-      input: AiExecutionInput;
-      requestedAt: string;
-    }
-  | {
-      type: "decide_approval";
-      decision: AiExecutionApprovalDecision;
-    };

@@ -8,7 +8,6 @@ import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-rout
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
 import type { MemexServicesOpenRouter } from "../../memex-services/utils/create-memex-services-client";
 import {
-  InvalidSearchRewriteResponseError,
   parseChatSearchNeedResponse,
   parseChatSearchPlannerResponse,
   parseSearchRewriteResponse,
@@ -58,30 +57,15 @@ import { shouldAttemptSearchRewriteFallback } from "../utils/search-rewrite-fall
 export type {
   ChatSearchNeedDecision,
   OpenRouterBillingContext,
-  OpenRouterBillingDispatch,
-  OpenRouterChatBillingGateway,
   OpenRouterChatOptions,
   OpenRouterDecisionOptions,
   OpenRouterDecisionResult,
-  OpenRouterEmbeddingDispatchResult,
   OpenRouterMessage,
   OpenRouterProviderRouting,
   OpenRouterProxyChatOptions,
   OpenRouterUsageMetadata,
-  SearchRewriteFallbackInfo,
   SearchRewriteResult,
-  StreamChatResult,
 } from "../types";
-export {
-  QUERY_REWRITE_MODEL,
-  QUERY_REWRITE_FALLBACK_MODEL,
-  resolveQueryRewriteModel,
-  SEARCH_REWRITE_PARSER_VERSION,
-  SEARCH_REWRITE_PROMPT_VERSION,
-  SEARCH_REWRITE_SCHEMA_VERSION,
-  SEARCH_REWRITE_SEED,
-} from "../types";
-export { createOpenRouterChatModelConfig, InvalidSearchRewriteResponseError };
 
 const QWEN_37_FLASH_MODEL = "qwen/qwen3.7-flash";
 const CHAT_SEARCH_PLANNER_MODEL = QWEN_37_FLASH_MODEL;

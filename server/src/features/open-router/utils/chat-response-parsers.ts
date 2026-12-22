@@ -9,7 +9,7 @@ import type { ChatSearchNeedDecision, SearchRewriteResult } from "../types";
 
 const CHAT_SEARCH_PLANNER_MAX_QUERIES = 4;
 
-export class InvalidSearchRewriteResponseError extends Error {
+class InvalidSearchRewriteResponseError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "InvalidSearchRewriteResponseError";

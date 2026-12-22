@@ -53,14 +53,14 @@ export class AiRuntimeCitationValidationError extends Error {
   }
 }
 
-export interface AiRuntimeStableCitation {
+interface AiRuntimeStableCitation {
   sourceId: string;
   source: AiRuntimeSourcePacket;
   canonicalToken: string;
   markerIndex: number;
 }
 
-export interface AiRuntimeCitationMarkerOccurrence {
+interface AiRuntimeCitationMarkerOccurrence {
   raw: string;
   rawStart: number;
   rawEnd: number;
@@ -82,7 +82,7 @@ export interface AiRuntimeCitationCanonicalizationResult {
  * source, sits in a code block, or is malformed or cut off. Only the marker
  * is removed, so the answer never cites something it was not given.
  */
-export interface AiRuntimeDroppedCitationMarker {
+interface AiRuntimeDroppedCitationMarker {
   raw: string;
   rawStart: number;
   reason: "unknown_source" | "inside_code" | "malformed_marker";
@@ -247,7 +247,7 @@ function getIncompleteCitationMarkerStart(value: string): number {
   return value.length;
 }
 
-export function canonicalizeAiRuntimeCitations(params: {
+function canonicalizeAiRuntimeCitations(params: {
   text: string;
   sources: Iterable<AiRuntimeSourcePacket>;
   requireCitation?: boolean;

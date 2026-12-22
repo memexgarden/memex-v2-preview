@@ -5,7 +5,6 @@ import type {
   AiRuntimeModel,
   AiRuntimeProvider,
 } from "@app/common/features/ai-runtime";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
 import {
   MODEL_PRICING_URL,
   type ModelPrice,
@@ -156,24 +155,6 @@ export function priceAccountModels(
       },
     };
   });
-}
-
-export function cheapestSummaryModel(
-  models: AiRuntimeModel[],
-): AiRuntimeModel | undefined {
-  return models
-    .filter(
-      (model) =>
-        model.id !== AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID &&
-        model.usesProviderAccountDefault !== true &&
-        supportedThinkingLevels(model).length > 0 &&
-        typeof model.metadata?.priceScore === "number",
-    )
-    .sort(
-      (left, right) =>
-        Number(left.metadata?.priceScore) -
-          Number(right.metadata?.priceScore) || left.id.localeCompare(right.id),
-    )[0];
 }
 
 function supportedThinkingLevels(model: AiRuntimeModel | undefined): string[] {

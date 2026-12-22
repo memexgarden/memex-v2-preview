@@ -33,7 +33,7 @@ export interface AiRuntimeModel {
   metadata?: AiRuntimeModelMetadata;
 }
 
-export type AiRuntimeModelMetadata = AiRuntimeJsonObject & {
+type AiRuntimeModelMetadata = AiRuntimeJsonObject & {
   /** True only when the provider's own model list offers a fast speed. */
   supportsFastMode?: boolean;
   /** The provider's service tier ID for the fast speed (Codex). */
@@ -46,21 +46,19 @@ export const AI_RUNTIME_EXECUTION_SPEEDS = ["standard", "fast"] as const;
 export type AiRuntimeExecutionSpeed =
   (typeof AI_RUNTIME_EXECUTION_SPEEDS)[number];
 
-export const AI_RUNTIME_AUTH_MODES = ["subscription", "api_key"] as const;
+const AI_RUNTIME_AUTH_MODES = ["subscription", "api_key"] as const;
 
-export type AiRuntimeAuthMode = (typeof AI_RUNTIME_AUTH_MODES)[number];
+type AiRuntimeAuthMode = (typeof AI_RUNTIME_AUTH_MODES)[number];
 
-export type AiRuntimeConnectionStatus =
+type AiRuntimeConnectionStatus =
   "pending" | "connected" | "reauthentication_required" | "invalid" | "revoked";
 
 export type AiRuntimeSessionStateMode =
   "provider_hosted" | "encrypted_bundle" | "stateless";
 
-export type AiRuntimeCancellationMode =
-  "immediate" | "cooperative" | "unsupported";
+type AiRuntimeCancellationMode = "immediate" | "cooperative" | "unsupported";
 
-export type AiRuntimeApprovalMode =
-  "native_resume" | "live_process" | "unsupported";
+type AiRuntimeApprovalMode = "native_resume" | "live_process" | "unsupported";
 
 export interface AiRuntimeCapabilitySnapshot {
   version: 1;
@@ -84,14 +82,14 @@ export interface AiRuntimeCapabilitySnapshot {
   metadata?: AiRuntimeJsonObject;
 }
 
-export interface AiRuntimeProviderAccountIdentity {
+interface AiRuntimeProviderAccountIdentity {
   providerAccountId?: string;
   email?: string;
   displayName?: string;
   organizationId?: string;
 }
 
-export interface AiRuntimeCredentialReference {
+interface AiRuntimeCredentialReference {
   id: string;
   encryptedSecretId: string;
   version: number;

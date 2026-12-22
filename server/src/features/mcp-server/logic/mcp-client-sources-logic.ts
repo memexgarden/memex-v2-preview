@@ -41,7 +41,7 @@ function isClaudeRedirectUri(value: string): boolean {
   }
 }
 
-export function inferMcpOAuthAgentKind(params: {
+function inferMcpOAuthAgentKind(params: {
   clientName: string;
   redirectUris: string[];
 }): McpOAuthAgentKind {

@@ -1,4 +1,3 @@
-export * from "./adapter";
 export * from "./agent-run-bridge";
 export * from "./citations";
 export * from "./executions";
