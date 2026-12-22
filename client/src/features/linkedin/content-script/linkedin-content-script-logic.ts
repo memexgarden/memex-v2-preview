@@ -1,6 +1,7 @@
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { isLinkedInHost } from "./host";
@@ -48,47 +49,46 @@ const ADD_TAGS_WINDOW_EVENT_NAMES = [
   "keydown",
 ] as const;
 
-export class LinkedInContentScriptLogic {
+type LinkedInContentScriptLogicDeps = ContentScriptServicesDeps & {
+  services: { logger: LoggerServiceInterface };
+};
+
+export class LinkedInContentScriptLogic extends Logic<
+  LinkedInContentScriptLogicDeps,
+  Record<string, never>
+> {
   private observer: MutationObserver | null = null;
-  private events?: EventEmitter<ExtUIEvent>;
+  private uiEvents?: EventEmitter<ExtUIEvent>;
   private readonly pendingSaves = new WeakMap<HTMLElement, string>();
-  private addTagsEventController: AbortController | null = null;
   private addTagsActivationTimeoutId: number | null = null;
   private lastAddTagsActivationAt = 0;
 
-  constructor(
-    public deps: ContentScriptServicesDeps & {
-      services: { logger: LoggerServiceInterface };
-    },
-  ) {
-    this.setup();
+  constructor(deps: LinkedInContentScriptLogicDeps) {
+    super({ deps, initialState: {} });
   }
 
   attachEvents(events: EventEmitter<ExtUIEvent>): void {
-    this.events = events;
+    this.uiEvents = events;
   }
 
-  dispose(): void {
-    this.deps.document.removeEventListener(
-      "DOMContentLoaded",
-      this.initializeMenus,
-    );
+  /** Runs at the start of the cleanup, before later changes of the page. */
+  private stopMenus = (): void => {
     this.observer?.disconnect();
     this.observer = null;
-    this.addTagsEventController?.abort();
-    this.addTagsEventController = null;
     if (this.addTagsActivationTimeoutId != null) {
       this.deps.document.defaultView?.clearTimeout(
         this.addTagsActivationTimeoutId,
       );
       this.addTagsActivationTimeoutId = null;
     }
-  }
+  };
 
-  private setup(): void {
+  protected override async onInitialize(): Promise<void> {
     if (!this.shouldRun()) {
       return;
     }
+    const { signal } = this;
+    signal.addEventListener("abort", this.stopMenus, { once: true });
     this.setupAddTagsEventInterception();
 
     if (this.deps.document.body) {
@@ -99,7 +99,7 @@ export class LinkedInContentScriptLogic {
     this.deps.document.addEventListener(
       "DOMContentLoaded",
       this.initializeMenus,
-      { once: true },
+      { once: true, signal },
     );
   }
 
@@ -114,19 +114,16 @@ export class LinkedInContentScriptLogic {
 
   private setupAddTagsEventInterception(): void {
     const win = this.deps.document.defaultView;
-    if (this.addTagsEventController || !win) {
+    if (!win) {
       return;
     }
 
-    this.addTagsEventController = new AbortController();
+    const { signal } = this;
     for (const eventName of ADD_TAGS_WINDOW_EVENT_NAMES) {
       win.addEventListener(
         eventName,
         (event) => this.handleAddTagsWindowEvent(event),
-        {
-          capture: true,
-          signal: this.addTagsEventController.signal,
-        },
+        { capture: true, signal },
       );
     }
   }
@@ -475,14 +472,14 @@ export class LinkedInContentScriptLogic {
       return;
     }
 
-    if (!this.events) {
+    if (!this.uiEvents) {
       this.deps.services.logger.error(
         "Memex: Could not open LinkedIn tag picker",
       );
       return;
     }
 
-    this.events.emitDetached({
+    this.uiEvents.emitDetached({
       type: "linkedinPostTagPickerRequested",
       postUrl,
       targetElement: pill,
@@ -512,7 +509,7 @@ export class LinkedInContentScriptLogic {
     const isCurrentSave = () =>
       menuItem.dataset.linkedinPostUrl === postUrl &&
       this.pendingSaves.get(menuItem) === saveRequest.id;
-    this.events?.emitDetached({
+    this.uiEvents?.emitDetached({
       type: "showSaveNotification",
       notificationType: "linkedin",
       status: "saving",
@@ -535,13 +532,13 @@ export class LinkedInContentScriptLogic {
       if (isCurrentSave()) {
         setMenuItemState(this.deps, menuItem, "success");
       }
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "linkedin",
         status: "success",
         saveRequest: { ...saveRequest, entity },
       });
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "onboarding_completeSubsteps",
         substepIds: ["save-content-linkedin"],
       });
@@ -549,6 +546,7 @@ export class LinkedInContentScriptLogic {
       if (isCurrentSave()) {
         setMenuItemState(this.deps, menuItem, "error");
       }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -557,12 +555,13 @@ export class LinkedInContentScriptLogic {
           errorClass: "red",
         },
       });
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "linkedin",
         status: "error",
         saveRequest,
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still logged.
       this.deps.services.logger.error("Memex: Failed to save LinkedIn post", {
         error,
       });

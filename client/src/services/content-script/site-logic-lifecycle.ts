@@ -34,6 +34,7 @@ export function getSiteLogics(
     services.reddit,
     services.instagram,
     services.tiktok,
+    services.linkedin,
     {
       initialize: async () => {},
       cleanup: async () => {

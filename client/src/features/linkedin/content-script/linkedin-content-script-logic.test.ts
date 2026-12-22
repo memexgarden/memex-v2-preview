@@ -8,12 +8,12 @@ import { LinkedInContentScriptLogic } from "./linkedin-content-script-logic";
 const FEED = "https://www.linkedin.com/feed/update";
 const post = (id: number) => `urn:li:activity:${id}`;
 
-let stop: (() => void) | undefined;
+let stop: (() => Promise<void>) | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 });
-afterEach(() => {
-  stop?.();
+afterEach(async () => {
+  await stop?.();
   stop = undefined;
   document.body.innerHTML = "";
   window.history.replaceState({}, "", "/feed/");
@@ -37,7 +37,7 @@ function show(html: string, parent: Element = document.body): HTMLElement {
   return menu;
 }
 
-function start({
+async function start({
   save = () => Promise.resolve({ id: "row-1" }),
   withEvents = true,
   page = document,
@@ -64,7 +64,7 @@ function start({
         events: { emitDetached: (event: unknown) => reported.push(event) },
       },
     },
-  } as unknown as LinkedInContentScriptLogic["deps"]);
+  } as unknown as ConstructorParameters<typeof LinkedInContentScriptLogic>[0]);
   if (withEvents) {
     const events = new EventEmitter<ExtUIEvent>();
     vi.spyOn(events, "emitDetached").mockImplementation((event) => {
@@ -72,7 +72,8 @@ function start({
     });
     logic.attachEvents(events);
   }
-  stop = () => logic.dispose();
+  stop = () => logic.cleanup();
+  await logic.initialize();
   return { logic, saves, emitted, reported, logged };
 }
 
@@ -102,7 +103,7 @@ const statuses = (events: Record<string, unknown>[]) =>
   events.map(({ type, status }) => [type, status]);
 
 it("adds the save and open items to a menu that opens later", async () => {
-  start();
+  await start();
   const menu = show(feedMenu(post(1)));
   await settle();
 
@@ -138,7 +139,7 @@ it("adds the save and open items to a menu that opens later", async () => {
 });
 
 it("keeps one set of items and follows a new post", async () => {
-  const { saves } = start();
+  const { saves } = await start();
   const menu = show(feedMenu(post(1)));
   await settle();
   click(saveItem());
@@ -166,7 +167,7 @@ it("keeps one set of items and follows a new post", async () => {
 
 it("saves the post once and shows the progress", async () => {
   let finish: (entity: unknown) => void = () => {};
-  const { saves, emitted } = start({
+  const { saves, emitted } = await start({
     save: () => new Promise((resolve) => (finish = resolve)),
   });
   show(feedMenu(post(1)));
@@ -204,7 +205,7 @@ it("saves the post once and shows the progress", async () => {
 
 it("reports a failed save and lets the reader try again", async () => {
   const error = new Error("offline");
-  const { saves, emitted, reported, logged } = start({
+  const { saves, emitted, reported, logged } = await start({
     save: () => Promise.reject(error),
   });
   show(feedMenu(post(1)));
@@ -233,7 +234,7 @@ it("reports a failed save and lets the reader try again", async () => {
 
 it("does not mark a different post as saved", async () => {
   let finish: (entity: unknown) => void = () => {};
-  const { emitted } = start({
+  const { emitted } = await start({
     save: () => new Promise((resolve) => (finish = resolve)),
   });
   const menu = show(feedMenu(post(1)));
@@ -251,12 +252,12 @@ it("does not mark a different post as saved", async () => {
 
 it("sends the quoted post of a reshare or of a link", async () => {
   const quotedOf = async (inside: string, outside = "") => {
-    const { saves, logic } = start();
+    const { saves, logic } = await start();
     document.body.innerHTML = `${outside}<article>${inside}<div class="menu"></div></article>`;
     show(feedMenu(post(1)), document.querySelector(".menu")!);
     await settle();
     click(saveItem());
-    logic.dispose();
+    void logic.cleanup();
     return (saves[0] as { data: { quoted_post_url?: string } }).data
       .quoted_post_url;
   };
@@ -274,7 +275,7 @@ it("sends the quoted post of a reshare or of a link", async () => {
 });
 
 it("finds the post when the menu is outside of it", async () => {
-  const { saves } = start();
+  const { saves } = await start();
   show(
     `<article><a href="/feed/update/${post(8)}/">x</a></article><article data-urn="${post(1)}"><a href="/feed/update/${post(9)}/">x</a></article>`,
   );
@@ -289,7 +290,7 @@ it("finds the post when the menu is outside of it", async () => {
 
 it("opens the post in a new tab", async () => {
   const open = vi.spyOn(window, "open").mockReturnValue(null);
-  const { logged } = start();
+  const { logged } = await start();
   show(feedMenu(post(1)));
   await settle();
   const openItem = byClass("open-post-menu-item");
@@ -308,7 +309,7 @@ it("opens the post in a new tab", async () => {
 });
 
 it("asks for tags once for each press and hides the press from LinkedIn", async () => {
-  const { emitted, saves } = start();
+  const { emitted, saves } = await start();
   const menu = show(feedMenu(post(1)));
   await settle();
   const seen: string[] = [];
@@ -347,7 +348,7 @@ it("asks for tags once for each press and hides the press from LinkedIn", async 
 });
 
 it("forgets a press when the menu or the script goes away", async () => {
-  const { emitted, logic } = start();
+  const { emitted, logic } = await start();
   const menu = show(feedMenu(post(1)));
   await settle();
   const pressPill = () => {
@@ -362,7 +363,7 @@ it("forgets a press when the menu or the script goes away", async () => {
   vi.runAllTimers();
   document.body.append(menu);
   pressPill();
-  logic.dispose();
+  void logic.cleanup();
   vi.runAllTimers();
   pressPill();
   vi.runAllTimers();
@@ -371,7 +372,7 @@ it("forgets a press when the menu or the script goes away", async () => {
 });
 
 it("logs a press that cannot open the tags", async () => {
-  const { logged } = start({ withEvents: false });
+  const { logged } = await start({ withEvents: false });
   show(feedMenu(post(1)));
   await settle();
   const pill = byClass("add-tags-pill");
@@ -394,7 +395,7 @@ it("logs a press that cannot open the tags", async () => {
 const reportHref = "/preload/report-in-modal/?contentSource=GROUPS_POST";
 
 it("shows that a private group post cannot be saved", async () => {
-  const { saves } = start();
+  const { saves } = await start();
   const menu = show(item("Save") + item("Report", reportHref));
   await settle();
   menu.setAttribute("class", "again");
@@ -434,7 +435,7 @@ it("shows that a private group post cannot be saved", async () => {
 });
 
 it("leaves other menus alone", async () => {
-  start();
+  await start();
   const menus = [
     item("Save") + item("Report", "/preload/report-in-modal/?contentSource=X"),
     item("Save") + item("Embed", "/preload/embed-modal/?targetUrn=urn:li:x:1"),
@@ -452,7 +453,7 @@ const detailMenu = `<div class="feed-shared-control-menu__content artdeco-dropdo
 
 it("adds a row to the menu of an open post", async () => {
   window.history.replaceState({}, "", "/posts/writer_title-ugcPost-12-abc");
-  const { saves } = start();
+  const { saves } = await start();
   const menu = show(detailMenu);
   await settle();
   const rows = () =>
@@ -480,7 +481,7 @@ it("adds a row to the menu of an open post", async () => {
 });
 
 it("needs the address of a post for the menu of an open post", async () => {
-  start();
+  await start();
   const menu = show(detailMenu);
   await settle();
 
@@ -501,28 +502,41 @@ it("starts when the page is ready and only on LinkedIn", async () => {
       },
     });
   };
-  const labelsWhenReady = (hostname: string, dispose = false) => {
+  const labelsWhenReady = async (hostname: string, dispose = false) => {
     const page = pageOf(hostname);
-    const { logic } = start({ page });
+    const { logic } = await start({ page });
     stop = undefined;
     const body = page.createElement("body");
     body.innerHTML = feedMenu(post(1));
     page.documentElement.append(body);
     if (dispose) {
-      logic.dispose();
+      void logic.cleanup();
     }
     page.dispatchEvent(new Event("DOMContentLoaded"));
-    logic.dispose();
+    void logic.cleanup();
     return labels(body).length;
   };
 
-  expect(labelsWhenReady("de.linkedin.com")).toBe(4);
-  expect(labelsWhenReady("notlinkedin.com")).toBe(2);
-  expect(labelsWhenReady("linkedin.com", true)).toBe(2);
+  expect(await labelsWhenReady("de.linkedin.com")).toBe(4);
+  expect(await labelsWhenReady("notlinkedin.com")).toBe(2);
+  expect(await labelsWhenReady("linkedin.com", true)).toBe(2);
 
-  const { logic } = start();
-  logic.dispose();
+  const { logic } = await start();
+  void logic.cleanup();
   const menu = show(feedMenu(post(1)));
   await settle();
   expect(labels(menu)).toHaveLength(2);
+});
+
+it("works again after a restart", async () => {
+  const { logic, emitted } = await start();
+  await logic.cleanup();
+  await logic.initialize();
+  const menu = show(feedMenu(post(1)));
+  await settle();
+  expect(labels(menu)).toHaveLength(4);
+
+  click(byClass("add-tags-pill", menu));
+  vi.runAllTimers();
+  expect(emitted).toHaveLength(1);
 });

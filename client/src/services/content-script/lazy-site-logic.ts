@@ -57,6 +57,7 @@ export function setupContentScriptServicesWithLazySiteLogic(
         ...siteDeps,
         services: { logger: services.logger },
       });
+      return services.linkedin;
     }
     return undefined;
   };
