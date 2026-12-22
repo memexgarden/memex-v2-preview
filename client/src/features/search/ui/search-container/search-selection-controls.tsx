@@ -14,7 +14,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
-import type { DashboardViewType } from "@/features/dashboard/utils/get-dashboard-view-state";
+import type { DashboardViewType } from "@/features/dashboard/types";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import {
   BotIcon,

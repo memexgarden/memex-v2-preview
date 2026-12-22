@@ -9,7 +9,7 @@ import { getContentEntitySetEntityReadinessKey } from "./search-content-entity-s
 import { SearchResultsPaneInputsLogic } from "./search-results-pane-inputs-logic";
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import { useAiSearchSetup } from "@/features/self-hosting/ui/ai-search-setup/use-ai-search-setup";
 import { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";

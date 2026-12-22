@@ -1,9 +1,8 @@
 import type { SearchResultScopedCache } from "./search-result-scoped-cache";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
-type GlobalState = ExtUIContextType<ContentScriptGlobalUILogic>["globalState"];
+type GlobalState = ExtUIContextType["globalState"];
 
 /** The global content cache as the results pane reads it. */
 export interface SearchResultCacheSnapshot {
@@ -30,10 +29,7 @@ export interface SearchResultCacheResourcesInputs {
 }
 
 export interface SearchResultCacheResourcesDependencies {
-  globalLogic: Pick<
-    ExtUIContextType<ContentScriptGlobalUILogic>["globalLogic"],
-    "state" | "subscribe"
-  >;
+  globalLogic: Pick<ExtUIContextType["globalLogic"], "state" | "subscribe">;
   searchLogic: {
     readonly state: { readonly filteredResults: unknown };
     subscribe(listener: () => void): () => void;

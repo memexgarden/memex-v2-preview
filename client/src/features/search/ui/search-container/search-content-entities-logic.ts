@@ -1,12 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { SearchLogic } from "./logic";
 import type { SearchSelectionController } from "./selection-controller";
 
 type SearchContentEntitiesGlobalLogic = Pick<
-  ExtUIContextType<ContentScriptGlobalUILogic>["globalLogic"],
+  ExtUIContextType["globalLogic"],
   "state" | "subscribe"
 >;
 

@@ -17,13 +17,12 @@ import type {
 import type {
   DashboardOrientation,
   DashboardViewType,
-} from "@/features/dashboard/utils/get-dashboard-view-state";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+} from "@/features/dashboard/types";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import type { RenderUnifiedSurface } from "@/features/shared-composer/ui/unified-ask-search-surface-frame";
+import type { RenderUnifiedSurface } from "@/features/shared-composer/types";
 import type { ViewsRouteOpenRequest } from "@/features/views/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -133,7 +132,7 @@ export interface SearchComponentProps extends Omit<
   renderLoadingState?: () => ReactNode;
 }
 type SearchComponentRuntimeProps = Pick<
-  ExtUIContextType<ContentScriptGlobalUILogic>,
+  ExtUIContextType,
   | "bgModules"
   | "events"
   | "globalLogic"

@@ -39,7 +39,6 @@ import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-d
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { useUIContext } from "@/ui-scripts/context-provider";
@@ -101,7 +100,7 @@ export const hasSharedSearchRefinements = (params: {
   );
 };
 export const SearchComponent = (props: SearchComponentProps) => {
-  const context = useUIContext<ContentScriptGlobalUILogic>();
+  const context = useUIContext();
   const globalLogic = context.globalLogic;
   const globalState = useLogicState(globalLogic);
   const settingsState = useLogicState(globalLogic.plugins.settings);

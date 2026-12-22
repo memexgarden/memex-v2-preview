@@ -7,10 +7,8 @@ import { ResourceRow } from "@/features/core/ui/components/resource-row";
 import { SourceIcon } from "@/features/icons/source-icon";
 import type { IconSource } from "@/features/icons/types";
 import { EyeIcon, LibraryIcon, PlusIcon, SearchIcon } from "@/features/icons";
-import {
-  ResourcePickerList,
-  type ResourcePickerRow,
-} from "@/features/resource-picker/ui";
+import { ResourcePickerList } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import { getViewRowElementId, getViewsMatchingQuery } from "@/features/views";
 import type {
   DashboardLibrarySource,

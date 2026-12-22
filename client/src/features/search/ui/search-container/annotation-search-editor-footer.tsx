@@ -2,7 +2,7 @@ import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button } from "@/features/core/ui/coss/button";
 import { ComposerActionGroup } from "@/features/core/ui/coss/composer";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import { CheckIcon, XIcon } from "@/features/icons";
 import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
 import { AnnotationVoiceInput } from "@/features/voice-input/ui/annotation-voice-input";

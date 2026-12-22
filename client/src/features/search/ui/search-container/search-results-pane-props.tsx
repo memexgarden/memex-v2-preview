@@ -22,8 +22,7 @@ import type {
 } from "./search-result-types";
 import { SearchSelectionController } from "./selection-controller";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
-import type { DashboardViewType } from "@/features/dashboard/utils/get-dashboard-view-state";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import type { DashboardViewType } from "@/features/dashboard/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import type { ReactNode, RefObject } from "react";
@@ -31,7 +30,7 @@ import type { ReactNode, RefObject } from "react";
 export type SearchResultsPaneProps = {
   services: ExtUIContextType["services"];
   bgModules: ExtUIContextType["bgModules"];
-  globalLogic: ExtUIContextType<ContentScriptGlobalUILogic>["globalLogic"];
+  globalLogic: ExtUIContextType["globalLogic"];
   searchLogic: SearchLogic;
   events: ExtUIContextType["events"];
   savingContentEntityIds?: Record<string, true>;

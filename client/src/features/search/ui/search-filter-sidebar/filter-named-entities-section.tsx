@@ -2,10 +2,8 @@ import type { NamedEntityFilterOption } from "@app/common/features/named-entitie
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
-import {
-  ResourcePickerList,
-  type ResourcePickerRow,
-} from "@/features/resource-picker/ui";
+import { ResourcePickerList } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import { FilterOptionSearchField } from "./filter-option-search-field";
 import { getNamedEntityRowId } from "./search-filter-sidebar-helpers";
 import type { SearchFilterSidebarLogic } from "./search-filter-sidebar-logic";

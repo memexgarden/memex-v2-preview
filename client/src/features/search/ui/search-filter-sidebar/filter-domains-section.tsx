@@ -3,10 +3,8 @@ import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { getFaviconByUrl } from "@/utils/favicon";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import {
-  ResourcePickerList,
-  type ResourcePickerRow,
-} from "@/features/resource-picker/ui";
+import { ResourcePickerList } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import { FilterOptionSearchField } from "./filter-option-search-field";
 import { getDomainRowId } from "./search-filter-sidebar-helpers";
 import type { SearchFilterSidebarLogic } from "./search-filter-sidebar-logic";
