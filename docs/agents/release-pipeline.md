@@ -92,6 +92,8 @@ rescan ChatGPT picks up the change at its next daily scan.
 While Chrome still reviews an earlier version, the job uploads nothing, warns
 in the run and leaves the ledger unchanged. The next release after the review
 ships the extension. Replacing the version in review would restart its review.
+This needs API v2, so set `CHROME_WEB_STORE_PUBLISHER_ID`: API v1 does not
+report the review state, and the job always uploads there.
 
 ## Agent plugins
 

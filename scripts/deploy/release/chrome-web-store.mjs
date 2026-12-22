@@ -529,9 +529,35 @@ export function checkAccessEffect(config, fetchImpl = fetch) {
   });
 }
 
-/** Replacing a version in review would restart its review, so callers wait. */
-export function isReviewPending(item) {
-  return item?.submittedItemRevisionStatus?.state === "PENDING_REVIEW";
+/**
+ * Runs `upload` unless Chrome still reviews an earlier version, because
+ * replacing that version would restart its review. API v1 does not report the
+ * review state, so v1 always uploads.
+ */
+export function uploadUnlessInReviewEffect({
+  config,
+  upload,
+  outputFile,
+  fetchImpl = fetch,
+}) {
+  return Effect.gen(function* () {
+    if (config.apiVersion === "v2") {
+      const item = yield* checkAccessEffect(config, fetchImpl);
+      if (item?.submittedItemRevisionStatus?.state === "PENDING_REVIEW") {
+        console.log(
+          "::warning title=Extension not uploaded::Chrome is still reviewing an earlier version. The next release after the review uploads this one.",
+        );
+        if (outputFile) {
+          yield* Effect.tryPromise({
+            try: () => appendFile(outputFile, "in_review=true\n"),
+            catch: (error) => error,
+          });
+        }
+        return;
+      }
+    }
+    yield* Effect.tryPromise({ try: () => upload(), catch: (error) => error });
+  });
 }
 
 async function main() {
@@ -554,19 +580,16 @@ async function main() {
     return;
   }
 
-  if (config.apiVersion === "v2") {
-    const item = await Effect.runPromise(checkAccessEffect(config));
-    if (isReviewPending(item)) {
-      console.log(
-        "::warning title=Extension not uploaded::Chrome is still reviewing an earlier version. The next release after the review uploads this one.",
-      );
-      if (process.env.GITHUB_OUTPUT) {
-        await appendFile(process.env.GITHUB_OUTPUT, "in_review=true\n");
-      }
-      return;
-    }
-  }
+  await Effect.runPromise(
+    uploadUnlessInReviewEffect({
+      config,
+      upload: () => uploadAndPublish(args, config),
+      outputFile: process.env.GITHUB_OUTPUT,
+    }),
+  );
+}
 
+async function uploadAndPublish(args, config) {
   const zipPath = args.skipBuild
     ? path.resolve(repoRoot, args.zipPath ?? DEFAULT_EXTENSION_ZIP_PATH)
     : buildProductionExtensionPackage();

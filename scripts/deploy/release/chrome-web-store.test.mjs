@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { Effect } from "effect";
 import {
@@ -15,9 +18,9 @@ import {
   buildTokenRequest,
   buildUploadRequest,
   checkAccessEffect,
-  isReviewPending,
   parseCliArgs,
   resolveConfig,
+  uploadUnlessInReviewEffect,
   validateDeployPercentage,
   waitForAsyncUpload,
 } from "./chrome-web-store.mjs";
@@ -351,21 +354,53 @@ test("checkAccessEffect signs in and reads the item without uploading", async ()
   ]);
 });
 
-test("isReviewPending is true only while a submitted version is in review", () => {
-  const publishedItemRevisionStatus = { state: "PUBLISHED" };
-  assert.equal(
-    isReviewPending({
-      publishedItemRevisionStatus,
-      submittedItemRevisionStatus: { state: "PENDING_REVIEW" },
-    }),
-    true,
-  );
-  assert.equal(
-    isReviewPending({
-      publishedItemRevisionStatus,
-      submittedItemRevisionStatus: { state: "REJECTED" },
-    }),
-    false,
-  );
-  assert.equal(isReviewPending({ publishedItemRevisionStatus }), false);
+test("uploadUnlessInReviewEffect leaves a version in review alone", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "chrome-web-store-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.mock.method(console, "log", () => {});
+
+  async function release(name, submittedState, env = {}) {
+    const outputFile = path.join(directory, name);
+    await writeFile(outputFile, "");
+    let uploads = 0;
+    const item = {
+      publishedItemRevisionStatus: { state: "PUBLISHED" },
+      submittedItemRevisionStatus: submittedState && { state: submittedState },
+    };
+    await Effect.runPromise(
+      uploadUnlessInReviewEffect({
+        config: resolveConfig({ ...BASE_ENV, ...env }),
+        upload: async () => {
+          uploads += 1;
+        },
+        outputFile,
+        fetchImpl: async (url) => ({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () =>
+            JSON.stringify(url === TOKEN_URL ? { access_token: "tok" } : item),
+        }),
+      }),
+    );
+    return { uploads, output: await readFile(outputFile, "utf8") };
+  }
+
+  const v2 = { CHROME_WEB_STORE_PUBLISHER_ID: "pub-1" };
+  assert.deepEqual(await release("pending", "PENDING_REVIEW", v2), {
+    uploads: 0,
+    output: "in_review=true\n",
+  });
+  assert.deepEqual(await release("rejected", "REJECTED", v2), {
+    uploads: 1,
+    output: "",
+  });
+  assert.deepEqual(await release("none", undefined, v2), {
+    uploads: 1,
+    output: "",
+  });
+  assert.deepEqual(await release("v1", "PENDING_REVIEW"), {
+    uploads: 1,
+    output: "",
+  });
 });
