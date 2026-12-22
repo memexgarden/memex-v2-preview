@@ -27,7 +27,7 @@ import type {
 } from "@/features/settings/services/types";
 import type { BrowserFileServiceInterface } from "@/services/browser-file";
 import type { ClipboardServiceInterface } from "../clipboard";
-import type { VoiceCaptureServiceInterface } from "@/features/voice-input/services";
+import type { VoiceCaptureServiceInterface } from "@/features/voice-input/types";
 import type { ClientRuntimeConfig } from "../shared/runtime-config";
 
 /** The services every UI runtime uses, the web app included. */

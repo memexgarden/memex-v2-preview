@@ -2,10 +2,8 @@ import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { Content } from "@tiptap/react";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import {
-  VoiceCaptureBusyError,
-  type VoiceCaptureServiceInterface,
-} from "../../services/voice-capture-service";
+import type { VoiceCaptureServiceInterface } from "../../types";
+import { VoiceCaptureBusyError } from "../../utils/voice-capture-busy-error";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { convertMarkdownToEditorContent } from "@app/common/features/ai-chat/utils/markdown-to-editor-content";
 import { blobToBase64 } from "@/utils/blob-utils.browser";

@@ -4,7 +4,7 @@ import type {
 } from "@/services/content-script/types";
 import { buildSharedUIServices } from "@/services/content-script/shared-ui-services";
 import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";
-import type { VoiceCaptureServiceInterface } from "@/features/voice-input/services";
+import type { VoiceCaptureServiceInterface } from "@/features/voice-input/types";
 
 function loadOnce<T>(factory: () => Promise<T>) {
   let pending: Promise<T> | undefined;
