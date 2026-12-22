@@ -10,7 +10,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
 import { detectContentType } from "@app/common/utils/url-utils/detect-content-type";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import { buildLinkedInProfileSaveEntity } from "../../linkedIn/utils/linkedin-post-enrichment-metadata";
+import { buildLinkedInProfileSaveEntity } from "../../core/utils/linkedin-author-profile";
 import { toRumbleChannelEntity } from "../../rumble/utils/to-rumble-channel-entity";
 import { extractMentionedTwitterHandles } from "../../twitter/utils/extract-mentioned-twitter-handles";
 import type { FetchSocialContentDependencies } from "../types";

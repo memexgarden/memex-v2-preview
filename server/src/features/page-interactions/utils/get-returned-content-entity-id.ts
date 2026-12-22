@@ -1,4 +1,4 @@
-import { type ContentEntity } from "./save-content-entity-shared";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 export function getReturnedContentEntityId(
   entity: ContentEntity,

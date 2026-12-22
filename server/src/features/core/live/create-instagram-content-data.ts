@@ -1,5 +1,5 @@
 import { InstagramContentDataLogic } from "~/features/instagram/logic/instagram-content-data-logic";
-import { getSocialAvatarAssetPath } from "~/features/social/utils/profile-assets";
+import { getSocialAvatarAssetPath } from "@app/common/features/social/utils/profile-assets";
 import type { FunctionHandlerDeps } from "../handlers/types";
 
 export const getInstagramAvatarAssetPath = (handle: string) =>

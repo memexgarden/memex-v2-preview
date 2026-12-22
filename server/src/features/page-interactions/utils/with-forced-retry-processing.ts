@@ -1,7 +1,5 @@
-import {
-  type ContentProcessingRetryPayload,
-  type SaveContentItemInput,
-} from "./save-content-entity-shared";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { ContentProcessingRetryPayload } from "../../content-processing/types";
 
 export function withForcedRetryProcessing<T extends SaveContentItemInput>(
   payload: T,

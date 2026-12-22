@@ -25,9 +25,9 @@ import {
   getLinkedInMediaAssetPath,
 } from "../utils/image-assets";
 import { getErrorMessage } from "../../core/utils/error-message";
+import { buildLinkedInProfileSaveEntity } from "../../core/utils/linkedin-author-profile";
 import {
   buildLinkedInContentOutput,
-  buildLinkedInProfileSaveEntity,
   getLinkedInTranscriptSourceCandidates,
   hasResolvedVideoTranscript,
   isMissingAudioProviderError,

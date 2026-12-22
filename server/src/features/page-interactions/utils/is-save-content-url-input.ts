@@ -1,8 +1,8 @@
-import {
-  type SaveContentFunctionInput,
-  type SaveContentItemInput,
-  type SaveContentUrlInput,
-} from "./save-content-entity-shared";
+import type {
+  SaveContentFunctionInput,
+  SaveContentItemInput,
+  SaveContentUrlInput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
 
 import { isNonEmptyString } from "./is-non-empty-string";
 

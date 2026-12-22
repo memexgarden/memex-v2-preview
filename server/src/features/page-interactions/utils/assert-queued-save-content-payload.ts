@@ -1,4 +1,4 @@
-import { type SaveContentItemInput } from "./save-content-entity-shared";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 
 export function assertQueuedSaveContentPayload(
   value: unknown,

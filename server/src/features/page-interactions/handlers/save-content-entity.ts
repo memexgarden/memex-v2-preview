@@ -3,11 +3,9 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import {
-  getSaveContentUrls,
-  withMemexGardenContent,
-} from "../../content-api/handlers/with-memex-garden-content";
+import { withMemexGardenContent } from "../../content-api/handlers/with-memex-garden-content";
 import { saveContentEntityFunction as saveContentEntityLogicFunction } from "../logic/save-content-entity-logic";
+import { getSaveContentUrls } from "../utils/get-save-content-urls";
 export { saveContentEntity } from "../logic/save-content-entity-logic";
 
 export const saveContentEntityFunction = ((

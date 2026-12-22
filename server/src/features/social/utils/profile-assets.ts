@@ -9,8 +9,6 @@ import {
 } from "./remote-image-assets";
 import type { SocialImageAssetProcessing } from "../types";
 
-export { getSocialAvatarAssetPath } from "@app/common/features/social/utils/profile-assets";
-
 export function buildUnavatarUrl(params: {
   network: SocialAvatarNetwork;
   handle: string;
