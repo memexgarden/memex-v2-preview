@@ -65,6 +65,23 @@ describe("NotesListViewLogic notes render model", () => {
     expect(logic.state.notesRenderModelReadyKey).toBe("model-2");
   });
 
+  it("waits a frame for the shown notes after their ready key was cleared", async () => {
+    const { logic } = await setupNotesListViewLogicTest();
+    logic.syncNotesRenderModel({
+      notesRenderModelKey: "model-1",
+      notesRenderKey: "notes-1",
+    });
+    await nextFrame();
+    logic.setNotesRenderModelReadyKey(null);
+
+    logic.syncNotesRenderModel({
+      notesRenderModelKey: "model-2",
+      notesRenderKey: "notes-1",
+    });
+
+    expect(logic.state.notesRenderModelReadyKey).toBeNull();
+  });
+
   it("waits a frame again for other notes", async () => {
     const { logic } = await setupNotesListViewLogicTest();
     logic.syncNotesRenderModel({
