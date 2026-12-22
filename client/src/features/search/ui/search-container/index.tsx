@@ -34,7 +34,7 @@ import { useSearchResultsKeyboardNavigation } from "./use-search-results-keyboar
 import { useSearchResultsListModel } from "./use-search-results-list-model";
 import { useSearchResultsScrollReset } from "./use-search-results-scroll-reset";
 import { useSearchToolbarPopovers } from "./use-search-toolbar-popovers";
-import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/context-sidebar/ui";
+import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/context-sidebar/types";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";

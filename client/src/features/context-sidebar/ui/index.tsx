@@ -8,14 +8,17 @@ import {
 } from "./hover-boundary-context";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { CONTEXT_SIDEBAR_WIDTH, ContextSidebarShellLogic } from "./logic";
+import { ContextSidebarShellLogic } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { SIDEBAR_TRANSITION_CLASS } from "../types";
+import {
+  SIDEBAR_TRANSITION_CLASS,
+  CONTEXT_SIDEBAR_WIDTH,
+  type ContextSidebarSurface,
+} from "../types";
 import { BookOpenIcon, Columns2Icon, XIcon } from "@/features/icons";
 
 type ContextSidebarDisplayContext = "overlay-select" | "dashboard" | "sidebar";
 type ContextSidebarMode = "locked" | "overlay" | "fullscreen";
-export { CONTEXT_SIDEBAR_WIDTH };
 export interface ContextSidebarShellProps {
   children: ReactNode;
   displayContext?: ContextSidebarDisplayContext;
@@ -39,8 +42,6 @@ export interface ContextSidebarShellProps {
   onResizeStart?: () => void;
   onResizeEnd?: (width: number) => void;
 }
-/** The background the shell's panel paints: sidebar when docked in the dashboard, popover while it floats, card otherwise. */
-export type ContextSidebarSurface = "sidebar" | "popover" | "card";
 export function getContextSidebarSurface(
   props: Pick<
     ContextSidebarShellProps,

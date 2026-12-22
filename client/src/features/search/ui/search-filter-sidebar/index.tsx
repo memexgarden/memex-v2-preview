@@ -6,10 +6,10 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { MultiSelectContentTypePills } from "@/features/core/ui/components/supported-content-pills";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import {
-  CONTEXT_SIDEBAR_WIDTH,
   ContextSidebarShell,
   getContextSidebarSurface,
 } from "@/features/context-sidebar/ui";
+import { CONTEXT_SIDEBAR_WIDTH } from "@/features/context-sidebar/types";
 import { Tree } from "@/features/core/ui/project-registry/tree/tree";
 import type {
   FilterSidebarGroupKey,

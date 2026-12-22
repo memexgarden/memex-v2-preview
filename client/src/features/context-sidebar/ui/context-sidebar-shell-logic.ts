@@ -1,6 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-
-export const CONTEXT_SIDEBAR_WIDTH = 280;
+import { CONTEXT_SIDEBAR_WIDTH } from "../types";
 
 export interface ContextSidebarShellInputs {
   width: number | undefined;
