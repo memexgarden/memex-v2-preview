@@ -21,7 +21,14 @@ type TemporaryStyles = ReturnType<typeof applyTemporaryInlineStyles>;
  */
 export function createYoutubeMobileMount(
   ctx: Pick<YouTubeInjectionCore, "getState" | "setState"> & {
-    page: YoutubeInjectionPage;
+    page: Pick<
+      YoutubeInjectionPage,
+      | "getDocument"
+      | "getRuntimeVersion"
+      | "getViewerIntegration"
+      | "isMobile"
+      | "isYoutubePage"
+    >;
     mainMount: Pick<
       YoutubeMainMount,
       "getOrCreate" | "markInternalRemoval" | "removeDuplicates"

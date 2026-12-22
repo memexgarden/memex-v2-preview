@@ -9,7 +9,13 @@ import type { YouTubeInjectionCore } from "./youtube-injection-types";
 /** Places the Memex button in the controls of the desktop YouTube player. */
 export function createYoutubePlayerButtonMount(
   ctx: Pick<YouTubeInjectionCore, "deps" | "getState" | "setState"> & {
-    page: YoutubeInjectionPage;
+    page: Pick<
+      YoutubeInjectionPage,
+      | "getCurrentContentEntity"
+      | "getDocument"
+      | "isLandingDemoPage"
+      | "isViewerEmbedPage"
+    >;
     hasVideoPlayer: () => boolean;
   },
 ) {

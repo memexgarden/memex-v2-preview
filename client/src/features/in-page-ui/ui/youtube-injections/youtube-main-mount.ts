@@ -11,7 +11,16 @@ export type YoutubeMainMount = ReturnType<typeof createYoutubeMainMount>;
  */
 export function createYoutubeMainMount(
   ctx: Pick<YouTubeInjectionCore, "getState" | "setState"> & {
-    page: YoutubeInjectionPage;
+    page: Pick<
+      YoutubeInjectionPage,
+      | "getDocument"
+      | "getRuntimeVersion"
+      | "getDesktopPlayerMountAnchor"
+      | "isLandingDemoPage"
+      | "isTutorialPage"
+      | "isViewerEmbedPage"
+      | "isYoutubePage"
+    >;
   },
 ) {
   const internallyRemoved = new Map<HTMLElement, number>();

@@ -35,7 +35,13 @@ export function createYoutubeVideoCache(
     YouTubeInjectionCore,
     "deps" | "getState" | "setState" | "getInputs"
   > & {
-    page: YoutubeInjectionPage;
+    page: Pick<
+      YoutubeInjectionPage,
+      | "getCurrentContentEntity"
+      | "getSourceUrl"
+      | "isTutorialPage"
+      | "isYoutubePage"
+    >;
     getPlayer: () => VideoPlayer | null;
   },
 ) {
