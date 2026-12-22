@@ -7,21 +7,14 @@ import {
 } from "@/features/mobile-browser/page-bridge/protocol";
 import type { RegisteredModule } from "@/features/web-extension-rpc";
 import type { OptionsContextType } from "@/options-script/types";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
-import type {
-  SaveContentItemInput,
-  SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import {
   getContentEntityReferenceIds,
   type AnnotationEntity,
   type ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import {
-  normalizeUrl,
-  PROTOCOL_PATTERN,
-} from "@app/common/utils/url-utils/normalize";
+import { PROTOCOL_PATTERN } from "@app/common/utils/url-utils/normalize";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
 import {
   getAuthorizedSelectorIds,
@@ -33,12 +26,11 @@ import {
   isEntityOfPage,
   isSameSiteUrl,
   isAuthorizedNewImageLink,
-  isSelectorIdOfPage,
   reserveCreationId,
   canCreateWithId,
   type ResolvedMobileSidebarPageScope,
 } from "./page-scope";
-import { ENTITY_ALIAS_FIELDS } from "./state-sync";
+import { saveScopedAnnotation } from "../utils/page-bridge/scoped-annotation-save";
 import { createScopedSettingsModule } from "./scoped-settings-module";
 import { saveYoutubeShortFromFeedEffect } from "./scoped-youtube-shorts-save";
 import {
@@ -48,14 +40,11 @@ import {
   isSameImageLink,
   limitSaveContentResult,
   limitSavedEntity,
-  MAX_LIST_LENGTH,
-  PAGE_DATA_IDENTITY_FIELDS,
   reject,
   requireObject,
   requireString,
   requireStringList,
   sanitizeSaveData,
-  SELECTOR_NON_METADATA_FIELDS,
   toModule,
   withoutFields,
 } from "./scoped-module-sanitizers";
@@ -98,30 +87,6 @@ export function readPageContent(value: unknown): {
 }
 
 /**
- * Images the page's highlights loaded from the backend show (video
- * screenshots): a note may refer to them, never write them. Their links can
- * be trusted: every bridge path that writes or caches a highlight's image
- * link allows only a stored link or an image of this document
- * (`isAuthorizedNewImageLink`), so a link persisted through the bridge was
- * authorized when it was written.
- */
-function getPageImageIds(
-  state: GlobalLogic["state"],
-  scope: ResolvedMobileSidebarPageScope,
-): Set<string> {
-  const ids = new Set<string>();
-  for (const selectorId of scope.loadedSelectorIds) {
-    const imageId = (
-      state.contentEntities[selectorId] as { image_id?: unknown } | undefined
-    )?.image_id;
-    if (typeof imageId === "string") {
-      ids.add(imageId);
-    }
-  }
-  return ids;
-}
-
-/**
  * The background calls the sidebar view serves the page helper, one module
  * per entry of `PAGE_HELPER_ALLOWED_CALLS`, each checked against the page
  * scope of the document that made the call. Methods outside the list do not
@@ -152,244 +117,20 @@ export function createPageHelperScopedModules(deps: {
     }
   };
 
-  /** Onboarding progress of highlights saved through the bridge. */
-  const trackNewSelectors = (
-    selectors: Array<Record<string, unknown> & { id: string }>,
-    targetContentId: string,
-  ) => {
-    if (selectors.length === 0) {
-      return;
-    }
-    void bgModules.onboarding
-      .trackAnnotationSave({
-        newSelectors: selectors.map((selector) => ({
-          id: selector.id,
-          metadata: withoutFields(selector, SELECTOR_NON_METADATA_FIELDS),
-          targetContentId,
-        })),
-      })
-      .catch((error: unknown) =>
-        reportError(error, "mobile-sidebar:track-annotation-save"),
-      );
-  };
-
-  const saveAnnotationWithRelationships = async (params: unknown) => {
-    const scope = await scopeAccess.requireScope();
-    const request = requireObject(params, "params");
-    const state = globalLogic.state;
-    const pageIds = getPageEntityIds(state, scope);
-    const selectorIds = getAuthorizedSelectorIds(scope);
-    const ownAnnotationIds = getOwnAnnotationIds(scope);
-    const annotationId = requireString(request.annotationId, "annotationId");
-    const isUpdate = request.isUpdate === true;
-    if (isUpdate) {
-      if (!ownAnnotationIds.has(annotationId)) {
-        reject("this note");
-      }
-    } else if (!canCreateWithId(scope, annotationId, "annotation")) {
-      // A new note needs an id this view handed out for this page.
-      reject("a note id this page was not given");
-    }
-
-    const metadata = requireObject(
-      request.annotationMetadata,
-      "annotationMetadata",
-    );
-    const annotationMetadata: Record<string, unknown> = {
-      content: metadata.content,
-      ...(metadata.private === true ? { private: true } : {}),
-    };
-
-    const pageEntity = state.contentEntities[scope.pageId];
-    const pageExternalId =
-      pageEntity?.external_id ??
-      getPageIdentity(scope.pageUrl)?.externalId ??
-      reject("this page");
-    const newSelectors: Array<Record<string, unknown> & { id: string }> = [];
-    let includesPage = false;
-    const unsavedReferences: SaveContentUnsavedReference[] = (
-      Array.isArray(request.unsavedReferences)
-        ? request.unsavedReferences.slice(0, MAX_LIST_LENGTH + 1)
-        : []
-    ).map((value: unknown) => {
-      const reference = requireObject(value, "unsavedReference");
-      const entity = requireObject(reference.entity, "reference entity");
-      const clientReferenceId = requireString(
-        reference.clientReferenceId,
-        "clientReferenceId",
-      );
-      if (
-        reference.pdfSource != null ||
-        reference.pdfSourceStorage != null ||
-        hasAliasFields(entity)
-      ) {
-        reject("this reference");
-      }
-      if (entity.type === "selector") {
-        const existing = state.contentEntities[clientReferenceId];
-        if (
-          entity.id !== clientReferenceId ||
-          typeof entity.target_id !== "string" ||
-          !pageIds.has(entity.target_id) ||
-          (existing != null &&
-            (existing.type !== "selector" ||
-              (existing as { target_id?: string }).target_id !==
-                entity.target_id))
-        ) {
-          reject("this highlight");
-        }
-        // A highlight loaded from the backend keeps its stored image;
-        // any other may show only an image this page uploads in this
-        // document, cached or not.
-        if (
-          scope.loadedSelectorIds.has(clientReferenceId)
-            ? existing == null || !isSameImageLink(entity, existing)
-            : !isAuthorizedNewImageLink(scope, entity.image_id)
-        ) {
-          reject("the image of this highlight");
-        }
-        const selector = {
-          ...withoutFields(entity, ["user_id", "tag_ids"]),
-          id: clientReferenceId,
-          external_id: pageExternalId,
-        };
-        if (!selectorIds.has(clientReferenceId)) {
-          newSelectors.push(selector);
-        }
-        return {
-          clientReferenceId,
-          entity: selector as SaveContentUnsavedReference["entity"],
-          ...(reference.relationship_type === "selector" ||
-          reference.relationship_type === "reference"
-            ? { relationship_type: reference.relationship_type }
-            : {}),
-        };
-      }
-      const pageType = pageEntity?.type;
-      if (
-        !pageIds.has(clientReferenceId) ||
-        (entity.id != null &&
-          (typeof entity.id !== "string" || !pageIds.has(entity.id))) ||
-        (entity.type !== "web" &&
-          entity.type !== "substack" &&
-          entity.type !== pageType)
-      ) {
-        reject("this reference");
-      }
-      includesPage = true;
-      const html = boundedHtml(entity.html);
-      const pageFields = withoutFields(entity, [
-        ...PAGE_DATA_IDENTITY_FIELDS,
-        "html",
-      ]);
-      return {
-        clientReferenceId,
-        entity: {
-          ...pageFields,
-          id: clientReferenceId,
-          type: entity.type,
-          url: scope.pageUrl,
-          normalized_url: normalizeUrl(scope.pageUrl),
-          external_id: pageExternalId,
-          ...(html ? { html } : {}),
-        } as SaveContentUnsavedReference["entity"],
-        ...(html ? { skipFetchHydration: true } : {}),
-      };
-    });
-    if (unsavedReferences.length > MAX_LIST_LENGTH) {
-      reject("too many references");
-    }
-    // A new highlight's id must be the one this page's external id gives.
-    for (const selector of newSelectors) {
-      if (!(await isSelectorIdOfPage(selector, pageExternalId))) {
-        reject("a highlight of another page");
-      }
-    }
-
-    const newSelectorIds = new Set(newSelectors.map(({ id }) => id));
-    const isPageItem = (id: string) =>
-      pageIds.has(id) || selectorIds.has(id) || newSelectorIds.has(id);
-    const relatedContentIds = requireStringList(
-      request.relatedContentIds ?? [],
-      "relatedContentIds",
-    );
-    if (!relatedContentIds.every(isPageItem)) {
-      reject("a related item of another page");
-    }
-    // The server also links every item the note's content refers to.
-    if (
-      !extractMemexReferenceIdsFromJSONContent(
-        annotationMetadata.content,
-      ).every(
-        (id) =>
-          isPageItem(id) ||
-          scope.uploadedImageIds.has(id) ||
-          getPageImageIds(state, scope).has(id),
-      )
-    ) {
-      reject("a reference to an item of another page");
-    }
-
-    if (includesPage || pageEntity?.unsaved === true) {
-      requireCredits();
-    }
-    if (!scopeAccess.isCurrentScope(scope)) {
-      reject("the page changed");
-    }
-    if (!isUpdate) {
-      reserveCreationId(scope, annotationId, "annotation");
-    }
-
-    const publicToken = state.publicTokenByContentEntityId[scope.pageId];
-    const existingAnnotation = state.contentEntities[annotationId] as
-      AnnotationEntity | undefined;
-    const result = await pageInteractions.saveAnnotationWithRelationships({
-      annotationId,
-      annotationMetadata,
-      unsavedReferences,
-      relatedContentIds,
-      // Tags stay as they are: the page cannot set any.
-      tag_ids: isUpdate ? (existingAnnotation?.tag_ids ?? []) : [],
-      isUpdate,
-      ...(publicToken ? { publicToken } : {}),
-    });
-    // Record the note and new highlights as created by the page when
-    // the save call returns, including when it returns a processing receipt.
-    scope.pendingCreationIds.delete(annotationId);
-    scope.createdAnnotationIds.add(annotationId);
-    for (const selectorId of newSelectorIds) {
-      scope.createdSelectorIds.add(selectorId);
-    }
-    trackNewSelectors(newSelectors, scope.pageId);
-    scopeAccess.onPageSaveSettled(scope);
-    if (!result || "processingRequestId" in result) {
-      return answer(scope, result);
-    }
-    const isOwnItem = (entity: ContentEntity) =>
-      entity.id === annotationId ||
-      newSelectorIds.has(entity.id) ||
-      selectorIds.has(entity.id) ||
-      pageIds.has(entity.id) ||
-      (entity.type === pageEntity?.type &&
-        (entity as { external_id?: string }).external_id === pageExternalId);
-    const limit = (entity: ContentEntity) =>
-      withoutFields(entity as unknown as Record<string, unknown>, [
-        "html",
-        "full_text",
-        "transcript",
-        "tag_ids",
-        ...ENTITY_ALIAS_FIELDS,
-      ]) as unknown as ContentEntity;
-    return answer(scope, {
-      entity: isOwnItem(result.entity) ? limit(result.entity) : null,
-      entities: result.entities.filter(isOwnItem).map(limit),
-      isNew: result.isNew,
-      ...(result.jobId ? { jobId: result.jobId } : {}),
-    });
-  };
-
   const pageInteractionsModule = {
-    saveAnnotationWithRelationships,
+    saveAnnotationWithRelationships: (params: unknown) =>
+      saveScopedAnnotation(
+        {
+          globalLogic,
+          pageInteractions,
+          onboarding: bgModules.onboarding,
+          scopeAccess,
+          requireCredits,
+          answer,
+          reportError,
+        },
+        params,
+      ),
     updateSelector: async (params: unknown) => {
       const scope = await scopeAccess.requireScope();
       const selector = requireObject(
