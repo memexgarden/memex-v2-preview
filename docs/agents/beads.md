@@ -21,6 +21,10 @@ secrets or private data.
 Run `pnpm install` after sync and remove duplicate binaries from `PATH`. Root
 `package.json` pins `@beads/bd`. Older clients reject upgraded databases. A
 person reviews Renovate updates in the template. Projects get them by sync.
+Renovate keeps the version below 1.4.0. That release refuses each older database
+until a person runs a one-way migration, and every project has its own database.
+Agents must not run `bd migrate schema` or set `BD_ALLOW_MIGRATE`.
+
 `allowBuilds` in `pnpm-workspace.yaml` permits pinned `@beads/bd` to download
 about 50 MB from GitHub without checksum verification on each cache miss,
 including CI.
