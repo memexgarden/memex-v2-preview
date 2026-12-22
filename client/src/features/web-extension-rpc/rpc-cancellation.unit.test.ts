@@ -305,9 +305,9 @@ function setupHarness(mode: "direct" | "extension" = "direct") {
   const pageInteractions = createPageInteractionsBackground(deps);
   const aiChat = new AgentChatBackgroundLogic({
     ...deps,
-    preferencesStorage: new AgentChatPreferencesStorage(
-      webExtAPIs.storage.local,
-    ),
+    preferencesStorage: new AgentChatPreferencesStorage({
+      storage: webExtAPIs.storage.local,
+    }),
   });
   const unregisterServer = createRpcServer(server, {
     pageInteractions,

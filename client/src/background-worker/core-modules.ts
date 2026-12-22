@@ -462,9 +462,9 @@ export function setupCoreBackgroundModules(
           ]);
         return new AgentChatBackgroundLogic({
           ...deps,
-          preferencesStorage: new AgentChatPreferencesStorage(
-            deps.webExtAPIs.storage.local,
-          ),
+          preferencesStorage: new AgentChatPreferencesStorage({
+            storage: deps.webExtAPIs.storage.local,
+          }),
         });
       },
       {
