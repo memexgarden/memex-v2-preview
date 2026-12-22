@@ -46,6 +46,11 @@ test("finds a UI Logic class through base classes of other files", async (contex
       "Exposed",
       'import { Exposed } from "@/features/rpc/logic/exposed";',
     ),
+    // The export gives the name to other files only.
+    "exported-same-name": `${extending(
+      "Parent",
+      'import { Logic as Parent } from "@/features/core/logic/logic";\nclass Store {}',
+    )}export { Store as Parent };\n`,
     // A rule that fails on the cycle reports nothing.
     "re-export-cycle": extending(
       "BackgroundService",
