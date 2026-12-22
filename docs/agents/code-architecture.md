@@ -110,9 +110,9 @@ extension, mobile, Obsidian) lives outside `src/`, in
 - Frontend `ui/`: the route table, the App provider, the error boundary,
   `GlobalLogic` and its plugin list, and global styles.
 
-The frontend's live composition roots are the factories in
-`features/core/live/`. With the test root, they are the only frontend
-modules that construct Storage, Service, and Logic instances across features.
+The frontend's live composition roots are in `features/core/live/` and
+`features/app-runtime/`. With the test root, only they construct Storage,
+Service, and Logic instances across features.
 
 Product code that two features need goes in a named shared feature, not in
 `core`. Each feature may import it, and it imports only `core`.
