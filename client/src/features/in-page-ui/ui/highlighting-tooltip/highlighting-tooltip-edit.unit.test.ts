@@ -67,7 +67,12 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.createHighlight();
 
     keyDown("z", primaryModifier());
-    keyDown("z", { ...primaryModifier(), shiftKey: true });
+    expect(
+      keyDown("z", { ...primaryModifier(), shiftKey: true }).defaultPrevented,
+    ).toBe(true);
+    expect(
+      keyDown("z", { ...primaryModifier(), shiftKey: true }).defaultPrevented,
+    ).toBe(false);
 
     expect(tooltip.highlightAnchoring.renderHighlights).toHaveBeenCalledWith([
       tooltip.globalState.contentEntities["selector-1"],
@@ -235,6 +240,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.handleHighlightClick({ contentId: "selector-other" });
     expect(tooltip.logic.state.clickedSelectorId).toBe("selector-other");
     expect(tooltip.logic.state.canDeleteClickedSelector).toBe(false);
+    expect(keyDown("Backspace").defaultPrevented).toBe(false);
     await tooltip.logic.deleteHighlight();
     expect(tooltip.pageInteractions.deleteSelector).not.toHaveBeenCalled();
 
