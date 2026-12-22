@@ -15,10 +15,10 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import { getSearchHighlightPattern } from "@/features/core/utils/search-highlight-pattern";
-import { MemexReferenceChip } from "@/features/editor/ui";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
+import { MemexReferenceChip } from "@/ui-scripts/ui-capabilities";
 import { createMarkdownRenderer } from "./markdown-renderer";
 import { splitMarkdownBlocks } from "./markdown-stream-blocks";
 import {

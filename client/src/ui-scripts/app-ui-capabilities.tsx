@@ -209,11 +209,21 @@ const KindleResultsSkeleton = lazy(() =>
 );
 // Not suspending, so a view whose code is already loaded (warmed at boot)
 // renders at once instead of after React's Suspense reveal throttle.
-const AgentChatView = lazySurface(
-  async () => (await import("@/features/agent-chat/ui")).AgentChatView,
-);
+const AgentChatView = lazySurface(async () => {
+  // The chat shows these from its first frame, so all load together.
+  const [module] = await Promise.all([
+    import("@/features/app-runtime/ui/agent-chat-view"),
+    lazyMemexEditor.load(),
+    PromptTemplates.preload(),
+    AIChatModelSelectorDropdown.preload(),
+  ]);
+  return module.AppAgentChatView;
+});
 export const preloadAgentChatView = (): Promise<void> =>
   AgentChatView.preload();
+const PromptTemplates = lazySurface(
+  async () => (await import("@/features/prompt-templates/ui")).PromptTemplates,
+);
 const AIChatModelPickerOverlay = lazySurface(
   async () =>
     (await import("@/features/agent-chat/ui/model-controls"))
@@ -342,6 +352,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     checkAISubscriptionSetupIfMissing,
     showAISubscriptionSetupIfMissing,
   },
+  promptTemplates: { PromptTemplates },
   agentChat: {
     AgentChatView,
     AIChatModelPickerOverlay,

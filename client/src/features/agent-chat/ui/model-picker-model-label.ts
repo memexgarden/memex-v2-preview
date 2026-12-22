@@ -1,5 +1,5 @@
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
-import { formatAIChatModelNameWithoutProviderPrefix } from "../utils/model-provider-display";
+import { formatAIChatModelNameWithoutProviderPrefix } from "../types";
 
 export const getSelectedModelDisplayName = (
   model: AIChatSelectedModel,

@@ -6,6 +6,7 @@ import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-d
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatLogicProps } from "./ai-chat-logic-types";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
 import { AIChatReferenceCountersLogic } from "./ai-chat-reference-counters-logic";
 import { CHAT_TYPOGRAPHY_STYLE } from "@/features/shared-composer/types";
@@ -46,9 +47,9 @@ const ProviderConnectionOverlay = lazySurface(() =>
   ),
 );
 
-export const AgentChatView: FC<AgentChatViewProps> = (
-  props: AgentChatViewProps,
-) => {
+export const AgentChatView: FC<
+  AgentChatViewProps & Pick<AIChatLogicProps, "buildReferenceRuntime">
+> = (props) => {
   const context = useUIContext();
   // The global values AIChatLogic reacts to (auth gate) and
   // the ones render derives the model, credit and draft values from.

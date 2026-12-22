@@ -350,6 +350,7 @@ async function syncSharedThreadEntities(
     | "defaultChatModel"
     | "deps"
     | "fields"
+    | "getInputs"
     | "getSignal"
     | "getState"
     | "getViewSource"

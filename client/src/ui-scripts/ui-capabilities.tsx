@@ -1,5 +1,4 @@
 import {
-  forwardRef,
   Suspense,
   useContext,
   type ComponentProps,
@@ -9,9 +8,6 @@ import {
 } from "react";
 import type { SourceIcon } from "@/features/icons/source-icon";
 import type {
-  MemexEditorProps,
-  MemexEditorRef,
-  MemexEditorWithRuntimeProps,
   MemexEditorContext,
   MemexStaticContentProps,
 } from "@/features/editor/types";
@@ -99,6 +95,7 @@ import type {
   AIChatModelSelectorDropdownProps,
 } from "@/features/agent-chat/ui/model-controls";
 import type { ProviderConnectionOverlayProps } from "@/features/agent-chat/types";
+import type { PromptTemplatesProps } from "@/features/prompt-templates/types";
 import type { MemexMenuContentProps } from "@/features/help/ui/memex-menu-content";
 import type { MemexMenuOverlayProps } from "@/features/help/ui/memex-menu-overlay";
 import type { FeaturebaseSupportChatAction } from "@/features/help/utils/open-featurebase-chat";
@@ -260,6 +257,7 @@ export type ExtUICapabilities = {
     checkAISubscriptionSetupIfMissing: typeof checkAISubscriptionSetupIfMissing;
     showAISubscriptionSetupIfMissing: typeof showAISubscriptionSetupIfMissing;
   };
+  promptTemplates: { PromptTemplates: ComponentType<PromptTemplatesProps> };
   agentChat: {
     AgentChatView: ComponentType<AgentChatViewProps>;
     AIChatModelPickerOverlay: ComponentType<AIChatModelPickerOverlayProps>;
@@ -334,35 +332,31 @@ const LoadErrorAlert = ({ error }: { error: string | null }) =>
       {error}
     </Alert>
   );
-export const MemexEditor = forwardRef<MemexEditorRef, MemexEditorProps>(
-  (props, ref) => {
-    const { module, loadError } = useLazyUIModule(
-      lazyMemexEditor,
-      "Failed to load the editor",
-    );
+/** A component of a lazy module: nothing while it loads, the message after a failed load. */
+function lazyModuleComponent<Module, Props extends object>(
+  lazyModule: LazyUIModule<Module>,
+  errorContext: string,
+  select: (module: Module) => ComponentType<Props>,
+): FC<Props> {
+  return function LazyModuleComponent(props) {
+    const { module, loadError } = useLazyUIModule(lazyModule, errorContext);
     if (module == null) {
       return <LoadErrorAlert error={loadError} />;
     }
-    const EditorComponent = module.MemexEditor;
-    return <EditorComponent {...props} ref={ref} />;
-  },
+    const Component = select(module);
+    return <Component {...props} />;
+  };
+}
+export const MemexEditor = lazyModuleComponent(
+  lazyMemexEditor,
+  "Failed to load the editor",
+  (module) => module.MemexEditor,
 );
-MemexEditor.displayName = "MemexEditorCapability";
-export const MemexEditorWithRuntime = forwardRef<
-  MemexEditorRef,
-  MemexEditorWithRuntimeProps
->((props, ref) => {
-  const { module, loadError } = useLazyUIModule(
-    lazyMemexEditor,
-    "Failed to load the editor",
-  );
-  if (module == null) {
-    return <LoadErrorAlert error={loadError} />;
-  }
-  const EditorComponent = module.MemexEditorWithRuntime;
-  return <EditorComponent {...props} ref={ref} />;
-});
-MemexEditorWithRuntime.displayName = "MemexEditorWithRuntimeCapability";
+export const MemexEditorWithRuntime = lazyModuleComponent(
+  lazyMemexEditor,
+  "Failed to load the editor",
+  (module) => module.MemexEditorWithRuntime,
+);
 /**
  * A note or highlight document without an editor. Its renderer (tiptap,
  * ProseMirror) loads only when such content shows; the search results hold
@@ -390,21 +384,16 @@ export const SearchComponent: FC<SearchComponentProps> = (props) => {
   const SearchComponent = useUICapabilities().search.SearchComponent;
   return <SearchComponent {...props} />;
 };
-export const UniversalResultCard: FC<
-  ComponentProps<
-    typeof import("@/features/search/ui/result-cards").UniversalResultCard
-  >
-> = (props) => {
-  const { module, loadError } = useLazyUIModule(
-    lazySearchResultCards,
-    "Failed to load the result card",
-  );
-  if (module == null) {
-    return <LoadErrorAlert error={loadError} />;
-  }
-  const UniversalResultCard = module.UniversalResultCard;
-  return <UniversalResultCard {...props} />;
-};
+export const UniversalResultCard = lazyModuleComponent(
+  lazySearchResultCards,
+  "Failed to load the result card",
+  (module) => module.UniversalResultCard,
+);
+export const MemexReferenceChip = lazyModuleComponent(
+  lazyMemexEditor,
+  "Failed to load the editor",
+  (module) => module.MemexReferenceChip,
+);
 export const InPageSidebar: typeof import("@/features/in-page-ui/ui/sidebar").Sidebar =
   (props) => {
     const Sidebar = useUICapabilities().inPageUi.Sidebar;

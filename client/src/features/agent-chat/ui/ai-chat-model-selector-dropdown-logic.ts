@@ -8,7 +8,7 @@ import {
   type AIThinkingLevel,
 } from "@app/common/features/prompt-templates/storage/types";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
-import { formatAIChatModelNameWithoutProviderPrefix } from "../utils/model-provider-display";
+import { formatAIChatModelNameWithoutProviderPrefix } from "../types";
 import type { AIChatModelSelectorDropdownProps } from "./model-controls";
 import {
   AI_CHAT_MODEL_PICKER_FAVORITES_ID,

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { InfoIcon } from "@/features/icons";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { AgentChatView } from "@/features/agent-chat/ui";
+import { AppAgentChatView } from "@/features/app-runtime/ui/agent-chat-view";
+import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import { AgentChatComposerPreview } from "@/features/agent-chat/ui/agent-chat-composer-preview";
 import { ResponsiveDialogExamples } from "@/features/core/ui/components/responsive-dialog/examples";
 import {
@@ -99,7 +100,7 @@ export function ComponentPatterns() {
       >
         <Card>
           <div className="h-96 min-w-0">
-            <AgentChatView
+            <AppAgentChatView
               readOnly
               sharedThreadEntities={state.entities}
               displayContext="dashboard"
@@ -109,6 +110,7 @@ export function ComponentPatterns() {
           <CardPanel>
             <div className="mx-auto flex max-w-184 flex-col gap-2">
               <AgentChatComposerPreview
+                buildReferenceRuntime={buildReferenceRuntime}
                 ref={composer}
                 editorId="library-chat"
                 editable

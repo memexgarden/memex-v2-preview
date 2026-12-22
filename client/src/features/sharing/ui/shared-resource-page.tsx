@@ -9,7 +9,6 @@ import type {
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
 import type { Props as DashboardProps } from "@/features/dashboard/types";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
@@ -37,13 +36,6 @@ export interface SharedResourcePageProps {
     sharedSearchToken?: string;
     filterPosition: "right";
   }>;
-  AgentChatView: ComponentType<{
-    displayContext: "dashboard";
-    isUnifiedSurface: boolean;
-    readOnly: boolean;
-    agentSessionId: string;
-    sharedThreadEntities: ContentEntity[];
-  }>;
   ContentViewerPage: ComponentType<{
     context: OptionsContextType;
     sharedContentId?: string;
@@ -61,13 +53,13 @@ export const SharedResourcePage: FC<SharedResourcePageProps> = ({
   SharedViewWelcome,
   SharedResultSurface,
   SearchComponent,
-  AgentChatView,
   ContentViewerPage,
   sharedResourceId,
   token,
   optimisticVisitedLink: initialOptimisticLink,
 }) => {
   const context = useUIContext<OptionsContextType["globalLogic"]>();
+  const { AgentChatView } = context.uiCapabilities.agentChat;
   const globalState = useLogicState(context.globalLogic);
   const hasAuthSession = globalState.hasAuthSession;
   const currentUserId = globalState.user?.id;

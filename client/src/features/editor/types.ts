@@ -136,3 +136,5 @@ export interface ExternalReferenceSearchRequest {
 export type { MemexEditorWithRuntimeProps } from "./ui";
 export type { MemexEditorContext } from "./ui/contexts";
 export type { MemexStaticContentProps } from "./ui/static-content";
+export type BuildReferenceRuntime =
+  typeof import("./reference-utils").buildReferenceRuntime;

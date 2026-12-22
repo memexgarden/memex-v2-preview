@@ -58,3 +58,15 @@ export interface ProviderConnectionGateProps extends Pick<
 export type ProviderConnectionOverlayProps = ProviderConnectionGateProps & {
   onClose: () => void;
 };
+
+/** A model name without the provider before the colon. */
+export function formatAIChatModelNameWithoutProviderPrefix(
+  name: string,
+): string {
+  const trimmedName = name.trim();
+  const separatorIndex = trimmedName.indexOf(": ");
+
+  return separatorIndex >= 0
+    ? trimmedName.slice(separatorIndex + 2)
+    : trimmedName;
+}

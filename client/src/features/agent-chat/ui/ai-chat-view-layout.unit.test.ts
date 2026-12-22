@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import type { AIChatState } from "./ai-chat-logic-types";
 import { STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID } from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
@@ -138,6 +139,7 @@ describe("AIChatLogic thread history sidebar", () => {
     logic.receiveInputs({
       events: globalLogic.events,
       uiCapabilities: createAppUICapabilities(),
+      buildReferenceRuntime,
       displayContext: "dashboard",
       hasUser: true,
       hasAuthSession: true,

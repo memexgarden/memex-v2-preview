@@ -17,7 +17,15 @@ import { AppSurfaceRoute } from "./app-surface-route";
 
 type DashboardModule = typeof import("@/features/dashboard/ui");
 export type DashboardComponent = DashboardModule["Dashboard"];
-const SharedResourcePage = lazy(() => import("./shared-resource-page"));
+// The page shows a shared chat, so the chat code loads with it.
+const SharedResourcePage = lazy(() =>
+  Promise.all([
+    import("./shared-resource-page"),
+    import("@/ui-scripts/app-ui-capabilities").then((module) =>
+      module.preloadAgentChatView(),
+    ),
+  ]).then(([page]) => page),
+);
 const ViewRouteContent: FC<{
   context: OptionsContextType;
   Dashboard: DashboardComponent;

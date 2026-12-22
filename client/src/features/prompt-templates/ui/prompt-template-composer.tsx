@@ -11,9 +11,12 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { PromptTemplateComposerLogic } from "./prompt-template-composer-logic";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { SearchComponent, TagPicker } from "@/ui-scripts/ui-capabilities";
+import {
+  MemexEditor,
+  SearchComponent,
+  TagPicker,
+} from "@/ui-scripts/ui-capabilities";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { MemexEditor } from "@/features/editor/ui";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import {
@@ -22,10 +25,9 @@ import {
 } from "@/features/shared-composer/ui/composer";
 import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
 import {
-  AIChatModelSelectorDropdown,
-  formatModelSelectorLabel,
-} from "@/features/agent-chat/ui/model-controls";
-import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
+  formatAIChatModelNameWithoutProviderPrefix,
+  type AIChatModelPickerSource,
+} from "@/features/agent-chat/types";
 import type {
   ContentEntity,
   TagEntity,
@@ -81,6 +83,7 @@ export const PromptTemplateComposer = forwardRef<
   );
 
   const context = useUIContext();
+  const { AIChatModelSelectorDropdown } = context.uiCapabilities.agentChat;
   const globalState = useLogicState(context.globalLogic);
   const isMobile = globalState.isMobile;
   const logicInputs2 = {
@@ -123,7 +126,7 @@ export const PromptTemplateComposer = forwardRef<
   const selectedModelName =
     selectedModel?.name?.trim() || props.selectedModelName?.trim();
   const selectedModelLabel = selectedModelName
-    ? formatModelSelectorLabel(selectedModelName)
+    ? formatAIChatModelNameWithoutProviderPrefix(selectedModelName)
     : "Chat model";
 
   const mentionAction = (

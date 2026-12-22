@@ -62,7 +62,9 @@ async function startDashboardBoot(href: string): Promise<void> {
 function preloadAskCode(): void {
   void Promise.all([
     import("@/features/dashboard/ui/routes/dashboard-ai-chat-route"),
-    import("@/features/agent-chat/ui"),
+    import("@/features/app-runtime/ui/agent-chat-view"),
+    import("@/features/editor/ui"),
+    import("@/features/prompt-templates/ui"),
   ]).catch((error) => bootPrefetch.reportFailure(error, "ask-preload"));
 }
 

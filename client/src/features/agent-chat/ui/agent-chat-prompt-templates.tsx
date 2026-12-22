@@ -1,5 +1,4 @@
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { PromptTemplates } from "../../prompt-templates/ui";
 import type { AIChatLogic } from "./ai-chat-logic";
 import type {
   AIChatState,
@@ -22,6 +21,7 @@ export const AgentChatPromptTemplates = ({
   viewSource: AIChatViewSourceSnapshot;
 }) => {
   const context = useUIContext();
+  const { PromptTemplates } = context.uiCapabilities.promptTemplates;
   return (
     <PromptTemplates
       onTemplateSelect={(template) => {

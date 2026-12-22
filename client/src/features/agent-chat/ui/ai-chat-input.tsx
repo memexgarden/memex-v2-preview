@@ -2,7 +2,7 @@ import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/dev
 import { Suspense, forwardRef, type CSSProperties } from "react";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { MemexEditor, MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -17,7 +17,11 @@ import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-
 import { EditorVoiceInputTrigger } from "@/features/voice-input/ui/editor-voice-input";
 import { AIChatComposerVoiceFooter } from "./composer-voice-footer";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { SearchComponent, TagPicker } from "@/ui-scripts/ui-capabilities";
+import {
+  MemexEditor,
+  SearchComponent,
+  TagPicker,
+} from "@/ui-scripts/ui-capabilities";
 import { AtSignIcon, GlobeIcon, HashIcon } from "@/features/icons";
 import { AIChatInputModelSelector } from "./ai-chat-input-model-selector";
 import { AIChatInputPrimaryAction } from "./ai-chat-input-primary-action";

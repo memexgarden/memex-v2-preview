@@ -16,7 +16,6 @@ import {
 } from "../utils/chat-thread-message-view";
 import { extractAssistantReasoningByMessageId } from "./assistant-reasoning";
 import { extractSteeredMessagesByMessageId } from "./steered-messages";
-import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import {
   createInitialAgentChatState,
   getAgentChatState,
@@ -54,7 +53,7 @@ import { getLiveGlobalState, selectedModelSource } from "./ai-chat-view-source";
 
 export type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,
-  "deps" | "getState" | "resolveContentEntityByAnyId" | "setState"
+  "deps" | "getInputs" | "getState" | "resolveContentEntityByAnyId" | "setState"
 >;
 
 export async function loadThread(
@@ -209,6 +208,7 @@ export async function applyLoadedThreadEntities(
     | "defaultChatModel"
     | "deps"
     | "fields"
+    | "getInputs"
     | "getSignal"
     | "getState"
     | "getViewSource"
@@ -398,14 +398,16 @@ export function buildAssistantContentFromMarkdown(
       typeof node.attrs?.contentId === "string"
     ) {
       ensureReferenceCounterForRenderedContentId(ctx, node.attrs.contentId);
-      const runtime = buildReferenceRuntime(
-        { contentId: node.attrs.contentId },
-        "assistant",
-        ctx.deps.globalLogic,
-        ctx.deps.services.runtimeConfig,
-        "settled",
-        undefined,
-      );
+      const runtime = ctx
+        .getInputs()
+        .buildReferenceRuntime(
+          { contentId: node.attrs.contentId },
+          "assistant",
+          ctx.deps.globalLogic,
+          ctx.deps.services.runtimeConfig,
+          "settled",
+          undefined,
+        );
       return {
         ...node,
         attrs: {
