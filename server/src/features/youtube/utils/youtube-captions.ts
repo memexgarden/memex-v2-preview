@@ -1,0 +1,148 @@
+import type {
+  YoutubeContentEntity,
+  YoutubeVideoLikeContentEntity,
+} from "@app/common/features/page-interactions/types";
+import {
+  getYoutubePrimaryTranscriptMap,
+  updatePrimaryYoutubeVideoEntry,
+} from "@app/common/features/youtube/utils/media";
+import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
+import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
+import {
+  buildYoutubeNoSpeechTranscriptSegments,
+  normalizeLanguage,
+  toStoredTranscriptSegments,
+  withYoutubeTranscript,
+} from "./get-transcript-data";
+import type { YoutubeTranscriptDataDeps } from "./youtube-transcript-data-helpers";
+
+type YoutubeCaptionsDeps = Pick<
+  YoutubeTranscriptDataDeps,
+  "isMissingCaptionError"
+> & {
+  services: Pick<
+    YoutubeTranscriptDataDeps["services"],
+    "backendSentry" | "logger" | "youtubeTranscripts"
+  >;
+};
+
+export async function readYoutubeCaptions(
+  deps: YoutubeCaptionsDeps,
+  params: {
+    userId: string | null;
+    youtubeId: string;
+    language?: string;
+    currentEntity?: Partial<YoutubeVideoLikeContentEntity> | null;
+  },
+): Promise<Partial<YoutubeContentEntity>> {
+  const normalizedLanguage = normalizeLanguage(params.language ?? "en");
+  const currentEntity = params.currentEntity ?? {};
+  const transcriptMap = normalizeLocalizedTranscriptMap(
+    getYoutubePrimaryTranscriptMap(currentEntity),
+    {
+      defaultLanguage: normalizedLanguage,
+    },
+  );
+  const shouldFetchTranscript =
+    !Array.isArray(transcriptMap[normalizedLanguage]) ||
+    transcriptMap[normalizedLanguage].length === 0;
+
+  let transcriptError: unknown = null;
+  let hasNoCaptions = false;
+  const fetchedTranscript = shouldFetchTranscript
+    ? await deps.services.youtubeTranscripts
+        .fetchTranscript(params.youtubeId, normalizedLanguage)
+        .catch((error) => {
+          // The video has no captions: an expected state, which the
+          // user can resolve by generating a transcript from the audio.
+          if (deps.isMissingCaptionError(error)) {
+            hasNoCaptions = true;
+            return [];
+          }
+          deps.services.logger.error("Error fetching transcript", {
+            error,
+          });
+          transcriptError = error;
+          reportYoutubeEnrichmentIssue({
+            backendSentry: deps.services.backendSentry,
+            error,
+            stage: "fetch-transcript",
+            youtubeId: params.youtubeId,
+            userId: params.userId,
+            extras: {
+              language: normalizedLanguage,
+            },
+          });
+          return [];
+        })
+    : [];
+
+  const normalizedTranscript = toStoredTranscriptSegments(fetchedTranscript);
+
+  if (shouldFetchTranscript && normalizedTranscript.length > 0) {
+    transcriptMap[normalizedLanguage] = normalizedTranscript;
+  }
+
+  const hasMetadata = Object.keys(currentEntity).length > 0;
+  const hasStoredTranscript = Object.values(transcriptMap).some(
+    (segments) => Array.isArray(segments) && segments.length > 0,
+  );
+
+  if (shouldFetchTranscript && !hasStoredTranscript && hasNoCaptions) {
+    return {
+      media: updatePrimaryYoutubeVideoEntry(currentEntity, (currentVideo) => ({
+        type: "video",
+        ...currentVideo,
+        transcript: {},
+        transcript_status: "unavailable",
+      })),
+    };
+  }
+
+  if (
+    shouldFetchTranscript &&
+    !hasStoredTranscript &&
+    transcriptError == null &&
+    hasMetadata
+  ) {
+    transcriptMap[normalizedLanguage] =
+      buildYoutubeNoSpeechTranscriptSegments();
+  }
+
+  if (!hasStoredTranscript && !hasMetadata) {
+    if (transcriptError instanceof Error) {
+      throw transcriptError;
+    }
+    throw new Error(
+      transcriptError != null
+        ? `Error fetching transcript: ${String(transcriptError)}`
+        : "No transcript or video metadata returned from providers",
+    );
+  }
+
+  if (
+    shouldFetchTranscript &&
+    !hasStoredTranscript &&
+    transcriptError == null
+  ) {
+    reportYoutubeEnrichmentIssue({
+      backendSentry: deps.services.backendSentry,
+      error: new Error(
+        `No transcript available for youtube video ${params.youtubeId}`,
+      ),
+      stage: "transcript-unavailable",
+      youtubeId: params.youtubeId,
+      userId: params.userId,
+      extras: {
+        language: normalizedLanguage,
+        hasMetadata,
+      },
+    });
+  }
+
+  return Object.keys(transcriptMap).length > 0
+    ? {
+        media: withYoutubeTranscript(currentEntity, transcriptMap),
+      }
+    : {};
+}
