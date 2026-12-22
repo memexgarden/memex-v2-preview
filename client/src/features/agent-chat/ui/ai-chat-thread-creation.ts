@@ -302,7 +302,7 @@ export function getDraftTransferState(ctx: AIChatThreadCreationContext): {
   };
 }
 
-export function shouldConfirmNewThreadCreation(
+function shouldConfirmNewThreadCreation(
   ctx: AIChatThreadCreationContext,
 ): boolean {
   return hasNonEmptyDraftInput(ctx);

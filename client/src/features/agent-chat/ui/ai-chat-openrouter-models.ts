@@ -179,7 +179,7 @@ async function fetchAgentOpenRouterModels(
   return ctx.deps.bgModules.settings.fetchOpenRouterModels(modelIds);
 }
 
-export async function loadAvailableModels(
+async function loadAvailableModels(
   ctx: AIChatOpenRouterModelsContext,
 ): Promise<void> {
   const signal = ctx.fields.availableModelsRequest.start();

@@ -58,7 +58,7 @@ function setFollowUpDraftContent(
   });
 }
 
-export function enqueueFollowUpMessage(
+function enqueueFollowUpMessage(
   ctx: AIChatFollowUpQueueContext,
   messageId: number,
 ): string | null {
@@ -142,7 +142,7 @@ export async function steerNextQueuedFollowUpMessage(
   await steerQueuedFollowUpMessage(ctx, nextMessage.id);
 }
 
-export function reorderQueuedFollowUpMessage(
+function reorderQueuedFollowUpMessage(
   ctx: AIChatFollowUpQueueContext,
   sourceId: string,
   targetId: string,

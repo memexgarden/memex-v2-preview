@@ -80,7 +80,7 @@ export function applyChatInputs(
   }
 }
 
-export function syncAuthGateFromGlobalState(
+function syncAuthGateFromGlobalState(
   ctx: AIChatInitializationContext,
   globalState: Parameters<
     typeof deriveAIChatAuthGateState
@@ -287,7 +287,7 @@ export async function waitForInitialization(
   }
 }
 
-export async function syncSharedThreadEntities(
+async function syncSharedThreadEntities(
   ctx: AIChatInitializationContext,
   params: {
     entities: ContentEntity[];
