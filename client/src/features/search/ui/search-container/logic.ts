@@ -253,6 +253,7 @@ import { createSearchShareLinks } from "./search-share-links";
 import { createSearchEventStreams } from "./search-event-streams";
 import { createSearchLogicRuntime } from "./search-logic-runtime";
 import { createSearchDashboardPersistence } from "./search-dashboard-persistence";
+import { createSearchContainerWidth } from "./search-container-width";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -325,37 +326,20 @@ export class SearchLogic extends Logic<
     ...this.core,
     source: () => this.source,
   });
+  private readonly container = createSearchContainerWidth({
+    ...this.core,
+    runtime: this.runtime,
+    setViewMode: (...args) => this.setViewMode(...args),
+  });
   private inputsReady = false;
   private pendingScopeRefresh = false;
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
   private unresolvedDashboardViewDeepLinkId: string | undefined;
-  private containerElementBinding: {
-    ref: { current: HTMLDivElement | null };
-    isSurfaceActive: boolean | undefined;
-    callback: (element: HTMLDivElement | null) => void;
-  } | null = null;
-
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
     isSurfaceActive: boolean | undefined,
   ) {
-    if (
-      this.containerElementBinding == null ||
-      this.containerElementBinding.ref !== ref ||
-      this.containerElementBinding.isSurfaceActive !== isSurfaceActive
-    ) {
-      this.containerElementBinding = {
-        ref,
-        isSurfaceActive,
-        callback: (element) => {
-          ref.current = element;
-          this.setObservedContainerElement(
-            isSurfaceActive === false ? null : element,
-          );
-        },
-      };
-    }
-    return this.containerElementBinding.callback;
+    return this.container.getContainerElementRef(ref, isSurfaceActive);
   }
 
   constructor(deps: SearchLogicDeps) {
@@ -389,13 +373,6 @@ export class SearchLogic extends Logic<
 
   private lastNonPageContentScope: PersistedDashboardContentScope = "library";
   private hasUserChangedContentScope = false;
-
-  private observedContainerElement: HTMLDivElement | null = null;
-  private unobserveContainerResize: (() => void) | null = null;
-  private pendingContainerWidth: number | null = null;
-  private pendingContainerWidthTimeout: number | null = null;
-  private containerWidthHoldTimeout: number | null = null;
-  private containerWidthHoldTarget: number | null = null;
   private pendingExternalAgentRequest: {
     prompt: string;
     actionLabel: string;
@@ -501,110 +478,6 @@ export class SearchLogic extends Logic<
     }
 
     this.setState({ isSelectionViewActive });
-  }
-
-  private syncContainerResizeObserver() {
-    this.unobserveContainerResize?.();
-    this.unobserveContainerResize = null;
-    this.clearPendingContainerWidthUpdate();
-
-    const element = this.observedContainerElement;
-    if (element == null) {
-      return;
-    }
-
-    this.unobserveContainerResize = observeContainerWidth(
-      element,
-      (width, initial) => {
-        if (initial && this.containerWidthHoldTarget == null) {
-          this.setContainerWidth(width);
-        } else {
-          this.scheduleContainerWidthUpdate(width);
-        }
-      },
-    );
-  }
-
-  private clearPendingContainerWidthUpdate() {
-    this.pendingContainerWidth = null;
-    this.endContainerWidthHold();
-
-    if (this.pendingContainerWidthTimeout != null) {
-      window.clearTimeout(this.pendingContainerWidthTimeout);
-      this.pendingContainerWidthTimeout = null;
-    }
-  }
-
-  /**
-   * The docked sidebar column animates its width, so the results container
-   * resizes on every frame. The final width is known when the column
-   * toggles: lay the results out for it once and ignore the animated widths
-   * until the observed width reaches it (or a bounded wait runs out).
-   */
-  private holdContainerWidthForSidebarTransition(): void {
-    const sidebarState = this.currentInputs.controlledFilterSidebarState;
-    const element = this.observedContainerElement;
-    const sidebarWidth = sidebarState?.width;
-    if (
-      sidebarState == null ||
-      sidebarState.mode !== "locked" ||
-      sidebarWidth == null ||
-      element == null
-    ) {
-      return;
-    }
-    // A toggle during a running transition starts from the width that the
-    // previous toggle aimed at, not from a width in the middle of it.
-    const currentWidth =
-      this.containerWidthHoldTarget ?? element.getBoundingClientRect().width;
-    if (!Number.isFinite(currentWidth) || currentWidth <= 0) {
-      return;
-    }
-    this.clearPendingContainerWidthUpdate();
-    const targetWidth = sidebarState.isOpen
-      ? currentWidth - sidebarWidth
-      : currentWidth + sidebarWidth;
-    this.containerWidthHoldTarget = targetWidth;
-    this.setContainerWidth(targetWidth);
-    this.containerWidthHoldTimeout = window.setTimeout(() => {
-      this.endContainerWidthHold();
-      const settledWidth = element.getBoundingClientRect().width;
-      if (Number.isFinite(settledWidth) && settledWidth > 0) {
-        this.setContainerWidth(settledWidth);
-      }
-    }, SIDEBAR_TRANSITION_MS * 3);
-  }
-
-  private endContainerWidthHold() {
-    this.containerWidthHoldTarget = null;
-    if (this.containerWidthHoldTimeout != null) {
-      window.clearTimeout(this.containerWidthHoldTimeout);
-      this.containerWidthHoldTimeout = null;
-    }
-  }
-
-  private scheduleContainerWidthUpdate(width: number) {
-    if (this.containerWidthHoldTarget != null) {
-      if (Math.abs(width - this.containerWidthHoldTarget) > 0.5) {
-        return;
-      }
-      this.endContainerWidthHold();
-    }
-    this.pendingContainerWidth = width;
-
-    if (this.pendingContainerWidthTimeout != null) {
-      window.clearTimeout(this.pendingContainerWidthTimeout);
-    }
-
-    this.pendingContainerWidthTimeout = window.setTimeout(() => {
-      const nextWidth = this.pendingContainerWidth;
-      this.pendingContainerWidth = null;
-      this.pendingContainerWidthTimeout = null;
-
-      if (nextWidth != null) {
-        this.setContainerWidth(nextWidth);
-      }
-    }, CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS);
   }
 
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
@@ -763,7 +636,7 @@ export class SearchLogic extends Logic<
       previous.controlledFilterSidebarState.isOpen !==
         inputs.controlledFilterSidebarState?.isOpen
     ) {
-      this.holdContainerWidthForSidebarTransition();
+      this.container.holdContainerWidthForSidebarTransition();
       if (inputs.controlledFilterSidebarState?.isOpen === true) {
         this.releaseDeferredFilterSidebarData();
       }
@@ -2102,7 +1975,7 @@ export class SearchLogic extends Logic<
     }
     this.applyInitialInputs();
     // The element's ref is not set again when this Logic restarts.
-    this.syncContainerResizeObserver();
+    this.container.syncContainerResizeObserver();
     const benchmark = getDashboardLoadBenchmark();
     benchmark?.mark("search-logic:initialize:start");
 
@@ -3516,36 +3389,8 @@ export class SearchLogic extends Logic<
     });
     this.handleSelect(entity);
   };
-
-  setContainerWidth = (containerWidth: number) => {
-    if (this.state.containerWidth === containerWidth) {
-      return;
-    }
-
-    if (this.state.viewMode === "grid") {
-      const currentLayout = calculateSearchResultsGridLayout({
-        containerWidth: this.state.containerWidth,
-        isFullWidthGrid: this.currentInputs.isUnifiedSurface === true,
-        maxColumnCount: this.state.gridMaxColumnCount ?? undefined,
-      });
-      const nextLayout = calculateSearchResultsGridLayout({
-        containerWidth,
-        isFullWidthGrid: this.currentInputs.isUnifiedSurface === true,
-        maxColumnCount: this.state.gridMaxColumnCount ?? undefined,
-      });
-
-      if (currentLayout.layoutSignature === nextLayout.layoutSignature) {
-        return;
-      }
-    }
-
-    this.setState({ containerWidth });
-  };
-
-  setObservedContainerElement = (element: HTMLDivElement | null) => {
-    this.observedContainerElement = element;
-    this.syncContainerResizeObserver();
-  };
+  setContainerWidth = this.container.setContainerWidth;
+  setObservedContainerElement = this.container.setObservedContainerElement;
 
   protected async onCleanup(): Promise<void> {
     this.inputsReady = false;
@@ -3569,9 +3414,9 @@ export class SearchLogic extends Logic<
       window.clearTimeout(this.pendingWebDomainFilterSearchTimeout);
       this.pendingWebDomainFilterSearchTimeout = null;
     }
-    this.clearPendingContainerWidthUpdate();
-    this.unobserveContainerResize?.();
-    this.unobserveContainerResize = null;
+    this.container.clearPendingContainerWidthUpdate();
+    this.runtime.unobserveContainerResize?.();
+    this.runtime.unobserveContainerResize = null;
     await this.streams.abortActiveSearchStreams();
   }
 
@@ -6223,14 +6068,7 @@ export class SearchLogic extends Logic<
     this.persist.persistDashboardGridMaxColumnCount(nextGridMaxColumnCount);
     this.events.emitDetached({ type: "stateChanged", state: this.state });
   };
-
-  setViewWidth = (width: number) => {
-    if (width > 700 && this.state.viewMode !== "grid") {
-      this.setViewMode("grid");
-    } else if (width < 500 && this.state.viewMode !== "list") {
-      this.setViewMode("list");
-    }
-  };
+  setViewWidth = this.container.setViewWidth;
 
   showNotes = (
     contentId: string,
@@ -7109,7 +6947,7 @@ export class SearchLogic extends Logic<
     if (
       this.hasScheduledResultCardPreload ||
       (displayContext !== "dashboard" && displayContext !== "sidebar") ||
-      this.containerElementBinding?.isSurfaceActive === false ||
+      this.runtime.containerElementBinding?.isSurfaceActive === false ||
       this.signal.aborted ||
       committed.isHoldingResults ||
       (committed.loadState !== "success" && committed.loadState !== "error")
@@ -7120,13 +6958,13 @@ export class SearchLogic extends Logic<
     void preloadResultCardModulesInBackground({
       signal: this.signal,
       deviceInfo: this.deps.globalLogic.state.deviceInfo,
-      scrollRoot: this.observedContainerElement,
+      scrollRoot: this.runtime.observedContainerElement,
       isBusy: () =>
         this.runtime.activeSearchStreams.size > 0 ||
         this.warmUpSearchInFlight ||
         this.state.loadState === "running" ||
         this.state.loadMoreState === "running" ||
-        this.containerElementBinding?.isSurfaceActive === false,
+        this.runtime.containerElementBinding?.isSurfaceActive === false,
       onError: (error, context) => {
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
