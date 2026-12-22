@@ -1,3 +1,4 @@
+import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { Content, Editor, JSONContent } from "@tiptap/react";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type {
@@ -55,6 +56,26 @@ export type AddMentionOptions = {
   replaceEmptyEditor?: boolean;
   appendIfNotEditable?: boolean;
 };
+
+/** Where an open suggestion popup shows, and what the user typed for it. */
+export type EditorPopupState = {
+  isActive: boolean;
+  query: string;
+  position: { x: number; y: number };
+} | null;
+
+/** The state of the editor Logic that the component reads. */
+export interface MemexEditorState {
+  bootstrapEditorState: TaskState;
+  bootstrapEditorError: string | null;
+  isEditorReady: boolean;
+  pendingEdits: boolean;
+  initialContent?: Content;
+  mentionState: EditorPopupState;
+  tagPickerState: EditorPopupState;
+  isInitialCommandBootstrapComplete: boolean;
+  isInitialDocumentPaintReady: boolean;
+}
 
 export interface MemexEditorProps extends Omit<
   MemexEditorLogicProps,

@@ -1,14 +1,11 @@
-import { countReferenceNodes } from "./reference-node-count";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import { type Content, type Editor, type JSONContent } from "@tiptap/react";
+import { type Content, type Editor } from "@tiptap/react";
 import { exitSuggestion } from "@tiptap/suggestion";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { MemexContentEntityResolver } from "./content-entity-resolver";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
-import { removeVoiceProcessingPlaceholder } from "./extensions/voice-processing-placeholder-extension";
 import { observeComposerSoftwareKeyboard } from "./t3-composer-keyboard";
 import { watchReferenceDisplaySources } from "./reference-display-sources";
 import type {
@@ -17,9 +14,11 @@ import type {
 } from "@/features/dashboard/types";
 import { createContentEntityResolverFromState } from "./content-entity-resolver";
 import type {
+  EditorPopupState,
   MemexEditorDependencies,
   MemexEditorLogicProps,
   MemexEditorRef,
+  MemexEditorState,
 } from "./types";
 import { mentionSuggestionPluginKey } from "./suggestion-extensions";
 import { createEditorActions } from "./utils/editor-actions";
@@ -27,39 +26,23 @@ import { isAskAiDebugEnabled } from "./utils/ask-ai-debug";
 import { runPendingEditorCommands } from "./utils/editor-bootstrap";
 import { runEditorCommand } from "./utils/editor-commands";
 import { createEditorRef } from "./utils/editor-ref";
+import { showInputsInEditor } from "./utils/editor-input-sync";
+import { blurEditorOnOutsideMouseDown } from "./utils/outside-mouse-down";
 import { trimEditorContent } from "./trim-editor-content";
 import {
-  createContentEntityResolverWithAdditionalEntities,
-  getInitialEditorDocumentCommand,
+  createInitialEditorState,
+  readInitialEditorDocument,
   type InitialEditorDocumentCommand,
 } from "./utils/initial-editor-document";
 import { convertContentForInputs } from "./utils/editor-runtime-content";
-import {
-  insertReferenceContent,
-  insertMentionFromEntity,
-  insertTagReference,
-} from "./utils/insert-editor-reference";
-import {
-  appendStructuredContent,
-  appendText,
-  insertStructuredContentAtCursor,
-} from "./utils/editor-content-edits";
-import {
-  blurEditor,
-  moveIntoEmptyParagraphAfterReference,
-} from "./utils/editor-focus";
+import { blurEditor } from "./utils/editor-focus";
 import { type EditorSelectionRange } from "./utils/editor-selection";
 import {
   cacheEditorSelectionRange,
-  captureCurrentSelection,
   type EditorContext,
   getCurrentLiveEditor,
 } from "./utils/live-editor";
-import {
-  insertAndUploadImage,
-  insertImageFromBase64,
-  updateReferenceNodeAttrs,
-} from "./utils/editor-image-upload";
+import { listenToEditorSelection } from "./utils/editor-listeners";
 import { listenToPageImageDrags } from "./utils/page-image-drags";
 import {
   type EditorPopup,
@@ -73,24 +56,6 @@ import {
   insertSelectedTag,
   type SelectedMention,
 } from "./utils/selected-suggestion";
-
-type PopupState = {
-  isActive: boolean;
-  query: string;
-  position: { x: number; y: number };
-} | null;
-
-interface MemexEditorState {
-  bootstrapEditorState: TaskState;
-  bootstrapEditorError: string | null;
-  isEditorReady: boolean;
-  pendingEdits: boolean;
-  initialContent?: Content;
-  mentionState: PopupState;
-  tagPickerState: PopupState;
-  isInitialCommandBootstrapComplete: boolean;
-  isInitialDocumentPaintReady: boolean;
-}
 
 export class MemexEditorLogic extends Logic<
   MemexEditorDependencies & { initialInputs: MemexEditorLogicProps },
@@ -124,14 +89,11 @@ export class MemexEditorLogic extends Logic<
   private editorBootstrapPromise: Promise<void> | undefined;
   private hasNotifiedInitialDisplayReady = false;
   private hadActiveExternalReferenceSearch = false;
-  private initialDocumentCommand:
-    InitialEditorDocumentCommand | null | undefined;
-  private fallbackContentEntityResolver: {
-    globalLogic: ExtUIContextType["globalLogic"];
-    resolver: MemexContentEntityResolver;
-  } | null = null;
-  private initialDocumentContentEntityResolver: MemexContentEntityResolver | null =
-    null;
+  private readonly initialDocumentCommand: InitialEditorDocumentCommand | null;
+  private readonly fallbackContentEntityResolver =
+    createContentEntityResolverFromState(() => this.deps.globalLogic.state);
+  private initialDocumentContentEntityResolver: MemexContentEntityResolver | null;
+  private editorListenersCleanup: (() => void) | null = null;
   private pageImageDragCleanup: (() => void) | null = null;
   private notesOutsideMouseDownCleanup: (() => void) | null = null;
   private editorRefValue: MemexEditorRef | null = null;
@@ -140,71 +102,24 @@ export class MemexEditorLogic extends Logic<
     mention: { isOpen: false, hasInteracted: false },
     tagPicker: { isOpen: false, hasInteracted: false },
   };
-  private readonly handleEditorSelectionUpdate = ({
-    editor,
-  }: {
-    editor: Editor;
-  }) => {
-    captureCurrentSelection(this.editorContext, editor);
-  };
-  private readonly handleEditorBlur = ({ editor }: { editor: Editor }) => {
-    captureCurrentSelection(this.editorContext, editor);
-  };
-  private readonly handleEditorFocus = ({ editor }: { editor: Editor }) => {
-    if (this.currentInputs.context === "notes" && editor.isEditable) {
-      this.deps.globalLogic.setActiveEditorId(this.currentInputs.editorId);
-    }
-    this.currentInputs.onFocus?.();
-    moveIntoEmptyParagraphAfterReference(editor);
-  };
-
   constructor(
     deps: MemexEditorDependencies & {
       initialInputs: MemexEditorLogicProps;
     },
   ) {
     const props = deps.initialInputs;
-    const initialDocumentCommand = getInitialEditorDocumentCommand({
-      globalLogic: deps.globalLogic,
-      editorId: props.editorId,
-    });
-    const initialDocumentContentEntityResolver =
-      createContentEntityResolverWithAdditionalEntities({
-        resolver:
-          props.contentEntityResolver ??
-          createContentEntityResolverFromState(() => deps.globalLogic.state),
-        contentEntities: initialDocumentCommand?.contentEntities,
-      });
-    const initialDocumentRuntimeContent = initialDocumentCommand
-      ? convertContentForInputs({
-          content: initialDocumentCommand.content,
-          inputs: props,
-          deps: deps,
-          contentEntityResolver: initialDocumentContentEntityResolver,
-        })
-      : undefined;
+    const initialDocument = readInitialEditorDocument({ deps, inputs: props });
     super({
       deps,
-      initialState: {
-        bootstrapEditorState: "pristine",
-        bootstrapEditorError: null,
-        isEditorReady: false,
-        pendingEdits: false,
-        initialContent: initialDocumentRuntimeContent ?? props.content,
-        mentionState: null,
-        tagPickerState: null,
-        isInitialCommandBootstrapComplete:
-          deps.globalLogic.hasPendingEditorCommands?.(props.editorId) !== true,
-        isInitialDocumentPaintReady:
-          countReferenceNodes(initialDocumentRuntimeContent as JSONContent) ===
-          0,
-      },
+      initialState: createInitialEditorState({
+        deps,
+        inputs: props,
+        initialDocument,
+      }),
     });
-    this.initialDocumentCommand = initialDocumentCommand;
-    if (initialDocumentCommand) {
-      this.initialDocumentContentEntityResolver =
-        initialDocumentContentEntityResolver;
-    }
+    this.initialDocumentCommand = initialDocument?.command ?? null;
+    this.initialDocumentContentEntityResolver =
+      initialDocument?.contentEntityResolver ?? null;
   }
 
   protected async onInitialize() {
@@ -259,77 +174,59 @@ export class MemexEditorLogic extends Logic<
   }
 
   getInitialDocumentContentEntityResolver(): MemexContentEntityResolver {
-    if (this.initialDocumentContentEntityResolver) {
-      return this.initialDocumentContentEntityResolver;
-    }
-    this.initialDocumentContentEntityResolver =
-      createContentEntityResolverWithAdditionalEntities({
-        resolver: this.getContentEntityResolver(),
-        contentEntities: this.getInitialDocumentCommand()?.contentEntities,
-      });
+    this.initialDocumentContentEntityResolver ??=
+      this.getContentEntityResolver();
     return this.initialDocumentContentEntityResolver;
   }
 
   getRuntimeContent(): Content | undefined {
-    const content = this.currentInputs.content;
-    if (!content || typeof content === "string") return content;
-    return convertContentForInputs({
-      content,
-      inputs: this.currentInputs,
-      deps: this.deps,
-      contentEntityResolver: this.getContentEntityResolver(),
-    });
+    return this.convertContent(this.currentInputs.content, () =>
+      this.getContentEntityResolver(),
+    );
   }
 
   getInitialDocumentRuntimeContent(): Content | undefined {
-    const command = this.getInitialDocumentCommand();
-    if (!command) return undefined;
-    return convertContentForInputs({
-      content: command.content,
-      inputs: this.currentInputs,
-      deps: this.deps,
-      contentEntityResolver: this.getInitialDocumentContentEntityResolver(),
-    });
+    const command = this.initialDocumentCommand;
+    return command ? this.toRuntimeContent(command.content) : undefined;
   }
 
   getEditorInitialContent(): Content | undefined {
     return this.getInitialDocumentRuntimeContent() ?? this.getRuntimeContent();
   }
 
-  private getInitialDocumentCommand(): InitialEditorDocumentCommand | null {
-    if (this.initialDocumentCommand === undefined) {
-      this.initialDocumentCommand = getInitialEditorDocumentCommand({
-        globalLogic: this.deps.globalLogic,
-        editorId: this.currentInputs.editorId,
-      });
-    }
-    return this.initialDocumentCommand;
+  private toRuntimeContent(content: Content): Content {
+    return this.convertContent(content, () =>
+      this.getInitialDocumentContentEntityResolver(),
+    );
+  }
+
+  private convertContent<T extends Content | undefined>(
+    content: T,
+    getContentEntityResolver: () => MemexContentEntityResolver,
+  ): T | Content {
+    if (!content || typeof content === "string") return content;
+    return convertContentForInputs({
+      content,
+      inputs: this.currentInputs,
+      deps: this.deps,
+      contentEntityResolver: getContentEntityResolver(),
+    });
   }
 
   private getContentEntityResolver(): MemexContentEntityResolver {
-    if (this.currentInputs.contentEntityResolver) {
-      return this.currentInputs.contentEntityResolver;
-    }
-    if (
-      !this.fallbackContentEntityResolver ||
-      this.fallbackContentEntityResolver.globalLogic !== this.deps.globalLogic
-    ) {
-      this.fallbackContentEntityResolver = {
-        globalLogic: this.deps.globalLogic,
-        resolver: createContentEntityResolverFromState(
-          () => this.deps.globalLogic.state,
-        ),
-      };
-    }
-    return this.fallbackContentEntityResolver.resolver;
+    return (
+      this.currentInputs.contentEntityResolver ??
+      this.fallbackContentEntityResolver
+    );
   }
 
   setEditor(editor: Editor) {
-    if (this.editor && this.editor !== editor) {
-      this.detachEditorListeners(this.editor);
-    }
+    this.stopEditorListeners();
     this.editor = editor;
-    this.attachEditorListeners(editor);
+    this.editorListenersCleanup = listenToEditorSelection(
+      this.editorContext,
+      editor,
+    );
     this.setState({ isEditorReady: true });
     this.refreshEditorFromInputs();
     this.refreshNotesOutsideMouseDownListener();
@@ -340,30 +237,20 @@ export class MemexEditorLogic extends Logic<
       return;
     }
 
-    const activeEditor = editorToClear ?? this.editor;
-    if (activeEditor) {
-      this.detachEditorListeners(activeEditor);
-    }
+    this.stopEditorListeners();
     this.editor = null;
     this.lastKnownSelection = null;
     this.setState({ isEditorReady: false });
   }
 
-  private attachEditorListeners(editor: Editor) {
-    editor.on("selectionUpdate", this.handleEditorSelectionUpdate);
-    editor.on("blur", this.handleEditorBlur);
-    editor.on("focus", this.handleEditorFocus);
-  }
-
-  private detachEditorListeners(editor: Editor) {
-    editor.off("selectionUpdate", this.handleEditorSelectionUpdate);
-    editor.off("blur", this.handleEditorBlur);
-    editor.off("focus", this.handleEditorFocus);
-  }
-
   protected async onCleanup() {
     this.releaseEditorOwnership();
-    if (this.editor) this.detachEditorListeners(this.editor);
+    this.stopEditorListeners();
+  }
+
+  private stopEditorListeners() {
+    this.editorListenersCleanup?.();
+    this.editorListenersCleanup = null;
   }
 
   private releaseEditorOwnership() {
@@ -372,6 +259,17 @@ export class MemexEditorLogic extends Logic<
     if (this.hadActiveExternalReferenceSearch) {
       this.closeExternalReferenceSearch();
     }
+    this.unregisterEditorRef();
+  }
+
+  private registerEditorRef() {
+    this.deps.globalLogic.registerEditor?.(
+      this.currentInputs.editorId,
+      this.getEditorRef(),
+    );
+  }
+
+  private unregisterEditorRef() {
     if (
       this.deps.globalLogic.getEditor?.(this.currentInputs.editorId) ===
       this.getEditorRef()
@@ -387,10 +285,7 @@ export class MemexEditorLogic extends Logic<
       this.attachDragListeners();
       this.refreshNotesOutsideMouseDownListener();
       if (this.editor) {
-        this.deps.globalLogic.registerEditor?.(
-          this.currentInputs.editorId,
-          this.getEditorRef(),
-        );
+        this.registerEditorRef();
       }
       const pendingEditor = this.pendingCreatedEditor;
       if (pendingEditor) {
@@ -410,36 +305,13 @@ export class MemexEditorLogic extends Logic<
     }
     if (!editor) return;
 
-    if (this.currentInputs.highlightQuery !== undefined) {
-      const searchHighlight = editor.extensionManager.extensions.find(
-        (extension) => extension.name === "searchHighlight",
-      );
-      if (searchHighlight) {
-        searchHighlight.options.query = this.currentInputs.highlightQuery;
-      }
-      editor.view.dispatch(editor.state.tr);
-    }
-    // Tiptap emits an update on every setEditable call, which reaches
-    // onContentChanged; a host that stores the content then renders again.
-    const editable = !!this.currentInputs.editable;
-    if (editor.isEditable !== editable) editor.setEditable(editable);
-
-    const isActiveEditor =
-      this.deps.globalLogic.state.activeEditorId ===
-      this.currentInputs.editorId;
-    const shouldSyncEditorContent =
-      this.state.isInitialCommandBootstrapComplete &&
-      this.state.bootstrapEditorState !== "running" &&
-      this.currentInputs.isStreaming !== true &&
-      !this.currentInputs.editable &&
-      !isActiveEditor;
-    if (
-      shouldSyncEditorContent &&
-      runtimeContent != null &&
-      JSON.stringify(editor.getJSON()) !== JSON.stringify(runtimeContent)
-    ) {
-      editor.commands.setContent(runtimeContent);
-    }
+    showInputsInEditor(this.editorContext, {
+      editor,
+      runtimeContent,
+      canReplaceContent:
+        this.state.isInitialCommandBootstrapComplete &&
+        this.state.bootstrapEditorState !== "running",
+    });
 
     if (!this.currentInputs.focusWhenReady) {
       this.autoFocusTarget = null;
@@ -456,29 +328,11 @@ export class MemexEditorLogic extends Logic<
     this.detachNotesOutsideMouseDownListener();
     const wrapper = this.editorWrapper;
     const editor = getCurrentLiveEditor(this.editorContext);
-    const ownerDocument = wrapper?.ownerDocument;
-    if (
-      this.currentInputs.context !== "notes" ||
-      !wrapper ||
-      !editor ||
-      !ownerDocument
-    ) {
-      return;
-    }
-    const onMouseDown = (event: MouseEvent) => {
-      if (event.composedPath().includes(wrapper)) return;
-      const selection = ownerDocument.getSelection();
-      const hasEditorSelection =
-        selection != null &&
-        (wrapper.contains(selection.anchorNode) ||
-          wrapper.contains(selection.focusNode));
-      if (!editor.isFocused && !hasEditorSelection) return;
-      editor.view.dom.blur();
-      selection?.removeAllRanges();
-    };
-    ownerDocument.addEventListener("mousedown", onMouseDown, true);
-    this.notesOutsideMouseDownCleanup = () =>
-      ownerDocument.removeEventListener("mousedown", onMouseDown, true);
+    if (this.currentInputs.context !== "notes" || !wrapper || !editor) return;
+    this.notesOutsideMouseDownCleanup = blurEditorOnOutsideMouseDown({
+      wrapper,
+      editor,
+    });
   }
 
   private detachNotesOutsideMouseDownListener() {
@@ -508,16 +362,6 @@ export class MemexEditorLogic extends Logic<
       executeEditorCommand: this.executeEditorCommand,
     });
     return this.editorRefValue;
-  }
-
-  private toRuntimeContent(content: Content): Content {
-    if (!content || typeof content === "string") return content;
-    return convertContentForInputs({
-      content,
-      inputs: this.currentInputs,
-      deps: this.deps,
-      contentEntityResolver: this.getInitialDocumentContentEntityResolver(),
-    });
   }
 
   private confirmEditFromRef(options?: EditorConfirmEditOptions) {
@@ -572,12 +416,7 @@ export class MemexEditorLogic extends Logic<
       });
     }
     this.clearEditor(editor);
-    if (
-      this.deps.globalLogic.getEditor?.(this.currentInputs.editorId) ===
-      this.getEditorRef()
-    ) {
-      this.deps.globalLogic.registerEditor?.(this.currentInputs.editorId, null);
-    }
+    this.unregisterEditorRef();
   }
 
   private async handleCreatedEditor(editor: Editor) {
@@ -602,10 +441,7 @@ export class MemexEditorLogic extends Logic<
     }
     if (signal.aborted) return;
     this.setEditor(editor);
-    this.deps.globalLogic.registerEditor?.(
-      this.currentInputs.editorId,
-      this.getEditorRef(),
-    );
+    this.registerEditorRef();
     this.editorBootstrapPromise = this.executeTask(
       "bootstrapEditor",
       async () => {
@@ -635,7 +471,7 @@ export class MemexEditorLogic extends Logic<
     return runPendingEditorCommands(this.editorContext, {
       editor,
       signal,
-      initialCommand: this.getInitialDocumentCommand(),
+      initialCommand: this.initialDocumentCommand,
       getEditorWrapper: () => this.editorWrapper,
       executeCommand: this.executeEditorCommand,
       onDisplayReady: () => this.notifyInitialDisplayReady(),
@@ -747,17 +583,17 @@ export class MemexEditorLogic extends Logic<
     this.setTagPickerState(null);
   }
 
-  private setMentionState(state: PopupState) {
+  private setMentionState(state: EditorPopupState) {
     this.setState({ mentionState: state });
     this.notePopupState("mention", state);
   }
 
-  private setTagPickerState(state: PopupState) {
+  private setTagPickerState(state: EditorPopupState) {
     this.setState({ tagPickerState: state });
     this.notePopupState("tagPicker", state);
   }
 
-  private notePopupState(popup: EditorPopup, state: PopupState) {
+  private notePopupState(popup: EditorPopup, state: EditorPopupState) {
     this.popups[popup].isOpen = state?.isActive || false;
     if (!state?.isActive) this.popups[popup].hasInteracted = false;
   }

@@ -1,4 +1,4 @@
-import type { JSONContent } from "@tiptap/react";
+import type { Content, JSONContent } from "@tiptap/react";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   EditorCommandRequest,
@@ -6,9 +6,17 @@ import type {
 } from "@/features/dashboard/types";
 import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
 import {
+  createContentEntityResolverFromState,
   resolveContentEntityByAnyIdFromCache,
   type MemexContentEntityResolver,
 } from "../content-entity-resolver";
+import type {
+  MemexEditorDependencies,
+  MemexEditorLogicProps,
+  MemexEditorState,
+} from "../types";
+import { countReferenceNodes } from "../reference-node-count";
+import { convertContentForInputs } from "./editor-runtime-content";
 
 export type InitialEditorDocumentCommand = {
   command: EditorCommandRequest;
@@ -17,7 +25,7 @@ export type InitialEditorDocumentCommand = {
   bootstrappedOperations: EditorOperation[];
 };
 
-export function getInitialEditorDocumentCommand(params: {
+function getInitialEditorDocumentCommand(params: {
   globalLogic: BaseGlobalUILogicType;
   editorId: string;
 }): InitialEditorDocumentCommand | null {
@@ -65,7 +73,7 @@ export function getInitialEditorDocumentCommand(params: {
   };
 }
 
-export function createContentEntityResolverWithAdditionalEntities(params: {
+function createContentEntityResolverWithAdditionalEntities(params: {
   resolver: MemexContentEntityResolver;
   contentEntities?: ContentEntity[];
 }): MemexContentEntityResolver {
@@ -89,3 +97,68 @@ export function createContentEntityResolverWithAdditionalEntities(params: {
       params.resolver.resolveContentEntityByAnyId<T>(id),
   };
 }
+
+type InitialEditorDocument = {
+  command: InitialEditorDocumentCommand;
+  contentEntityResolver: MemexContentEntityResolver;
+  runtimeContent: Content;
+};
+
+/**
+ * The first document of an editor that a queued command opens, with the
+ * entities that the command brings. The editor shows it before it runs commands.
+ */
+export function readInitialEditorDocument({
+  deps,
+  inputs,
+}: {
+  deps: Pick<MemexEditorDependencies, "globalLogic"> & {
+    services: Pick<MemexEditorDependencies["services"], "runtimeConfig">;
+  };
+  inputs: MemexEditorLogicProps;
+}): InitialEditorDocument | null {
+  const command = getInitialEditorDocumentCommand({
+    globalLogic: deps.globalLogic,
+    editorId: inputs.editorId,
+  });
+  if (!command) return null;
+  const contentEntityResolver =
+    createContentEntityResolverWithAdditionalEntities({
+      resolver:
+        inputs.contentEntityResolver ??
+        createContentEntityResolverFromState(() => deps.globalLogic.state),
+      contentEntities: command.contentEntities,
+    });
+  return {
+    command,
+    contentEntityResolver,
+    runtimeContent: convertContentForInputs({
+      content: command.content,
+      inputs,
+      deps,
+      contentEntityResolver,
+    }),
+  };
+}
+
+export const createInitialEditorState = ({
+  deps,
+  inputs,
+  initialDocument,
+}: {
+  deps: Pick<MemexEditorDependencies, "globalLogic">;
+  inputs: Pick<MemexEditorLogicProps, "content" | "editorId">;
+  initialDocument: InitialEditorDocument | null;
+}): MemexEditorState => ({
+  bootstrapEditorState: "pristine",
+  bootstrapEditorError: null,
+  isEditorReady: false,
+  pendingEdits: false,
+  initialContent: initialDocument?.runtimeContent ?? inputs.content,
+  mentionState: null,
+  tagPickerState: null,
+  isInitialCommandBootstrapComplete:
+    deps.globalLogic.hasPendingEditorCommands?.(inputs.editorId) !== true,
+  isInitialDocumentPaintReady:
+    countReferenceNodes(initialDocument?.runtimeContent as JSONContent) === 0,
+});
