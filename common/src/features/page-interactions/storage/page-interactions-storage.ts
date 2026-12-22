@@ -50,7 +50,6 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
 import {
   type SearchAnchorEmbedding,
   type SearchAnchorGroup,
@@ -227,12 +226,12 @@ import {
   getUserOwnedSelectorIdsReferencedByAnnotation,
   getSelectorIdsWithNoNonAnchorReferences,
 } from "./content-deletion-storage";
-import { type SearchChunkAnchorRow } from "./search-chunk-window-storage";
 import {
   getSearchChunkContexts,
   getSearchChunkMatchContexts,
   getPreferredSummaryChunkContext,
 } from "./search-chunk-context-storage";
+import { getAgentSourceContentBlocks } from "./agent-source-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -270,18 +269,6 @@ function getLeadingMemexReferenceContentId(content: unknown): string | null {
     ? contentId.trim()
     : null;
 }
-
-type AgentSourceSearchChunkRow = {
-  id: string;
-  strategy_version: number;
-  ordinal: number;
-  text: string;
-};
-
-export type AgentSourceContentBlock = {
-  id: string;
-  text: string;
-};
 
 type AIChatContextReferenceRelationshipType =
   "chunks" | "selector" | "reference" | "reply";
@@ -866,158 +853,10 @@ export class PageInteractionsStorage {
     return this.deps.storage.rpc(rpcName, payload);
   }
 
-  async getAgentSourceContentBlocks(
-    contentEntityId: string,
-  ): Promise<AgentSourceContentBlock[]> {
-    const pageSize = 100;
-    const blocks: AgentSourceContentBlock[] = [];
-    let currentStrategyVersion: number | undefined;
-    let offset = 0;
-
-    for (;;) {
-      const query = this.deps.storage
-        .from("content_search_chunks")
-        .select("id, strategy_version, ordinal, text:chunk_text")
-        .eq("content_entity_id", contentEntityId)
-        .eq("strategy_key", "canonical-chunks")
-        .order("strategy_version", { ascending: false })
-        .order("ordinal", { ascending: true })
-        .order("id", { ascending: true });
-      if (currentStrategyVersion != null) {
-        query.eq("strategy_version", currentStrategyVersion);
-      }
-      const { data, error } = await query.range(offset, offset + pageSize - 1);
-      if (error) throw error;
-
-      currentStrategyVersion ??= data?.[0]?.strategy_version;
-      if (currentStrategyVersion == null) {
-        throw new Error(
-          `Full content is unavailable for ${contentEntityId}: no persisted canonical blocks`,
-        );
-      }
-      const chunks = (data ?? [])
-        .filter((row) => row.strategy_version === currentStrategyVersion)
-        .map((row) => ({ ...row, text: requireSearchChunkText(row) }));
-      if (chunks.length === 0) break;
-      blocks.push(
-        ...(await this.getAgentSourceBlocksForChunkPage(
-          contentEntityId,
-          chunks,
-        )),
-      );
-      offset += chunks.length;
-    }
-    return blocks;
-  }
-
-  private async getAgentSourceBlocksForChunkPage(
-    contentEntityId: string,
-    chunks: AgentSourceSearchChunkRow[],
-  ): Promise<AgentSourceContentBlock[]> {
-    if (chunks.some((chunk) => !chunk.text.trim())) {
-      throw new Error(
-        `Full content is unavailable for ${contentEntityId}: a persisted block has no text`,
-      );
-    }
-
-    const chunkIds = chunks.map((chunk) => chunk.id);
-    const { data: storedAnchors, error: storedAnchorsError } =
-      await this.deps.storage
-        .from("content_search_chunk_anchors")
-        .select("search_chunk_id, selector_content_entity_id, role, ordinal")
-        .in("search_chunk_id", chunkIds)
-        .eq("role", "primary");
-
-    if (storedAnchorsError) {
-      throw storedAnchorsError;
-    }
-
-    const primaryAnchorByChunkId = new Map<string, string>();
-    for (const anchor of (storedAnchors ?? []) as SearchChunkAnchorRow[]) {
-      if (primaryAnchorByChunkId.has(anchor.search_chunk_id)) {
-        throw new Error(
-          `Full content is unavailable for ${contentEntityId}: persisted block ${anchor.search_chunk_id} has multiple primary selectors`,
-        );
-      }
-      primaryAnchorByChunkId.set(
-        anchor.search_chunk_id,
-        anchor.selector_content_entity_id,
-      );
-    }
-    const missingAnchor = chunks.find(
-      (chunk) => !primaryAnchorByChunkId.has(chunk.id),
-    );
-    if (missingAnchor) {
-      throw new Error(
-        `Full content is unavailable for ${contentEntityId}: persisted block ${missingAnchor.id} has no durable primary selector`,
-      );
-    }
-
-    const selectorIds = chunks.map((chunk) =>
-      primaryAnchorByChunkId.get(chunk.id)!,
-    );
-    const { data: storedSelectors, error: storedSelectorsError } =
-      await this.deps.storage
-        .from("content_entities")
-        .select("id")
-        .in("id", selectorIds)
-        .eq("type", "selector");
-
-    if (storedSelectorsError) {
-      throw storedSelectorsError;
-    }
-
-    const selectorsById = new Map(
-      (storedSelectors ?? []).map((row) => [row.id, row]),
-    );
-    const unavailableSelectorId = selectorIds.find(
-      (selectorId) => !selectorsById.has(selectorId),
-    );
-    if (unavailableSelectorId) {
-      throw new Error(
-        `Full content is unavailable for ${contentEntityId}: selector ${unavailableSelectorId} is missing or unauthorized`,
-      );
-    }
-
-    const { data: selectorTargetRows, error: selectorTargetsError } =
-      await this.deps.storage
-        .from("content_entities_relationships")
-        .select("source_id, target_id")
-        .in("source_id", selectorIds)
-        .eq("relationship_type", "chunks");
-    if (selectorTargetsError) {
-      throw selectorTargetsError;
-    }
-    const targetIdBySelectorId = new Map<string, string>();
-    for (const row of selectorTargetRows ?? []) {
-      if (targetIdBySelectorId.has(row.source_id)) {
-        throw new Error(
-          `Full content is unavailable for ${contentEntityId}: selector ${row.source_id} has multiple durable targets`,
-        );
-      }
-      targetIdBySelectorId.set(row.source_id, row.target_id);
-    }
-    const missingTargetSelectorId = selectorIds.find(
-      (selectorId) => !targetIdBySelectorId.has(selectorId),
-    );
-    if (missingTargetSelectorId) {
-      throw new Error(
-        `Full content is unavailable for ${contentEntityId}: selector ${missingTargetSelectorId} has no durable target`,
-      );
-    }
-    const mismatchedSelectorId = selectorIds.find(
-      (selectorId) => targetIdBySelectorId.get(selectorId) !== contentEntityId,
-    );
-    if (mismatchedSelectorId) {
-      throw new Error(
-        `Full content is unavailable for ${contentEntityId}: selector ${mismatchedSelectorId} targets another content item`,
-      );
-    }
-
-    return chunks.map((chunk) => ({
-      id: primaryAnchorByChunkId.get(chunk.id)!,
-      text: chunk.text.trim(),
-    }));
+  getAgentSourceContentBlocks(
+    ...args: OperationArgs<typeof getAgentSourceContentBlocks>
+  ) {
+    return getAgentSourceContentBlocks(this.deps.storage, ...args);
   }
 
   // Workflow entrypoints are attached by the PageInteractionsLogic composition.
