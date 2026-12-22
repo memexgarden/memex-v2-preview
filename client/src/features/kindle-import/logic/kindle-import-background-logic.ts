@@ -1,10 +1,8 @@
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type {
-  KindleImportAnnotation,
   KindleImportBook,
   KindleImportSettings,
 } from "@app/common/features/books/kindle-import";
-import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
 import type {
   SaveContentBatchInput,
   SaveContentInput,
@@ -17,10 +15,7 @@ import {
   isFeatureFlagEnabled,
   KINDLE_IMPORT_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
-import {
-  KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE,
-  KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE,
-} from "@/features/kindle-import/messages";
+import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "@/features/kindle-import/messages";
 import type {
   EnrichKindleClippingsBooksOutput,
   KindleClippingBookMetadata,
@@ -59,17 +54,13 @@ import {
   mergeFetchedBooksWithNotebookDomBooks,
 } from "../utils/kindle-book-save-inputs";
 import {
-  isRecord,
-  pickString,
-  pickStringArray,
-} from "../utils/kindle-import-helpers";
-import {
-  classifyKindleLibraryItem,
-  extractBooksFromHtml,
-  looksLoggedOut,
   mergeBooks,
   type ExtractedKindlePayload,
 } from "../utils/kindle-library-parsing";
+import {
+  fetchKindlePayload,
+  fetchLegacyDirectPayload,
+} from "../utils/kindle-payload-fetch";
 import { filterPayloadForDelta } from "../utils/kindle-sync-delta";
 
 export interface Deps extends BackgroundModuleDeps {
@@ -88,8 +79,6 @@ const KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE = "FORCE_KINDLE_IMPORT_SYNC";
 const KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE =
   "MEMEX_KINDLE_IMPORT_PERIOD_SELECTED";
 const DEFAULT_SYNCS_PER_DAY = 4;
-const CONTENT_SCRIPT_READY_TIMEOUT_MS = 15000;
-const CONTENT_SCRIPT_READY_RETRY_MS = 250;
 const MIN_ALARM_PERIOD_MINUTES = 60;
 const MAX_SYNC_ATTEMPTS = 4;
 
@@ -98,73 +87,6 @@ function normalizeSyncsPerDay(value: number | undefined): number {
     return DEFAULT_SYNCS_PER_DAY;
   }
   return Math.max(1, Math.min(24, Math.round(value)));
-}
-
-async function fetchKindleLibraryBooks(
-  httpService: KindleImportHttpServiceInterface,
-  marketplaceDomain: string,
-): Promise<KindleImportBook[]> {
-  const books: KindleImportBook[] = [];
-  let paginationToken: string | undefined;
-
-  for (let page = 0; page < 20; page += 1) {
-    const body = await httpService.fetchLibrarySearchPage({
-      marketplaceDomain,
-      paginationToken,
-    });
-    const parsed = JSON.parse(body) as {
-      itemsList?: unknown[];
-      paginationToken?: string;
-    };
-    const pageBooks = (parsed.itemsList ?? []).flatMap((item) => {
-      if (!isRecord(item)) {
-        return [];
-      }
-      const title = pickString(item, ["title", "bookTitle"]);
-      const asin = pickString(item, ["asin"]);
-      if (!title || !asin) {
-        return [];
-      }
-      const originType = pickString(item, ["originType"]);
-      const mediaType = classifyKindleLibraryItem(item);
-      if (!mediaType) {
-        return [];
-      }
-      return [
-        {
-          title,
-          asin,
-          marketplaceDomain,
-          authors: pickStringArray(item, ["authors"]),
-          narrators: pickStringArray(item, ["narrators"]),
-          coverUrl: normalizeKindleCoverUrl(
-            pickString(item, [
-              "coverUrl",
-              "cover_url",
-              "imageUrl",
-              "thumbnailUrl",
-              "productUrl",
-            ]),
-          ),
-          readerUrl: pickString(item, ["webReaderUrl"]),
-          readingProgress: pickString(item, ["percentageRead"]),
-          mediaType,
-          sourceLabels: [
-            originType === "PURCHASE" ? "purchase_history" : "library",
-            "direct",
-          ],
-        } satisfies KindleImportBook,
-      ];
-    });
-    books.push(...pageBooks);
-
-    if (!parsed.paginationToken || parsed.paginationToken === paginationToken) {
-      break;
-    }
-    paginationToken = parsed.paginationToken;
-  }
-
-  return mergeBooks(books);
 }
 
 export class KindleImportBackgroundLogic extends LogicWithRPC<
@@ -594,47 +516,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  private async requestNotebookDomPayload(params: {
-    tabId: number;
-    marketplaceDomain: string;
-    since?: string | null;
-  }): Promise<ExtractedKindlePayload> {
-    const startedAt = Date.now();
-    let lastError: unknown = null;
-    while (Date.now() - startedAt < CONTENT_SCRIPT_READY_TIMEOUT_MS) {
-      try {
-        const response =
-          await this.deps.browserService.sendNotebookDomRequest(params);
-        if (
-          response.type !== KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE
-        ) {
-          throw new Error("Unexpected Kindle Notebook content response");
-        }
-        if (response.status === "error") {
-          throw new Error(
-            response.message ?? "Kindle Notebook DOM could not be extracted",
-          );
-        }
-        return {
-          books: (response.payload?.books ?? []) as KindleImportBook[],
-          annotations: (response.payload?.annotations ??
-            []) as KindleImportAnnotation[],
-          loggedOut: response.payload?.loggedOut,
-          diagnostics: response.payload?.diagnostics,
-        };
-      } catch (error) {
-        lastError = error;
-        await new Promise((resolve) =>
-          setTimeout(resolve, CONTENT_SCRIPT_READY_RETRY_MS),
-        );
-      }
-    }
-
-    throw lastError instanceof Error
-      ? lastError
-      : new Error("Kindle Notebook content script was not ready");
-  }
-
   async startLoginFlow(input?: {
     marketplaceDomain?: string;
     syncsPerDay?: number;
@@ -652,161 +533,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       this.deps.httpService.getNotebookUrl(marketplaceDomain),
     );
     return settings;
-  }
-
-  private async fetchLegacyDirectPayload(
-    marketplaceDomain: string,
-  ): Promise<ExtractedKindlePayload> {
-    const books: KindleImportBook[] = [];
-    const annotations: KindleImportAnnotation[] = [];
-    books.push(
-      ...(await fetchKindleLibraryBooks(
-        this.deps.httpService,
-        marketplaceDomain,
-      )),
-    );
-
-    const notebookHtml =
-      await this.deps.httpService.fetchNotebookPage(marketplaceDomain);
-    if (looksLoggedOut(notebookHtml)) {
-      return { books: [], annotations: [], loggedOut: true };
-    }
-    books.push(
-      ...extractBooksFromHtml(notebookHtml, marketplaceDomain, "notebook"),
-    );
-
-    for (const url of this.deps.httpService.getDigitalLibraryUrls(
-      marketplaceDomain,
-    )) {
-      try {
-        const body = await this.deps.httpService.fetchDigitalLibraryPage(url);
-        if (looksLoggedOut(body)) {
-          continue;
-        }
-        const sourceLabel = url.includes("contentlist")
-          ? "library"
-          : "purchase_history";
-        books.push(
-          ...extractBooksFromHtml(body, marketplaceDomain, sourceLabel),
-        );
-      } catch (error) {
-        this.deps.services.logger.warn("Kindle import direct request failed", {
-          url,
-          error,
-        });
-      }
-    }
-
-    return { books: mergeBooks(books), annotations };
-  }
-
-  private async fetchPopupRenderedPayload(
-    marketplaceDomain: string,
-    since?: string | null,
-  ): Promise<ExtractedKindlePayload> {
-    const books: KindleImportBook[] = [];
-    const annotations: KindleImportAnnotation[] = [];
-    let diagnostics: unknown;
-    const popup = await this.deps.browserService.createSyncPopup(
-      this.deps.httpService.getKindleLibraryUrl(marketplaceDomain),
-    );
-    try {
-      try {
-        await this.deps.browserService.waitForTabComplete(popup.tabId);
-        books.push(
-          ...(await fetchKindleLibraryBooks(
-            this.deps.httpService,
-            marketplaceDomain,
-          )),
-        );
-      } catch (error) {
-        try {
-          await this.deps.browserService.navigateSyncPopupTab({
-            tabId: popup.tabId,
-            url: this.deps.httpService.getNotebookUrl(marketplaceDomain),
-          });
-        } catch (navigationError) {
-          this.deps.services.logger.warn(
-            "Kindle sync popup could not navigate to Notebook after library fetch failed",
-            { error: navigationError },
-          );
-        }
-        throw error;
-      }
-
-      await this.deps.browserService.navigateSyncPopupTab({
-        tabId: popup.tabId,
-        url: this.deps.httpService.getNotebookUrl(marketplaceDomain),
-      });
-      const notebookPayload = await this.requestNotebookDomPayload({
-        tabId: popup.tabId,
-        marketplaceDomain,
-        since,
-      });
-      diagnostics = notebookPayload.diagnostics;
-      if (notebookPayload.loggedOut) {
-        return { books: [], annotations: [], loggedOut: true };
-      }
-      if (notebookPayload.annotations.length === 0) {
-        this.deps.services.logger.warn(
-          "Kindle Notebook DOM scrape returned no annotations",
-          { bookCount: notebookPayload.books.length },
-        );
-      }
-      this.deps.services.logger.warn(
-        "Kindle Notebook DOM scrape extracted payload",
-        {
-          bookCount: notebookPayload.books.length,
-          annotationCount: notebookPayload.annotations.length,
-        },
-      );
-      books.push(
-        ...mergeFetchedBooksWithNotebookDomBooks({
-          fetchedBooks: [],
-          notebookBooks: notebookPayload.books,
-        }),
-      );
-      annotations.push(...notebookPayload.annotations);
-
-      for (const url of this.deps.httpService.getDigitalLibraryUrls(
-        marketplaceDomain,
-      )) {
-        try {
-          const body = await this.deps.httpService.fetchDigitalLibraryPage(url);
-          if (looksLoggedOut(body)) {
-            continue;
-          }
-          const sourceLabel = url.includes("contentlist")
-            ? "library"
-            : "purchase_history";
-          books.push(
-            ...extractBooksFromHtml(body, marketplaceDomain, sourceLabel),
-          );
-        } catch (error) {
-          this.deps.services.logger.warn(
-            "Kindle import direct request failed",
-            {
-              url,
-              error,
-            },
-          );
-        }
-      }
-
-      return { books: mergeBooks(books), annotations, diagnostics };
-    } finally {
-      await this.deps.browserService.closeSyncPopup(popup.windowId);
-    }
-  }
-
-  private async fetchDirectPayload(
-    marketplaceDomain: string,
-    since?: string | null,
-  ): Promise<ExtractedKindlePayload> {
-    if (this.deps.browserService.canUsePopupDomSync()) {
-      return this.fetchPopupRenderedPayload(marketplaceDomain, since);
-    }
-    return this.fetchLegacyDirectPayload(marketplaceDomain);
   }
 
   private async saveContentBatch(
@@ -967,22 +693,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     await this.saveContentBatch(annotationItems);
   }
 
-  private async fetchKindlePayload(params: {
-    marketplaceDomain: string;
-    since?: string | null;
-  }): Promise<ExtractedKindlePayload> {
-    const payload = await this.fetchDirectPayload(
-      params.marketplaceDomain,
-      params.since,
-    );
-
-    if (payload.loggedOut) {
-      throw new Error("Kindle session needs reauthentication");
-    }
-
-    return payload;
-  }
-
   private async runSync(params: {
     input?: KindleImportSyncInput;
     loadPayload: (params: {
@@ -1095,13 +805,21 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return this.state as KindleImportBackgroundState;
   }
 
+  private getPayloadFetchDeps() {
+    return {
+      httpService: this.deps.httpService,
+      browserService: this.deps.browserService,
+      logger: this.deps.services.logger,
+    };
+  }
+
   async manualSync(
     input?: KindleImportSyncInput,
   ): Promise<KindleImportBackgroundState> {
     return this.runSync({
       input,
       loadPayload: ({ marketplaceDomain, since }) =>
-        this.fetchKindlePayload({
+        fetchKindlePayload(this.getPayloadFetchDeps(), {
           marketplaceDomain,
           since,
         }),
@@ -1116,8 +834,10 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return this.runSync({
       input,
       loadPayload: async ({ marketplaceDomain }) => {
-        const directPayload =
-          await this.fetchLegacyDirectPayload(marketplaceDomain);
+        const directPayload = await fetchLegacyDirectPayload(
+          this.getPayloadFetchDeps(),
+          marketplaceDomain,
+        );
         if (directPayload.loggedOut) {
           throw new Error("Kindle session needs reauthentication");
         }
