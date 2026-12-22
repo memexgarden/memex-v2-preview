@@ -308,6 +308,44 @@ describe("TagsGlobalLogicPlugin reads", () => {
     expect(plugin.state.loadState).toBe("success");
   });
 
+  it("does not report a load that fails after the plugin closed", async () => {
+    const { plugin, deps, pageInteractions } = setup();
+    await plugin.initialize();
+    const load = deferred<ReturnType<typeof library>>();
+    const tags = deferred<ReturnType<typeof tag>[]>();
+    deps.loadLibraryResourcesIntoGlobalCache.mockReturnValue(load.promise);
+    pageInteractions.getTagEntities.mockReturnValue(tags.promise);
+
+    const loading = plugin.loadAllTagsIntoCache();
+    const hydrating = plugin.ensureTagEntitiesLoaded(["x"]);
+    await plugin.cleanup();
+    load.reject(new Error("offline"));
+    tags.reject(new Error("offline"));
+
+    await expect(loading).rejects.toThrow("offline");
+    await expect(hydrating).rejects.toThrow("offline");
+    expect(deps.captureError).not.toHaveBeenCalled();
+    expect(deps.events.emitDetached).not.toHaveBeenCalled();
+  });
+
+  it("reports the load of a closed run when a restarted plugin waits for it", async () => {
+    const { plugin, deps } = setup();
+    await plugin.initialize();
+    const load = deferred<ReturnType<typeof library>>();
+    deps.loadLibraryResourcesIntoGlobalCache.mockReturnValue(load.promise);
+
+    const old = plugin.loadAllTagsIntoCache();
+    await plugin.cleanup();
+    await plugin.initialize();
+    const current = plugin.loadAllTagsIntoCache();
+    load.reject(new Error("offline"));
+
+    await expect(old).rejects.toThrow("offline");
+    await expect(current).rejects.toThrow("offline");
+    expect(plugin.state.loadState).toBe("error");
+    expect(deps.captureError).toHaveBeenCalledOnce();
+  });
+
   it("caches the tags that a search finds", async () => {
     const { plugin, folders } = setup();
     expect(await plugin.searchUserTags({ query: "fo" } as never)).toMatchObject(

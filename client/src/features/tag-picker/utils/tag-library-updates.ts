@@ -327,3 +327,18 @@ export function deleteFromTagLibrary(
 
   return { tagFolders: updatedTagFolders, tagEntities: updatedTagEntities };
 }
+
+export function removeFromTagFolder(
+  tagFolders: TagsGlobalLogicPluginState["tagFolders"],
+  params: { folderId: string; memberId: string },
+): TagsGlobalLogicPluginState["tagFolders"] {
+  const folder = tagFolders[params.folderId];
+  return {
+    ...tagFolders,
+    [params.folderId]: {
+      ...folder,
+      members: folder.members.filter((m) => m.id !== params.memberId),
+      updated_at: Date.now(),
+    },
+  };
+}
