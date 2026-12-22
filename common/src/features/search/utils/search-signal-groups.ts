@@ -8,7 +8,7 @@ import {
   DEFAULT_SEARCH_ANCHOR_WEIGHT,
   MAX_SEARCH_SIGNAL_GROUPS,
 } from "./search-intent-normalization";
-import { preprocessSearchQuery } from "./index";
+import { preprocessSearchQuery } from "./search-query-text";
 
 const SECONDARY_SEARCH_ANCHOR_WEIGHT = 0.35;
 const GENERIC_OPTIONAL_SEARCH_ANCHOR_WEIGHT = 0.1;

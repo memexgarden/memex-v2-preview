@@ -11,7 +11,7 @@ import {
   type SearchQueryTextMatchMode,
   type SearchRewriteClassification,
 } from "../types";
-import { buildSearchQueryText } from ".";
+import { buildSearchQueryText } from "./search-query-text";
 import { getSearchPrePaginationCoverageConfig } from "./search-lexical-coverage";
 
 export type SearchRetrievalRpcName = "lexical_search_v2" | "hybrid_search_v2";

@@ -1,9 +1,6 @@
 import type { SearchAnchorGroup, SearchPhraseGroup } from "../types";
-import {
-  tokenizeQuery,
-  preprocessSearchQuery,
-  SEARCH_STOPWORDS,
-} from "./index";
+import { SEARCH_STOPWORDS } from "./index";
+import { preprocessSearchQuery, tokenizeQuery } from "./search-query-text";
 import {
   GENERIC_OPTIONAL_SEARCH_TERMS,
   normalizeSearchTokens,

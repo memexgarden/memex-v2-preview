@@ -11,7 +11,8 @@ import {
   MAX_SEARCH_SIGNAL_GROUPS,
 } from "./search-intent-normalization";
 import { SEARCH_ANCHOR_WEIGHT_EPSILON } from "./search-signal-groups";
-import { formatWebsearchOperand, SEARCH_STOPWORDS } from "./index";
+import { SEARCH_STOPWORDS } from "./index";
+import { formatWebsearchOperand } from "./search-query-text";
 import { SEARCH_PRE_PAGINATION_COVERAGE_MIN_TERMS } from "./search-lexical-coverage";
 
 export interface StrictSearchQueryTextResult {

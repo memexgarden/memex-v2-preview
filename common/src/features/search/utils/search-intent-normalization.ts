@@ -1,5 +1,5 @@
 import type { SearchAnchorGroup, SearchPhraseGroup } from "../types";
-import { preprocessSearchQuery } from "./index";
+import { preprocessSearchQuery } from "./search-query-text";
 
 export const GENERIC_OPTIONAL_SEARCH_TERMS = new Set([
   "app",

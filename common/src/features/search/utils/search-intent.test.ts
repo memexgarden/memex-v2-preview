@@ -6,12 +6,11 @@ import {
   buildStrictSearchQueryText,
 } from "./strict-search-query";
 import {
-  buildSearchQueryText,
   countSearchQueryTerms,
   getSearchResultPageSize,
   isLikelyNaturalLanguageSearchQuery,
-  tokenizeQuery,
 } from "./index";
+import { buildSearchQueryText, tokenizeQuery } from "./search-query-text";
 import { getSearchPrePaginationCoverageConfig } from "./search-lexical-coverage";
 
 describe("the words of a query", () => {

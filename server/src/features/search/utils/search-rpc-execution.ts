@@ -1,7 +1,7 @@
 import { mapHybridSearchRowsToContentEntities } from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
 import type { HybridSearchRow } from "@app/common/features/page-interactions/utils/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import { buildSearchQueryText } from "@app/common/features/search/utils";
+import { buildSearchQueryText } from "@app/common/features/search/utils/search-query-text";
 import { getSearchPrePaginationCoverageConfig } from "@app/common/features/search/utils/search-lexical-coverage";
 import { buildLexicalCandidateConceptGroups } from "@app/common/features/search/utils/strict-search-query";
 import { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";

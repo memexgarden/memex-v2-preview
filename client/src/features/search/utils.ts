@@ -10,11 +10,11 @@ import {
 } from "@app/common/features/favicons/asset-path";
 import { getPublicAssetUrl } from "@/utils/image-url";
 import { getFaviconByUrl as getSharedFaviconByUrl } from "@/utils/favicon";
+import { isSearchStopword } from "@app/common/features/search/utils";
 import {
-  isSearchStopword,
   preprocessSearchQuery,
   tokenizeQuery,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/utils/search-query-text";
 import type { SearchChunkMatchContext } from "@app/common/features/cloud-functions/services/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 
