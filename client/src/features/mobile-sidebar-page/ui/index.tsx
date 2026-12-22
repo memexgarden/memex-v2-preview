@@ -5,10 +5,10 @@ import { FontLoader } from "@/features/ui-theme/font-loader";
 import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
 import type { OptionsContextType } from "@/options-script/types";
 import { InPageSidebar } from "@/ui-scripts/ui-capabilities";
-import { MobileSidebarPageLogic, type MobileSidebarLayout } from "./logic";
-import type { MobileSidebarPageRuntime } from "../types";
+import { MobileSidebarPageLogic } from "./logic";
+import type { MobileSidebarLayout, MobileSidebarPageRuntime } from "../types";
 
-export type { MobileSidebarLayout } from "./logic";
+export type { MobileSidebarLayout } from "../types";
 
 /**
  * The mobile sidebar view: the full sidebar as a panel that fills its

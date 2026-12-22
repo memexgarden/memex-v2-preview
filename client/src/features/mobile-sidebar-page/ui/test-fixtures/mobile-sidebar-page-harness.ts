@@ -15,7 +15,8 @@ import {
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { MobileSidebarPageLogic, type MobileSidebarLayout } from "../logic";
+import type { MobileSidebarLayout } from "../../types";
+import { MobileSidebarPageLogic } from "../logic";
 
 export const PAGE_URL = "https://news.example.com/story";
 

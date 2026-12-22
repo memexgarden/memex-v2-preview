@@ -1,54 +1,50 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { ExternalCurrentPage } from "@/features/global-ui-state/ui/base-logic";
-import {
-  MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
-  type MobileSidebarPageContext,
-  type MobileSidebarPanelMessage,
-} from "@/features/mobile-browser/page-bridge/protocol";
-import {
-  isMobileSidebarDrawerAction,
-  MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
-  type MobileSidebarDrawerAction,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
+import type { MobileSidebarPageContext } from "@/features/mobile-browser/page-bridge/protocol";
+import { MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT } from "@/features/mobile-browser/types";
 import type { PageContent } from "@/features/page-interactions/types";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { resolveUserLibraryIdByAnyId } from "@/ui-scripts/content-entity-cache";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import { MobileSidebarPageBridge } from "../page-bridge";
 import {
-  addLoadedPageItems,
   createPageScope,
-  getPageIdentity,
-  isEntityOfPage,
   isInPageScope,
   type MobileSidebarPageScope,
   type ResolvedMobileSidebarPageScope,
 } from "../page-bridge/page-scope";
-import type { MobileSidebarPageRuntime } from "../types";
+import type { MobileSidebarLayout, MobileSidebarPageRuntime } from "../types";
 import {
-  COMMAND_SURFACE_LOADING_TIMEOUT_MS,
-  COMMAND_SURFACE_TIMEOUT_MS,
-  PAGE_INTENT_COMMAND_WINDOW_MS,
-  PAGE_SCOPE_WAIT_MS,
-} from "./logic-constants";
+  readNativeMessage,
+  type SidebarCommand,
+} from "../utils/native-message";
 import {
-  buildSavePageEntity,
-  buildUnsavedPageEntity,
-  isLibraryPageUrl,
-  isPlainObject,
-  readPageContext,
-} from "./page-entity-helpers";
-
-/** `overlay` on a phone, `side` next to the page on tablets and desktops. */
-export type MobileSidebarLayout = "overlay" | "side";
+  addPageIntent,
+  takePageIntent,
+  type PageIntent,
+} from "../utils/page-intents";
+import {
+  buildAskAiEvent,
+  buildSaveErrorEvent,
+  buildSelectorNotesEvent,
+  buildSidebarCommandEvent,
+} from "../utils/sidebar-command-events";
+import { isLibraryPageUrl } from "./page-entity-helpers";
+import { MobileSidebarPanelPlugin } from "./mobile-sidebar-panel-plugin";
+import { savePageWithHelper } from "./page-save";
+import {
+  findSavedPage,
+  loadAuthoritativePageItems,
+  loadPageEntity,
+} from "./page-scope-loading";
+import {
+  cancelPageScopeWaiters,
+  settlePageScopeWaiters,
+  waitForPageScope,
+  type PageScopeWaiter,
+} from "./page-scope-waiters";
 
 interface MobileSidebarPageDeps {
   context: OptionsContextType;
@@ -72,7 +68,9 @@ interface MobileSidebarPageState {
  */
 export class MobileSidebarPageLogic extends Logic<
   MobileSidebarPageDeps,
-  MobileSidebarPageState
+  MobileSidebarPageState,
+  never,
+  { panel: MobileSidebarPanelPlugin }
 > {
   private bridge: MobileSidebarPageBridge | null = null;
   private scope: MobileSidebarPageScope | null = null;
@@ -80,11 +78,7 @@ export class MobileSidebarPageLogic extends Logic<
   private pageSavedStateRequest = new LatestRequest(this.signal);
   private pageContentRequest = new LatestRequest(this.signal);
   /** Calls waiting for their document's scope to resolve. */
-  private scopeWaiters: Array<{
-    scope: MobileSidebarPageScope;
-    settle(): void;
-    cancel(): void;
-  }> = [];
+  private readonly scopeWaiters: PageScopeWaiter[] = [];
   private pageHelperReadyDocumentKey: string | null = null;
   /** The website view's document the app last reported. */
   private documentKey: string | null = null;
@@ -92,21 +86,20 @@ export class MobileSidebarPageLogic extends Logic<
     documentKey: string;
     content: PageContent;
   } | null = null;
-  private pendingPageIntents: Array<{ at: number; isAccepted: boolean }> = [];
-  private sidebarSurface: { isVisible: boolean; widthPx: number | null } = {
-    isVisible: false,
-    widthPx: null,
-  };
-  private lastPanelMessage: string | null = null;
-  /** The sidebar loads lazily; what the person asked for until it runs. */
-  private isSidebarMounted = false;
-  private pendingSidebarRequest: (() => void) | null = null;
-  private commandSurfaceTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingPageIntents: PageIntent[] = [];
 
   constructor(deps: MobileSidebarPageDeps) {
     super({
       deps,
       initialState: { portalRoot: null, hasFullScreenOverlay: false },
+      plugins: {
+        panel: ({ context, layout, runtime }) =>
+          new MobileSidebarPanelPlugin({
+            layout,
+            messaging: runtime.messaging,
+            overlayStore: context.globalLogic.fullScreenOverlayStore,
+          }),
+      },
     });
   }
 
@@ -153,7 +146,7 @@ export class MobileSidebarPageLogic extends Logic<
         this.setState({
           hasFullScreenOverlay: overlayStore.getSnapshot() != null,
         });
-        this.syncPanel();
+        this.plugins.panel.sync();
       }),
     );
 
@@ -167,20 +160,9 @@ export class MobileSidebarPageLogic extends Logic<
         this.handleNativeMessage,
       ),
     );
-    this.registerCleanup(() => {
-      if (this.commandSurfaceTimer != null) {
-        clearTimeout(this.commandSurfaceTimer);
-      }
-      this.cancelScopeWaiters();
-    });
+    this.registerCleanup(() => cancelPageScopeWaiters(this.scopeWaiters));
 
-    const readyMessage = { type: MOBILE_SIDEBAR_READY_MESSAGE_TYPE };
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- runtime.messaging.postMessage sends to the React Native WebView bridge and takes one message object with no targetOrigin
-    runtime.messaging.postMessage(readyMessage);
-    // The side layout's width is known once the sidebar reports it.
-    if (this.deps.layout === "overlay") {
-      this.syncPanel({ force: true });
-    }
+    this.plugins.panel.announceReady();
   }
 
   /** Callback ref of the element the sidebar's sheets render into. */
@@ -195,22 +177,12 @@ export class MobileSidebarPageLogic extends Logic<
     isVisible: boolean;
     widthPx: number;
   }): void => {
-    const wasVisible = this.sidebarSurface.isVisible;
-    const hadWidth = this.sidebarSurface.widthPx != null;
-    this.sidebarSurface = panel;
-    if (!this.isSidebarMounted) {
-      this.isSidebarMounted = true;
-      const request = this.pendingSidebarRequest;
-      this.pendingSidebarRequest = null;
-      // After the sidebar's own listeners, which start in this commit.
-      if (request) {
-        setTimeout(request, 0);
-      }
-    }
-    if (panel.isVisible && !wasVisible) {
+    const { panel: panelPlugin } = this.plugins;
+    const { becameVisible, isFirstWidth } = panelPlugin.setSurface(panel);
+    if (becameVisible) {
       void this.refreshPageContent();
     }
-    this.syncPanel({ force: !hadWidth });
+    panelPlugin.sync({ force: isFirstWidth });
   };
 
   private reportError = (error: unknown, context: string): void => {
@@ -221,96 +193,18 @@ export class MobileSidebarPageLogic extends Logic<
     });
   };
 
-  /** Tells the app to show or hide the panel, with the view's layout. */
-  private syncPanel(options?: { force?: boolean }): void {
-    const { layout } = this.deps;
-    if (layout === "side" && this.sidebarSurface.widthPx == null) {
-      return;
-    }
-    const isOpen =
-      this.sidebarSurface.isVisible ||
-      this.deps.context.globalLogic.fullScreenOverlayStore.getSnapshot() !=
-        null;
-    const message: MobileSidebarPanelMessage = {
-      type: MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
-      request: isOpen ? "open" : "close",
-      layout,
-      ...(layout === "side"
-        ? { sideWidthPx: this.sidebarSurface.widthPx ?? undefined }
-        : {}),
-    };
-    const serialized = JSON.stringify(message);
-    if (!options?.force && serialized === this.lastPanelMessage) {
-      return;
-    }
-    this.lastPanelMessage = serialized;
-    if (isOpen && this.commandSurfaceTimer != null) {
-      clearTimeout(this.commandSurfaceTimer);
-      this.commandSurfaceTimer = null;
-    }
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- runtime.messaging.postMessage sends to the React Native WebView bridge and takes one message object with no targetOrigin
-    this.deps.runtime.messaging.postMessage(message);
-  }
-
-  /**
-   * The app opened the panel for a command. If no surface shows soon after,
-   * the panel closes again, so it never covers the page empty.
-   */
-  private expectCommandSurface(): void {
-    if (this.commandSurfaceTimer != null) {
-      clearTimeout(this.commandSurfaceTimer);
-    }
-    this.commandSurfaceTimer = setTimeout(
-      () => {
-        this.commandSurfaceTimer = null;
-        this.syncPanel({ force: true });
-      },
-      this.isSidebarMounted
-        ? COMMAND_SURFACE_TIMEOUT_MS
-        : COMMAND_SURFACE_LOADING_TIMEOUT_MS,
-    );
-  }
-
   private handleNativeMessage = (event: Event): void => {
-    const message = (event as CustomEvent<unknown>).detail;
-    if (!isPlainObject(message)) {
-      return;
-    }
-    if (message.type === MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE) {
-      const context = readPageContext(message.context);
-      if (context) {
-        this.applyPageContext(context);
-      }
-      return;
-    }
-    if (message.type === MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE) {
-      if (
-        typeof message.documentKey === "string" &&
-        message.documentKey === this.scope?.documentKey
-      ) {
+    const message = readNativeMessage((event as CustomEvent<unknown>).detail);
+    if (message?.kind === "pageContext") {
+      this.applyPageContext(message.context);
+    } else if (message?.kind === "pageHelperReady") {
+      if (message.documentKey === this.scope?.documentKey) {
         this.pageHelperReadyDocumentKey = message.documentKey;
         void this.syncPageHelper();
       }
-      return;
-    }
-    if (message.type === MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE) {
-      if (isMobileSidebarDrawerAction(message.action)) {
-        this.runCommand(
-          message.action,
-          typeof message.selectorId === "string"
-            ? message.selectorId
-            : undefined,
-          typeof message.triggerViewportY === "number"
-            ? message.triggerViewportY
-            : undefined,
-        );
-      }
-      return;
-    }
-    if (
-      message.type === MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE &&
-      message.request === "close"
-    ) {
+    } else if (message?.kind === "command") {
+      this.runCommand(message);
+    } else if (message?.kind === "panelClosed") {
       // The app closed the panel itself (hardware Back): the sidebar
       // closes too, and reports that as it does.
       this.deps.context.events.emitDetached({ type: "sidebarClose" });
@@ -338,43 +232,8 @@ export class MobileSidebarPageLogic extends Logic<
     if (scope.pageId != null) {
       return Promise.resolve(scope as ResolvedMobileSidebarPageScope);
     }
-    return new Promise((resolve, reject) => {
-      const waiter = {
-        scope,
-        settle: () => {
-          clearTimeout(timeout);
-          resolve(scope as ResolvedMobileSidebarPageScope);
-        },
-        cancel: () => {
-          clearTimeout(timeout);
-          reject(new Error("The page changed"));
-        },
-      };
-      const timeout = setTimeout(() => {
-        this.scopeWaiters = this.scopeWaiters.filter((item) => item !== waiter);
-        reject(new Error("The page is not ready for Memex yet"));
-      }, PAGE_SCOPE_WAIT_MS);
-      this.scopeWaiters.push(waiter);
-    });
+    return waitForPageScope(this.scopeWaiters, scope);
   };
-
-  private settleScopeWaiters(scope: MobileSidebarPageScope): void {
-    const waiters = this.scopeWaiters.filter(
-      (waiter) => waiter.scope === scope,
-    );
-    this.scopeWaiters = this.scopeWaiters.filter(
-      (waiter) => waiter.scope !== scope,
-    );
-    for (const waiter of waiters) {
-      waiter.settle();
-    }
-  }
-
-  private cancelScopeWaiters(): void {
-    for (const waiter of this.scopeWaiters.splice(0)) {
-      waiter.cancel();
-    }
-  }
 
   private buildExternalPage(): ExternalCurrentPage {
     return {
@@ -419,7 +278,7 @@ export class MobileSidebarPageLogic extends Logic<
     this.pageResolveRequest.cancel();
     this.pageSavedStateRequest.cancel();
     this.pageContentRequest.cancel();
-    this.cancelScopeWaiters();
+    cancelPageScopeWaiters(this.scopeWaiters);
     this.latestPageContent = null;
     this.scope = context.url
       ? createPageScope({
@@ -437,26 +296,6 @@ export class MobileSidebarPageLogic extends Logic<
     }
   }
 
-  private async waitForUser(signal: AbortSignal): Promise<string | null> {
-    const { globalLogic } = this.deps.context;
-    if (globalLogic.state.user?.id) {
-      return globalLogic.state.user.id;
-    }
-    return new Promise((resolve) => {
-      const unsubscribe = globalLogic.subscribe(() => {
-        const userId = globalLogic.state.user?.id;
-        if (userId) {
-          unsubscribe();
-          resolve(userId);
-        }
-      });
-      signal.addEventListener("abort", () => {
-        unsubscribe();
-        resolve(null);
-      });
-    });
-  }
-
   /**
    * Resolves the page's content entity from its URL, as the in-page code
    * did: the saved entity of the person's library, or the unsaved one with
@@ -466,53 +305,21 @@ export class MobileSidebarPageLogic extends Logic<
     const signal = this.pageResolveRequest.start();
     const { globalLogic, bgModules } = this.deps.context;
     try {
-      const userId = await this.waitForUser(signal);
-      if (!userId || signal.aborted) {
-        return;
-      }
-      const url = scope.pageUrl;
-      const identity = getPageIdentity(url);
-      if (!identity) {
-        return;
-      }
-      const { externalId } = identity;
-      const info = await bgModules.pageInteractions.getContentInfoByExternalId({
-        externalId,
-        normalizedUrl: normalizeUrl(url),
-      });
-      if (signal.aborted) {
-        return;
-      }
-      // A saved item of another site never becomes this page.
-      if (info.page && !isEntityOfPage(info.page, url)) {
-        throw new Error("The saved item for this URL is of another site");
-      }
-      const entity: ContentEntity & { unsaved: boolean } = info.page
-        ? { ...info.page, unsaved: false }
-        : await buildUnsavedPageEntity({
-            url,
-            contentType: identity.type,
-            title: scope.title,
-            externalId,
-            userId,
-          });
-      if (signal.aborted) {
-        return;
-      }
-      globalLogic.addContentEntitiesToCache([entity]);
-      await this.loadAuthoritativePageItems({
+      const pageId = await loadPageEntity({
+        globalLogic,
+        pageInteractions: bgModules.pageInteractions,
         scope,
-        pageId: entity.id,
         signal,
+        isCurrentScope: () => this.scope === scope,
       });
-      if (signal.aborted || this.scope !== scope) {
+      if (!pageId || signal.aborted || this.scope !== scope) {
         return;
       }
-      scope.pageId = entity.id;
-      globalLogic.activateViewerContent(entity.id, {
+      scope.pageId = pageId;
+      globalLogic.activateViewerContent(pageId, {
         readyForStorageOps: true,
       });
-      this.settleScopeWaiters(scope);
+      settlePageScopeWaiters(this.scopeWaiters, scope);
       this.bridge?.scheduleStatePush();
       if (this.pageHelperReadyDocumentKey === scope.documentKey) {
         void this.syncPageHelper();
@@ -522,53 +329,6 @@ export class MobileSidebarPageLogic extends Logic<
         this.reportError(error, "mobile-sidebar:resolve-page");
       }
     }
-  }
-
-  /**
-   * Loads the page's notes from the backend. The highlights and the
-   * person's own notes found then are the ones the page may change. Page
-   * state merges into the cache only highlights already allowed or with
-   * an id derived from this page, so nothing the page made up is taken.
-   */
-  private async loadAuthoritativePageItems({
-    scope,
-    pageId,
-    signal,
-  }: {
-    scope: MobileSidebarPageScope;
-    pageId: string;
-    signal: AbortSignal;
-  }): Promise<void> {
-    const { globalLogic } = this.deps.context;
-    await globalLogic.loadNotesForContentId(pageId, true);
-    if (signal.aborted || this.scope !== scope) {
-      return;
-    }
-    const getLoadState = () =>
-      globalLogic.state.notesLoadStateByContentEntityId[pageId];
-    if (getLoadState() === "running") {
-      // The cache returns early when another caller already started the read.
-      await new Promise<void>((resolve) => {
-        const finish = () => {
-          unsubscribe();
-          signal.removeEventListener("abort", finish);
-          resolve();
-        };
-        const unsubscribe = globalLogic.subscribe(() => {
-          if (getLoadState() !== "running") {
-            finish();
-          }
-        });
-        signal.addEventListener("abort", finish, { once: true });
-      });
-      if (signal.aborted || this.scope !== scope) {
-        return;
-      }
-    }
-    if (getLoadState() !== "success") {
-      throw new Error("The notes for this page could not be loaded");
-    }
-    addLoadedPageItems(globalLogic.state, { ...scope, pageId });
   }
 
   /**
@@ -585,28 +345,19 @@ export class MobileSidebarPageLogic extends Logic<
     ) {
       return;
     }
-    const identity = getPageIdentity(scope.pageUrl);
-    if (!identity) {
-      return;
-    }
     const signal = this.pageSavedStateRequest.start();
-    void (async () => {
-      const info = await bgModules.pageInteractions.getContentInfoByExternalId({
-        externalId: identity.externalId,
-        normalizedUrl: normalizeUrl(scope.pageUrl),
-      });
-      if (
-        signal.aborted ||
-        !info.page ||
-        this.scope !== scope ||
-        !isEntityOfPage(info.page, scope.pageUrl)
-      ) {
-        return;
-      }
-      this.applySavedPage(scope, info.page);
-    })().catch((error) =>
-      this.reportError(error, "mobile-sidebar:refresh-saved-page"),
-    );
+    void findSavedPage({
+      pageInteractions: bgModules.pageInteractions,
+      pageUrl: scope.pageUrl,
+    })
+      .then((page) => {
+        if (page && !signal.aborted && this.scope === scope) {
+          this.applySavedPage(scope, page);
+        }
+      })
+      .catch((error) =>
+        this.reportError(error, "mobile-sidebar:refresh-saved-page"),
+      );
   };
 
   private applySavedPage(
@@ -622,11 +373,12 @@ export class MobileSidebarPageLogic extends Logic<
       globalLogic.activateViewerContent(savedEntity.id, {
         readyForStorageOps: true,
       });
-      const signal = this.signal;
-      void this.loadAuthoritativePageItems({
+      void loadAuthoritativePageItems({
+        globalLogic,
         scope,
         pageId: savedEntity.id,
-        signal,
+        signal: this.signal,
+        isCurrentScope: () => this.scope === scope,
       }).catch((error) =>
         this.reportError(error, "mobile-sidebar:load-saved-notes"),
       );
@@ -681,33 +433,18 @@ export class MobileSidebarPageLogic extends Logic<
     }
   }
 
-  /**
-   * Saves the page with the page helper's save request. The page's fields
-   * are untrusted: its URL and ids come from the app's page context, and
-   * the save needs credits like the in-page save did.
-   */
   private async saveCurrentPage(): Promise<void> {
-    const { globalLogic } = this.deps.context;
     const scope = this.getResolvedScope();
     const bridge = this.bridge;
     if (!scope || !bridge) {
       throw new Error("The page is not ready to save");
     }
-    const current = globalLogic.state.contentEntities[scope.pageId];
-    if (!current || current.unsaved !== true) {
-      return;
-    }
-    if (!globalLogic.isActionAllowed({ showPricingModal: true })) {
-      throw new SaveInsufficientCreditsError();
-    }
-    const request: unknown =
-      await bridge.pageHelper.getCurrentPageSaveRequest();
-    if (this.scope !== scope) {
-      throw new Error("The page changed before it could be saved");
-    }
-    const savedEntity = await globalLogic.saveUnsavedContentEntity(
-      buildSavePageEntity({ current, pageUrl: scope.pageUrl, request }),
-    );
+    const savedEntity = await savePageWithHelper({
+      globalLogic: this.deps.context.globalLogic,
+      pageHelper: bridge.pageHelper,
+      scope,
+      isCurrentScope: () => this.scope === scope,
+    });
     if (savedEntity && this.scope === scope) {
       this.applySavedPage(scope, savedEntity);
     }
@@ -720,17 +457,14 @@ export class MobileSidebarPageLogic extends Logic<
    * event runs now, and the command that follows only opens the panel.
    */
   private handlePageSidebarIntent = (event: ExtUIEvent | null): void => {
-    const now = Date.now();
-    this.pendingPageIntents = [
-      ...this.pendingPageIntents.filter(
-        (intent) => now - intent.at < PAGE_INTENT_COMMAND_WINDOW_MS,
-      ),
-      { at: now, isAccepted: event != null },
-    ].slice(-10);
+    this.pendingPageIntents = addPageIntent(this.pendingPageIntents, {
+      at: Date.now(),
+      isAccepted: event != null,
+    });
     if (!event) {
       return;
     }
-    this.runWhenSidebarMounted(() => {
+    this.plugins.panel.runWhenSidebarMounted(() => {
       if (event.type === "dashboardSelectorNoteViewRequested") {
         this.openSelectorNotes(event.selectorId);
         return;
@@ -739,99 +473,60 @@ export class MobileSidebarPageLogic extends Logic<
     });
   };
 
-  /** The latest request waits for the sidebar while it loads. */
-  private runWhenSidebarMounted(request: () => void): void {
-    if (this.isSidebarMounted) {
-      request();
-      return;
-    }
-    this.pendingSidebarRequest = request;
-  }
-
-  private takePendingPageIntent(): { isAccepted: boolean } | null {
-    const now = Date.now();
-    this.pendingPageIntents = this.pendingPageIntents.filter(
-      (intent) => now - intent.at < PAGE_INTENT_COMMAND_WINDOW_MS,
-    );
-    return this.pendingPageIntents.shift() ?? null;
-  }
-
   /** Opens the notes on a highlight's note, as the dashboard's "view note". */
   private openSelectorNotes(selectorId: string): void {
     const { globalLogic, events } = this.deps.context;
-    const annotation =
-      globalLogic.plugins.highlightAnchoring.findAnnotationsBySelectorId(
+    events.emitDetached(
+      buildSelectorNotesEvent(
+        globalLogic.plugins.highlightAnchoring,
         selectorId,
-      )[0];
-    events.emitDetached({
-      type: "sidebarOpen",
-      route: "notes",
-      mode: "sidebar",
-      forceOpen: true,
-      ...(annotation ? { notesContentEntityId: annotation.id } : {}),
-    });
-  }
-
-  private runCommand(
-    action: MobileSidebarDrawerAction,
-    selectorId: string | undefined,
-    triggerViewportY: number | undefined,
-  ): void {
-    const pageIntent = this.takePendingPageIntent();
-    this.expectCommandSurface();
-    if (pageIntent?.isAccepted) {
-      return;
-    }
-    this.runWhenSidebarMounted(() =>
-      this.runSidebarAction(action, selectorId, triggerViewportY),
+      ),
     );
   }
 
-  private runSidebarAction(
-    action: MobileSidebarDrawerAction,
-    selectorId: string | undefined,
-    triggerViewportY: number | undefined,
-  ): void {
+  private runCommand(command: SidebarCommand): void {
+    const { intent, rest } = takePageIntent(
+      this.pendingPageIntents,
+      Date.now(),
+    );
+    this.pendingPageIntents = rest;
+    this.plugins.panel.expectCommandSurface();
+    if (intent?.isAccepted) {
+      return;
+    }
+    this.plugins.panel.runWhenSidebarMounted(() =>
+      this.runSidebarAction(command),
+    );
+  }
+
+  private runSidebarAction(command: SidebarCommand): void {
+    const { action, selectorId, triggerViewportY } = command;
     const { globalLogic, events } = this.deps.context;
     if (action === "savePage") {
       this.savePageFromCommand();
       return;
     }
-    if (action === "showNotes" && selectorId) {
-      const scope = this.getResolvedScope();
-      if (scope && isInPageScope(globalLogic.state, scope, selectorId)) {
-        this.openSelectorNotes(selectorId);
-        return;
-      }
+    const scope = this.getResolvedScope();
+    if (
+      action === "showNotes" &&
+      selectorId &&
+      scope &&
+      isInPageScope(globalLogic.state, scope, selectorId)
+    ) {
+      this.openSelectorNotes(selectorId);
+      return;
     }
     if (action === "askAi") {
       this.openAskAi();
-    } else if (action === "search" || action === "showNotes") {
-      events.emitDetached({
-        type: "sidebarOpen",
-        route: action === "search" ? "search" : "notes",
-        mode: "sidebar",
-        forceOpen: true,
-      });
-    } else if (action === "open") {
-      events.emitDetached({
-        type: "sidebarOpen",
-        mode: "sidebar",
-        forceOpen: true,
-      });
-    } else if (action === "menu") {
-      // Next to the page the menu is the sidebar's own, inside it.
-      events.emitDetached(
-        this.deps.layout === "overlay"
-          ? { type: "sidebarMenuOpenRequested", triggerViewportY }
-          : { type: "sidebarOpen", mode: "sidebar", forceOpen: true },
-      );
-    } else {
-      events.emitDetached({
-        type: "shortcutTriggered",
-        shortcutId: action,
-      });
+      return;
     }
+    events.emitDetached(
+      buildSidebarCommandEvent({
+        action,
+        layout: this.deps.layout,
+        triggerViewportY,
+      }),
+    );
   }
 
   /**
@@ -842,23 +537,9 @@ export class MobileSidebarPageLogic extends Logic<
   private openAskAi(): void {
     const { globalLogic, events } = this.deps.context;
     void this.refreshPageContent();
-    const scope = this.getResolvedScope();
-    const contentId = scope
-      ? (resolveUserLibraryIdByAnyId(globalLogic.state, scope.pageId) ??
-        scope.pageId)
-      : undefined;
-    events.emitDetached({
-      type: "sidebarOpen",
-      route: "agent-chat",
-      mode: "sidebar",
-      forceOpen: true,
-      ...(contentId
-        ? {
-            tab: "summarize",
-            initEditor: { "memex-reference": { contentId } },
-          }
-        : {}),
-    });
+    events.emitDetached(
+      buildAskAiEvent(globalLogic.state, this.getResolvedScope()),
+    );
   }
 
   /**
@@ -867,19 +548,14 @@ export class MobileSidebarPageLogic extends Logic<
    */
   private savePageFromCommand(): void {
     const save = this.deps.context.globalLogic.savePage();
-    this.syncPanel({ force: true });
+    this.plugins.panel.sync({ force: true });
     void save.catch((error: unknown) => {
       if (error instanceof SaveInsufficientCreditsError) {
         return;
       }
       this.reportError(error, "mobile-sidebar:save-page");
-      this.deps.context.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          "Error saving page: " +
-          (error instanceof Error ? error.message : String(error)),
-      });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person asked for this save, so its failure shows also after the view closed.
+      this.deps.context.events.emitDetached(buildSaveErrorEvent(error));
     });
   }
 }
