@@ -32,6 +32,7 @@ import {
 } from "./chat-message-helpers";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { runAgentChat } from "./ai-chat-provider-runtime-chat";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
   canStoppedSessionUpdateView,
@@ -44,6 +45,9 @@ import {
 
 export type AIChatStreamResponseContext = Pick<
   AIChatOperationContext,
+  | "addSteeredMessage"
+  | "aiChatSettings"
+  | "applyAgentStreamMessage"
   | "buildAssistantContentFromMarkdown"
   | "cacheContentEntities"
   | "completeAgentActivity"
@@ -52,13 +56,16 @@ export type AIChatStreamResponseContext = Pick<
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
+  | "getLiveGlobalState"
+  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
   | "handleSendMessageError"
   | "insufficientCreditsDisplayMessage"
   | "normalizeRuntimeReferenceId"
   | "refreshProviderConnectionsAfterAuthFailure"
-  | "runAgentChat"
+  | "resolveContentEntityByAnyId"
+  | "resolveProviderRuntimeConnectionId"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
   | "syncAgentActivityClock"
@@ -314,7 +321,7 @@ export async function performStreamWithSession(
     };
 
     session.streamStarted = true;
-    await ctx.runAgentChat(session, request, {
+    await runAgentChat(ctx, session, request, {
       onExecutionAccepted: handleExecutionAccepted,
       onEvent: handleStreamEvent,
     });

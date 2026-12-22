@@ -11,7 +11,6 @@ import { resolveCatalogModel } from "@app/common/features/ai-runtime/model-catal
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { observeResize } from "@/features/core/logic/observe-resize";
-import { extractHttpUrls } from "@/utils/extract-http-urls";
 import type { JSONContent } from "@tiptap/core";
 import type {
   AIChatModelSpeed,
@@ -38,7 +37,6 @@ import {
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { getReferencedContentEntityUrl } from "@/utils/page-interactions";
-import { extractReferencesFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
@@ -72,12 +70,7 @@ import {
   type EditorCopyFormat,
 } from "@/features/editor-copy/serialization";
 import { buildReferenceRuntime } from "@/features/editor/reference-utils";
-import type {
-  AIChatStreamRequest,
-  AIChatStreamEvent,
-  AgentChatBackgroundEvent,
-} from "../logic/types";
-import type { RpcEvent } from "@/features/web-extension-rpc/types";
+import type { AIChatStreamRequest } from "../logic/types";
 import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
 import { buildSharedAskPath } from "@app/common/features/sharing/shared-link-url";
@@ -90,14 +83,9 @@ import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import {
   AGENT_CHAT_DEFAULT_MODEL_ID,
   AI_CHAT_AUTO_MODEL_ID,
-  AI_CHAT_RESPONSE_VOICE_INSTRUCTIONS,
 } from "@app/common/features/ai-chat/constants";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
-import {
-  MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS,
-  MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
-} from "@/features/agent-runs/behavior-instructions";
 import {
   applyAgentRunStreamMessage,
   createInitialAgentChatState,
@@ -109,21 +97,10 @@ import type {
   AgentRunEvent,
   AgentRunStreamMessage,
 } from "@app/common/features/agent-runs/types";
-import type {
-  AgentSource,
-  AgentSourceAnnotation,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { createMemexSourcePackets } from "@app/common/features/ai-runtime/memex-source-packets";
 import {
-  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
   AI_RUNTIME_PROVIDERS,
-  toAgentRun,
-  toAgentRunEvent,
-  type AiExecution,
-  type AiExecutionEvent,
   type AiRuntimeModel,
   type AiRuntimeProvider,
-  type AiRuntimeSourcePacket,
 } from "@app/common/features/ai-runtime";
 import {
   EditorVoiceInputCollectionLogic,
@@ -140,12 +117,6 @@ import {
   PROVIDER_RUNTIME_LABELS,
   type ProviderRuntimeConnectionSummary,
 } from "./model-selection";
-import {
-  consumeAsyncIterable,
-  readStreamTermination,
-  runViewerTask,
-  type ActiveChatStreamSession,
-} from "./chat-stream-lifecycle";
 import {
   EMPTY_DOC,
   normalizeResponseNoteReferenceBlocks,
@@ -200,21 +171,9 @@ import type {
 } from "./ai-chat-operation-context";
 import { sendMessage } from "./ai-chat-send-message";
 import { performStream } from "./ai-chat-stream-response";
-import {
-  USER_STOPPED_RESPONSE_MESSAGE,
-  canStoppedSessionUpdateView,
-  cancelExecutionForSession,
-  clearActiveProviderExecutionIfMatches,
-  closeProviderIteratorForSession,
-  detachActiveStream,
-  ensureSessionActiveOrThrowStop,
-  isActiveStreamSession,
-  setActiveProviderExecution,
-  stopStream,
-} from "./ai-chat-stream-sessions";
+import { detachActiveStream, stopStream } from "./ai-chat-stream-sessions";
 import {
   AI_CHAT_CAN_CHANGE_SELECTED_MODEL,
-  AUTHENTICATION_REQUIRED_ERROR_CODE,
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
   getConnectedProviderRuntimeConnections,
   getDefaultChatModelFor,
@@ -284,6 +243,8 @@ export class AIChatLogic extends Logic<
     stoppingStreamSession: null,
     activeProviderExecutionId: undefined,
     readOnlyLoadedThreadId: null,
+    lastAuthFailureProvider: null,
+    providerApprovalExecutionIds: new Map<string, string>(),
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -292,6 +253,9 @@ export class AIChatLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
     getSignal: () => this.signal,
+    addSteeredMessage: (...args) => this.addSteeredMessage(...args),
+    aiChatSettings: () => this.aiChatSettings,
+    applyAgentStreamMessage: (...args) => this.applyAgentStreamMessage(...args),
     buildAssistantContentFromMarkdown: (...args) =>
       this.buildAssistantContentFromMarkdown(...args),
     cacheContentEntities: (...args) => this.cacheContentEntities(...args),
@@ -305,6 +269,7 @@ export class AIChatLogic extends Logic<
       this.getCurrentPageThreadHistoryContentId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
     getLiveGlobalState: (...args) => this.getLiveGlobalState(...args),
+    getSendableChatModelId: (...args) => this.getSendableChatModelId(...args),
     handleSendMessageError: (...args) => this.handleSendMessageError(...args),
     insufficientCreditsDisplayMessage: () =>
       this.insufficientCreditsDisplayMessage,
@@ -318,7 +283,8 @@ export class AIChatLogic extends Logic<
       this.resetComposerInstantExecute(...args),
     resolveContentEntityByAnyId: (...args) =>
       this.resolveContentEntityByAnyId(...args),
-    runAgentChat: (...args) => this.runAgentChat(...args),
+    resolveProviderRuntimeConnectionId: (...args) =>
+      this.resolveProviderRuntimeConnectionId(...args),
     selectedModelSelection: () => this.selectedModelSelection,
     selectedSpeed: () => this.selectedSpeed,
     selectedThinkingLevel: () => this.selectedThinkingLevel,
@@ -335,10 +301,8 @@ export class AIChatLogic extends Logic<
   private cancelConfirmOnceModelLoaded: (() => void) | null = null;
   private agentActivityClock: ReturnType<typeof requestAnimationFrame> | null =
     null;
-  private readonly providerApprovalExecutionIds = new Map<string, string>();
   /** The thread draft kept aside while the composer edits a queued follow-up. */
   private queuedFollowUpEditStash: JSONContent | null = null;
-  private lastAuthFailureProvider: AiRuntimeProvider | null = null;
   private readonly composerRefs = new Map<
     string,
     {
@@ -1361,7 +1325,7 @@ export class AIChatLogic extends Logic<
     });
 
     try {
-      const providerExecutionId = this.providerApprovalExecutionIds.get(
+      const providerExecutionId = this.fields.providerApprovalExecutionIds.get(
         approval.id,
       );
       if (providerExecutionId) {
@@ -1374,7 +1338,7 @@ export class AIChatLogic extends Logic<
               : "rejected",
           },
         );
-        this.providerApprovalExecutionIds.delete(approval.id);
+        this.fields.providerApprovalExecutionIds.delete(approval.id);
         const { [approval.id]: _selection, ...approvalActionSelections } =
           this.state.approvalActionSelections;
         const { [approval.id]: _decision, ...decidingApprovalIds } =
@@ -1430,32 +1394,6 @@ export class AIChatLogic extends Logic<
     modelIds?: string[],
   ): Promise<OpenRouterModelSummary[]> {
     return this.deps.bgModules.settings.fetchOpenRouterModels(modelIds);
-  }
-
-  private getAgentSelectedContentIds(request: AIChatStreamRequest): string[] {
-    const { referenceContentIds } = extractReferencesFromTiptapJSON({
-      content: request.editorContentJson.content ?? [],
-    });
-    const unsavedReferenceIds = new Set(
-      request.unsavedReferences?.map(
-        (reference) => reference.clientReferenceId,
-      ) ?? [],
-    );
-    return [
-      ...new Set([
-        ...referenceContentIds.filter(
-          (contentId) => !unsavedReferenceIds.has(contentId),
-        ),
-        ...(request.additionalSelectedContentIds ?? []),
-      ]),
-    ];
-  }
-
-  private getAgentPrompt(request: AIChatStreamRequest): string {
-    const prompt = extractPlainTextFromEditorNode(request.editorContentJson)
-      .trim()
-      .replace(/^User Request:\s*/i, "");
-    return prompt || "Continue.";
   }
 
   private getReferenceEntityFromAgentEvent(
@@ -1846,389 +1784,6 @@ export class AIChatLogic extends Logic<
     }
     await this.loadModelsForCurrentRuntime();
   };
-
-  private async buildProviderSourcePackets(
-    sources: AgentSource[],
-    annotations: AgentSourceAnnotation[],
-  ): Promise<AiRuntimeSourcePacket[]> {
-    return (
-      sources.length
-        ? await createMemexSourcePackets({
-            sources,
-            annotations,
-          })
-        : []
-    ).sort((left, right) => left.id.localeCompare(right.id));
-  }
-
-  private async runProviderRuntimeChat(
-    session: ActiveChatStreamSession,
-    request: AIChatStreamRequest,
-    connectionId: string,
-    callbacks: {
-      onExecutionAccepted?: (execution: AiExecution) => Promise<void>;
-      onEvent: (event: AIChatStreamEvent) => void;
-    },
-  ): Promise<void> {
-    const startedAt = performance.now();
-    const isCurrentRequest = () => isActiveStreamSession(this.ctx, session);
-    const userId = this.getLiveGlobalState().user?.id;
-    if (!userId) throw new Error("Provider runtime requires a signed-in user");
-    const model = this.state.providerRuntimeModelId;
-    if (!model) {
-      throw new Error("No model is selected for this AI provider.");
-    }
-    const provider =
-      this.state.providerRuntimeConnections.find(
-        (connection) => connection.id === connectionId,
-      )?.provider ??
-      this.aiChatSettings.config.providerRuntime.connections[connectionId]
-        ?.provider;
-    if (!provider) {
-      throw new Error("The selected AI model has no connected provider.");
-    }
-    const { referenceContentIds } = extractReferencesFromTiptapJSON({
-      content: request.editorContentJson.content ?? [],
-    });
-    const unsavedReferenceIds = new Set(
-      request.unsavedReferences?.map(
-        (reference) => reference.clientReferenceId,
-      ) ?? [],
-    );
-    const selectedContentIds = this.getAgentSelectedContentIds(request).map(
-      (contentId) => {
-        const entity = this.resolveContentEntityByAnyId(contentId);
-        const targetId = (entity as { target_id?: unknown } | undefined)
-          ?.target_id;
-        return entity?.type === "selector" && typeof targetId === "string"
-          ? this.normalizeRuntimeReferenceId(targetId)
-          : this.normalizeRuntimeReferenceId(contentId);
-      },
-    );
-    const preparationId = request.userActionId;
-    const unsubscribePreparationEvents =
-      this.deps.bgModules.aiChat.events.listen(
-        (rpcEvent: AgentChatBackgroundEvent | RpcEvent) => {
-          const event = (
-            rpcEvent.type === "RPC_EVENT" ? rpcEvent.args[0] : rpcEvent
-          ) as AgentChatBackgroundEvent;
-          if (
-            event.type === "referencePreparationTranscribingPostVideo" &&
-            event.preparationId === preparationId &&
-            isCurrentRequest()
-          ) {
-            this.setState({
-              transcribingPostVideoPreparationId: preparationId,
-            });
-          }
-        },
-      );
-    // Reference enrichment can persist unsaved sources and transcribe long
-    // recordings; never attach the view signal to submitted work.
-    const sourcePreparation = await this.deps.bgModules.aiChat
-      .prepareProviderRuntimeReferences(
-        {
-          preparationId,
-          selectedContentIds,
-          selectedUnsavedReferenceIds: [
-            ...new Set([
-              ...referenceContentIds.filter((id) =>
-                unsavedReferenceIds.has(id),
-              ),
-              ...(request.unsavedReferences ?? [])
-                .filter((reference) => reference.isCurrentPage)
-                .map((reference) => reference.clientReferenceId),
-            ]),
-          ],
-          unsavedReferences: request.unsavedReferences ?? [],
-          sourceUrls: extractHttpUrls(
-            extractPlainTextFromEditorNode(request.editorContentJson),
-          ),
-        },
-        { timeoutMs: 0 },
-      )
-      .finally(() => {
-        unsubscribePreparationEvents();
-        if (this.state.transcribingPostVideoPreparationId === preparationId) {
-          this.setState({
-            transcribingPostVideoPreparationId: null,
-          });
-        }
-      });
-    const referencesPreparedAt = performance.now();
-    if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
-      return;
-    }
-    callbacks.onEvent({
-      type: "references",
-      references: sourcePreparation.contentEntities,
-    });
-    const sourcePackets = await this.buildProviderSourcePackets(
-      sourcePreparation.sources,
-      sourcePreparation.annotations,
-    );
-    if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
-      return;
-    }
-    const executionId = generateUUID();
-    const execution = await this.deps.bgModules.aiExecutions.startExecution({
-      version: 1,
-      sourceEffectsProtocolVersion:
-        AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-      executionId,
-      userId,
-      taskKind: "chat",
-      conversationRestart: request.conversationRestart,
-      input: { type: "text", text: this.getAgentPrompt(request) },
-      instructionProfile: {
-        id: "memex_ai_chat",
-        version: MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
-        instructions: [
-          "Answer as the Memex AI assistant. Use the supplied sources and the available provider-native tools when useful.",
-          AI_CHAT_RESPONSE_VOICE_INSTRUCTIONS,
-          MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS,
-          "For an uncertain or broad Memex library search, use discover_actions and read_action with library.multi_search for lightweight iterative discovery, then use library.inspect_contents only for the selected candidates whose source detail is needed.",
-          "The Memex discover_actions, read_action, and write_action tools are already available directly. Use the tool named by each discovered action card. Do not inspect ALL_TOOLS or use exec to locate them. Supplied full-content Memex source chunks satisfy retrieval, including transcripts; answer directly from them when they contain the requested information. Use the gateway only when additional data or a product action is needed. When a link has no supplied full content, use the Memex gateway to retrieve it before answering. For an already-saved exact URL needing retrieval, prefer library.get_saved_content_by_url. If a Memex lookup is needed, wait for it to complete and ground the answer in the returned data. For missing transcripts, use Memex to retrieve the transcript, and do not use shell commands, browser tools, direct downloads, scraping tools, or third-party transcription as a substitute. If Memex cannot return the requested content, explain that limitation instead of attempting another retrieval method, unless the user explicitly asked for outside research; then follow the outside research rule.",
-          this.aiChatSettings.config.masterPrompt?.trim(),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-      },
-      sourcePackets,
-      workspace: { files: [] },
-      toolPolicy: { approval: "writes_and_external" },
-      mcpPolicy: { memexGatewayEnabled: true, servers: [] },
-      resultContract: { type: "text" },
-      metadata: {
-        memexThreadId: request.threadId,
-        source: "agent-chat",
-        providerChatSourceEffects: {
-          contentEntityIds: [
-            ...sourcePreparation.contentEntityIds,
-            ...sourcePreparation.selectorContentEntityIds,
-          ],
-          contentProcessingRequestIds:
-            sourcePreparation.contentProcessingRequestIds,
-        },
-        model: createProviderRuntimeModelSelectionValue(provider, model),
-        ...(request.thinkingLevel
-          ? { thinkingLevel: request.thinkingLevel }
-          : {}),
-        speed: request.speed ?? "standard",
-        webSearch: request.includeWebResults !== false,
-      },
-    });
-    const executionStartedAt = performance.now();
-    session.providerExecutionId = execution.id;
-    if (readStreamTermination(session) === "explicit-stop") {
-      await cancelExecutionForSession(this.ctx, session, execution.id);
-      if (
-        session.preservePartialResponse &&
-        canStoppedSessionUpdateView(this.ctx, session) &&
-        request.threadId === this.state.threadId
-      ) {
-        this.applyAgentStreamMessage({ run: toAgentRun(execution) });
-        await callbacks.onExecutionAccepted?.(execution);
-      }
-      throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
-    }
-    if (!isCurrentRequest()) {
-      return;
-    }
-    setActiveProviderExecution(this.ctx, execution);
-    this.applyAgentStreamMessage({ run: toAgentRun(execution) });
-    await callbacks.onExecutionAccepted?.(execution);
-    if (readStreamTermination(session) === "explicit-stop") {
-      await cancelExecutionForSession(this.ctx, session, execution.id);
-      throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
-    }
-    if (!isCurrentRequest()) {
-      return;
-    }
-    const recordFirstTokenLatency = () => {
-      this.deps.services.logger.warn("[AskAI] first_token_latency", {
-        executionId: execution.id,
-        provider,
-        referencePreparationMs: Math.round(referencesPreparedAt - startedAt),
-        executionStartMs: Math.round(executionStartedAt - referencesPreparedAt),
-        elapsedMs: Math.round(performance.now() - startedAt),
-      });
-    };
-    let completed = false;
-    let canPause = false;
-    let hasProviderError = false;
-    let streamedText = "";
-    const handleProviderEvent = (event: AiExecutionEvent): "stop" | void => {
-      if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
-        return "stop";
-      }
-      const agentRunEvent = toAgentRunEvent(execution, event);
-      if (agentRunEvent) {
-        this.applyAgentStreamMessage({ event: agentRunEvent });
-      }
-      if (event.type === "user_message" && event.input.type === "text") {
-        this.addSteeredMessage(String(request.messageId + 1), {
-          id: event.id,
-          text: event.input.text,
-        });
-        return;
-      }
-      if (event.type === "reasoning_delta" && event.text) {
-        callbacks.onEvent({ type: "reasoning", content: event.text });
-        return;
-      }
-      if (event.type === "message_delta" && event.text) {
-        if (!streamedText) recordFirstTokenLatency();
-        streamedText += event.text;
-        this.setState({ connectionStatus: "streaming" });
-        callbacks.onEvent({ type: "content", content: event.text });
-        return;
-      }
-      if (event.type === "message_reset") {
-        if (streamedText) {
-          streamedText = "";
-          callbacks.onEvent({ type: "reset" });
-        }
-        return;
-      }
-      if (event.type === "message_completed" && event.text) {
-        completed = true;
-        if (!streamedText) {
-          recordFirstTokenLatency();
-          streamedText = event.text;
-          callbacks.onEvent({ type: "content", content: event.text });
-        } else if (streamedText !== event.text) {
-          streamedText = event.text;
-          callbacks.onEvent({ type: "reset" });
-          callbacks.onEvent({ type: "content", content: event.text });
-        }
-        clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
-        this.lastAuthFailureProvider = null;
-        this.setState({ connectionStatus: "idle" });
-        callbacks.onEvent({
-          type: "complete",
-          threadId: request.threadId,
-          assistantMessageId: request.messageId + 1,
-          nextDraftMessageId: request.messageId + 2,
-          hydratedUserContentEntityIds: sourcePreparation.contentEntityIds,
-          hydratedReferenceIdMap: sourcePreparation.hydratedReferenceIdMap,
-        });
-        return "stop";
-      }
-      if (event.type === "approval_requested") {
-        canPause = true;
-        this.providerApprovalExecutionIds.set(event.approval.id, execution.id);
-        return;
-      }
-      if (event.type === "input_requested") {
-        canPause = true;
-        callbacks.onEvent({
-          type: "content",
-          content: event.request.question,
-        });
-        return;
-      }
-      if (event.type === "error") {
-        hasProviderError = true;
-        clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
-        if (event.error.code === AUTHENTICATION_REQUIRED_ERROR_CODE) {
-          this.lastAuthFailureProvider = provider;
-        }
-        callbacks.onEvent({
-          error: event.error.message,
-          ...(event.error.code ? { errorCode: event.error.code } : {}),
-        });
-        return;
-      }
-      if (event.type === "completed") {
-        completed = true;
-        clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
-        this.lastAuthFailureProvider = null;
-        callbacks.onEvent({
-          type: "complete",
-          threadId: request.threadId,
-          assistantMessageId: request.messageId + 1,
-          nextDraftMessageId: request.messageId + 2,
-          hydratedUserContentEntityIds: sourcePreparation.contentEntityIds,
-          hydratedReferenceIdMap: sourcePreparation.hydratedReferenceIdMap,
-        });
-      }
-    };
-    let streamOutcome: "completed" | "interrupted";
-    try {
-      streamOutcome = await consumeAsyncIterable({
-        name: "aiChatProviderStream",
-        iterable: this.deps.bgModules.aiExecutions.streamExecution(
-          execution.id,
-          {},
-          { timeoutMs: 0, signal: session.viewSignal },
-        ),
-        signal: session.viewSignal,
-        deps: this.deps,
-        onIterator: (iterator) => {
-          session.providerIterator = iterator;
-        },
-        onItem: handleProviderEvent,
-      });
-    } finally {
-      closeProviderIteratorForSession(this.ctx, session);
-      clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
-    }
-    if (
-      streamOutcome === "interrupted" ||
-      !ensureSessionActiveOrThrowStop(this.ctx, session)
-    ) {
-      if (readStreamTermination(session) === "explicit-stop") {
-        throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
-      }
-      return;
-    }
-    if (!completed && !canPause && !hasProviderError) {
-      callbacks.onEvent({
-        error:
-          "Provider runtime stream ended before a terminal event. Please retry.",
-      });
-    } else if (!completed && canPause) {
-      callbacks.onEvent({
-        type: "complete",
-        threadId: request.threadId,
-        assistantMessageId: request.messageId + 1,
-        nextDraftMessageId: request.messageId + 2,
-        hydratedUserContentEntityIds: sourcePreparation.contentEntityIds,
-        hydratedReferenceIdMap: sourcePreparation.hydratedReferenceIdMap,
-      });
-    }
-  }
-
-  private async runAgentChat(
-    session: ActiveChatStreamSession,
-    request: AIChatStreamRequest,
-    callbacks: {
-      onExecutionAccepted?: (execution: AiExecution) => Promise<void>;
-      onEvent: (event: AIChatStreamEvent) => void;
-    },
-  ): Promise<void> {
-    // Read here, inside performStream, so a missing model shows on the reply.
-    const model = this.getSendableChatModelId();
-    const connectionWait = await runViewerTask({
-      name: "aiChatResolveProviderConnection",
-      signal: session.viewSignal,
-      deps: this.deps,
-      work: () => this.resolveProviderRuntimeConnectionId(),
-    });
-    if (connectionWait.kind === "interrupted") {
-      if (readStreamTermination(session) === "explicit-stop") {
-        throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
-      }
-      return;
-    }
-    await this.runProviderRuntimeChat(
-      session,
-      { ...request, model },
-      connectionWait.value,
-      callbacks,
-    );
-  }
 
   private buildLoadedAssistantMessageContent(
     message: ChatMessageEntity,
@@ -3024,7 +2579,7 @@ export class AIChatLogic extends Logic<
     detachActiveStream(this.ctx);
 
     this.messageEditSnapshots.clear();
-    this.lastAuthFailureProvider = null;
+    this.fields.lastAuthFailureProvider = null;
     this.resetComposerInstantExecute();
     this.setState({
       threadId,
@@ -3478,7 +3033,7 @@ export class AIChatLogic extends Logic<
     detachActiveStream(this.ctx);
     this.fields.readOnlyLoadedThreadId = null;
     this.messageEditSnapshots.clear();
-    this.lastAuthFailureProvider = null;
+    this.fields.lastAuthFailureProvider = null;
 
     const initialEmptyMessage: ChatMessageEntity = {
       id: 1,
@@ -3983,8 +3538,8 @@ export class AIChatLogic extends Logic<
   };
 
   private resolveProviderForReauthentication(): AiRuntimeProvider | undefined {
-    if (this.lastAuthFailureProvider) {
-      return this.lastAuthFailureProvider;
+    if (this.fields.lastAuthFailureProvider) {
+      return this.fields.lastAuthFailureProvider;
     }
     const reauthConnection =
       this.aiChatSettings.config.aiProviderConnections.find(
@@ -4077,7 +3632,7 @@ export class AIChatLogic extends Logic<
         provider,
         mode: provider ? "connection-failed" : "connection-required",
         onConnected: () => {
-          this.lastAuthFailureProvider = null;
+          this.fields.lastAuthFailureProvider = null;
           void this.handleProviderReconnected();
         },
       },
@@ -4467,7 +4022,7 @@ export class AIChatLogic extends Logic<
   /** Opens the reconnect flow for a provider the picker warned about. */
   requestProviderReconnectFor = (providerId: string): void => {
     const provider = AI_RUNTIME_PROVIDERS.find((id) => id === providerId);
-    if (provider) this.lastAuthFailureProvider = provider;
+    if (provider) this.fields.lastAuthFailureProvider = provider;
     this.requestProviderReconnect();
   };
 

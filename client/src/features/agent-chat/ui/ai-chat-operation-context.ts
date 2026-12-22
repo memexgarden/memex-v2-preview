@@ -1,10 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import type { AIChatStreamRequest, AIChatStreamEvent } from "../logic/types";
+import type { SteeredMessage } from "./steered-messages";
 import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import type { AgentChatState } from "../utils/agent-chat-state";
-import type { AiExecution } from "@app/common/features/ai-runtime";
+import type { AgentRunStreamMessage } from "@app/common/features/agent-runs/types";
 import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
 import type {
   AIChatGlobalState,
@@ -14,6 +14,7 @@ import type {
   AIChatViewSourceSnapshot,
 } from "./ai-chat-logic-types";
 import type { CachedContentEntity } from "@/features/global-ui-state/types";
+import type { AIChatSettings } from "../utils/ai-chat-settings";
 import type { sendMessage } from "./ai-chat-send-message";
 
 /**
@@ -28,6 +29,16 @@ export interface AIChatLogicFields {
   // Thread owned by another user (e.g. the onboarding demo summary) that new messages must not be appended to.
 
   readOnlyLoadedThreadId: string | null;
+  lastAuthFailureProvider:
+    | "codex"
+    | "claude"
+    | "grok"
+    | "muse"
+    | "kimi"
+    | "qwen"
+    | "openrouter"
+    | null;
+  providerApprovalExecutionIds: Map<string, string>;
 }
 
 /**
@@ -41,6 +52,12 @@ export interface AIChatOperationContext {
   setState: (updates: Partial<AIChatState>) => void;
   getInputs: () => AIChatLogicProps;
   getSignal: () => AbortSignal;
+  addSteeredMessage: (
+    assistantMessageId: string,
+    message: SteeredMessage,
+  ) => void;
+  aiChatSettings: () => AIChatSettings;
+  applyAgentStreamMessage: (message: AgentRunStreamMessage) => void;
   buildAssistantContentFromMarkdown: (
     markdown: string,
     promptReferenceIdsByNumber?: ReadonlyMap<number, string>,
@@ -61,6 +78,7 @@ export interface AIChatOperationContext {
   getCurrentPageThreadHistoryContentId: () => string | undefined;
   getEditorCacheId: (id: string) => string;
   getLiveGlobalState: () => AIChatGlobalState;
+  getSendableChatModelId: () => string;
   handleSendMessageError: (error: unknown, context?: string) => void;
   insufficientCreditsDisplayMessage: () => string;
   isDebugAskAIEnabled: () => boolean;
@@ -74,14 +92,7 @@ export interface AIChatOperationContext {
     id: string,
     contentEntities?: { [contentId: string]: CachedContentEntity },
   ) => ContentEntity | undefined;
-  runAgentChat: (
-    session: ActiveChatStreamSession,
-    request: AIChatStreamRequest,
-    callbacks: {
-      onExecutionAccepted?: (execution: AiExecution) => Promise<void>;
-      onEvent: (event: AIChatStreamEvent) => void;
-    },
-  ) => Promise<void>;
+  resolveProviderRuntimeConnectionId: () => Promise<string>;
   selectedModelSelection: () => AIModelSelection;
   selectedSpeed: () => "fast" | "standard";
   selectedThinkingLevel: () => AIThinkingLevel;

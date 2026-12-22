@@ -40,6 +40,9 @@ import {
 
 export type AIChatSendMessageContext = Pick<
   AIChatOperationContext,
+  | "addSteeredMessage"
+  | "aiChatSettings"
+  | "applyAgentStreamMessage"
   | "buildAssistantContentFromMarkdown"
   | "cacheContentEntities"
   | "completeAgentActivity"
@@ -52,6 +55,7 @@ export type AIChatSendMessageContext = Pick<
   | "getEditorCacheId"
   | "getInputs"
   | "getLiveGlobalState"
+  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
   | "handleSendMessageError"
@@ -62,7 +66,7 @@ export type AIChatSendMessageContext = Pick<
   | "refreshProviderConnectionsAfterAuthFailure"
   | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
-  | "runAgentChat"
+  | "resolveProviderRuntimeConnectionId"
   | "selectedModelSelection"
   | "selectedSpeed"
   | "selectedThinkingLevel"
