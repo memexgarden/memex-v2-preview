@@ -345,6 +345,24 @@ describe("WebExtensionRpcTransport cancellation", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("gives the abort reason to a reader that waits for a chunk", async () => {
+    const { transport, connections } = setup();
+    const { controller, signal } = trackedSignal();
+    const call = transport.call("chat", "stream", [], { signal });
+    const iterator = call[Symbol.asyncIterator]();
+    respond(connections[0], { result: "a", stream: true, done: false });
+    await flush();
+    await expect(iterator.next()).resolves.toEqual({ value: "a", done: false });
+
+    const waiting = outcomeOf(iterator.next());
+    await flush();
+    const reason = new Error("Page closed");
+    controller.abort(reason);
+    await flush();
+    expect(waiting.error).toBe(reason);
+    expect(connections[0].isClosed()).toBe(true);
+  });
+
   it("removes its abort listener after the result", async () => {
     const { transport, connections } = setup();
     const { signal, active } = trackedSignal();
