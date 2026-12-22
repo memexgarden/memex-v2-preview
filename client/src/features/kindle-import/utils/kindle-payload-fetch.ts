@@ -21,7 +21,15 @@ import {
 
 type KindlePayloadFetchDeps = {
   httpService: KindleImportHttpServiceInterface;
-  browserService: KindleImportBrowserServiceInterface;
+  browserService: Pick<
+    KindleImportBrowserServiceInterface,
+    | "canUsePopupDomSync"
+    | "createSyncPopup"
+    | "waitForTabComplete"
+    | "navigateSyncPopupTab"
+    | "sendNotebookDomRequest"
+    | "closeSyncPopup"
+  >;
   logger: Pick<BackgroundModuleDeps["services"]["logger"], "warn">;
 };
 
