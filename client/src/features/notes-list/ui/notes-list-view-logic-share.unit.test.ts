@@ -9,6 +9,7 @@ import {
   buildShareLink,
   setupNotesListViewLogicTest,
 } from "./test-notes-list-view-logic";
+import { setupNotesShareTest } from "./test-notes-share";
 
 type ShareParams<Method extends keyof NotesListViewLogic> =
   NotesListViewLogic[Method] extends (params: infer Params) => unknown
@@ -45,6 +46,45 @@ function ensureParams(
     ...overrides,
   };
   return { params, calls };
+}
+
+function copyParams(
+  overrides: Partial<ShareParams<"copyShareInviteLink">> = {},
+) {
+  const copied: string[] = [];
+  const invites: unknown[] = [];
+  const params: ShareParams<"copyShareInviteLink"> = {
+    permission: "collaborate",
+    sharePermission: "invite_required",
+    saveShareTitle: async () => buildShareLink(),
+    search: {
+      createSharedLibraryEntryInvite: async (input) => {
+        invites.push(input);
+        return { inviteId: "invite-1" } as never;
+      },
+    },
+    clipboard: {
+      copyText: async (text) => {
+        copied.push(text);
+      },
+    },
+    buildSharedResourceInviteUrl: (inviteId) => `invite:${inviteId}`,
+    buildPublicShareUrl: (link) => `public:${link.publicToken}`,
+    ...overrides,
+  };
+  return { params, copied, invites };
+}
+
+/** A view that shows these users of its link. */
+async function setupSharedUsers(...userIds: string[]) {
+  const { share, view } = await setupNotesShareTest({
+    search: {
+      listSharedResourceGrants: async () => ({ grants: userIds.map(grant) }),
+    },
+  });
+  await share.ensureViewerShareLink();
+  await expect.poll(() => view.state.shareGrants).toHaveLength(userIds.length);
+  return { logic: view };
 }
 
 describe("NotesListViewLogic share link", () => {
@@ -148,33 +188,6 @@ describe("NotesListViewLogic share link", () => {
 });
 
 describe("NotesListViewLogic share invite copy", () => {
-  function copyParams(
-    overrides: Partial<ShareParams<"copyShareInviteLink">> = {},
-  ) {
-    const copied: string[] = [];
-    const invites: unknown[] = [];
-    const params: ShareParams<"copyShareInviteLink"> = {
-      permission: "collaborate",
-      sharePermission: "invite_required",
-      saveShareTitle: async () => buildShareLink(),
-      search: {
-        createSharedLibraryEntryInvite: async (input) => {
-          invites.push(input);
-          return { inviteId: "invite-1" } as never;
-        },
-      },
-      clipboard: {
-        copyText: async (text) => {
-          copied.push(text);
-        },
-      },
-      buildSharedResourceInviteUrl: (inviteId) => `invite:${inviteId}`,
-      buildPublicShareUrl: (link) => `public:${link.publicToken}`,
-      ...overrides,
-    };
-    return { params, copied, invites };
-  }
-
   it("copies a new invite for an invite-only link", async () => {
     const { logic } = await setupNotesListViewLogicTest();
     const { params, copied, invites } = copyParams();
@@ -368,7 +381,7 @@ describe("NotesListViewLogic share permission", () => {
   it("saves the permission and shows the new access mode", async () => {
     const { logic } = await setupNotesListViewLogicTest();
     logic.setShareLink(buildShareLink({ description: "Kept" }));
-    logic.setShareInviteCopied(true);
+    await logic.copyShareInviteLink(copyParams().params);
     logic.setShareInviteRoleMenuOpen(true);
     const { params, updates } = permissionParams();
 
@@ -392,7 +405,7 @@ describe("NotesListViewLogic share permission", () => {
   it("closes the invite controls also when the permission stays the same", async () => {
     const { logic } = await setupNotesListViewLogicTest();
     logic.setShareLink(buildShareLink());
-    logic.setShareInviteCopied(true);
+    await logic.copyShareInviteLink(copyParams().params);
     logic.setShareInviteRoleMenuOpen(true);
     const { params } = permissionParams({ permission: "read" });
 
@@ -468,8 +481,7 @@ describe("NotesListViewLogic shared user removal", () => {
   }
 
   it("removes the user from the link and the list", async () => {
-    const { logic } = await setupNotesListViewLogicTest();
-    logic.setShareGrants([grant("user-1"), grant("user-2")]);
+    const { logic } = await setupSharedUsers("user-1", "user-2");
     const { params, deletes } = removeParams();
 
     await logic.removeShareGrant(params);
@@ -488,8 +500,7 @@ describe("NotesListViewLogic shared user removal", () => {
       overrides: { removingGrantUserId: "user-1" },
     },
   ])("removes nothing $label", async ({ overrides }) => {
-    const { logic } = await setupNotesListViewLogicTest();
-    logic.setShareGrants([grant("user-2")]);
+    const { logic } = await setupSharedUsers("user-2");
     const { params, deletes } = removeParams(overrides);
 
     await logic.removeShareGrant(params);
@@ -499,8 +510,7 @@ describe("NotesListViewLogic shared user removal", () => {
   });
 
   it("keeps the user and shows the error of a failed removal", async () => {
-    const { logic } = await setupNotesListViewLogicTest();
-    logic.setShareGrants([grant("user-2")]);
+    const { logic } = await setupSharedUsers("user-2");
     const { params } = removeParams({
       search: {
         deleteSharedResourceGrant: async () => {

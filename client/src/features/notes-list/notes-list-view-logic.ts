@@ -4,7 +4,6 @@ import type { NamedEntityAssociation } from "@app/common/features/named-entities
 import type {
   SharedLibraryEntryLinkListItem,
   SharedLibraryEntryLinkPermission,
-  SharedResourceGrantListItem,
 } from "@app/common/features/sharing/types";
 import type {
   ExternalReferenceSearchRequest,
@@ -391,10 +390,6 @@ export class NotesListViewLogic extends Logic<
     this.setState({ shareState });
   };
 
-  setShareError = (shareError: string | null): void => {
-    this.setState({ shareError });
-  };
-
   setShareDropdownOpen = (isShareDropdownOpen: boolean): void => {
     if (this.state.isShareDropdownOpen === isShareDropdownOpen) {
       return;
@@ -415,14 +410,6 @@ export class NotesListViewLogic extends Logic<
     if (previous?.publicToken !== shareLink?.publicToken) {
       this.resetShareInviteControls();
     }
-  };
-
-  setShareGrants = (shareGrants: SharedResourceGrantListItem[]): void => {
-    this.setState({ shareGrants });
-  };
-
-  setShareInviteCopied = (isShareInviteCopied: boolean): void => {
-    this.setState({ isShareInviteCopied });
   };
 
   setShareInviteRoleMenuOpen = (isShareInviteRoleMenuOpen: boolean): void => {
@@ -465,10 +452,6 @@ export class NotesListViewLogic extends Logic<
     }
   };
 
-  setSharePermissionSaving = (isSharePermissionSaving: boolean): void => {
-    this.setState({ isSharePermissionSaving });
-  };
-
   setShareDisplayNameGateOpen = (isShareDisplayNameGateOpen: boolean): void => {
     this.setState({ isShareDisplayNameGateOpen });
   };
@@ -485,10 +468,6 @@ export class NotesListViewLogic extends Logic<
 
   setShareTitleInput = (shareTitleInput: string): void => {
     this.setState({ shareTitleInput });
-  };
-
-  setShareTitleSaving = (isShareTitleSaving: boolean): void => {
-    this.setState({ isShareTitleSaving });
   };
 
   setRemovingGrantUserId = (removingGrantUserId: string | null): void => {
