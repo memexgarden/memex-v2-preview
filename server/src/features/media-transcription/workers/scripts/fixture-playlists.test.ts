@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { SOURCE_MASTER_PLAYLIST } from "../test-media-transcription-server";
 import manifest from "../test-fixtures/manifest.json";
 import {
   extractAudioAssetUrls,
@@ -14,23 +15,6 @@ import {
 } from "./fixture-synthetic-hls.mjs";
 
 const FIXTURE_ROOT_URL = new URL("../test-fixtures/", import.meta.url);
-
-// The public master playlist behind the first fixture, as served on 2026-12-22.
-const SOURCE_MASTER_PLAYLIST = `#EXTM3U
-#EXT-X-VERSION:6
-#EXT-X-INDEPENDENT-SEGMENTS
-#EXT-X-MEDIA:NAME="Audio",TYPE=AUDIO,GROUP-ID="audio-32000",AUTOSELECT=YES,URI="/amplify_video/2037746665428516864/pl/mp4a/32000/jsPGl6QthXXWXZOp.m3u8"
-#EXT-X-MEDIA:NAME="Audio",TYPE=AUDIO,GROUP-ID="audio-64000",AUTOSELECT=YES,URI="/amplify_video/2037746665428516864/pl/mp4a/64000/l9RUFs8K53cCO96C.m3u8"
-#EXT-X-MEDIA:NAME="Audio",TYPE=AUDIO,GROUP-ID="audio-128000",AUTOSELECT=YES,URI="/amplify_video/2037746665428516864/pl/mp4a/128000/eRUyyob_nxbiDtrs.m3u8"
-
-#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=78006,BANDWIDTH=205506,RESOLUTION=540x270,CODECS="mp4a.40.2,avc1.4D4015",AUDIO="audio-32000"
-/amplify_video/2037746665428516864/pl/avc1/540x270/v8tj0PSxrKFwJp7L.m3u8
-#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=191616,BANDWIDTH=587024,RESOLUTION=720x360,CODECS="mp4a.40.2,avc1.4D401E",AUDIO="audio-64000"
-/amplify_video/2037746665428516864/pl/avc1/720x360/_iLogPAJeqHiOIi-.m3u8
-#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=496423,BANDWIDTH=1656407,RESOLUTION=1440x720,CODECS="mp4a.40.2,avc1.640020",AUDIO="audio-128000"
-/amplify_video/2037746665428516864/pl/avc1/1440x720/rlVw-Zm6Fyax9hKN.m3u8
-#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=712309,BANDWIDTH=2540787,RESOLUTION=1920x960,CODECS="mp4a.40.2,avc1.640032",AUDIO="audio-128000"
-/amplify_video/2037746665428516864/pl/avc1/1920x960/_CJHAE5gFSa6P_1Z.m3u8`;
 
 function readFixture(relativePath: string) {
   return readFile(
