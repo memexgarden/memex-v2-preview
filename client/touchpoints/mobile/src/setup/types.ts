@@ -1,4 +1,4 @@
-import type { StoredShellTheme } from "~/features/global-ui-state/storage";
+import type { StoredShellTheme } from "~/features/global-ui-state/storage/types";
 import type { Background } from "~/background/types";
 import type { Services } from "~/services/types";
 import type { NativeHostInstance } from "@app/common/features/self-hosting/types";

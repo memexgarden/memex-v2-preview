@@ -1,9 +1,14 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AppDependencies } from "~/setup/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { AuthLogicPlugin } from "~/features/auth/ui/global-logic-plugin";
-import type { StoredShellTheme } from "../storage";
-import type { ShellColorThemePreference } from "../storage/types";
+import {
+  globalPluginFactories,
+  type GlobalPlugins,
+} from "~/features/core/ui/global-plugins";
+import type {
+  ShellColorThemePreference,
+  StoredShellTheme,
+} from "../storage/types";
 
 export interface GlobalUIState {
   loadState: TaskState;
@@ -14,10 +19,6 @@ export interface GlobalUIState {
   colorThemePreference: ShellColorThemePreference;
   hasLoadedStoredColorTheme: boolean;
 }
-
-type Plugins = {
-  auth: AuthLogicPlugin;
-};
 
 type GlobalUIEventType = { type: "testEvent" };
 
@@ -47,7 +48,7 @@ export class GlobalUILogic extends Logic<
   AppDependencies,
   GlobalUIState,
   GlobalUIEventType,
-  Plugins
+  GlobalPlugins
 > {
   private storedColorTheme: GlobalUIState["colorTheme"] | null = null;
   private storedColorThemePreference: ShellColorThemePreference | null = null;
@@ -65,13 +66,7 @@ export class GlobalUILogic extends Logic<
         storedColorThemeState: stored ? "success" : "pristine",
         storedColorThemeError: null,
       },
-      plugins: {
-        auth: () =>
-          new AuthLogicPlugin({
-            services: deps.services,
-            background: deps.background,
-          }),
-      },
+      plugins: globalPluginFactories,
     });
     if (stored) this.rememberStoredTheme(stored);
   }

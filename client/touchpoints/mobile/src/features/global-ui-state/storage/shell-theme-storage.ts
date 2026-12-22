@@ -2,6 +2,7 @@ import type {
   ShellColorTheme,
   ShellColorThemePreference,
   ShellThemeStorageInterface,
+  StoredShellTheme,
 } from "./types";
 
 export const SHELL_COLOR_THEME_STORAGE_KEY =
@@ -30,11 +31,6 @@ function parseStoredColorThemePreference(
   }
 
   return null;
-}
-
-export interface StoredShellTheme {
-  colorTheme: ShellColorTheme | null;
-  colorThemePreference: ShellColorThemePreference | null;
 }
 
 export function readPreloadedShellTheme(

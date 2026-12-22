@@ -20,5 +20,3 @@ export class GlobalUIBackgroundLogic extends Logic<
     super({ deps, initialState: {} });
   }
 }
-
-export type { GlobalUIBackgroundRemoteInterface } from "./types";
