@@ -155,7 +155,6 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
     });
 
   const removeFailedUrlInboxEntry = async (id: string): Promise<void> => {
-    const signal = ctx.getSignal();
     if (ctx.getState().deletingFailedUrlInboxEntryIds.includes(id)) {
       return;
     }
@@ -199,15 +198,14 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           errorClass: "yellow",
         },
       });
-      if (!signal.aborted) {
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: isFetchTransportError(error)
-            ? "Connection failed. Try again."
-            : normalizeErrorMessage(error, "Failed to remove saved URL"),
-        });
-      }
+      // Rule W: the user must learn that the delete failed, also when the page has closed.
+      ctx.getInputs().events.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message: isFetchTransportError(error)
+          ? "Connection failed. Try again."
+          : normalizeErrorMessage(error, "Failed to remove saved URL"),
+      });
     } finally {
       ctx.setState({
         deletingFailedUrlInboxEntryIds: ctx

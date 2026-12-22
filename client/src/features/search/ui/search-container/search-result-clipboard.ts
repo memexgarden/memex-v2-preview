@@ -11,7 +11,7 @@ import { copyTextToClipboard } from "@/utils/clipboard";
 /** What the result copy reads from the SearchLogic. */
 export interface SearchResultClipboardContext extends Pick<
   SearchLogicCore,
-  "deps" | "executeTask" | "getInputs" | "getSignal" | "getState"
+  "deps" | "executeTask" | "getInputs" | "getState"
 > {
   readonly selection: () => Pick<
     SearchResultSelection,
@@ -65,7 +65,6 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
       return;
     }
 
-    const signal = ctx.getSignal();
     const globalState = ctx.deps.globalLogic.state;
     const resultTemplateSettings =
       ctx.deps.globalLogic.plugins.settings.state.settings?.resultTemplates
@@ -121,13 +120,12 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
           errorClass: "yellow",
         },
       });
-      if (!signal.aborted) {
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not load all fields for the copy.",
-        });
-      }
+      // Rule W: the user must learn that the copy is not complete, also when the page has closed.
+      ctx.getInputs().events.emitDetached({
+        type: "showError",
+        errorCategory: "yellow",
+        message: "Could not load all fields for the copy.",
+      });
     }
 
     const contentEntitiesById = {

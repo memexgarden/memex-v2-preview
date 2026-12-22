@@ -87,7 +87,6 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
 
   /** Imports what the mobile share sheet left in the URL, window or storage. */
   const consumeMobileSharedUrls = async (): Promise<void> => {
-    const signal = ctx.getSignal();
     const query = new URLSearchParams(window.location.search);
     const shareNonce = query.get("mobile_share_nonce")?.trim() ?? "";
     const sharedItems = query
@@ -253,7 +252,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
     if (rawPayload !== undefined) {
       await removePendingMobileSharePayload();
     }
-    if (signal.aborted) return;
+    // Rule W: the consumed share leaves the URL also when the page has closed, or a reload imports it again.
     const nextSearch = query.toString();
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     window.history.replaceState(window.history.state, "", nextUrl);

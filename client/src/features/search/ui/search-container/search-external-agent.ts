@@ -131,7 +131,6 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
   };
 
   const addContentIdsToAi = async (contentIds: string[]) => {
-    const signal = ctx.getSignal();
     const { displayContext, dashboardViewType } = ctx.getInputs();
     if (displayContext === "dashboard" && dashboardViewType === "mobilePhone") {
       await addContentIdsToAgentChat(contentIds);
@@ -139,7 +138,6 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     }
     const prompt = buildMemexContentHandoffPrompt(contentIds);
     if (!prompt) {
-      if (signal.aborted) return;
       ctx.getInputs().events.emitDetached({
         type: "showError",
         errorCategory: "yellow",
@@ -159,7 +157,6 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
    * the chat editor that was active last, one after the other.
    */
   const addContentIdsToAgentChat = async (contentIds: string[]) => {
-    const signal = ctx.getSignal();
     for (const contentId of contentIds) {
       const contentEntity = ctx
         .getState()
@@ -182,7 +179,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             errorClass: "yellow",
           },
         });
-        if (signal.aborted) return;
+        // Rule W: the user must learn that adding the item failed, also when the page has closed.
         ctx.getInputs().events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
@@ -296,7 +293,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             errorClass: "yellow",
           },
         });
-        if (signal.aborted) return false;
+        // Rule W: the user must learn that adding the search failed, also when the page has closed.
         ctx.getInputs().events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
