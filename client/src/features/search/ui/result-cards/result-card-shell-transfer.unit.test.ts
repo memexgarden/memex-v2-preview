@@ -76,6 +76,9 @@ describe("copy of a card", () => {
     expect(logic.state.hasCopyFeedback).toBe(true);
     vi.advanceTimersByTime(1);
     expect(logic.state.hasCopyFeedback).toBe(false);
+    await logic.handleCopyAction(undefined, copyContext());
+    await logic.cleanup();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("uses the copy action of the card without a template", async () => {
