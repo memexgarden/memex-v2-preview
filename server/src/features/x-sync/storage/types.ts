@@ -119,4 +119,4 @@ export type ConnectionRow = {
   last_error_message: string | null;
 };
 
-export type XSyncBaselineFeed = "bookmark" | "like";
+type XSyncBaselineFeed = "bookmark" | "like";

@@ -128,7 +128,7 @@ import type { ContentFetchStorageInterface } from "../content-api/storage/types"
 import type { SettingsStorageInterface } from "../settings/storage/types";
 import type { MemexServicesStorageInterface } from "../memex-services/storage/types";
 
-export interface CoreServices {
+interface CoreServices {
   logger: LoggerServiceInterface;
 }
 

@@ -237,7 +237,7 @@ export type SearchRetrievalInput = {
   signal?: AbortSignal;
 };
 
-export interface SearchRetrievalContext {
+interface SearchRetrievalContext {
   apiUrl: string;
   apiKey: string;
   authorizationHeader: string;
@@ -266,7 +266,7 @@ export interface SearchRetrievalTiming {
   results: number;
 }
 
-export type QdrantScopeMode = "postgres_content_ids" | "direct_user_ids";
+type QdrantScopeMode = "postgres_content_ids" | "direct_user_ids";
 
 export interface PreResolvedQdrantSearchScope {
   scopeKey: string;

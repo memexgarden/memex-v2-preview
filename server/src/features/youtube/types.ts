@@ -96,7 +96,7 @@ export interface SummarizeYoutubeTranscriptInput {
   onSummaryError?: (error: unknown) => Promise<void>;
 }
 
-export type YoutubeCaptionOperations = {
+type YoutubeCaptionOperations = {
   readYoutubeCaptions: (
     deps: YoutubeCaptionsDeps,
     params: {

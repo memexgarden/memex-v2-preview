@@ -1,9 +1,7 @@
 import { backendLogger } from "../../../core/live/backend-logger";
 import { getEnv } from "../../../core/utils/env";
-import {
-  BackendSentryService,
-  type BackendSentryCaptureOptions,
-} from "../../../error-handling/services/backend-sentry-service";
+import { BackendSentryService } from "../../../error-handling/services/backend-sentry-service";
+import type { BackendSentryCaptureOptions } from "../../../error-handling/types";
 import { QdrantNamedEntitiesSyncLogic } from "../../../named-entities/logic/qdrant-named-entities-sync-logic";
 import { QdrantNamedEntitiesSyncStorage } from "../../../named-entities/storage/qdrant-named-entities-sync-storage";
 import { DEFAULT_QDRANT_NAMED_ENTITIES_COLLECTION } from "../../../named-entities/storage/qdrant-named-entities-storage";

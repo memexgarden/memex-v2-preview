@@ -4,11 +4,6 @@ import type {
   BackendSentryServiceInterface,
 } from "../types";
 
-export type {
-  BackendSentryCaptureOptions,
-  BackendSentryServiceInterface,
-} from "../types";
-
 type BackendSentryClient = {
   captureException: (
     error: unknown,

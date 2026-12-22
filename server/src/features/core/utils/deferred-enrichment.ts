@@ -1,6 +1,6 @@
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 
-export type RecoverableEnrichContentError = {
+type RecoverableEnrichContentError = {
   stage: string;
   message: string;
 };

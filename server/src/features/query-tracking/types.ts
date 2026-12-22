@@ -10,7 +10,7 @@ export type QueryTrackingOperations = {
 
 export type UserQueryEventInput = SearchQueryEventInput | ChatQueryEventInput;
 
-export type SearchQueryEventInput = {
+type SearchQueryEventInput = {
   type: "search-ai" | "search-fts";
   userId: string;
   query?: string;
@@ -20,7 +20,7 @@ export type SearchQueryEventInput = {
   searchRequestId?: string;
 };
 
-export type ChatQueryEventInput = {
+type ChatQueryEventInput = {
   type: "chat-ai";
   userId: string;
   query: string;

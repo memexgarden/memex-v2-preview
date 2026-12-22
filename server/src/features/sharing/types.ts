@@ -143,7 +143,7 @@ export interface SharingAccessWorkflow {
   resolvePublicSharedAccessContext: SharedAccessOperations["resolvePublicSharedAccessContext"];
 }
 
-export type SharedAccessOperations = {
+type SharedAccessOperations = {
   buildSharedSearchInput: (params: {
     definition: SharedSearchScopeDefinition;
     refinement?: SharedSearchScopeRefinement;

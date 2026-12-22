@@ -554,7 +554,7 @@ export interface QdrantSyncSource {
   }>;
 }
 
-export type QdrantSyncMode = "full" | "payload_only";
+type QdrantSyncMode = "full" | "payload_only";
 
 export interface QdrantBackfillProgress {
   enqueued: number;

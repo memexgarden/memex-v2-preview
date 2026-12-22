@@ -38,6 +38,6 @@ export type BookIdentityAliasInput = {
   metadata?: Record<string, unknown>;
 };
 
-export type BookIdentityAliasSource = "isbn" | "google_books" | "kindle";
+type BookIdentityAliasSource = "isbn" | "google_books" | "kindle";
 
-export type BookIdentityAliasConfidence = "high" | "medium" | "low";
+type BookIdentityAliasConfidence = "high" | "medium" | "low";
