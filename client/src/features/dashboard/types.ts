@@ -17,7 +17,7 @@ import {
   type DashboardInitialActiveSidebarState,
   type PersistedDashboardSurfaceLayoutState,
 } from "./ui/dashboard-logic";
-import { type DashboardSidebarShellState } from "./ui/action-bar";
+import { type DashboardSidebarShellState } from "./ui/action-bar/dashboard-action-bar-types";
 import type { ReactNode } from "@/features/core/logic/react-types";
 import type {
   ExtUIContextType,

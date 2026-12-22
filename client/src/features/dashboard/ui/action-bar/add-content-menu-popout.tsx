@@ -6,7 +6,7 @@ import {
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { SourceIcon } from "@/features/icons/source-icon";
 import type { Placement } from "@/features/core/ui/components/overlay";
-import type { ListMenuItem } from ".";
+import type { ListMenuItem } from "./dashboard-action-bar-types";
 import { ADD_CONTENT_MENU_OFFSET } from "../../action-bar/layout";
 
 export const DashboardAddContentMenuPopout = (props: {

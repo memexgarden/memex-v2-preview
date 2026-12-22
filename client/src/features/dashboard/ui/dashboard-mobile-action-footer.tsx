@@ -1,10 +1,10 @@
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
+import { getDashboardAddContentMenuItems } from "./action-bar/dashboard-action-bar-add-content-menu-items";
 import {
+  useDashboardActionBarLogicInputs,
   useDashboardImportProgress,
-  getDashboardAddContentMenuItems,
-} from "./action-bar";
-import { useDashboardActionBarLogicInputs } from "../action-bar/global-subscriptions";
+} from "../action-bar/global-subscriptions";
 import { DashboardActionBarLogic } from "../action-bar/logic";
 import {
   ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION,

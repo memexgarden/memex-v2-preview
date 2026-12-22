@@ -8,7 +8,7 @@ import {
   resolveUserLibraryIdByAnyId,
 } from "@/ui-scripts/content-entity-cache";
 import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { DashboardActionModeSelectionOptions } from "./action-bar";
+import type { DashboardActionModeSelectionOptions } from "./action-bar/dashboard-action-bar-types";
 import type { DashboardDisplayContext } from "../action-bar/layout";
 import type { DashboardRouteRequest } from "../event-router";
 import type {

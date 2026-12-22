@@ -1,5 +1,5 @@
 [
-  "client/src/features/dashboard/ui/index.tsx › DashboardInner",
+  "client/src/features/dashboard/ui/dashboard-inner.tsx › DashboardInner",
   "client/src/features/resource-picker/ui/index.tsx › ResourcePickerList",
   "client/src/features/search/ui/result-cards/index.tsx › UniversalResultCard",
   "client/src/features/search/ui/search-container/index.tsx › SearchComponentInner",
