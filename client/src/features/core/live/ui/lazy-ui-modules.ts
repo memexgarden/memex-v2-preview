@@ -5,28 +5,15 @@ import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
 type MemexEditorModule = typeof import("@/features/editor/ui");
 type AnnotationEditorModule =
   typeof import("@/features/annotations/ui/annotation-editor");
-type ShareDisplayNameGateModule =
-  typeof import("@/features/app-runtime/ui/share-display-name-gate");
 type MemexStaticContentModule =
   typeof import("@/features/editor/ui/static-content");
 type SearchResultCardsModule =
   typeof import("@/features/search/ui/result-cards");
 type MarkdownContentModule =
   typeof import("@/features/search/ui/result-cards/utils");
-type SearchContainerModule =
-  typeof import("@/features/search/ui/search-container");
 type TagPickerModule = typeof import("@/features/tag-picker/ui");
-type NotesListModule = typeof import("@/features/notes-list/ui");
 type ContentEntityOverlaysModule =
   typeof import("@/features/content-entity-actions/ui/overlays");
-type AgentPluginSetupModule =
-  typeof import("@/features/app-runtime/ui/agent-plugin-setup");
-type CreditPricesModule =
-  typeof import("@/features/entitlements/ui/credit-price-table");
-type SelfHostingAdminPageModule =
-  typeof import("@/features/self-hosting/ui/admin-page");
-type ServerUpdateNoticeModule =
-  typeof import("@/features/self-hosting/ui/server-update-notice");
 type ResultCardActionMenuModule =
   typeof import("@/features/search/ui/result-cards/action-menu-overlays");
 type ResultCardTemplateEditorModule =
@@ -139,45 +126,10 @@ export const lazyMarkdownContent = createLazyUIModule<MarkdownContentModule>(
   () => import("@/features/search/ui/result-cards/utils"),
 );
 
-/** The full search surface, also shown as a reference picker in a composer. */
-export const lazySearchContainer = createLazyUIModule<SearchContainerModule>(
-  "search/ui/search-container/index.tsx",
-  () =>
-    // Its annotation cards open the annotation editor with its voice input,
-    // so all load together.
-    Promise.all([
-      import("@/features/search/ui/search-container"),
-      lazyAnnotationEditor.load(),
-      lazyAnnotationVoiceInput.load(),
-    ]).then(([module]) => module),
-);
-
 /** The desktop tag picker popup opened from a result card. */
 export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
   "tag-picker/ui/index.tsx",
   () => import("@/features/tag-picker/ui"),
-);
-
-/** The dialog that asks for a display name before a share. */
-export const lazyShareDisplayNameGate =
-  createLazyUIModule<ShareDisplayNameGateModule>(
-    "app-runtime/ui/share-display-name-gate/index.tsx",
-    () => import("@/features/app-runtime/ui/share-display-name-gate"),
-  );
-
-/** The notes of a content entity. */
-export const lazyNotesList = createLazyUIModule<NotesListModule>(
-  "notes-list/ui/index.tsx",
-  () =>
-    // The list shows these with its first frame or on a click, so all load
-    // together.
-    Promise.all([
-      import("@/features/notes-list/ui"),
-      lazyTagPicker.load(),
-      lazyAnnotationEditor.load(),
-      lazyShareDisplayNameGate.load(),
-      lazyEditorVoiceInput.load(),
-    ]).then(([module]) => module),
 );
 
 /** The touch and fullscreen overlays with the tags or notes of a content entity. */
@@ -190,37 +142,6 @@ export const lazyContentEntityOverlays =
         import("@/features/content-entity-actions/ui/overlays"),
         lazyTagPicker.load(),
       ]).then(([module]) => module),
-  );
-
-/** The setup of an AI agent plugin. */
-export const lazyAgentPluginSetup = createLazyUIModule<AgentPluginSetupModule>(
-  "app-runtime/ui/agent-plugin-setup.tsx",
-  () => import("@/features/app-runtime/ui/agent-plugin-setup"),
-);
-
-/** The credit price of each kind of item. */
-export const lazyCreditPrices = createLazyUIModule<CreditPricesModule>(
-  "entitlements/ui/credit-price-table.tsx",
-  () => import("@/features/entitlements/ui/credit-price-table"),
-);
-
-/** The admin page of a self-hosted server, shown in the settings. */
-export const lazySelfHostingAdminPage =
-  createLazyUIModule<SelfHostingAdminPageModule>(
-    "self-hosting/ui/admin-page.tsx",
-    () =>
-      // The page shows the credit prices, so both load together.
-      Promise.all([
-        import("@/features/self-hosting/ui/admin-page"),
-        lazyCreditPrices.load(),
-      ]).then(([module]) => module),
-  );
-
-/** The notice of the in-page sidebar about a server that is too old. */
-export const lazyServerUpdateNotice =
-  createLazyUIModule<ServerUpdateNoticeModule>(
-    "self-hosting/ui/server-update-notice.tsx",
-    () => import("@/features/self-hosting/ui/server-update-notice"),
   );
 
 /** The desktop action menu opened from a result card. */

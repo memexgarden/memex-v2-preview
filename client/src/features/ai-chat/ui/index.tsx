@@ -15,10 +15,8 @@ import { AIChatReferenceCountersLogic } from "./ai-chat-reference-counters-logic
 import { CHAT_TYPOGRAPHY_STYLE } from "@/features/core/ui/components/shared-composer/types";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
-import {
-  lazySearchContainer,
-  lazyTagPicker,
-} from "@/features/core/live/ui/lazy-ui-modules";
+import { lazySearchContainer } from "@/features/core/live/ui/lazy-app-ui-modules";
+import { lazyTagPicker } from "@/features/core/live/ui/lazy-ui-modules";
 import { AgentChatPromptTemplates } from "./agent-chat-prompt-templates";
 import { AgentChatShareDropdown } from "./agent-chat-share-dropdown";
 import {

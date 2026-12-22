@@ -1,8 +1,6 @@
 import { lazySurface } from "@/features/core/ui/lazy-surface";
-import {
-  lazyAgentPluginSetup,
-  lazyTagPicker,
-} from "@/features/core/live/ui/lazy-ui-modules";
+import { lazyAgentPluginSetup } from "@/features/core/live/ui/lazy-app-ui-modules";
+import { lazyTagPicker } from "@/features/core/live/ui/lazy-ui-modules";
 
 export const DashboardAddContentOverlay = lazySurface(async () => {
   // The overlay shows a tag picker at once, so both load together.

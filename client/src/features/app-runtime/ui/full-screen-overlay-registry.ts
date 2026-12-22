@@ -1,14 +1,15 @@
 import type { FullScreenOverlayRegistry } from "@/features/core/ui/full-screen-overlay-context";
 import { lazySurface } from "@/features/core/ui/lazy-surface";
-import { lazyCreditPrices } from "@/features/core/live/ui/lazy-ui-modules";
 import { getSelfHostedPublicOrigin } from "@/features/self-hosting/utils/self-hosted-public-origin";
 
 // A self-hosted server sells no credits of its own: memex.garden's credits pay
 // for what it fetches there, so both credit overlays show memex.garden instead.
+// The direct import keeps the entries of `lazy-app-ui-modules.ts` out of the
+// one-file viewer content runtime.
 const loadMemexGardenCreditsPrompt = async () => {
   const [module] = await Promise.all([
     import("@/features/self-hosting/ui/memex-account/credits-prompt"),
-    lazyCreditPrices.load(),
+    import("@/features/entitlements/ui/credit-price-table"),
   ]);
   return module.MemexGardenCreditsPrompt;
 };

@@ -30,7 +30,7 @@ import {
 import {
   lazyCreditPrices,
   lazySelfHostingAdminPage,
-} from "@/features/core/live/ui/lazy-ui-modules";
+} from "@/features/core/live/ui/lazy-app-ui-modules";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { SettingsLogic, SettingsLogicDependencies } from "./logic";
 import { getVisibleSettingsNavGroups, type SettingsPageId } from "./navigation";

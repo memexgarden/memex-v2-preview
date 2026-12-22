@@ -6,7 +6,6 @@ import {
   rgbToHsl,
 } from "@/features/core/utils/color-conversion";
 import { lazySurface } from "@/features/core/ui/lazy-surface";
-import { lazyCreditPrices } from "@/features/core/live/ui/lazy-ui-modules";
 import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 
 const HighlightingTooltip = lazy(() =>
@@ -25,9 +24,12 @@ const AutoTaggingManagerOverlay = lazySurface(
     (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
 );
 
-// The credits overlay of a self-hosted server shows them.
+// The credits overlay of a self-hosted server shows them. The direct import
+// keeps the entries of `lazy-app-ui-modules.ts` out of this one-file runtime.
 const SelfHostedCreditPrices = lazySurface(
-  async () => (await lazyCreditPrices.load()).SelfHostedCreditPrices,
+  async () =>
+    (await import("@/features/entitlements/ui/credit-price-table"))
+      .SelfHostedCreditPrices,
 );
 
 /**

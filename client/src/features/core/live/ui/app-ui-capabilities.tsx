@@ -56,18 +56,20 @@ import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
 import {
   lazyAgentPluginSetup,
-  lazyContentEntityOverlays,
   lazyCreditPrices,
+  lazyNotesList,
+  lazySearchContainer,
+  lazySelfHostingAdminPage,
+  lazyServerUpdateNotice,
+  lazyShareDisplayNameGate,
+} from "./lazy-app-ui-modules";
+import {
+  lazyContentEntityOverlays,
   lazyEditorVoiceInput,
   lazyMarkdownContent,
   lazyMemexEditor,
   lazyMobileShareFlow,
-  lazyNotesList,
-  lazySearchContainer,
   lazySearchResultCards,
-  lazySelfHostingAdminPage,
-  lazyServerUpdateNotice,
-  lazyShareDisplayNameGate,
 } from "./lazy-ui-modules";
 import { editorUICapabilities } from "./editor-ui-capabilities";
 
