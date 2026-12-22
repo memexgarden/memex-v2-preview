@@ -1,15 +1,13 @@
-import type {
-  AIChatModelSpeed,
-  AIChatSelectedModel,
-  OpenRouterModelSummary,
+import {
+  type AIChatModelSpeed,
+  type AIChatSelectedModel,
+  type OpenRouterModelSummary,
+  AI_CHAT_AUTO_MODEL_ID,
+  AI_CHAT_AUTO_MODEL_LABEL,
 } from "@app/common/features/ai-chat/types";
 import { filterOpenRouterModelsBySearchQuery } from "./model-search";
 import { getEffectiveAIChatSelectedModels } from "@app/common/features/ai-chat/utils/selected-models";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import {
-  AI_CHAT_AUTO_MODEL_ID,
-  AI_CHAT_AUTO_MODEL_LABEL,
-} from "@app/common/features/ai-chat/constants";
 import {
   AI_RUNTIME_PROVIDERS,
   type AiRuntimeProvider,

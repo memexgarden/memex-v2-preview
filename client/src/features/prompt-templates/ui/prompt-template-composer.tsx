@@ -14,8 +14,10 @@ import type { AIThinkingLevel } from "@app/common/features/prompt-templates/stor
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { MemexEditor } from "@/features/editor/ui";
-import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import {
+  type AIChatSelectedModel,
+  AI_CHAT_AUTO_MODEL_ID,
+} from "@app/common/features/ai-chat/types";
 import {
   UnifiedComposer,
   UNIFIED_CHAT_THREAD_COMPOSER_MIN_HEIGHT,

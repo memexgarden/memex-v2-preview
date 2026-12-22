@@ -2,8 +2,8 @@ import { forwardRef } from "react";
 import {
   type AIChatSelectedModel,
   DEFAULT_AI_CHAT_MODEL,
+  DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
 } from "@app/common/features/ai-chat/types";
-import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/constants";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { MemexEditorRef } from "@/features/editor/types";

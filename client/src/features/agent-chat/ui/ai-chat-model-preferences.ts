@@ -1,6 +1,7 @@
-import type {
-  AIChatModelSpeed,
-  OpenRouterApiKeyStatus,
+import {
+  type AIChatModelSpeed,
+  type OpenRouterApiKeyStatus,
+  AI_CHAT_AUTO_MODEL_ID,
 } from "@app/common/features/ai-chat/types";
 import {
   SETTINGS_CONFIG,
@@ -10,7 +11,6 @@ import type {
   AIThinkingLevel,
   PromptTemplateModel,
 } from "@app/common/features/prompt-templates/storage/types";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import {
   parseModelSelectionValue,
   persistsProviderRuntimeModels,

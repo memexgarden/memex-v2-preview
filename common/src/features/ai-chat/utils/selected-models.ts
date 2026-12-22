@@ -4,12 +4,6 @@ import {
   type AIChatSelectedModelsMode,
 } from "../types";
 
-export {
-  normalizeAIChatSelectedModelsMode,
-  normalizeAIChatFavoriteModelIds,
-  normalizeAIChatModelSpeed,
-} from "../types";
-
 export interface AIChatSelectedModelsConfig {
   selectedModels: AIChatSelectedModel[];
   selectedModelsMode?: AIChatSelectedModelsMode;

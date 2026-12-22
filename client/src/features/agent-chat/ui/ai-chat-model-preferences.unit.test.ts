@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished } from "vitest";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
 import type { AIChatState } from "./ai-chat-logic-types";
 import {

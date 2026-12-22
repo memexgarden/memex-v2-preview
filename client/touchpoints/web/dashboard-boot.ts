@@ -54,7 +54,7 @@ import { SettingsLocalStorage } from "@/features/settings/storage/settings-local
 import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage";
 import { getRuntimeIndexedDBFactory } from "@/features/app-runtime/indexed-db";
 import { DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID } from "@app/common/features/prompt-templates/storage";
-import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/constants";
+import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/types";
 import { WebChromeLocalStorageAdapter } from "@/features/local-storage/storage/chrome-local";
 import { bootPrefetch } from "@/setup/boot-prefetch";
 import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";

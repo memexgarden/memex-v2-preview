@@ -1,5 +1,7 @@
-import { DEFAULT_AI_CHAT_FALLBACK_MODEL } from "@app/common/features/ai-chat/constants";
-import { DEFAULT_AI_CHAT_MODEL } from "@app/common/features/ai-chat/types";
+import {
+  DEFAULT_AI_CHAT_MODEL,
+  DEFAULT_AI_CHAT_FALLBACK_MODEL,
+} from "@app/common/features/ai-chat/types";
 import type { OpenRouterChatModelConfig } from "../../open-router/types";
 
 const QWEN_35_FLASH_MODEL = "qwen/qwen3.5-flash-02-23";

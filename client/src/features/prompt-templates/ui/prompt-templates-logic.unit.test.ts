@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
 import { MAX_KEY } from "@app/common/utils/item-ordering";
 import { toastManager } from "@/features/core/ui/coss/toast";

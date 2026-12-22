@@ -1,4 +1,4 @@
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import {
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,

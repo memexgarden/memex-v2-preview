@@ -1,8 +1,10 @@
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/utils/open-router-key-status";
 import type { AIChatModelSource } from "@app/common/features/users/types";
 import type { PromptTemplateModel } from "@app/common/features/prompt-templates/storage/types";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
-import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
+import {
+  AGENT_CHAT_DEFAULT_MODEL_ID,
+  AI_CHAT_AUTO_MODEL_ID,
+} from "@app/common/features/ai-chat/types";
 import type {
   AiProviderConnectionSummary,
   AiRuntimeModel,

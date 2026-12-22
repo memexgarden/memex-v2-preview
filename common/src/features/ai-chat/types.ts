@@ -21,6 +21,11 @@ import type { CommonJson } from "@app/common/storage/database-client-types";
 
 export { getChatMessageMemexMetadata };
 
+export const DEFAULT_AI_CHAT_FALLBACK_MODEL = "openai/gpt-5.4-nano";
+
+export const AI_CHAT_AUTO_MODEL_ID = "memex:auto";
+export const AI_CHAT_AUTO_MODEL_LABEL = "Auto";
+
 export function createChatThreadAgentState(
   revision: number = 0,
 ): ChatThreadAgentState {
