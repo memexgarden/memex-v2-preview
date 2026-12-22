@@ -246,6 +246,121 @@ describe("UsersStorage current user reads", () => {
     expect(await users.getCurrentUserMemexHandle(USER_ID)).toBeNull();
   });
 
+  it.each([
+    ["the RPC", true],
+    ["the tables", false],
+  ])("reads the profile version and the handle from %s", async (_, hasRpc) => {
+    const row = {
+      id: USER_ID,
+      user_id: USER_ID,
+      updated_at: USER_ROW.updated_at,
+      beta_channel: true,
+      memex_handle: "ada",
+    };
+    const answers: unknown[] = [
+      row,
+      { ...row, updated_at: null, beta_channel: null },
+      row,
+      { ...row, memex_handle: null },
+    ];
+    const { users, calls } = setup(
+      () => {
+        const data = answers.shift();
+        return { data: hasRpc ? [data] : data };
+      },
+      { hasRpc },
+    );
+
+    expect(await users.getCurrentUserProfileVersion(USER_ID)).toEqual({
+      userId: USER_ID,
+      updated_at: Date.parse(USER_ROW.updated_at),
+      betaChannel: true,
+    });
+    expect(await users.getCurrentUserProfileVersion(USER_ID)).toEqual({
+      userId: USER_ID,
+      updated_at: 0,
+      betaChannel: false,
+    });
+    expect(await users.getCurrentUserMemexHandle(USER_ID)).toEqual({
+      userId: USER_ID,
+      memexHandle: "ada",
+    });
+    expect(await users.getCurrentUserMemexHandle(USER_ID)).toEqual({
+      userId: USER_ID,
+      memexHandle: null,
+    });
+    expect(calls.map(operationOf)).toEqual(
+      hasRpc
+        ? [
+            "rpc memex_get_current_user_profile_version",
+            "rpc memex_get_current_user_profile_version",
+            "rpc memex_get_current_user_memex_handle",
+            "rpc memex_get_current_user_memex_handle",
+          ]
+        : [
+            "select user_profiles",
+            "select user_profiles",
+            "select user_public_profiles",
+            "select user_public_profiles",
+          ],
+    );
+  });
+
+  it("throws a failed RPC read, but returns nothing for a failed table read", async () => {
+    const error = { message: "Offline" };
+    const { users } = setup(() => ({ error }));
+    await expect(users.getCurrentUserProfileVersion(USER_ID)).rejects.toBe(
+      error,
+    );
+    await expect(users.getCurrentUserMemexHandle(USER_ID)).rejects.toBe(error);
+
+    const tables = setup(() => ({ error }), { hasRpc: false }).users;
+    expect(await tables.getCurrentUserProfileVersion(USER_ID)).toBeNull();
+    expect(await tables.getCurrentUserMemexHandle(USER_ID)).toBeNull();
+  });
+
+  it("checks a handle, and says when the database needs a migration", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const answers: DatabaseAnswer[] = [
+      { data: true },
+      { data: null },
+      {
+        error: {
+          code: "PGRST202",
+          message:
+            "Could not find the function public.is_memex_handle_available",
+        },
+      },
+      { error: new Error("Offline") },
+    ];
+    const { users, calls } = setup(() => answers.shift());
+
+    expect(
+      await users.isMemexHandleAvailable({
+        handle: " ada ",
+        currentUserId: USER_ID,
+      }),
+    ).toBe(true);
+    expect(await users.isMemexHandleAvailable({ handle: "ada" })).toBe(false);
+    expect(calls.map(({ steps }) => steps[0]![1])).toEqual([
+      { p_handle: "ada", p_current_user_id: USER_ID },
+      { p_handle: "ada", p_current_user_id: null },
+    ]);
+    await expect(
+      users.isMemexHandleAvailable({ handle: "ada" }),
+    ).rejects.toThrow("Apply the database migration");
+    await expect(
+      users.isMemexHandleAvailable({ handle: "ada" }),
+    ).rejects.toThrow("Failed to check Memex handle availability: Offline");
+    expect(await users.isMemexHandleAvailable({ handle: " " })).toBe(false);
+    expect(calls).toHaveLength(4);
+    expect(
+      await setup(() => ({ data: true }), {
+        hasRpc: false,
+      }).users.isMemexHandleAvailable({ handle: "ada" }),
+    ).toBe(false);
+  });
+
   it("removes only the OpenRouter key from the current settings", async () => {
     const { users } = setup(() => ({ data: USER_ROW.settings }));
 
