@@ -1,10 +1,11 @@
-import type { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
+import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
 import { getEnv } from "~/features/core/utils/env";
 import { initializeUser } from "~/features/auth/utils/create-new-user";
 import { AgentCreateUserLogic } from "~/features/entitlements/logic/agent-create-user-logic";
 import type { EntitlementsFunctionWorkflowDeps } from "../handlers/entitlements-workflow-types";
 import type {
   BackendLogicDeps,
+  BackendLogicProps,
   UserInitializationWorkflow,
 } from "../handlers/types";
 
@@ -48,4 +49,14 @@ export function createUserInitializationWorkflow(
           v1SubscriberGrant.grantIfEligible(params),
       }),
   };
+}
+
+export function createV1SubscriberGrant({
+  storage,
+  services,
+}: BackendLogicProps<"entitlements", "stripe">): V1SubscriberGrantLogic {
+  return new V1SubscriberGrantLogic({
+    storage: { entitlements: storage.entitlements },
+    services,
+  });
 }

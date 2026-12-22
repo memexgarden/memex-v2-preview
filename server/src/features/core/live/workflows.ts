@@ -3,23 +3,13 @@ import {
   getImageProxyLogic,
   createRailwayDeploymentWebhookWorkflow,
 } from "./workflow-logic-caches";
-import { buildAvailablePlans } from "~/features/entitlements/utils/billing-catalog";
-import { EntitlementsBillingPortalLogic } from "~/features/entitlements/logic/entitlements-billing-portal-logic";
-import { EntitlementsBillingSummaryLogic } from "~/features/entitlements/logic/entitlements-billing-summary-logic";
 import { createCheckoutWorkflow } from "./checkout-workflow";
-import { EntitlementsMobilePurchaseLogic } from "~/features/entitlements/logic/entitlements-mobile-purchase-logic";
-import {
-  getConfiguredMemexWebAppOrigin,
-  getDefaultMemexWebAppOrigin,
-} from "~/features/core/utils/web-app-origin";
-import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
 import { UsersLogic } from "~/features/users/logic/users-logic";
 import { ContentProcessingTriggerLogic } from "~/features/content-processing/logic/content-processing-trigger-logic";
 import { AiBillingLogic } from "~/features/ai-billing/logic/ai-billing-logic";
 import { AiProviderGatewayLogic } from "~/features/ai-billing/logic/ai-provider-gateway-logic";
 import { AnnotationEnrichmentLogic } from "~/features/annotations/logic/annotation-enrichment-logic";
 import { BlogLogic } from "~/features/blog/logic/blog-logic";
-import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
 import { getEnv, isEmulator } from "~/features/core/utils/env";
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
@@ -36,25 +26,19 @@ import { createContentApiWorkflow } from "./create-content-api-workflow";
 import { createMemexServicesWorkflow } from "./create-memex-services-workflow";
 import { readContentEnrichmentTiming } from "../../content-enrichment/utils/read-content-enrichment-timing";
 import {
+  buildAvailablePlans,
   parseStripePriceIds,
   type StripePriceIds,
 } from "~/features/entitlements/utils/billing-catalog";
-import {
-  enrichVideoMediaSummaries,
-  hasMissingVideoMediaSummaries,
-} from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
 import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
 import { TranscriptionsLogic } from "~/features/transcriptions/logic/transcriptions-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
-import { BooksLogic } from "~/features/books/logic/books-logic";
 import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/utils/transcribe-media-url-with-billing";
 import { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
 import type { BackendLogicDeps } from "../handlers/types";
-
-import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
 import {
   createTwitterBotWorkflow,
   createTwitterLogic,
@@ -62,7 +46,10 @@ import {
   getLiveXSyncConfig,
   type XSyncConfig,
 } from "./x-workflows";
-import { createPageInteractionsWorkflow } from "./create-page-interactions-workflow";
+import {
+  createPageInteractionsWorkflow,
+  getPdfSourceStorageBucket,
+} from "./create-page-interactions-workflow";
 import {
   createOnboardingOfferWorkflow,
   createRevenueCatWebhookWorkflow,
@@ -75,6 +62,7 @@ import {
 import {
   createAgentCreateUserWorkflow,
   createUserInitializationWorkflow,
+  createV1SubscriberGrant,
 } from "./create-user-initialization-workflows";
 import { createUsersWorkflow } from "./create-users-workflow";
 import { createContentEnrichmentWorkflow } from "./create-content-enrichment-workflow";
@@ -106,7 +94,10 @@ import {
 } from "./create-image-workflows";
 import { createKindleClippingsWorkflow } from "./create-kindle-clippings-workflow";
 import { createLinkedInWorkflow } from "./create-linkedin-workflow";
-import { createMediaEnrichmentWorkflow } from "./create-media-enrichment-workflow";
+import {
+  createMediaEnrichmentWorkflow,
+  createVideoSummaryWorkflow,
+} from "./create-media-enrichment-workflow";
 import { createSocialProfileAssetsWorkflow } from "./create-social-profile-assets-workflow";
 import { createTranscriptionWorkflow } from "./create-transcription-workflow";
 import {
@@ -116,14 +107,18 @@ import {
 import { createProviderRuntimeTaskExecutor } from "./create-provider-runtime-task-executor";
 import { bindSearchWorkflow } from "./bind-search-workflow";
 import type { BackendWorkflows } from "./types";
+import { createContentSummaryWorkflow } from "./create-content-summary-workflow";
+import {
+  createBillingPortalWorkflow,
+  createBillingSummaryWorkflow,
+  createMobilePurchaseWorkflow,
+  getBillingWebAppOrigin,
+} from "./create-account-billing-workflows";
+import { createBookEnrichmentWorkflow } from "./create-book-enrichment-workflow";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
 export { createConfiguredBackendStorage } from "./setup-storage";
-
-const getPdfSourceStorageBucket = memoizeSyncFactory(
-  resolvePdfSourceStorageBucket,
-);
 
 const getContentEnrichmentTiming = memoizeSyncFactory(
   readContentEnrichmentTiming,
@@ -156,9 +151,7 @@ export function createBackendWorkflows(
     storage: storage.images,
   });
   const twitter = createTwitterLogic({ storage, services });
-  const usersLogic = new UsersLogic({
-    storage: { user: deps.storage.user },
-  });
+  const usersLogic = new UsersLogic({ storage: { user: storage.user } });
   const imageAnalysisWorkflow = createImageAnalysisWorkflow(imageAnalysis);
   const uploadStorage = deps.imageUploadStorage ?? storage.images;
   const prepareImageUpload = new PrepareImageUploadLogic({
@@ -172,10 +165,7 @@ export function createBackendWorkflows(
   });
   const pdfSourceStorageBucket =
     deps.pdfSourceStorageBucket ?? getPdfSourceStorageBucket();
-  const v1SubscriberGrant = new V1SubscriberGrantLogic({
-    storage: { entitlements: deps.storage.entitlements },
-    services: deps.services,
-  });
+  const v1SubscriberGrant = createV1SubscriberGrant({ storage, services });
   const stripePriceIds =
     deps.stripePriceIds ?? parseStripePriceIds(getEnv("STRIPE_PRICE_IDS"));
   const agentRuntimeToken = getEnv("AGENT_RUNTIME_INTERNAL_TOKEN");
@@ -188,23 +178,19 @@ export function createBackendWorkflows(
   });
   const searchIndexing = createSearchIndexing(chunkIndexing);
 
-  const appDeps = { services, storage };
   const aiBillingWorkflow = createAiBillingWorkflow({
     expectedServiceToken: agentRuntimeToken.trim(),
   });
-  const contentSummaryWorkflow = new ContentSummaryLogic({
+  const contentSummaryWorkflow = createContentSummaryWorkflow({
     storage,
     services,
     aiBillingWorkflow,
     executeProviderRuntimeTask,
     recordSummaryAiConnectionUnavailable: (input) =>
-      recordSummaryAiConnectionUnavailable({ deps: appDeps, ...input }),
-    saveSummary: async ({ contentEntityId, summary }) => {
-      await storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId,
-        patch: { summary },
-      });
-    },
+      recordSummaryAiConnectionUnavailable({
+        deps: { services, storage },
+        ...input,
+      }),
   });
   const instagramContentData = createInstagramContentDataLogic(services);
 
@@ -231,8 +217,7 @@ export function createBackendWorkflows(
     stripePriceIds,
   };
 
-  const webAppOrigin =
-    getConfiguredMemexWebAppOrigin() || getDefaultMemexWebAppOrigin();
+  const webAppOrigin = getBillingWebAppOrigin();
 
   const workflows: BackendWorkflows = {
     twitterBotWorkflow: createTwitterBotWorkflow({
@@ -263,29 +248,29 @@ export function createBackendWorkflows(
     availablePlansWorkflow: {
       getAvailablePlans: async () => buildAvailablePlans(catalog),
     },
-    billingPortalWorkflow: new EntitlementsBillingPortalLogic({
-      storage: deps.storage,
-      services: deps.services,
+    billingPortalWorkflow: createBillingPortalWorkflow({
+      storage,
+      services,
       users: usersLogic,
       webAppOrigin,
     }),
-    billingSummaryWorkflow: new EntitlementsBillingSummaryLogic({
-      storage: deps.storage,
-      services: deps.services,
+    billingSummaryWorkflow: createBillingSummaryWorkflow({
+      storage,
+      services,
       users: usersLogic,
       catalog,
       webAppOrigin,
     }),
     checkoutWorkflow: createCheckoutWorkflow({
-      storage: deps.storage,
-      services: deps.services,
+      storage,
+      services,
       users: usersLogic,
       catalog,
       webAppOrigin,
     }),
-    mobilePurchaseWorkflow: new EntitlementsMobilePurchaseLogic({
-      storage: deps.storage,
-      services: deps.services,
+    mobilePurchaseWorkflow: createMobilePurchaseWorkflow({
+      storage,
+      services,
       users: usersLogic,
     }),
     onboardingOfferWorkflow: createOnboardingOfferWorkflow({ isProductionApp }),
@@ -310,7 +295,7 @@ export function createBackendWorkflows(
     aiProviderGatewayWorkflow: new AiProviderGatewayLogic(deps),
     aiModelCatalogWorkflow: createAiModelCatalogWorkflow({ storage, services }),
     annotationEnrichmentWorkflow: new AnnotationEnrichmentLogic({
-      storage: deps.storage,
+      storage,
       analyzeImage: (input) =>
         imageAnalysis.analyzeTransformedStorageImage(input),
     }),
@@ -338,10 +323,7 @@ export function createBackendWorkflows(
     mediaEnrichmentWorkflow: createMediaEnrichmentWorkflow(
       transcriptionWorkflow,
     ),
-    bookEnrichmentWorkflow: {
-      enrichBook: ({ entity, services }) =>
-        new BooksLogic(services.books).enrichBook(entity),
-    },
+    bookEnrichmentWorkflow: createBookEnrichmentWorkflow(),
     xSyncWorkflow,
     createXOwnKeysSyncWorkflow: xSyncWorkflow.createLogic,
     railwayDeploymentWebhookWorkflow: createRailwayDeploymentWebhookWorkflow({
@@ -423,10 +405,7 @@ export function createBackendWorkflows(
       getServerTimestamp: deps.getServerTimestamp,
       chunkIndexing,
     }),
-    videoSummaryWorkflow: {
-      enrichVideoMediaSummaries,
-      hasMissingVideoMediaSummaries,
-    },
+    videoSummaryWorkflow: createVideoSummaryWorkflow(),
     youtubeSaveEnrichmentWorkflow: createYoutubeSaveEnrichmentWorkflow(),
     youtubeTranscriptWorkflow: createYoutubeTranscriptWorkflow(),
     sharingAccessWorkflow,
@@ -439,13 +418,11 @@ export function createBackendWorkflows(
       getWorkflows: () => workflows,
       getVideoFetch: () => tiktokVideoFetch,
     }),
-    tiktokSaveWorkflow: new TiktokSaveLogic({
-      tiktok: deps.services.tiktok,
-    }),
+    tiktokSaveWorkflow: new TiktokSaveLogic({ tiktok: services.tiktok }),
     transcriptionWorkflow,
     transcriptionsWorkflow: new TranscriptionsLogic({
-      storage: deps.storage,
-      services: deps.services,
+      storage,
+      services,
       getServerTimestamp: deps.getServerTimestamp,
       contentBillingWorkflow: {
         chargeUsageBalance:
@@ -464,7 +441,7 @@ export function createBackendWorkflows(
         ),
     }),
     voiceInputWorkflow: new VoiceInputLogic({
-      services: deps.services,
+      services,
       executeProviderRuntimeTask,
     }),
   };

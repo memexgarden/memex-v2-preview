@@ -6,7 +6,14 @@ import {
 import { transcribeMediaUrlCandidatesWithBilling } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
 import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/utils/transcribe-media-url-with-billing";
 import type { TranscriptionWorkflow } from "~/features/transcription/types";
-import type { MediaEnrichmentWorkflow } from "../handlers/types";
+import type {
+  MediaEnrichmentWorkflow,
+  VideoSummaryWorkflow,
+} from "../handlers/types";
+import {
+  enrichVideoMediaSummaries,
+  hasMissingVideoMediaSummaries,
+} from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 
 export function createMediaEnrichmentWorkflow(
   transcriptionWorkflow: Pick<
@@ -24,5 +31,12 @@ export function createMediaEnrichmentWorkflow(
       ),
     transcribeMediaUrlWithBilling,
     transcribeMediaUrlCandidatesWithBilling,
+  };
+}
+
+export function createVideoSummaryWorkflow(): VideoSummaryWorkflow {
+  return {
+    enrichVideoMediaSummaries,
+    hasMissingVideoMediaSummaries,
   };
 }
