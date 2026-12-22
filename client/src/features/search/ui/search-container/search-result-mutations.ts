@@ -96,6 +96,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
       removeEntitiesFromLocalCache([entityId]);
     }
 
+    // Rule W: the delete that the user confirmed must finish also when the page has closed.
     await ctx.deps.bgModules.pageInteractions.deletePage({
       pageId: entityId,
     });
