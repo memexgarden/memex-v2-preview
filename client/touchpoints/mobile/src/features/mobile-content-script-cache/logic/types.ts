@@ -1,3 +1,6 @@
+import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
+import type { MobileContentScriptServiceInterface } from "../services/types";
+import type { MobileContentScriptStorageInterface } from "../storage/types";
 import type {
   MobileContentScriptCacheListener,
   MobileContentScriptRefreshReason,
@@ -32,3 +35,27 @@ export interface MobileContentScriptBackgroundRemoteInterface {
 
 export type MobileContentScriptBackgroundInterface =
   MobileContentScriptBackgroundRemoteInterface;
+
+interface MobileContentScriptBackgroundBaseDeps {
+  service: MobileContentScriptServiceInterface;
+  errorHandling: ErrorHandlingServiceInterface;
+  manifestUrl: string;
+  appVersion: string;
+  isProduction: boolean;
+  now?: () => number;
+  diagnosticsLabel?: string;
+}
+
+export interface MobileContentScriptCachedBackgroundDeps extends MobileContentScriptBackgroundBaseDeps {
+  mode?: "cached";
+  storage: MobileContentScriptStorageInterface;
+}
+
+export interface MobileContentScriptNetworkOnlyBackgroundDeps extends MobileContentScriptBackgroundBaseDeps {
+  mode: "network-only";
+  bundleDisplayName?: string;
+}
+
+export type MobileContentScriptBackgroundDeps =
+  | MobileContentScriptCachedBackgroundDeps
+  | MobileContentScriptNetworkOnlyBackgroundDeps;

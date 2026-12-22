@@ -211,6 +211,8 @@ describe("MobileContentScriptBackgroundLogic in network-only mode", () => {
     expect(await cache.getReadyStageSource("drawer", "v2")).toBe(
       [second.chunks["assets/entry.js"], second.drawer].join("\n"),
     );
+    // A page that still runs v1 does not get the drawer of v2.
+    expect(await cache.getReadyStageSource("drawer", "v1")).toBeNull();
     expect(disk.items.size + disk.files.size).toBe(0);
 
     // A replaced version leaves nothing behind in memory.
