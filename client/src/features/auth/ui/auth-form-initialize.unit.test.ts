@@ -155,6 +155,27 @@ describe("auth form start", () => {
     ]);
   });
 
+  it("does not read the user again when the page closes during the sync", async () => {
+    const synced = deferred();
+    const getCurrentUser = vi.fn(async () => null);
+    const { logic } = createWithUser(getCurrentUser, {
+      preflight: {
+        hasInstalledExtension: true,
+        waitForExtensionSyncIfInstalled: () => synced.promise,
+      },
+    });
+    const starting = logic.initialize().catch(() => {});
+    await vi.waitFor(() =>
+      expect(logic.state.preflightStage).toBe("syncing-extension"),
+    );
+
+    const closing = logic.cleanup();
+    synced.resolve();
+    await Promise.all([starting, closing]);
+
+    expect(getCurrentUser).toHaveBeenCalledOnce();
+  });
+
   it("does not wait for an extension that is not installed", async () => {
     const waitForExtensionSyncIfInstalled = vi.fn(async () => {});
     const { logic } = createWithUser(async () => null, {
@@ -337,6 +358,25 @@ describe.each([
       expect(service.start).not.toHaveBeenCalled();
     },
   );
+
+  it("starts no redirect when the page closes before the login address arrives", async () => {
+    const address = deferred<string | null>();
+    const { authService } = createAuthFormLogic();
+    const { logic } = createAuthFormLogic({
+      authService: {
+        ...authService,
+        getSubscriptionLoginUrl: () => address.promise,
+      },
+      [input]: { cancel: vi.fn() },
+    });
+    const signingIn = logic.signInWithOAuth(provider);
+
+    await logic.cleanup();
+    address.resolve(null);
+    await signingIn;
+
+    expect(authService.signInWithOAuth).not.toHaveBeenCalled();
+  });
 
   it("signs in through the redirect without a login service", async () => {
     const { logic, authService } = createAuthFormLogic();
