@@ -1,4 +1,4 @@
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 // PDF sources and other page objects in Memex object storage.
 export class PageInteractionsObjectStorage {

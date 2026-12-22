@@ -54,7 +54,7 @@ import {
 import { TwitterBotStorage } from "../../twitter-bot/storage/twitter-bot-storage";
 import { AutoTaggingStorage } from "../../auto-tagging/storage/auto-tagging-storage";
 import { TagPickerStorage } from "@app/common/features/tag-picker/storage";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import { ContentFetchStorage } from "../../content-api/storage/content-fetch-storage";
 

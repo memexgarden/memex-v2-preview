@@ -11,7 +11,7 @@ import {
   DROPPED_LEGACY_METADATA_KEYS,
   isContentBodyRef,
 } from "@app/common/features/content-bodies/utils";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { chunkArray } from "@app/common/utils/chunk-array";
 import type { ContentBodyStorageInterface } from "../types";
 

@@ -1,6 +1,6 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { CommonJson } from "@app/common/storage/database-client-types";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 export type BookContentEntityRow = {
   id: string;

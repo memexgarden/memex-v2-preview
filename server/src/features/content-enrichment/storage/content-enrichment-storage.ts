@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 export type ContentEnrichmentEntityRow = {
   id: string;

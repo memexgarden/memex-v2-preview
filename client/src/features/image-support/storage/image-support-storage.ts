@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import { getUploadLimitError } from "@app/common/features/object-storage/service";
+import { getUploadLimitError } from "@app/common/features/object-storage/utils/object-storage-error";
 export interface CachedImage {
   url: string;
   bytesBase64: string;

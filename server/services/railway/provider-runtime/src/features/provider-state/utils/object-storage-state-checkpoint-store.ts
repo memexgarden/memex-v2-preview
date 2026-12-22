@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/service";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import type { NativeStateCheckpointStore } from "./native-state-home";
 import type { NativeStateCheckpoint } from "../types";

@@ -4,7 +4,7 @@ import type {
   UploadImageOutput,
 } from "@app/common/features/images/functions/types";
 import type { SaveContentInput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { ObjectStorageError } from "@app/common/features/object-storage/service";
+import { ObjectStorageError } from "@app/common/features/object-storage/utils/object-storage-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendServicesModules } from "../../core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
