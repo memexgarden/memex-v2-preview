@@ -322,15 +322,18 @@ export function setupCoreBackgroundModules(
       },
     ).module,
     searchPersistence: new SearchPersistenceBackgroundLogic({
-      storage: new SearchStorage(
-        deps.webExtAPIs.storage.local,
-        (globalThis as { localStorage?: BrowserLocalStorageInterface })
-          .localStorage ?? null,
-      ),
+      storage: new SearchStorage({
+        storage: deps.webExtAPIs.storage.local,
+        browserLocalStorage:
+          (globalThis as { localStorage?: BrowserLocalStorageInterface })
+            .localStorage ?? null,
+      }),
     }),
     searchPerformance: new SearchPerformanceBackgroundLogic({
       ...deps,
-      pageLifecycle: new BrowserPageLifecycleService(globalThis.window),
+      pageLifecycle: new BrowserPageLifecycleService({
+        window: globalThis.window,
+      }),
     }),
     globalUI: new GlobalUIBackgroundLogic({
       ...deps,
