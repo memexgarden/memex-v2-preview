@@ -8,7 +8,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchSnippet } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";
 import { CachedImage } from "./image";

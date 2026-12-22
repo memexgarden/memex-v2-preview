@@ -1,4 +1,4 @@
-import type { SearchLogicState } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 import {
   getDefaultHasExtensionInstalled,
   getSearchPreviewPromoIds,

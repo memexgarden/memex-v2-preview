@@ -6,10 +6,8 @@ import {
   getPdfIngestionStatus,
   isPdfIndexingStatusInProgress,
 } from "./utils/pdf-ingestion-status";
-import {
-  SearchLogicDependencies,
-  SearchResultEntity,
-} from "../search-container/logic";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchLogicDependencies } from "../search-container/search-logic-types";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import { type ResultCardObservedState } from "./result-card-observer-and-tags";
 import { useEffect } from "react";

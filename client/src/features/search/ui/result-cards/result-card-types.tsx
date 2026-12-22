@@ -6,11 +6,11 @@ import {
 import { type CachedImageSourceMode } from "../content-types/image";
 import type { ResultCardActions, ResultCardViewMode } from "./logic-state";
 import { type BookTitleSectionVisibility } from "./constants";
+import { SearchResultEntity } from "../search-container/logic";
 import {
   SearchSnippet,
   SearchLogicDependencies,
-  SearchResultEntity,
-} from "../search-container/logic";
+} from "../search-container/search-logic-types";
 import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type {

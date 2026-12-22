@@ -2,11 +2,8 @@ import type { ResultCardHeightChangeHandler } from "../result-cards";
 import { SearchResultDetailsProvider } from "../result-cards/search-result-details";
 import { getAnnotationResultContentReadinessKey } from "../result-cards/utils/annotation-reference-helpers";
 import { SearchAnnotationCardReadinessLogic } from "./annotation-content-readiness-logic";
-import {
-  SearchResultEntity,
-  SearchSnippet,
-  type SearchLogicState,
-} from "./logic";
+import { SearchResultEntity } from "./logic";
+import { SearchSnippet, type SearchLogicState } from "./search-logic-types";
 import {
   SearchResultCacheResourcesLogic,
   type SearchResultCacheSnapshot,

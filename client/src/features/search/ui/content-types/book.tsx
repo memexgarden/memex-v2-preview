@@ -20,7 +20,7 @@ import {
   getPublicAssetUrl,
 } from "@/utils/image-url";
 import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchSnippet } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { CachedImage } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";

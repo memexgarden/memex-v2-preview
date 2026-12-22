@@ -12,7 +12,7 @@ import {
   useLogicState,
   type LogicStateStore,
 } from "@app/common/features/core/logic/use-logic-state";
-import type { SearchLogicState } from "../search-container/logic";
+import type { SearchLogicState } from "../search-container/search-logic-types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
 type SearchResultDetailsState = Pick<

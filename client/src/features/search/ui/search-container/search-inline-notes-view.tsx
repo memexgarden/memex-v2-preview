@@ -1,4 +1,4 @@
-import { getSearchEntityTitle } from "./logic";
+import { getSearchEntityTitle } from "../../utils/search-result-entities";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";

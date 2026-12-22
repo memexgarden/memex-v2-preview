@@ -10,7 +10,7 @@ import {
   type SearchServerTiming,
 } from "@app/common/features/search/performance-types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { SearchLogicProps, SearchLogicState } from "./logic";
+import type { SearchLogicProps, SearchLogicState } from "./search-logic-types";
 import { waitForNextPaint } from "@/utils/wait-for-next-paint";
 import {
   getFilterValues,

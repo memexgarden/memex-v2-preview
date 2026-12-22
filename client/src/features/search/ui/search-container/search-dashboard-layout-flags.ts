@@ -1,5 +1,5 @@
 import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sidebar/search-filter-sidebar-types";
-import { DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX } from "./logic";
+import { DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX } from "./search-logic-constants";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import { DASHBOARD_ACTION_LABEL_MIN_CONTAINER_WIDTH_PX } from "./search-container-constants";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";

@@ -20,9 +20,9 @@ import type { SearchComponentProps } from "@/features/search/ui/search-container
 import type { SearchResultCardOverrides } from "@/features/search/ui/search-container/search-result-types";
 import type {
   DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
-  SearchLogicDependencies,
   SearchResultEntity,
 } from "@/features/search/ui/search-container/logic";
+import type { SearchLogicDependencies } from "@/features/search/ui/search-container/search-logic-types";
 import type {
   SearchSelectionController,
   useSearchSelectionValue,
@@ -371,10 +371,8 @@ export const ResolvedImage: typeof import("@/features/image-support/ui/resolved-
 export { useResolvedImageCandidateWithBgModules } from "@/features/image-support/ui/use-resolved-image-candidate";
 export type { UnavailableImageRetryOptions } from "@/features/image-support/ui/use-resolved-image-candidate";
 export type { SearchSelectionController } from "@/features/search/ui/search-container/selection-controller";
-export type {
-  SearchLogicDependencies,
-  SearchResultEntity,
-} from "@/features/search/ui/search-container/logic";
+export type { SearchResultEntity } from "@/features/search/ui/search-container/logic";
+export type { SearchLogicDependencies } from "@/features/search/ui/search-container/search-logic-types";
 export type { SearchResultCardOverrides } from "@/features/search/ui/search-container/search-result-types";
 export const useObsidianCapabilities = () => useUICapabilities().obsidian;
 export const ResultTemplateEditor: typeof import("@/features/obsidian/ui/result-template-editor").ResultTemplateEditor =

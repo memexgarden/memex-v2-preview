@@ -1,5 +1,8 @@
 import type { VirtualItem } from "@tanstack/react-virtual";
-import type { SearchLogicState, SearchResultGridNavigationItem } from "./logic";
+import type {
+  SearchLogicState,
+  SearchResultGridNavigationItem,
+} from "./search-logic-types";
 import type {
   MeasuredGridItemHeight,
   SearchResultsGridPaginationBatch,

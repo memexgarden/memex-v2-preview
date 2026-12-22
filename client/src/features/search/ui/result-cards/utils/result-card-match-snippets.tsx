@@ -2,10 +2,8 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { extractSnippetsFromChunkMatches } from "../../../utils";
-import {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../../search-container/logic";
+import { SearchResultEntity } from "../../search-container/logic";
+import { SearchSnippet } from "../../search-container/search-logic-types";
 import { HighlightedText } from "../utils.tsx";
 
 export const MAX_VISIBLE_MATCH_SNIPPETS = 3;

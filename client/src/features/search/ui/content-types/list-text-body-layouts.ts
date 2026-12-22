@@ -1,7 +1,5 @@
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/result-card-match-snippets";
 import {

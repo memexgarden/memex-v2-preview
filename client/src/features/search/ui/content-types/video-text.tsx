@@ -13,7 +13,7 @@ import { extractPrimaryTiktokVideoEntry } from "@app/common/features/tiktok/util
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
 import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchSnippet } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
 import {

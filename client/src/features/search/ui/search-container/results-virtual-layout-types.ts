@@ -1,6 +1,9 @@
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
 import type { ExtDependencies } from "@/types";
-import type { SearchLogicState, SearchResultGridNavigationItem } from "./logic";
+import type {
+  SearchLogicState,
+  SearchResultGridNavigationItem,
+} from "./search-logic-types";
 import type { GridCardPosition } from "./grid-rearrange-animator";
 import type { SearchResultsPaneViewLogic } from "./search-results-pane-view-logic";
 import type { SearchResultsNavigationScrollRequest } from "./search-component-inner-view-logic";

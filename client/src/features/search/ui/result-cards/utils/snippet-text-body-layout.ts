@@ -1,7 +1,5 @@
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../../search-container/logic";
+import type { SearchResultEntity } from "../../search-container/logic";
+import type { SearchSnippet } from "../../search-container/search-logic-types";
 import {
   isTimestampSearchSnippet,
   MAX_VISIBLE_MATCH_SNIPPETS,

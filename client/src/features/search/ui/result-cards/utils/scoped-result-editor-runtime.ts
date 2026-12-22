@@ -6,7 +6,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { SearchLogicDependencies } from "../../search-container/logic";
+import type { SearchLogicDependencies } from "../../search-container/search-logic-types";
 
 export type ScopedResultEditorRuntimeParams = {
   uiCapabilities: ExtUIContextType["uiCapabilities"];

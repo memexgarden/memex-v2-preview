@@ -4,7 +4,8 @@ import {
   LoadingRowSkeleton,
   type LoadingRowSkeletonFrameProps,
 } from "../result-cards/loading-row-skeleton";
-import type { SearchLogicState, SearchResultsGridLayout } from "./logic";
+import type { SearchResultsGridLayout } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 import {
   SEARCH_RESULT_LOADING_GRID_CARD_SPECS,
   SEARCH_RESULT_LOADING_SKELETON_ROWS,

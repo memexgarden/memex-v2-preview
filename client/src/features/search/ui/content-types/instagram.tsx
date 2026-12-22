@@ -2,10 +2,8 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { ResultCardMediaSlot } from "../result-cards/media-slot";
 import { Button } from "@/features/core/ui/coss/button";

@@ -1,9 +1,7 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import type {

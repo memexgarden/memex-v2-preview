@@ -23,7 +23,8 @@ import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-
 import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { shouldOpenPdfSelectionInCurrentTab } from "./annotation-result-logic";
-import type { SearchLogicDependencies, SearchResultEntity } from "./logic";
+import type { SearchResultEntity } from "./logic";
+import type { SearchLogicDependencies } from "./search-logic-types";
 import type {
   OpenSearchResultContext,
   OpenSearchResultNavigationContext,

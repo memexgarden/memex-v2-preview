@@ -7,12 +7,12 @@ import type {
 import { SearchAnnotationResultLogic } from "./annotation-result-logic";
 import { AnnotationSearchEditorFooter } from "./annotation-search-editor-footer";
 import { SearchContentResultCardViewLogic } from "./content-result-card-view-logic";
+import { SearchResultEntity } from "./logic";
 import {
   SearchLogicDependencies,
-  SearchResultEntity,
   SearchSnippet,
   type SearchLogicState,
-} from "./logic";
+} from "./search-logic-types";
 import { SearchResultReferenceModeSelect } from "./reference-mode-select";
 import { NOOP } from "./search-container-constants";
 import { getEffectiveSearchResultEntity } from "./search-result-scoped-cache";

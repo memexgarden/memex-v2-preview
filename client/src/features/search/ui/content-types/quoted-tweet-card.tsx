@@ -1,4 +1,4 @@
-import { SearchLogicDependencies } from "../search-container/logic";
+import { SearchLogicDependencies } from "../search-container/search-logic-types";
 import { ExtUIContextType } from "@/ui-scripts/types";
 import { type MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
 import { type ReactNode } from "react";

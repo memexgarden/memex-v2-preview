@@ -5,12 +5,14 @@ import type {
 } from "../result-cards";
 import {
   SearchLogic,
-  SearchLogicDependencies,
   SearchResultEntity,
-  type SearchLogicState,
-  type SearchResultGridNavigationItem,
   type SearchResultsGridLayout,
 } from "./logic";
+import {
+  SearchLogicDependencies,
+  type SearchLogicState,
+  type SearchResultGridNavigationItem,
+} from "./search-logic-types";
 import { SearchComponentInnerViewLogic } from "./search-component-inner-view-logic";
 import type {
   SearchContentEntitySet,

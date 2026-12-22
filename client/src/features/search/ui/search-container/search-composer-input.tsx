@@ -1,5 +1,5 @@
 import { DashboardSearchDraftInputLogic } from "./dashboard-search-draft-input-logic";
-import type { SearchLogicState } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 import { SearchComposerInputLogic } from "./search-composer-input-logic";
 import { NOOP } from "./search-container-constants";
 import { SearchModeToggle } from "./search-mode-toggle";

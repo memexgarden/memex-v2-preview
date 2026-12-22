@@ -3,7 +3,8 @@ import {
   type ContentTypeRenderSpec,
 } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { ExtUIContextType } from "@/ui-scripts/types";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";

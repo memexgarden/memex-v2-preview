@@ -1,10 +1,10 @@
 import type { ResultCardDataProps } from "../result-cards";
 import type { DashboardContentScope } from "./filter-sidebar-model";
+import { SearchResultEntity } from "./logic";
 import {
   SearchLogicDependencies,
-  SearchResultEntity,
   type SearchLogicGlobalStateDependencies,
-} from "./logic";
+} from "./search-logic-types";
 import type {
   SearchContentEntitySet,
   SearchResultCardOverrides,

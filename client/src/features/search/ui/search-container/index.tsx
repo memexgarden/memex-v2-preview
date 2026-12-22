@@ -54,10 +54,8 @@ import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/t
 import type { ViewListItem } from "@app/common/features/views/types";
 import { useEffect, type ReactNode } from "react";
 
-export {
-  buildSharedSearchDefinitionFromState,
-  type SearchNotesViewState,
-} from "./logic";
+export { buildSharedSearchDefinitionFromState } from "../../utils/search-shared-definition";
+export { type SearchNotesViewState } from "./search-logic-types";
 const SearchShareModal = lazySurface(
   async () =>
     (await import("@/features/sharing/ui/search-share-modal")).SearchShareModal,

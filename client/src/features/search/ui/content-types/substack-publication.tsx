@@ -12,7 +12,7 @@ import { SubstackPublicationContentEntity } from "@app/common/features/page-inte
 import { getPublicAssetUrl } from "@app/common/utils/image-url";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchSnippet } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { CachedImage } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";

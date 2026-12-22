@@ -1,4 +1,4 @@
-import type { SearchLogicState } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 import { useResultsScroll } from "./mount-layout";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";

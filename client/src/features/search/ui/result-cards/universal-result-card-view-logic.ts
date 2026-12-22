@@ -12,10 +12,8 @@ import {
   type MemexContentEntityResolver,
 } from "@/ui-scripts/content-entity-resolver";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type {
-  SearchLogicDependencies,
-  SearchResultEntity,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchLogicDependencies } from "../search-container/search-logic-types";
 import { getPublicAssetUrl } from "@/utils/image-url";
 import { buildAnnotationCopyText } from "@/utils/annotation-export";
 import type { ClipboardServiceInterface } from "@/services/clipboard";

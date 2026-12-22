@@ -6,7 +6,8 @@ import { type ReactNode } from "react";
 
 import { ExtUIContextType } from "@/ui-scripts/types";
 
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 
 import type { ResultCardViewMode } from "../result-cards/logic";
 

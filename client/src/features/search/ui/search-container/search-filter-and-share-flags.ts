@@ -1,8 +1,6 @@
 import { areSearchContentTypeFiltersDefault } from "./filter-scope-expression";
-import {
-  DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
-  getSearchCurrentSharedDefinition,
-} from "./logic";
+import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "./logic";
+import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import { hasSharedSearchFilterRefinements } from "./shared-search-refinements";

@@ -1,8 +1,6 @@
 import type { getDashboardSearchBarLayout } from "./dashboard-search-bar-layout";
-import {
-  SEARCH_RESULTS_GRID_MIN_COLUMNS,
-  type SearchLogicState,
-} from "./logic";
+import { SEARCH_RESULTS_GRID_MIN_COLUMNS } from "./logic";
+import { type SearchLogicState } from "./search-logic-types";
 import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 import type { useSearchResultsListModel } from "./use-search-results-list-model";

@@ -1,4 +1,4 @@
-import type { SearchLogicState } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 import { SearchModeToggleLogic } from "./search-mode-toggle-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";

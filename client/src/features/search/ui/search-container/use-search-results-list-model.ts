@@ -1,8 +1,8 @@
 import {
   SEARCH_RESULTS_GRID_MIN_COLUMNS,
   calculateSearchResultsGridLayout,
-  isRenderableSearchResultEntity,
 } from "./logic";
+import { isRenderableSearchResultEntity } from "../../utils/search-result-entities";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import { SearchMobilePullRefreshLogic } from "./search-mobile-pull-refresh-logic";

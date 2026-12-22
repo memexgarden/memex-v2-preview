@@ -11,7 +11,8 @@ import {
   mergeReferenceIds,
 } from "./utils/top-level-helpers";
 import type { ResultCardViewMode } from "./logic-state";
-import { SearchSnippet, SearchResultEntity } from "../search-container/logic";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import {
   ContentEntity,
   getContentEntityReferenceIds,

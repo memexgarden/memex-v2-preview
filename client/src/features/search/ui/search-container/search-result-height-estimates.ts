@@ -1,5 +1,6 @@
 import { RESULT_CARD_COLLAPSED_CONTENT_HEIGHT_PX } from "../result-cards/constants";
-import { SearchResultEntity, type SearchLogicState } from "./logic";
+import { SearchResultEntity } from "./logic";
+import { type SearchLogicState } from "./search-logic-types";
 import {
   computeLoadedGridResultCardHeight,
   estimatePrepaintTextHeightPx,

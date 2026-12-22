@@ -1,18 +1,14 @@
 import { DomHost } from "@/features/core/logic/dom-host";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
-import {
-  SearchFilterFoldingLogic,
-  type SearchFilterFoldingState,
-} from "./filter-folding-logic";
+import { SearchFilterFoldingLogic } from "./filter-folding-logic";
 import { Effect } from "effect";
-import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   areGridNavigationItemsEqual,
   areStringArraysEqual,
 } from "./navigation-equality";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sidebar/search-filter-sidebar-types";
 import { getAnnotationTitle } from "../utils/safe-content";
 import {
   dispatchMobileSharedImports,
@@ -26,16 +22,11 @@ import {
 } from "./mobile-share";
 import { createEmptySearchResultsRelatedContent } from "../../utils/enrich-search-results-related-content";
 import {
-  AnnotationEntity,
   ContentEntity,
-  PageEntity,
-  TweetContentEntity,
-  RedditContentEntity,
   TranscribedMediaContentEntity,
   ContentType,
   TagEntity,
   FailedUrlInboxEntry,
-  SearchResultNotePresenceByContentEntityId,
   ContentReferences,
   SelectorEntity,
   getContentEntityReferenceIds,
@@ -47,7 +38,6 @@ import { isMemexDashboardPage } from "@/utils/memex-url-utils";
 import {
   getContentEntityIdentityIds,
   resolveCurrentContentEntity,
-  type CachedContentEntity,
 } from "@/ui-scripts/content-entity-cache";
 import {
   DEFAULT_SEARCH_LIMIT,
@@ -89,6 +79,8 @@ import {
 } from "./pending-search-entry-results";
 import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
+// web.tsx and grid-card-height-model.ts are over the size limit and keep this import path.
+export type { SearchSnippet } from "./search-logic-types";
 import type {
   SearchContentMeta,
   SearchChunkMatchContextsByResultId,
@@ -98,7 +90,6 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type {
   SharedSearchScopeDefinition,
-  GetSharedSearchScopeOutput,
   SharedSearchLinkListItem,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
@@ -107,11 +98,6 @@ import {
   timeDashboardLoad,
 } from "@/utils/dashboard-load-benchmark";
 import { copyTextToClipboard } from "@/utils/clipboard";
-import type {
-  DashboardOrientation,
-  DashboardViewType,
-} from "@/features/dashboard/utils/get-dashboard-view-state";
-import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import {
   getResultTemplateSetting,
@@ -150,16 +136,12 @@ import { buildSharedSearchPath } from "@app/common/features/sharing/shared-link-
 import { SIDEBAR_TRANSITION_MS } from "@/features/context-sidebar/ui/transition";
 import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
 import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
-import type { SearchSelectionController } from "./selection-controller";
 import type {
   ViewExpression,
   ViewEntity,
   ViewListItem,
 } from "@app/common/features/views/types";
-import {
-  type DashboardFilterSidebarStateCache,
-  type DashboardSearchStateCache,
-} from "@/features/dashboard/state-cache";
+import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { getCurrentLocationSearch } from "@/features/search/ui/result-cards/utils/mobile-open";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import {
@@ -188,14 +170,12 @@ import {
   DEFAULT_TAG_FILTER_MATCH_MODE,
   getNextTagFilterMatchMode,
 } from "./tag-filter-match-mode";
-import type { TagFilterMatchMode } from "./tag-filter-match-mode";
 import {
   getEffectiveContentTypes,
   getEffectiveContentTypesForLocalUiFiltering,
   areAllFilterableContentTypesExcluded,
   buildPostViewFilterScopeExpression,
 } from "./filter-scope-expression";
-import { DEFAULT_DASHBOARD_EXCLUDED_CONTENT_TYPES } from "./filter-scope-expression";
 import {
   getDashboardContentScopeSources,
   isPersistedDashboardContentScope,
@@ -211,8 +191,49 @@ import type {
   SearchFilterRelativeTimeRange,
   DashboardContentScope,
   PersistedDashboardContentScope,
-  DashboardViewFilterScope,
 } from "./filter-sidebar-model";
+import type {
+  KeyboardEventLike,
+  InitialSharedSearchState,
+  SearchSnippet,
+  SearchLogicEvents,
+  SearchLogicState,
+  SearchResultGridNavigationItem,
+  SearchFilterCommitStateUpdates,
+  SearchFilterSearchMode,
+  DashboardFilterSidebarMode,
+  SearchNotesViewState,
+  SearchLogicDependencies,
+  SearchQuerySubmissionResult,
+  SearchLogicIdentityDependencies,
+  SearchResultsGlobalState,
+  SearchLogicProps,
+} from "./search-logic-types";
+import {
+  PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS,
+  TIME_RANGE_SEARCH_DEBOUNCE_MS,
+  DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX,
+  NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS,
+  NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH,
+  CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS,
+} from "./search-logic-constants";
+import {
+  SHOULD_LOG_SEARCH_DEBUG,
+  logSearchDebug,
+} from "../../utils/search-debug-log";
+import {
+  isRenderableSearchResultEntity,
+  isPersistedContentEntity,
+  getSearchResultContentEntityId,
+  getSearchEntityTitle,
+} from "../../utils/search-result-entities";
+import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
+import {
+  getDefaultDashboardExcludedContentTypes,
+  getInitialExcludedContentTypes,
+  isResultCardViewMode,
+  isDashboardFilterSidebarMode,
+} from "../../utils/search-initial-filter-state";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -221,526 +242,8 @@ export {
   DEFAULT_COLLAPSED_FILTER_SECTIONS,
 } from "./filter-sidebar-model";
 export type { FilterSectionKey } from "./filter-sidebar-model";
-
-const PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS = new Set(["dashboard", "sidebar"]);
 export { DEFAULT_SEARCH_RELEVANCE_THRESHOLD };
 export { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY };
-const SHOULD_LOG_SEARCH_DEBUG = import.meta.env?.MODE === "development";
-export const DASHBOARD_FILTER_SIDEBAR_FOLDING_STATE_STORAGE_KEY =
-  "dashboard-search-filter-sidebar-folding-state";
-
-function logSearchDebug(label: string, payload: unknown): void {
-  if (!SHOULD_LOG_SEARCH_DEBUG) {
-    return;
-  }
-
-  // oxlint-disable-next-line no-console
-  console.log(`[Memex search debug] ${label}`, payload);
-}
-
-type KeyboardEventLike = Pick<
-  KeyboardEvent,
-  "key" | "preventDefault" | "stopPropagation"
-> &
-  Partial<
-    Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "shiftKey" | "timeStamp">
-  >;
-
-type InitialSharedSearchState = Pick<
-  SearchLogicState,
-  | "query"
-  | "startDate"
-  | "endDate"
-  | "contentTypes"
-  | "excludedContentTypes"
-  | "selectedTagIds"
-  | "tagFilterMode"
-  | "sortBy"
->;
-
-function getDefaultDashboardExcludedContentTypes(): ContentType[] {
-  return [...DEFAULT_DASHBOARD_EXCLUDED_CONTENT_TYPES];
-}
-
-function getInitialExcludedContentTypes(params: {
-  sharedState?: InitialSharedSearchState;
-  dashboardSearchState: DashboardSearchStateCache | null;
-  initialContentTypes: ContentType[];
-  useDefaultDashboardExclusions: boolean;
-}): ContentType[] {
-  if (params.sharedState) {
-    return [];
-  }
-
-  const cachedExcludedContentTypes =
-    params.dashboardSearchState?.filters.excludedContentTypes;
-  if (cachedExcludedContentTypes == null) {
-    return params.useDefaultDashboardExclusions
-      ? getDefaultDashboardExcludedContentTypes()
-      : [];
-  }
-
-  const hasCachedContentTypeFilters =
-    params.initialContentTypes.length > 0 ||
-    cachedExcludedContentTypes.length > 0;
-
-  if (!hasCachedContentTypeFilters) {
-    return params.useDefaultDashboardExclusions
-      ? getDefaultDashboardExcludedContentTypes()
-      : [];
-  }
-
-  return cachedExcludedContentTypes;
-}
-
-function isResultCardViewMode(
-  value: unknown,
-): value is SearchLogicState["viewMode"] {
-  return value === "list" || value === "grid";
-}
-
-function isDashboardFilterSidebarMode(
-  value: unknown,
-): value is DashboardFilterSidebarMode {
-  return value === "locked" || value === "overlay";
-}
-
-export type SearchSnippet = string | { text: string; offset: number };
-
-export interface ResultUIState {
-  hoveringTagId?: string | null;
-  isTagPickerOpen?: boolean;
-  isImageLoading?: boolean;
-}
-
-export interface SearchLogicEvents {
-  type: "stateChanged";
-  state: SearchLogicState;
-}
-
-export interface SearchLogicState {
-  query: string;
-  draftQuery: string;
-  hasComposerHostConnection: boolean;
-  dashboardMobileSearchState: "vanilla" | "expanded" | "collapsed";
-  searchMode: "lexical" | "hybrid";
-  activeSearchSessionId?: string;
-  activeSearchNextOffset?: number;
-  /** Id of the latest new (non-pagination) search that rendered results; the view scrolls to the top when it changes. */
-  resultsScrollResetSearchId: number;
-  /** The results pane painted the outcome of its first search. The search input takes focus after that paint, as focusing recalculates styles. */
-  hasPaintedFirstResults: boolean;
-  searchDepthMode: "fast" | "thorough";
-  filteredResults: SearchResultEntity[];
-  visibleResultIds: string[];
-  snippets: Record<string, SearchSnippet[]>;
-  selectedIndex?: number;
-  loadState: TaskState;
-  errorMessage: string | null;
-  searchQualityWarning?: SearchContentMeta["searchQualityWarning"];
-  searchPaginationWarning?: SearchContentMeta["searchPaginationWarning"];
-  initLoadState: TaskState;
-  initLoadError: string | null;
-  loadMoreState: TaskState;
-  canLoadMore: boolean;
-  isVectorSearchRequired: boolean;
-  relevanceThreshold: number;
-  startDate?: number;
-  endDate?: number;
-  relativeTimeRange: SearchFilterRelativeTimeRange;
-  contentTypes: ContentType[];
-  excludedContentTypes: ContentType[];
-  selectedTagIds: string[];
-  selectedNamedEntityIds: string[];
-  selectedDomains: string[];
-  domainFilterQuery: string;
-  domainFilterOptions: string[];
-  domainFilterHasMore: boolean;
-  domainFiltersLoadState: TaskState;
-  domainFiltersLoadError: string | null;
-  namedEntityFilterQuery: string;
-  namedEntityFilterOptions: NamedEntityFilterOption[];
-  namedEntityFilterHasMore: boolean;
-  namedEntityFilterCursor?: NamedEntityFilterCursor;
-  loadMoreNamedEntityFiltersState: TaskState;
-  loadMoreNamedEntityFiltersError: string | null;
-  tagFilterMode: TagFilterMatchMode;
-  sortBy?: "date-asc" | "date-desc";
-  selectedContentIds: string[];
-  lastClickedIndex?: number;
-  isSelectionViewActive: boolean;
-  viewMode: "list" | "grid";
-  gridNavigationItems: SearchResultGridNavigationItem[];
-  notesContentViewId?: string;
-  notesContentViewStack: string[];
-  initialNotesSidebarSection?: NotesSidebarSection;
-  notesSourceContextByContentEntityId: Record<string, NotesListSourceContext>;
-  isMultiSelectActionMenuOpen: boolean;
-  isMultiSelectTagPickerOpen: boolean;
-  isFiltersOpen: boolean;
-  dashboardFilterSidebarMode: DashboardFilterSidebarMode;
-  failedUrlInboxEntries: FailedUrlInboxEntry[];
-  deletingFailedUrlInboxEntryIds: string[];
-  isFailedUrlInboxPopoverOpen: boolean;
-  annotationHydrationState: "idle" | "running" | "success" | "partial-error";
-  searchResultNotePresenceByContentEntityId: SearchResultNotePresenceByContentEntityId;
-  browsePendingTagNamesByContentEntityId: Record<string, true>;
-  browseReferenceStateByContentEntityId: Record<
-    string,
-    "running" | "partial-error"
-  >;
-  searchResultReferencesByContentEntityId: NonNullable<
-    ContentReferences["referencesByContentEntityId"]
-  >;
-  isShareModalOpen: boolean;
-  isExternalAgentConnectionGateOpen: boolean;
-  externalAgentConnectionGateProvider: AgentPluginId | null;
-  isExternalAgentConnectionGateSubscriptionConnected: boolean;
-  shareCreationState: TaskState;
-  shareUrl?: string;
-  shareCreationError: string | null;
-  sharedLinks: SharedSearchLinkListItem[];
-  sharedLinksLoadState: TaskState;
-  sharedLinksLoadError: string | null;
-  deletingSharedResourceId: string | null;
-  shareTitle: string;
-  shareDescription: string;
-  visitedSharedLinks: VisitedSharedLinkListItem[];
-  visitedSharedLinksLoadState: TaskState;
-  visitedSharedLinksLoadError: string | null;
-  pendingVisitedSharedResourceId: string | null;
-  deletingVisitedSharedResourceId: string | null;
-  editingVisitedSharedResourceId: string | null;
-  visitedLinkAliasDraft: string;
-  savingVisitedSharedResourceId: string | null;
-  claimTwitterAccountState: TaskState;
-  claimTwitterAccountError: string | null;
-  isSharedContentTypesLocked: boolean;
-  isSharedEndDateLocked: boolean;
-  isSharedQueryLocked: boolean;
-  isSharedSortLocked: boolean;
-  isSharedStartDateLocked: boolean;
-  isSharedTagsLocked: boolean;
-  availableViews: ViewListItem[];
-  selectedViewId?: string;
-  selectedContentScope: DashboardContentScope;
-  selectedViewScope?: DashboardViewFilterScope;
-  viewTimeRangeErrorMessage: string | null;
-  selectedReferenceMode: "chunk" | "summary";
-  selectSummaryState: TaskState;
-  selectSummaryError: string | null;
-  copySelectedResultsState: TaskState;
-  copySelectedResultsError: string | null;
-  composerConnectionState: TaskState;
-  composerConnectionError: string | null;
-  failedUrlInboxLoadState: TaskState;
-  failedUrlInboxLoadError: string | null;
-  urlImportAnnouncement: string;
-  readMobileShareState: TaskState;
-  readMobileShareError: string | null;
-  removeMobileShareState: TaskState;
-  removeMobileShareError: string | null;
-  annotateResultState: TaskState;
-  annotateResultError: string | null;
-  resultPreviewMode: "chunks" | "original-content";
-  containerWidth: number;
-  gridMaxColumnCount: number | null;
-  dragSelection?: {
-    start: { x: number; y: number };
-    current: { x: number; y: number };
-    mode: "append" | "replace" | "remove";
-    initialSelectedIds: string[];
-  };
-}
-
-export type SearchResultGridNavigationItem = {
-  resultId: string;
-  navigationIndex: number;
-  virtualIndex: number;
-  lane: number;
-  start: number;
-  end: number;
-  center: number;
-};
-
-type SearchFilterStateUpdates = Partial<
-  Pick<
-    SearchLogicState,
-    | "query"
-    | "draftQuery"
-    | "selectedIndex"
-    | "isVectorSearchRequired"
-    | "relevanceThreshold"
-    | "startDate"
-    | "endDate"
-    | "relativeTimeRange"
-    | "contentTypes"
-    | "excludedContentTypes"
-    | "selectedTagIds"
-    | "selectedNamedEntityIds"
-    | "selectedDomains"
-    | "domainFilterQuery"
-    | "domainFilterOptions"
-    | "domainFilterHasMore"
-    | "domainFiltersLoadState"
-    | "domainFiltersLoadError"
-    | "namedEntityFilterQuery"
-    | "namedEntityFilterOptions"
-    | "namedEntityFilterHasMore"
-    | "namedEntityFilterCursor"
-    | "loadMoreNamedEntityFiltersState"
-    | "loadMoreNamedEntityFiltersError"
-    | "tagFilterMode"
-    | "sortBy"
-    | "selectedViewId"
-    | "selectedContentScope"
-    | "selectedViewScope"
-    | "viewTimeRangeErrorMessage"
-  >
->;
-
-type SearchFilterCommitStateUpdates = SearchFilterStateUpdates &
-  Partial<
-    Pick<SearchLogicState, "isFiltersOpen"> & {
-      collapsedFilterGroups: SearchFilterFoldingState["collapsedGroups"];
-      collapsedFilterSections: SearchFilterFoldingState["collapsedSections"];
-    }
-  >;
-
-type SearchFilterSearchMode = "deferred" | "debounced" | "none";
-
-export type DashboardFilterSidebarMode = "locked" | "overlay";
-
-export type SearchLogicGlobalStateDependencies = Pick<
-  ExtUIContextType["globalState"],
-  "hasAuthSession" | "visitedSharedLinks"
->;
-
-export interface SearchNotesViewState {
-  contentEntityId: string;
-  title?: string;
-  initialEditNoteId?: string;
-  canNavigateBack?: boolean;
-}
-
-/** Requests, seeds and change callbacks a parent passes to the search component. */
-export interface SearchLogicRequestInputs {
-  initialSearchDefinition?: SharedSearchScopeDefinition;
-  externalSearchDefinitionSeed?: {
-    id: number;
-    definition: SharedSearchScopeDefinition;
-  } | null;
-  onSearchDefinitionChange?: (definition: SharedSearchScopeDefinition) => void;
-  onImportSharedImages?: (
-    files: File[],
-    expectedUserId?: string,
-  ) => Promise<void>;
-  dashboardViewportWidth?: number;
-  onViewModeChange?: (viewMode: "list" | "grid") => void;
-  externalQuerySeed?: {
-    id: number;
-    query: string;
-  } | null;
-  externalFilterSidebarHoverOpenRequestKey?: number;
-  externalFilterSidebarToggleRequestKey?: number;
-  controlledFilterSidebarState?: {
-    isOpen: boolean;
-    mode: ResolvedDashboardFilterSidebarMode;
-    /** Width of the docked column; the results container shrinks by it when the column opens. */
-    width?: number;
-    onToggleOpen: () => void;
-    onMouseLeave?: () => void;
-  };
-  onNotesViewStateChange?: (state: SearchNotesViewState | null) => void;
-  externalHideNotesKey?: number;
-}
-
-/** Values the search component derives during render for the Logic. */
-export interface SearchLogicRenderInputs {
-  availableViews?: ViewListItem[];
-  contentEntities?: Record<string, ContentEntity>;
-}
-
-export interface SearchLogicDependencies
-  extends Omit<ExtUIContextType, "globalState">, SearchLogicRequestInputs {
-  globalState: SearchLogicGlobalStateDependencies;
-  onEscape?: () => void;
-  onSelect?: (entity: SearchResultEntity) => void;
-  onFiltersToggle?: (isOpen: boolean) => void;
-  dashboardOrientation?: DashboardOrientation;
-  dashboardViewType?: DashboardViewType;
-  displayContext?: "overlay-select" | "dashboard" | "sidebar";
-  hideSearchChrome?: boolean;
-  editorInstanceId?: string;
-  showReferenceSearchSyntheticResults?: boolean;
-  showReferenceSearchCurrentPageResult?: boolean;
-  initialQuery?: string;
-  initialSelectedDashboardViewId?: string;
-  defaultSearchContentScope?: "page";
-  pageScopeContentEntityId?: string;
-  isDirectViewRoute?: boolean;
-  sharedSearchScope?: GetSharedSearchScopeOutput;
-  sharedSearchToken?: string;
-  position?: { x: number; y: number };
-  twitterBotDashboardViewer?: TwitterBotDashboardViewerState;
-  selectionController?: SearchSelectionController;
-  isUnifiedSurface?: boolean;
-  initialContainerWidth?: number;
-  initialCollapsedFilterSections?: Record<FilterSectionKey, boolean>;
-  initialDashboardSearchState?: DashboardSearchStateCache;
-  initialDashboardFilterSidebarState?: DashboardFilterSidebarStateCache;
-  persistDashboardViewMode?: boolean;
-  persistDashboardResultViewMode?: boolean;
-  persistDashboardSearchQuery?: boolean;
-  onRequestModeChange?: (request: { nextMode: "ask"; query: string }) => void;
-  onOpenNotes?: (
-    contentEntityId: string,
-    sourceContext?: NotesListSourceContext,
-    initialSidebarSection?: NotesSidebarSection,
-  ) => void;
-  relatedContentTypes?: ContentType[];
-  contentEntitySet?: {
-    key?: string;
-    ids: string[];
-    updateMode?: "reload" | "patch";
-  };
-  contentEntitySetLoadState?: TaskState;
-  contentEntitySetEntityReadinessKey?: string;
-  initialDashboardSourceFilter?: {
-    type: "view";
-    view: ViewEntity;
-  };
-}
-
-const TIME_RANGE_SEARCH_DEBOUNCE_MS = 1000;
-export const DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX = 550;
-const NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS = 250;
-const NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH = 2;
-const CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS = 30;
-
-export const isRenderableSearchResultEntity = (
-  entity: ContentEntity,
-): boolean => entity.type !== "image" || !entity.is_reference;
-
-const isPersistedContentEntity = (
-  entity: CachedContentEntity | ContentEntity,
-): entity is ContentEntity =>
-  entity.type !== "annotation" || typeof entity.text === "string";
-
-const getSearchResultContentEntityId = (entity: SearchResultEntity): string =>
-  entity.id;
-
-export type SearchQuerySubmissionResult = "submitted" | "imported-urls";
-
-export const buildSharedSearchDefinitionFromState = (params: {
-  query: string;
-  selectedTagIds: string[];
-  tagFilterMode: "all" | "any" | "notAll" | "notAny";
-  contentTypes: ContentType[];
-  startDate?: number;
-  endDate?: number;
-  sortBy?: "date-asc" | "date-desc";
-}): SharedSearchScopeDefinition => {
-  const canShareTagIds =
-    params.tagFilterMode === "all" || params.tagFilterMode === "any";
-  return {
-    query: params.query.trim() || undefined,
-    tag_ids:
-      canShareTagIds && params.selectedTagIds.length
-        ? params.selectedTagIds
-        : undefined,
-    tagMatchStrategy:
-      params.selectedTagIds.length && params.tagFilterMode === "all"
-        ? "AND"
-        : params.selectedTagIds.length && params.tagFilterMode === "any"
-          ? "OR"
-          : undefined,
-    contentTypes: params.contentTypes.length ? params.contentTypes : undefined,
-    timeRange:
-      params.startDate != null || params.endDate != null
-        ? {
-            start: params.startDate,
-            end: params.endDate,
-          }
-        : undefined,
-    sortBy: params.sortBy,
-  };
-};
-
-export const getSearchCurrentSharedDefinition = (
-  state: Pick<
-    SearchLogicState,
-    | "query"
-    | "selectedTagIds"
-    | "tagFilterMode"
-    | "contentTypes"
-    | "excludedContentTypes"
-    | "startDate"
-    | "endDate"
-    | "sortBy"
-  >,
-): SharedSearchScopeDefinition =>
-  buildSharedSearchDefinitionFromState({
-    query: state.query,
-    selectedTagIds: state.selectedTagIds,
-    tagFilterMode: state.tagFilterMode,
-    contentTypes: getEffectiveContentTypes({
-      contentTypes: state.contentTypes,
-      excludedContentTypes: state.excludedContentTypes,
-    }),
-    startDate: state.startDate,
-    endDate: state.endDate,
-    sortBy: state.sortBy,
-  });
-
-export const getSearchEntityTitle = (entity: ContentEntity): string => {
-  if (entity.type === "annotation") {
-    return getAnnotationTitle(entity as AnnotationEntity);
-  }
-  if (
-    entity.type === "web" ||
-    entity.type === "substack" ||
-    entity.type === "pdf" ||
-    entity.type === "youtube" ||
-    entity.type === "youtubeShorts"
-  ) {
-    return (entity as PageEntity).title || (entity as PageEntity).url;
-  }
-  if (entity.type === "twitter" || entity.type === "reddit") {
-    return (entity as TweetContentEntity | RedditContentEntity).text;
-  }
-  if (entity.type === "twitterProfile") {
-    return (
-      entity.author_name ||
-      entity.description ||
-      entity.author_handle ||
-      entity.id
-    );
-  }
-  if (entity.type === "youtubeChannel") {
-    return entity.title || entity.description || entity.id;
-  }
-  return entity.id;
-};
-
-export type SearchLogicIdentityDependencies = Pick<
-  SearchLogicDependencies,
-  "services" | "bgModules" | "globalLogic"
->;
-/** The global cache fields the result list reads. */
-export type SearchResultsGlobalState = Pick<
-  SearchLogicIdentityDependencies["globalLogic"]["state"],
-  "pendingSearchEntries" | "currentContentEntity"
-> & {
-  contentEntities: Readonly<
-    SearchLogicIdentityDependencies["globalLogic"]["state"]["contentEntities"]
-  >;
-};
-export type SearchLogicProps = Omit<
-  SearchLogicDependencies,
-  keyof SearchLogicIdentityDependencies
-> &
-  SearchLogicRenderInputs;
 
 export class SearchLogic extends Logic<
   SearchLogicIdentityDependencies & { initialInputs: SearchLogicProps },

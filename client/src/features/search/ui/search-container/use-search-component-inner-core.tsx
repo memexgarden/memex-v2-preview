@@ -1,6 +1,7 @@
 import { SearchFilterSelectionLogic } from "./filter-selection-logic";
 import { DASHBOARD_SEARCH_COMPOSER_OVERLAY_HEIGHT_PX } from "./layout";
-import { SearchLogic, type SearchLogicProps } from "./logic";
+import { SearchLogic } from "./logic";
+import { type SearchLogicProps } from "./search-logic-types";
 import { SearchComponentInnerViewLogic } from "./search-component-inner-view-logic";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import { SearchContentEntitiesLogic } from "./search-content-entities-logic";

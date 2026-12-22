@@ -27,10 +27,8 @@ import type {
   ResultCardAnnotationHydrationState,
   SearchResultPreviewMode,
 } from "../result-cards/utils/top-level-helpers";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 
 export type ContentTypeRenderSpec = {
   children?: ResultCardChildren;

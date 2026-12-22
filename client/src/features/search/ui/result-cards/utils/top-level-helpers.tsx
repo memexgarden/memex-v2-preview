@@ -30,10 +30,8 @@ import {
   FAVICON_IMAGE_CACHE_TTL_MS,
   getFaviconCandidateSources,
 } from "../../../utils";
-import {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../../search-container/logic";
+import { SearchResultEntity } from "../../search-container/logic";
+import { SearchSnippet } from "../../search-container/search-logic-types";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../constants";
 import { resolveEntityFromCache } from "../logic";
 import { CachedImage } from "../../content-types/image";

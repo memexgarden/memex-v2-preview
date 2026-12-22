@@ -4,10 +4,8 @@ import type { LinkedInProfileContentEntity } from "@app/common/features/page-int
 import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
 import { getPublicAssetUrl } from "@/utils/image-url";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";
 import { ProfileCardContent } from "./profile-card";
