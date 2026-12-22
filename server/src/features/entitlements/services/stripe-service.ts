@@ -47,23 +47,23 @@ export class StripeService implements StripeServiceInterface {
   cancelRedirectUrl: string;
 
   constructor(
-    private readonly config: {
+    private readonly deps: {
       secretKey: string;
       webAppOrigin: string;
       logger: LoggerServiceInterface;
     },
   ) {
-    this.successRedirectUrl = `${config.webAppOrigin}/upgradeSuccessful`;
-    this.cancelRedirectUrl = `${config.webAppOrigin}/dashboard?pricing=1`;
+    this.successRedirectUrl = `${deps.webAppOrigin}/upgradeSuccessful`;
+    this.cancelRedirectUrl = `${deps.webAppOrigin}/dashboard?pricing=1`;
   }
 
   isConfigured(): boolean {
-    return this.config.secretKey.trim().length > 0;
+    return this.deps.secretKey.trim().length > 0;
   }
 
   private get authHeader() {
     return {
-      Authorization: `Bearer ${this.config.secretKey}`,
+      Authorization: `Bearer ${this.deps.secretKey}`,
     };
   }
 
@@ -102,7 +102,7 @@ export class StripeService implements StripeServiceInterface {
         statusText: response.statusText,
         responseText: errorText,
       });
-      this.config.logger.error("Stripe API error", {
+      this.deps.logger.error("Stripe API error", {
         status: response.status,
         statusText: response.statusText,
       });
@@ -111,7 +111,7 @@ export class StripeService implements StripeServiceInterface {
 
     const data = (await response.json()) as StripeCheckoutSessionResponse;
     if (!data.url) {
-      this.config.logger.error("No checkout URL in Stripe session response");
+      this.deps.logger.error("No checkout URL in Stripe session response");
       throw new Error("No checkout URL returned from Stripe");
     }
 
@@ -409,7 +409,7 @@ export class StripeService implements StripeServiceInterface {
   ): Effect.Effect<{ paymentIntentId: string; status: string }, unknown> {
     return createStripeAgenticPayment({
       authHeader: this.authHeader,
-      logger: this.config.logger,
+      logger: this.deps.logger,
       options,
     });
   }

@@ -89,9 +89,9 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
         import("./release-runtime"),
         import("../storage/update-preferences-storage"),
       ]);
-    const updatePreferencesStorage = new UpdatePreferencesStorage(
-      path.join(config.stateRoot, "update-preferences.json"),
-    );
+    const updatePreferencesStorage = new UpdatePreferencesStorage({
+      filePath: path.join(config.stateRoot, "update-preferences.json"),
+    });
     return createReleaseRuntime({
       config,
       updatePreferencesStorage,
@@ -114,10 +114,13 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
         import("./performance-runtime"),
         import("../storage/performance-settings-storage"),
       ]);
-    const performanceSettingsStorage = new PerformanceSettingsStorage(
-      path.join(config.stateRoot, "performance-settings.json"),
-      config.operationsDirectory,
-    );
+    const performanceSettingsStorage = new PerformanceSettingsStorage({
+      settingsFilePath: path.join(
+        config.stateRoot,
+        "performance-settings.json",
+      ),
+      operationsDirectory: config.operationsDirectory,
+    });
     return createPerformanceRuntime({
       config,
       storage: performanceSettingsStorage,
@@ -163,14 +166,15 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       process.env.MEMEX_AUTH_KEY?.trim() ?? "",
     );
     return {
-      storage: new InstanceSetupStorage(
-        config.stateRoot,
-        process.env.MEMEX_RUNTIME_MODE === "self-hosted"
-          ? process.env.MEMEX_ENV_FILE
-          : undefined,
-        createRoutedDatabaseClient(),
-        config.operationsDirectory,
-      ),
+      storage: new InstanceSetupStorage({
+        stateRoot: config.stateRoot,
+        envPath:
+          process.env.MEMEX_RUNTIME_MODE === "self-hosted"
+            ? process.env.MEMEX_ENV_FILE
+            : undefined,
+        database: createRoutedDatabaseClient(),
+        operationsDirectory: config.operationsDirectory,
+      }),
       restartService: createInstanceRestartService({
         stateRoot: config.stateRoot,
       }),

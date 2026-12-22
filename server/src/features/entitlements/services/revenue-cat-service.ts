@@ -37,12 +37,12 @@ export interface RevenueCatServiceInterface {
 }
 
 export class RevenueCatService implements RevenueCatServiceInterface {
-  constructor(private config: { apiKey: string }) {}
+  constructor(private readonly deps: { apiKey: string }) {}
 
   private get headers() {
     return {
       Accept: "application/json",
-      Authorization: `Bearer ${this.config.apiKey}`,
+      Authorization: `Bearer ${this.deps.apiKey}`,
     };
   }
 

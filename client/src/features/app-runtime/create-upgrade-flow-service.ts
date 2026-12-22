@@ -3,5 +3,5 @@ import type { UpgradeFlowServiceInterface } from "@/features/entitlements/types"
 import { isMobileAppWebView } from "@/features/entitlements/ui/upgrade-flow";
 
 export function createUpgradeFlowService(): UpgradeFlowServiceInterface {
-  return new BrowserUpgradeFlowService(isMobileAppWebView);
+  return new BrowserUpgradeFlowService({ isMobileAppWebView });
 }

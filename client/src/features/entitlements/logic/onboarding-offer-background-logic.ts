@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { OnboardingOfferStorage } from "../storage/onboarding-offer-storage";
 import {
   ONBOARDING_OFFER_DURATION_MS,
@@ -5,16 +6,25 @@ import {
 } from "../onboarding-offer-types";
 import type { OnboardingOfferBackgroundRemoteInterface } from "./onboarding-offer-types";
 
-export class OnboardingOfferBackgroundLogic implements OnboardingOfferBackgroundRemoteInterface {
-  constructor(private readonly storage: OnboardingOfferStorage) {}
+type OnboardingOfferBackgroundLogicDeps = {
+  storage: { onboardingOffer: OnboardingOfferStorage };
+};
+
+export class OnboardingOfferBackgroundLogic
+  extends Logic<OnboardingOfferBackgroundLogicDeps, Record<string, never>>
+  implements OnboardingOfferBackgroundRemoteInterface
+{
+  constructor(deps: OnboardingOfferBackgroundLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   start(now: number = Date.now()): void {
-    this.storage.setStartedAt(now);
-    this.storage.clearStickyStartedAt();
+    this.deps.storage.onboardingOffer.setStartedAt(now);
+    this.deps.storage.onboardingOffer.clearStickyStartedAt();
   }
 
   getStartedAt(): number | null {
-    const rawValue = this.storage.getStartedAt();
+    const rawValue = this.deps.storage.onboardingOffer.getStartedAt();
     if (rawValue == null) {
       return null;
     }
@@ -25,7 +35,7 @@ export class OnboardingOfferBackgroundLogic implements OnboardingOfferBackground
   markSticky(startedAt?: number | null): void {
     const resolvedStartedAt = startedAt ?? this.getStartedAt();
     if (resolvedStartedAt != null) {
-      this.storage.setStickyStartedAt(resolvedStartedAt);
+      this.deps.storage.onboardingOffer.setStickyStartedAt(resolvedStartedAt);
     }
   }
 
@@ -43,7 +53,9 @@ export class OnboardingOfferBackgroundLogic implements OnboardingOfferBackground
     if (remainingMs > 0) {
       return { status: "countdown", startedAt, remainingMs };
     }
-    if (this.storage.getStickyStartedAt() === `${startedAt}`) {
+    if (
+      this.deps.storage.onboardingOffer.getStickyStartedAt() === `${startedAt}`
+    ) {
       return { status: "sticky", startedAt };
     }
     return { status: "expired", startedAt };

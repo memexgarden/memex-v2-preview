@@ -44,7 +44,7 @@ export function setupExtensionBackendProfileBackground({
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
 }) {
   const adminUpdate = new AdminUpdateService();
-  const extensionUpdate = new ChromeExtensionUpdateService(webExtAPIs);
+  const extensionUpdate = new ChromeExtensionUpdateService({ webExtAPIs });
   const { checkCompatibility } = setupBackendProfileRuntime({
     auth,
     logger,

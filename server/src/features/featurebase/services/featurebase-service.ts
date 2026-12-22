@@ -16,17 +16,17 @@ export interface FeaturebaseServiceInterface {
 const FEATUREBASE_API_VERSION = "2026-08-19.orbit";
 
 export class FeaturebaseService implements FeaturebaseServiceInterface {
-  constructor(private config: { apiKey: string }) {}
+  constructor(private readonly deps: { apiKey: string }) {}
 
   async upsertContact(contact: FeaturebaseContact): Promise<void> {
-    if (!this.config.apiKey) {
+    if (!this.deps.apiKey) {
       throw new Error("FEATUREBASE_API_KEY is not configured");
     }
 
     const response = await fetch("https://do.featurebase.app/v2/contacts", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${this.config.apiKey}`,
+        Authorization: `Bearer ${this.deps.apiKey}`,
         "Content-Type": "application/json",
         "Featurebase-Version": FEATUREBASE_API_VERSION,
       },

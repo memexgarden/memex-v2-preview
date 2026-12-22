@@ -66,8 +66,10 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
     globalUIBrowser: new BrowserGlobalUIService(),
     upgradeFlow: createUpgradeFlowService(),
     adminUpdate: deps.adminUpdate ?? new AdminUpdateService(),
-    extensionPairing: new ExtensionPairingService((...args) => fetch(...args)),
-    mobileInstanceBridge: new MobileInstanceBridgeService(windowObject),
+    extensionPairing: new ExtensionPairingService({
+      fetch: (...args) => fetch(...args),
+    }),
+    mobileInstanceBridge: new MobileInstanceBridgeService({ windowObject }),
     searchPerformanceConfig: {
       // Obsidian submissions must not ship client-side telemetry.
       enabled: !import.meta.env.VITE_IS_OBSIDIAN,

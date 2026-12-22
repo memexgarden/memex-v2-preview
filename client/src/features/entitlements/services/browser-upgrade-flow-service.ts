@@ -63,11 +63,13 @@ function buildPricingPageUrl(params?: { pricingHeaderTitle?: string }): string {
 
 export class BrowserUpgradeFlowService implements UpgradeFlowServiceInterface {
   constructor(
-    private readonly isMobileAppWebView: (windowObject: Window) => boolean,
+    private readonly deps: {
+      isMobileAppWebView: (windowObject: Window) => boolean;
+    },
   ) {}
 
   hasNativePurchases(): boolean {
-    return this.isMobileAppWebView(window);
+    return this.deps.isMobileAppWebView(window);
   }
 
   async requestUpgradeFlow(
@@ -76,7 +78,7 @@ export class BrowserUpgradeFlowService implements UpgradeFlowServiceInterface {
     const windowObject = params.windowObject ?? window;
     const requestId = params.requestId ?? generateUUID();
 
-    if (!this.isMobileAppWebView(windowObject)) {
+    if (!this.deps.isMobileAppWebView(windowObject)) {
       windowObject.open(
         buildPricingPageUrl({
           pricingHeaderTitle: params.pricingHeaderTitle,

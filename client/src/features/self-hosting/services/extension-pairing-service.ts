@@ -2,7 +2,7 @@ import { memexCreatePairingCodeResponseSchema } from "@app/common/features/self-
 import type { ExtensionPairingServiceInterface } from "../types";
 
 export class ExtensionPairingService implements ExtensionPairingServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async createCode({
     publicOrigin,
@@ -11,7 +11,7 @@ export class ExtensionPairingService implements ExtensionPairingServiceInterface
     nonce,
     session,
   }: Parameters<ExtensionPairingServiceInterface["createCode"]>[0]) {
-    const response = await this.fetch(
+    const response = await this.deps.fetch(
       `${publicOrigin}/api/auth/extension-pairing/code`,
       {
         method: "POST",

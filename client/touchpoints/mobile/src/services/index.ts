@@ -116,7 +116,10 @@ export function setupServices(
     errorHandling: new ErrorHandlingLogic(sentry, (listener) =>
       appLifecycle.runAfterPaint(listener),
     ),
-    expoUpdates: new ExpoUpdatesService(ExpoUpdates, __DEV__),
+    expoUpdates: new ExpoUpdatesService({
+      updates: ExpoUpdates,
+      isDevelopment: __DEV__,
+    }),
     mobileContentScript: new MobileContentScriptService({
       fetch: globalThis.fetch,
     }),

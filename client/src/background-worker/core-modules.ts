@@ -264,7 +264,9 @@ export function setupCoreBackgroundModules(
     ).module,
     entitlements: new EntitlementsBackgroundLogic({
       ...deps,
-      checkoutTabs: new WebExtensionCheckoutTabsService(deps.webExtAPIs.tabs),
+      checkoutTabs: new WebExtensionCheckoutTabsService({
+        tabs: deps.webExtAPIs.tabs,
+      }),
       getCachedCurrentUser: () => auth.getCachedCurrentUser(),
     }),
     errorHandling: new ErrorHandlingBackgroundLogic(deps),

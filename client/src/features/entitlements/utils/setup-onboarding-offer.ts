@@ -5,7 +5,7 @@ import type { OnboardingOfferBackgroundRemoteInterface } from "../logic/onboardi
 export function setupOnboardingOfferBackground(
   windowObject: Pick<Window, "localStorage" | "sessionStorage">,
 ): OnboardingOfferBackgroundRemoteInterface {
-  return new OnboardingOfferBackgroundLogic(
-    new OnboardingOfferStorage(windowObject),
-  );
+  return new OnboardingOfferBackgroundLogic({
+    storage: { onboardingOffer: new OnboardingOfferStorage({ windowObject }) },
+  });
 }

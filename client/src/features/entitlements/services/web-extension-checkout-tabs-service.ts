@@ -5,29 +5,29 @@ import type {
 } from "./types";
 
 export class WebExtensionCheckoutTabsService implements CheckoutTabsServiceInterface {
-  constructor(private readonly tabs: typeof chrome.tabs) {}
+  constructor(private readonly deps: { tabs: typeof chrome.tabs }) {}
 
   open(url: string): Promise<CheckoutTab> {
-    return this.tabs.create({ url });
+    return this.deps.tabs.create({ url });
   }
 
   close(tabId: number): Promise<void> {
-    return this.tabs.remove(tabId);
+    return this.deps.tabs.remove(tabId);
   }
 
   activate(tabId: number): Promise<CheckoutTab | undefined> {
-    return this.tabs.update(tabId, { active: true });
+    return this.deps.tabs.update(tabId, { active: true });
   }
 
   findByUrl(url: string): Promise<CheckoutTab[]> {
-    return this.tabs.query({ url });
+    return this.deps.tabs.query({ url });
   }
 
   addUpdateListener(listener: CheckoutTabUpdateListener): void {
-    this.tabs.onUpdated.addListener(listener);
+    this.deps.tabs.onUpdated.addListener(listener);
   }
 
   removeUpdateListener(listener: CheckoutTabUpdateListener): void {
-    this.tabs.onUpdated.removeListener(listener);
+    this.deps.tabs.onUpdated.removeListener(listener);
   }
 }

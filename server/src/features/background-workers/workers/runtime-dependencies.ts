@@ -62,9 +62,13 @@ export function createBackgroundWorkersRuntimeDependencies() {
   async function executeStorageQuota(request: StorageQuotaRequest) {
     if (!quotaLogic) {
       const { createWorkerDatabaseClient } = await import("./dependencies.js");
-      quotaLogic ??= new StorageQuotaLogic(
-        new StorageQuotaStorage(createWorkerDatabaseClient()),
-      );
+      quotaLogic ??= new StorageQuotaLogic({
+        storage: {
+          storageQuota: new StorageQuotaStorage({
+            db: createWorkerDatabaseClient(),
+          }),
+        },
+      });
     }
     return quotaLogic.execute(request);
   }
