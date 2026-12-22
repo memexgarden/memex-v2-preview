@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type {
   AiRuntimeConnection,
@@ -237,22 +237,21 @@ describe("AIChatLogic provider models", () => {
 
   it("saves the source and both new accounts when the chat closes during the discovery", async () => {
     const firstModels = Promise.withResolvers<AiRuntimeModel[]>();
-    const listed: string[] = [];
+    const firstAsked = Promise.withResolvers<void>();
     let connections = [PROVIDER_CONNECTION];
     const { logic, settingsSaves } = await setup({
       listConnections: async () => connections,
       listConnectionModels: async (connectionId) => {
-        listed.push(connectionId);
-        return connectionId === SECOND_CONNECTION.id
-          ? firstModels.promise
-          : [FASTER_MODEL];
+        if (connectionId !== SECOND_CONNECTION.id) return [FASTER_MODEL];
+        firstAsked.resolve();
+        return firstModels.promise;
       },
     });
     connections = [SECOND_CONNECTION, THIRD_CONNECTION];
     const savesAtStart = settingsSaves.length;
 
     const loading = logic.refreshProviderRuntimeConnection();
-    await vi.waitFor(() => expect(listed).toContain(SECOND_CONNECTION.id));
+    await firstAsked.promise;
     await logic.cleanup();
     firstModels.resolve([PROVIDER_MODEL]);
     await loading;
@@ -290,21 +289,22 @@ describe("AIChatLogic provider models", () => {
   it("saves one refresh of both accounts when the chat closes during the refresh", async () => {
     const firstModels = Promise.withResolvers<AiRuntimeModel[]>();
     const refreshed: string[] = [];
+    const firstAsked = Promise.withResolvers<void>();
     let connections = [PROVIDER_CONNECTION];
     const { logic, settingsSaves } = await setup({
       listConnections: async () => connections,
       refreshConnectionModels: async (connectionId) => {
         refreshed.push(connectionId);
-        return connectionId === PROVIDER_CONNECTION_ID
-          ? firstModels.promise
-          : [FASTER_MODEL];
+        if (connectionId !== PROVIDER_CONNECTION_ID) return [FASTER_MODEL];
+        firstAsked.resolve();
+        return firstModels.promise;
       },
     });
     connections = [PROVIDER_CONNECTION, SECOND_CONNECTION];
     const savesAtStart = settingsSaves.length;
 
     const refreshing = logic.refreshSelectedModelMetadata("codex");
-    await vi.waitFor(() => expect(refreshed).toContain(PROVIDER_CONNECTION_ID));
+    await firstAsked.promise;
     await logic.cleanup();
     firstModels.resolve([FASTER_MODEL, PROVIDER_MODEL]);
     await refreshing;
@@ -343,15 +343,14 @@ describe("AIChatLogic provider models", () => {
 
   it("reports a failed account and saves the other one when the chat closes during the discovery", async () => {
     const firstModels = Promise.withResolvers<AiRuntimeModel[]>();
-    const listed: string[] = [];
+    const firstAsked = Promise.withResolvers<void>();
     let connections = [PROVIDER_CONNECTION];
     const { logic, settingsSaves, capturedErrors } = await setup({
       listConnections: async () => connections,
       listConnectionModels: async (connectionId) => {
-        listed.push(connectionId);
-        return connectionId === SECOND_CONNECTION.id
-          ? firstModels.promise
-          : [FASTER_MODEL];
+        if (connectionId !== SECOND_CONNECTION.id) return [FASTER_MODEL];
+        firstAsked.resolve();
+        return firstModels.promise;
       },
     });
     connections = [SECOND_CONNECTION, THIRD_CONNECTION];
@@ -359,7 +358,7 @@ describe("AIChatLogic provider models", () => {
     const errorCount = capturedErrors.length;
 
     const loading = logic.refreshProviderRuntimeConnection();
-    await vi.waitFor(() => expect(listed).toContain(SECOND_CONNECTION.id));
+    await firstAsked.promise;
     await logic.cleanup();
     firstModels.reject(new Error("Account signed out"));
     await loading;

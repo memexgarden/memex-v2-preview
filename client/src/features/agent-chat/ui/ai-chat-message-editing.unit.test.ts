@@ -312,4 +312,35 @@ describe("AIChatLogic references", () => {
       }
     `);
   });
+
+  it("restarts the saved conversation at an edited user message", async () => {
+    const test = await setup();
+    const { logic, startRequests } = test;
+    await logic.loadThread(THREAD_ID);
+    const userMessage = logic.state.messages.find(
+      (message) => message.llmMessage?.role === "user",
+    );
+    if (!userMessage) throw new Error("Expected a saved user message");
+
+    void logic.sendMessage(Number(userMessage.id), {
+      queuedContent: doc("What did he say about the iPhone?"),
+      bypassAuthGate: true,
+      bypassClientActionGate: true,
+    });
+    await test.pendingStarts.next();
+    expect(startRequests).toHaveLength(1);
+
+    expect({
+      persistedMessageId: userMessage.persistedMessageId,
+      conversationRestart: startRequests[0]?.conversationRestart,
+    }).toMatchInlineSnapshot(`
+      {
+        "conversationRestart": {
+          "expectedRevision": 1,
+          "messageId": "4f30fc7a-77fb-4b17-8628-cf60310df458:user:1",
+        },
+        "persistedMessageId": "4f30fc7a-77fb-4b17-8628-cf60310df458:user:1",
+      }
+    `);
+  });
 });

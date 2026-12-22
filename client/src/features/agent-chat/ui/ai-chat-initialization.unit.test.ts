@@ -151,7 +151,8 @@ describe("AIChatLogic initialization", () => {
   });
 
   it("selects the provider connection of the send message event", async () => {
-    const { logic, globalLogic, startRequests, taskSelections } = await setup();
+    const { logic, globalLogic, startRequests, pendingStarts, taskSelections } =
+      await setup();
     let draft = doc("Summarize the saved page");
     // The Logic reads and clears only the draft content of this editor.
     const editor = {
@@ -174,8 +175,9 @@ describe("AIChatLogic initialization", () => {
       providerRuntimeConnectionId: "connection-from-event",
     });
 
-    await vi.waitFor(() => expect(startRequests).toHaveLength(1));
+    await pendingStarts.next();
 
+    expect(startRequests).toHaveLength(1);
     expect(taskSelections.at(-1)?.connectionId).toBe("connection-from-event");
     expect({
       threadRuntime: logic.state.threadRuntime,

@@ -243,9 +243,9 @@ describe("AIChatLogic follow-up queue", () => {
     );
     stream.complete();
 
-    await vi.waitFor(() => expect(startRequests).toHaveLength(2));
-    expect(queue()).toEqual([]);
     const nextStream = await streams.next();
+    expect(startRequests).toHaveLength(2);
+    expect(queue()).toEqual([]);
     expect(nextStream.executionId).not.toBe(stream.executionId);
     expect(
       logic.state.messages.map((message) => ({

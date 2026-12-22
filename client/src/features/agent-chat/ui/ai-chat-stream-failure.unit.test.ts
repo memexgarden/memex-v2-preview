@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import type { JSONContent } from "@tiptap/core";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { AiExecutionErrorCode } from "@app/common/features/ai-runtime";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import {
@@ -10,15 +9,7 @@ import {
   makeExecutionEvent,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
-import {
-  STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
-  steveJobsDConferenceLocalhostUserMessage,
-} from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
-
-const doc = (text: string): JSONContent => ({
-  type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
-});
+import { steveJobsDConferenceLocalhostUserMessage } from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
 
 async function setup(
   options?: Parameters<typeof setupChatStreamLifecycleTest>[0],
@@ -72,51 +63,21 @@ describe("AIChatLogic stream failures", () => {
 
   it("refreshes the provider connections after an authentication failure", async () => {
     let settingsRefreshes = 0;
-    let connectionLists = 0;
+    let listsAfterFailure: PromiseWithResolvers<void> | null = null;
     const test = await setup({
       onRefreshSettings: () => {
         settingsRefreshes += 1;
       },
       listConnections: async () => {
-        connectionLists += 1;
+        listsAfterFailure?.resolve();
         return [PROVIDER_CONNECTION];
       },
     });
-    const listsAtStart = connectionLists;
+    listsAfterFailure = Promise.withResolvers<void>();
 
     await failReply(test, { code: AUTHENTICATION_REQUIRED_ERROR_CODE });
 
-    await vi.waitFor(() => expect(connectionLists).toBe(listsAtStart + 1));
+    await listsAfterFailure.promise;
     expect(settingsRefreshes).toBe(1);
-  });
-
-  it("restarts the saved conversation at an edited user message", async () => {
-    const test = await setup();
-    const { logic, startRequests } = test;
-    await logic.loadThread(STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID);
-    const userMessage = logic.state.messages.find(
-      (message) => message.llmMessage?.role === "user",
-    );
-    if (!userMessage) throw new Error("Expected a saved user message");
-
-    void logic.sendMessage(Number(userMessage.id), {
-      queuedContent: doc("What did he say about the iPhone?"),
-      bypassAuthGate: true,
-      bypassClientActionGate: true,
-    });
-    await vi.waitFor(() => expect(startRequests).toHaveLength(1));
-
-    expect({
-      persistedMessageId: userMessage.persistedMessageId,
-      conversationRestart: startRequests[0]?.conversationRestart,
-    }).toMatchInlineSnapshot(`
-      {
-        "conversationRestart": {
-          "expectedRevision": 1,
-          "messageId": "4f30fc7a-77fb-4b17-8628-cf60310df458:user:1",
-        },
-        "persistedMessageId": "4f30fc7a-77fb-4b17-8628-cf60310df458:user:1",
-      }
-    `);
   });
 });
