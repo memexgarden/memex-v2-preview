@@ -224,7 +224,7 @@ export class AgentPluginSetupLogic extends Logic<
         claudeCodeSubmissionState: "submitted",
       });
     } catch (error) {
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
+      if (this.signal.aborted || attemptId !== this.authAttemptId) return;
       this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -378,7 +378,10 @@ export class AgentPluginSetupLogic extends Logic<
       })
       .catch((error) => {
         appWindow?.close();
-        if (pluginInstallAttemptId !== this.pluginInstallAttemptId) {
+        if (
+          this.signal.aborted ||
+          pluginInstallAttemptId !== this.pluginInstallAttemptId
+        ) {
           return;
         }
         this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
@@ -454,7 +457,7 @@ export class AgentPluginSetupLogic extends Logic<
         connectionError: null,
       });
     } catch (error) {
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
+      if (this.signal.aborted || attemptId !== this.authAttemptId) return;
       this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -514,7 +517,7 @@ export class AgentPluginSetupLogic extends Logic<
         },
       });
 
-    if (!this.isCurrentAuthAttempt(attemptId)) return;
+    if (this.signal.aborted || attemptId !== this.authAttemptId) return;
     if (execution.status === "completed") return;
 
     let completed = false;
