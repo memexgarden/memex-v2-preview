@@ -63,8 +63,24 @@ describe("YouTubeInjectionLogic mount points", () => {
     expect(button?.id).toBe(PLAYER_BUTTON_CONTAINER_ID);
     expect(button?.classList.contains("ytp-time-wrapper")).toBe(true);
     expect(button?.parentElement?.id).toBe(PLAYER_BUTTON_WRAPPER_ID);
+    expect(button?.parentElement?.className).toBe("ytp-chapter-container");
     expect(button?.parentElement?.parentElement).toBe(leftControls);
     expect(document.querySelectorAll(MAIN_ROOT_SELECTOR)).toHaveLength(1);
+    await logic.cleanup();
+  });
+
+  it("removes the player button when the global UI is not ready", async () => {
+    addDesktopPlayer();
+    const injection = createInjection();
+    const { logic, globalState } = injection;
+    await startWithPlayer(injection);
+    await waitUntil(() => logic.state.playerButtonMountPoint != null);
+
+    globalState.loadState = "running";
+    logic.syncMountPoints();
+
+    expect(logic.state.playerButtonMountPoint).toBeNull();
+    expect(document.getElementById(PLAYER_BUTTON_WRAPPER_ID)).toBeNull();
     await logic.cleanup();
   });
 
@@ -469,6 +485,19 @@ describe("YouTubeInjectionLogic mobile mount points", () => {
 
     await logic.cleanup();
     expect(frames.size).toBe(0);
+  });
+
+  it("cancels the pending publish frames on cleanup", async () => {
+    addMobilePlayer();
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 7);
+    const injection = createInjection({ mobile: true });
+
+    await startWithPlayer(injection);
+    cancel.mockClear();
+    await injection.logic.cleanup();
+
+    expect(cancel).toHaveBeenCalledWith(7);
   });
 
   it("hides the YouTube app until the mobile player loads", async () => {
