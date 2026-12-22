@@ -1,3 +1,4 @@
+import { type MobileBrowserNavigationStateMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
   PendingExternalOAuthState,
   MobileBrowserWebViewSurface,
@@ -49,6 +50,7 @@ export interface WelcomeScreenSessions {
     isMainWebViewBridgeReady: boolean;
     mainWebViewReadyFallbackTimeout: ReturnType<typeof setTimeout> | null;
     pendingDashboardRefreshAfterLinkSave: boolean;
+    latestMainNavigationState: MobileBrowserNavigationStateMessage | null;
   };
   /** The content script runtime of the website view: its source and injections. */
   runtime: {
@@ -153,6 +155,7 @@ export const createWelcomeScreenSessions = (
     isMainWebViewBridgeReady: false,
     mainWebViewReadyFallbackTimeout: null,
     pendingDashboardRefreshAfterLinkSave: false,
+    latestMainNavigationState: null,
   },
   runtime: {
     lastChildContentScriptInjection: null,
