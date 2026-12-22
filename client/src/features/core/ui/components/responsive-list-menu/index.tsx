@@ -1,7 +1,6 @@
 import { Fragment } from "react";
 import type * as React from "react";
 import type { Placement } from "../overlay";
-export type { ListMenuItem } from "./items";
 import { supportsMenuBehavior, type ListMenuItem } from "./items";
 import { useOverlay } from "../overlay";
 import { Menu, MenuPopup, MenuItem, MenuLinkItem } from "../responsive-menu";

@@ -4,7 +4,7 @@ import { useOverlay } from "../overlay";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { GlassesIcon, PenIcon, type AppIcon } from "@/features/icons";
 
-export type AccessAvatarGroupsAccess = {
+type AccessAvatarGroupsAccess = {
   write: string[];
   read: string[];
 };

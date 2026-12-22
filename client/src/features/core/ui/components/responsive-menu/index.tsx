@@ -39,10 +39,6 @@ type MenuContextValue = {
 };
 
 const MobileMenu = createContext<MenuContextValue | null>(null);
-const MobileMenuPortal =
-  createContext<React.ComponentProps<typeof Coss.MenuPortal>["container"]>(
-    undefined,
-  );
 const MobileSubmenu = createContext<{
   id: string;
   parentId: string | null;
@@ -105,9 +101,7 @@ export function MenuPopup({
   ...props
 }: React.ComponentProps<typeof Coss.MenuPopup> & ResponsiveSurfaceProps) {
   const mobile = useContext(MobileMenu);
-  const inheritedContainer = useContext(MobileMenuPortal);
-  const container =
-    portalContainer ?? props.portalProps?.container ?? inheritedContainer;
+  const container = portalContainer ?? props.portalProps?.container;
   if (!mobile) {
     return (
       <Coss.MenuPopup
@@ -518,41 +512,7 @@ function MobileMenuSubPopup({
 
 export {
   MenuCreateHandle,
-  MenuPrimitive,
   MenuRadioGroup,
   MenuShortcut,
   MenuTrigger,
 } from "@/features/core/ui/coss/menu";
-export {
-  MenuCreateHandle as DropdownMenuCreateHandle,
-  MenuTrigger as DropdownMenuTrigger,
-  MenuRadioGroup as DropdownMenuRadioGroup,
-  MenuShortcut as DropdownMenuShortcut,
-} from "@/features/core/ui/coss/menu";
-
-export function MenuPortal(
-  props: React.ComponentProps<typeof Coss.MenuPortal>,
-) {
-  return useContext(MobileMenu) ? (
-    <MobileMenuPortal.Provider value={props.container}>
-      {props.children}
-    </MobileMenuPortal.Provider>
-  ) : (
-    <Coss.MenuPortal {...props} />
-  );
-}
-
-export {
-  Menu as DropdownMenu,
-  MenuPortal as DropdownMenuPortal,
-  MenuPopup as DropdownMenuContent,
-  MenuGroup as DropdownMenuGroup,
-  MenuItem as DropdownMenuItem,
-  MenuCheckboxItem as DropdownMenuCheckboxItem,
-  MenuRadioItem as DropdownMenuRadioItem,
-  MenuGroupLabel as DropdownMenuLabel,
-  MenuSeparator as DropdownMenuSeparator,
-  MenuSub as DropdownMenuSub,
-  MenuSubTrigger as DropdownMenuSubTrigger,
-  MenuSubPopup as DropdownMenuSubContent,
-};

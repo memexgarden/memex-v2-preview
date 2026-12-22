@@ -19,7 +19,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { UserProfileIdentityLogic } from "./logic";
 
-export type UserProfileIdentityComponent = "avatar" | "displayName";
+type UserProfileIdentityComponent = "avatar" | "displayName";
 
 export interface AvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
   render?: React.ComponentProps<typeof StockAvatar>["render"];

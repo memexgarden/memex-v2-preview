@@ -258,14 +258,4 @@ export function SelectItem({
   );
 }
 
-export {
-  SelectButton,
-  SelectValue,
-  SelectGroup,
-  SelectGroupLabel,
-  SelectLabel,
-  SelectSeparator,
-  SelectPrimitive,
-  selectTriggerVariants,
-} from "@/features/core/ui/coss/select";
-export { SelectPopup as SelectContent };
+export { SelectButton, SelectValue } from "@/features/core/ui/coss/select";

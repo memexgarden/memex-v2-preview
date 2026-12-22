@@ -18,7 +18,7 @@ import {
 import { useOverlay, type OverlaySurface } from "../overlay";
 import { ConfirmationDialogLogic } from "./logic";
 
-export { ConfirmationDialogLogic, type ConfirmationRequest } from "./logic";
+export { ConfirmationDialogLogic } from "./logic";
 
 interface ConfirmationDialogSurfaceProps {
   documentSurface?: OverlaySurface;

@@ -26,10 +26,10 @@ import { ResourceRowLogic } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { EllipsisIcon } from "@/features/icons";
 
-export type ResourceRowItemType =
+type ResourceRowItemType =
   "tag" | "folder" | "view" | "content-scope" | "create-item" | "option";
 
-export type ResourceRowMenuActionId =
+type ResourceRowMenuActionId =
   | "add-to-ai"
   | "edit"
   | "delete"

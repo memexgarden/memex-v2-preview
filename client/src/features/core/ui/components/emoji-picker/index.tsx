@@ -110,10 +110,10 @@ export function EmojiPickerLoading(
   );
 }
 export const EmojiPickerEmpty = Frimousse.Empty;
-export function EmojiPickerRow(props: ComponentProps<"div">) {
+function EmojiPickerRow(props: ComponentProps<"div">) {
   return <div {...props} className={cn("flex gap-1 px-2", props.className)} />;
 }
-export function EmojiPickerCategoryHeader({
+function EmojiPickerCategoryHeader({
   category,
   ...props
 }: EmojiPickerListCategoryHeaderProps) {
@@ -129,10 +129,7 @@ export function EmojiPickerCategoryHeader({
     </div>
   );
 }
-export function EmojiPickerEmoji({
-  emoji,
-  ...props
-}: EmojiPickerListEmojiProps) {
+function EmojiPickerEmoji({ emoji, ...props }: EmojiPickerListEmojiProps) {
   return (
     <Button
       {...props}

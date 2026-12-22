@@ -11,7 +11,7 @@ import {
 export type RuleConditionKind =
   "keyword" | "contentType" | "tag" | "created" | "ai";
 
-export type RuleAiApplyTo = "summary" | "fullContent";
+type RuleAiApplyTo = "summary" | "fullContent";
 
 export type RuleCondition =
   | { type: "keyword"; text: string }
@@ -34,7 +34,7 @@ export type RuleGroup = {
   children: RuleExpression[];
 };
 
-export type RuleNot = { type: "not"; child: RuleExpression };
+type RuleNot = { type: "not"; child: RuleExpression };
 
 export type RuleExpression = RuleCondition | RuleGroup | RuleNot;
 
@@ -67,7 +67,7 @@ const KEY_BY_KIND: Record<RuleConditionKind, string> = {
   ai: "ai",
 };
 
-export function isRuleCondition(node: RuleExpression): node is RuleCondition {
+function isRuleCondition(node: RuleExpression): node is RuleCondition {
   return node.type !== "group" && node.type !== "not";
 }
 

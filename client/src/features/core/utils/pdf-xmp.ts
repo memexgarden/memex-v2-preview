@@ -79,7 +79,7 @@ export function extractPdfXmpMetadataFromBytes(
   };
 }
 
-export function extractPdfXmpPacket(bytes: Uint8Array): string | null {
+function extractPdfXmpPacket(bytes: Uint8Array): string | null {
   const latin1Text = LATIN1_DECODER.decode(bytes);
   const packetRange =
     findTagRange(latin1Text, "x:xmpmeta") ??

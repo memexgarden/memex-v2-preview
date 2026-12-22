@@ -17,12 +17,7 @@ import {
 import { collectFrameDocuments } from "./frames";
 import type { Placement, Strategy } from "./placement";
 export { OverlayRegistryLogic, type OverlayRegistry } from "./registry-logic";
-export {
-  getOverlayPosition,
-  type Placement,
-  type OverlayPlacement,
-  type Strategy,
-} from "./placement";
+export { getOverlayPosition, type Placement } from "./placement";
 
 export interface OverlayOptions extends OverlayEnvironmentOptions {
   isOpen?: boolean;
