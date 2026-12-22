@@ -78,8 +78,7 @@ export type OnboardingSubstepId =
 export type OnboardingJourneyStepId =
   OnboardingStepId | "onboarding_complete" | "pricing";
 
-export type OnboardingProgressId =
-  OnboardingJourneyStepId | OnboardingSubstepId;
+type OnboardingProgressId = OnboardingJourneyStepId | OnboardingSubstepId;
 export type OnboardingOverlayProgressId = "overlay-paused";
 export type OnboardingPersistedProgressId =
   | OnboardingProgressId
