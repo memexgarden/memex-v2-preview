@@ -1,0 +1,370 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { QdrantSearchStorage } from "./qdrant-search-storage";
+import {
+  createTestQdrantHttp,
+  type QdrantHttpRequest,
+} from "./test-qdrant-http";
+
+const COLLECTION = "/collections/memex_test";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+describe("Qdrant endpoint", () => {
+  const config = { apiKey: "key", collection: "memex_v1" };
+
+  test("accepts HTTPS and private network hosts only", () => {
+    vi.stubEnv("QDRANT_PRIVATE_HTTP_HOST", "qdrant");
+    for (const endpoint of [
+      "https://qdrant.example.com",
+      "http://localhost:6333",
+      "http://127.0.0.1:6333",
+      "http://[::1]:6333",
+      "http://[fd12::1]:6333",
+      "http://qdrant.railway.internal:6333",
+      "http://10.0.0.4:6333",
+      "http://172.16.0.1:6333",
+      "http://192.168.1.1:6333",
+      "http://qdrant:6333",
+    ]) {
+      expect(
+        () => new QdrantSearchStorage({ ...config, endpoint }),
+      ).not.toThrow();
+    }
+    for (const endpoint of [
+      "http://qdrant.example.com",
+      "http://172.32.0.1:6333",
+      "http://other:6333",
+    ]) {
+      expect(() => new QdrantSearchStorage({ ...config, endpoint })).toThrow(
+        "Qdrant requires HTTPS except for private network hosts",
+      );
+    }
+  });
+
+  test("refuses credentials, bad collection names and bad timeouts", () => {
+    const endpoint = "https://qdrant.test";
+    expect(
+      () =>
+        new QdrantSearchStorage({
+          ...config,
+          endpoint: "https://user:pass@qdrant.test",
+        }),
+    ).toThrow("must not contain credentials");
+    expect(
+      () => new QdrantSearchStorage({ ...config, endpoint, collection: "a/b" }),
+    ).toThrow("a valid versioned collection name");
+    expect(
+      () => new QdrantSearchStorage({ ...config, endpoint, apiKey: " " }),
+    ).toThrow("Qdrant requires an API key");
+    expect(
+      () => new QdrantSearchStorage({ ...config, endpoint, timeoutMs: 0 }),
+    ).toThrow("Qdrant timeout must be a positive integer");
+  });
+
+  test("names the collection and the sync target", () => {
+    const { storage } = createTestQdrantHttp();
+    expect(storage.getCollectionName()).toBe("memex_test");
+    expect(storage.getSyncTarget()).toBe(
+      "https://qdrant.test/collections/memex_test",
+    );
+  });
+});
+
+describe("Qdrant collection setup", () => {
+  /** Answers as a Qdrant server that keeps the collection it was given. */
+  function createCollectionServer(initial?: Record<string, unknown>) {
+    let collection = initial;
+    return ({ method, path, body }: QdrantHttpRequest) => {
+      if (path.endsWith("/exists")) return { exists: collection != null };
+      if (path === COLLECTION && method === "PUT") {
+        const created = body as Record<string, unknown>;
+        collection = {
+          status: "green",
+          config: {
+            params: {
+              vectors: created.vectors,
+              sparse_vectors: created.sparse_vectors,
+              on_disk_payload: created.on_disk_payload,
+            },
+            quantization_config: created.quantization_config,
+            hnsw_config: created.hnsw_config,
+          },
+          payload_schema: {},
+        };
+        return true;
+      }
+      if (path === COLLECTION && method === "GET") return collection;
+      if (path === COLLECTION && method === "PATCH") return true;
+      return { status: "completed" };
+    };
+  }
+
+  const describeRequest = ({ method, path }: QdrantHttpRequest) =>
+    `${method} ${path}`;
+
+  test("creates the collection and each payload index", async () => {
+    const { storage, requests } = createTestQdrantHttp(
+      createCollectionServer(),
+    );
+    await storage.ensureCollection();
+
+    expect(requests.map(describeRequest)).toEqual([
+      `GET ${COLLECTION}/exists`,
+      `PUT ${COLLECTION}`,
+      `GET ${COLLECTION}`,
+      ...Array<string>(4).fill(`PUT ${COLLECTION}/index?wait=true`),
+    ]);
+    expect(requests[1].body).toEqual({
+      vectors: { dense: { size: 1536, distance: "Cosine", on_disk: true } },
+      sparse_vectors: {
+        lexical: { modifier: "idf", index: { on_disk: false } },
+      },
+      quantization_config: {
+        scalar: { type: "int8", quantile: 0.99, always_ram: false },
+      },
+      on_disk_payload: true,
+      hnsw_config: { m: 16, ef_construct: 100 },
+      replication_factor: 1,
+      write_consistency_factor: 1,
+    });
+    expect(requests.slice(3).map(({ body }) => body)).toEqual([
+      {
+        field_name: "content_id",
+        field_schema: { type: "keyword", on_disk: true },
+      },
+      {
+        field_name: "revision",
+        field_schema: { type: "integer", on_disk: true },
+      },
+      {
+        field_name: "chunk_type",
+        field_schema: { type: "keyword", on_disk: true },
+      },
+      {
+        field_name: "user_ids",
+        field_schema: { type: "uuid", is_tenant: true, on_disk: false },
+      },
+    ]);
+  });
+
+  test.each([
+    ["ram", true, false, false, undefined, "keyword"],
+    ["balanced", true, true, true, true, { type: "keyword", on_disk: true }],
+    ["disk", false, true, true, true, { type: "keyword", on_disk: true }],
+  ])(
+    "applies the %s memory mode to a new collection",
+    async (mode, alwaysRam, onDiskPayload, sparseOnDisk, hnsw, index) => {
+      vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", mode);
+      const { storage, requests } = createTestQdrantHttp(
+        createCollectionServer(),
+      );
+      await storage.ensureCollection();
+      expect(requests[1].body).toMatchObject({
+        sparse_vectors: { lexical: { index: { on_disk: sparseOnDisk } } },
+        quantization_config: { scalar: { always_ram: alwaysRam } },
+        on_disk_payload: onDiskPayload,
+      });
+      expect(
+        (requests[1].body as { hnsw_config: { on_disk?: boolean } }).hnsw_config
+          .on_disk,
+      ).toBe(hnsw);
+      expect(requests[3].body).toEqual({
+        field_name: "content_id",
+        field_schema: index,
+      });
+    },
+  );
+
+  test("refuses an unknown memory mode before a request", async () => {
+    vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "fast");
+    const { storage, requests } = createTestQdrantHttp();
+    await expect(storage.ensureCollection()).rejects.toThrow(
+      'Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "fast"',
+    );
+    expect(requests).toEqual([]);
+  });
+
+  const existing = (overrides: Record<string, unknown> = {}) => ({
+    status: "green",
+    config: {
+      params: {
+        vectors: { dense: { size: 1536, distance: "Cosine", on_disk: false } },
+        sparse_vectors: {
+          lexical: { modifier: "idf", index: { on_disk: true } },
+        },
+        on_disk_payload: false,
+      },
+      quantization_config: {
+        scalar: { type: "int8", quantile: 0.99, always_ram: true },
+      },
+      hnsw_config: { on_disk: true },
+    },
+    payload_schema: {
+      content_id: { data_type: "keyword", params: { on_disk: true } },
+      revision: { data_type: "integer", params: { on_disk: true } },
+      chunk_type: { data_type: "keyword", params: { on_disk: true } },
+      user_ids: { data_type: "uuid", params: { on_disk: true } },
+    },
+    ...overrides,
+  });
+
+  test("patches an existing collection and replaces a changed index", async () => {
+    const { storage, requests } = createTestQdrantHttp(
+      createCollectionServer(existing()),
+    );
+    await storage.ensureCollection();
+    expect(requests.map(describeRequest)).toEqual([
+      `GET ${COLLECTION}/exists`,
+      `GET ${COLLECTION}`,
+      `PATCH ${COLLECTION}`,
+      `DELETE ${COLLECTION}/index/user_ids?wait=true`,
+      `PUT ${COLLECTION}/index?wait=true`,
+    ]);
+    expect(requests[2].body).toEqual({
+      vectors: { dense: { on_disk: true } },
+      quantization_config: {
+        scalar: { type: "int8", quantile: 0.99, always_ram: false },
+      },
+      sparse_vectors: { lexical: { index: { on_disk: false } } },
+      params: { on_disk_payload: true },
+      hnsw_config: { on_disk: false },
+    });
+  });
+
+  test("refuses an incompatible collection or payload index", async () => {
+    const wrongVectors = existing();
+    wrongVectors.config.params.vectors.dense.size = 768;
+    await expect(
+      createTestQdrantHttp(
+        createCollectionServer(wrongVectors),
+      ).storage.ensureCollection(),
+    ).rejects.toThrow("Qdrant collection is incompatible");
+    const wrongIndex = existing();
+    wrongIndex.payload_schema.content_id.data_type = "integer";
+    await expect(
+      createTestQdrantHttp(
+        createCollectionServer(wrongIndex),
+      ).storage.ensureCollection(),
+    ).rejects.toThrow(
+      "Qdrant payload index content_id has an incompatible type",
+    );
+  });
+
+  test("reports the state and the storage of the collection", async () => {
+    const { storage } = createTestQdrantHttp(() => ({
+      ...existing(),
+      optimizer_status: "ok",
+      points_count: 12,
+    }));
+    await expect(storage.getCollectionInfo()).resolves.toEqual({
+      status: "green",
+      optimizerStatus: "ok",
+      pointsCount: 12,
+      indexedVectorsCount: null,
+      storage: {
+        denseOnDisk: false,
+        lexicalIndexOnDisk: true,
+        onDiskPayload: false,
+        quantization: {
+          scalar: { type: "int8", quantile: 0.99, always_ram: true },
+        },
+      },
+    });
+  });
+});
+
+describe("Qdrant snapshots and metrics", () => {
+  test("creates, lists and deletes snapshots", async () => {
+    const snapshot = {
+      name: "memex.snapshot",
+      size: 10,
+      creation_time: "2026-12-01T10:00:00",
+    };
+    const { storage, requests } = createTestQdrantHttp(({ method }) =>
+      method === "POST" ? snapshot : method === "GET" ? [snapshot] : true,
+    );
+    const mapped = {
+      name: "memex.snapshot",
+      size: 10,
+      checksum: null,
+      creationTime: "2026-12-01T10:00:00Z",
+    };
+    await expect(storage.createSnapshot()).resolves.toEqual(mapped);
+    await expect(storage.listSnapshots()).resolves.toEqual([mapped]);
+    await storage.deleteSnapshot("memex.snapshot");
+    await expect(storage.deleteSnapshot("..")).rejects.toThrow(
+      "Invalid Qdrant snapshot name",
+    );
+    expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      `POST ${COLLECTION}/snapshots?wait=true`,
+      `GET ${COLLECTION}/snapshots`,
+      `DELETE ${COLLECTION}/snapshots/memex.snapshot?wait=true`,
+    ]);
+  });
+
+  test("reads the memory metrics from the text endpoint", async () => {
+    const { storage, requests } = createTestQdrantHttp(
+      () =>
+        new Response(
+          "# HELP memory\nmemory_active_bytes 12\nmemory_resident_bytes 3.5e+2\nother 1\n",
+        ),
+    );
+    await expect(storage.getMemoryMetrics()).resolves.toEqual({
+      memory_active_bytes: 12,
+      memory_resident_bytes: 350,
+    });
+    expect(requests).toEqual([{ method: "GET", path: "/metrics" }]);
+  });
+});
+
+describe("Qdrant requests", () => {
+  test("sends the API key and hides the response of a failed request", async () => {
+    const { storage, headers } = createTestQdrantHttp(
+      () => new Response("query text", { status: 500 }),
+    );
+    await expect(storage.countPoints()).rejects.toThrow(
+      new Error("Qdrant POST request failed with HTTP 500"),
+    );
+    expect(headers[0].get("api-key")).toBe("test-key");
+  });
+
+  test("refuses an envelope without an ok status", async () => {
+    const { storage } = createTestQdrantHttp(() =>
+      Response.json({ status: { error: "bad" } }),
+    );
+    await expect(storage.countPoints()).rejects.toThrow(
+      "Qdrant returned an unsuccessful response",
+    );
+  });
+
+  test("aborts with the caller and reports its own timeout", async () => {
+    vi.useFakeTimers();
+    const pending = () => new Promise<never>(() => {});
+    const controller = new AbortController();
+    const aborted = createTestQdrantHttp(pending);
+    const query = aborted.storage.queryBatch(
+      [{ kind: "lexical", text: "a", filter: {}, limit: 1 }],
+      { signal: controller.signal },
+    );
+    controller.abort();
+    await expect(query).rejects.toThrow("The operation was aborted");
+
+    const slow = createTestQdrantHttp(pending, { timeoutMs: 40 });
+    const count = expect(slow.storage.countPoints()).rejects.toThrow(
+      "Qdrant request timed out after 40ms",
+    );
+    await vi.advanceTimersByTimeAsync(40);
+    await count;
+    expect(slow.signals[0].aborted).toBe(true);
+
+    const warm = expect(
+      slow.storage.warmConnection({ timeoutMs: 15 }),
+    ).rejects.toThrow("Qdrant request timed out after 15ms");
+    await vi.advanceTimersByTimeAsync(15);
+    await warm;
+    expect(slow.requests.at(-1)).toEqual({ method: "GET", path: "/readyz" });
+  });
+});
