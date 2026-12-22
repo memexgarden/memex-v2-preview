@@ -1,7 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
+import type { LatestRequest } from "@/features/cancellation/latest-request";
+import type {
+  AIThinkingLevel,
+  PromptTemplateModel,
+} from "@app/common/features/prompt-templates/storage/types";
 import type { SteeredMessage } from "./steered-messages";
 import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import type { AgentChatState } from "../utils/agent-chat-state";
@@ -17,6 +21,7 @@ import type { CachedContentEntity } from "@/features/global-ui-state/types";
 import type { AIChatSettings } from "../utils/ai-chat-settings";
 import type { sendMessage } from "./ai-chat-send-message";
 import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
+import type { TaskName } from "@app/common/features/core/logic/logic";
 
 /**
  * Fields of the AI chat Logic that its operation functions read and change.
@@ -41,6 +46,7 @@ export interface AIChatLogicFields {
     | null;
   providerApprovalExecutionIds: Map<string, string>;
   modelPreferenceUpdateId: number;
+  availableModelsRequest: LatestRequest;
 }
 
 /**
@@ -54,6 +60,10 @@ export interface AIChatOperationContext {
   setState: (updates: Partial<AIChatState>) => void;
   getInputs: () => AIChatLogicProps;
   getSignal: () => AbortSignal;
+  executeTask: (
+    name: TaskName<AIChatState>,
+    task: () => Promise<void>,
+  ) => Promise<void>;
   addSteeredMessage: (
     assistantMessageId: string,
     message: SteeredMessage,
@@ -73,6 +83,7 @@ export interface AIChatOperationContext {
     messageId: number,
     options?: Parameters<typeof sendMessage>[2],
   ) => Promise<void>;
+  defaultChatModel: () => PromptTemplateModel | null;
   ensureReferenceCounterForRenderedContentId: (
     referenceId: ContentEntity["id"],
   ) => number;
@@ -92,8 +103,9 @@ export interface AIChatOperationContext {
   normalizeRuntimeReferenceId: (
     referenceId: ContentEntity["id"],
   ) => ContentEntity["id"];
+  openRouterApiKey: () => string;
+  openRouterSelectedModelIds: () => string[];
   openRouterSelectedModels: () => AIChatSelectedModel[];
-  refreshProviderConnectionsAfterAuthFailure: () => Promise<void>;
   resetComposerInstantExecute: (editorId?: string) => void;
   resolveContentEntityByAnyId: (
     id: string,

@@ -20,6 +20,7 @@ import type { AIChatViewSourceSnapshot } from "../ui/ai-chat-logic-types";
 export const AUTHENTICATION_REQUIRED_ERROR_CODE = "authentication_required";
 export const AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR: boolean = true;
 export const AI_CHAT_CAN_CHANGE_SELECTED_MODEL: boolean = true;
+export const AI_CHAT_CAN_USE_CUSTOM_AI_MODELS: boolean = true;
 
 export function getConnectedProviderRuntimeConnections(
   src: AIChatViewSourceSnapshot,

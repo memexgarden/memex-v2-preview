@@ -32,6 +32,7 @@ import {
 } from "./chat-message-helpers";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { refreshProviderConnectionsAfterAuthFailure } from "./ai-chat-provider-access";
 import { runAgentChat } from "./ai-chat-provider-runtime-chat";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
@@ -68,8 +69,9 @@ export type AIChatStreamResponseContext = Pick<
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "normalizeRuntimeReferenceId"
-  | "refreshProviderConnectionsAfterAuthFailure"
+  | "openRouterSelectedModels"
   | "resolveContentEntityByAnyId"
+  | "selectedModels"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
   | "syncAgentActivityClock"
@@ -551,7 +553,7 @@ export async function performStreamWithSession(
       isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
     });
     if (!wasStoppedByUser && errorCode === AUTHENTICATION_REQUIRED_ERROR_CODE) {
-      void ctx.refreshProviderConnectionsAfterAuthFailure();
+      void refreshProviderConnectionsAfterAuthFailure(ctx);
     }
   } finally {
     disposeSession(ctx, session);

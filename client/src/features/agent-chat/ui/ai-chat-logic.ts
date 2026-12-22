@@ -7,7 +7,6 @@ import {
   resolveContentEntityByAnyId,
 } from "../utils/reference-counters";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
-import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type { JSONContent } from "@tiptap/core";
@@ -75,10 +74,7 @@ import { getMessageMarkdown } from "./timeline/message-text";
 import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
-import {
-  AGENT_CHAT_DEFAULT_MODEL_ID,
-  AI_CHAT_AUTO_MODEL_ID,
-} from "@app/common/features/ai-chat/constants";
+import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
 import {
@@ -92,10 +88,6 @@ import type {
   AgentRunEvent,
   AgentRunStreamMessage,
 } from "@app/common/features/agent-runs/types";
-import {
-  AI_RUNTIME_PROVIDERS,
-  type AiRuntimeProvider,
-} from "@app/common/features/ai-runtime";
 import {
   EditorVoiceInputCollectionLogic,
   type EditorVoiceInputLogic,
@@ -172,8 +164,25 @@ import {
   toggleIncludeWebResults,
 } from "./ai-chat-model-preferences";
 import {
+  fetchAgentOpenRouterModels,
+  loadAvailableModels,
+  loadOpenRouterFavoriteModelDetails,
+  loadSelectedModelMetadata,
+  mergeAvailableModels,
+  refreshSelectedModelMetadata,
+  removeOpenRouterKey,
+  requestUpgradeForModelSelection,
+  saveOpenRouterKeyAndLoadModels,
+  setModelPickerOpen,
+} from "./ai-chat-openrouter-models";
+import {
+  requestProviderForInsufficientCredits,
+  requestProviderReconnect,
+  requestProviderReconnectFor,
+  requestUpgradeForInsufficientCredits,
+} from "./ai-chat-provider-access";
+import {
   loadModelsForCurrentRuntime,
-  loadProviderRuntimeModels,
   refreshProviderRuntimeConnection,
   updateAIChatConfig,
 } from "./ai-chat-provider-models";
@@ -182,6 +191,7 @@ import { performStream } from "./ai-chat-stream-response";
 import { detachActiveStream, stopStream } from "./ai-chat-stream-sessions";
 import {
   AI_CHAT_CAN_CHANGE_SELECTED_MODEL,
+  AI_CHAT_CAN_USE_CUSTOM_AI_MODELS,
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
   getDefaultChatModelFor,
   getHasExplicitChatModelSelectionFor,
@@ -234,6 +244,7 @@ export class AIChatLogic extends Logic<
     AI_CHAT_CAN_CHANGE_SELECTED_MODEL;
 
   private initializePromise: Promise<void> | null = null;
+  private requestOwner = this.signal;
   private readonly fields: AIChatLogicFields = {
     latestStreamRequestId: 0,
     activeStreamSession: null,
@@ -243,6 +254,7 @@ export class AIChatLogic extends Logic<
     lastAuthFailureProvider: null,
     providerApprovalExecutionIds: new Map<string, string>(),
     modelPreferenceUpdateId: 0,
+    availableModelsRequest: new LatestRequest(this.requestOwner),
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -251,6 +263,7 @@ export class AIChatLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
     getSignal: () => this.signal,
+    executeTask: (name, task) => this.executeTask(name, task),
     addSteeredMessage: (...args) => this.addSteeredMessage(...args),
     aiChatSettings: () => this.aiChatSettings,
     applyAgentStreamMessage: (...args) => this.applyAgentStreamMessage(...args),
@@ -260,6 +273,7 @@ export class AIChatLogic extends Logic<
     completeAgentActivity: (...args) => this.completeAgentActivity(...args),
     continueReadOnlyThreadInNewThread: (...args) =>
       this.continueReadOnlyThreadInNewThread(...args),
+    defaultChatModel: () => this.defaultChatModel,
     ensureReferenceCounterForRenderedContentId: (...args) =>
       this.ensureReferenceCounterForRenderedContentId(...args),
     generateThreadId: (...args) => this.generateThreadId(...args),
@@ -276,14 +290,14 @@ export class AIChatLogic extends Logic<
     isDebugAskAIEnabled: () => this.isDebugAskAIEnabled,
     liveViewSource: (...args) => this.liveViewSource(...args),
     loadOpenRouterFavoriteModelDetails: (...args) =>
-      this.loadOpenRouterFavoriteModelDetails(...args),
+      loadOpenRouterFavoriteModelDetails(this.ctx, ...args),
     loadSelectedModelMetadata: (...args) =>
-      this.loadSelectedModelMetadata(...args),
+      loadSelectedModelMetadata(this.ctx, ...args),
     normalizeRuntimeReferenceId: (...args) =>
       this.normalizeRuntimeReferenceId(...args),
+    openRouterApiKey: () => this.openRouterApiKey,
+    openRouterSelectedModelIds: () => this.openRouterSelectedModelIds,
     openRouterSelectedModels: () => this.openRouterSelectedModels,
-    refreshProviderConnectionsAfterAuthFailure: (...args) =>
-      this.refreshProviderConnectionsAfterAuthFailure(...args),
     resetComposerInstantExecute: (...args) =>
       this.resetComposerInstantExecute(...args),
     resolveContentEntityByAnyId: (...args) =>
@@ -299,9 +313,7 @@ export class AIChatLogic extends Logic<
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
-  private requestOwner = this.signal;
   private threadRequest = new LatestRequest(this.requestOwner);
-  private availableModelsRequest = new LatestRequest(this.requestOwner);
   private sharedThreadLinksRequest = new LatestRequest(this.requestOwner);
   private cancelConfirmOnceModelLoaded: (() => void) | null = null;
   private agentActivityClock: ReturnType<typeof requestAnimationFrame> | null =
@@ -1394,13 +1406,6 @@ export class AIChatLogic extends Logic<
     await this.deps.bgModules.aiChat.deleteThread(threadId);
   }
 
-  private async fetchAgentOpenRouterModels(
-    _openRouterApiKey?: string,
-    modelIds?: string[],
-  ): Promise<OpenRouterModelSummary[]> {
-    return this.deps.bgModules.settings.fetchOpenRouterModels(modelIds);
-  }
-
   private getReferenceEntityFromAgentEvent(
     event: AgentRunEvent,
   ): ContentEntity | undefined {
@@ -1644,7 +1649,7 @@ export class AIChatLogic extends Logic<
     if (signal !== this.requestOwner) {
       this.requestOwner = signal;
       this.threadRequest = new LatestRequest(signal);
-      this.availableModelsRequest = new LatestRequest(signal);
+      this.fields.availableModelsRequest = new LatestRequest(signal);
       this.sharedThreadLinksRequest = new LatestRequest(signal);
     }
     // Reconcile viewer-only streaming flags if cleanup detached a stream
@@ -2901,7 +2906,7 @@ export class AIChatLogic extends Logic<
 
   readonly getSelectedThinkingLevelFor = getSelectedThinkingLevelFor;
 
-  readonly canUseCustomAiModels: boolean = true;
+  readonly canUseCustomAiModels: boolean = AI_CHAT_CAN_USE_CUSTOM_AI_MODELS;
 
   get selectedChatModelId(): string {
     return getSelectedChatModelIdFor(this.liveViewSource());
@@ -3005,25 +3010,6 @@ export class AIChatLogic extends Logic<
     return this.selectedChatModelId;
   }
 
-  private mergeAvailableModels(models: OpenRouterModelSummary[]): void {
-    if (models.length === 0) {
-      return;
-    }
-
-    const nextModels = new Map(
-      this.state.availableModels.map((model) => [model.id, model]),
-    );
-    for (const model of models) {
-      nextModels.set(model.id, model);
-    }
-
-    this.setState({
-      availableModels: Array.from(nextModels.values()).sort((a, b) =>
-        a.name.localeCompare(b.name),
-      ),
-    });
-  }
-
   private async ensureTargetModelSummary(
     modelId: string,
   ): Promise<OpenRouterModelSummary> {
@@ -3052,11 +3038,12 @@ export class AIChatLogic extends Logic<
       };
     }
 
-    const fetchedModels = await this.fetchAgentOpenRouterModels(
+    const fetchedModels = await fetchAgentOpenRouterModels(
+      this.ctx,
       this.openRouterApiKey,
       [modelId],
     );
-    this.mergeAvailableModels(fetchedModels);
+    mergeAvailableModels(this.ctx, fetchedModels);
 
     const fetchedModel = fetchedModels.find(
       (model) =>
@@ -3108,147 +3095,19 @@ export class AIChatLogic extends Logic<
 
   readonly getFilteredAvailableModelsFor = getFilteredAvailableModelsFor;
 
-  requestUpgradeForInsufficientCredits = async (): Promise<void> => {
-    await this.deps.globalLogic.requestUpgradeFlow({
-      source: "action-gate",
-    });
-  };
+  requestUpgradeForInsufficientCredits = (): Promise<void> =>
+    requestUpgradeForInsufficientCredits(this.ctx);
 
-  requestProviderForInsufficientCredits = (): void => {
-    setModelAccessSetupOpen(this.ctx, true);
-  };
+  requestProviderForInsufficientCredits = (): void =>
+    requestProviderForInsufficientCredits(this.ctx);
 
-  private resolveProviderForReauthentication(): AiRuntimeProvider | undefined {
-    if (this.fields.lastAuthFailureProvider) {
-      return this.fields.lastAuthFailureProvider;
-    }
-    const reauthConnection =
-      this.aiChatSettings.config.aiProviderConnections.find(
-        (connection) =>
-          !isOpenRouterKeyStatusConnection(connection) &&
-          connection.status === "reauthentication_required",
-      );
-    if (reauthConnection) {
-      return reauthConnection.provider;
-    }
-    const activeConnectionId = this.state.providerRuntimeConnectionId;
-    if (activeConnectionId) {
-      const activeProvider =
-        this.state.providerRuntimeConnections.find(
-          (connection) => connection.id === activeConnectionId,
-        )?.provider ??
-        this.aiChatSettings.config.providerRuntime.connections[
-          activeConnectionId
-        ]?.provider;
-      if (activeProvider) {
-        return activeProvider;
-      }
-    }
-    const selectedModel = parseModelSelectionValue(
-      this.aiChatSettings.config.selectedModelId ?? "",
-    );
-    if (selectedModel?.source.type === "provider_runtime") {
-      return selectedModel.source.provider;
-    }
-    return undefined;
-  }
+  requestProviderReconnect = (): void => requestProviderReconnect(this.ctx);
 
-  private async refreshProviderConnectionsAfterAuthFailure(): Promise<void> {
-    const signal = this.signal;
-    try {
-      await this.deps.bgModules.settings.refreshSettings({
-        afterPending: true,
-      });
-      if (signal.aborted) return;
-      await loadModelsForCurrentRuntime(this.ctx);
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-chat-refresh-provider-connections-after-auth-failure",
-          errorClass: "yellow",
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.currentInputs.events,
-        message: "Could not refresh AI provider connection status.",
-      });
-    }
-  }
+  requestUpgradeForModelSelection = (): Promise<void> =>
+    requestUpgradeForModelSelection(this.ctx);
 
-  private async handleProviderReconnected(): Promise<void> {
-    const signal = this.signal;
-    try {
-      await this.deps.bgModules.settings.refreshSettings({
-        afterPending: true,
-      });
-      if (signal.aborted) return;
-      await refreshProviderRuntimeConnection(this.ctx);
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-chat-refresh-provider-after-reconnect",
-          errorClass: "yellow",
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.currentInputs.events,
-        message: "Could not refresh AI provider after reconnecting.",
-      });
-    }
-  }
-
-  requestProviderReconnect = (): void => {
-    const provider = this.resolveProviderForReauthentication();
-    this.deps.globalLogic.showFullScreenOverlay(
-      "ai-provider-connection-required",
-      {
-        provider,
-        mode: provider ? "connection-failed" : "connection-required",
-        onConnected: () => {
-          this.fields.lastAuthFailureProvider = null;
-          void this.handleProviderReconnected();
-        },
-      },
-      "document-body",
-      false,
-      true,
-      true,
-    );
-  };
-
-  requestUpgradeForModelSelection = async (): Promise<void> => {
-    await this.deps.globalLogic.requestUpgradeFlow({
-      source: "ai-model-selection",
-    });
-  };
-
-  setModelPickerOpen = async (isOpen: boolean) => {
-    this.setState({
-      isModelPickerOpen: isOpen,
-      openRouterKeyDraft: "",
-      modelSearchQuery: isOpen ? this.state.modelSearchQuery : "",
-      showOnlyFreeModels: isOpen ? this.state.showOnlyFreeModels : false,
-      availableModelsLoadError: isOpen
-        ? this.state.availableModelsLoadError
-        : null,
-    });
-
-    if (isOpen && this.state.availableModelsLoadState !== "running") {
-      if (this.hasValidOpenRouterApiKey) {
-        await this.loadAvailableModels();
-      } else {
-        await loadModelsForCurrentRuntime(this.ctx);
-      }
-    }
-  };
+  setModelPickerOpen = (isOpen: boolean) =>
+    setModelPickerOpen(this.ctx, isOpen);
 
   setModelSearchQuery = (modelSearchQuery: string) => {
     this.setState({ modelSearchQuery });
@@ -3266,182 +3125,27 @@ export class AIChatLogic extends Logic<
     });
   };
 
-  saveOpenRouterKeyAndLoadModels = async () => {
-    if (!this.canUseCustomAiModels) {
-      await this.requestUpgradeForModelSelection();
-      return;
-    }
+  saveOpenRouterKeyAndLoadModels = () =>
+    saveOpenRouterKeyAndLoadModels(this.ctx);
 
-    const nextKey = this.state.openRouterKeyDraft.trim();
-    if (!nextKey.length) {
-      this.setState({
-        availableModelsLoadError:
-          "Enter an OpenRouter API key to save a personal key.",
-      });
-      return;
-    }
+  removeOpenRouterKey = () => removeOpenRouterKey(this.ctx);
 
-    await this.executeTask("openRouterKeySave", async () => {
-      try {
-        this.setState({
-          openRouterKeyMutationResult: null,
-          openRouterKeyOptimisticStatus: null,
-          availableModelsLoadError: null,
-        });
-
-        const settings =
-          await this.deps.bgModules.settings.saveOpenRouterApiKey(nextKey);
-
-        this.setState({
-          openRouterKeyDraft: "",
-          openRouterKeyMutationResult: "saved",
-          openRouterKeyOptimisticStatus:
-            settings.aiChat.config.openRouterApiKeyStatus,
-          availableModelsLoadError: null,
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-
-        this.setState({
-          openRouterKeyDraft: "",
-          openRouterKeyMutationResult: null,
-          openRouterKeyOptimisticStatus: null,
-          availableModelsLoadState: "error",
-          availableModelsLoadError: message,
-        });
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "agent-chat-openrouter-key-save-failed",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    });
-    if (
-      !this.signal.aborted &&
-      this.state.openRouterKeySaveState === "success"
-    ) {
-      await this.loadAvailableModels();
-    }
-  };
-
-  removeOpenRouterKey = async () => {
-    await this.executeTask("openRouterKeySave", async () => {
-      try {
-        this.setState({
-          openRouterKeyMutationResult: null,
-          openRouterKeyOptimisticStatus: null,
-          availableModelsLoadError: null,
-        });
-        await this.deps.bgModules.settings.removeOpenRouterApiKey();
-        this.setState({
-          openRouterKeyDraft: "",
-          openRouterKeyMutationResult: "removed",
-          openRouterKeyOptimisticStatus: null,
-          availableModelsLoadError: null,
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-
-        this.setState({
-          openRouterKeyMutationResult: null,
-          openRouterKeyOptimisticStatus: null,
-          availableModelsLoadError: message,
-        });
-        throw error;
-      }
-    });
-  };
-
-  async loadAvailableModels(): Promise<void> {
-    const signal = this.availableModelsRequest.start();
-    this.setState({
-      availableModelsLoadState: "running",
-      availableModelsLoadError: null,
-    });
-    try {
-      // The shortlist editor and chat picker use this catalog of
-      // tool-capable OpenRouter models.
-      const availableModels =
-        await this.deps.bgModules.settings.fetchOpenRouterModels(undefined, {
-          requireTools: true,
-        });
-      if (signal.aborted) return;
-
-      this.setState({
-        availableModels,
-        availableModelsLoadState: "success",
-      });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.setState({
-        availableModelsLoadState: "error",
-        availableModelsLoadError:
-          error instanceof Error ? error.message : String(error),
-      });
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-chat-load-openrouter-catalog",
-          errorClass: "yellow",
-        },
-      });
-    }
+  loadAvailableModels(): Promise<void> {
+    return loadAvailableModels(this.ctx);
   }
 
-  loadSelectedModelMetadata = async (
+  loadSelectedModelMetadata = (
     additionalModelIds: string[] = [],
-  ): Promise<void> => {
-    if (AIChatLogic.usesProviderNativeModelSelector) {
-      // The picker's OpenRouter entry lists the whole daily catalog.
-      if (
-        this.state.availableModelsLoadState === "pristine" ||
-        this.state.availableModelsLoadState === "error"
-      ) {
-        void this.loadAvailableModels();
-      }
-      await loadProviderRuntimeModels(this.ctx);
-      return;
-    }
-    await this.loadOpenRouterSelectedModelMetadata(additionalModelIds);
-  };
+  ): Promise<void> => loadSelectedModelMetadata(this.ctx, additionalModelIds);
 
   /**
    * The picker's Refresh: rediscovers the model lists of the active rail
    * entry's provider accounts (all of them for favourites). OpenRouter
    * reloads the daily catalog. The current lists stay shown meanwhile.
    */
-  refreshSelectedModelMetadata = async (
+  refreshSelectedModelMetadata = (
     railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
-  ): Promise<void> => {
-    if (!AIChatLogic.usesProviderNativeModelSelector) {
-      await this.loadAvailableModels();
-      return;
-    }
-    const refreshesAll = railId === AI_CHAT_MODEL_PICKER_FAVORITES_ID;
-    if (refreshesAll || railId === "openrouter") {
-      void this.loadAvailableModels();
-      if (!refreshesAll) return;
-    }
-    if (this.state.providerRuntimeModelsLoadState === "running") return;
-    await loadProviderRuntimeModels(this.ctx, undefined, {
-      refresh: refreshesAll ? true : (railId as AiRuntimeProvider),
-    }).catch((error: unknown) => {
-      // The picker shows the failure; this only reports it.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-chat-refresh-provider-models",
-          errorClass: "yellow",
-        },
-      });
-    });
-  };
+  ): Promise<void> => refreshSelectedModelMetadata(this.ctx, railId);
 
   readonly getFavoriteModelIdsFor = getFavoriteModelIdsFor;
 
@@ -3482,108 +3186,8 @@ export class AIChatLogic extends Logic<
   readonly getModelPickerModelsFor = getModelPickerModelsFor;
 
   /** Opens the reconnect flow for a provider the picker warned about. */
-  requestProviderReconnectFor = (providerId: string): void => {
-    const provider = AI_RUNTIME_PROVIDERS.find((id) => id === providerId);
-    if (provider) this.fields.lastAuthFailureProvider = provider;
-    this.requestProviderReconnect();
-  };
-
-  /**
-   * Loads the catalog details of favourite and selected OpenRouter models,
-   * and of the default model, which a connection without a chosen model
-   * runs (the full catalog loads only when the picker opens).
-   */
-  private async loadOpenRouterFavoriteModelDetails(): Promise<void> {
-    const signal = this.signal;
-    const config = this.aiChatSettings.config;
-    const loadedIds = new Set(
-      this.state.availableModels.map((model) => model.id),
-    );
-    const modelIds = Array.from(
-      new Set([
-        AGENT_CHAT_DEFAULT_MODEL_ID,
-        ...[...config.favoriteModelIds, config.selectedModelId ?? ""]
-          .map((value) => parseModelSelectionValue(value))
-          .flatMap((selection) =>
-            selection?.source.type === "provider_runtime" &&
-            selection.source.provider === "openrouter"
-              ? [selection.modelId]
-              : [],
-          ),
-        ...Object.values(config.providerRuntime.connections).flatMap(
-          (connection) =>
-            connection.provider === "openrouter" && connection.selectedModelId
-              ? [connection.selectedModelId]
-              : [],
-        ),
-      ]),
-    ).filter((modelId) => !loadedIds.has(modelId));
-    if (modelIds.length === 0) return;
-    try {
-      const models = await this.fetchAgentOpenRouterModels(undefined, modelIds);
-      if (signal.aborted) return;
-      this.mergeAvailableModels(models);
-    } catch (error) {
-      if (signal.aborted) return;
-      this.setState({
-        availableModelsLoadError:
-          error instanceof Error ? error.message : String(error),
-      });
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-chat-load-openrouter-favorite-models",
-          errorClass: "yellow",
-        },
-      });
-    }
-  }
-
-  private async loadOpenRouterSelectedModelMetadata(
-    additionalModelIds: string[] = [],
-  ): Promise<void> {
-    if (this.state.availableModelsLoadState === "running") {
-      return;
-    }
-
-    const availableModelsById = new Map(
-      this.state.availableModels.map((model) => [model.id, model]),
-    );
-    const missingModelIds = Array.from(
-      new Set([
-        ...this.openRouterSelectedModelIds,
-        this.aiChatSettings.config.selectedModelId ??
-          this.defaultChatModel?.id ??
-          AGENT_CHAT_DEFAULT_MODEL_ID,
-        ...additionalModelIds,
-      ]),
-    ).filter((modelId) => {
-      const availableModel = availableModelsById.get(modelId);
-      return (
-        availableModel == null ||
-        typeof availableModel.inputPricePerMillion !== "number" ||
-        availableModel.name.trim().length === 0
-      );
-    });
-
-    if (missingModelIds.length === 0) {
-      return;
-    }
-
-    try {
-      const models = await this.fetchAgentOpenRouterModels(
-        this.openRouterApiKey,
-        missingModelIds,
-      );
-      this.mergeAvailableModels(models);
-    } catch (error) {
-      this.setState({
-        availableModelsLoadError:
-          error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
+  requestProviderReconnectFor = (providerId: string): void =>
+    requestProviderReconnectFor(this.ctx, providerId);
 
   setSelectedModelId = (
     selectedModelId: string | null,
@@ -4138,7 +3742,8 @@ export class AIChatLogic extends Logic<
       selectedThinkingLevel: template.thinkingLevel ?? null,
     };
     await updateAIChatConfig(this.ctx, modelConfig);
-    await this.loadSelectedModelMetadata(
+    await loadSelectedModelMetadata(
+      this.ctx,
       resolvedModel != null ? [resolvedModel.id] : [],
     );
     const source = this.selectedModelSource;
