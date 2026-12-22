@@ -6,7 +6,7 @@ import {
   buildPageEntity,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
-import { DEFAULT_NOTES_EDITOR_ID } from "../editor-ids";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import {
   buildEditor,
   buildSharedSource,

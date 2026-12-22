@@ -14,7 +14,6 @@ import type { Content } from "@tiptap/react";
 import { NotesListLogic } from "../notes-list-logic";
 import type { AnnotationRelatedAnnotationsFilter } from "../types";
 import { NotesListViewLogic } from "../notes-list-view-logic";
-import { DEFAULT_NOTES_EDITOR_ID } from "../editor-ids";
 import { MemexEditorRef } from "../../editor/ui";
 import { AnnotationEditor } from "@/features/annotations/ui/annotation-editor";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/editor-command-types";
@@ -23,6 +22,7 @@ import { SourceIcon } from "@/features/icons/source-icon";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { AtSignIcon, CommentIcon } from "@/features/icons";
 import { NoteEditorFooter } from "./note-editor-footer";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 
 type SegmentedToggleOption<Value extends string> = {
   value: Value;

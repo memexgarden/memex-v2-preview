@@ -6,7 +6,6 @@ import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/editor-ids";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import { getRootContentEntityIdForNotesOpen } from "../utils/notes-root-content-entity";
 import type {
@@ -23,6 +22,7 @@ import {
   clampDashboardLockedSidebarWidth,
   getDefaultDashboardActiveSidebarState,
 } from "../utils/dashboard-persisted-layout";
+import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/types";
 
 export interface DashboardState {
   logoutState: TaskState;

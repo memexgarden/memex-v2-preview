@@ -2,7 +2,7 @@ import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { DEFAULT_NOTES_EDITOR_ID } from "../editor-ids";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import type { NotesListOperationCore } from "./notes-list-operation-core";
 
 function getWritableSelectedSharedReferenceCacheKey(

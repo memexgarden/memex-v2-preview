@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/editor-ids";
+import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/types";
 import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
 import type { EditorCommandRequest } from "../editor-command-types";
 import { resolveDashboardEditorCommandEditorId } from "./dashboard-editor-lookup";

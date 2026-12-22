@@ -10,7 +10,6 @@ import type {
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
 import type { AnnotationExportFormat } from "@/utils/annotation-export";
-import { DEFAULT_NOTES_EDITOR_ID } from "./editor-ids";
 import type {
   NotesListDependencies,
   NotesListState,
@@ -53,6 +52,7 @@ import {
   hasLoadedSourceNotesInCache,
   resolveNotesContentEntity,
 } from "./utils/notes-list-content-cache";
+import { DEFAULT_NOTES_EDITOR_ID } from "./types";
 
 export class NotesListLogic extends Logic<
   NotesListDependencies & { initialInputs: NotesListProps },

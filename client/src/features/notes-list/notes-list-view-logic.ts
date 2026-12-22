@@ -12,7 +12,6 @@ import type {
 } from "@/features/editor/types";
 import type { NotesSidebarSection } from "./types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import { DEFAULT_NOTES_EDITOR_ID } from "./editor-ids";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import {
   getInitialNotesListViewState,
@@ -45,6 +44,7 @@ import {
   type NotesRenderModelRevealParams,
   syncNotesRenderModelReveal,
 } from "./ui/notes-list-render-model-reveal";
+import { DEFAULT_NOTES_EDITOR_ID } from "./types";
 const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
 
 export type NotesListViewLogicDependencies = {
