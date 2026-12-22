@@ -64,16 +64,19 @@ import { LayoutLogic } from "./layout-logic";
 import { MobileInstanceRecovery } from "./instance-recovery";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-const withLogger = (boot: MobileInstanceBoot) => ({
-  boot,
-  logger: new DiagnosticLoggerService({
-    consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
-    errorHandling:
-      boot.status === "ready"
-        ? boot.dependencies.services.errorHandling
-        : boot.services.errorHandling,
-  }),
-});
+const withLogger = (boot: MobileInstanceBoot) => {
+  const { errorHandling } =
+    boot.status === "ready" ? boot.dependencies.services : boot.services;
+  return {
+    boot,
+    logger: new DiagnosticLoggerService({
+      consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+      captureError: (error, options) =>
+        errorHandling.captureError(error, options),
+      captureMessage: (message) => errorHandling.captureMessage(message),
+    }),
+  };
+};
 const syncDependencies = setupDependenciesForInstanceSync();
 // Repeat launches on the hosted instance skip the Suspense round trip.
 const initialInstance = syncDependencies

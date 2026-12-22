@@ -409,7 +409,10 @@ async function createWebPlatformContext(
     auth: bootstrapAuth ? bgServices.auth : null,
     logger: new DiagnosticLoggerService({
       consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
-      errorHandling: bgServices.errorHandling,
+      captureError: (error, options) =>
+        bgServices.errorHandling.captureError(error, options),
+      captureMessage: (message) =>
+        bgServices.errorHandling.captureMessage(message),
     }),
     runtimeConfig: bgServices.runtimeConfig,
     browserFile: uiServices.browserFile,

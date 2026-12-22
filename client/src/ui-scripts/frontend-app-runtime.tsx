@@ -37,21 +37,18 @@ export function getUIFrontendRuntime(context: ExtDependencies) {
         adminUpdate: context.services.adminUpdate,
         logger: new DiagnosticLoggerService({
           consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
-          errorHandling: {
-            captureError: (error, options) =>
-              context.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options,
-              }),
-            captureMessage: (message, options) =>
-              context.bgModules.errorHandling.events.emitDetached({
-                type: "captureMessage",
-                message,
-                options: options ?? {},
-              }),
-            setUser: () => {},
-          },
+          captureError: (error, options) =>
+            context.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options,
+            }),
+          captureMessage: (message) =>
+            context.bgModules.errorHandling.events.emitDetached({
+              type: "captureMessage",
+              message,
+              options: {},
+            }),
         }),
       },
       context.bgModules,
