@@ -7,7 +7,6 @@ import {
   createXSyncWorld,
   daysAgo,
   now,
-  ownKeys,
   post,
   postPage,
   query,
@@ -257,7 +256,7 @@ it("stops at the item limit of the keys", async () => {
   const sync = async (own: boolean, ...pages: unknown[][]) => {
     const world = await createXSyncWorld({
       enabled: ["bookmark"],
-      access: own ? ownKeys : { source: "memex" },
+      hasOwnKeys: own,
       connection: { auth_mode: own ? "own_keys" : "memex" },
       answers: { "services.xSync.listBookmarks": feedOf(...pages) },
       saveBatch: acceptAll,
@@ -322,7 +321,7 @@ it("records a failed sync and gives the error to the caller", async () => {
 it("moves to the current keys before a sync and needs a sign-in", async () => {
   const many = Array.from({ length: 60 }, (_, index) => post(`b${index}`));
   const moved = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     enabled: ["bookmark"],
     connection: {},
     answers: { "services.xSync.listBookmarks": feedOf(many, many) },

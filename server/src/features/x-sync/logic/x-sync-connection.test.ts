@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 import {
   createXSyncWorld,
   now,
-  ownKeys,
+  OWN_BEARER_TOKEN,
+  OWN_KEYS,
   seedConnection,
   setupXSyncTests,
 } from "../utils/test-x-sync-world";
@@ -14,10 +15,9 @@ const connect = {
   providerToken: "provider-token",
   providerRefreshToken: "provider-refresh",
 } as const;
-const ownUserAuth = { kind: "oauth1", ...ownKeys.keys.oauth1 };
-const ownAppAuth = { kind: "oauth2", accessToken: "own-bearer" };
+const ownUserAuth = { kind: "oauth1", ...OWN_KEYS };
+const ownAppAuth = { kind: "oauth2", accessToken: OWN_BEARER_TOKEN };
 const X_EPOCH_MS = 1288834974657n;
-/** The time in an X post ID. */
 const timeOfPostId = (id: string | null | undefined) =>
   new Date(Number((BigInt(id ?? 0) >> 22n) + X_EPOCH_MS)).toISOString();
 
@@ -93,7 +93,7 @@ it("connects with the keys of Memex and listens for likes", async () => {
 
 it("uses saved own keys and keeps the sign-in for later", async () => {
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     enabled: ["like"],
     answers: {
       "services.xSync.listWebhooks": [
@@ -143,7 +143,7 @@ it("uses saved own keys and keeps the sign-in for later", async () => {
 
 it("uses a webhook that already has the address", async () => {
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     enabled: ["like"],
     connection: { auth_mode: "own_keys", own_webhook_key: "key-1" },
     answers: {
@@ -216,7 +216,7 @@ const noListener = {
 
 it("removes the listener before a new connection and a disconnect", async () => {
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     connection: listening,
   });
   const removal = [
@@ -278,7 +278,7 @@ it("stops the listener when likes are off or the sync is paused", async () => {
 
 it("records a failed removal and lets the key change continue", async () => {
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     connection: listening,
     answers: {
       "services.xSync.deleteSubscription": () =>
@@ -305,7 +305,7 @@ it("records a failed removal and lets the key change continue", async () => {
 
 it("moves the connection to new own keys", async () => {
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     enabled: ["like"],
     connection: {
       like_subscription_id: "subscription-9",
@@ -335,7 +335,7 @@ it("moves the connection to new own keys", async () => {
 
 it("refuses own keys of a different X account", async () => {
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     xUserId: "x-other",
     connection: { x_username: null, like_subscription_id: "subscription-9" },
   });

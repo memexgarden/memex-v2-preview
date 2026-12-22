@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import type { PrefetchedXProfile } from "@app/common/features/page-interactions/handlers/types";
 import type { PoolClient } from "pg";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -15,7 +16,6 @@ import {
   createRecordedDeps,
   type RecordedCall,
 } from "../../social-content/utils/test-recorded-deps";
-import type { UserXApiAccess } from "../../twitter/types";
 import { XSyncLogic, type XSyncLogicDeps } from "../logic/x-sync-logic";
 import type { ConnectionRow } from "../storage/types";
 import type { SaveXSyncBatch, XRawRecord } from "../types";
@@ -47,6 +47,7 @@ export function setupXSyncTests() {
     backend = await createTestBackend();
     pointBackendCodeAtNamespace(backend);
     vi.stubEnv("X_SYNC_TOKEN_ENCRYPTION_KEY", TOKEN_ENCRYPTION.secret);
+    vi.stubEnv("OPENROUTER_KEY_ENCRYPTION_KEY", TOKEN_ENCRYPTION.secret);
     lockDatabase = createDatabase(backend.stack);
     lock = await lockDatabase.connect();
     await lock.query("select pg_advisory_lock(hashtext($1))", [SWEEP_LOCK]);
@@ -112,18 +113,23 @@ export const profile = (name: string): PrefetchedXProfile => ({
   username: xId(name),
 });
 
-export const ownKeys = {
-  source: "own_keys",
-  keys: {
-    bearerToken: "own-bearer",
-    oauth1: {
-      apiKey: "key",
-      apiKeySecret: "key-secret",
-      accessToken: "token",
-      accessTokenSecret: "token-secret",
-    },
-  },
-} satisfies UserXApiAccess;
+export const OWN_KEYS = {
+  apiKey: "key",
+  apiKeySecret: "key-secret",
+  accessToken: "token",
+  accessTokenSecret: "token-secret",
+};
+/** What X returns for the keys above, which readers save without a token. */
+export const OWN_BEARER_TOKEN = "own-bearer";
+
+const createContext = () =>
+  setupDatabaseDeps({ services: createTestBackendServices() });
+
+const saveOwnKeys = (userId: string) =>
+  createContext().storage.twitterCredentials.saveCredentials({
+    userId,
+    credentials: { ...createEmptyXDeveloperCredentials(), ...OWN_KEYS },
+  });
 
 type StoredConnection = ConnectionRow & {
   last_active_at: string;
@@ -192,13 +198,15 @@ export async function seedConnection(
   );
 }
 
-/** A new account with the feeds that are on and, if given, a connection. */
+/** A new account with the feeds that are on and, if given, a connection and keys. */
 export async function createXSyncReader({
   connection,
   enabled = [],
+  hasOwnKeys = false,
 }: {
   connection?: ConnectionSeed;
   enabled?: string[];
+  hasOwnKeys?: boolean;
 } = {}) {
   const { id: userId } = await backend.createUser();
   await query(
@@ -209,6 +217,9 @@ export async function createXSyncReader({
   );
   if (connection) {
     await seedConnection(userId, connection);
+  }
+  if (hasOwnKeys) {
+    await saveOwnKeys(userId);
   }
   return {
     userId,
@@ -238,13 +249,12 @@ export async function createXSyncReader({
 }
 
 /**
- * The X sync Logic of a new reader on the real Storage, balance and save of
- * content. Doubles stand in for the X API, the choice of the X keys, the log
- * and the enrichment job that follows a save. `answers` replaces single answers
+ * The X sync Logic of a new reader on the real Storage, choice of the X keys,
+ * balance and save of content. Doubles stand in for the X API, the log and the
+ * enrichment job that follows a save. `answers` replaces single answers
  * by path, also after the start.
  */
 export async function createXSyncWorld({
-  access = { source: "memex" },
   answers: givenAnswers = {},
   isSelfHosted = false,
   balanceMicros,
@@ -252,11 +262,9 @@ export async function createXSyncWorld({
   xUserId,
   ...readerOptions
 }: Parameters<typeof createXSyncReader>[0] & {
-  access?: UserXApiAccess;
   answers?: Record<string, unknown>;
   isSelfHosted?: boolean;
   balanceMicros?: number;
-  /** Replaces the save of content. */
   saveBatch?: SaveXSyncBatch;
   /** The X account that X reports; the one of the reader by default. */
   xUserId?: string;
@@ -271,10 +279,12 @@ export async function createXSyncWorld({
       [reader.userId, balanceMicros],
     );
   }
-  const context = setupDatabaseDeps({ services: createTestBackendServices() });
+  const context = createContext();
   const events: RecordedCall[] = [];
   const answers: Record<string, unknown> = {
     "services.logger.warn": undefined,
+    "services.xOwnKeys.requestAppBearerToken": () =>
+      Promise.resolve(OWN_BEARER_TOKEN),
     "services.xSync.getAccount": {
       id: xUserId ?? reader.xUserId,
       username: "reader_x",
@@ -301,13 +311,20 @@ export async function createXSyncWorld({
     ...givenAnswers,
   };
   const recorded = createRecordedDeps({ events, answers });
+  const { services } = recorded.deps as Pick<FunctionHandlerDeps, "services"> &
+    XSyncLogicDeps;
   const logic = new XSyncLogic({
-    services: (recorded.deps as XSyncLogicDeps).services,
+    services,
     storage: context.storage,
     webhookId: "memex-webhook",
     webhookBaseUrl: "https://memex.example/x-sync-webhook",
     isSelfHosted,
-    resolveXApiAccess: () => Promise.resolve(access),
+    resolveXApiAccess: (userId) =>
+      context.twitterWorkflow.resolveUserXApiAccess({
+        twitterCredentials: context.storage.twitterCredentials,
+        xOwnKeys: services.xOwnKeys,
+        userId,
+      }),
     getUsageBalanceMicros: (userId) =>
       context.contentBillingWorkflow.getTotalRemainingUsageBalanceMicros(
         userId,

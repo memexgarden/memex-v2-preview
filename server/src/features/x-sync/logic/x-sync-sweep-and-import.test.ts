@@ -7,7 +7,6 @@ import {
   createXSyncWorld,
   daysAgo,
   now,
-  ownKeys,
   post,
   postPage,
   profile,
@@ -50,7 +49,7 @@ it("sweeps the due connections and counts each failure", async () => {
     connection: { auth_mode: "own_keys", last_daily_check_on: today() },
   });
   const world = await createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     enabled: allFeeds,
     connection: {
       auth_mode: "own_keys",
@@ -121,7 +120,7 @@ it("sweeps the due connections and counts each failure", async () => {
 });
 
 it("claims ten connections by default and never more than fifty", async () => {
-  const world = await createXSyncWorld({ access: ownKeys });
+  const world = await createXSyncWorld();
   const readers = await query<{ id: string }>(
     `insert into memex_auth."user" (name, email, "emailVerified")
      select 'X sync reader', 'x-sync-' || gen_random_uuid() || '@example.com', true
@@ -139,8 +138,9 @@ it("claims ten connections by default and never more than fifty", async () => {
     const first = await world.logic.sweep({}, world.save);
     const next = await world.logic.sweep({ batchSize: 500 }, world.save);
 
-    expect(first.processedUserCount).toBe(10);
-    expect(next.processedUserCount).toBe(50);
+    // These readers have no keys, so each claimed sync ends as failed.
+    expect(first).toMatchObject({ processedUserCount: 0, failedUserCount: 10 });
+    expect(next).toMatchObject({ processedUserCount: 0, failedUserCount: 50 });
   } finally {
     await query('delete from memex_auth."user" where id = any($1::uuid[])', [
       ids,
@@ -246,7 +246,7 @@ it("estimates the import for hosted and self-hosted readers", async () => {
   const estimate = async (isSelfHosted: boolean) => {
     const world = await createXSyncWorld({
       isSelfHosted,
-      access: ownKeys,
+      hasOwnKeys: true,
       connection: { auth_mode: "own_keys" },
     });
     return (await world.manage({ action: "get-import-estimate" })).estimate;
@@ -344,7 +344,7 @@ const importing = (
   options: Parameters<typeof createXSyncWorld>[0] = {},
 ) =>
   createXSyncWorld({
-    access: ownKeys,
+    hasOwnKeys: true,
     connection: {
       ...leased,
       auth_mode: "own_keys",
