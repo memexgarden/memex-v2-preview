@@ -44,11 +44,6 @@ export type {
 } from "../types";
 import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
 
-export {
-  resolveContentEntityByAnyId,
-  resolveCurrentContentEntity,
-} from "./content-entity-cache";
-
 export abstract class BaseGlobalUILogic<
   Dependencies extends ExtUIDependencies,
   State extends ExtGlobalUIState,
