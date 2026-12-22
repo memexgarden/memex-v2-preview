@@ -133,7 +133,6 @@ export interface ExternalReferenceSearchRequest {
   onClose: () => void;
 }
 
-export type { MemexEditorWithRuntimeProps } from "./ui";
 export type {
   MemexEditorContext,
   MemexReferenceEmbedModeContext,
