@@ -1,7 +1,7 @@
 import { onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ContentProcessingTranscriptionProgress } from "@app/common/features/media-transcription/transcription-progress";
+import type { ContentProcessingTranscriptionProgress } from "@app/common/features/media-transcription/types";
 import type {
   PageInteractionsEvent,
   SavedContentEntityWithJob,

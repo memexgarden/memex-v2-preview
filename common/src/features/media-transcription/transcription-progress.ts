@@ -1,12 +1,6 @@
 import type { TranscriptSegment } from "../transcript-display/types";
 import type { TranscriptionProgressChunk } from "./types";
 
-export {
-  type ContentProcessingTranscriptionProgress,
-  type TranscriptionProgressChunk,
-  type TranscriptionProgressStage,
-} from "./types";
-
 /**
  * The transcript of one video's chunks that can be shown so far. Chunks
  * finish out of order, so only the unbroken run from chunk 0 is included:

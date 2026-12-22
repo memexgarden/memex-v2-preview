@@ -1,10 +1,5 @@
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 
-export {
-  extractMemexReferenceIdsFromJSONContent,
-  getAnnotationReferenceContentIds,
-} from "@app/common/utils/reference-content-ids";
-
 export const VIEW_REFERENCE_PREFIX = "view:";
 export const TAG_REFERENCE_PREFIX = "tag:";
 

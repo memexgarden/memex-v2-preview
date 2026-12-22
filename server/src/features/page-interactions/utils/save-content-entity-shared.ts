@@ -154,7 +154,7 @@ import { cleanHtmlDocument } from "@app/common/features/page-interactions/utils/
 export { cleanHtmlDocument };
 import { isUnsupportedFacebookStoryUrl } from "@app/common/utils/url-utils/facebook-url";
 export { isUnsupportedFacebookStoryUrl };
-import { parseSubredditUrl } from "@app/common/features/reddit/utils/reddit-extraction";
+import { parseSubredditUrl } from "@app/common/utils/url-utils/reddit-url";
 export { parseSubredditUrl };
 import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
 export { extractMemexReferenceIdsFromJSONContent };

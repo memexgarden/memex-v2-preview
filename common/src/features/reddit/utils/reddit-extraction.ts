@@ -325,8 +325,6 @@ export function getRedditPermalinkFromUrl(url: string): string {
   return post ? `/r/${post.subreddit}/comments/${post.postId}` : "";
 }
 
-export { parseRedditUrl, parseSubredditUrl } from "./reddit-url";
-
 export function isRedditPost(url: string): boolean {
   return getRedditPermalinkFromUrl(url) !== "";
 }

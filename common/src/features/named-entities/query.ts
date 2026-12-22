@@ -3,8 +3,6 @@ import {
   type NamedEntityQueryMention,
 } from "./types";
 
-export type { NamedEntityQueryMention } from "./types";
-
 export function normalizeNamedEntityQueryMentions(
   value: unknown,
 ): NamedEntityQueryMention[] {

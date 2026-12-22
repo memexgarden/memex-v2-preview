@@ -1,4 +1,4 @@
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/types";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/utils/reference-content-ids";
 import {
   type ContentEntity,
   type SelectorEntity,

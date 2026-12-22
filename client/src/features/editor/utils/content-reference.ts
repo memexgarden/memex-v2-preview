@@ -11,11 +11,11 @@ import type {
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import {
-  getAnnotationReferenceContentIds,
   TAG_REFERENCE_PREFIX,
   VIEW_REFERENCE_PREFIX,
   parsePrefixedReferenceId,
 } from "@app/common/features/annotations/types";
+import { getAnnotationReferenceContentIds } from "@app/common/utils/reference-content-ids";
 import { getPublicImageUrl } from "@/utils/image-url";
 import { getContentEntityUrl } from "@/utils/page-interactions";
 import {

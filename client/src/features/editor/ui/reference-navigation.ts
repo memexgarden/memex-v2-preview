@@ -1,7 +1,7 @@
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/types";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/utils/reference-content-ids";
 import { getContentEntityUrl } from "@/utils/page-interactions";
 import { MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE } from "@/features/mobile-browser/types";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";

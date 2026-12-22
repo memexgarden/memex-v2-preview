@@ -1,7 +1,5 @@
-import {
-  getInOrderTranscriptSegments,
-  type ContentProcessingTranscriptionProgress,
-} from "@app/common/features/media-transcription/transcription-progress";
+import { getInOrderTranscriptSegments } from "@app/common/features/media-transcription/transcription-progress";
+import type { ContentProcessingTranscriptionProgress } from "@app/common/features/media-transcription/types";
 import type { ReaderSidebarLogicState } from "../ui/reader-sidebar-types";
 
 /** Progress is shown for the first video of the post. */
