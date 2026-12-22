@@ -2,7 +2,7 @@ import type { CommonDatabaseClient } from "@app/common/storage/database-client-t
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import type { EncryptedProviderCredential } from "@app/common/features/provider-credentials/types";
-import type { OpenRouterCredentialStatus } from "./ai-billing";
+import type { OpenRouterCredentialStatus } from "./types";
 
 export class OpenRouterCredentialStore {
   constructor(

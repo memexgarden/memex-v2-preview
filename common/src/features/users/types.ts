@@ -9,7 +9,6 @@ import {
   YOUTUBE_SHORTS_SAVE_TYPES,
 } from "@app/common/features/content-tags/types";
 import type { ResultTemplatesConfig } from "@app/common/features/result-templates/types";
-import type { McpConnectedProviders } from "./mcp-connections";
 import type { PublicUserProfile } from "./cloud-functions/types";
 import type { LibraryResourceSnapshot } from "../library-resources/types";
 import type {
@@ -40,6 +39,11 @@ import type {
 
 export type * from "./firestore-migration-types";
 export type * from "./settings-config-types";
+
+export type McpConnectedProviders = Record<
+  "codex" | "claude" | "grok",
+  boolean
+>;
 
 export interface UserDoc extends DBDocument {
   email: string;

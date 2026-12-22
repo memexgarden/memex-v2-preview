@@ -1,7 +1,9 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { AiActionAuthorizationStatus } from "@app/common/features/entitlements/ai-billing";
-import type { ModelCreditActivity } from "@app/common/features/entitlements/types";
+import type {
+  ModelCreditActivity,
+  AiActionAuthorizationStatus,
+} from "@app/common/features/entitlements/types";
 import type {
   BillingWebhookProvider,
   ModelCreditBalanceRpcRow,

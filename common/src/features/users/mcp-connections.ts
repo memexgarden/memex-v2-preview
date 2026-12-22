@@ -1,7 +1,4 @@
-export type McpConnectedProviders = Record<
-  "codex" | "claude" | "grok",
-  boolean
->;
+import type { McpConnectedProviders } from "./types";
 
 /**
  * Which Memex agent plugins hold a live MCP OAuth grant, given the client

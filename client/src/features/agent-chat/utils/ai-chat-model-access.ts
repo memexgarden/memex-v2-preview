@@ -1,5 +1,5 @@
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
-import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
 import type { AIChatViewSourceSnapshot } from "../ui/ai-chat-logic-types";
 import {

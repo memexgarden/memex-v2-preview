@@ -8,12 +8,10 @@ import type {
   CurrentBillingSummary,
   RestoreIOSPurchaseOutput,
   SyncMobilePurchaseOutput,
-} from "@app/common/features/entitlements/types";
-import type {
   ModelCreditActivity,
   ModelCreditBalance,
   OpenRouterCredentialStatus,
-} from "@app/common/features/entitlements/ai-billing";
+} from "@app/common/features/entitlements/types";
 import type {
   ConnectSelfHostedInstanceInput,
   MemexServicesAccount,

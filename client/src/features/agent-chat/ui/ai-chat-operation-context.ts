@@ -8,7 +8,7 @@ import type {
   AIThinkingLevel,
   PromptTemplateModel,
 } from "@app/common/features/prompt-templates/storage/types";
-import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { AIChatComposerProps } from "./ai-chat-composer-types";
 import type {
   AIChatLogicIdentityDependencies,

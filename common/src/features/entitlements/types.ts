@@ -1,21 +1,92 @@
 import { resolveBillingPlanCatalogEntry } from "./plan-catalog";
 import type { UsageEntitlement } from "./storage/types";
 
-export type {
-  AIModelFundingSource,
-  AIModelSelection,
-  AiActionAuthorizationStatus,
-  AiActionUsageHistoryItem,
-  AiBillingScope,
-  ModelCreditBalance,
-  ModelCreditActivity,
-  ModelCreditFundingHistoryItem,
-  ModelCreditFundingResult,
-  ModelCreditTopUpUsd,
-  ModelCreditReversalResult,
-  UsdMicros,
-  UserAiActionContext,
-} from "./ai-billing";
+export type ModelCreditTopUpUsd = 10 | 25 | 50 | 100;
+
+export type UsdMicros = number;
+
+export type AIModelFundingSource = "prepaid" | "byok";
+
+// A custom model always runs on the user's own AI subscription or OpenRouter
+// key, hosted and self-hosted. Memex never pays for it.
+export type AIModelSelection =
+  | {
+      kind: "auto";
+    }
+  | {
+      kind: "custom";
+      modelId: string;
+      fundingSource: "byok";
+    };
+
+export interface UserAiActionContext {
+  userActionId: string;
+  userId: string;
+  modelSelection: AIModelSelection;
+}
+
+export type AiBillingScope = "user_action" | "content_entity_processing";
+
+export type AiActionAuthorizationStatus =
+  "reserved" | "charged" | "released" | "cost_capture_failed";
+
+export interface ModelCreditBalance {
+  availableMicros: UsdMicros;
+  reservedMicros: UsdMicros;
+  deficitMicros: UsdMicros;
+}
+
+export interface AiActionUsageHistoryItem {
+  userActionId: string;
+  modelMode: "auto" | "custom";
+  modelId: string | null;
+  fundingSource: AIModelFundingSource | null;
+  status: AiActionAuthorizationStatus;
+  fixedChargeMicros: UsdMicros;
+  providerCostUsd: string;
+  modelCreditDebitMicros: UsdMicros;
+  createdAt: string;
+}
+
+export interface ModelCreditFundingHistoryItem {
+  fundingLotId: string;
+  amountMicros: UsdMicros;
+  remainingMicros: UsdMicros;
+  reversedMicros: UsdMicros;
+  status: "available" | "partially_reversed" | "reversed";
+  createdAt: string;
+}
+
+export interface ModelCreditActivity {
+  actions: AiActionUsageHistoryItem[];
+  fundingLots: ModelCreditFundingHistoryItem[];
+}
+
+export interface OpenRouterCredentialStatus {
+  configured: boolean;
+  valid: boolean;
+  keyHint: string | null;
+  validatedAt: string | null;
+  invalidatedAt: string | null;
+  errorMessage: string | null;
+}
+
+export interface ModelCreditFundingResult {
+  success: boolean;
+  reason: "ok" | "funding_conflict" | "invalid_amount";
+  fundingLotId: string | null;
+  amountMicros: UsdMicros;
+  availableMicrosGranted: UsdMicros;
+  balance: ModelCreditBalance;
+}
+
+export interface ModelCreditReversalResult {
+  success: boolean;
+  reason: "ok" | "funding_not_found" | "invalid_amount";
+  fundingLotId: string | null;
+  cumulativeReversedMicros: UsdMicros;
+  balance: ModelCreditBalance;
+}
 
 export type BillingPlanTierId =
   | "starter"
@@ -222,7 +293,6 @@ export interface CurrentBillingSummary {
 }
 
 export type { UsageEntitlement } from "./storage/types";
-export type { OpenRouterCredentialStatus } from "./ai-billing";
 
 // Retired plan ids still stored on older profiles resolve to the plan that
 // replaced them, so callers only ever see ids from the current catalog.

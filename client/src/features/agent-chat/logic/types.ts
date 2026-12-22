@@ -19,7 +19,7 @@ import type {
 } from "@app/common/features/ai-chat/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { AiExecutionRequest } from "@app/common/features/ai-runtime/executions";
 
