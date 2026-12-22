@@ -14,7 +14,7 @@ export interface QdrantBackfillProgress {
   revision: number;
 }
 
-export type QdrantSyncMode = "full" | "payload_only";
+type QdrantSyncMode = "full" | "payload_only";
 
 export interface QdrantSyncSource {
   contentId: string;

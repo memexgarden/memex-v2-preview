@@ -8,7 +8,6 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { mapContentSearchChunkIdDeterministic } from "@app/common/features/page-interactions";
 import type { CommonJson } from "@app/common/storage/database-client-types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { PendingEmbedding } from "./types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 
@@ -34,7 +33,6 @@ const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 import type {
   EmbeddingJob,
   PersistedManualSelectorSearchChunk,
-  PersistedSelectorChunk,
   PersistSelectorChunksResult,
   PreparedSelectorChunk,
   SelectorChunkSpec,
@@ -225,7 +223,7 @@ function buildSearchChunkMetadata(params: {
   };
 }
 
-export async function resolveSearchChunkId(params: {
+async function resolveSearchChunkId(params: {
   parentContentEntityId: string;
   spec: SelectorChunkSpec;
 }): Promise<string> {

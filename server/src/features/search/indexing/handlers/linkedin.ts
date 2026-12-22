@@ -36,7 +36,6 @@ async function waitForIndexedLinkedInProfile(params: {
       );
 
     if (profileRow?.id) {
-      const metadata = toMetadataObject(profileRow.metadata);
       if (profileRow.lifecycle_status === INDEXING_DONE_STATUS) {
         return profileRow;
       }

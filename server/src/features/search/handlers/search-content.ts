@@ -10,7 +10,6 @@ import type {
 } from "../logic/search-content-api-logic";
 
 export type { SearchContentApiInput, SearchContentApiOutput };
-export { SearchContentApiLogic } from "../logic/search-content-api-logic";
 
 export async function searchContentApi(
   input: SearchContentApiInput,

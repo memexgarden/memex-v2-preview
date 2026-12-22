@@ -34,9 +34,7 @@ export function extractTiktokDescriptionText(
   return description.length > 0 ? packSocialTextIntoChunks(description) : [];
 }
 
-export function extractTiktokImageParagraphs(
-  row: Record<string, unknown>,
-): string[] {
+function extractTiktokImageParagraphs(row: Record<string, unknown>): string[] {
   return extractTiktokVideoThumbnailEntries(row)
     .map((entry) => entry.description?.trim() ?? "")
     .filter((description) => description.length > 0);

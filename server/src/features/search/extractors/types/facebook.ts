@@ -14,7 +14,7 @@ export type FacebookVideoTranscriptGroup = {
   speakerIds?: SpeakerIdsMap;
 };
 
-export function extractFacebookImageParagraphs(
+function extractFacebookImageParagraphs(
   row: Record<string, unknown>,
 ): string[] {
   const media = Array.isArray(row.media) ? row.media : [];

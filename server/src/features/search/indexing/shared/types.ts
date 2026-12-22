@@ -1,8 +1,6 @@
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import type { ContentEntityRow } from "../../../core/utils/content-entity";
 
-export type { ContentEntityRow } from "../../../core/utils/content-entity";
-
 export type IndexContentResult = {
   success: boolean;
   message?: string;

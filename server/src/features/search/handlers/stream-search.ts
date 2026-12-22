@@ -3,13 +3,9 @@ import type {
   FunctionHandlerOptions,
   SearchRequest,
 } from "../../core/handlers/types";
-import {
-  StreamSearchLogic,
-  type StreamSearchInput,
-} from "../logic/stream-search-logic";
+import type { StreamSearchInput } from "../logic/stream-search-logic";
 
 export type { StreamSearchInput };
-export { StreamSearchLogic };
 
 export async function streamSearch(
   input: StreamSearchInput,

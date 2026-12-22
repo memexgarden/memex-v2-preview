@@ -84,7 +84,7 @@ export async function readReusableQueryEmbedding(params: {
   }
 }
 
-export function persistSearchQueryEmbeddingEffect(params: {
+function persistSearchQueryEmbeddingEffect(params: {
   semanticQueryText: string;
   embedding: number[];
   deps: FunctionHandlerDeps;

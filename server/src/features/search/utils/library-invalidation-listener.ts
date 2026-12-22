@@ -5,7 +5,7 @@ import type {
 import type { BackendServicesModules } from "../../core/services/types";
 import type { SearchStorage } from "../storage/search-storage";
 
-export type LibraryInvalidation =
+type LibraryInvalidation =
   | { kind: "library"; userId: string; version: number }
   | { kind: "tags"; userId: string; contentId?: string }
   | { kind: "view_access"; viewId: string; userId?: string };

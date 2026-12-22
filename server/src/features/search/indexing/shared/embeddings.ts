@@ -16,7 +16,7 @@ const FIXTURE_BUNDLE_EMBEDDING_MISS_PATTERN =
   /^\[fixture-bundle:[^\]]+\] Missing recorded embedding for input:/;
 const TEST_OPENROUTER_EMBEDDING_MISS_PATTERN = /^Unexpected embedding input:/;
 const DISABLE_CONTENT_EMBEDDINGS_ENV = "DISABLE_CONTENT_EMBEDDINGS";
-export const EMBEDDING_TEXT_LIMIT = 8000;
+const EMBEDDING_TEXT_LIMIT = 8000;
 
 export const cleanText = (text: string) => text.replace(REF_REGEX, "").trim();
 let hasLoggedContentEmbeddingSkip = false;
@@ -115,7 +115,7 @@ function logEmbeddingError({
   });
 }
 
-export function getEmbeddingErrorMessage(error: unknown): string {
+function getEmbeddingErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -219,76 +219,6 @@ async function generateEmbeddingsForBatch(params: {
   }
 
   return resolvedEmbeddings;
-}
-
-export async function deleteEmbeddingsForEntity(params: {
-  deps: FunctionHandlerDeps;
-  entityId: string;
-}): Promise<void> {
-  const searchChunkIds =
-    await params.deps.storage.search.getSearchChunkIdsForEntityIds([
-      params.entityId,
-    ]);
-  await requireQdrantSearchStorage(params).deleteDenseVectors(searchChunkIds);
-  await params.deps.storage.search.clearSearchChunkEmbeddingsForEntityIds([
-    params.entityId,
-  ]);
-}
-
-export async function deleteEmbeddingsForEntities(params: {
-  deps: FunctionHandlerDeps;
-  entityIds: string[];
-}): Promise<boolean> {
-  const entityIds = [...new Set(params.entityIds)].filter(Boolean);
-  if (entityIds.length === 0) {
-    return false;
-  }
-
-  await fetchWithInFilter({
-    ids: entityIds,
-    batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
-    fetchByIds: async (batchIds) => {
-      const searchChunkIds =
-        await params.deps.storage.search.getSearchChunkIdsForEntityIds(
-          batchIds,
-        );
-      await requireQdrantSearchStorage(params).deleteDenseVectors(
-        searchChunkIds,
-      );
-      await params.deps.storage.search.clearSearchChunkEmbeddingsForEntityIds(
-        batchIds,
-      );
-
-      return [true];
-    },
-  });
-
-  return true;
-}
-
-export async function deleteEmbeddingsForSearchChunks(params: {
-  deps: FunctionHandlerDeps;
-  searchChunkIds: string[];
-}): Promise<boolean> {
-  const searchChunkIds = [...new Set(params.searchChunkIds)].filter(Boolean);
-  if (searchChunkIds.length === 0) {
-    return false;
-  }
-
-  await fetchWithInFilter({
-    ids: searchChunkIds,
-    batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
-    fetchByIds: async (batchIds) => {
-      await requireQdrantSearchStorage(params).deleteDenseVectors(batchIds);
-      await params.deps.storage.search.clearSearchChunkEmbeddingsForChunkIds(
-        batchIds,
-      );
-
-      return [true];
-    },
-  });
-
-  return true;
 }
 
 async function updateSearchChunkEmbeddings(params: {
@@ -492,26 +422,6 @@ export async function insertResolvedEmbeddings(params: {
   });
 }
 
-export async function insertResolvedEmbeddingsByEntity(params: {
-  deps: FunctionHandlerDeps;
-  rows: Array<ResolvedEmbedding & { entityId: string }>;
-}): Promise<boolean> {
-  if (params.rows.length === 0) {
-    return false;
-  }
-
-  const now = new Date().toISOString();
-  const chunkRows = params.rows.flatMap((row) =>
-    row.searchChunkId ? [{ ...row, searchChunkId: row.searchChunkId }] : [],
-  );
-
-  return updateSearchChunkEmbeddings({
-    deps: params.deps,
-    rows: chunkRows,
-    updatedAt: now,
-  });
-}
-
 export async function insertPendingEmbeddings(params: {
   deps: EmbeddingGenerationDeps &
     EmbeddingWriteDeps & {
@@ -570,69 +480,5 @@ export async function insertPendingEmbeddings(params: {
     deps: params.deps,
     entityId: params.entityId,
     rows,
-  });
-}
-
-export async function insertPendingEmbeddingsByEntity(params: {
-  deps: FunctionHandlerDeps;
-  userId?: string | null;
-  items: Array<
-    PendingEmbedding & {
-      entityId: string;
-    }
-  >;
-  batchSize?: number;
-  concurrency?: number;
-  errorLabel: string;
-  onEmbeddingError?: (error: unknown) => void;
-}): Promise<boolean> {
-  if (areContentEmbeddingsDisabled()) {
-    logContentEmbeddingsDisabledOnce({
-      context: params.errorLabel,
-      logger: params.deps.services.logger,
-    });
-    return false;
-  }
-
-  for (const entityId of new Set(params.items.map((item) => item.entityId))) {
-    const chunkIds = params.items.flatMap((item) =>
-      item.entityId === entityId && item.searchChunkId
-        ? [item.searchChunkId]
-        : [],
-    );
-    if (chunkIds.length === 0) continue;
-    await params.deps.searchWorkflow.prepareSearchContentChunks({
-      entityId,
-      chunks: await params.deps.storage.search.getSearchChunks({
-        contentEntityId: entityId,
-        searchChunkIds: chunkIds,
-      }),
-    });
-  }
-
-  const rows = await generateEmbeddingsInBatches({
-    deps: params.deps,
-    userId: params.userId,
-    items: params.items,
-    batchSize: params.batchSize,
-    concurrency: params.concurrency,
-    errorLabel: params.errorLabel,
-    onEmbeddingError: params.onEmbeddingError,
-  });
-
-  const ownedRows = rows.flatMap((row) =>
-    row.entityId
-      ? [
-          {
-            ...row,
-            entityId: row.entityId,
-          },
-        ]
-      : [],
-  );
-
-  return insertResolvedEmbeddingsByEntity({
-    deps: params.deps,
-    rows: ownedRows,
   });
 }

@@ -72,7 +72,7 @@ const buildStreamResultEntities = (
     };
   });
 
-export async function streamSearch(
+async function streamSearch(
   input: StreamSearchInput,
   deps: FunctionHandlerDeps,
   options?: {

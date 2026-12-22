@@ -24,7 +24,6 @@ import type {
 } from "../../core/handlers/types";
 import type { SearchContentInput } from "../utils/search-request-types";
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "../utils/search-usage-balance";
-import { rerankSearchResultsWithLLM } from "../utils/rerank-search-page";
 import { normalizeSearchError, runSearchFlow } from "../utils/search-workflow";
 import { buildLlmReadySearchOutput } from "../utils/build-llm-search-output";
 import { buildLightweightSearchOutput } from "../handlers/format-lightweight-search-output";
@@ -60,8 +59,6 @@ function resolveResponseMode(
   if (payload.responseMode) return payload.responseMode;
   return payload.raw === true ? "full" : "compact";
 }
-
-export { rerankSearchResultsWithLLM };
 
 const indexContentEntitiesById = (
   entities: ContentEntity[],
@@ -115,7 +112,7 @@ function emptyResponse(
   };
 }
 
-export async function searchContentApi(
+async function searchContentApi(
   payload: SearchContentApiInput,
   deps: FunctionHandlerDeps,
   options?: {

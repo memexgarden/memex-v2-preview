@@ -127,7 +127,7 @@ export async function shouldDebounceEmbeddings(params: {
   });
 }
 
-export async function shouldDebounceEmbeddingsForEntityIds(params: {
+async function shouldDebounceEmbeddingsForEntityIds(params: {
   deps: FunctionHandlerDeps;
   entityIds: string[];
   force: boolean;

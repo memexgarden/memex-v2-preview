@@ -30,7 +30,7 @@ export type SelectorChunkSpec = {
   metadata?: Record<string, unknown>;
 };
 
-export type PersistedSelectorChunk = PendingEmbedding & {
+type PersistedSelectorChunk = PendingEmbedding & {
   index: number;
   sourceContentEntityId: string;
   searchChunkId: string;

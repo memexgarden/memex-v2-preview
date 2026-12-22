@@ -21,9 +21,7 @@ export interface StrictSearchQueryTextResult {
 }
 const STRICT_SEARCH_LEXICAL_STRONG_ANCHOR_RATIO = 0.7;
 
-export function shouldUseStrictSearchIntent(
-  intent: StructuredSearchIntent,
-): boolean {
+function shouldUseStrictSearchIntent(intent: StructuredSearchIntent): boolean {
   if (intent.intentConfidence !== "high") {
     return false;
   }

@@ -54,12 +54,6 @@ export async function extractWebFtsText(
   return joinNonEmptyParts([title, description, bodyText]);
 }
 
-export async function extractWebChunkTexts(
-  row: Record<string, unknown>,
-): Promise<string[]> {
-  return (await extractWebChunks(row)).map((chunk) => chunk.text);
-}
-
 export async function extractWebChunks(
   row: Record<string, unknown>,
 ): Promise<HtmlChunk[]> {

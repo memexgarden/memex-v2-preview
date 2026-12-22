@@ -12,7 +12,7 @@ import {
   selectPreferredTranscriptSegments,
 } from "../shared/localized";
 
-export function extractYoutubeThumbnailDescriptionText(
+function extractYoutubeThumbnailDescriptionText(
   row: Record<string, unknown>,
 ): string {
   const thumbnail = extractPrimaryYoutubeVideoEntry(

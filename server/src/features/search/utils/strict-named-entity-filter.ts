@@ -1,6 +1,6 @@
 import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
 
-export interface StrictNamedEntityBranchRequirement {
+interface StrictNamedEntityBranchRequirement {
   required_anchor_key_groups: string[][];
   forbidden_anchor_keys: string[];
 }
@@ -182,7 +182,7 @@ function normalizeAnchorToken(token: string): string {
  * presence rather than adjacent-position `<->`, so quoted phrases require all
  * non-stopword tokens inside the quotes to be present in the chunk.
  */
-export function parseStrictQueryToDnfBranches(
+function parseStrictQueryToDnfBranches(
   queryText: string,
   matchMode: string,
 ): ParsedQueryBranch[] {

@@ -4,7 +4,7 @@ import type {
   SearchQueryTextMatchMode,
 } from "./types";
 
-export type HybridSearchSelectorTypeWeights = Record<string, number>;
+type HybridSearchSelectorTypeWeights = Record<string, number>;
 
 export interface HybridSearchRankingConfig {
   channelWeights: {
@@ -36,7 +36,7 @@ export interface HybridSearchRankingConfig {
   };
 }
 
-export interface HybridSearchRankingConfigOverride {
+interface HybridSearchRankingConfigOverride {
   channelWeights?: Partial<HybridSearchRankingConfig["channelWeights"]>;
   rrf?: {
     k?: number;
@@ -92,7 +92,7 @@ const CURRENT_SELECTOR_TYPE_WEIGHTS: HybridSearchSelectorTypeWeights = {
  * - add a new profile here
  * - add or adjust a rule in `HYBRID_SEARCH_RANKING_RULES`
  */
-export const HYBRID_SEARCH_RANKING_PROFILES = {
+const HYBRID_SEARCH_RANKING_PROFILES = {
   default: {
     channelWeights: {
       fts: 0.6,
@@ -153,7 +153,7 @@ export const HYBRID_SEARCH_RANKING_PROFILES = {
   },
 } as const satisfies Record<string, HybridSearchRankingConfig>;
 
-export const HYBRID_SEARCH_RANKING_RULES: HybridSearchRankingRule[] = [
+const HYBRID_SEARCH_RANKING_RULES: HybridSearchRankingRule[] = [
   {
     id: "strict-intent",
     profile: "strictIntent",

@@ -6,7 +6,7 @@ export type SearchRewriteDecisionMode = "always" | "shadow" | "selective";
 
 export type SearchRewriteClassification = "skip" | "rewrite" | "uncertain";
 
-export type SearchRewriteDecisionReason =
+type SearchRewriteDecisionReason =
   | "exact_url"
   | "exact_domain"
   | "quoted_phrase"
@@ -23,7 +23,7 @@ export type SearchRewriteDecisionReason =
   | "broad_natural_language"
   | "unknown";
 
-export type SearchRewriteClassificationResult = {
+type SearchRewriteClassificationResult = {
   classification: SearchRewriteClassification;
   reason: SearchRewriteDecisionReason;
 };
@@ -71,7 +71,7 @@ const countTerms = (query: string): number =>
 const countNormalizedTerms = (query: string): number =>
   query.normalize("NFKC").match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
 
-export const classifySearchRewrite = (
+const classifySearchRewrite = (
   query: string,
 ): SearchRewriteClassificationResult => {
   const normalizedQuery = query.normalize("NFKC").trim();

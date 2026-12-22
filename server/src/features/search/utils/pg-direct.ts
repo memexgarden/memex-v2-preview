@@ -41,7 +41,7 @@ export type DirectLexicalSearchArgs = Omit<
   p_include_notes?: Json | Record<string, unknown> | boolean;
   p_scope_expression?: Json | Record<string, unknown>;
 };
-export type DirectLexicalSearchRow = Omit<
+type DirectLexicalSearchRow = Omit<
   LexicalSearch["Returns"][number],
   "matched_source_content_id"
 > & {
@@ -54,13 +54,13 @@ export type DirectLibraryBrowsePageArgs = Omit<
   p_cursor_created_at?: string | null;
   p_cursor_id?: string | null;
 };
-export type DirectBrowseReferencesArgs = Omit<
+type DirectBrowseReferencesArgs = Omit<
   BrowseReferences["Args"],
   "p_include_notes"
 > & {
   p_include_notes: Json | Record<string, unknown> | boolean;
 };
-export type DirectBrowseTagRow = Pick<
+type DirectBrowseTagRow = Pick<
   Tables<"user_tags">,
   | "id"
   | "name"

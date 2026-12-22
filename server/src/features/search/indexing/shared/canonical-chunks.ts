@@ -71,10 +71,10 @@ import {
   resolveAnnotationSourceContext,
 } from "./annotation-source-context";
 import { withCanonicalChunkContext } from "./canonical-chunk-context";
-
-const SEARCH_CHUNK_STRATEGY_KEY = "canonical-chunks";
-
-const SEARCH_CHUNK_STRATEGY_VERSION = 1;
+import {
+  SEARCH_CHUNK_STRATEGY_KEY,
+  SEARCH_CHUNK_STRATEGY_VERSION,
+} from "../../types";
 
 export type CanonicalChunkSpec = Omit<
   SelectorChunkSpec,
@@ -85,12 +85,6 @@ export type CanonicalChunkSpec = Omit<
   selectorLibraryId?: string;
   searchChunkId?: string;
 };
-
-const joinNonEmptyParts = (parts: Array<string | null | undefined>): string =>
-  parts
-    .map((part) => part?.trim() ?? "")
-    .filter((part) => part.length > 0)
-    .join("\n\n");
 
 function resolveCanonicalExternalId(params: {
   contentEntityId: string;
@@ -369,7 +363,7 @@ async function buildBaseChunkSpecs(params: {
   }
 }
 
-export async function buildCanonicalChunkSpecs(params: {
+async function buildCanonicalChunkSpecs(params: {
   contentEntityId: string;
   contentType: string;
   externalId?: string | null;

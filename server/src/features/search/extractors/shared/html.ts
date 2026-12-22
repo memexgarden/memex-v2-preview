@@ -12,7 +12,3 @@ export async function extractHtmlChunks(html: string): Promise<HtmlChunk[]> {
   const { document } = parseHTML(html);
   return parseHtmlIntoChunks(document);
 }
-
-export async function extractHtmlChunkTexts(html: string): Promise<string[]> {
-  return (await extractHtmlChunks(html)).map((chunk) => chunk.text);
-}

@@ -1,5 +1,4 @@
 import { extractRedditImageAnalysisDescriptions } from "@app/common/features/reddit/utils/image-analysis";
-import { extractRedditImageMediaEntries } from "@app/common/features/reddit/utils/media";
 import {
   extractRedditVideoTranscriptGroups,
   flattenRedditVideoTranscriptText,
@@ -29,14 +28,6 @@ export function extractRedditTextParagraphs(
 ): string[] {
   const text = toTrimmedString(row.text);
   return text.length > 0 ? packSocialTextIntoChunks(text) : [];
-}
-
-export function extractRedditImageParagraphs(
-  row: Record<string, unknown>,
-): string[] {
-  return extractRedditImageMediaEntries(row.media ?? row)
-    .map((entry) => entry.description?.trim() ?? "")
-    .filter((description) => description.length > 0);
 }
 
 export function extractRedditVideoSummaryTexts(

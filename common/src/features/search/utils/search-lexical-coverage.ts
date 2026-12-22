@@ -4,7 +4,7 @@ import type {
   SearchRewriteClassification,
 } from "../types";
 
-export const SEARCH_PRE_PAGINATION_COVERAGE_MODE = "canonical_chunks_v1";
+const SEARCH_PRE_PAGINATION_COVERAGE_MODE = "canonical_chunks_v1";
 export const SEARCH_PRE_PAGINATION_COVERAGE_MIN_TERMS = 5;
 
 export type SearchPrePaginationCoverageConfig = {
@@ -72,7 +72,7 @@ export function normalizeTitleLightText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-export function getTitleLightQueryTerms(query?: string): string[] {
+function getTitleLightQueryTerms(query?: string): string[] {
   const normalizedQuery = normalizeTitleLightText(query ?? "");
   const seenTerms = new Set<string>();
 

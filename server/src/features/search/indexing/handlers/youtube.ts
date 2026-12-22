@@ -37,7 +37,6 @@ async function waitForIndexedYoutubeChannel(params: {
       );
 
     if (channelRow?.id) {
-      const metadata = toMetadataObject(channelRow.metadata);
       if (channelRow.lifecycle_status === INDEXING_DONE_STATUS) {
         return channelRow;
       }

@@ -33,16 +33,8 @@ export const indexContentOptions: FunctionHandlerOptions = {
 const INDEXING_DONE_STATUS = "indexing-done";
 const RESUME_INDEXING_STALENESS_MS = 6 * 60 * 1000;
 const INDEXING_FINALIZATION_LEASE_MS = 10 * 60_000;
-let quotedTweetIndexPollIntervalMs = 5_000;
-let quotedTweetIndexPollTimeoutMs = 5 * 60 * 1_000;
-
-export function setQuotedTweetIndexWaitConfigForTests(params?: {
-  pollIntervalMs?: number;
-  timeoutMs?: number;
-}): void {
-  quotedTweetIndexPollIntervalMs = params?.pollIntervalMs ?? 5_000;
-  quotedTweetIndexPollTimeoutMs = params?.timeoutMs ?? 5 * 60 * 1_000;
-}
+const QUOTED_TWEET_INDEX_POLL_INTERVAL_MS = 5_000;
+const QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -76,7 +68,7 @@ async function waitForQuotedContentIndexing(params: {
   deps: FunctionHandlerDeps;
   quotedContentEntityId: string;
 }): Promise<void> {
-  const deadline = Date.now() + quotedTweetIndexPollTimeoutMs;
+  const deadline = Date.now() + QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS;
 
   while (true) {
     const quotedContentRow = await fetchIndexingRow(
@@ -96,7 +88,7 @@ async function waitForQuotedContentIndexing(params: {
     }
 
     await new Promise((resolve) =>
-      setTimeout(resolve, quotedTweetIndexPollIntervalMs),
+      setTimeout(resolve, QUOTED_TWEET_INDEX_POLL_INTERVAL_MS),
     );
   }
 }

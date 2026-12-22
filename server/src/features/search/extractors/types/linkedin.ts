@@ -22,7 +22,7 @@ export function extractLinkedInFtsText(row: Record<string, unknown>): string {
   ]);
 }
 
-export function extractLinkedInPostText(row: Record<string, unknown>): string {
+function extractLinkedInPostText(row: Record<string, unknown>): string {
   return extractScalarFields(row, [
     "title",
     "headline",
@@ -82,7 +82,7 @@ export function extractLinkedInTranscriptGroups(
   });
 }
 
-export function flattenLinkedInVideoTranscriptText(
+function flattenLinkedInVideoTranscriptText(
   row: Record<string, unknown>,
 ): string {
   return joinNonEmptyParts(

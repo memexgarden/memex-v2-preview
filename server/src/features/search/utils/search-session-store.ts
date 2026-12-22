@@ -14,7 +14,7 @@ type SessionState =
   | { status: "building"; promise: Promise<SearchSessionSnapshotPayloadV2> }
   | { status: "ready"; payload: SearchSessionSnapshotPayloadV2 };
 
-export type FilteredView = { ids: string[]; eligibleContentIds?: Set<string> };
+type FilteredView = { ids: string[]; eligibleContentIds?: Set<string> };
 export type MemorySearchSession = {
   id: string;
   key: string;

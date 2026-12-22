@@ -56,7 +56,7 @@ function extractContentTypeLeaf(value: unknown): string | null {
  *
  * Returns `null` for any other expression shape.
  */
-export function extractExcludedContentTypesFromScopeExpression(
+function extractExcludedContentTypesFromScopeExpression(
   value: unknown,
 ): string[] | null {
   if (!isPlainObject(value)) return null;
@@ -101,9 +101,7 @@ export function extractExcludedContentTypesFromScopeExpression(
   return [...new Set(excludedContentTypes)];
 }
 
-export function isPureExcludedContentTypeScopeExpression(
-  value: unknown,
-): boolean {
+function isPureExcludedContentTypeScopeExpression(value: unknown): boolean {
   return extractExcludedContentTypesFromScopeExpression(value) !== null;
 }
 

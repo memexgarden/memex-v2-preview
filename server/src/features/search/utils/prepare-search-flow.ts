@@ -117,7 +117,7 @@ const resolveSearchSessionBaseInput = (params: {
   };
 };
 
-export function prepareSearchFlowEffect(
+function prepareSearchFlowEffect(
   input: SearchFlowInput,
   deps: FunctionHandlerDeps,
   options: SearchFlowOptions = {},

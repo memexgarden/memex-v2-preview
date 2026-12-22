@@ -4,7 +4,7 @@ import {
 } from "@app/common/features/search/logic/constants";
 import type { SearchQueryTextMatchMode } from "../types";
 
-export const MIN_SEARCH_RERANK_TERM_COUNT = 4;
+const MIN_SEARCH_RERANK_TERM_COUNT = 4;
 export const EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY =
   "memex:experimental-coverage-ranking";
 

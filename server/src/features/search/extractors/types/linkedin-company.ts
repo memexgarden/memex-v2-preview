@@ -14,7 +14,7 @@ const firstTrimmedString = (
   return "";
 };
 
-export function extractLinkedInCompanyFields(row: Record<string, unknown>): {
+function extractLinkedInCompanyFields(row: Record<string, unknown>): {
   name: string;
   slogan: string;
   about: string;

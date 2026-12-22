@@ -18,18 +18,18 @@ export const SEARCH_PERFORMANCE_TRIGGERS = [
 export type SearchPerformanceTrigger =
   (typeof SEARCH_PERFORMANCE_TRIGGERS)[number];
 
-export const SEARCH_PERFORMANCE_PATHS = [
+const SEARCH_PERFORMANCE_PATHS = [
   "edge-stream",
   "direct-rpc",
   "local-cache",
 ] as const;
-export type SearchPerformancePath = (typeof SEARCH_PERFORMANCE_PATHS)[number];
+type SearchPerformancePath = (typeof SEARCH_PERFORMANCE_PATHS)[number];
 
 /**
  * `superseded`: a newer search replaced it before it finished.
  * `abandoned`: the search surface closed before it finished.
  */
-export const SEARCH_PERFORMANCE_OUTCOMES = [
+const SEARCH_PERFORMANCE_OUTCOMES = [
   "success",
   "empty",
   "error",
@@ -52,11 +52,7 @@ export const SEARCH_PERFORMANCE_FILTER_KINDS = [
 export type SearchPerformanceFilterKind =
   (typeof SEARCH_PERFORMANCE_FILTER_KINDS)[number];
 
-export const SEARCH_PERFORMANCE_PLATFORMS = [
-  "web",
-  "extension",
-  "mobile",
-] as const;
+const SEARCH_PERFORMANCE_PLATFORMS = ["web", "extension", "mobile"] as const;
 export type SearchPerformancePlatform =
   (typeof SEARCH_PERFORMANCE_PLATFORMS)[number];
 
@@ -160,7 +156,7 @@ export type SearchPerformanceDistribution = {
  * and type form one search while each row follows the previous one within
  * 10 minutes, so filter changes and pages of a query count once.
  */
-export type SearchQueryHistoryCounts = {
+type SearchQueryHistoryCounts = {
   rawEventCount: number;
   deduplicatedCount: number;
   deduplicatedCountsByMode: { text: number; ai: number };
@@ -215,7 +211,7 @@ export type SearchPerformanceSpeedTrends = {
   >;
 };
 
-export type SearchPerformanceGlobalSnapshot = {
+type SearchPerformanceGlobalSnapshot = {
   computedAt: string;
   windowDays: number;
   userCount: number;

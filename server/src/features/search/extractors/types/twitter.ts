@@ -1,5 +1,4 @@
 import { extractTwitterImageAnalysisDescriptions } from "@app/common/features/twitter/utils/image-analysis";
-import { extractTwitterImageMediaEntries } from "@app/common/features/twitter/utils/media";
 import {
   extractTwitterVideoTranscriptGroups,
   flattenTwitterVideoTranscriptText,
@@ -27,23 +26,6 @@ export function extractTwitterTextParagraphs(
   row: Record<string, unknown>,
 ): string[] {
   return typeof row.text === "string" ? packSocialTextIntoChunks(row.text) : [];
-}
-
-export function extractTwitterImageParagraphs(
-  row: Record<string, unknown>,
-): string[] {
-  return extractTwitterImageParagraphItems(row).map((item) => item.text);
-}
-
-export function extractTwitterImageParagraphItems(
-  row: Record<string, unknown>,
-): Array<{ text: string; assetId?: string }> {
-  return extractTwitterImageMediaEntries(row.media ?? row)
-    .map((entry) => ({
-      text: entry.description?.trim() ?? "",
-      assetId: entry.asset_id?.trim() || undefined,
-    }))
-    .filter((item) => item.text.length > 0);
 }
 
 export function extractTwitterVideoSummaryTexts(
