@@ -4,7 +4,7 @@ import {
   normalizeSocialHandle,
 } from "../../extractors/shared/social-text-chunks";
 import { applyChunkContext } from "../../extractors/shared/chunk-context";
-import { buildProfileChunkContextLines } from "./canonical-chunks";
+import { buildProfileChunkContextLines } from "./canonical-chunk-context";
 
 import type { SocialIdentityContentType } from "../../types";
 
