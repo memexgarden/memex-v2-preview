@@ -41,17 +41,12 @@ export {
   clampSearchResultsGridColumnCount,
   type SearchResultsGridLayout,
 } from "./grid-layout";
-import type {
-  ViewExpression,
-  ViewEntity,
-  ViewListItem,
-} from "@app/common/features/views/types";
+import type { ViewExpression } from "@app/common/features/views/types";
 import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import { getImportableWebUrls } from "./web-url-import";
 import { SearchPerformanceTracker } from "./search-performance-tracker";
 import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
-import { DEFAULT_TAG_FILTER_MATCH_MODE } from "./tag-filter-match-mode";
 import {
   areAllFilterableContentTypesExcluded,
   buildPostViewFilterScopeExpression,
@@ -60,10 +55,7 @@ import {
   isPersistedDashboardContentScope,
   DEFAULT_COLLAPSED_FILTER_SECTIONS,
   DEFAULT_COLLAPSED_FILTER_GROUPS,
-  getDashboardViewFilterScope,
-  getCollapsedFilterSectionsForSelectedView,
 } from "./filter-sidebar-model";
-import type { DashboardContentScope } from "./filter-sidebar-model";
 import type {
   SearchLogicEvents,
   SearchLogicState,
@@ -83,21 +75,17 @@ import {
 import { getSearchEntityTitle } from "../../utils/search-result-entities";
 import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
 import {
-  getDefaultDashboardExcludedContentTypes,
   isResultCardViewMode,
   isDashboardFilterSidebarMode,
 } from "../../utils/search-initial-filter-state";
 import { shouldRefreshSearchInputs } from "../../utils/search-input-refresh";
 import {
-  getInitialSharedSearchState,
-  getSharedLockState,
   isSharedSearchMode,
   mapSearchDefinitionToState,
 } from "../../utils/search-shared-definition";
 import {
   createInitialSearchState,
   getInitialDashboardSearchState,
-  getInitialSelectedDashboardViewId,
 } from "../../utils/search-initial-state";
 import { collectNestedTargetEntities } from "../../utils/nested-target-entities";
 import { getInitialScopedContentEntitySetState } from "../../utils/scoped-content-entity-set-cache";
@@ -132,6 +120,7 @@ import { createSearchTopBar } from "./search-top-bar";
 import { createSearchLoadTriggers } from "./search-load-triggers";
 import { createSearchFilterUpdates } from "./search-filter-updates";
 import { createSearchFilterActions } from "./search-filter-actions";
+import { createSearchDashboardViews } from "./search-dashboard-views";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -311,7 +300,7 @@ export class SearchLogic extends Logic<
     runtime: this.runtime,
     filterOptions: () => this.filterOptions,
     inbox: () => this.inbox,
-    loadDashboardViews: (...args) => this.loadDashboardViews(...args),
+    loadDashboardViews: (...args) => this.views.loadDashboardViews(...args),
   });
   private readonly topBar = createSearchTopBar({
     ...this.core,
@@ -330,11 +319,11 @@ export class SearchLogic extends Logic<
     loadMore: (...args) => this.loadMore(...args),
     loadContent: (...args) => this.loadContent(...args),
     syncStateToCurrentSharedScope: (...args) =>
-      this.syncStateToCurrentSharedScope(...args),
+      this.views.syncStateToCurrentSharedScope(...args),
     getPendingDashboardViewDeepLinkId: (...args) =>
-      this.getPendingDashboardViewDeepLinkId(...args),
+      this.views.getPendingDashboardViewDeepLinkId(...args),
     resolveInitialDashboardView: (...args) =>
-      this.resolveInitialDashboardView(...args),
+      this.views.resolveInitialDashboardView(...args),
     postInitial: () => this.postInitial,
   });
   private readonly filterUpdates = createSearchFilterUpdates({
@@ -353,8 +342,16 @@ export class SearchLogic extends Logic<
     postInitial: () => this.postInitial,
     persist: () => this.persist,
   });
-  /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
-  private unresolvedDashboardViewDeepLinkId: string | undefined;
+  private readonly views = createSearchDashboardViews({
+    ...this.core,
+    runtime: this.runtime,
+    source: () => this.source,
+    loadContent: (...args) => this.loadContent(...args),
+    selection: () => this.selection,
+    applyDashboardSearchCacheOverrides: (...args) =>
+      this.applyDashboardSearchCacheOverrides(...args),
+    filterUpdates: () => this.filterUpdates,
+  });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
     isSurfaceActive: boolean | undefined,
@@ -807,202 +804,10 @@ export class SearchLogic extends Logic<
   clearPendingLoadMoreRequest = this.loadTriggers.clearPendingLoadMoreRequest;
   refreshContentFromPullGesture =
     this.loadTriggers.refreshContentFromPullGesture;
-
-  syncAvailableViews = (availableViews: ViewListItem[]) => {
-    if (this.state.availableViews === availableViews) {
-      return;
-    }
-
-    const hadEmptyViewsScope =
-      this.runtime.initialSearchSettled &&
-      this.currentInputs.displayContext === "dashboard" &&
-      this.state.selectedContentScope === "views" &&
-      this.source.hasExplicitEmptyDashboardSourceFilter();
-    this.setState({ availableViews });
-    this.applyUnresolvedDashboardViewDeepLink(availableViews);
-
-    if (
-      hadEmptyViewsScope &&
-      this.state.selectedViewId == null &&
-      !this.source.hasExplicitEmptyDashboardSourceFilter()
-    ) {
-      void this.loadContent({ performance: "filter-change" }).catch(
-        (error: unknown) => {
-          if (this.signal.aborted) {
-            return;
-          }
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search-load-available-views-failed",
-              errorClass: "yellow",
-            },
-          });
-        },
-      );
-    }
-  };
-
-  /**
-   * The deep link was resolved before the user's views were loaded, so the
-   * first results are the library's. Selects the view and searches again.
-   */
-  private applyUnresolvedDashboardViewDeepLink(views: ViewListItem[]): void {
-    const viewId = this.unresolvedDashboardViewDeepLinkId;
-    if (viewId == null) {
-      return;
-    }
-    const view = views.find((item) => item.id === viewId);
-    if (view == null) {
-      return;
-    }
-    this.unresolvedDashboardViewDeepLinkId = undefined;
-    void this.selectDashboardView(view.id, { view });
-  }
-
-  private syncStateToCurrentSharedScope() {
-    const sharedState = getInitialSharedSearchState({
-      ...this.deps,
-      ...this.currentInputs,
-    });
-    this.selection.resetSelectionState({ persist: false });
-
-    if (!sharedState) {
-      return;
-    }
-
-    this.setState({
-      query: sharedState.query,
-      draftQuery: sharedState.query,
-      searchMode: "lexical",
-      searchDepthMode: "thorough",
-      selectedIndex: undefined,
-      isVectorSearchRequired: false,
-      relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
-      startDate: sharedState.startDate,
-      endDate: sharedState.endDate,
-      relativeTimeRange: "all-time",
-      contentTypes: sharedState.contentTypes,
-      excludedContentTypes: [],
-      selectedTagIds: sharedState.selectedTagIds,
-      tagFilterMode: sharedState.tagFilterMode,
-      sortBy: sharedState.sortBy,
-      canLoadMore: false,
-      ...getSharedLockState({
-        ...this.deps,
-        ...this.currentInputs,
-      }),
-    });
-  }
+  syncAvailableViews = this.views.syncAvailableViews;
   loadMoreDomainFilters = this.filterOptions.loadMoreDomainFilters;
   setDomainFilterQuery = this.filterOptions.setDomainFilterQuery;
   toggleDomainFilter = this.filterOptions.toggleDomainFilter;
-
-  private getPendingDashboardViewDeepLinkId(): string | undefined {
-    if (
-      this.currentInputs.displayContext !== "dashboard" ||
-      this.currentInputs.isDirectViewRoute === true
-    ) {
-      return undefined;
-    }
-    return this.currentInputs.initialSelectedDashboardViewId;
-  }
-
-  private resolveInitialDashboardView = async (
-    viewId: string,
-  ): Promise<void> => {
-    const signal = this.signal;
-    const viewsPlugin = this.deps.globalLogic.plugins?.views;
-    let views = viewsPlugin?.state.views ?? this.state.availableViews ?? [];
-    let matchedView = views.find((item) => item.id === viewId);
-
-    if (
-      matchedView == null &&
-      typeof viewsPlugin?.loadViewsIntoCache === "function"
-    ) {
-      const wasAlreadyLoaded = viewsPlugin.state.loadState === "success";
-      try {
-        const output = await viewsPlugin.loadViewsIntoCache({
-          force: wasAlreadyLoaded,
-        });
-        if (signal.aborted) {
-          return;
-        }
-        views = output.views;
-        matchedView = views.find((item) => item.id === viewId);
-      } catch {
-        if (signal.aborted) {
-          return;
-        }
-        views = viewsPlugin.state.views ?? views;
-        matchedView = views.find((item) => item.id === viewId);
-      }
-    }
-
-    if (signal.aborted) {
-      return;
-    }
-
-    this.setState({ availableViews: views });
-
-    if (matchedView != null) {
-      this.unresolvedDashboardViewDeepLinkId = undefined;
-      await this.selectDashboardView(matchedView.id, {
-        view: matchedView,
-        searchMode: "none",
-      });
-      return;
-    }
-
-    this.unresolvedDashboardViewDeepLinkId = viewId;
-
-    if (this.state.selectedViewId === viewId) {
-      this.setState({
-        selectedViewId: undefined,
-        selectedViewScope: undefined,
-        selectedContentScope: "library",
-        viewTimeRangeErrorMessage: null,
-      });
-    }
-  };
-
-  private loadDashboardViews = async (
-    options: { searchMode?: SearchFilterSearchMode } = {},
-  ): Promise<void> => {
-    const signal = this.signal;
-    if (this.currentInputs.displayContext !== "dashboard") {
-      return;
-    }
-    const dashboardSearchState = getInitialDashboardSearchState({
-      ...this.deps,
-      ...this.currentInputs,
-    });
-    const initialSelectedDashboardViewId = getInitialSelectedDashboardViewId({
-      ...this.deps,
-      ...this.currentInputs,
-    });
-
-    this.syncAvailableViews(this.deps.globalLogic.plugins.views.state.views);
-
-    if (
-      initialSelectedDashboardViewId &&
-      (this.state.selectedViewId !== initialSelectedDashboardViewId ||
-        this.state.selectedViewScope == null)
-    ) {
-      await this.selectDashboardView(initialSelectedDashboardViewId, {
-        searchMode: options.searchMode,
-      });
-      if (signal.aborted) {
-        return;
-      }
-      if (dashboardSearchState?.selectedViewId != null) {
-        await this.applyDashboardSearchCacheOverrides(dashboardSearchState, {
-          searchMode: options.searchMode,
-        });
-      }
-    }
-  };
 
   private async applyDashboardSearchCacheOverrides(
     dashboardSearchState: DashboardSearchStateCache,
@@ -1284,7 +1089,7 @@ export class SearchLogic extends Logic<
     );
 
     this.runtime.pendingScopeRefresh = false;
-    this.syncStateToCurrentSharedScope();
+    this.views.syncStateToCurrentSharedScope();
 
     // Results can remain visible when UI preference initialization fails.
     // Register saves before that work so a failure cannot leave the list unsubscribed.
@@ -1314,7 +1119,8 @@ export class SearchLogic extends Logic<
     });
     this.runtime.inputsReady = true;
 
-    const pendingDashboardViewId = this.getPendingDashboardViewDeepLinkId();
+    const pendingDashboardViewId =
+      this.views.getPendingDashboardViewDeepLinkId();
     if (pendingDashboardViewId != null) {
       this.setState({ loadState: "running" });
     }
@@ -1336,7 +1142,7 @@ export class SearchLogic extends Logic<
       "search-logic:load-content",
       async () => {
         if (pendingDashboardViewId != null) {
-          await this.resolveInitialDashboardView(pendingDashboardViewId);
+          await this.views.resolveInitialDashboardView(pendingDashboardViewId);
           if (signal.aborted) {
             return;
           }
@@ -2850,162 +2656,8 @@ export class SearchLogic extends Logic<
     this.events.emitDetached({ type: "stateChanged", state: this.state });
     await this.loadContent();
   };
-
-  selectDashboardView = async (
-    viewId?: string,
-    options: {
-      searchMode?: SearchFilterSearchMode;
-      view?: ViewEntity;
-    } = {},
-  ) => {
-    if (!viewId) {
-      const sharedState = getInitialSharedSearchState({
-        ...this.deps,
-        ...this.currentInputs,
-      });
-      const { collapsedSections } = this.plugins.filterFolding.state;
-
-      await this.filterUpdates.applySearchFilterUpdates(
-        {
-          query: sharedState?.query ?? "",
-          draftQuery: sharedState?.query ?? "",
-          selectedIndex: undefined,
-          isVectorSearchRequired: false,
-          startDate: sharedState?.startDate,
-          endDate: sharedState?.endDate,
-          relativeTimeRange: "all-time",
-          contentTypes: sharedState?.contentTypes ?? [],
-          excludedContentTypes: sharedState
-            ? []
-            : getDefaultDashboardExcludedContentTypes(),
-          selectedTagIds: sharedState?.selectedTagIds ?? [],
-          tagFilterMode:
-            sharedState?.tagFilterMode ?? DEFAULT_TAG_FILTER_MATCH_MODE,
-          sortBy: sharedState?.sortBy,
-          selectedViewId: undefined,
-          selectedContentScope: "views",
-          selectedViewScope: undefined,
-          viewTimeRangeErrorMessage: null,
-          collapsedFilterSections: {
-            ...DEFAULT_COLLAPSED_FILTER_SECTIONS,
-            favorites: collapsedSections.favorites,
-            views: false,
-            timeRange: collapsedSections.timeRange,
-            contentTypes: collapsedSections.contentTypes,
-            tags: collapsedSections.tags,
-          },
-        },
-        {
-          searchMode: options.searchMode,
-        },
-      );
-      return;
-    }
-
-    const view =
-      options.view ??
-      this.state.availableViews.find((item) => item.id === viewId);
-    if (!view) {
-      return;
-    }
-
-    const viewScope = getDashboardViewFilterScope(view);
-    const query = this.state.query;
-    const isVectorSearchRequired =
-      this.state.searchMode === "hybrid" && query.trim() !== "";
-    const { collapsedSections } = this.plugins.filterFolding.state;
-
-    await this.filterUpdates.applySearchFilterUpdates(
-      {
-        selectedContentScope: "views",
-        selectedViewId: view.id,
-        selectedViewScope: viewScope,
-        viewTimeRangeErrorMessage: null,
-        collapsedFilterSections: {
-          ...getCollapsedFilterSectionsForSelectedView(viewScope),
-          favorites: collapsedSections.favorites,
-          views: false,
-          searchTerms: viewScope.query ? false : collapsedSections.searchTerms,
-          contentTypes:
-            viewScope.contentTypes.length > 0 ||
-            viewScope.excludedContentTypes.length > 0
-              ? false
-              : collapsedSections.contentTypes,
-          tags: viewScope.tagIds.length > 0 ? false : collapsedSections.tags,
-          timeRange:
-            viewScope.timeRange.start != null || viewScope.timeRange.end != null
-              ? false
-              : collapsedSections.timeRange,
-        },
-        selectedIndex: undefined,
-        isVectorSearchRequired,
-        startDate: viewScope.timeRange.start,
-        endDate: viewScope.timeRange.end,
-        relativeTimeRange: "all-time",
-        contentTypes: viewScope.contentTypes,
-        excludedContentTypes: viewScope.excludedContentTypes,
-        selectedTagIds: viewScope.tagIds,
-        tagFilterMode: DEFAULT_TAG_FILTER_MATCH_MODE,
-      },
-      {
-        searchMode: options.searchMode,
-      },
-    );
-  };
-
-  selectDashboardContentScope = async (
-    selectedContentScope: DashboardContentScope,
-    options: {
-      resetTagFilters?: boolean;
-    } = {},
-  ) => {
-    if (
-      selectedContentScope === "page" &&
-      (this.currentInputs.pageScopeContentEntityId?.trim().length ?? 0) === 0
-    ) {
-      return;
-    }
-
-    if (
-      this.state.selectedContentScope === selectedContentScope &&
-      this.state.selectedViewId == null &&
-      !options.resetTagFilters
-    ) {
-      return;
-    }
-
-    this.runtime.hasUserChangedContentScope = true;
-    const nextQuery =
-      selectedContentScope === "page"
-        ? this.state.draftQuery
-        : this.state.query;
-
-    await this.filterUpdates.applySearchFilterUpdates({
-      query: nextQuery,
-      draftQuery: this.state.draftQuery,
-      selectedIndex: undefined,
-      isVectorSearchRequired:
-        selectedContentScope !== "page" &&
-        this.state.searchMode === "hybrid" &&
-        nextQuery.trim() !== "",
-      startDate: this.state.startDate,
-      endDate: this.state.endDate,
-      relativeTimeRange: this.state.relativeTimeRange,
-      contentTypes: this.state.contentTypes,
-      excludedContentTypes: this.state.excludedContentTypes,
-      selectedTagIds: options.resetTagFilters ? [] : this.state.selectedTagIds,
-      tagFilterMode: options.resetTagFilters
-        ? DEFAULT_TAG_FILTER_MATCH_MODE
-        : this.state.tagFilterMode,
-      sortBy: this.state.sortBy,
-      selectedViewId: undefined,
-      selectedContentScope,
-      selectedViewScope: undefined,
-      viewTimeRangeErrorMessage: null,
-      collapsedFilterSections:
-        this.plugins.filterFolding.state.collapsedSections,
-    });
-  };
+  selectDashboardView = this.views.selectDashboardView;
+  selectDashboardContentScope = this.views.selectDashboardContentScope;
   setStartDate = this.filterUpdates.setStartDate;
   setEndDate = this.filterUpdates.setEndDate;
   setRelativeTimeRange = this.filterUpdates.setRelativeTimeRange;
