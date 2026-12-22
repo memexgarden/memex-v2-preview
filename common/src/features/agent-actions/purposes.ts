@@ -2,8 +2,8 @@ import { z } from "zod";
 import {
   SHARING_VIEWS_FEATURE_FLAG_ID,
   type FeatureFlagId,
-} from "../feature-flags/types";
-import type { MemexActionId } from "./types";
+} from "@app/common/features/feature-flags/types";
+import type { MemexActionId } from "@app/common/features/agent-actions/types";
 
 export interface MemexActionPurposeDefinition {
   id: string;
