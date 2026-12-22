@@ -16,6 +16,8 @@ import {
 } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import * as entities from "./content-entity-indexing-storage";
+import * as indexingWork from "./content-indexing-work-storage";
 import * as embeddings from "./search-chunk-embedding-storage";
 import * as chunks from "./search-chunk-storage";
 
@@ -295,17 +297,10 @@ export class SearchStorage {
     if (error) throw error;
   }
 
-  async updateContentEntityMetadata(params: {
-    contentEntityId: string;
-    metadata: CommonJson;
-  }): Promise<void> {
-    const { error } = await this.db
-      .from("content_entities")
-      .update({ metadata: params.metadata })
-      .eq("id", params.contentEntityId);
-    if (error) {
-      throw error;
-    }
+  updateContentEntityMetadata(
+    ...args: Args<typeof entities.updateContentEntityMetadata>
+  ) {
+    return entities.updateContentEntityMetadata(this.db, ...args);
   }
 
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {
@@ -324,364 +319,134 @@ export class SearchStorage {
     return chunks.getPrimarySearchChunkAnchors(this.db, ...args);
   }
 
-  async getContentEntityMetadataByIds(
-    contentEntityIds: string[],
-  ): Promise<Array<{ id: string; metadata: CommonJson | null }>> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, metadata")
-      .in("id", contentEntityIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getContentEntityMetadataByIds(
+    ...args: Args<typeof entities.getContentEntityMetadataByIds>
+  ) {
+    return entities.getContentEntityMetadataByIds(this.db, ...args);
   }
 
-  async getContentEntityUserId(
-    contentEntityId: string,
-  ): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("user_id")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data?.user_id ?? null;
+  getContentEntityUserId(
+    ...args: Args<typeof entities.getContentEntityUserId>
+  ) {
+    return entities.getContentEntityUserId(this.db, ...args);
   }
 
-  async deletePdfEmbeddingJobs(entityId: string): Promise<void> {
-    const { error } = await this.db
-      .from("pdf_embedding_jobs")
-      .delete()
-      .eq("entity_id", entityId);
-    if (error) {
-      throw error;
-    }
+  deletePdfEmbeddingJobs(
+    ...args: Args<typeof indexingWork.deletePdfEmbeddingJobs>
+  ) {
+    return indexingWork.deletePdfEmbeddingJobs(this.db, ...args);
   }
 
-  async createPdfEmbeddingJobs(
-    rows: Array<{
-      entity_id: string;
-      user_id: string | null;
-      chunk_index_start: number;
-      batch_limit: number;
-      status: "pending";
-      attempts: number;
-      max_attempts: number;
-    }>,
-  ): Promise<Array<{ id: string }>> {
-    const { data, error } = await this.db
-      .from("pdf_embedding_jobs")
-      .insert(rows)
-      .select("id");
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  createPdfEmbeddingJobs(
+    ...args: Args<typeof indexingWork.createPdfEmbeddingJobs>
+  ) {
+    return indexingWork.createPdfEmbeddingJobs(this.db, ...args);
   }
 
-  async getPdfEmbeddingJob(jobId: string): Promise<{
-    id: string;
-    entity_id: string;
-    user_id: string | null;
-    chunk_index_start: number;
-    batch_limit: number;
-    status: string;
-    attempts: number;
-    max_attempts: number;
-  } | null> {
-    const { data, error } = await this.db
-      .from("pdf_embedding_jobs")
-      .select(
-        "id, entity_id, user_id, chunk_index_start, batch_limit, status, attempts, max_attempts",
-      )
-      .eq("id", jobId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  getPdfEmbeddingJob(...args: Args<typeof indexingWork.getPdfEmbeddingJob>) {
+    return indexingWork.getPdfEmbeddingJob(this.db, ...args);
   }
 
-  async updatePdfEmbeddingJob(params: {
-    jobId: string;
-    patch: {
-      status?: string;
-      attempts?: number;
-      started_at?: string | null;
-      finished_at?: string | null;
-      last_error?: string | null;
-      next_retry_at?: string | null;
-    };
-  }): Promise<void> {
-    const { error } = await this.db
-      .from("pdf_embedding_jobs")
-      .update(params.patch)
-      .eq("id", params.jobId);
-    if (error) {
-      throw error;
-    }
+  updatePdfEmbeddingJob(
+    ...args: Args<typeof indexingWork.updatePdfEmbeddingJob>
+  ) {
+    return indexingWork.updatePdfEmbeddingJob(this.db, ...args);
   }
 
-  async getContentEntityIdentity(contentEntityId: string): Promise<{
-    id: string;
-    type: string;
-    user_id: string | null;
-  } | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, type, user_id")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  getContentEntityIdentity(
+    ...args: Args<typeof entities.getContentEntityIdentity>
+  ) {
+    return entities.getContentEntityIdentity(this.db, ...args);
   }
 
-  async findContentEntityByTypeAndExternalId(params: {
-    type: Tables<"content_entities">["type"];
-    externalId: string;
-  }): Promise<{
-    id: string;
-    metadata: CommonJson | null;
-    lifecycle_status: string | null;
-  } | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, metadata, lifecycle_status")
-      .eq("type", params.type)
-      .eq("external_id", params.externalId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  findContentEntityByTypeAndExternalId(
+    ...args: Args<typeof entities.findContentEntityByTypeAndExternalId>
+  ) {
+    return entities.findContentEntityByTypeAndExternalId(this.db, ...args);
   }
 
-  async getPdfDocumentPages(contentEntityId: string): Promise<
-    Array<{
-      page_number: number;
-      text: string | null;
-    }>
-  > {
-    const pageSize = 1000;
-    const pages: Array<
-      Pick<Tables<"pdf_document_pages">, "page_number" | "text">
-    > = [];
-    for (let from = 0; ; from += pageSize) {
-      const { data, error } = await this.db
-        .from("pdf_document_pages")
-        .select("page_number, text")
-        .eq("content_entity_id", contentEntityId)
-        .order("page_number", { ascending: true })
-        .range(from, from + pageSize - 1);
-      if (error) throw error;
-      const rows = data ?? [];
-      pages.push(...rows);
-      if (rows.length < pageSize) break;
-    }
-    return pages;
+  getPdfDocumentPages(...args: Args<typeof indexingWork.getPdfDocumentPages>) {
+    return indexingWork.getPdfDocumentPages(this.db, ...args);
   }
 
-  async countPdfDocumentPages(contentEntityId: string): Promise<number> {
-    const { count, error } = await this.db
-      .from("pdf_document_pages")
-      .select("id", { count: "exact", head: true })
-      .eq("content_entity_id", contentEntityId);
-    if (error) {
-      throw error;
-    }
-    return count ?? 0;
+  countPdfDocumentPages(
+    ...args: Args<typeof indexingWork.countPdfDocumentPages>
+  ) {
+    return indexingWork.countPdfDocumentPages(this.db, ...args);
   }
 
-  async enqueueNamedEntityIndexingJob(params: {
-    entityId: string;
-    userId: string;
-    indexingGenerationId: string;
-    maxAttempts: number;
-  }): Promise<void> {
-    const { error } = await this.db.rpc("enqueue_named_entity_indexing_job", {
-      p_entity_id: params.entityId,
-      p_user_id: params.userId,
-      p_indexing_generation_id: params.indexingGenerationId,
-      p_max_attempts: params.maxAttempts,
-    });
-    if (error) {
-      throw error;
-    }
+  enqueueNamedEntityIndexingJob(
+    ...args: Args<typeof indexingWork.enqueueNamedEntityIndexingJob>
+  ) {
+    return indexingWork.enqueueNamedEntityIndexingJob(this.db, ...args);
   }
 
-  async getRelationshipTargets(
-    sourceId: string,
-    relationshipType?: "reference",
-  ): Promise<string[]> {
-    let query = this.db
-      .from("content_entities_relationships")
-      .select("target_id")
-      .eq("source_id", sourceId);
-    if (relationshipType) {
-      query = query.eq("relationship_type", relationshipType);
-    }
-    const { data, error } = await query;
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).flatMap((row) =>
-      typeof row.target_id === "string" ? [row.target_id] : [],
-    );
+  getRelationshipTargets(
+    ...args: Args<typeof entities.getRelationshipTargets>
+  ) {
+    return entities.getRelationshipTargets(this.db, ...args);
   }
 
-  async getRelationshipSources(targetId: string): Promise<string[]> {
-    const { data, error } = await this.db
-      .from("content_entities_relationships")
-      .select("source_id")
-      .eq("target_id", targetId);
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).flatMap((row) =>
-      typeof row.source_id === "string" ? [row.source_id] : [],
-    );
+  getRelationshipSources(
+    ...args: Args<typeof entities.getRelationshipSources>
+  ) {
+    return entities.getRelationshipSources(this.db, ...args);
   }
 
-  async getRelationshipSourcesForTargets(
-    targetIds: string[],
-  ): Promise<Array<{ source_id: string | null; target_id: string }>> {
-    const { data, error } = await this.db
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("target_id", targetIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getRelationshipSourcesForTargets(
+    ...args: Args<typeof entities.getRelationshipSourcesForTargets>
+  ) {
+    return entities.getRelationshipSourcesForTargets(this.db, ...args);
   }
 
-  async getRelationshipsInvolvingContentEntity(
-    contentEntityId: string,
-  ): Promise<Array<{ source_id: string; target_id: string }>> {
-    const { data, error } = await this.db
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .or(`source_id.eq.${contentEntityId},target_id.eq.${contentEntityId}`);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getRelationshipsInvolvingContentEntity(
+    ...args: Args<typeof entities.getRelationshipsInvolvingContentEntity>
+  ) {
+    return entities.getRelationshipsInvolvingContentEntity(this.db, ...args);
   }
 
-  async getContentEntitiesForSourceContext(contentEntityIds: string[]): Promise<
-    Array<{
-      id: string;
-      type: string;
-      metadata: CommonJson | null;
-      external_id: string | null;
-    }>
-  > {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, type, metadata, external_id")
-      .in("id", contentEntityIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getContentEntitiesForSourceContext(
+    ...args: Args<typeof entities.getContentEntitiesForSourceContext>
+  ) {
+    return entities.getContentEntitiesForSourceContext(this.db, ...args);
   }
 
-  async getContentEntitiesForAnnotation(
-    contentEntityIds: string[],
-  ): Promise<Array<{ id: string; type: string; metadata: CommonJson | null }>> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, type, metadata")
-      .in("id", contentEntityIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getContentEntitiesForAnnotation(
+    ...args: Args<typeof entities.getContentEntitiesForAnnotation>
+  ) {
+    return entities.getContentEntitiesForAnnotation(this.db, ...args);
   }
 
-  async getSelectorRows(
-    selectorIds: string[],
-  ): Promise<Array<{ id: string; metadata: CommonJson | null }>> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, metadata")
-      .in("id", selectorIds)
-      .eq("type", "selector");
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getSelectorRows(...args: Args<typeof entities.getSelectorRows>) {
+    return entities.getSelectorRows(this.db, ...args);
   }
 
-  async getSelectorMetadataRows(
-    selectorIds: string[],
-  ): Promise<Array<{ metadata: CommonJson | null }>> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("metadata")
-      .eq("type", "selector")
-      .in("id", selectorIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  getSelectorMetadataRows(
+    ...args: Args<typeof entities.getSelectorMetadataRows>
+  ) {
+    return entities.getSelectorMetadataRows(this.db, ...args);
   }
 
-  async getExistingContentEntityIds(
-    contentEntityIds: string[],
-  ): Promise<string[]> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id")
-      .in("id", contentEntityIds);
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => row.id);
+  getExistingContentEntityIds(
+    ...args: Args<typeof entities.getExistingContentEntityIds>
+  ) {
+    return entities.getExistingContentEntityIds(this.db, ...args);
   }
 
-  async getContentEntityId(contentEntityId: string): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data?.id ?? null;
+  getContentEntityId(...args: Args<typeof entities.getContentEntityId>) {
+    return entities.getContentEntityId(this.db, ...args);
   }
 
-  async getFirstRelationshipTarget(sourceId: string): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("content_entities_relationships")
-      .select("target_id")
-      .eq("source_id", sourceId)
-      .limit(1)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data?.target_id ?? null;
+  getFirstRelationshipTarget(
+    ...args: Args<typeof entities.getFirstRelationshipTarget>
+  ) {
+    return entities.getFirstRelationshipTarget(this.db, ...args);
   }
 
-  async getContentEntityTypeAndMetadata(
-    contentEntityId: string,
-  ): Promise<{ type: string; metadata: CommonJson | null } | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("type, metadata")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  getContentEntityTypeAndMetadata(
+    ...args: Args<typeof entities.getContentEntityTypeAndMetadata>
+  ) {
+    return entities.getContentEntityTypeAndMetadata(this.db, ...args);
   }
 
   clearSearchChunkEmbeddingsForEntityIds(
@@ -738,137 +503,28 @@ export class SearchStorage {
     return embeddings.getRecentSearchChunkEmbeddingRows(this.db, ...args);
   }
 
-  async getIndexingContentEntity(contentEntityId: string): Promise<{
-    id: string;
-    type: string;
-    metadata: CommonJson | null;
-    lifecycle_status: string | null;
-    user_id: string | null;
-    external_id: string | null;
-  } | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, type, metadata, lifecycle_status, user_id, external_id")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  getIndexingContentEntity(
+    ...args: Args<typeof entities.getIndexingContentEntity>
+  ) {
+    return entities.getIndexingContentEntity(this.db, ...args);
   }
 
-  async getContentEmbeddingQueueSummary(params: { entityId: string }) {
-    const { data, error } = await this.db.rpc(
-      "get_content_embedding_queue_summary",
-      {
-        p_entity_id: params.entityId,
-      },
-    );
-    if (error) throw error;
-    const summary = data?.[0];
-    if (!summary) throw new Error("Embedding queue summary was not returned");
-    return summary;
+  getContentEmbeddingQueueSummary(
+    ...args: Args<typeof indexingWork.getContentEmbeddingQueueSummary>
+  ) {
+    return indexingWork.getContentEmbeddingQueueSummary(this.db, ...args);
   }
 
-  async listUnfinishedContentIndexingRequests(params: {
-    updatedSince: string;
-    excludedSource: string;
-    excludedSourcePattern: string;
-  }): Promise<
-    Array<{
-      id: string;
-      content_entity_id: string;
-      content_type: string | null;
-      user_id: string | null;
-      created_at: string;
-    }>
-  > {
-    const pageSize = 500;
-    const byId = new Map<
-      string,
-      {
-        id: string;
-        content_entity_id: string;
-        content_type: string | null;
-        user_id: string | null;
-        created_at: string;
-      }
-    >();
-
-    const loadAll = async (
-      mode: "indexing_running" | "indexing_pending_after_enrichment",
-    ) => {
-      let offset = 0;
-      for (;;) {
-        let query = this.db
-          .from("content_processing_requests")
-          .select("id, content_entity_id, content_type, user_id, created_at")
-          .eq("overall_status", "running")
-          .gte("updated_at", params.updatedSince)
-          .neq("source", params.excludedSource)
-          .not("source", "like", params.excludedSourcePattern)
-          .not("content_entity_id", "is", null);
-        if (mode === "indexing_running") {
-          query = query.eq("indexing_status", "running");
-        } else {
-          query = query
-            .eq("fetch_status", "completed")
-            .in("enrichment_status", ["completed", "skipped"])
-            .eq("indexing_status", "pending");
-        }
-        const { data, error } = await query
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(offset, offset + pageSize - 1);
-        if (error) throw error;
-        const page = data ?? [];
-        for (const row of page) {
-          if (typeof row.content_entity_id === "string" && !byId.has(row.id)) {
-            byId.set(row.id, {
-              id: row.id,
-              content_entity_id: row.content_entity_id,
-              content_type: row.content_type,
-              user_id: row.user_id,
-              created_at: row.created_at,
-            });
-          }
-        }
-        if (page.length < pageSize) break;
-        offset += pageSize;
-      }
-    };
-
-    await Promise.all([
-      loadAll("indexing_running"),
-      loadAll("indexing_pending_after_enrichment"),
-    ]);
-
-    return [...byId.values()].sort(
-      (a, b) =>
-        a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
-    );
+  listUnfinishedContentIndexingRequests(
+    ...args: Args<typeof indexingWork.listUnfinishedContentIndexingRequests>
+  ) {
+    return indexingWork.listUnfinishedContentIndexingRequests(this.db, ...args);
   }
 
-  async listRunningContentIndexingEntityIds(
-    entityIds: string[],
-  ): Promise<Set<string>> {
-    const running = new Set<string>();
-    const batchSize = 200;
-    for (let index = 0; index < entityIds.length; index += batchSize) {
-      const { data, error } = await this.db
-        .from("content_processing_requests")
-        .select("content_entity_id")
-        .eq("overall_status", "running")
-        .in("indexing_status", ["running", "pending"])
-        .in("content_entity_id", entityIds.slice(index, index + batchSize));
-      if (error) throw error;
-      for (const row of data ?? []) {
-        if (typeof row.content_entity_id === "string") {
-          running.add(row.content_entity_id);
-        }
-      }
-    }
-    return running;
+  listRunningContentIndexingEntityIds(
+    ...args: Args<typeof indexingWork.listRunningContentIndexingEntityIds>
+  ) {
+    return indexingWork.listRunningContentIndexingEntityIds(this.db, ...args);
   }
 
   listEntitiesWithPendingSearchChunkEmbeddings() {
