@@ -197,6 +197,7 @@ export async function deleteThread(
         try {
           await createNewThread(ctx);
         } catch (error) {
+          if (ctx.getSignal().aborted) return;
           ctx.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
