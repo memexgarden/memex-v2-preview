@@ -7,7 +7,7 @@ import type {
 import type {
   AutoTagContentInput,
   AutoTagContentOutput,
-} from "../../auto-tagging/handlers/auto-tag-content";
+} from "../../auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { RegisteredUnaryFunctionName } from "./registry";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";

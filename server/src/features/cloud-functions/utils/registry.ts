@@ -23,7 +23,7 @@ import type {
 import type {
   AutoTagContentInput,
   AutoTagContentOutput,
-} from "../../auto-tagging/handlers/auto-tag-content";
+} from "../../auto-tagging/types";
 import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,

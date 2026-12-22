@@ -5,8 +5,8 @@ import {
   ImageRenderSourceFetchError,
   type ImageRenderSourceServiceInterface,
 } from "../services/types";
+import { ImageRenderError } from "../types";
 
-import { ImageRenderError } from "../utils/image-render-error";
 const IMAGE_SIZE_LIMITS = { min: 1, max: 2000 } as const;
 const IMAGE_QUALITY_LIMITS = { min: 1, max: 100 } as const;
 const DEFAULT_IMAGE_QUALITY = 80;

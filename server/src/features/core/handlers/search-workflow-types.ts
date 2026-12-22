@@ -1,9 +1,6 @@
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
-import type {
-  resolveSearchFilterViewKeywords,
-  resolveViewExpressionContentEntityIds,
-} from "../../search/utils/qdrant-view-keywords";
+import type { ViewKeywordOperations } from "../../search/types";
 import type { BackendDatabaseClient } from "../database/database";
 import type { BackendStorageModules } from "../types";
 import type { FunctionHandlerDeps } from "./types";
@@ -69,15 +66,15 @@ export type SearchWorkflow = {
   resolveNamedEntityAmbiguityJev: JevNamedEntityAmbiguityLogicInterface["resolve"];
   rerankJev: JevSearchRerankLogicInterface["rerank"];
   rerankCandidates: SearchRerankLogicInterface["rerankCandidates"];
-  resolveSearchFilterViewKeywords: <T extends SearchEntitiesFilters>(
-    input: Omit<
-      Parameters<typeof resolveSearchFilterViewKeywords<T>>[0],
-      "viewStorage" | "qdrant"
-    >,
-  ) => Promise<T>;
+  resolveSearchFilterViewKeywords: <T extends SearchEntitiesFilters>(input: {
+    userId: string;
+    filters: T;
+  }) => Promise<T>;
   resolveViewExpressionContentEntityIds: (
     input: Omit<
-      Parameters<typeof resolveViewExpressionContentEntityIds>[0],
+      Parameters<
+        ViewKeywordOperations["resolveViewExpressionContentEntityIds"]
+      >[0],
       "viewStorage" | "qdrant"
     >,
   ) => Promise<string[]>;

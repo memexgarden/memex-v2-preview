@@ -30,7 +30,7 @@ import {
   extractYoutubePreferredTranscript,
   extractYoutubeSummaryText,
 } from "../../extractors/types/youtube";
-import { UNEMBEDDED_CHUNK_ROLES } from "./embedded-chunk-roles";
+import { UNEMBEDDED_CHUNK_ROLES } from "../../types";
 import {
   buildWebSelectorChunkSpecs,
   buildYoutubeSelectorChunkSpecs,

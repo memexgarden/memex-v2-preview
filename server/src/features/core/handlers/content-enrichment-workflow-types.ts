@@ -21,7 +21,6 @@ import type {
 } from "../../content-enrichment/types";
 import type { ContentProcessingOperations } from "../../content-processing/types";
 import type { SocialProfileAssetOperations } from "../../social/types";
-import type { getSocialAvatarAssetPath } from "../../social/utils/profile-assets";
 import type { MediaTranscriptionOperations } from "../../media-transcription/types";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 import type { BookMetadataPatch } from "../../books/types";
@@ -146,7 +145,7 @@ export type ContentEnrichmentProcessingWorkflow = {
 
 export type SocialProfileAssetsWorkflow = {
   buildUnavatarUrl: SocialProfileAssetOperations["buildUnavatarUrl"];
-  getSocialAvatarAssetPath: typeof getSocialAvatarAssetPath;
+  getSocialAvatarAssetPath: SocialProfileAssetOperations["getSocialAvatarAssetPath"];
   hasStoredImageAssetPath: SocialProfileAssetOperations["hasStoredImageAssetPath"];
   uploadRemoteProfileImageAssetFromSources: SocialProfileAssetOperations["uploadRemoteProfileImageAssetFromSources"];
 };

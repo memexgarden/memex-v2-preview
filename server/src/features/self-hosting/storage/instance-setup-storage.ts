@@ -19,7 +19,7 @@ import type { BackendDatabaseClient } from "../../core/database/database";
 import {
   EMBEDDED_CHUNK_ROLES_BY_TYPE,
   UNEMBEDDED_CHUNK_ROLES,
-} from "../../search/indexing/shared/embedded-chunk-roles";
+} from "../../search/types";
 
 const CHUNK_ROLE_PARAMS = {
   p_skipped_roles: [...UNEMBEDDED_CHUNK_ROLES],

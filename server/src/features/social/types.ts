@@ -38,6 +38,10 @@ export type SocialProfileAssetOperations = {
     network: SocialAvatarNetwork;
     handle: string;
   }) => string;
+  getSocialAvatarAssetPath: (params: {
+    network: SocialAvatarNetwork;
+    handle: string;
+  }) => string;
   hasStoredImageAssetPath: (params: {
     deps: Pick<FunctionHandlerDeps, "services" | "storage">;
     assetPath: string;

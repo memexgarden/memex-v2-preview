@@ -1,5 +1,5 @@
 import { backendLogger } from "../../core/live/backend-logger";
-import { ImageRenderError } from "../../images/utils/image-render-error";
+import { ImageRenderError } from "../../images/types";
 import { serializeBackgroundWorkerError } from "../utils/worker-process-error";
 import type { BackgroundWorkersRuntimeDependencies } from "./runtime-dependencies";
 import {
