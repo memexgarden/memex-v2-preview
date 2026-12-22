@@ -24,7 +24,9 @@ jobs:
   ios:
     name: Release iOS (App Store)
     if: ${{ fromJSON(inputs.targets)['mobile-native-ios'] != null }}
-    runs-on: macos-26
+    # The free macos-26 runner (3 cores) is too slow for the simulator tests.
+    # This one is billed per minute, also for a public repository.
+    runs-on: macos-26-xlarge
     environment: production
     timeout-minutes: 90
     permissions:

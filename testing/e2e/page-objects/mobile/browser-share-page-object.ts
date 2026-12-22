@@ -122,9 +122,10 @@ export class BrowserSharePageObject {
       name: "Page Menu",
       exact: true,
     });
+    // Safari's first start on a new simulator can take longer than 15 s.
     await moreButton.or(pageMenuButton).or(tipClose).first().waitFor({
       state: "visible",
-      timeout: 15_000,
+      timeout: 60_000,
     });
     if (await tipClose.isVisible()) {
       await tipClose.tap();
