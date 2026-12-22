@@ -11,7 +11,7 @@ import {
 } from "./notes-content-cache";
 import { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
+import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
 import {
   getNotesListSectionScope,

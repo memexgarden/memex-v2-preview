@@ -5,7 +5,7 @@ import type {
   SharedSearchLinkListItem,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import { buildInvitePath } from "@/features/sharing/utils/invite-url";
+import { buildInvitePath } from "@/features/sharing/types";
 import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import { getEffectiveContentTypes } from "./filter-scope-expression";
 import { copyTextToClipboard } from "@/utils/clipboard";

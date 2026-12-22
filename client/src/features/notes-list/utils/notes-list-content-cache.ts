@@ -3,7 +3,7 @@ import {
   type ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
-import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
+import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import { resolveContentEntityByAnyId as resolveCachedContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
 import type { NotesSourceSelection } from "../types";
 
