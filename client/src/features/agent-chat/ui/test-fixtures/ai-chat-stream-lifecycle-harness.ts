@@ -164,6 +164,9 @@ export async function setupChatStreamLifecycleTest(options?: {
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
   /** The settings save throws this error while it is set. */
   settingsUpdate?: { error: Error | null };
+  saveOpenRouterApiKey?: (key: string) => Promise<UserSettings>;
+  removeOpenRouterApiKey?: () => Promise<UserSettings>;
+  onRefreshSettings?: () => void;
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -219,7 +222,10 @@ export async function setupChatStreamLifecycleTest(options?: {
       remoteInterface: {
         getLocalSetting: async () => null,
         getSettings: async () => storedSettings,
-        refreshSettings: async () => storedSettings,
+        refreshSettings: async () => {
+          options?.onRefreshSettings?.();
+          return storedSettings;
+        },
         updateSettings: async (next: UserSettings) => {
           if (options?.settingsUpdate?.error)
             throw options.settingsUpdate.error;
@@ -228,6 +234,16 @@ export async function setupChatStreamLifecycleTest(options?: {
         },
         fetchOpenRouterModels: async () =>
           options?.fetchOpenRouterModels ? options.fetchOpenRouterModels() : [],
+        saveOpenRouterApiKey: async (key: string) => {
+          if (!options?.saveOpenRouterApiKey) throw new Error("Not set up");
+          storedSettings = await options.saveOpenRouterApiKey(key);
+          return storedSettings;
+        },
+        removeOpenRouterApiKey: async () => {
+          if (!options?.removeOpenRouterApiKey) throw new Error("Not set up");
+          storedSettings = await options.removeOpenRouterApiKey();
+          return storedSettings;
+        },
       },
     },
     searchPersistence: {
