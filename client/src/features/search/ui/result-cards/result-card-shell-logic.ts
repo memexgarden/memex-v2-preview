@@ -1055,9 +1055,6 @@ export class ResultCardShellLogic extends Logic<
   private isShownShrinkable = (): boolean =>
     this.currentInputs.precalculatedShrinkable ?? this.state.isShrinkable;
 
-  isCollapsedHeightBounded = (): boolean =>
-    !this.state.isCardExpanded && this.isShownShrinkable();
-
   isCollapsedCardExpandable = (): boolean =>
     !this.state.isCardExpanded && this.isShownShrinkable();
 
@@ -1409,11 +1406,6 @@ export class ResultCardShellLogic extends Logic<
     });
   };
 
-  openResult = (params: { onClick: () => void }) => {
-    this.closeMobileActionSheet();
-    params.onClick();
-  };
-
   openNotes = (params: {
     entityId: string;
     showNotes?: ResultCardActions["showNotes"];
@@ -1522,17 +1514,6 @@ export class ResultCardShellLogic extends Logic<
     });
   };
 
-  handleMobileCopy = async (params: {
-    onCopy?: () => Promise<boolean> | void;
-  }) => {
-    this.closeMobileActionSheet();
-    const copy = params.onCopy?.();
-    await this.executeTask("mobileCopy", async () => {
-      await copy;
-    });
-    await copy;
-  };
-
   handleOpenTagPickerFromFooter = (
     event: MouseEvent | undefined,
     params?: {
@@ -1541,16 +1522,6 @@ export class ResultCardShellLogic extends Logic<
   ) => {
     params?.primeTagPickerContentEntityCache?.();
     this.openTagPickerFromFooter(event);
-  };
-
-  handleOpenTagPickerFromButton = (
-    event: MouseEvent | undefined,
-    params?: {
-      primeTagPickerContentEntityCache?: () => void;
-    },
-  ) => {
-    params?.primeTagPickerContentEntityCache?.();
-    this.openTagPickerFromButton(event);
   };
 
   handleOpenMobileTagPicker = () => {
@@ -2532,50 +2503,6 @@ export class ResultCardShellLogic extends Logic<
   handleCollapseControlClick = (event: MouseEvent<HTMLElement>) => {
     this.consumeHandledClick(event);
     this.collapseCard();
-  };
-
-  handleNotesActionClick = (
-    event: MouseEvent | PointerEvent,
-    params: {
-      entityId: string;
-      showNotes?: ResultCardActions["showNotes"];
-    },
-  ) => {
-    event.stopPropagation();
-    this.openNotes(params);
-  };
-
-  handleSelectActionClick = (
-    event: MouseEvent,
-    params: {
-      entityId: string;
-      index?: number;
-      toggleSelection?: ResultCardActions["toggleSelection"];
-    },
-  ) => {
-    event.stopPropagation();
-    params.toggleSelection?.(params.entityId, {
-      index: params.index,
-    });
-    if (event.currentTarget instanceof HTMLElement) {
-      event.currentTarget.blur();
-    }
-  };
-
-  handleEditActionClick = (
-    event: MouseEvent,
-    params: { onEdit?: () => void },
-  ) => {
-    event.stopPropagation();
-    params.onEdit?.();
-  };
-
-  handleDeleteActionClick = (
-    event: MouseEvent,
-    params: { onDelete?: () => void },
-  ) => {
-    event.stopPropagation();
-    params.onDelete?.();
   };
 
   handleShrunkFooterClick = (

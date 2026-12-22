@@ -76,8 +76,6 @@ export interface ResultCardLogicState {
   saveUnsavedResultError: string | null;
   shareState: TaskState;
   shareError: string | null;
-  mobileCopyState: TaskState;
-  mobileCopyError: string | null;
 }
 
 export interface ResultCardLogicDependencies {
@@ -221,7 +219,5 @@ export function createResultCardInitialState(): ResultCardLogicState {
     saveUnsavedResultError: null,
     shareState: "pristine",
     shareError: null,
-    mobileCopyState: "pristine",
-    mobileCopyError: null,
   };
 }
