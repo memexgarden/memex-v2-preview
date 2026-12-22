@@ -7,7 +7,10 @@ import { createElement, lazy } from "react";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { MemexEditorContext } from "@/features/editor/ui/contexts";
 import { DashboardSettingsOverlayLoadingFallback } from "@/features/dashboard/ui/dashboard-settings-overlay-loading-fallback";
-import { preloadSettingsUIModule } from "@/features/settings/preload-ui";
+import {
+  preloadSettingsUI,
+  preloadSettingsUIModule,
+} from "@/features/settings/preload-ui";
 import {
   hasConnectedAIProvider,
   showAISubscriptionSetupIfMissing,
@@ -312,6 +315,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ContentEntityOverlayFrame,
     ReaderSidebar,
     SettingsComponent,
+    preloadSettings: preloadSettingsUI,
     ViewsRoute,
     services: dashboardServices,
     getPageLocalStorage: getDashboardPageLocalStorage,

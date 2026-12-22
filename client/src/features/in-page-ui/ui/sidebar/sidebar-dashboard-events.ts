@@ -38,6 +38,7 @@ type SidebarEventInputs = Pick<
   | "defaultTab"
   | "renderMode"
   | "hideMobileActionSidebarOnClose"
+  | "uiCapabilities"
 >;
 
 export function createSidebarDashboardQueue(): SidebarDashboardQueue {

@@ -7,9 +7,6 @@ import {
 import { createSidebar } from "./test-sidebar";
 import { ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS } from "./sidebar-constants";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));

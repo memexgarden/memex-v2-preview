@@ -1,12 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/types";
 import { createSidebar, PAGE_ID, SELECTOR_ID } from "./test-sidebar";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));
@@ -160,9 +156,9 @@ describe("SidebarLogic Dashboard event queue", () => {
       forceOpen: true,
     });
 
-    expect(preloadSettingsUI).toHaveBeenCalledWith(
-      sidebar.bgModules.errorHandling,
-    );
+    expect(
+      sidebar.uiCapabilities.dashboard.preloadSettings,
+    ).toHaveBeenCalledWith(sidebar.bgModules.errorHandling);
     expect(sidebar.logic.state.mode).toBe("default");
     expect(sidebar.logic.state.setForceOpen).toBeUndefined();
     expect(sidebar.logic.state.isDashboardRuntimePreloaded).toBe(true);

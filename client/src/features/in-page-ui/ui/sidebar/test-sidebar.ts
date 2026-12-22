@@ -151,6 +151,7 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     mobileActionSidebarBridge,
     runtimeConfig: { isWebApp: false },
   };
+  const uiCapabilities = { dashboard: { preloadSettings: vi.fn() } };
   const deps = {
     services,
     storage: {},
@@ -158,13 +159,14 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     globalLogic,
     initialInputs: {
       events,
+      uiCapabilities,
       loadState: "success",
       canShowActivationIntro: false,
       isTriggerBlockedBySettings: false,
       useMobileActionBarLayout: false,
       shouldUseSideBySideMobileBrowserLayout: false,
       ...inputs,
-    } as SidebarLogicInputs,
+    } as unknown as SidebarLogicInputs,
   };
   const logic = new SidebarLogic(deps as never);
   onTestFinished(async () => {
@@ -184,6 +186,7 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     settings,
     settingsPlugin,
     bgModules,
+    uiCapabilities,
     errorEvents,
     logger,
     localStorage,

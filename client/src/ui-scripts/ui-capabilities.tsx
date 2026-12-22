@@ -239,6 +239,10 @@ export type ExtUICapabilities = {
     SettingsComponent: ComponentType<
       ComponentProps<typeof import("@/features/settings/ui").SettingsComponent>
     >;
+    /** Loads the settings ahead of their first opening. */
+    preloadSettings(
+      errorHandling?: ErrorHandlingBackgroundRemoteInterface,
+    ): void;
     ViewsRoute: ComponentType<ViewsRouteProps>;
     services: DashboardServices;
     /** The page's stored dashboard values. Null where the page holds none. */

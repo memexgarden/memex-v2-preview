@@ -1,7 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
 import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import {
   preloadAccountMenu,
   preloadAgentChatView,
@@ -236,7 +235,8 @@ export class DashboardBootLogic extends Logic<
         return;
       }
       this.hasPreloadedSettingsUI = true;
-      preloadSettingsUI(this.currentInputs.props.bgModules.errorHandling);
+      const { bgModules, uiCapabilities } = this.currentInputs.props;
+      uiCapabilities.dashboard.preloadSettings(bgModules.errorHandling);
       this.preloadShownAccountMenu();
     });
   }

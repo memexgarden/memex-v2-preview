@@ -3,9 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSidebar } from "./test-sidebar";
 import { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));

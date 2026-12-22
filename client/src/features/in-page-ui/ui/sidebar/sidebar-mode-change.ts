@@ -1,4 +1,3 @@
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import { preloadSidebarDashboard } from "./dashboard-surface";
 import type {
   SidebarLogicDependencies,
@@ -20,7 +19,10 @@ export type SidebarModeChangeDeps = {
   bgModules: Pick<SidebarLogicDependencies["bgModules"], "errorHandling">;
   getState: () => SidebarLogicState;
   setState: (patch: Partial<SidebarLogicState>) => void;
-  getInputs: () => Pick<SidebarLogicDependencies, "events" | "shadowRoot">;
+  getInputs: () => Pick<
+    SidebarLogicDependencies,
+    "events" | "shadowRoot" | "uiCapabilities"
+  >;
   /** True while a request to open the sidebar floating is on its way. */
   floatNextOpen: () => boolean;
 };
@@ -56,7 +58,9 @@ export async function changeSidebarMode(
   const isMobile = deps.globalLogic.state.isMobile;
   const finalMode = mode === "default" && isMobile ? "ribbon" : mode;
   if (finalMode === "ribbon") {
-    preloadSettingsUI(deps.bgModules.errorHandling);
+    deps
+      .getInputs()
+      .uiCapabilities.dashboard.preloadSettings(deps.bgModules.errorHandling);
     preloadSidebarDashboard(deps.bgModules.errorHandling);
   } else {
     cancelShortcutSaveRibbonClose(deps.ribbonClose);
