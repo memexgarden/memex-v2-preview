@@ -1,0 +1,55 @@
+name: Temporary iOS larger runner probe
+on:
+  push:
+    branches: [tmp/ios-xlarge-probe]
+permissions:
+  contents: read
+env:
+  E2E_NS: mobile-ci
+  E2E_PORT_OFFSET: "7000"
+jobs:
+  suite:
+    runs-on: macos-26-xlarge
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - run: sysctl hw.ncpu hw.memsize machdep.cpu.brand_string
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: { node-version-file: .nvmrc }
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          for svc in auth storage-gateway; do
+            pnpm --pm-on-fail=ignore --dir "server/services/railway/$svc" install --frozen-lockfile --prod --ignore-workspace
+          done
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/native-backend/programs
+          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+      - id: k
+        run: echo "key=e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-$(node testing/e2e/scripts/backend-namespace.mjs build-key)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/test-build
+        with: { key: "${{ steps.k.outputs.key }}" }
+      - name: Start the test backend
+        env:
+          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
+          E2E_STRIPE_SECRET_KEY: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
+        run: scripts/tmp-probe/stack.sh
+      - name: Build the app
+        run: time node testing/e2e/mobile/scripts/build-app.mjs "$E2E_NS" ios
+      - name: Suite, first run
+        id: first
+        run: |
+          scripts/tmp-probe/sample.sh > "$RUNNER_TEMP/sample.log" 2>&1 &
+          scripts/tmp-probe/test.sh
+      - name: Suite, second run
+        if: ${{ !cancelled() && steps.first.outcome != 'skipped' }}
+        run: scripts/tmp-probe/test.sh
+      - name: Suite, third run
+        if: ${{ !cancelled() && steps.first.outcome != 'skipped' }}
+        run: scripts/tmp-probe/test.sh
+      - name: Load and memory
+        if: always()
+        run: cat "$RUNNER_TEMP/sample.log" || true
