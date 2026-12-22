@@ -3,10 +3,6 @@ import { SearchFilterFoldingLogic } from "./filter-folding-logic";
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import {
-  areGridNavigationItemsEqual,
-  areStringArraysEqual,
-} from "./navigation-equality";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { createEmptySearchResultsRelatedContent } from "../../utils/enrich-search-results-related-content";
@@ -16,8 +12,6 @@ import {
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
 import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
-import { isMemexDashboardPage } from "@/utils/memex-url-utils";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 import {
   DEFAULT_SEARCH_LIMIT,
   DEEP_SEARCH_RERANK_WINDOW,
@@ -34,11 +28,7 @@ import {
   getSearchResultPageSize,
   shouldEnableSearchRerank,
 } from "@app/common/features/search/utils";
-import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
-import {
-  applyDashboardUrlImportEvent,
-  buildPendingSearchResultsFromEntries,
-} from "./pending-search-entry-results";
+import { applyDashboardUrlImportEvent } from "./pending-search-entry-results";
 import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
 // web.tsx and grid-card-height-model.ts are over the size limit and keep this import path.
@@ -77,10 +67,7 @@ import type {
 import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import { getImportableWebUrls } from "./web-url-import";
-import {
-  SearchPerformanceTracker,
-  type CommittedSearchResults,
-} from "./search-performance-tracker";
+import { SearchPerformanceTracker } from "./search-performance-tracker";
 import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
 import { waitForNextPaint } from "@/utils/wait-for-next-paint";
 import {
@@ -116,7 +103,6 @@ import type {
   DashboardFilterSidebarMode,
   SearchNotesViewState,
   SearchQuerySubmissionResult,
-  SearchResultsGlobalState,
   SearchLogicProps,
 } from "./search-logic-types";
 import {
@@ -131,7 +117,6 @@ import {
   logSearchDebug,
 } from "../../utils/search-debug-log";
 import {
-  isPersistedContentEntity,
   getSearchResultContentEntityId,
   getSearchEntityTitle,
 } from "../../utils/search-result-entities";
@@ -178,6 +163,7 @@ import { createSearchExternalAgent } from "./search-external-agent";
 import { createSearchResultSelection } from "./search-result-selection";
 import { createSearchResultClipboard } from "./search-result-clipboard";
 import { createSearchResultMutations } from "./search-result-mutations";
+import { createSearchResultList } from "./search-result-list";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -325,6 +311,11 @@ export class SearchLogic extends Logic<
     view: () => this.view,
     submitNamedEntityFeedback: (...args) =>
       this.submitNamedEntityFeedback(...args),
+  });
+  private readonly resultList = createSearchResultList({
+    ...this.core,
+    runtime: this.runtime,
+    selection: () => this.selection,
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -480,13 +471,11 @@ export class SearchLogic extends Logic<
     );
   }
 
-  private warmUpSearchInFlight = false;
-
   private triggerDashboardSearchWarmUp = async (): Promise<void> => {
     const signal = this.signal;
     if (
       signal.aborted ||
-      this.warmUpSearchInFlight ||
+      this.runtime.warmUpSearchInFlight ||
       this.currentInputs.displayContext !== "dashboard"
     ) {
       return;
@@ -494,7 +483,7 @@ export class SearchLogic extends Logic<
     if (typeof this.deps.bgModules.search.warmUpSearch !== "function") {
       return;
     }
-    this.warmUpSearchInFlight = true;
+    this.runtime.warmUpSearchInFlight = true;
     try {
       await this.deps.bgModules.search.warmUpSearch();
       if (signal.aborted) {
@@ -513,7 +502,7 @@ export class SearchLogic extends Logic<
         },
       });
     } finally {
-      this.warmUpSearchInFlight = false;
+      this.runtime.warmUpSearchInFlight = false;
     }
   };
 
@@ -1692,7 +1681,7 @@ export class SearchLogic extends Logic<
       this.registerCleanup(
         listenForDashboardSearchWarmUp(
           () =>
-            this.warmUpSearchInFlight ||
+            this.runtime.warmUpSearchInFlight ||
             this.runtime.activeSearchStreams.size > 0 ||
             this.currentInputs.sharedSearchScope != null ||
             this.source.getTwitterBotDashboardTid() != null,
@@ -4366,185 +4355,10 @@ export class SearchLogic extends Logic<
   addContentEntitiesToCache = this.mutations.addContentEntitiesToCache;
   openVideoMiniPlayer = this.mutations.openVideoMiniPlayer;
   emitResultCardEvent = this.mutations.emitResultCardEvent;
-
-  private getPendingSearchResults = (
-    state = this.state,
-    props = this.currentInputs,
-    globalState: SearchResultsGlobalState = this.deps.globalLogic.state,
-  ): SearchResultEntity[] =>
-    buildPendingSearchResultsFromEntries({
-      pendingEntries: globalState.pendingSearchEntries,
-      filteredResults: state.filteredResults,
-      contentEntities: globalState.contentEntities,
-      scopedContentEntityIds: props.contentEntitySet?.ids,
-      currentContentEntity:
-        props.displayContext === "dashboard"
-          ? undefined
-          : resolveCurrentContentEntity(globalState),
-    });
-
-  getAllResults = (
-    state = this.state,
-    props = this.currentInputs,
-    globalState: SearchResultsGlobalState = this.deps.globalLogic.state,
-  ): SearchResultEntity[] => {
-    const isOverlaySelect = props.displayContext === "overlay-select";
-    const shouldShowReferenceSearchSyntheticResults =
-      isOverlaySelect || props.showReferenceSearchSyntheticResults === true;
-    const shouldShowCurrentPageSyntheticResult =
-      isOverlaySelect || props.showReferenceSearchCurrentPageResult === true;
-    const isAgentChat =
-      props.editorInstanceId?.startsWith("agent-chat-") === true;
-    const isQueryEmpty = state.query.trim().length === 0;
-    const pendingSearchResults = this.getPendingSearchResults(
-      state,
-      props,
-      globalState,
-    );
-    const supplementalResultIds = new Set(
-      [...pendingSearchResults].map((result) => result.id),
-    );
-
-    if (
-      shouldShowReferenceSearchSyntheticResults &&
-      isAgentChat &&
-      isQueryEmpty &&
-      !this.selection.getSelectionState(state, props).isSelectionViewActive
-    ) {
-      const fakeResults: SearchResultEntity[] = [];
-
-      const isMemexDashboard =
-        typeof window !== "undefined" &&
-        isMemexDashboardPage(window.location.href);
-
-      if (shouldShowCurrentPageSyntheticResult && !isMemexDashboard) {
-        const currentPageEntity = resolveCurrentContentEntity(globalState);
-        if (
-          currentPageEntity &&
-          isPersistedContentEntity(currentPageEntity) &&
-          !supplementalResultIds.has(currentPageEntity.id)
-        ) {
-          fakeResults.push({
-            ...currentPageEntity,
-            isFake: true,
-            fakeType: "add-current-page",
-          });
-        }
-      }
-
-      fakeResults.push({
-        id: "everythingMemex",
-        type: "web",
-        title: "Everything you saved",
-        url: "everythingMemex",
-        normalized_url: "everythingMemex",
-        tag_ids: [],
-        created_at: Date.now(),
-        updated_at: Date.now(),
-        isFake: true,
-        fakeType: "add-everything",
-      } as SearchResultEntity);
-
-      return [
-        ...pendingSearchResults,
-        ...fakeResults,
-        ...state.filteredResults,
-      ];
-    }
-
-    return [...pendingSearchResults, ...state.filteredResults];
-  };
-
-  private isWaitingForFirstResultsPaint = false;
-  private hasScheduledResultCardPreload = false;
-
-  private scheduleResultCardPreload(committed: CommittedSearchResults): void {
-    const { displayContext } = this.currentInputs;
-    if (
-      this.hasScheduledResultCardPreload ||
-      (displayContext !== "dashboard" && displayContext !== "sidebar") ||
-      this.runtime.containerElementBinding?.isSurfaceActive === false ||
-      this.signal.aborted ||
-      committed.isHoldingResults ||
-      (committed.loadState !== "success" && committed.loadState !== "error")
-    ) {
-      return;
-    }
-    this.hasScheduledResultCardPreload = true;
-    void preloadResultCardModulesInBackground({
-      signal: this.signal,
-      deviceInfo: this.deps.globalLogic.state.deviceInfo,
-      scrollRoot: this.runtime.observedContainerElement,
-      isBusy: () =>
-        this.runtime.activeSearchStreams.size > 0 ||
-        this.warmUpSearchInFlight ||
-        this.state.loadState === "running" ||
-        this.state.loadMoreState === "running" ||
-        this.runtime.containerElementBinding?.isSurfaceActive === false,
-      onError: (error, context) => {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: { context, errorClass: "yellow" },
-        });
-      },
-    });
-  }
-
-  /** The results pane committed a result list: telemetry, and the paint that the search input's first focus waits for. */
-  reportCommittedSearchResults = (committed: CommittedSearchResults) => {
-    this.searchPerformance.reportCommittedResults(committed);
-    this.scheduleResultCardPreload(committed);
-    if (
-      this.currentInputs.displayContext !== "dashboard" ||
-      this.state.hasPaintedFirstResults ||
-      this.isWaitingForFirstResultsPaint ||
-      committed.isHoldingResults ||
-      (committed.loadState !== "success" && committed.loadState !== "error")
-    ) {
-      return;
-    }
-    const signal = this.signal;
-    this.isWaitingForFirstResultsPaint = true;
-    void waitForNextPaint(signal).then(() => {
-      if (signal.aborted) {
-        return;
-      }
-      this.setState({ hasPaintedFirstResults: true });
-    });
-  };
-
-  setVisibleResultIds = (visibleResultIds: string[]) => {
-    if (areStringArraysEqual(this.state.visibleResultIds, visibleResultIds)) {
-      return;
-    }
-
-    const selectedIndex =
-      this.state.selectedIndex == null ||
-      this.state.selectedIndex < visibleResultIds.length
-        ? this.state.selectedIndex
-        : undefined;
-
-    this.setState({
-      visibleResultIds,
-      selectedIndex,
-    });
-  };
-
-  setGridNavigationItems = (
-    gridNavigationItems: SearchResultGridNavigationItem[],
-  ) => {
-    if (
-      areGridNavigationItemsEqual(
-        this.state.gridNavigationItems,
-        gridNavigationItems,
-      )
-    ) {
-      return;
-    }
-
-    this.setState({ gridNavigationItems });
-  };
+  getAllResults = this.resultList.getAllResults;
+  reportCommittedSearchResults = this.resultList.reportCommittedSearchResults;
+  setVisibleResultIds = this.resultList.setVisibleResultIds;
+  setGridNavigationItems = this.resultList.setGridNavigationItems;
 
   private getNavigableResults(): SearchResultEntity[] {
     if (this.state.visibleResultIds.length === 0) {
