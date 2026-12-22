@@ -21,7 +21,7 @@ import type {
   ExtUIContextType,
   ExtUIEvent,
 } from "@/ui-scripts/types";
-import { isFormElement, isInsideEditor } from "@/utils/editor-detection";
+import { isInsideEditor } from "@/utils/editor-detection";
 import type {
   AnnotationEntity,
   SelectorEntity,
@@ -62,6 +62,13 @@ import {
   unregisterHighlightingTooltipShortcutConsumer,
   getHighlightingTooltipShortcutConsumer,
 } from "./shortcut-consumers";
+import {
+  isEventInsidePdfImageSelectionSurface,
+  isEventInsidePdfTooltipContext,
+  isEventInsideTooltip,
+  isPendingPdfImageSelectionCreationGesture,
+  isSelectionEventInsideEditor,
+} from "../../utils/tooltip-event-targets";
 
 export interface HighlightingTooltipLogicDependencies extends ExtUIContextType<BaseGlobalUILogicType> {
   sendMessageButtonResetTimeout?: number;
@@ -72,32 +79,6 @@ export interface HighlightingTooltipLogicDependencies extends ExtUIContextType<B
 }
 
 type AskAISource = "highlight-tooltip" | "context-menu" | "shortcut";
-const PENDING_PDF_IMAGE_SELECTION_CREATION_GRACE_MS = 350;
-const PENDING_PDF_IMAGE_SELECTION_INTERACTION_PADDING_PX = 24;
-
-function getClientPointFromEvent(
-  event: Event,
-): { x: number; y: number } | null {
-  if (
-    "clientX" in event &&
-    typeof event.clientX === "number" &&
-    "clientY" in event &&
-    typeof event.clientY === "number"
-  ) {
-    return { x: event.clientX, y: event.clientY };
-  }
-
-  const changedTouches =
-    "changedTouches" in event
-      ? (event.changedTouches as TouchList | undefined)
-      : undefined;
-  const touches =
-    "touches" in event ? (event.touches as TouchList | undefined) : undefined;
-  const touch = changedTouches?.[0] ?? touches?.[0];
-
-  return touch ? { x: touch.clientX, y: touch.clientY } : null;
-}
-
 export class HighlightingTooltipLogic extends Logic<
   Pick<
     HighlightingTooltipLogicDependencies,
@@ -1041,154 +1022,38 @@ export class HighlightingTooltipLogic extends Logic<
     );
   }
 
-  private isSelectionEventInsideEditor(
-    event?: MouseEvent | KeyboardEvent | TouchEvent | Event,
-  ): boolean {
-    if (!event) {
-      return isInsideEditor(event, this.getOwnerDocument());
-    }
-
-    if (event.type === "keyup" || event.type === "keydown") {
-      return isInsideEditor(event, this.getOwnerDocument());
-    }
-
-    const ownerWindow = this.getOwnerWindow();
-    const path = event.composedPath?.() ?? [];
-    for (const node of path) {
-      if (!(node instanceof ownerWindow.HTMLElement)) {
-        continue;
-      }
-
-      if (node.closest(".memex-editor-wrapper")) {
-        return true;
-      }
-
-      if (
-        node.isContentEditable ||
-        isFormElement(node) ||
-        node.closest('[contenteditable="true"]') ||
-        node.closest('[contenteditable=""]')
-      ) {
-        return true;
-      }
-    }
-
-    const target = event.target;
-    if (target instanceof ownerWindow.HTMLElement) {
-      if (
-        target.closest(".memex-editor-wrapper") ||
-        target.isContentEditable ||
-        isFormElement(target)
-      ) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  private isEventInsideTooltip(event: Event): boolean {
-    const ownerWindow = this.getOwnerWindow();
-    const path = event.composedPath?.() ?? [];
-    const target = event.target;
-
-    const isInsideColorPicker = path.some(
-      (node) =>
-        node instanceof ownerWindow.Element &&
-        node.getAttribute("data-overlay-id") === "highlight-color-picker",
-    );
-    if (isInsideColorPicker) {
-      return true;
-    }
-
-    if (!this.tooltipContainerRef) {
-      return false;
-    }
-
-    return (
-      (target instanceof ownerWindow.Node &&
-        this.tooltipContainerRef.contains(target)) ||
-      path.some(
-        (node) =>
-          node instanceof ownerWindow.Node &&
-          this.tooltipContainerRef?.contains(node),
-      )
-    );
-  }
-
-  private isEventInsidePdfImageSelectionSurface(event: Event): boolean {
-    const path = event.composedPath?.() ?? [];
-
-    return (
-      path.some(
-        (node) =>
-          node instanceof Element &&
-          (node.classList.contains("pdfManualImageLayer") ||
-            node.classList.contains("pdfManualImageSelectionBox")),
-      ) || this.isEventInsidePendingPdfImageSelectionRect(event)
-    );
-  }
-
-  private isEventInsidePdfTooltipContext(event: Event): boolean {
-    const context = this.state.selectionRange?.commonAncestorContainer;
-    if (!(context instanceof Element)) {
-      return false;
-    }
-
-    const path = event.composedPath?.() ?? [];
-    const target = event.target;
-    return (
-      (target instanceof Node && context.contains(target)) ||
-      path.some(
-        (node) =>
-          node instanceof Node && (node === context || context.contains(node)),
-      )
-    );
-  }
-
-  private isEventInsidePendingPdfImageSelectionRect(event: Event): boolean {
-    const rect = this.state.selectionRange?.getBoundingClientRect();
-    const point = getClientPointFromEvent(event);
-    if (!rect || !point) {
-      return false;
-    }
-
-    const padding = PENDING_PDF_IMAGE_SELECTION_INTERACTION_PADDING_PX;
-    return (
-      point.x >= rect.left - padding &&
-      point.x <= rect.right + padding &&
-      point.y >= rect.top - padding &&
-      point.y <= rect.bottom + padding
-    );
-  }
-
   private handlePendingPdfImagePointerDown = (event: PointerEvent) => {
     if (!this.state.pendingPdfImageSelectionId) {
       return;
     }
-    if (this.isEventInsideTooltip(event)) {
+    if (
+      isEventInsideTooltip({
+        event,
+        ownerWindow: this.getOwnerWindow(),
+        tooltipContainer: this.tooltipContainerRef,
+      })
+    ) {
       return;
     }
-    if (this.isPendingPdfImageSelectionCreationGesture()) {
+    if (
+      isPendingPdfImageSelectionCreationGesture(
+        this.pendingPdfImageSelectionStartedAt,
+      )
+    ) {
       return;
     }
-    if (this.isEventInsidePdfTooltipContext(event)) {
+    if (isEventInsidePdfTooltipContext(event, this.state.selectionRange)) {
       return;
     }
-    if (this.isEventInsidePdfImageSelectionSurface(event)) {
+    if (
+      isEventInsidePdfImageSelectionSurface(event, this.state.selectionRange)
+    ) {
       this.isPendingPdfImageSelectionPointerActive = true;
       return;
     }
 
     this.dismissTooltip();
   };
-
-  private isPendingPdfImageSelectionCreationGesture(): boolean {
-    return (
-      Date.now() - this.pendingPdfImageSelectionStartedAt <
-      PENDING_PDF_IMAGE_SELECTION_CREATION_GRACE_MS
-    );
-  }
 
   private isPendingPdfImageSelectionInteractionEnd(event: Event): boolean {
     if (!this.isPendingPdfImageSelectionPointerActive) {
@@ -1221,7 +1086,13 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
 
-    if (this.isSelectionEventInsideEditor(event)) {
+    if (
+      isSelectionEventInsideEditor({
+        event,
+        ownerDocument: this.getOwnerDocument(),
+        ownerWindow: this.getOwnerWindow(),
+      })
+    ) {
       this.setState({
         isOpen: false,
         selectionRange: null,
@@ -1230,7 +1101,14 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
 
-    if (event && this.isEventInsideTooltip(event)) {
+    if (
+      event &&
+      isEventInsideTooltip({
+        event,
+        ownerWindow: this.getOwnerWindow(),
+        tooltipContainer: this.tooltipContainerRef,
+      })
+    ) {
       return;
     }
 
@@ -1243,7 +1121,10 @@ export class HighlightingTooltipLogic extends Logic<
       if (this.state.pendingPdfImageSelectionId) {
         if (
           event.type === "touchstart" &&
-          this.isEventInsidePdfImageSelectionSurface(event)
+          isEventInsidePdfImageSelectionSurface(
+            event,
+            this.state.selectionRange,
+          )
         ) {
           this.isPendingPdfImageSelectionPointerActive = true;
           return;
@@ -1251,13 +1132,22 @@ export class HighlightingTooltipLogic extends Logic<
         if (this.isPendingPdfImageSelectionInteractionEnd(event)) {
           return;
         }
-        if (this.isPendingPdfImageSelectionCreationGesture()) {
+        if (
+          isPendingPdfImageSelectionCreationGesture(
+            this.pendingPdfImageSelectionStartedAt,
+          )
+        ) {
           return;
         }
-        if (this.isEventInsidePdfTooltipContext(event)) {
+        if (isEventInsidePdfTooltipContext(event, this.state.selectionRange)) {
           return;
         }
-        if (this.isEventInsidePdfImageSelectionSurface(event)) {
+        if (
+          isEventInsidePdfImageSelectionSurface(
+            event,
+            this.state.selectionRange,
+          )
+        ) {
           return;
         }
         this.dismissTooltip();
@@ -1417,6 +1307,7 @@ export class HighlightingTooltipLogic extends Logic<
       };
     }
 
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted note leaves the global cache also after the tooltip closes
     this.deps.globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,
@@ -1523,7 +1414,10 @@ export class HighlightingTooltipLogic extends Logic<
       if (
         selection &&
         selection.rangeCount > 0 &&
-        !this.isSelectionEventInsideEditor()
+        !isSelectionEventInsideEditor({
+          ownerDocument: this.getOwnerDocument(),
+          ownerWindow: this.getOwnerWindow(),
+        })
       ) {
         selection.removeAllRanges();
       }
@@ -1841,6 +1735,7 @@ export class HighlightingTooltipLogic extends Logic<
         await this.updateHighlightColor(clickedSelectorId, colorId);
       } else {
         await this.createHighlight({ color: colorId });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's new default colour is saved also after the tooltip closes
         await this.deps.globalLogic.plugins.settings.updateHighlightColorsConfig(
           {
             defaultColor: colorId,
@@ -1848,6 +1743,7 @@ export class HighlightingTooltipLogic extends Logic<
         );
       }
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: logs the failed colour change also after the tooltip closes
       this.deps.services.logger.error("Error selecting color", { error });
     }
   };
@@ -2029,11 +1925,13 @@ export class HighlightingTooltipLogic extends Logic<
           selectorContentId: clickedSelectorId,
         });
         if (annotationToDelete) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete of the highlight's only note finishes after the tooltip closes
           await this.deps.bgModules.pageInteractions.deleteAnnotation({
             annotationContentId: annotationToDelete.id,
           });
         }
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed delete is reported also after the tooltip closes
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -2042,6 +1940,7 @@ export class HighlightingTooltipLogic extends Logic<
             errorClass: "red",
           },
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sees the failed delete also after the tooltip closes
         this.currentInputs.events.emitDetached({
           type: "showError",
           errorCategory: "red",
@@ -2050,6 +1949,7 @@ export class HighlightingTooltipLogic extends Logic<
         throw error;
       }
 
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted highlight leaves the page also after the tooltip closes
       this.deps.globalLogic.plugins.highlightAnchoring.removeHighlight(
         clickedSelectorId,
       );
@@ -2127,8 +2027,11 @@ export class HighlightingTooltipLogic extends Logic<
         };
 
         try {
+          // The image is a step of the user's highlight save, so the next three calls run also after the tooltip closes (Rule W).
           const { bytesBase64, mimeType } =
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image of the saved highlight is fetched
             await this.deps.services.contentExtraction.fetchImage(originalUrl);
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight shows its image
           this.deps.globalLogic.addTempImageContentToCache({
             imageId,
             dataUrl: `data:${mimeType};base64,${bytesBase64}`,
@@ -2136,6 +2039,7 @@ export class HighlightingTooltipLogic extends Logic<
           node.attrs.contentId = imageId;
 
           // Upload in the background so the highlight can finish.
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload of the saved highlight finishes
           void this.deps.bgModules.imageSupport
             .uploadImage({
               id: imageId,
@@ -2310,7 +2214,8 @@ export class HighlightingTooltipLogic extends Logic<
           color,
           formattedContent,
         })
-      : await this.deps.globalLogic.plugins.highlightAnchoring.addHighlight(
+      : // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's highlight is saved also after the tooltip closes
+        await this.deps.globalLogic.plugins.highlightAnchoring.addHighlight(
           range,
           true,
           color,
@@ -2329,6 +2234,7 @@ export class HighlightingTooltipLogic extends Logic<
     await this.processJSONContent(formattedContent);
 
     if (selector) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight stays in the global cache
       this.deps.globalLogic.addContentEntitiesToCache([selector]);
     }
 
@@ -2371,6 +2277,7 @@ export class HighlightingTooltipLogic extends Logic<
       ],
     };
 
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note of the saved highlight is created also after the tooltip closes
     const noteId = await this.deps.globalLogic.generateContentId("annotation");
     if (!noteId) {
       return;
@@ -2387,6 +2294,7 @@ export class HighlightingTooltipLogic extends Logic<
       runtimeId: props.diagnosticTraceId ?? "highlight:overlay",
       traceId: props.diagnosticTraceId,
     });
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note of the saved highlight is saved also after the tooltip closes
     await this.deps.globalLogic.saveNoteToPage(
       content,
       selector.target_id,
@@ -2442,6 +2350,7 @@ export class HighlightingTooltipLogic extends Logic<
     }
 
     this.renderImmediateHighlightRange(selector, range);
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight stays in the global cache
     this.deps.globalLogic.addContentEntitiesToCache([selector]);
 
     return selector;
@@ -2549,11 +2458,15 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
 
+    const signal = this.signal;
     const selector =
       await this.deps.globalLogic.plugins.highlightAnchoring.addHighlight(
         range,
         false,
       );
+    if (signal.aborted) {
+      return;
+    }
     if (!selector) {
       return;
     }
@@ -2813,6 +2726,7 @@ export class HighlightingTooltipLogic extends Logic<
     try {
       await this.selectColor(colorId);
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: logs the failed colour change also after the tooltip closes
       this.deps.services.logger.error("Error selecting color with number key", {
         error,
       });
