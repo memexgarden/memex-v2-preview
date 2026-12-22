@@ -15,7 +15,8 @@ import {
   toAuthSessionPayload,
   toAuthUser,
 } from "./memex-auth-payload";
-import { accessTokenSessionId, authForDataClient } from "./memex-auth-client";
+import { accessTokenSessionId } from "../utils/access-token-claims";
+import { authForDataClient } from "../utils/data-client-auth";
 import {
   EXTENSION_SESSION_LINK_MISSING_CODE,
   EXTENSION_SESSION_LINK_PATH,

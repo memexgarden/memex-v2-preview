@@ -1,4 +1,4 @@
-import type { MemexAuthClient } from "@/features/auth/services/memex-auth-client";
+import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";
 import { FunctionsClient } from "@supabase/functions-js";
 import { PostgrestClient } from "@supabase/postgrest-js";
 import type {
@@ -29,7 +29,7 @@ export function createDatabaseClient(options: {
   functionsUrl: string;
   key: string;
   fetch: typeof fetch;
-  auth: MemexAuthClient;
+  auth: MemexAuthClientServiceInterface;
   realtime: RealtimeClientOptions;
 }): CommonDataClient {
   const { url, key, auth } = options;

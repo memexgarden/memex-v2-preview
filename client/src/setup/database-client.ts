@@ -1,9 +1,10 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
+import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
+import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";
 import {
   attachMemexAuthClient,
   authForDataClient,
-  MemexAuthClient,
-} from "@/features/auth/services/memex-auth-client";
+} from "@/features/auth/utils/data-client-auth";
 import { createInstanceAuthRequest } from "@/features/auth/services/instance-api";
 import { BackgroundSentryErrorHandler } from "@/features/error-handling/services/sentry";
 import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
@@ -115,7 +116,7 @@ const createBrowserDatabaseClient = (options?: {
             memory.delete(key);
           },
         };
-  const auth = new MemexAuthClient({
+  const auth = new MemexAuthClientService({
     request: createInstanceAuthRequest({
       getApiUrl,
       getPublishableKey,
@@ -262,8 +263,8 @@ export function createExtensionPairingAuthClient(options: {
   publishableKey: string;
   storageKey: string;
   reportError: (error: unknown, context: string) => void;
-}): MemexAuthClient {
-  return new MemexAuthClient({
+}): MemexAuthClientServiceInterface {
+  return new MemexAuthClientService({
     request: createInstanceAuthRequest({
       getApiUrl: () => options.publicOrigin,
       getPublishableKey: () => options.publishableKey,

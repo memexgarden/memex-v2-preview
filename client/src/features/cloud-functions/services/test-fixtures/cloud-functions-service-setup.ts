@@ -1,5 +1,5 @@
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { MemexAuthClient } from "@/features/auth/services/memex-auth-client";
+import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { createDatabaseClient } from "@/setup/modular-database-client";
 import { CloudFunctionsService, type Deps } from "../cloud-functions-service";
@@ -74,7 +74,7 @@ export function setUpCloudFunctionsService({
   if (signedIn) {
     stored.set(STORAGE_KEY, JSON.stringify(createSession("old-token")));
   }
-  const auth = new MemexAuthClient({
+  const auth = new MemexAuthClientService({
     request: Object.assign(async () => createSession("new-token"), {
       ensureSelected: () => {},
     }) as never,

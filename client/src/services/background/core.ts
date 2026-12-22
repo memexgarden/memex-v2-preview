@@ -1,7 +1,7 @@
 import { PageInteractionsService } from "@/features/page-interactions/services/page-interactions-service";
 import { CloudFunctionsService } from "@/features/cloud-functions/services";
 import { AuthService } from "@/features/auth/services";
-import { authForDataClient } from "@/features/auth/services/memex-auth-client";
+import { authForDataClient } from "@/features/auth/utils/data-client-auth";
 import { TwitterService } from "@/features/twitter/services";
 import type { BackgroundServices, BackgroundServicesDeps } from "./types";
 import { setupSharedServices } from "../shared";

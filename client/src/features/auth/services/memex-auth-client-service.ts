@@ -5,6 +5,8 @@ import type {
   MemexAuthTokens,
   MemexAuthUser,
 } from "../types";
+import { accessTokenExpiry } from "../utils/access-token-claims";
+import type { MemexAuthClientServiceInterface } from "./types";
 import {
   createInstanceAuthRequest,
   InstanceAuthRequestError,
@@ -24,8 +26,8 @@ const BROWSER_SIGN_IN_PARAM = "memex_sign_in";
 // As long as the auth server keeps the sign-in's state.
 const BROWSER_SIGN_IN_TTL_MS = 600_000;
 
-type Listener = (session: MemexAuthSession | null) => void | Promise<void>;
-type Options = {
+type Listener = Parameters<MemexAuthClientServiceInterface["subscribe"]>[0];
+type Deps = {
   request: ReturnType<typeof createInstanceAuthRequest>;
   storageKey: string;
   storage: AuthSessionStorage;
@@ -34,22 +36,6 @@ type Options = {
   observeStorage: (listener: () => void) => () => void;
   reportError: (error: unknown, context: string) => void;
 };
-
-const clients = new WeakMap<object, MemexAuthClient>();
-
-export function attachMemexAuthClient(
-  dataClient: object,
-  auth: MemexAuthClient,
-) {
-  clients.set(dataClient, auth);
-}
-
-export function authForDataClient(dataClient: object): MemexAuthClient {
-  const auth = clients.get(dataClient);
-  if (!auth)
-    throw new Error("This data client has no Memex auth session store.");
-  return auth;
-}
 
 function isAuthUser(value: unknown): value is MemexAuthUser {
   return isResponseObject(value) && typeof value.id === "string" && !!value.id;
@@ -97,33 +83,7 @@ function isMissingSession(error: unknown): boolean {
   );
 }
 
-function accessTokenClaims(token: string): unknown {
-  const [, payload] = token.split(".");
-  if (!payload) throw new Error("Invalid Memex access token.");
-  return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-}
-
-function accessTokenExpiry(token: string): number {
-  const claims = accessTokenClaims(token);
-  return isResponseObject(claims) && typeof claims.exp === "number"
-    ? claims.exp
-    : 0;
-}
-
-/** The Memex Auth session that issued an access token. */
-export function accessTokenSessionId(token: string): string {
-  const claims = accessTokenClaims(token);
-  if (
-    !isResponseObject(claims) ||
-    typeof claims.session_id !== "string" ||
-    !claims.session_id
-  ) {
-    throw new Error("The Memex access token names no session.");
-  }
-  return claims.session_id;
-}
-
-export class MemexAuthClient {
+export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   private readonly listeners = new Set<Listener>();
   private queue: Promise<unknown> = Promise.resolve();
   private refreshTimer?: ReturnType<typeof setTimeout>;
@@ -131,17 +91,17 @@ export class MemexAuthClient {
   private handledCallback = false;
   private lastRead?: string | null;
 
-  constructor(private readonly options: Options) {}
+  constructor(private readonly deps: Deps) {}
 
   private run<T>(operation: () => Promise<T>): Promise<T> {
     const runWhileSelected = () => {
-      this.options.request.ensureSelected();
+      this.deps.request.ensureSelected();
       return operation();
     };
     const result = this.queue.then(async () => {
-      if (this.options.lock) {
-        const result = await this.options.lock.request(
-          `lock:${this.options.storageKey}`,
+      if (this.deps.lock) {
+        const result = await this.deps.lock.request(
+          `lock:${this.deps.storageKey}`,
           { signal: AbortSignal.timeout(LOCK_ACQUIRE_TIMEOUT_MS) },
           runWhileSelected,
         );
@@ -162,7 +122,7 @@ export class MemexAuthClient {
       void Promise.resolve()
         .then(() => listener(session))
         .catch((error) => {
-          this.options.reportError(error, "auth session listener");
+          this.deps.reportError(error, "auth session listener");
         });
     }
   }
@@ -190,15 +150,15 @@ export class MemexAuthClient {
     }
     this.refreshTimer = setTimeout(() => {
       void this.getSession().catch((error) => {
-        this.options.reportError(error, "scheduled auth session refresh");
+        this.deps.reportError(error, "scheduled auth session refresh");
         this.scheduleSessionRead(REFRESH_INTERVAL_MS);
       });
     }, delayMs);
   }
 
   private async publish(session: MemexAuthSession | null): Promise<void> {
-    this.options.request.ensureSelected();
-    const { storage, storageKey } = this.options;
+    this.deps.request.ensureSelected();
+    const { storage, storageKey } = this.deps;
     const serialized = session ? JSON.stringify(session) : null;
     await storage.removeItem(`${storageKey}-code-verifier`);
     if (serialized === null) await storage.removeItem(storageKey);
@@ -209,7 +169,7 @@ export class MemexAuthClient {
   }
 
   private async readStoredSession(): Promise<MemexAuthSession | null> {
-    const value = await this.options.storage.getItem(this.options.storageKey);
+    const value = await this.deps.storage.getItem(this.deps.storageKey);
     const session = value === null ? null : readSession(JSON.parse(value));
     if (this.lastRead !== undefined && value !== this.lastRead) {
       this.notify(session);
@@ -238,7 +198,7 @@ export class MemexAuthClient {
   }
 
   private get browserSignInKey(): string {
-    return `${this.options.storageKey}-browser-sign-in`;
+    return `${this.deps.storageKey}-browser-sign-in`;
   }
 
   /**
@@ -249,7 +209,7 @@ export class MemexAuthClient {
     const id = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-    await this.options.storage.setItem(
+    await this.deps.storage.setItem(
       this.browserSignInKey,
       JSON.stringify({
         id,
@@ -263,7 +223,7 @@ export class MemexAuthClient {
 
   /** Whether a callback names the pending sign-in; each is used once. */
   private async takeBrowserSignIn(id: string | null): Promise<boolean> {
-    const value = await this.options.storage.getItem(this.browserSignInKey);
+    const value = await this.deps.storage.getItem(this.browserSignInKey);
     const pending: unknown = value === null ? null : JSON.parse(value);
     if (
       !isResponseObject(pending) ||
@@ -274,12 +234,12 @@ export class MemexAuthClient {
     }
     const expired = pending.expiresAt <= Date.now();
     if (!expired && pending.id !== id) return false;
-    await this.options.storage.removeItem(this.browserSignInKey);
+    await this.deps.storage.removeItem(this.browserSignInKey);
     return !expired;
   }
 
   private async readBrowserCallback(stored: MemexAuthSession | null) {
-    if (!this.options.detectSessionInUrl || typeof window === "undefined") {
+    if (!this.deps.detectSessionInUrl || typeof window === "undefined") {
       return null;
     }
     const callbackUrl = new URL(window.location.href);
@@ -304,7 +264,7 @@ export class MemexAuthClient {
       window.top !== window.self ||
       !(await this.takeBrowserSignIn(requestId))
     ) {
-      this.options.reportError(
+      this.deps.reportError(
         new Error("Ignored a sign-in callback this browser did not start."),
         "auth callback",
       );
@@ -335,10 +295,10 @@ export class MemexAuthClient {
     if (!this.stopObservingStorage) {
       const read = () => {
         void this.getSession().catch((error) =>
-          this.options.reportError(error, "auth session change"),
+          this.deps.reportError(error, "auth session change"),
         );
       };
-      const stopObservingStorage = this.options.observeStorage(read);
+      const stopObservingStorage = this.deps.observeStorage(read);
       documentIfAvailable()?.addEventListener("visibilitychange", read);
       this.stopObservingStorage = () => {
         stopObservingStorage();
@@ -348,7 +308,7 @@ export class MemexAuthClient {
 
     void this.getSession()
       .catch((error) => {
-        this.options.reportError(error, "initial auth session");
+        this.deps.reportError(error, "initial auth session");
         this.scheduleSessionRead(REFRESH_INTERVAL_MS);
         // The initial event carries no session when the read
         // failed.
@@ -357,9 +317,7 @@ export class MemexAuthClient {
       .then((session) => {
         if (!notified) return listenerWithInitial(session);
       })
-      .catch((error) =>
-        this.options.reportError(error, "auth session listener"),
-      );
+      .catch((error) => this.deps.reportError(error, "auth session listener"));
 
     return () => {
       this.listeners.delete(listenerWithInitial);
@@ -373,13 +331,10 @@ export class MemexAuthClient {
 
   private async refresh(refreshToken: string) {
     try {
-      const result = await this.options.request(
-        "token?grant_type=refresh_token",
-        {
-          body: { refresh_token: refreshToken },
-          legacyClientHeaders: true,
-        },
-      );
+      const result = await this.deps.request("token?grant_type=refresh_token", {
+        body: { refresh_token: refreshToken },
+        legacyClientHeaders: true,
+      });
       const session = readSession(result);
       await this.publish(session);
       return session;
@@ -402,7 +357,7 @@ export class MemexAuthClient {
 
   async getUser(accessToken: string): Promise<MemexAuthUser> {
     return readUser(
-      await this.options.request("user", {
+      await this.deps.request("user", {
         accessToken,
         legacyClientHeaders: true,
       }),
@@ -436,7 +391,7 @@ export class MemexAuthClient {
 
   signIn(path: string, body: object, requireSession: boolean) {
     return this.run(async () => {
-      const result = await this.options.request(path, {
+      const result = await this.deps.request(path, {
         body,
         legacyClientHeaders: true,
       });
@@ -455,7 +410,7 @@ export class MemexAuthClient {
 
   exchangeCodeForSession(code: string): Promise<MemexAuthSession> {
     return this.run(async () => {
-      const { storage, storageKey } = this.options;
+      const { storage, storageKey } = this.deps;
       const verifierKey = `${storageKey}-code-verifier`;
       const stored = await storage.getItem(verifierKey);
       // A code redeems only with the verifier of a sign-in started here.
@@ -465,7 +420,7 @@ export class MemexAuthClient {
       if (typeof verifier !== "string")
         throw new Error("Invalid OAuth code verifier.");
       const [codeVerifier] = verifier.split("/");
-      const result = await this.options
+      const result = await this.deps
         .request("token?grant_type=pkce", {
           body: { auth_code: code, code_verifier: codeVerifier },
           legacyClientHeaders: true,
@@ -486,7 +441,7 @@ export class MemexAuthClient {
       const session = await this.loadSession();
       if (!session) throw new Error("No user logged in");
       const user = readUser(
-        await this.options.request("user", {
+        await this.deps.request("user", {
           method: "PUT",
           accessToken: session.access_token,
           body: {
@@ -505,7 +460,7 @@ export class MemexAuthClient {
   private async endSession(session: MemexAuthSession | null): Promise<void> {
     if (session) {
       try {
-        await this.options.request("logout?scope=local", {
+        await this.deps.request("logout?scope=local", {
           method: "POST",
           accessToken: session.access_token,
           legacyClientHeaders: true,

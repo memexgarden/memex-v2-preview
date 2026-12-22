@@ -1,4 +1,4 @@
-import { authForDataClient } from "@/features/auth/services/memex-auth-client";
+import { authForDataClient } from "@/features/auth/utils/data-client-auth";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
 import type { RealtimeClient } from "@supabase/realtime-js";
 

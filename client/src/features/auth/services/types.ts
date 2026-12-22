@@ -9,6 +9,11 @@ import type {
   CompletedOAuthSessionPayload,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
+import type {
+  MemexAuthSession,
+  MemexAuthTokens,
+  MemexAuthUser,
+} from "../types";
 
 /** A field of an instance response that has the wrong type or no value. */
 export interface ResponseIssue {
@@ -55,6 +60,27 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   restoreLinkedExtensionSession(): Promise<AuthenticatedInstanceSession | null>;
   /** Removes this browser's sign-in link. */
   unlinkExtensionSession(): Promise<void>;
+}
+
+/** The Memex Auth session of one data client, kept in its session store. */
+export interface MemexAuthClientServiceInterface {
+  startBrowserSignIn(returnUrl: string): Promise<string>;
+  getSession(): Promise<MemexAuthSession | null>;
+  subscribe(
+    listener: (session: MemexAuthSession | null) => void | Promise<void>,
+  ): () => void;
+  refreshSession(): Promise<MemexAuthSession>;
+  getUser(accessToken: string): Promise<MemexAuthUser>;
+  restoreSession(tokens: MemexAuthTokens): Promise<MemexAuthSession>;
+  signIn(
+    path: string,
+    body: object,
+    requireSession: boolean,
+  ): Promise<{ user: MemexAuthUser; session: MemexAuthSession | null }>;
+  exchangeCodeForSession(code: string): Promise<MemexAuthSession>;
+  updateUser(attributes: object): Promise<MemexAuthUser>;
+  signOut(): Promise<void>;
+  handleRejectedSession(accessToken: string): Promise<void>;
 }
 
 export interface McpAppSessionServiceInterface {
