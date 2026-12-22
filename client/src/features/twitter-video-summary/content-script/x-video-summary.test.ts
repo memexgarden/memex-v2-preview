@@ -34,6 +34,7 @@ async function start({
   color,
   findPage = () => Promise.resolve({ page: storedPage }),
   trackStart = () => Promise.resolve(),
+  target = document,
 }: {
   loadLogo?: () => Promise<string>;
   storedPage?: object;
@@ -41,6 +42,7 @@ async function start({
   color?: number;
   findPage?: () => Promise<unknown>;
   trackStart?: () => Promise<void>;
+  target?: Document;
 } = {}) {
   const emitted: Record<string, unknown>[] = [];
   const reported: unknown[] = [];
@@ -48,7 +50,7 @@ async function start({
   const tracked: unknown[] = [];
   const logoLoads: string[] = [];
   const logic = new XVideoSummaryContentScriptLogic({
-    document,
+    document: target,
     webExtAPIs: {
       runtime: { getURL: (path: string) => `extension:/${path}` },
     },
@@ -503,6 +505,33 @@ it("stops its work when it goes away", async () => {
   await settle();
 
   expect(types(emitted)).toEqual(["videoTimestampReferenceRequested"]);
+});
+
+it("waits for the body of a page that still loads, until the stop", async () => {
+  const pageWithoutBody = () => {
+    const target = document.implementation.createHTMLDocument();
+    target.body.remove();
+    return target;
+  };
+  const buttonsWhenReady = async (target: Document) => {
+    const body = target.createElement("body");
+    body.innerHTML = `<article>${status(1)}${player()}</article>`;
+    target.documentElement.append(body);
+    target.dispatchEvent(new Event("DOMContentLoaded"));
+    await settle();
+    return buttons(target);
+  };
+
+  const target = pageWithoutBody();
+  const { logic } = await start({ target });
+  expect(await buttonsWhenReady(target)).toHaveLength(1);
+  await logic.cleanup();
+
+  const stoppedTarget = pageWithoutBody();
+  const { logic: stopped, logoLoads } = await start({ target: stoppedTarget });
+  await stopped.cleanup();
+  expect(await buttonsWhenReady(stoppedTarget)).toHaveLength(0);
+  expect(logoLoads).toEqual([]);
 });
 
 it("opens no summary when it stops during the page lookup", async () => {
