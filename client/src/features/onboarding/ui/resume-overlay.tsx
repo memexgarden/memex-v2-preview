@@ -35,7 +35,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import { getMemexUrl, isMemexGetStartedPage } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { OnboardingResumeOverlayLogic } from "./resume-overlay-logic";
+import { ResumeOverlayLogic } from "./resume-overlay-logic";
 import {
   getOnboardingTutorialUrlForRuntime,
   isTutorialStepId,
@@ -138,7 +138,7 @@ export const OnboardingResumeOverlay: FC<Props> = ({
     isActivationTargetPage &&
     !isGetStartedPage;
   const { logic, state } = useLogic({
-    LogicClass: OnboardingResumeOverlayLogic,
+    LogicClass: ResumeOverlayLogic,
     deps: {},
     inputs: {
       context,

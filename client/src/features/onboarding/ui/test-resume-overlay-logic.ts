@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import {
-  OnboardingResumeOverlayLogic,
-  type OnboardingResumeOverlayLogicDependencies,
+  ResumeOverlayLogic,
+  type ResumeOverlayLogicDependencies,
 } from "./resume-overlay-logic";
 
 export const USER_ID = "user-1";
@@ -124,10 +124,10 @@ export function setupResumeOverlayLogic(options: {
     path: options.path,
     isActivationIntroContext: options.isActivationIntroContext ?? false,
     hasNoActionableTutorialSteps: false,
-  } as unknown as OnboardingResumeOverlayLogicDependencies;
+  } as unknown as ResumeOverlayLogicDependencies;
 
   return {
-    logic: new OnboardingResumeOverlayLogic({ initialInputs: inputs }),
+    logic: new ResumeOverlayLogic({ initialInputs: inputs }),
     inputs,
     elements,
     globalState,

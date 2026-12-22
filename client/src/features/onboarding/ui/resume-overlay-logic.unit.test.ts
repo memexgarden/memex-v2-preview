@@ -45,7 +45,7 @@ function nextParams(
   };
 }
 
-describe("OnboardingResumeOverlayLogic pause and finish", () => {
+describe("ResumeOverlayLogic pause and finish", () => {
   it("saves the pause and shows it before the save ends", async () => {
     const path = startedPath(["web"]);
     const context = setupResumeOverlayLogic({ path });
@@ -175,7 +175,7 @@ describe("OnboardingResumeOverlayLogic pause and finish", () => {
   });
 });
 
-describe("OnboardingResumeOverlayLogic steps", () => {
+describe("ResumeOverlayLogic steps", () => {
   it("completes a step, then opens the next one", async () => {
     const path = startedPath(["web", "youtube"]);
     const context = setupResumeOverlayLogic({ path });
@@ -358,7 +358,7 @@ describe("OnboardingResumeOverlayLogic steps", () => {
   });
 });
 
-describe("OnboardingResumeOverlayLogic timers", () => {
+describe("ResumeOverlayLogic timers", () => {
   afterEach(() => {
     vi.useRealTimers();
   });

@@ -2,7 +2,7 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { OnboardingCardAnchorPosition } from "../utils/card-anchor-position";
 import type { TutorialStepId } from "../utils/tutorial-pages";
 
-export interface OnboardingResumeOverlayLogicState {
+export interface ResumeOverlayLogicState {
   pauseState: TaskState;
   pauseError: string | null;
   resumeState: TaskState;
@@ -28,7 +28,7 @@ export interface OnboardingResumeOverlayLogicState {
 
 export function createResumeOverlayState(
   isActivationIntroSequenceActive: boolean,
-): OnboardingResumeOverlayLogicState {
+): ResumeOverlayLogicState {
   return {
     pauseState: "pristine",
     pauseError: null,

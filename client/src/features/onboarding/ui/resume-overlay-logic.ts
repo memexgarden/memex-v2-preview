@@ -36,12 +36,12 @@ import {
 } from "../utils/tutorial-pages";
 import {
   createResumeOverlayState,
-  type OnboardingResumeOverlayLogicState,
+  type ResumeOverlayLogicState,
 } from "./resume-overlay-state";
 
 const ACTIVATION_INTRO_EXIT_DURATION_MS = 180;
 
-export interface OnboardingResumeOverlayLogicDependencies {
+export interface ResumeOverlayLogicDependencies {
   context: ExtUIContextType;
   browserWindow: Window | null;
   currentHref: string;
@@ -52,18 +52,18 @@ export interface OnboardingResumeOverlayLogicDependencies {
 
 const ANCHOR_LOOKUP_INTERVAL_MS = 500;
 
-export class OnboardingResumeOverlayLogic extends Logic<
+export class ResumeOverlayLogic extends Logic<
   Record<never, never> & {
-    initialInputs: OnboardingResumeOverlayLogicDependencies;
+    initialInputs: ResumeOverlayLogicDependencies;
   },
-  OnboardingResumeOverlayLogicState
+  ResumeOverlayLogicState
 > {
   private activationIntroTimeoutId: number | null = null;
   private anchorLookupIntervalId: number | null = null;
 
   constructor(
     deps: Record<never, never> & {
-      initialInputs: OnboardingResumeOverlayLogicDependencies;
+      initialInputs: ResumeOverlayLogicDependencies;
     },
   ) {
     const props = deps.initialInputs;
@@ -83,9 +83,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
     this.refreshOverlay();
   }
 
-  protected onInputsChange(
-    oldDeps: OnboardingResumeOverlayLogicDependencies,
-  ): void {
+  protected onInputsChange(oldDeps: ResumeOverlayLogicDependencies): void {
     const newDeps = this.currentInputs;
     if (
       oldDeps.currentHref === newDeps.currentHref &&
@@ -332,7 +330,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
   }
 
   nextSearchSubstep = async (
-    params: Parameters<OnboardingResumeOverlayLogic["next"]>[0],
+    params: Parameters<ResumeOverlayLogic["next"]>[0],
   ): Promise<void> => {
     const { path, displayStep } = params;
     if (path == null || displayStep == null) {
