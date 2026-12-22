@@ -14,9 +14,9 @@ export function createPageHelperBackground(params: {
   return createPageHelperBackgroundModules({
     transport,
     errorHandling,
-    browser: new PageHelperBrowserService(pageWindow),
-    instagramPreference: new PageHelperInstagramPreferenceStorage(
-      () => pageWindow.localStorage,
-    ),
+    browser: new PageHelperBrowserService({ pageWindow }),
+    instagramPreference: new PageHelperInstagramPreferenceStorage({
+      getStorage: () => pageWindow.localStorage,
+    }),
   });
 }
