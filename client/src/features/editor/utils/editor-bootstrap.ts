@@ -103,7 +103,7 @@ export async function runPendingEditorCommands(
         await waitForAnimationFrame(signal);
       }
       if (typeof command.id === "number") {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the command already ran, so the next editor must not run it again
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the command is acknowledged once it was attempted; an editor destroyed during the wait loses it (memex-4dcr)
         context.deps.globalLogic.acknowledgePendingEditorCommands?.(
           context.getInputs().editorId,
           [command.id],

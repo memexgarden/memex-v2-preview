@@ -46,7 +46,7 @@ export const MEMEX_KATEX_OPTIONS = {
  * The extensions that make up the schema of a Memex document: its nodes,
  * marks and attributes, without editing behaviour. Static content builds its
  * schema from them, so each node, mark or attribute extension of
- * `MemexEditorLogic.getEditorOptions` belongs here too.
+ * `createEditorOptions` in `utils/editor-options.ts` belongs here too.
  */
 export const createMemexDocumentExtensions = (): Extensions => [
   StarterKit,

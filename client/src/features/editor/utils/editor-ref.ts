@@ -9,7 +9,30 @@ export const createEditorRef = (
     EditorContext,
     "getEditor" | "getInputs" | "getSignal" | "toRuntimeContent"
   >,
-  actions: EditorActions,
+  actions: Pick<
+    EditorActions,
+    | "focus"
+    | "focusWithoutHostScroll"
+    | "focusEndWithoutHostScroll"
+    | "getEditorJSONState"
+    | "getSelectedText"
+    | "insertVoiceProcessingPlaceholder"
+    | "replaceVoiceProcessingPlaceholder"
+    | "removeVoiceProcessingPlaceholder"
+    | "appendContent"
+    | "appendStructuredContent"
+    | "appendText"
+    | "clearContent"
+    | "onBlur"
+    | "isEmpty"
+    | "isEditable"
+    | "getEditorId"
+    | "insertImageFromBase64"
+    | "getEditorHtmlState"
+    | "setContent"
+    | "insertStructuredContentAtCursor"
+    | "addMention"
+  >,
   {
     confirmEdit,
     cancelEdit,

@@ -9,11 +9,7 @@ import { captureCurrentSelection, type EditorContext } from "./live-editor";
 export function listenToEditorSelection(
   context: Pick<
     EditorContext,
-    | "deps"
-    | "getEditor"
-    | "getInputs"
-    | "getLastKnownSelection"
-    | "setLastKnownSelection"
+    "deps" | "getInputs" | "getLastKnownSelection" | "setLastKnownSelection"
   >,
   editor: Editor,
 ): () => void {

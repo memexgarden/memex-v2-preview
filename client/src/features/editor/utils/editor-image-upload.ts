@@ -95,7 +95,7 @@ export async function insertAndUploadImage(
     return;
   }
 
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image insert of the user and its upload finish after the editor closes
+  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload continues after the Logic cleanup while the editor is alive; an editor destroyed before the content ID arrives loses it (memex-ugk6)
   const localObjectUrl = context.deps.services.browserFile.createObjectUrl(
     params.file,
   );

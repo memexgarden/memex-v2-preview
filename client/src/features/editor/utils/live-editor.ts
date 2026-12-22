@@ -27,7 +27,7 @@ export type EditorContext = {
 export function captureCurrentSelection(
   context: Pick<
     EditorContext,
-    "getEditor" | "getLastKnownSelection" | "setLastKnownSelection"
+    "getLastKnownSelection" | "setLastKnownSelection"
   >,
   editor: Editor,
 ): EditorSelectionRange | null {
@@ -68,7 +68,7 @@ export function getCurrentLiveEditor(
 export function resolveInsertionTarget(
   context: Pick<
     EditorContext,
-    "getEditor" | "getLastKnownSelection" | "setLastKnownSelection"
+    "getLastKnownSelection" | "setLastKnownSelection"
   >,
   editor: Editor,
   preferred?: EditorSelectionRange,

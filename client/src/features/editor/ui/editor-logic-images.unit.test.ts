@@ -387,7 +387,7 @@ describe("MemexEditorLogic images", () => {
     expect(uploads).toEqual([]);
   });
 
-  it("uploads the image also when the page closes before it has an ID", async () => {
+  it("uploads the image when the Logic cleans up before the image has an ID and the editor stays alive", async () => {
     const gate = deferred();
     const { logic, mount, uploads } = setupImages({
       generateId: async () => {
