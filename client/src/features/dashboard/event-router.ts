@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "@/features/prompt-templates/storage/constants";
+import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "@/features/prompt-templates/types";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,

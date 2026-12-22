@@ -1,17 +1,13 @@
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
-import {
-  createPromptTemplateContentFromText,
-  getPromptTemplateContent,
-  getPromptTemplateTextFromContent,
-} from "@app/common/features/prompt-templates/utils";
+import { createPromptTemplateContentFromText } from "@app/common/features/prompt-templates/utils";
+import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "../types";
 
 export const DEFAULT_PROMPTS: Array<Omit<PromptTemplate, "id" | "orderPos">> = [
   {
     title: "Summarize page",
-    promptText:
-      "Summarize the key ideas of this page in a clear and concise bullet list.",
+    promptText: DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT,
     promptContent: createPromptTemplateContentFromText(
-      "Summarize the key ideas of this page in a clear and concise bullet list.",
+      DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT,
     ),
     icon: "📝",
     model: null,
@@ -37,10 +33,3 @@ export const DEFAULT_PROMPTS: Array<Omit<PromptTemplate, "id" | "orderPos">> = [
     model: null,
   },
 ];
-
-const firstDefaultPrompt = DEFAULT_PROMPTS[0];
-
-export const DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT =
-  getPromptTemplateTextFromContent(
-    getPromptTemplateContent(firstDefaultPrompt),
-  ).trim() || firstDefaultPrompt.promptText.trim();
