@@ -20,7 +20,6 @@ import {
   type ViewportCapability,
   type ZoomCapability,
 } from "@embedpdf/react-pdf-viewer";
-import type { CommandsCapability } from "@embedpdf/plugin-commands";
 import { type FC, useEffect } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
@@ -37,47 +36,9 @@ import {
   getSelectedMemexPdfSelectorIds,
 } from "../utils/embedpdf-selector-ids";
 import {
-  getEmbedPdfActiveDocumentId,
-  getEmbedPdfCapability,
-} from "../utils/embedpdf-capabilities";
-import {
-  anchorAndScrollEmbedPdfToSelector,
-  findEmbedPdfAnnotationForSelector,
-} from "../utils/embedpdf-selector-scroll";
-import {
   PdfDocumentRendererLogic,
   type PdfRendererViewerActions,
-  type PdfViewerEvent,
 } from "../renderer-logic";
-import {
-  dismissPendingEmbedPdfImageSelections,
-  dismissPendingEmbedPdfImageSelectionsAfterNativeDeselection,
-  updatePendingEmbedPdfImageSelection,
-} from "../utils/embedpdf-pending-image-selections";
-import { hasSelectedEmbedPdfAnnotations } from "../utils/embedpdf-selected-annotation";
-import {
-  deleteEmbedPdfSelectorAnnotations,
-  syncFocusedEmbedPdfSelectorColors,
-  updateEmbedPdfSelectorAnnotationsColor,
-  updateSelectedEmbedPdfSelectorAnnotationsColor,
-} from "../utils/embedpdf-annotation-updates";
-import {
-  cacheEmbedPdfSelectorReference,
-  saveEmbedPdfPaintedAnnotationSelector,
-  shouldConfirmEmbedPdfAnnotationBeforePersistence,
-  shouldPersistEmbedPdfAnnotationEvent,
-} from "../utils/embedpdf-selector-save";
-import {
-  applyEmbedPdfAnnotationAppearancePatch,
-  buildEmbedPdfAnnotationColorPatch,
-} from "../utils/embedpdf-annotation-appearance";
-import { getHighlightColorValue } from "../utils/pdf-highlight-colors";
-import {
-  finalizeSavedEmbedPdfAnnotationSelector,
-  openPdfImageSelectorReference,
-  savePdfSelectorReferenceAnnotation,
-} from "../utils/embedpdf-selector-reference";
-import { reportPdfViewerError } from "../utils/pdf-viewer-error-report";
 import { publishEmbedPdfToolbarControls } from "../utils/embedpdf-toolbar-controls";
 import {
   closeEmbedPdfNativeMenuBarForDocument,
@@ -91,6 +52,11 @@ import {
 } from "../../../annotation-integration";
 import { createEmbedPdfViewerAnnotationIntegration } from "../utils/embedpdf-selector-rendering";
 import { createPdfDocumentPagePart } from "../page-part";
+import {
+  getEmbedPdfActiveDocumentId,
+  getEmbedPdfCapability,
+} from "../utils/embedpdf-capabilities";
+import { anchorAndScrollEmbedPdfToSelector } from "../utils/embedpdf-selector-scroll";
 import {
   PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS,
   removeEmbedPdfUiCommands,
@@ -106,6 +72,18 @@ import {
   applyEmbedPdfZoomPercent,
   setupEmbedPdfPinchZoomGestures,
 } from "../utils/embedpdf-zoom";
+import {
+  dismissPendingEmbedPdfImageSelectionsAfterNativeDeselection,
+  updatePendingEmbedPdfImageSelection,
+} from "../utils/embedpdf-pending-image-selections";
+import { syncFocusedEmbedPdfSelectorColors } from "../utils/embedpdf-annotation-updates";
+import { reportPdfViewerError } from "../utils/pdf-viewer-error-report";
+import {
+  cacheEmbedPdfSelectorReference,
+  saveEmbedPdfPaintedAnnotationSelector,
+  shouldConfirmEmbedPdfAnnotationBeforePersistence,
+  shouldPersistEmbedPdfAnnotationEvent,
+} from "../utils/embedpdf-selector-save";
 import { isTextMarkupAnnotation } from "../utils/embedpdf-annotation-kinds";
 import {
   getEmbedPdfAnnotationTextFromActiveSelection,
@@ -114,20 +92,21 @@ import {
   getPdfAnnotationText,
 } from "../utils/embedpdf-annotation-text";
 import {
+  finalizeSavedEmbedPdfAnnotationSelector,
+  savePdfSelectorReferenceAnnotation,
+} from "../utils/embedpdf-selector-reference";
+import {
   applyEmbedPdfAnnotationColorDefaults,
   applyEmbedPdfAnnotationEditorState,
   getEmbedPdfAnnotationToolId,
 } from "../utils/embedpdf-annotation-tools";
+import { handlePdfKeyDown } from "../utils/embedpdf-keyboard-actions";
+import { handlePdfViewerEvent } from "../utils/embedpdf-viewer-events";
 import {
   lockPdfDrawingScrollContainer,
   unlockPdfDrawingScrollContainer,
 } from "../utils/pdf-drawing-scroll-lock";
 import { createEmbedPdfViewerConfig } from "../utils/embedpdf-viewer-config";
-
-const PDF_NATIVE_ANNOTATION_DELETE_COMMAND_IDS = {
-  single: "annotation:delete-selected",
-  multiple: "annotation:delete-all-selected",
-} as const;
 
 type PdfSelectorDeletionContext = {
   globalState: {
@@ -152,26 +131,6 @@ type PdfSelectorDeletionContext = {
     emitDetached(event: { type: "rerenderHighlights" }): void;
   };
 };
-
-function isEditableKeyboardEventTarget(event: KeyboardEvent): boolean {
-  const path = event.composedPath();
-  return path.some((node) => {
-    if (!(node instanceof HTMLElement)) {
-      return false;
-    }
-
-    const tagName = node.tagName.toLowerCase();
-    return (
-      tagName === "textarea" ||
-      tagName === "select" ||
-      tagName === "input" ||
-      node.isContentEditable ||
-      node.closest('[contenteditable="true"]') != null ||
-      node.closest('[contenteditable=""]') != null ||
-      node.closest(".memex-editor-wrapper") != null
-    );
-  });
-}
 
 function removePdfSelectorFromViewerState(params: {
   context: PdfSelectorDeletionContext;
@@ -223,372 +182,6 @@ export async function deleteSelectedMemexPdfSelectors(params: {
 
   params.context.events.emitDetached({ type: "rerenderHighlights" });
   return true;
-}
-
-function executeEmbedPdfNativeAnnotationDelete(params: {
-  registry: PluginRegistry | null;
-  documentId: string;
-  selectorId?: string;
-}): boolean {
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    params.registry,
-    "annotation",
-  );
-  const commands = getEmbedPdfCapability<CommandsCapability>(
-    params.registry,
-    "commands",
-  );
-  if (!annotation || !commands) {
-    return false;
-  }
-
-  const annotationScope = annotation.forDocument(params.documentId);
-  if (params.selectorId) {
-    const matchedAnnotation = findEmbedPdfAnnotationForSelector({
-      annotation: annotationScope,
-      selectorId: params.selectorId,
-    });
-    if (!matchedAnnotation) {
-      return false;
-    }
-    annotationScope.selectAnnotation?.(
-      matchedAnnotation.object.pageIndex,
-      matchedAnnotation.object.id,
-    );
-  }
-
-  const preferredCommandIds =
-    annotationScope.getSelectedAnnotations().length > 1
-      ? [
-          PDF_NATIVE_ANNOTATION_DELETE_COMMAND_IDS.multiple,
-          PDF_NATIVE_ANNOTATION_DELETE_COMMAND_IDS.single,
-        ]
-      : [
-          PDF_NATIVE_ANNOTATION_DELETE_COMMAND_IDS.single,
-          PDF_NATIVE_ANNOTATION_DELETE_COMMAND_IDS.multiple,
-        ];
-  const deleteCommandId = preferredCommandIds.find((commandId) => {
-    try {
-      commands.resolve(commandId);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  if (!deleteCommandId) {
-    return false;
-  }
-
-  commands.execute(deleteCommandId, params.documentId, "api");
-  return true;
-}
-
-function handlePdfKeyDown(
-  logic: PdfDocumentRendererLogic,
-  event: KeyboardEvent,
-): void {
-  const { context } = logic.inputs;
-  const { registryRef, pendingPdfImageSelectionsRef } = logic;
-  if (
-    event.key === "Escape" &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey &&
-    !isEditableKeyboardEventTarget(event)
-  ) {
-    if (
-      dismissPendingEmbedPdfImageSelections({
-        pendingSelections: pendingPdfImageSelectionsRef.current,
-        events: context.events,
-      })
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-    return;
-  }
-
-  if (
-    event.key !== "Backspace" ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey ||
-    isEditableKeyboardEventTarget(event)
-  ) {
-    return;
-  }
-
-  const registry = registryRef.current;
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    registry,
-    "annotation",
-  );
-  const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-    registry,
-    "document-manager",
-  );
-  const documentId =
-    annotation && documentManager
-      ? getEmbedPdfActiveDocumentId({ documentManager })
-      : null;
-  if (!annotation || !documentId) {
-    return;
-  }
-
-  const annotationScope = annotation.forDocument(documentId);
-  if (
-    !hasSelectedEmbedPdfAnnotations({
-      annotation: annotationScope,
-    })
-  ) {
-    return;
-  }
-
-  event.preventDefault();
-  event.stopPropagation();
-  if (
-    !executeEmbedPdfNativeAnnotationDelete({
-      registry,
-      documentId,
-    })
-  ) {
-    context.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message: "Failed to delete PDF highlight",
-    });
-  }
-}
-
-function handlePdfViewerEvent(
-  logic: PdfDocumentRendererLogic,
-  event: PdfViewerEvent,
-): void {
-  const { context, resolvedDocument } = logic.inputs;
-  const {
-    registryRef,
-    pendingEmbedPdfSelectorDeletesRef,
-    pendingPdfImageSelectionsRef,
-    pendingEmbedPdfTextMarkupRecolorsRef,
-  } = logic;
-  if (event.type === "removeHighlight") {
-    const annotation = getEmbedPdfCapability<AnnotationCapability>(
-      registryRef.current,
-      "annotation",
-    );
-    const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-      registryRef.current,
-      "document-manager",
-    );
-    const documentId = getEmbedPdfActiveDocumentId({
-      documentManager,
-    });
-    if (!annotation || !documentId) {
-      return;
-    }
-
-    pendingEmbedPdfSelectorDeletesRef.current.add(event.contentId);
-    deleteEmbedPdfSelectorAnnotations({
-      annotation: annotation.forDocument(documentId),
-      selectorId: event.contentId,
-    });
-    queueMicrotask(() => {
-      pendingEmbedPdfSelectorDeletesRef.current.delete(event.contentId);
-    });
-    return;
-  }
-
-  if (event.type === "pdfImageSelectionCreateRequested") {
-    const pendingSelection = pendingPdfImageSelectionsRef.current.get(
-      event.selectionId,
-    );
-    if (!pendingSelection) {
-      return;
-    }
-
-    pendingPdfImageSelectionsRef.current.delete(event.selectionId);
-    void (async () => {
-      const render = getEmbedPdfCapability<RenderCapability>(
-        registryRef.current,
-        "render",
-      );
-      const selector = await saveEmbedPdfPaintedAnnotationSelector({
-        annotation:
-          event.color != null
-            ? applyEmbedPdfAnnotationAppearancePatch(
-                pendingSelection.annotation,
-                {
-                  color: getHighlightColorValue({
-                    color: event.color,
-                    context,
-                  }),
-                },
-              )
-            : pendingSelection.annotation,
-        render,
-        documentId: pendingSelection.documentId,
-        context,
-        resolvedDocument,
-      });
-      if (!selector) {
-        return;
-      }
-
-      await openPdfImageSelectorReference({
-        selector,
-        event,
-        context,
-      });
-      context.events.emitDetached({
-        type: "highlightClicked",
-        contentId: selector.id,
-      });
-    })().catch((error) => {
-      context.services.logger.error("Failed to create PDF image selector", {
-        error,
-      });
-      reportPdfViewerError({
-        context,
-        error,
-        operation: "pdf-viewer:save-image-selector",
-        message: "Failed to save PDF highlight",
-      });
-    });
-    return;
-  }
-
-  if (event.type === "pdfImageSelectionColorChanged") {
-    const pendingSelection = pendingPdfImageSelectionsRef.current.get(
-      event.selectionId,
-    );
-    if (!pendingSelection) {
-      return;
-    }
-
-    const annotation = getEmbedPdfCapability<AnnotationCapability>(
-      registryRef.current,
-      "annotation",
-    );
-    const updatedAnnotation = applyEmbedPdfAnnotationAppearancePatch(
-      pendingSelection.annotation,
-      { color: event.colorValue },
-    );
-    pendingPdfImageSelectionsRef.current.set(event.selectionId, {
-      ...pendingSelection,
-      annotation: updatedAnnotation,
-    });
-    annotation?.forDocument(pendingSelection.documentId).updateAnnotations([
-      {
-        pageIndex: pendingSelection.annotation.pageIndex,
-        id: pendingSelection.annotation.id,
-        patch: buildEmbedPdfAnnotationColorPatch(
-          pendingSelection.annotation,
-          event.colorValue,
-        ),
-      },
-    ]);
-    return;
-  }
-
-  if (event.type === "pdfImageSelectionDismissed") {
-    const pendingSelection = pendingPdfImageSelectionsRef.current.get(
-      event.selectionId,
-    );
-    if (!pendingSelection) {
-      return;
-    }
-    pendingPdfImageSelectionsRef.current.delete(event.selectionId);
-    const annotation = getEmbedPdfCapability<AnnotationCapability>(
-      registryRef.current,
-      "annotation",
-    );
-    annotation
-      ?.forDocument(pendingSelection.documentId)
-      .deleteAnnotation(
-        pendingSelection.annotation.pageIndex,
-        pendingSelection.annotation.id,
-      );
-    return;
-  }
-
-  if (event.type === "pdfSelectorColorChanged") {
-    const annotation = getEmbedPdfCapability<AnnotationCapability>(
-      registryRef.current,
-      "annotation",
-    );
-    const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-      registryRef.current,
-      "document-manager",
-    );
-    const documentId = getEmbedPdfActiveDocumentId({
-      documentManager,
-    });
-    if (!annotation || !documentId) {
-      return;
-    }
-    const selector =
-      context.globalLogic.state.contentEntities[event.selectorId] ??
-      context.globalLogic.state.contentEntities[event.selectorId];
-    const annotationScope = annotation.forDocument(documentId);
-    const mergedContentEntities = {
-      ...context.globalLogic.state.contentEntities,
-      ...context.globalLogic.state.contentEntities,
-    };
-    if (
-      updateSelectedEmbedPdfSelectorAnnotationsColor({
-        annotation: annotationScope,
-        contentEntities: mergedContentEntities,
-        selectorId: event.selectorId,
-        color: event.colorValue,
-      })
-    ) {
-      return;
-    }
-    if (
-      selector?.type === "selector" &&
-      selector.selector_type === "text_selector"
-    ) {
-      const existingAnnotationIds = annotationScope
-        .getAnnotations()
-        .filter(
-          (trackedAnnotation) =>
-            getPdfAnnotationSelectorId(trackedAnnotation.object) ===
-            selector.id,
-        )
-        .map((trackedAnnotation) => trackedAnnotation.object.id);
-
-      if (existingAnnotationIds.length === 0) {
-        context.events.emitDetached({
-          type: "rerenderHighlights",
-        });
-        return;
-      }
-
-      pendingEmbedPdfTextMarkupRecolorsRef.current.set(selector.id, {
-        selectorId: selector.id,
-        annotationIds: new Set(existingAnnotationIds),
-      });
-
-      if (
-        !deleteEmbedPdfSelectorAnnotations({
-          annotation: annotationScope,
-          selectorId: selector.id,
-        })
-      ) {
-        pendingEmbedPdfTextMarkupRecolorsRef.current.delete(selector.id);
-      }
-      return;
-    }
-
-    updateEmbedPdfSelectorAnnotationsColor({
-      annotation: annotationScope,
-      selectorId: event.selectorId,
-      color: event.colorValue,
-    });
-    return;
-  }
 }
 
 /** How long the reader waits for the first page image once the pages are laid out. */
@@ -1265,8 +858,25 @@ function handleEmbedPdfReady(
 
 const PDF_RENDERER_VIEWER_ACTIONS: PdfRendererViewerActions = {
   handleReady: handleEmbedPdfReady,
-  handleKeyDown: handlePdfKeyDown,
-  handleViewerEvent: handlePdfViewerEvent,
+  handleKeyDown: (rendererLogic, event) =>
+    handlePdfKeyDown({
+      context: rendererLogic.inputs.context,
+      registryRef: rendererLogic.registryRef,
+      pendingPdfImageSelectionsRef: rendererLogic.pendingPdfImageSelectionsRef,
+      event,
+    }),
+  handleViewerEvent: (rendererLogic, event) =>
+    handlePdfViewerEvent({
+      context: rendererLogic.inputs.context,
+      resolvedDocument: rendererLogic.inputs.resolvedDocument,
+      registryRef: rendererLogic.registryRef,
+      pendingEmbedPdfSelectorDeletesRef:
+        rendererLogic.pendingEmbedPdfSelectorDeletesRef,
+      pendingPdfImageSelectionsRef: rendererLogic.pendingPdfImageSelectionsRef,
+      pendingEmbedPdfTextMarkupRecolorsRef:
+        rendererLogic.pendingEmbedPdfTextMarkupRecolorsRef,
+      event,
+    }),
 };
 
 export const PdfDocumentRenderer: FC<PdfDocumentRendererProps> = ({

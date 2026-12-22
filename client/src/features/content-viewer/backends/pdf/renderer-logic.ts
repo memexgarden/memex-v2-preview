@@ -50,8 +50,8 @@ export type PdfViewerEvent = Parameters<
 >[0];
 
 /**
- * The renderer's EmbedPDF actions for keyboard input and viewer events. They
- * live in the renderer module next to the EmbedPDF helpers they use.
+ * The renderer's EmbedPDF actions for keyboard input and viewer events. The
+ * renderer module connects them to the EmbedPDF operations in utils/.
  */
 export type PdfRendererViewerActions = {
   handleReady(logic: PdfDocumentRendererLogic, registry: PluginRegistry): void;

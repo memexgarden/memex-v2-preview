@@ -35,7 +35,7 @@ export type PendingEmbedPdfImageSelection = {
   hasBeenSelected?: boolean;
 };
 
-type PendingEmbedPdfTextMarkupRecolor = {
+export type PendingEmbedPdfTextMarkupRecolor = {
   selectorId: string;
   annotationIds: Set<string>;
 };
