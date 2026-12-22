@@ -22,7 +22,6 @@ import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
 // web.tsx and grid-card-height-model.ts are over the size limit and keep this import path.
 export type { SearchSnippet } from "./search-logic-types";
-import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
@@ -44,7 +43,6 @@ export {
 import type { ViewExpression } from "@app/common/features/views/types";
 import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
-import { getImportableWebUrls } from "./web-url-import";
 import { SearchPerformanceTracker } from "./search-performance-tracker";
 import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
 import {
@@ -61,7 +59,6 @@ import type {
   SearchLogicState,
   SearchFilterSearchMode,
   SearchNotesViewState,
-  SearchQuerySubmissionResult,
   SearchLogicProps,
 } from "./search-logic-types";
 import {
@@ -79,10 +76,6 @@ import {
   isDashboardFilterSidebarMode,
 } from "../../utils/search-initial-filter-state";
 import { shouldRefreshSearchInputs } from "../../utils/search-input-refresh";
-import {
-  isSharedSearchMode,
-  mapSearchDefinitionToState,
-} from "../../utils/search-shared-definition";
 import {
   createInitialSearchState,
   getInitialDashboardSearchState,
@@ -121,6 +114,7 @@ import { createSearchLoadTriggers } from "./search-load-triggers";
 import { createSearchFilterUpdates } from "./search-filter-updates";
 import { createSearchFilterActions } from "./search-filter-actions";
 import { createSearchDashboardViews } from "./search-dashboard-views";
+import { createSearchQuerySubmission } from "./search-query-submission";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -286,7 +280,7 @@ export class SearchLogic extends Logic<
     mutations: () => this.mutations,
     nav: () => this.nav,
     submitQuery: (...args) => this.submitQuery(...args),
-    submitCurrentQuery: (...args) => this.submitCurrentQuery(...args),
+    submitCurrentQuery: (...args) => this.query.submitCurrentQuery(...args),
     submitDraftQuery: (...args) => this.submitDraftQuery(...args),
   });
   private readonly filterOptions = createSearchFilterOptions({
@@ -351,6 +345,21 @@ export class SearchLogic extends Logic<
     applyDashboardSearchCacheOverrides: (...args) =>
       this.applyDashboardSearchCacheOverrides(...args),
     filterUpdates: () => this.filterUpdates,
+  });
+  private readonly query = createSearchQuerySubmission({
+    ...this.core,
+    runtime: this.runtime,
+    source: () => this.source,
+    loadContent: (...args) => this.loadContent(...args),
+    selection: () => this.selection,
+    mobileShare: () => this.mobileShare,
+    persist: () => this.persist,
+    nav: () => this.nav,
+    keyboard: () => this.keyboard,
+    filterUpdates: () => this.filterUpdates,
+    streams: () => this.streams,
+    topBar: () => this.topBar,
+    startStreamedSearch: (...args) => this.startStreamedSearch(...args),
   });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
@@ -1524,7 +1533,6 @@ export class SearchLogic extends Logic<
     return this.selection.setDragSelection(selection);
   }
   private libraryBrowseCursor?: string;
-  private hasPendingDraftQuerySubmit = false;
   dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
   setMultiSelectActionMenuOpen = this.selection.setMultiSelectActionMenuOpen;
   setMultiSelectTagPickerOpen = this.selection.setMultiSelectTagPickerOpen;
@@ -2520,142 +2528,13 @@ export class SearchLogic extends Logic<
       throw e;
     }
   };
-
-  private submitCurrentQuery = async (): Promise<void> => {
-    if (
-      this.source.getActivePageScopeContentEntityId() != null ||
-      this.state.searchMode === "lexical"
-    ) {
-      await this.loadContent();
-      return;
-    }
-
-    if (this.state.query.trim() !== "") {
-      await this.runHybridSearch();
-      return;
-    }
-
-    await this.loadContent();
-  };
-
-  hasImportableQueryUrls(query: string = this.state.query): boolean {
-    return getImportableWebUrls(query).length > 0;
+  hasImportableQueryUrls(query?: string): boolean {
+    return this.query.hasImportableQueryUrls(query);
   }
-
-  submitQuery = async (): Promise<SearchQuerySubmissionResult> => {
-    if (
-      isSharedSearchMode({
-        ...this.deps,
-        ...this.currentInputs,
-      })
-    ) {
-      await this.submitCurrentQuery();
-      return "submitted";
-    }
-
-    const importableQueryUrls = getImportableWebUrls(this.state.query);
-    if (importableQueryUrls.length > 0) {
-      this.selection.setSelectionViewActive(false);
-      void this.importSharedUrls(importableQueryUrls).catch((error) => {
-        this.deps.services.logger.error("Failed to import shared URLs", {
-          error,
-        });
-      });
-      this.setState({
-        query: "",
-        draftQuery: "",
-        selectedIndex: undefined,
-        isVectorSearchRequired: false,
-      });
-      this.persist.persistDashboardSearchState();
-      return "imported-urls";
-    }
-
-    await this.submitCurrentQuery();
-    return "submitted";
-  };
-
-  submitDraftQuery = async (): Promise<void> => {
-    if (this.hasPendingDraftQuerySubmit) {
-      return;
-    }
-
-    // The editor can surface the same Enter press through both keydown and
-    // confirm callbacks, so coalesce synchronous duplicates into one submit.
-    this.hasPendingDraftQuerySubmit = true;
-    queueMicrotask(() => {
-      this.hasPendingDraftQuerySubmit = false;
-    });
-
-    const selectedEntity = this.nav.getSelectedNavigableResult();
-    if (selectedEntity) {
-      this.handleSelect(selectedEntity);
-      return;
-    }
-
-    // No await until the search has set its loading state: React then
-    // renders the new query and the skeleton in one commit, instead of
-    // first re-rendering every old card with the new query.
-    const nextQuery = this.state.draftQuery;
-    this.setQuery(nextQuery);
-
-    if (nextQuery.trim().length === 0) {
-      const selectedEntity = this.nav.getSelectedNavigableResult();
-      if (selectedEntity) {
-        this.handleSelect(selectedEntity);
-        return;
-      }
-    }
-
-    await this.submitQuery();
-  };
-
-  setQuery = (query: string): void => {
-    if (this.state.isSharedQueryLocked) {
-      return;
-    }
-
-    if (this.state.query === query) {
-      return;
-    }
-
-    const trimmedQuery = query.trim();
-    const isVectorSearchRequired =
-      this.state.searchMode === "hybrid" && trimmedQuery !== "";
-
-    this.selection.setSelectionViewActive(false);
-    this.setState({
-      query,
-      draftQuery: query,
-      selectedIndex: undefined,
-      isVectorSearchRequired,
-    });
-    this.persist.persistDashboardSearchState();
-  };
-
-  setSearchDefinition = async (definition: SharedSearchScopeDefinition) => {
-    const mappedState = mapSearchDefinitionToState(definition);
-    const isVectorSearchRequired =
-      this.state.searchMode === "hybrid" && mappedState.query.trim() !== "";
-
-    this.selection.setSelectionViewActive(false);
-    this.setState({
-      query: mappedState.query,
-      draftQuery: mappedState.draftQuery,
-      selectedIndex: undefined,
-      isVectorSearchRequired,
-      startDate: mappedState.startDate,
-      endDate: mappedState.endDate,
-      relativeTimeRange: "all-time",
-      contentTypes: mappedState.contentTypes,
-      excludedContentTypes: mappedState.excludedContentTypes,
-      selectedTagIds: mappedState.selectedTagIds,
-      tagFilterMode: mappedState.tagFilterMode,
-      sortBy: mappedState.sortBy,
-    });
-    this.events.emitDetached({ type: "stateChanged", state: this.state });
-    await this.loadContent();
-  };
+  submitQuery = this.query.submitQuery;
+  submitDraftQuery = this.query.submitDraftQuery;
+  setQuery = this.query.setQuery;
+  setSearchDefinition = this.query.setSearchDefinition;
   selectDashboardView = this.views.selectDashboardView;
   selectDashboardContentScope = this.views.selectDashboardContentScope;
   setStartDate = this.filterUpdates.setStartDate;
@@ -2687,108 +2566,9 @@ export class SearchLogic extends Logic<
   setViewWidth = this.container.setViewWidth;
   showNotes = this.view.showNotes;
   hideNotes = this.view.hideNotes;
-
-  setRelevanceThreshold = (threshold: number) => {
-    this.filterUpdates.applySearchFilterStateUpdates({
-      relevanceThreshold: threshold,
-    });
-  };
-
-  confirmRelevanceThreshold = () => {
-    if (this.state.query.trim()) {
-      this.searchPerformance.noteFilterChange();
-      void this.filterUpdates.runLatestFilterSidebarSearchAfterUiPaint(() =>
-        this.runHybridSearch({ performance: "filter-change" }),
-      );
-    }
-  };
-
-  runHybridSearch = async (
-    options: { performance?: SearchPerformanceTrigger } = {},
-  ) => {
-    const signal = this.signal;
-    if (signal.aborted) {
-      return;
-    }
-    const searchId = ++this.runtime.latestSearchId;
-    const performanceRequestId = this.searchPerformance.startSearch(
-      options.performance ?? "submit",
-    );
-    if (this.runtime.activeSearchStreams.size > 0) {
-      await this.streams.abortActiveSearchStreams();
-    }
-    if (signal.aborted || searchId !== this.runtime.latestSearchId) {
-      return;
-    }
-    this.streams.resetAnnotationHydrationTracking();
-    this.setState({
-      loadState: "running",
-      loadMoreState: "pristine",
-      errorMessage: null,
-    });
-
-    try {
-      const query = this.state.query.trim();
-      const pageSize = this.topBar.shouldEnableRerankForSearchDepth(query)
-        ? DEFAULT_SEARCH_LIMIT
-        : getSearchResultPageSize(query);
-      const activePageScopeContentEntityId =
-        this.source.getActivePageScopeContentEntityId();
-      const isPageScope = activePageScopeContentEntityId != null;
-      const requestContentEntityIds =
-        this.currentInputs.contentEntitySet?.ids ??
-        (activePageScopeContentEntityId != null
-          ? [activePageScopeContentEntityId]
-          : undefined);
-      const allContentSearchSourceParams =
-        this.source.getAllContentSearchSourceParams();
-      const scopeExpression =
-        isPageScope || this.state.selectedViewId
-          ? undefined
-          : buildPostViewFilterScopeExpression(this.state);
-
-      await this.startStreamedSearch(
-        {
-          query,
-          siteDomains: isPageScope ? [] : this.state.selectedDomains,
-          searchMode: "hybrid",
-          enableRerank: this.topBar.shouldEnableRerankForSearchDepth(query),
-          rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
-          ...(!isPageScope && this.state.selectedNamedEntityIds.length > 0
-            ? { namedEntityIds: this.state.selectedNamedEntityIds }
-            : {}),
-          scopeExpression,
-          ...(requestContentEntityIds
-            ? { contentEntityIds: requestContentEntityIds }
-            : {}),
-          ...allContentSearchSourceParams,
-          ...(!isPageScope && this.state.selectedViewId
-            ? { viewIds: [this.state.selectedViewId] }
-            : {}),
-          sortBy: this.state.sortBy,
-          relevanceThreshold: this.state.relevanceThreshold / 10,
-          includeChunkContext: true,
-          limit: pageSize,
-          offset: 0,
-        },
-        {
-          query,
-          searchId,
-          mode: "replace",
-          performanceRequestId,
-        },
-      );
-    } catch (e) {
-      if (searchId === this.runtime.latestSearchId) {
-        this.searchPerformance.markError(performanceRequestId);
-        this.setState({
-          loadState: "error",
-          errorMessage: normalizeErrorMessage(e, "Search failed"),
-        });
-      }
-      throw e;
-    }
-  };
+  setRelevanceThreshold = this.query.setRelevanceThreshold;
+  confirmRelevanceThreshold = this.query.confirmRelevanceThreshold;
+  runHybridSearch = this.query.runHybridSearch;
   deleteEntity = this.mutations.deleteEntity;
   addTag = this.mutations.addTag;
   addTags = this.mutations.addTags;
