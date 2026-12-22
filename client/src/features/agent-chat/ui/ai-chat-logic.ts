@@ -23,7 +23,6 @@ import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-
 
 import { MemexEditorRef } from "@/features/editor/ui";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
-import { emitErrorToContentScript } from "@/content-script/events";
 import {
   ContentEntity,
   PageEntity,
@@ -42,7 +41,6 @@ import type {
 import { getPromptTemplateContent } from "@app/common/features/prompt-templates/utils";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import { replaceStoredTokensWithPromptReferences } from "@app/common/features/ai-chat/utils/reference-tokens";
-import { convertMarkdownToEditorContent } from "../utils/markdown-to-editor-content";
 import type { SteeredMessage } from "./steered-messages";
 import {
   copyEditorContent,
@@ -51,11 +49,7 @@ import {
 import type { AIChatStreamRequest } from "../logic/types";
 import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
-import { buildSharedAskPath } from "@app/common/features/sharing/shared-link-url";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { copyTextToClipboard } from "@/utils/clipboard";
 import { getMessageMarkdown } from "./timeline/message-text";
-import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
@@ -83,8 +77,6 @@ import {
   parseModelSelectionValue,
 } from "./model-selection";
 import {
-  EMPTY_DOC,
-  normalizeResponseNoteReferenceBlocks,
   isEmptyJsonDoc,
   appendPromptTemplateToDraftContent,
 } from "./chat-content-helpers";
@@ -172,7 +164,21 @@ import {
   refreshProviderRuntimeConnection,
   updateAIChatConfig,
 } from "./ai-chat-provider-models";
+import {
+  createNoteFromMessage,
+  openOrCreateResponseNote,
+  openResponseNote,
+} from "./ai-chat-response-notes";
+import {
+  dismissSendMessageError,
+  handleSendMessageError,
+} from "./ai-chat-send-errors";
 import { sendMessage } from "./ai-chat-send-message";
+import {
+  buildPublicSharedThreadUrl,
+  createSharedThreadLink,
+  loadSharedThreadLinks,
+} from "./ai-chat-share-link";
 import { performStream } from "./ai-chat-stream-response";
 import { detachActiveStream, stopStream } from "./ai-chat-stream-sessions";
 import {
@@ -255,6 +261,7 @@ export class AIChatLogic extends Logic<
     queuedFollowUpEditStash: null,
     threadRequest: new LatestRequest(this.requestOwner),
     messageEditSnapshots: new Map<string, JSONContent>(),
+    sharedThreadLinksRequest: new LatestRequest(this.requestOwner),
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -273,15 +280,21 @@ export class AIChatLogic extends Logic<
     continueReadOnlyThreadInNewThread: (...args) =>
       this.continueReadOnlyThreadInNewThread(...args),
     defaultChatModel: () => this.defaultChatModel,
+    ensureCurrentPageReferenceTitleInCache: (...args) =>
+      this.ensureCurrentPageReferenceTitleInCache(...args),
     ensureReferenceCounterForRenderedContentId: (...args) =>
       this.ensureReferenceCounterForRenderedContentId(...args),
     generateThreadId: (...args) => this.generateThreadId(...args),
+    getCurrentPageContentId: (...args) => this.getCurrentPageContentId(...args),
     getCurrentPageThreadHistoryContentId: (...args) =>
       this.getCurrentPageThreadHistoryContentId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
     getLiveGlobalState: (...args) => this.getLiveGlobalState(...args),
+    getMessageContentForCopy: (...args) =>
+      this.getMessageContentForCopy(...args),
     getSendableChatModelId: (...args) => this.getSendableChatModelId(...args),
-    handleSendMessageError: (...args) => this.handleSendMessageError(...args),
+    handleSendMessageError: (...args) =>
+      handleSendMessageError(this.ctx, ...args),
     hasExplicitChatModelSelection: () => this.hasExplicitChatModelSelection,
     hasValidOpenRouterApiKey: () => this.hasValidOpenRouterApiKey,
     insufficientCreditsDisplayMessage: () =>
@@ -312,7 +325,6 @@ export class AIChatLogic extends Logic<
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
-  private sharedThreadLinksRequest = new LatestRequest(this.requestOwner);
   private cancelConfirmOnceModelLoaded: (() => void) | null = null;
   private agentActivityClock: ReturnType<typeof requestAnimationFrame> | null =
     null;
@@ -688,7 +700,7 @@ export class AIChatLogic extends Logic<
       ...instantSendBypass,
       userActionId: options?.userActionId,
     }).catch((error) =>
-      this.handleSendMessageError(error, "AI chat send message UI failed"),
+      handleSendMessageError(this.ctx, error, "AI chat send message UI failed"),
     );
 
     if (!((isFirstMessageInEmptyArray && isFirstMessage) || isLastMessage)) {
@@ -922,125 +934,18 @@ export class AIChatLogic extends Logic<
       isShareDropdownOpen: true,
       shareAnchorElement: this.shareButtonMutableRef.current,
     });
-    void this.loadSharedThreadLinks();
+    void loadSharedThreadLinks(this.ctx);
   };
 
   closeShareDropdown = (): void =>
     this.setState({ isShareDropdownOpen: false });
 
-  private getCurrentSharedThreadLink(): SharedLibraryEntryLinkListItem | null {
-    return this.state.threadId
-      ? (this.state.sharedThreadLinks.find(
-          (link) => link.contentId === this.state.threadId,
-        ) ?? null)
-      : null;
-  }
-
   buildPublicSharedThreadUrl = (
     token: string,
     threadId = this.state.threadId,
-  ): string =>
-    threadId
-      ? getMemexUrl(
-          buildSharedAskPath({
-            threadContentEntityId: threadId,
-            inviteToken: token,
-          }),
-        )
-      : getMemexUrl(`/invite?key=${encodeURIComponent(token)}`);
+  ): string => buildPublicSharedThreadUrl(this.ctx, token, threadId);
 
-  private async loadSharedThreadLinks(): Promise<void> {
-    const signal = this.sharedThreadLinksRequest.start();
-    this.setState({
-      sharedThreadLinksLoadState: "running",
-      sharedThreadLinksLoadError: null,
-    });
-    try {
-      const result =
-        await this.deps.bgModules.search.listSharedLibraryEntryLinks({
-          accessMode: "public_link",
-          ...(this.state.threadId ? { contentId: this.state.threadId } : {}),
-          contentType: "chatThread",
-        });
-      if (signal.aborted) return;
-      this.setState({
-        sharedThreadLinks: result.links.filter(
-          (link) => link.accessMode === "public_link",
-        ),
-      });
-      this.setState({ sharedThreadLinksLoadState: "success" });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.setState({
-        sharedThreadLinksLoadState: "error",
-        sharedThreadLinksLoadError:
-          error instanceof Error
-            ? error.message
-            : "Failed to load shared thread links",
-      });
-    }
-  }
-
-  createSharedThreadLink = (): void => {
-    if (this.state.shareCreationState === "running") return;
-    const currentSharedThreadLink = this.getCurrentSharedThreadLink();
-    if (currentSharedThreadLink) {
-      const shareUrl = this.buildPublicSharedThreadUrl(
-        currentSharedThreadLink.publicToken,
-      );
-      this.setState({ shareUrl });
-      void this.executeTask("shareCreation", async () => {
-        await copyTextToClipboard(this.deps.services.clipboard, shareUrl).catch(
-          () => undefined,
-        );
-      });
-      return;
-    }
-    const canShare =
-      !this.currentInputs.readOnly &&
-      Boolean(this.state.threadId) &&
-      this.state.messages.some(
-        (message) => message.llmMessage?.role === "assistant",
-      ) &&
-      !this.state.isStreaming &&
-      this.state.threadLoadState !== "running";
-    const threadId = this.state.threadId;
-    if (!threadId || !canShare) return;
-    void this.executeTask("shareCreation", async () => {
-      try {
-        const sharedLink =
-          await this.deps.bgModules.search.ensureSharedLibraryEntryLink({
-            contentId: threadId,
-            accessMode: "public_link",
-          });
-        if (!sharedLink.publicToken)
-          throw new Error("The shared thread link was not returned");
-        const shareUrl = this.buildPublicSharedThreadUrl(
-          sharedLink.publicToken,
-        );
-        this.setState({
-          shareUrl,
-          sharedThreadLinks: [
-            sharedLink,
-            ...this.state.sharedThreadLinks.filter(
-              (link) =>
-                link.sharedResourceId !== sharedLink.sharedResourceId &&
-                link.contentId !== sharedLink.contentId,
-            ),
-          ],
-        });
-        await copyTextToClipboard(this.deps.services.clipboard, shareUrl).catch(
-          () => undefined,
-        );
-      } catch (error) {
-        throw new Error(
-          error instanceof Error
-            ? error.message
-            : "Failed to create shared thread link",
-        );
-      }
-    });
-  };
+  createSharedThreadLink = (): void => createSharedThreadLink(this.ctx);
 
   get shareButtonRef(): HTMLButtonElement | null {
     return this.shareButtonMutableRef.current;
@@ -1515,7 +1420,7 @@ export class AIChatLogic extends Logic<
       this.requestOwner = signal;
       this.fields.threadRequest = new LatestRequest(signal);
       this.fields.availableModelsRequest = new LatestRequest(signal);
-      this.sharedThreadLinksRequest = new LatestRequest(signal);
+      this.fields.sharedThreadLinksRequest = new LatestRequest(signal);
     }
     // Reconcile viewer-only streaming flags if cleanup detached a stream
     // while the Logic was closed and unable to commit setState.
@@ -1637,7 +1542,8 @@ export class AIChatLogic extends Logic<
             bypassClientActionGate: event.bypassClientActionGate,
           });
         })().catch((error) =>
-          this.handleSendMessageError(
+          handleSendMessageError(
+            this.ctx,
             error,
             "Agent chat send message event failed",
           ),
@@ -1812,67 +1718,13 @@ export class AIChatLogic extends Logic<
     ]);
   }
 
-  dismissSendMessageError = (): void => {
-    if (this.state.sendMessageError == null) return;
-    this.setState({ sendMessageError: null });
-  };
+  dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
 
   handleSendMessageError(
     error: unknown,
     context: string = "AI chat send message failure",
   ) {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context,
-        errorClass: "red",
-      },
-    });
-    const message = error instanceof Error ? error.message : String(error);
-    const agentChat =
-      this.state.connectionStatus === "starting" && this.state.run == null
-        ? {
-            ...getAgentChatState(this.state),
-            connectionStatus: "error" as const,
-          }
-        : getAgentChatState(this.state);
-    this.syncAgentActivityClock(agentChat);
-    emitErrorToContentScript({
-      logger: this.deps.services.logger,
-      events: this.currentInputs.events,
-      message: `Failed to send AI chat message: ${message}`,
-    });
-    this.resetComposerInstantExecute();
-    // A send that failed after its reply placeholder was added shows the
-    // failure on that reply, as performStream does, instead of an empty row.
-    const messages = [...this.state.messages];
-    const placeholderIndex = messages.length - 2;
-    const placeholder = messages[placeholderIndex];
-    const hasReplyPlaceholder =
-      placeholder != null && placeholder.llmMessage == null;
-    if (hasReplyPlaceholder) {
-      const errorCode =
-        error != null && typeof error === "object"
-          ? ((error as { errorCode?: unknown; code?: unknown }).errorCode ??
-            (error as { errorCode?: unknown; code?: unknown }).code)
-          : undefined;
-      messages[placeholderIndex] = {
-        ...placeholder,
-        content: EMPTY_DOC,
-        llmMessage: { role: "assistant", content: "" },
-        error: message,
-        ...(typeof errorCode === "string" ? { errorCode } : {}),
-      };
-    }
-    this.setState({
-      isStreaming: false,
-      loadState: "error",
-      sendMessageError: hasReplyPlaceholder ? null : message,
-      streamingStage: null,
-      ...getAgentChatState(agentChat),
-      ...(hasReplyPlaceholder ? { messages } : {}),
-    });
+    return handleSendMessageError(this.ctx, error, context);
   }
 
   private normalizeRuntimeReferenceId(
@@ -2113,126 +1965,18 @@ export class AIChatLogic extends Logic<
     return generateUUID();
   }
 
-  private getResponseNoteTargetContentId(): ContentEntity["id"] | null {
-    const currentContentId = this.getCurrentPageContentId();
-    if (currentContentId) {
-      this.ensureCurrentPageReferenceTitleInCache(currentContentId);
-      return currentContentId;
-    }
-
-    return this.state.threadId ?? null;
-  }
-
-  private buildNoteContentFromMessage(message: ChatMessageEntity): JSONContent {
-    const content = this.getMessageContentForCopy(message);
-    if (typeof content === "string") {
-      return {
-        type: "doc",
-        content: convertMarkdownToEditorContent(content),
-      };
-    }
-
-    const clonedContent = JSON.parse(JSON.stringify(content)) as JSONContent;
-    if (clonedContent.type === "doc") {
-      return clonedContent;
-    }
-
-    return {
-      type: "doc",
-      content: [clonedContent],
-    };
-  }
-
-  private prepareResponseNoteContentForSave(params: {
-    content: JSONContent;
-  }): JSONContent {
-    return normalizeResponseNoteReferenceBlocks(params.content);
-  }
-
-  createNoteFromMessage = async (
-    messageId: ChatMessageEntity["id"],
-  ): Promise<void> => {
-    const message = this.state.messages.find((m) => m.id === messageId);
-    if (message?.llmMessage?.role !== "assistant") {
-      return;
-    }
-
-    const existingNote = this.state.responseNotesByMessageId[messageId];
-    if (existingNote != null) {
-      return;
-    }
-
-    const targetContentId = this.getResponseNoteTargetContentId();
-    if (!targetContentId) {
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "No content found to attach this note to.",
-      });
-      return;
-    }
-
-    const noteId = generateUUID();
-    const noteContent = this.prepareResponseNoteContentForSave({
-      content: this.buildNoteContentFromMessage(message),
-    });
-    this.setState({
-      responseNotesByMessageId: {
-        ...this.state.responseNotesByMessageId,
-        [messageId]: { noteId, targetContentId },
-      },
-    });
-
-    try {
-      await this.deps.globalLogic.saveNoteToPage(
-        noteContent,
-        targetContentId,
-        noteId,
-        false,
-      );
-    } catch (error) {
-      const { [messageId]: _failedNote, ...remainingNotes } =
-        this.state.responseNotesByMessageId;
-      this.setState({ responseNotesByMessageId: remainingNotes });
-      throw error;
-    }
-  };
+  createNoteFromMessage = (messageId: ChatMessageEntity["id"]): Promise<void> =>
+    createNoteFromMessage(this.ctx, messageId);
 
   openOrCreateResponseNote(
     messageId: ChatMessageEntity["id"],
     hasResponseNote: boolean,
   ): void {
-    if (hasResponseNote) {
-      this.openResponseNote(messageId);
-      return;
-    }
-
-    void this.createNoteFromMessage(messageId);
+    return openOrCreateResponseNote(this.ctx, messageId, hasResponseNote);
   }
 
-  openResponseNote = (messageId: ChatMessageEntity["id"]): void => {
-    const note = this.state.responseNotesByMessageId[messageId];
-    if (note == null) {
-      return;
-    }
-
-    if (this.currentInputs.displayContext === "dashboard") {
-      this.currentInputs.events.emitDetached({
-        type: "showNotes",
-        contentEntityId: note.targetContentId,
-        initialEditNoteId: note.noteId,
-      });
-      return;
-    }
-
-    this.currentInputs.events.emitDetached({
-      type: "sidebarOpen",
-      tab: "notes",
-      forceOpen: true,
-      initialEditNoteId: note.noteId,
-      notesContentEntityId: note.targetContentId,
-    });
-  };
+  openResponseNote = (messageId: ChatMessageEntity["id"]): void =>
+    openResponseNote(this.ctx, messageId);
 
   hideThreadHistory() {
     this.setState({
