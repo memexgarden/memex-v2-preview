@@ -149,6 +149,7 @@ export class KindleNotebookSyncButtonLogic extends Logic<
         bridgeService: this.currentInputs.bridgeService,
         marketplaceDomain: this.currentInputs.marketplaceDomain,
       }).catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so its failure is reported after cleanup.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

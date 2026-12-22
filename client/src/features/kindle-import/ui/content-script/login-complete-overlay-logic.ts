@@ -137,6 +137,7 @@ export class KindleLoginCompleteOverlayLogic extends Logic<
         })
         .then(() => {
           if (displayMode !== "popup") {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: onClose() above closes this overlay, so the owner always learns of the started sync after cleanup.
             this.currentInputs.onFirstSyncStarted?.({
               marketplaceDomain: this.currentInputs.marketplaceDomain,
               syncsPerDay,
@@ -151,10 +152,12 @@ export class KindleLoginCompleteOverlayLogic extends Logic<
         })
         .then(() => {
           if (displayMode === "popup") {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the popup closes itself as the last step of the sync that the user started.
             this.deps.browserWindow.close();
           }
         })
         .catch((error) => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: onClose() above can close this overlay, and the failed sync start of the user is still reported.
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -170,6 +173,7 @@ export class KindleLoginCompleteOverlayLogic extends Logic<
               type: "error",
             });
           }
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: onClose() above can close this overlay, and the failed sync start of the user is still logged.
           this.deps.services.logger.error(
             "First Kindle sync could not be started",
             { error },
