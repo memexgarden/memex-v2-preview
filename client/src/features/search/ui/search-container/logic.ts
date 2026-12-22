@@ -1,8 +1,6 @@
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { SearchFilterFoldingLogic } from "./filter-folding-logic";
-import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { createEmptySearchResultsRelatedContent } from "../../utils/enrich-search-results-related-content";
@@ -52,13 +50,6 @@ export {
   clampSearchResultsGridColumnCount,
   type SearchResultsGridLayout,
 } from "./grid-layout";
-import {
-  getSearchResultEntityUrl,
-  getSearchResultLinkUrl,
-  openUrlInMobileBrowser,
-  shouldOpenResultInMobileBrowser,
-  type OpenSearchResultContext,
-} from "./open-search-result";
 import type {
   ViewExpression,
   ViewEntity,
@@ -94,7 +85,6 @@ import type {
   PersistedDashboardContentScope,
 } from "./filter-sidebar-model";
 import type {
-  KeyboardEventLike,
   SearchLogicEvents,
   SearchLogicState,
   SearchFilterCommitStateUpdates,
@@ -115,10 +105,7 @@ import {
   SHOULD_LOG_SEARCH_DEBUG,
   logSearchDebug,
 } from "../../utils/search-debug-log";
-import {
-  getSearchResultContentEntityId,
-  getSearchEntityTitle,
-} from "../../utils/search-result-entities";
+import { getSearchEntityTitle } from "../../utils/search-result-entities";
 import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
 import {
   getDefaultDashboardExcludedContentTypes,
@@ -164,6 +151,7 @@ import { createSearchResultClipboard } from "./search-result-clipboard";
 import { createSearchResultMutations } from "./search-result-mutations";
 import { createSearchResultList } from "./search-result-list";
 import { createSearchResultNavigation } from "./search-result-navigation";
+import { createSearchResultKeyboard } from "./search-result-keyboard";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -303,7 +291,7 @@ export class SearchLogic extends Logic<
     selection: () => this.selection,
     merges: () => this.merges,
     getOpenSearchResultContext: (...args) =>
-      this.getOpenSearchResultContext(...args),
+      this.keyboard.getOpenSearchResultContext(...args),
     agent: () => this.agent,
     addTagFilterAndOpenSidebar: (...args) =>
       this.addTagFilterAndOpenSidebar(...args),
@@ -322,6 +310,15 @@ export class SearchLogic extends Logic<
     resultList: () => this.resultList,
     selection: () => this.selection,
     loadMore: (...args) => this.loadMore(...args),
+  });
+  private readonly keyboard = createSearchResultKeyboard({
+    ...this.core,
+    runtime: this.runtime,
+    mutations: () => this.mutations,
+    nav: () => this.nav,
+    submitQuery: (...args) => this.submitQuery(...args),
+    submitCurrentQuery: (...args) => this.submitCurrentQuery(...args),
+    submitDraftQuery: (...args) => this.submitDraftQuery(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -4372,200 +4369,12 @@ export class SearchLogic extends Logic<
   navigateUp = this.nav.navigateUp;
   navigateLeft = this.nav.navigateLeft;
   navigateRight = this.nav.navigateRight;
-
-  private getOpenSearchResultContext(): OpenSearchResultContext {
-    return {
-      displayContext: this.currentInputs.displayContext,
-      dashboardViewType: this.currentInputs.dashboardViewType,
-      globalLogic: this.deps.globalLogic,
-      runtimeConfig: this.deps.services.runtimeConfig,
-    };
-  }
-
-  getEntityUrl = (entity: ContentEntity): string | undefined =>
-    getSearchResultEntityUrl(entity, this.getOpenSearchResultContext());
-
-  getResultLinkUrl = (entity: SearchResultEntity): string | null =>
-    getSearchResultLinkUrl(entity, this.getOpenSearchResultContext());
-
-  handleSelect = (entity: SearchResultEntity) => {
-    if (this.currentInputs.onSelect) {
-      this.currentInputs.onSelect(entity);
-      return;
-    }
-
-    this.openResult(entity);
-  };
-
-  handleSelectSummary = async (entity: SearchResultEntity) => {
-    const requestSignal = this.runtime.summaryRequest.start();
-    if (requestSignal.aborted) {
-      return;
-    }
-
-    const contentEntityId = getSearchResultContentEntityId(entity);
-    this.setState({
-      selectSummaryState: "running",
-      selectSummaryError: null,
-    });
-
-    const outcome = await runTask({
-      name: "selectSummary",
-      signal: requestSignal,
-      deps: this.deps,
-      task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const searchChunkContext =
-              await this.deps.bgModules.pageInteractions.getPreferredSummaryChunkContext(
-                { contentEntityId },
-                { signal: requestSignal },
-              );
-            if (requestSignal.aborted) {
-              return;
-            }
-            this.setState({ selectSummaryState: "success" });
-            if (!requestSignal.aborted) {
-              this.handleSelect(
-                searchChunkContext != null
-                  ? { ...entity, searchChunkContext }
-                  : entity,
-              );
-            }
-          },
-          catch: (error) => error,
-        }),
-    });
-
-    if (
-      requestSignal.aborted ||
-      outcome.kind === "interrupted" ||
-      outcome.kind === "success"
-    ) {
-      return;
-    }
-
-    const error =
-      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    this.setState({
-      selectSummaryState: "error",
-      selectSummaryError: normalizeErrorMessage(error, "Search failed"),
-    });
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "search:select-summary",
-        errorClass: "yellow",
-      },
-    });
-    throw error;
-  };
-
-  handleYoutubeSegmentSelect = (entityId: string, offset: number) => {
-    const url = `https://www.youtube.com/watch?v=${entityId}&t=${Math.floor(
-      offset,
-    )}`;
-    if (shouldOpenResultInMobileBrowser()) {
-      openUrlInMobileBrowser(url, {
-        ...this.getOpenSearchResultContext(),
-        mobileBrowser: this.deps.services.mobileBrowser,
-      });
-      return;
-    }
-
-    window.open(url, "_blank");
-  };
-
-  handleKeyboardEvent = (
-    event: KeyboardEventLike,
-  ): Promise<boolean> | boolean => {
-    const { key } = event;
-    if (this.currentInputs.displayContext === "sidebar") {
-      event.stopPropagation?.();
-    }
-
-    if (
-      key === "Escape" ||
-      key === "ArrowDown" ||
-      key === "ArrowUp" ||
-      (this.state.viewMode === "grid" &&
-        (key === "ArrowLeft" || key === "ArrowRight")) ||
-      key === "Enter"
-    ) {
-      event.preventDefault?.();
-      event.stopPropagation?.();
-    }
-
-    if (key === "Escape") {
-      this.currentInputs.onEscape?.();
-      return true;
-    }
-
-    if (key === "ArrowDown") {
-      this.navigateDown({ select: event.shiftKey === true });
-      return true;
-    }
-
-    if (key === "ArrowUp") {
-      this.navigateUp({ select: event.shiftKey === true });
-      return true;
-    }
-
-    if (this.state.viewMode === "grid" && key === "ArrowLeft") {
-      this.navigateLeft({ select: event.shiftKey === true });
-      return true;
-    }
-
-    if (this.state.viewMode === "grid" && key === "ArrowRight") {
-      this.navigateRight({ select: event.shiftKey === true });
-      return true;
-    }
-
-    if (key === "Enter") {
-      const selectedEntity = this.nav.getSelectedNavigableResult();
-      if (selectedEntity) {
-        this.handleSelect(selectedEntity);
-        return true;
-      }
-
-      this.searchPerformance.noteSubmitKey(event.timeStamp);
-      if (this.state.query.trim() !== "") {
-        return this.submitQuery().then(() => true);
-      }
-
-      return this.submitCurrentQuery().then(() => true);
-    }
-
-    return false;
-  };
-
-  handleComposerInputKeyboardEvent = (
-    event: KeyboardEventLike,
-  ): Promise<boolean> | boolean => {
-    if (event.key === "ArrowDown" && this.state.selectedIndex == null) {
-      event.preventDefault?.();
-      event.stopPropagation?.();
-      this.focusResultIndex(0);
-      return true;
-    }
-
-    if (
-      event.key === "ArrowUp" ||
-      event.key === "ArrowLeft" ||
-      event.key === "ArrowRight"
-    ) {
-      return false;
-    }
-
-    if (event.key === "Enter") {
-      event.preventDefault?.();
-      event.stopPropagation?.();
-      this.searchPerformance.noteSubmitKey(event.timeStamp);
-      void this.submitDraftQuery();
-      return true;
-    }
-
-    return this.handleKeyboardEvent(event);
-  };
+  getEntityUrl = this.keyboard.getEntityUrl;
+  getResultLinkUrl = this.keyboard.getResultLinkUrl;
+  handleSelect = this.keyboard.handleSelect;
+  handleSelectSummary = this.keyboard.handleSelectSummary;
+  handleYoutubeSegmentSelect = this.keyboard.handleYoutubeSegmentSelect;
+  handleKeyboardEvent = this.keyboard.handleKeyboardEvent;
+  handleComposerInputKeyboardEvent =
+    this.keyboard.handleComposerInputKeyboardEvent;
 }
