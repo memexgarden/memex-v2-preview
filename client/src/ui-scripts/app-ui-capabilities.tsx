@@ -61,6 +61,7 @@ import {
   lazyMobileShareFlow,
   lazyNotesList,
   lazySearchContainer,
+  lazySearchResultCards,
   lazySelfHostingAdminPage,
   lazyServerUpdateNotice,
   lazyShareDisplayNameGate,
@@ -201,11 +202,11 @@ const ResultTemplateEditor = lazy(() =>
   })),
 );
 const KindleResultsViewer = lazy(() =>
-  import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing").then(
-    (module) => ({
-      default: module.KindleResultsViewer,
-    }),
-  ),
+  // The viewer shows the books as result cards, so both load together.
+  Promise.all([
+    import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing"),
+    lazySearchResultCards.load(),
+  ]).then(([module]) => ({ default: module.KindleResultsViewer })),
 );
 const KindleResultsSkeleton = lazy(() =>
   import("@/features/kindle-clippings/ui/kindle-results-toolbar").then(

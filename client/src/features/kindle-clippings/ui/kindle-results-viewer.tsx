@@ -10,7 +10,7 @@ import type { KindleClippingsBookExport } from "@app/common/features/kindle-clip
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { ExtUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import { UniversalResultCard } from "@/features/search/ui/result-cards";
+import { UniversalResultCard } from "@/ui-scripts/ui-capabilities";
 import type {
   KindleClippingCardEntity,
   KindleResultEntities,
