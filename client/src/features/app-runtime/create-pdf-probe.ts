@@ -6,6 +6,6 @@ export function createPdfProbe() {
   const dom = globalThis.chrome?.dom;
   return setupBrowserPdfViewerToolbarProbe({
     logger: new ConsoleLoggerService({ minLevel: "debug" }),
-    chromeDomApi: dom ? new ChromeShadowRootService(dom) : undefined,
+    chromeDomApi: dom ? new ChromeShadowRootService({ dom }) : undefined,
   });
 }

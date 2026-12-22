@@ -40,7 +40,8 @@ async function setupPage() {
   const pageId = mapPublicWebContentIdDeterministicSync({ externalId });
   const logger = new MemoryLoggerService();
   const dom = new HighlightDom({ document }, new CryptoService(crypto));
-  const renderer = new AnnotationHighlightingService(dom, {
+  const renderer = new AnnotationHighlightingService({
+    dom,
     logger,
     loadUserBubbles: async () => ({
       mountHighlightUserBubbles: (params) =>

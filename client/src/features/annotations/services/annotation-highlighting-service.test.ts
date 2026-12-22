@@ -103,10 +103,10 @@ describe("AnnotationHighlightingService drawings", () => {
   async function renderDrawing(
     onDrawingMove?: (selector: DrawingSelectorEntity) => Promise<void> | void,
   ) {
-    const service = new AnnotationHighlightingService(
-      new HighlightDom({ document }, new CryptoService(crypto)),
-      { logger },
-    );
+    const service = new AnnotationHighlightingService({
+      dom: new HighlightDom({ document }, new CryptoService(crypto)),
+      logger,
+    });
     const onDrawingDragStart = vi.fn();
     const onPostClick = vi.fn();
     const rendered = await Effect.runPromise(

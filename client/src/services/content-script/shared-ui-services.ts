@@ -27,7 +27,8 @@ export function buildSharedUIServices(deps: UIServicesDeps) {
   async function getRenderer() {
     const { AnnotationHighlightingService } =
       await import("@/features/annotations/services");
-    return (renderer ??= new AnnotationHighlightingService(dom, {
+    return (renderer ??= new AnnotationHighlightingService({
+      dom,
       logger: sharedServices.logger,
       loadUserBubbles: async () => {
         const [{ mountHighlightUserBubbles }, { ProfileCardTrigger }] =

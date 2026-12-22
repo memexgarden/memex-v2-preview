@@ -93,7 +93,7 @@ export function createBackendStorage(
   const entitlements = new EntitlementsStorage({ db: deps.db, logger });
   return {
     xSync: deps.xSync,
-    annotations: new AnnotationsStorage(deps.db),
+    annotations: new AnnotationsStorage({ db: deps.db }),
     queryTracking: new QueryTrackingStorage(deps.db),
     user: new UsersStorage(commonDeps),
     faviconFetcher: new FaviconFetcherStorage({
