@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ModelCreditActivity,
   ModelCreditBalance,
@@ -20,16 +21,21 @@ function isRejectedOpenRouterKeyError(error: unknown): boolean {
   return /rejected the (?:supplied|provided) (?:api )?key/i.test(message);
 }
 
-export class AiBillingLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<
-        BackendStorageModules,
-        "aiBilling" | "user" | "openRouterCredentials"
-      >;
-      services: Pick<BackendServicesModules, "providerRuntime">;
-    },
-  ) {}
+type AiBillingLogicDeps = {
+  storage: Pick<
+    BackendStorageModules,
+    "aiBilling" | "user" | "openRouterCredentials"
+  >;
+  services: Pick<BackendServicesModules, "providerRuntime">;
+};
+
+export class AiBillingLogic extends Logic<
+  AiBillingLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AiBillingLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async getModelCreditBalance(
     userId: string,

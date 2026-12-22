@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { AIProviderConnectionRequiredError } from "@app/common/features/ai-runtime";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import {
@@ -18,19 +19,19 @@ import {
 import { CUSTOM_MODEL_KEY_REQUIRED_MESSAGE } from "../utils/provider-gateway-contract";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 
-export class AiChatLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<
-        FunctionHandlerDeps["storage"],
-        "user" | "openRouterCredentials"
-      >;
-      services: Pick<FunctionHandlerDeps["services"], "openRouter">;
-      isOpenRouterApiError: (
-        value: unknown,
-      ) => value is Error & { status: number };
-    },
-  ) {}
+type AiChatLogicDeps = {
+  storage: Pick<
+    FunctionHandlerDeps["storage"],
+    "user" | "openRouterCredentials"
+  >;
+  services: Pick<FunctionHandlerDeps["services"], "openRouter">;
+  isOpenRouterApiError: (value: unknown) => value is Error & { status: number };
+};
+
+export class AiChatLogic extends Logic<AiChatLogicDeps, Record<string, never>> {
+  constructor(deps: AiChatLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async fetchOpenRouterModels(
     signal: AbortSignal,

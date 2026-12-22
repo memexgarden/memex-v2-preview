@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendServicesModules } from "../../core/services/types";
 import type { BackendStorageModules } from "../../core/storage/types";
 import {
@@ -9,13 +10,18 @@ import {
 const MAX_GATEWAY_OUTPUT_TOKENS = 16_384;
 export type ChatCompletionBody = Record<string, unknown> & { model: string };
 
-export class AiProviderGatewayLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "openRouterCredentials">;
-      services: Pick<BackendServicesModules, "openRouter">;
-    },
-  ) {}
+type AiProviderGatewayLogicDeps = {
+  storage: Pick<BackendStorageModules, "openRouterCredentials">;
+  services: Pick<BackendServicesModules, "openRouter">;
+};
+
+export class AiProviderGatewayLogic extends Logic<
+  AiProviderGatewayLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AiProviderGatewayLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async dispatch({
     body,
