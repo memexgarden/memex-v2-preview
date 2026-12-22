@@ -12,7 +12,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import type { KindleImportBridgeServiceInterface } from "../../services/types";
 import { formatSyncTooltip } from "../sync-tooltip";
 import {
-  KindleNotebookSyncButtonLogic,
+  NotebookSyncButtonLogic,
   SYNC_BUTTON_CONTAINER_ID,
 } from "./notebook-sync-button-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
@@ -33,7 +33,7 @@ export const KindleNotebookSyncButton = (
   props: KindleNotebookSyncButtonProps,
 ) => {
   const { logic, state } = useLogic({
-    LogicClass: KindleNotebookSyncButtonLogic,
+    LogicClass: NotebookSyncButtonLogic,
     deps: { bgModules: props.bgModules, browserWindow: window, document },
     inputs: {
       ...props,

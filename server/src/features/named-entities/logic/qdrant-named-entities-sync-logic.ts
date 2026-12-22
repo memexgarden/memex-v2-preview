@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import type { QdrantNamedEntitiesSyncStorageInterface } from "../storage/qdrant-named-entities-sync-storage";
@@ -94,16 +95,21 @@ function validatePageSize(
   return value;
 }
 
-export class QdrantNamedEntitiesSyncLogic {
-  constructor(
-    private readonly deps: {
-      storage: QdrantNamedEntitiesSyncStorageInterface;
-      qdrant: QdrantNamedEntitiesStorageInterface;
-      captureBackendSentryException?: CaptureBackendSentryException;
-    },
-  ) {}
+interface QdrantNamedEntitiesSyncLogicProps {
+  storage: QdrantNamedEntitiesSyncStorageInterface;
+  qdrant: QdrantNamedEntitiesStorageInterface;
+  captureBackendSentryException?: CaptureBackendSentryException;
+}
 
-  async initialize(): Promise<void> {
+export class QdrantNamedEntitiesSyncLogic extends Logic<
+  QdrantNamedEntitiesSyncLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: QdrantNamedEntitiesSyncLogicProps) {
+    super({ deps, initialState: {} });
+  }
+
+  protected async onInitialize(): Promise<void> {
     try {
       await this.deps.qdrant.ensureCollection();
     } catch (error) {

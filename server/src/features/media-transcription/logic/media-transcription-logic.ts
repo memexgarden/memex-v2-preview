@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -81,14 +82,19 @@ function assertMediaTranscriptionRowCanRun(
   }
 }
 
-export class MediaTranscriptionLogic {
-  constructor(
-    private readonly deps: {
-      storage: MediaTranscriptionStorageInterface;
-      createFunctionDeps(userId: string | null): FunctionHandlerDeps;
-      getCurrentTimeMs?: () => number;
-    },
-  ) {}
+interface MediaTranscriptionLogicProps {
+  storage: MediaTranscriptionStorageInterface;
+  createFunctionDeps(userId: string | null): FunctionHandlerDeps;
+  getCurrentTimeMs?: () => number;
+}
+
+export class MediaTranscriptionLogic extends Logic<
+  MediaTranscriptionLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: MediaTranscriptionLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   private getCurrentTimeMs(): number {
     return this.deps.getCurrentTimeMs?.() ?? Date.now();

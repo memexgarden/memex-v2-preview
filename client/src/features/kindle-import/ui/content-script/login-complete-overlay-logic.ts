@@ -8,7 +8,7 @@ import type { KindleLoginCompleteOverlayProps } from "./login-complete-overlay";
 
 const DEFAULT_SYNCS_PER_DAY = 24;
 
-export interface KindleLoginCompleteOverlayLogicState {
+export interface LoginCompleteOverlayLogicState {
   syncsPerDay: number;
   isFrequencySelectOpen: boolean;
   loadStatusState: TaskState;
@@ -17,7 +17,7 @@ export interface KindleLoginCompleteOverlayLogicState {
   startSyncError: string | null;
 }
 
-export class KindleLoginCompleteOverlayLogic extends Logic<
+export class LoginCompleteOverlayLogic extends Logic<
   Pick<
     KindleLoginCompleteOverlayProps & { browserWindow: Window },
     "bgModules" | "browserWindow"
@@ -28,7 +28,7 @@ export class KindleLoginCompleteOverlayLogic extends Logic<
       "bgModules" | "browserWindow"
     >;
   },
-  KindleLoginCompleteOverlayLogicState
+  LoginCompleteOverlayLogicState
 > {
   constructor(
     deps: Pick<

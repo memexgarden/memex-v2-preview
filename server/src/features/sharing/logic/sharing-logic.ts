@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { parseSharedLinkUrl } from "@app/common/features/sharing/shared-link-url";
 import type {
   CreateSharedLibraryEntryInviteInput,
@@ -65,8 +66,13 @@ import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export class SharingLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class SharingLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async createSharedLibraryEntryInvite(
     input: CreateSharedLibraryEntryInviteInput,

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   UserDataMigrationWorkerBatchResult,
   UserDataMigrationWorkerServiceInterface,
@@ -13,12 +14,17 @@ function clampPositiveInteger(value: number, maximum: number): number {
   return Math.max(1, Math.min(Math.floor(value), maximum));
 }
 
-export class UserDataMigrationWorkerLogic {
-  constructor(
-    private readonly deps: {
-      workerService: UserDataMigrationWorkerServiceInterface;
-    },
-  ) {}
+interface UserDataMigrationWorkerLogicProps {
+  workerService: UserDataMigrationWorkerServiceInterface;
+}
+
+export class UserDataMigrationWorkerLogic extends Logic<
+  UserDataMigrationWorkerLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: UserDataMigrationWorkerLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async runBatch(
     input: { batchSize: number; maxDocsPerStep: number },

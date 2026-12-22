@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { createHash } from "node:crypto";
 import sharp, { type Metadata, type ResizeOptions, type Sharp } from "sharp";
 import {
@@ -497,21 +498,25 @@ function classifySharpError(error: unknown): ImageRenderError {
   );
 }
 
-export class ImageRenderLogic {
+interface ImageRenderLogicProps {
+  source: ImageRenderSourceServiceInterface;
+  maxSourceBytes?: number;
+  sourceFetchTimeoutMs?: number;
+  maxSrcResolutionPixels?: number;
+  maxAnimatedTotalPixels?: number;
+}
+
+export class ImageRenderLogic extends Logic<
+  ImageRenderLogicProps,
+  Record<string, never>
+> {
   private readonly maxSourceBytes: number;
   private readonly sourceFetchTimeoutMs: number;
   private readonly maxSrcResolutionPixels: number;
   private readonly maxAnimatedTotalPixels: number;
 
-  constructor(
-    private readonly deps: {
-      source: ImageRenderSourceServiceInterface;
-      maxSourceBytes?: number;
-      sourceFetchTimeoutMs?: number;
-      maxSrcResolutionPixels?: number;
-      maxAnimatedTotalPixels?: number;
-    },
-  ) {
+  constructor(deps: ImageRenderLogicProps) {
+    super({ deps, initialState: {} });
     this.maxSourceBytes = deps.maxSourceBytes ?? DEFAULT_MAX_SOURCE_BYTES;
     this.sourceFetchTimeoutMs =
       deps.sourceFetchTimeoutMs ?? DEFAULT_SOURCE_FETCH_TIMEOUT_MS;

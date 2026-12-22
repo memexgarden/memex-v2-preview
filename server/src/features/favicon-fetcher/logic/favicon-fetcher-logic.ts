@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   fetchFaviconExhaustive,
   inferMimeTypeFromUrl,
@@ -10,13 +11,18 @@ import type {
 } from "@app/common/features/favicons/backend/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
-export class FaviconFetcherLogic {
-  constructor(
-    private readonly deps: {
-      storage: FunctionHandlerDeps["storage"]["faviconFetcher"];
-      logger: FunctionHandlerDeps["services"]["logger"];
-    },
-  ) {}
+interface FaviconFetcherLogicProps {
+  storage: FunctionHandlerDeps["storage"]["faviconFetcher"];
+  logger: FunctionHandlerDeps["services"]["logger"];
+}
+
+export class FaviconFetcherLogic extends Logic<
+  FaviconFetcherLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: FaviconFetcherLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async fetch(params: FetchFaviconInput): Promise<FetchFaviconOutput> {
     const parsed = parse(params.domain);

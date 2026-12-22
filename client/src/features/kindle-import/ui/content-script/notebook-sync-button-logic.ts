@@ -9,7 +9,7 @@ const KINDLE_NOTEBOOK_LOGO_SELECTOR = 'img[alt="Kindle"]';
 const SYNC_BUTTON_HOST_ID = "memex-kindle-notebook-sync-button-host";
 const SYNC_BUTTON_CONTAINER_ID = "memex-kindle-notebook-sync-button-container";
 
-export interface KindleNotebookSyncButtonLogicState {
+export interface NotebookSyncButtonLogicState {
   shadowRoot: ShadowRoot | null;
   lastSyncAt: string | null;
   syncStatus: KindleImportStatus;
@@ -17,7 +17,7 @@ export interface KindleNotebookSyncButtonLogicState {
   requestSyncError: string | null;
 }
 
-export class KindleNotebookSyncButtonLogic extends Logic<
+export class NotebookSyncButtonLogic extends Logic<
   Pick<
     KindleNotebookSyncButtonProps & {
       browserWindow: Pick<typeof globalThis, "MutationObserver">;
@@ -33,7 +33,7 @@ export class KindleNotebookSyncButtonLogic extends Logic<
       "bgModules" | "browserWindow" | "document"
     >;
   },
-  KindleNotebookSyncButtonLogicState
+  NotebookSyncButtonLogicState
 > {
   private observer: MutationObserver | null = null;
 

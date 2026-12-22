@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { timingSafeEqual } from "node:crypto";
 
@@ -52,25 +53,30 @@ function tokensMatch(
   );
 }
 
-export class MemexV1MigrationWorkerAdminLogic {
+interface MemexV1MigrationWorkerAdminLogicProps {
+  runner: MigrationAdministrationRunner;
+  credentialsStorage: MigrationAdminCredentialsStorageInterface;
+  environment: Partial<
+    Pick<
+      NodeJS.ProcessEnv,
+      | "MEMEX_SERVICE_ROLE_KEY"
+      | "MIGRATION_RETRY_TOKEN"
+      | "MIGRATION_WORKER_TOKEN"
+    >
+  >;
+  logger: LoggerServiceInterface;
+}
+
+export class MemexV1MigrationWorkerAdminLogic extends Logic<
+  MemexV1MigrationWorkerAdminLogicProps,
+  Record<string, never>
+> {
   private retryTokenConsumed = false;
   private adminOperationInProgress = false;
 
-  constructor(
-    private readonly deps: {
-      runner: MigrationAdministrationRunner;
-      credentialsStorage: MigrationAdminCredentialsStorageInterface;
-      environment: Partial<
-        Pick<
-          NodeJS.ProcessEnv,
-          | "MEMEX_SERVICE_ROLE_KEY"
-          | "MIGRATION_RETRY_TOKEN"
-          | "MIGRATION_WORKER_TOKEN"
-        >
-      >;
-      logger: LoggerServiceInterface;
-    },
-  ) {}
+  constructor(deps: MemexV1MigrationWorkerAdminLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async wakeQueue(
     token: string | undefined,

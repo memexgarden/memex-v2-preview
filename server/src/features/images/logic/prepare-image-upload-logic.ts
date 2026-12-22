@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PrepareImageUploadInput,
   PrepareImageUploadOutput,
@@ -24,8 +25,17 @@ function assertSupportedImageMimeType(mimeType: string): void {
   throw new Error("Image uploads must be PNG, JPEG, GIF, or WebP files");
 }
 
-export class PrepareImageUploadLogic {
-  constructor(private readonly deps: { images: ImagesStorageInterface }) {}
+interface PrepareImageUploadLogicProps {
+  images: ImagesStorageInterface;
+}
+
+export class PrepareImageUploadLogic extends Logic<
+  PrepareImageUploadLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: PrepareImageUploadLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: PrepareImageUploadInput;

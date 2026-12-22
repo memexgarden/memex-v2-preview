@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import { hashSecretToken } from "@app/common/utils/secret-token";
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
@@ -202,8 +203,13 @@ function buildAssetResponseHeaders(storedType: string): Headers {
   return headers;
 }
 
-export class PublicImageLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class PublicImageLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(): Promise<Response> {
     const { request } = this.deps;

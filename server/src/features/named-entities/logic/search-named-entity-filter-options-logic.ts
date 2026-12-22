@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   normalizeNamedEntityText,
   type NamedEntityFilterCursor,
@@ -28,19 +29,24 @@ export interface SearchNamedEntityFilterOptionsParams {
   cursor?: NamedEntityFilterCursor;
 }
 
-export class SearchNamedEntityFilterOptionsLogic {
-  constructor(
-    private readonly deps: {
-      namedEntities: Pick<
-        NamedEntitiesStorageInterface,
-        "getUserNamedEntityIds" | "getFilterOptions"
-      >;
-      qdrantNamedEntities?: Pick<
-        QdrantNamedEntitiesStorageInterface,
-        "matchFilterQuery"
-      >;
-    },
-  ) {}
+interface SearchNamedEntityFilterOptionsLogicProps {
+  namedEntities: Pick<
+    NamedEntitiesStorageInterface,
+    "getUserNamedEntityIds" | "getFilterOptions"
+  >;
+  qdrantNamedEntities?: Pick<
+    QdrantNamedEntitiesStorageInterface,
+    "matchFilterQuery"
+  >;
+}
+
+export class SearchNamedEntityFilterOptionsLogic extends Logic<
+  SearchNamedEntityFilterOptionsLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: SearchNamedEntityFilterOptionsLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(
     params: SearchNamedEntityFilterOptionsParams,

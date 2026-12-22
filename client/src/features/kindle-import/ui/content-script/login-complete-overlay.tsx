@@ -20,7 +20,7 @@ import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-m
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { KindleImportBridgeServiceInterface } from "../../services/types";
-import { KindleLoginCompleteOverlayLogic } from "./login-complete-overlay-logic";
+import { LoginCompleteOverlayLogic } from "./login-complete-overlay-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { ChevronsRightIcon, XIcon } from "@/features/icons";
 
@@ -87,7 +87,7 @@ const KindleLoginCompleteOverlayContent = ({
 }: KindleLoginCompleteOverlayProps) => {
   const { services } = useUIContext();
   const { logic, state } = useLogic({
-    LogicClass: KindleLoginCompleteOverlayLogic,
+    LogicClass: LoginCompleteOverlayLogic,
     deps: {
       bgModules,
       browserWindow: window,
