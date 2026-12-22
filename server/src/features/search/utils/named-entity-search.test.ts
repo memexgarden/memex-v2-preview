@@ -95,7 +95,7 @@ async function resolve(
         text,
         role,
         confidence,
-        ...(anchorKeys.length ? { anchorKeys } : {}),
+        ...(anchorKeys?.length ? { anchorKeys } : {}),
       }),
     ),
     reasons: Object.fromEntries(

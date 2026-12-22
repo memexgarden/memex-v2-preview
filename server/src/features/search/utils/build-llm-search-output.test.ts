@@ -61,7 +61,13 @@ async function build({
         { contentEntityIds, tagIds: [] },
       ]),
     ) as ReferencesByResultId,
-    meta: { offset: 0, limit: 10, returnedCount: results.length },
+    meta: {
+      offset: 0,
+      limit: 10,
+      returnedCount: results.length,
+      rerankApplied: false,
+      usageMicrosCharged: 0,
+    },
   });
   return output.results;
 }

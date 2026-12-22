@@ -71,9 +71,12 @@ function createSearch({
   const executeSearchRpc = async ({ rpcName, payload }: Rpc) => {
     calls.push({ rpcName, payload });
     if (rpcName === "qdrant_search_content_scope_v1") return scope;
-    const ranking = payload.p_ranking_config as Partial<
-      Record<string, { search_chunk_id: string }[] & unknown[][]>
-    >;
+    const ranking = payload.p_ranking_config as
+      | {
+          internalLexicalChunkScores?: { search_chunk_id: string }[];
+          internalVectorChunkScores?: unknown[][];
+        }
+      | undefined;
     const documents = [
       ...new Set([
         ...(ranking?.internalLexicalChunkScores ?? []).map((row) =>
@@ -103,7 +106,7 @@ function createSearch({
     const timings: SearchRetrievalTiming[] = [];
     const result = await logic.execute({
       params: {
-        rpcName: "hybrid_search_v1",
+        rpcName: "hybrid_search_v2",
         payload: { p_user_id: USER, p_limit: 1, ...payload },
       } as Parameters<typeof logic.execute>[0]["params"],
       context: {
@@ -145,7 +148,7 @@ describe("which documents a search reads", () => {
     const { result, timing } = await search({ p_query_text: "  " });
 
     expect(result).toEqual([{ id: "newest" }]);
-    expect(calls.map((call) => call.rpcName)).toEqual(["hybrid_search_v1"]);
+    expect(calls.map((call) => call.rpcName)).toEqual(["hybrid_search_v2"]);
     expect(requests).toEqual([]);
     expect(timing).toMatchObject({ backend: "postgres", results: 1 });
   });
