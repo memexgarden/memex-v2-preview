@@ -15,7 +15,7 @@ import { YoutubeShortsContentScriptLogic } from "@/features/youtube/content-scri
 import { ArxivContentScriptLogic } from "@/features/arxiv/content-script";
 import { XVideoSummaryContentScriptLogic } from "@/features/twitter-video-summary/content-script";
 import { InstagramContentScriptLogic } from "@/features/instagram/content-script";
-import { RedditHttpService } from "@/features/reddit/services/http";
+import { RedditHttpService } from "@/features/reddit/services/reddit-http-service";
 import { TwitterVideoSummaryAssetService } from "@/features/twitter-video-summary/services/assets";
 import { PdfSourceService } from "@/features/content-viewer/services/pdf-source";
 import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";

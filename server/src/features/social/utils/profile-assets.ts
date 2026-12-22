@@ -4,9 +4,11 @@ import {
   type SocialAvatarNetwork,
 } from "@app/common/features/social/utils/profile-assets";
 import {
-  SocialLogic,
+  uploadRemoteImageAsset,
+  uploadRemoteImageAssetFromSources,
+  type RemoteImageAssetDeps,
   type SocialImageAssetProcessing,
-} from "../logic/social-logic";
+} from "./remote-image-assets";
 
 export {
   getSocialAvatarAssetPath,
@@ -28,13 +30,10 @@ export function buildUnavatarUrl(params: {
   return `https://unavatar.io/${provider}/${encodeURIComponent(normalizedHandle)}`;
 }
 
-function createSocialLogic(
+function remoteImageAssetDeps(
   deps: Pick<FunctionHandlerDeps, "services" | "storage">,
-): SocialLogic {
-  return new SocialLogic({
-    service: deps.services.social,
-    storage: deps.storage.social,
-  });
+): RemoteImageAssetDeps {
+  return { service: deps.services.social, storage: deps.storage.social };
 }
 
 export async function hasStoredImageAssetPath(params: {
@@ -42,7 +41,7 @@ export async function hasStoredImageAssetPath(params: {
   assetPath: string;
   contentType?: string;
 }): Promise<boolean> {
-  return createSocialLogic(params.deps).hasStoredImageAssetPath(params);
+  return params.deps.storage.social.hasImageAsset(params);
 }
 
 export async function uploadRemoteProfileImageAsset(params: {
@@ -51,7 +50,7 @@ export async function uploadRemoteProfileImageAsset(params: {
   assetPath: string;
   processing?: SocialImageAssetProcessing;
 }): Promise<{ bytes: Uint8Array; contentType: string }> {
-  return createSocialLogic(params.deps).uploadRemoteProfileImageAsset(params);
+  return uploadRemoteImageAsset(remoteImageAssetDeps(params.deps), params);
 }
 
 export async function uploadRemoteProfileImageAssetFromSources(params: {
@@ -64,7 +63,8 @@ export async function uploadRemoteProfileImageAssetFromSources(params: {
   contentType: string;
   sourceUrl: string;
 }> {
-  return createSocialLogic(
-    params.deps,
-  ).uploadRemoteProfileImageAssetFromSources(params);
+  return uploadRemoteImageAssetFromSources(
+    remoteImageAssetDeps(params.deps),
+    params,
+  );
 }

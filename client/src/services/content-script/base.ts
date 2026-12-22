@@ -4,7 +4,7 @@ import { TwitterContentScriptLogic } from "@/features/twitter/content-script";
 import { FacebookContentScriptLogic } from "@/features/facebook/content-script";
 import { YoutubeShortsContentScriptLogic } from "@/features/youtube/content-script";
 import { InstagramContentScriptLogic } from "@/features/instagram/content-script";
-import { RedditHttpService } from "@/features/reddit/services/http";
+import { RedditHttpService } from "@/features/reddit/services/reddit-http-service";
 import { buildUIServices } from "./ui-services";
 
 /**

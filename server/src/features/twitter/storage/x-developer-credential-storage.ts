@@ -51,10 +51,12 @@ function parseFieldHints(
 export class XDeveloperCredentialStorage implements XDeveloperCredentialStorageInterface {
   private readonly store: EncryptedProviderCredentialStore;
 
-  constructor(deps: { db: BackendDatabaseClient; encryptionKey: string }) {
+  constructor(
+    private readonly deps: { db: BackendDatabaseClient; encryptionKey: string },
+  ) {
     this.store = new EncryptedProviderCredentialStore({
-      db: deps.db,
-      encryptionKey: deps.encryptionKey,
+      db: this.deps.db,
+      encryptionKey: this.deps.encryptionKey,
       encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
       provider: X_PROVIDER,
       createKeyHint: () => null,
