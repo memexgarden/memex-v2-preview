@@ -95,6 +95,21 @@ function clusterTranscriptBySpeaker(params: {
   );
 }
 
+export function clusterFetchedTranscript(
+  transcript: TranscriptSegment[],
+): string[] {
+  return dedupeStrings(
+    clusterTranscript({
+      transcript: transcript.map((segment) => ({
+        ...segment,
+        start: segment.start ?? segment.offset ?? 0,
+      })),
+      minDuration: 25,
+      maxDuration: 40,
+    }).map((segment) => segment.text),
+  );
+}
+
 export function buildTranscriptChunks(params: {
   entity: MaybeContentEntity;
   chunks: CanonicalChunkSpec[];

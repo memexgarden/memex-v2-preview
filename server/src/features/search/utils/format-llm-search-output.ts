@@ -1,4 +1,3 @@
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
 import type {
   AnnotationEntity,
   ChatThreadEntity,
@@ -17,6 +16,7 @@ import {
   IMAGE_DESCRIPTION_CHUNK_ROLES,
   buildImageDescription,
   buildCompactMediaEntries,
+  clusterFetchedTranscript,
 } from "./llm-output-media";
 import {
   dedupeStrings,
@@ -191,16 +191,7 @@ export function formatLlmReadyContent(params: {
   const transcriptChunks =
     params.transcriptChunks ??
     (params.fetchedTranscript?.length
-      ? dedupeStrings(
-          clusterTranscript({
-            transcript: params.fetchedTranscript.map((segment) => ({
-              ...segment,
-              start: segment.start ?? segment.offset ?? 0,
-            })),
-            minDuration: 25,
-            maxDuration: 40,
-          }).map((segment) => segment.text),
-        )
+      ? clusterFetchedTranscript(params.fetchedTranscript)
       : undefined);
   const text = buildCompactText(params);
   const media = buildCompactMediaEntries({
