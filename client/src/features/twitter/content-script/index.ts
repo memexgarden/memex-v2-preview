@@ -6,6 +6,7 @@ import {
 import { isMemexTutorialPage, isMemexUrl } from "@/utils/memex-url-utils";
 import type { TwitterSaveType } from "@app/common/features/page-interactions/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { isUrlOnDomain } from "@app/common/utils/url-utils/url-host";
 import {
   parseTwitterMetadataMessage,
@@ -103,14 +104,17 @@ function getRepostConfirmTrigger(target: HTMLElement): HTMLElement | null {
   return trigger;
 }
 
-export class TwitterContentScriptLogic {
-  readonly events = new EventEmitter<TwitterContentScriptInteractionEvent>();
+export class TwitterContentScriptLogic extends Logic<
+  ContentScriptServicesDeps,
+  Record<string, never>,
+  TwitterContentScriptInteractionEvent
+> {
   readonly metadataEvents = new EventEmitter<TwitterPageTweetMetadata>();
   private pendingRetweetUrl: string | null = null;
   private tweetMetadataById = new Map<string, TwitterPageTweetMetadata>();
 
-  constructor(public deps: ContentScriptServicesDeps) {
-    this.setup();
+  constructor(deps: ContentScriptServicesDeps) {
+    super({ deps, initialState: {} });
   }
 
   private async resolveInteractionFromTarget(target: HTMLElement): Promise<{
@@ -202,7 +206,7 @@ export class TwitterContentScriptLogic {
     );
   }
 
-  private setup() {
+  protected override async onInitialize(): Promise<void> {
     const url = window.location.href;
     const isTwitter = isUrlOnDomain(url, ["twitter.com", "x.com"]);
     const isMemex = isMemexUrl(url) || isMemexTutorialPage(url);
@@ -231,6 +235,7 @@ export class TwitterContentScriptLogic {
           throw new Error("Could not find tweet url");
         }
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this click saves a post for the user, so it goes to each listener that is still there after a stop.
         this.events.emitDetached({
           type: "interaction",
           interaction: {
@@ -239,12 +244,12 @@ export class TwitterContentScriptLogic {
           },
         });
       },
-      true,
+      { capture: true, signal: this.signal },
     );
   }
 
   private setupTweetMetadataBridge(): void {
-    this.deps.window.addEventListener("message", (event) => {
+    const readMetadataMessage = (event: MessageEvent): void => {
       if (
         event.source !== this.deps.window ||
         event.origin !== this.deps.window.location.origin
@@ -261,6 +266,9 @@ export class TwitterContentScriptLogic {
         this.tweetMetadataById.set(tweet.external_id, tweet);
         this.metadataEvents.emitDetached(tweet);
       }
+    };
+    this.deps.window.addEventListener("message", readMetadataMessage, {
+      signal: this.signal,
     });
 
     const tweetId = getTweetIdFromUrl(this.deps.window.location.href);

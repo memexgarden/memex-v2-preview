@@ -31,6 +31,7 @@ export function getSiteLogics(
   services: SiteContentScriptServices,
 ): LogicPluginLifecycle[] {
   return [
+    services.twitter,
     services.reddit,
     services.instagram,
     services.tiktok,
