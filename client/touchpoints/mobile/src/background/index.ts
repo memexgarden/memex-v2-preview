@@ -64,7 +64,9 @@ export function setupBackgrounds(
     }).remoteInterface,
     auth: new AuthBackgroundLogic({ storage: storage.nativeAuthSession })
       .remoteInterface,
-    globalUI: new GlobalUIBackgroundLogic(storage.shellTheme).remoteInterface,
+    globalUI: new GlobalUIBackgroundLogic({
+      shellThemeStorage: storage.shellTheme,
+    }).remoteInterface,
     mobileContentScriptCache,
     welcome: welcome.remoteInterface,
     ...(mobileInstance && {

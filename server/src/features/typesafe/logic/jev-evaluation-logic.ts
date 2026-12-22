@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   OpenRouterDecisionTransportError,
   type OpenRouterBillingContext,
@@ -27,14 +28,19 @@ export type JevBillingEvaluator = {
   ): Effect.Effect<JevEvaluation<Q>, unknown>;
 };
 
-export class JevEvaluationLogic {
-  constructor(
-    private readonly deps: {
-      openRouter: OpenRouterServiceInterface;
-      typeSafe: TypeSafeServiceInterface;
-      backendSentry: BackendSentryServiceInterface;
-    },
-  ) {}
+interface JevEvaluationLogicDeps {
+  openRouter: OpenRouterServiceInterface;
+  typeSafe: TypeSafeServiceInterface;
+  backendSentry: BackendSentryServiceInterface;
+}
+
+export class JevEvaluationLogic extends Logic<
+  JevEvaluationLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: JevEvaluationLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   hasApiKey(): boolean {
     return this.deps.openRouter.hasApiKey() || this.deps.typeSafe.hasApiKey();
