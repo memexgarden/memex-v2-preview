@@ -34,9 +34,9 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {
   AgentPluginSetupLogic,
-  type AgentPluginLaunchContext,
   type AgentPluginSetupLogicState,
 } from "./logic";
+import type { AgentPluginId, AgentPluginLaunchContext } from "../../types";
 import {
   BookmarkIcon,
   CheckIcon,
@@ -47,7 +47,6 @@ import {
   MonitorIcon,
   XIcon,
 } from "@/features/icons";
-import type { AgentPluginId } from "../../types";
 
 const AGENT_PLUGIN_OPTIONS: Array<{
   id: AgentPluginId;

@@ -10,21 +10,19 @@ import {
 } from "./agent-plugin-prompts";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
-import {
-  buildExternalAgentLaunchUrl,
-  type ExternalAgentLaunchTarget,
-} from "../../logic";
+import { buildExternalAgentLaunchUrl } from "../../logic";
+import type {
+  AgentPluginId,
+  AgentPluginLaunchContext,
+  ExternalAgentLaunchTarget,
+} from "../../types";
 import {
   connectProviderSubscription,
   type ProviderSubscriptionConnectionOperation,
 } from "@/features/ai-runtime/logic/connect-provider-subscription";
-import type { AgentPluginId } from "../../types";
 
 const PLUGIN_CONNECTION_POLL_INTERVAL_MS = 1_500;
-export interface AgentPluginLaunchContext {
-  target: ExternalAgentLaunchTarget;
-  window: Window | null;
-}
+
 type AgentPluginSetupStep =
   | "select-provider"
   | "oauth-code"

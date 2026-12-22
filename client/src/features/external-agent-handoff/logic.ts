@@ -3,8 +3,6 @@ import type { ExternalAgentLaunchPreference } from "@app/common/features/users/t
 type ExternalAgentLaunchProvider =
   ExternalAgentLaunchPreference["provider"] | "grok";
 
-export type ExternalAgentLaunchTarget = ExternalAgentLaunchPreference;
-
 export type ExternalAgentOpenTarget = {
   provider: ExternalAgentLaunchProvider;
   destination: ExternalAgentLaunchPreference["destination"];
