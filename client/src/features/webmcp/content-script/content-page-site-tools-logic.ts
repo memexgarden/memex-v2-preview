@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { blobToBase64 } from "@/utils/blob-utils.browser";
 import type {
   MediaTranscription,
@@ -23,45 +24,50 @@ export type SiteToolHighlightResult = {
   status: "highlighted" | "not-found";
 };
 
-export class ContentPageSiteToolsLogic {
-  constructor(
-    private readonly dependencies: {
+interface ContentPageSiteToolsLogicDeps {
+  document: Document;
+  registration: WebMcpToolRegistrationServiceInterface;
+  window: Window;
+  services: Pick<
+    ContentScriptServices,
+    "audioExtraction" | "browserFile" | "contentExtraction" | "logger"
+  >;
+  bgModules: Pick<
+    BackgroundModuleRemoteInterfaces,
+    "mediaTranscription" | "pageInteractions"
+  >;
+  videoMetadata: {
+    findCurrentTweetVideoElement(params: {
       document: Document;
-      registration: WebMcpToolRegistrationServiceInterface;
-      window: Window;
-      services: Pick<
-        ContentScriptServices,
-        "audioExtraction" | "browserFile" | "contentExtraction" | "logger"
-      >;
-      bgModules: Pick<
-        BackgroundModuleRemoteInterfaces,
-        "mediaTranscription" | "pageInteractions"
-      >;
-      videoMetadata: {
-        findCurrentTweetVideoElement(params: {
-          document: Document;
-          pageUrl: string;
-        }): HTMLVideoElement | null;
-        extractVideoMetadata(params: {
-          video: HTMLVideoElement;
-          pageUrl: string;
-          pageTitle: string;
-        }): VideoMetadata;
-        getVideoTranscriptionLookupKeys(metadata: VideoMetadata): string[];
-      };
-      highlightPassages: (params: {
-        passages: SiteToolHighlightPassage[];
-        color: number;
-      }) => Promise<SiteToolHighlightResult[]>;
-    },
-  ) {}
+      pageUrl: string;
+    }): HTMLVideoElement | null;
+    extractVideoMetadata(params: {
+      video: HTMLVideoElement;
+      pageUrl: string;
+      pageTitle: string;
+    }): VideoMetadata;
+    getVideoTranscriptionLookupKeys(metadata: VideoMetadata): string[];
+  };
+  highlightPassages: (params: {
+    passages: SiteToolHighlightPassage[];
+    color: number;
+  }) => Promise<SiteToolHighlightResult[]>;
+}
+
+export class ContentPageSiteToolsLogic extends Logic<
+  ContentPageSiteToolsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ContentPageSiteToolsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   mount(): void {
-    this.dependencies.registration.mount(this.getToolDefinitions());
+    this.deps.registration.mount(this.getToolDefinitions());
   }
 
   unmount(): void {
-    this.dependencies.registration.unmount();
+    this.deps.registration.unmount();
   }
 
   private getToolDefinitions(): WebMcpToolDefinition[] {
@@ -88,9 +94,9 @@ export class ContentPageSiteToolsLogic {
         },
         execute: async (input) => {
           const pageContent =
-            this.dependencies.services.contentExtraction.getCurrentPageContent();
+            this.deps.services.contentExtraction.getCurrentPageContent();
           const page =
-            await this.dependencies.services.contentExtraction.getPageEntityData();
+            await this.deps.services.contentExtraction.getPageEntityData();
           return toWebMcpToolResult({
             ...page,
             full_text: pageContent.innerText,
@@ -123,7 +129,7 @@ export class ContentPageSiteToolsLogic {
         },
         execute: async (input) =>
           toWebMcpToolResult(
-            await this.dependencies.bgModules.pageInteractions.saveCurrentPage({
+            await this.deps.bgModules.pageInteractions.saveCurrentPage({
               waitForEnrichment: input.waitForEnrichment !== false,
             }),
           ),
@@ -188,7 +194,7 @@ export class ContentPageSiteToolsLogic {
           const passages = this.parseHighlightPassages(input.passages);
           const color = typeof input.color === "number" ? input.color : 1;
           return toWebMcpToolResult(
-            await this.dependencies.highlightPassages({
+            await this.deps.highlightPassages({
               passages,
               color,
             }),
@@ -231,15 +237,15 @@ export class ContentPageSiteToolsLogic {
       throw new Error("No video found on the current page");
     }
 
-    const metadata = this.dependencies.videoMetadata.extractVideoMetadata({
+    const metadata = this.deps.videoMetadata.extractVideoMetadata({
       video,
-      pageUrl: this.dependencies.window.location.href,
-      pageTitle: this.dependencies.document.title,
+      pageUrl: this.deps.window.location.href,
+      pageTitle: this.deps.document.title,
     });
     const identifiers =
-      this.dependencies.videoMetadata.getVideoTranscriptionLookupKeys(metadata);
+      this.deps.videoMetadata.getVideoTranscriptionLookupKeys(metadata);
     const existingTranscription =
-      await this.dependencies.bgModules.mediaTranscription.findExistingTranscription(
+      await this.deps.bgModules.mediaTranscription.findExistingTranscription(
         identifiers,
       );
     if (existingTranscription != null) {
@@ -249,7 +255,7 @@ export class ContentPageSiteToolsLogic {
     // The server fetches and transcribes remote media URLs; only
     // page-local blob: sources are extracted in the browser.
     const audioUrl =
-      await this.dependencies.services.audioExtraction.getServerTranscriptionUrl(
+      await this.deps.services.audioExtraction.getServerTranscriptionUrl(
         video,
         metadata,
       );
@@ -257,14 +263,14 @@ export class ContentPageSiteToolsLogic {
       audioUrl == null
         ? await blobToBase64(
             (
-              await this.dependencies.services.audioExtraction.extractAudioFromVideo(
+              await this.deps.services.audioExtraction.extractAudioFromVideo(
                 video,
               )
             ).audioBlob,
-            this.dependencies.services.browserFile,
+            this.deps.services.browserFile,
           )
         : null;
-    return this.dependencies.bgModules.mediaTranscription.transcribeMedia(
+    return this.deps.bgModules.mediaTranscription.transcribeMedia(
       audioBase64,
       metadata,
       identifiers,
@@ -274,16 +280,16 @@ export class ContentPageSiteToolsLogic {
 
   private findCurrentVideo(): HTMLVideoElement | null {
     const currentTweetVideo =
-      this.dependencies.videoMetadata.findCurrentTweetVideoElement({
-        document: this.dependencies.document,
-        pageUrl: this.dependencies.window.location.href,
+      this.deps.videoMetadata.findCurrentTweetVideoElement({
+        document: this.deps.document,
+        pageUrl: this.deps.window.location.href,
       });
     if (currentTweetVideo != null) {
       return currentTweetVideo;
     }
 
     const videos = Array.from(
-      this.dependencies.document.querySelectorAll<HTMLVideoElement>("video"),
+      this.deps.document.querySelectorAll<HTMLVideoElement>("video"),
     );
     return (
       videos.sort(
@@ -298,12 +304,12 @@ export class ContentPageSiteToolsLogic {
     const rect = video.getBoundingClientRect();
     const visibleWidth = Math.max(
       0,
-      Math.min(rect.right, this.dependencies.window.innerWidth) -
+      Math.min(rect.right, this.deps.window.innerWidth) -
         Math.max(rect.left, 0),
     );
     const visibleHeight = Math.max(
       0,
-      Math.min(rect.bottom, this.dependencies.window.innerHeight) -
+      Math.min(rect.bottom, this.deps.window.innerHeight) -
         Math.max(rect.top, 0),
     );
     const playingBonus = !video.paused && !video.ended ? 1_000_000_000 : 0;

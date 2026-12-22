@@ -53,7 +53,7 @@ import {
   type DemoModeConfig,
 } from "@app/common/features/demo-mode/types";
 import { storeOAuthRelayProviderTokenFromUrl } from "@/features/auth/utils/oauth-relay-provider-token";
-import { McpAppComposerService } from "@/features/chatgpt-composer/services";
+import { McpAppComposerService } from "@/features/chatgpt-composer/services/mcp-app-composer-service";
 import {
   getMcpAppConnection,
   McpAppSessionService,
@@ -312,7 +312,7 @@ async function createWebPlatformContext(
   const modules = setupBackgroundModules({
     webExtAPIs: mockChrome,
     composerService: mcpAppConnection
-      ? new McpAppComposerService(mcpAppConnection)
+      ? new McpAppComposerService({ connection: mcpAppConnection })
       : undefined,
     services: bgServices,
     storage,

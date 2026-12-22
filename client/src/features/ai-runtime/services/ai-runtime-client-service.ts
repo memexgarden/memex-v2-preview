@@ -12,6 +12,7 @@ import { isProviderRuntimeEnabled } from "@/setup/api-url";
 import { isEmulator } from "@/utils/env";
 import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
 import { sleep } from "@/utils/sleep";
+import { AiRuntimeConfigurationError } from "../utils/ai-runtime-configuration-error";
 import type {
   AiRuntimeApprovalDecisionInput,
   AiRuntimeClientOptions,
@@ -24,13 +25,6 @@ import type {
 } from "./types";
 
 const DEFAULT_LOCAL_PROVIDER_RUNTIME_URL = "http://127.0.0.1:18084";
-
-class AiRuntimeConfigurationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "AiRuntimeConfigurationError";
-  }
-}
 
 export interface AiRuntimeClientDeps {
   baseUrl?: string;
