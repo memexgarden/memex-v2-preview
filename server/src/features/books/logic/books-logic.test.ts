@@ -281,64 +281,75 @@ test("maps the whole metadata of an exact match", async () => {
   `);
 });
 
-/** Answers every book search with the same docs. */
+/** Answers every book search with the same recorded docs. */
 async function enrichFrom(params: {
   book: Book;
-  docs: OpenLibraryDoc[];
+  docs?: OpenLibraryDoc[];
   authors?: OpenLibraryAuthorDoc[];
 }) {
   const authorKeys: string[] = [];
   const patch = await new BooksLogic({
     searchOpenLibrary: async ({ query }) => {
       if ("q" in query && query.authorKey) authorKeys.push(query.authorKey);
-      return params.docs;
+      return params.docs ?? [];
     },
     searchOpenLibraryAuthors: async () => params.authors ?? [],
   }).enrichBook(params.book);
   return { patch, authorKeys };
 }
 
+const rowlings: OpenLibraryAuthorDoc[] = recorded("author-j-k-rowling");
+
 test.each([
-  ["the same name and many works", "Jane Doe", 1_000, ["OL1A"]],
-  ["the same name and one work", "Jane Doe", 1, []],
-  ["matching initials and many works", "J. Doe", 1_000, ["OL1A"]],
+  ["the same name and many works", "J. K. Rowling", "OL23919A", ["OL23919A"]],
+  ["the same name and no works", "J. K. Rowling", "OL16278610A", []],
+  [
+    "matching initials and many works",
+    "Joanne Rowling",
+    "OL23919A",
+    ["OL23919A"],
+  ],
 ])(
   "searches by author key only for a likely author: %s",
-  async (_name, name, work_count, expected) => {
+  async (_name, author, key, expected) => {
     const { authorKeys } = await enrichFrom({
-      book: { title: "Quiet Rivers", authors: ["Jane Doe"] },
-      docs: [],
-      authors: [{ key: "/authors/OL1A", name, work_count }],
+      book: {
+        title: "Harry Potter and the Philosopher's Stone",
+        authors: [author],
+      },
+      authors: rowlings.filter((doc) => doc.key === key),
     });
     expect(authorKeys).toEqual(expected);
   },
 );
 
-test("prefers the work whose edition has the title", async () => {
-  const { patch } = await enrichFrom({
-    book: { title: "Quiet Rivers", authors: ["Jane Doe"] },
-    docs: [
-      { key: "/works/OL1W", title: "Quiet Rivers", author_name: ["Jane Doe"] },
-      {
-        key: "/works/OL2W",
-        title: "Stille Wasser",
-        author_name: ["Jane Doe"],
-        editions: { docs: [{ key: "/books/OL2M", title: "Quiet Rivers" }] },
-      },
-    ],
-  });
-  expect(patch).toMatchObject({
-    open_library: { work_key: "/works/OL2W", edition_key: "OL2M" },
-  });
-});
+const headDocs: OpenLibraryDoc[] = recorded(
+  "title-author-on-having-no-head-harding-douglas",
+);
+
+test.each(headDocs.map((doc) => doc.key))(
+  "prefers the work with a matching edition: %s",
+  async (key) => {
+    const { patch } = await enrichFrom({
+      book: { title: "On Having No Head", authors: ["Douglas Harding"] },
+      docs: headDocs.map((doc) =>
+        doc.key === key ? doc : { ...doc, editions: undefined },
+      ),
+    });
+    expect(patch.open_library).toMatchObject({
+      work_key: key,
+      match_reason: "title_author_edition",
+    });
+  },
+);
 
 test.each([
-  ["two more words", "Quiet Rivers of Spain", "high"],
-  ["one more word", "Quiet Rivers Spain", "low"],
+  ["two more words", "Kill It", "high"],
+  ["one more word", "Kill It with", "low"],
 ])("trusts a longer title with %s", async (_name, title, confidence) => {
   const { patch } = await enrichFrom({
-    book: { title: "Quiet Rivers", authors: ["Jane Doe"] },
-    docs: [{ key: "/works/OL1W", title, author_name: ["Jane Doe"] }],
+    book: { title, authors: ["Marianne Bellotti"] },
+    docs: recorded("title-author-kill-it-with-fire"),
   });
   expect(patch.open_library?.match_confidence).toBe(confidence);
 });
