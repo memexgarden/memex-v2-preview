@@ -42,6 +42,21 @@ export interface LinkSaveQueueRemoteInterface {
   subscribe(listener: (event: QueueEvent) => void): () => void;
 }
 
+interface LinkSaveQueueBackgroundDependencies {
+  storage: Pick<
+    WelcomeStorageInterface,
+    "readLinkSaveQueue" | "writeLinkSaveQueue"
+  >;
+  services: Pick<
+    Services,
+    | "welcomeCloud"
+    | "nativeOAuth"
+    | "nativeRuntime"
+    | "appLifecycle"
+    | "errorHandling"
+  >;
+}
+
 export class LinkSaveQueueBackgroundLogic {
   readonly remoteInterface: LinkSaveQueueRemoteInterface = {
     enqueue: this.enqueue.bind(this),
@@ -77,24 +92,11 @@ export class LinkSaveQueueBackgroundLogic {
   private listeners = new Set<(event: QueueEvent) => void>();
   private readonly apiUrl: string;
 
-  constructor(
-    private readonly storage: Pick<
-      WelcomeStorageInterface,
-      "readLinkSaveQueue" | "writeLinkSaveQueue"
-    >,
-    private readonly services: Pick<
-      Services,
-      | "welcomeCloud"
-      | "nativeOAuth"
-      | "nativeRuntime"
-      | "appLifecycle"
-      | "errorHandling"
-    >,
-  ) {
+  constructor(private readonly deps: LinkSaveQueueBackgroundDependencies) {
     this.apiUrl = canonicalMobileBackendOrigin(
-      services.nativeRuntime.getNativeMobileApiUrl(),
+      deps.services.nativeRuntime.getNativeMobileApiUrl(),
     );
-    services.appLifecycle.subscribeWhenActive(() => this.resume());
+    deps.services.appLifecycle.subscribeWhenActive(() => this.resume());
   }
 
   private emit(event: QueueEvent) {
@@ -161,12 +163,12 @@ export class LinkSaveQueueBackgroundLogic {
   private update(change: (items: QueuedLinkSave[]) => QueuedLinkSave[]) {
     const operation = this.writes.then(async () => {
       if (!this.loaded) {
-        this.items = await this.storage.readLinkSaveQueue();
+        this.items = await this.deps.storage.readLinkSaveQueue();
         this.loaded = true;
       }
       const next = change(this.items);
       if (!sameQueueItems(this.items, next)) {
-        await this.storage.writeLinkSaveQueue(next);
+        await this.deps.storage.writeLinkSaveQueue(next);
         this.items = next;
       }
       this.error = null;
@@ -174,7 +176,7 @@ export class LinkSaveQueueBackgroundLogic {
     });
     this.writes = operation.catch((error) => {
       this.error = `Could not update saved links on this device: ${error instanceof Error ? error.message : String(error)}`;
-      this.services.errorHandling.captureError(error, {
+      this.deps.services.errorHandling.captureError(error, {
         context: "mobile-link-save-queue:storage",
         errorClass: "red",
       });
@@ -290,15 +292,16 @@ export class LinkSaveQueueBackgroundLogic {
             }
             session = refreshed;
           }
-          const receipt = await this.services.welcomeCloud.saveContentEntity({
-            url: item.url,
-            authSession: session,
-            functionsUrl:
-              this.services.nativeRuntime.getNativeMobileFunctionsUrl(),
-            publishableKey:
-              this.services.nativeRuntime.getNativeMobilePublishableKey(),
-            timeoutMs: 30_000,
-          });
+          const receipt =
+            await this.deps.services.welcomeCloud.saveContentEntity({
+              url: item.url,
+              authSession: session,
+              functionsUrl:
+                this.deps.services.nativeRuntime.getNativeMobileFunctionsUrl(),
+              publishableKey:
+                this.deps.services.nativeRuntime.getNativeMobilePublishableKey(),
+              timeoutMs: 30_000,
+            });
           await this.update((items) =>
             items.filter((entry) => entry.id !== item.id),
           );
@@ -308,7 +311,7 @@ export class LinkSaveQueueBackgroundLogic {
             processingRequestId: receipt.processingRequestId,
           });
         } catch (error) {
-          this.services.errorHandling.captureError(error, {
+          this.deps.services.errorHandling.captureError(error, {
             context: "mobile-link-save-queue:send",
             errorClass: "yellow",
           });
@@ -335,7 +338,7 @@ export class LinkSaveQueueBackgroundLogic {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
-        this.services.nativeOAuth.refreshAuthSession(session),
+        this.deps.services.nativeOAuth.refreshAuthSession(session),
         new Promise<never>((_, reject) => {
           timeout = setTimeout(
             () =>

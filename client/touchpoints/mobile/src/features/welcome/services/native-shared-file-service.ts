@@ -7,8 +7,10 @@ export interface NativeSharedFileServiceInterface {
 
 export class NativeSharedFileService implements NativeSharedFileServiceInterface {
   constructor(
-    private readonly createRequest: () => XMLHttpRequest,
-    private readonly createReader: () => FileReader,
+    private readonly deps: {
+      createRequest(): XMLHttpRequest;
+      createReader(): FileReader;
+    },
   ) {}
 
   readAsDataUrl(
@@ -16,7 +18,7 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
     options?: { timeoutMs?: number },
   ): Promise<string> {
     return new Promise((resolve, reject) => {
-      const request = this.createRequest();
+      const request = this.deps.createRequest();
       request.onerror = () => reject(new Error("Failed to load shared file"));
       request.ontimeout = () =>
         reject(new Error("Timed out loading shared file"));
@@ -33,7 +35,7 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
           reject(new Error("Shared file response did not return a Blob"));
           return;
         }
-        const reader = this.createReader();
+        const reader = this.deps.createReader();
         reader.onerror = () => reject(new Error("Failed to read shared file"));
         reader.onloadend = () => {
           if (typeof reader.result !== "string") {

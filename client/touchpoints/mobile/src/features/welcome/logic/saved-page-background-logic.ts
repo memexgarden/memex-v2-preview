@@ -49,7 +49,11 @@ export class SavedPageBackgroundLogic {
     savePageNote: this.savePageNote.bind(this),
   };
 
-  constructor(private readonly cloud: WelcomeCloudServiceInterface) {}
+  constructor(
+    private readonly deps: {
+      welcomeCloud: Pick<WelcomeCloudServiceInterface, "savePageAnnotation">;
+    },
+  ) {}
 
   private async storage(context: SavedPageContext) {
     const { createSavedPageStorage } =
@@ -121,7 +125,7 @@ export class SavedPageBackgroundLogic {
       annotation: AnnotationEntity | null;
     },
   ): Promise<AnnotationEntity> {
-    const result = await this.cloud.savePageAnnotation(context, {
+    const result = await this.deps.welcomeCloud.savePageAnnotation(context, {
       data: {
         ...params.annotation,
         id: params.annotationId,

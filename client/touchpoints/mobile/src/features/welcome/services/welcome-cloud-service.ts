@@ -78,7 +78,7 @@ async function readError(response: Response): Promise<{
 }
 
 export class WelcomeCloudService implements WelcomeCloudServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async savePageAnnotation(
     params: Omit<WelcomeCloudSaveParams, "url">,
@@ -181,7 +181,7 @@ export class WelcomeCloudService implements WelcomeCloudServiceInterface {
     if (anonKey && !anonKey.startsWith("mx_publishable_")) {
       headers["x-memex-key"] = anonKey;
     }
-    const response = await this.fetch(
+    const response = await this.deps.fetch(
       buildFunctionUrl(params.functionsUrl, functionName),
       {
         method: "POST",

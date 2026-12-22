@@ -33,17 +33,17 @@ export interface WelcomeStorageInterface {
 }
 
 export class WelcomeStorage implements WelcomeStorageInterface {
-  constructor(private readonly asyncStorage: WelcomeAsyncStorage) {}
+  constructor(private readonly deps: { asyncStorage: WelcomeAsyncStorage }) {}
 
   async getMobileActionSidebarVisibility(): Promise<boolean | null> {
-    const storedValue = await this.asyncStorage.getItem(
+    const storedValue = await this.deps.asyncStorage.getItem(
       MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY,
     );
     return storedValue == null ? null : storedValue !== "false";
   }
 
   async setMobileActionSidebarVisibility(isVisible: boolean): Promise<void> {
-    await this.asyncStorage.setItem(
+    await this.deps.asyncStorage.setItem(
       MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY,
       String(isVisible),
     );
@@ -51,18 +51,18 @@ export class WelcomeStorage implements WelcomeStorageInterface {
 
   async readLinkSaveQueue(): Promise<QueuedLinkSave[]> {
     await this.moveV1Entries();
-    return parseQueue(await this.asyncStorage.getItem(QUEUE_KEY));
+    return parseQueue(await this.deps.asyncStorage.getItem(QUEUE_KEY));
   }
 
   writeLinkSaveQueue(items: QueuedLinkSave[]): Promise<void> {
-    return this.asyncStorage.setItem(QUEUE_KEY, JSON.stringify(items));
+    return this.deps.asyncStorage.setItem(QUEUE_KEY, JSON.stringify(items));
   }
 
   private async moveV1Entries(): Promise<void> {
-    const raw = await this.asyncStorage.getItem(V1_QUEUE_KEY);
+    const raw = await this.deps.asyncStorage.getItem(V1_QUEUE_KEY);
     if (raw == null) return;
     const moved = parseQueue(raw, upgradeV1Entry);
-    const current = parseQueue(await this.asyncStorage.getItem(QUEUE_KEY));
+    const current = parseQueue(await this.deps.asyncStorage.getItem(QUEUE_KEY));
     // A run that wrote v2 but could not remove v1 runs again.
     const currentIds = new Set(current.map((item) => item.id));
     await this.writeLinkSaveQueue([
@@ -70,7 +70,7 @@ export class WelcomeStorage implements WelcomeStorageInterface {
       ...current,
     ]);
     // Last, so that a failure above keeps the v1 entries.
-    await this.asyncStorage.removeItem(V1_QUEUE_KEY);
+    await this.deps.asyncStorage.removeItem(V1_QUEUE_KEY);
   }
 
   buildPreloadStorageStatements(params: {

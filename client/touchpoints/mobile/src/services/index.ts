@@ -142,7 +142,7 @@ export function setupServices(
       platform: mobilePlatform,
       loadWebBrowser: () => import("expo-web-browser"),
     }),
-    nativeFetch: new NativeFetchService(globalThis.fetch),
+    nativeFetch: new NativeFetchService({ fetch: globalThis.fetch }),
     nativeWebSocket: new NativeWebSocketService(),
     nativeHostEnvironment: new NativeHostEnvironmentService({
       platform: mobilePlatform,
@@ -161,13 +161,13 @@ export function setupServices(
       backHandler: BackHandler,
       vibration: Vibration,
     }),
-    nativeLinking: new NativeLinkingService(ExpoLinking),
+    nativeLinking: new NativeLinkingService({ linking: ExpoLinking }),
     nativeOAuth,
     nativeRuntime,
-    nativeSharedFile: new NativeSharedFileService(
-      () => new XMLHttpRequest(),
-      () => new FileReader(),
-    ),
+    nativeSharedFile: new NativeSharedFileService({
+      createRequest: () => new XMLHttpRequest(),
+      createReader: () => new FileReader(),
+    }),
     nativeShare: new NativeShareService({
       platform: mobilePlatform,
       share: Share,
@@ -187,7 +187,7 @@ export function setupServices(
       splashScreen: SplashScreen,
       systemUI: SystemUI,
     }),
-    welcomeCloud: new WelcomeCloudService(globalThis.fetch),
+    welcomeCloud: new WelcomeCloudService({ fetch: globalThis.fetch }),
   };
 
   return services;

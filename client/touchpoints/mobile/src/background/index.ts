@@ -45,7 +45,9 @@ export function setupBackgrounds(
     appVersion: services.nativeRuntime.appVersion,
     isProduction: usesProductionBackend,
   });
-  const welcomeStorage = new WelcomeStorage(storage.asyncStorage);
+  const welcomeStorage = new WelcomeStorage({
+    asyncStorage: storage.asyncStorage,
+  });
   const welcome = new WelcomeBackgroundLogic({
     nativeRuntime: services.nativeRuntime,
     welcomeCloud: services.welcomeCloud,
@@ -53,10 +55,13 @@ export function setupBackgrounds(
   });
 
   return {
-    linkSaveQueue: new LinkSaveQueueBackgroundLogic(welcomeStorage, services)
-      .remoteInterface,
-    savedPage: new SavedPageBackgroundLogic(services.welcomeCloud)
-      .remoteInterface,
+    linkSaveQueue: new LinkSaveQueueBackgroundLogic({
+      storage: welcomeStorage,
+      services,
+    }).remoteInterface,
+    savedPage: new SavedPageBackgroundLogic({
+      welcomeCloud: services.welcomeCloud,
+    }).remoteInterface,
     auth: new AuthBackgroundLogic(storage.nativeAuthSession).remoteInterface,
     globalUI: new GlobalUIBackgroundLogic(storage.shellTheme).remoteInterface,
     mobileContentScriptCache,
