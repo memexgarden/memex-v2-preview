@@ -5,7 +5,7 @@ import {
   finalizeEmbedPdfTextSelectionCreation,
   finalizeSavedEmbedPdfAnnotationSelector,
   openPdfImageSelectorReference,
-} from "../ui/renderer";
+} from "./embedpdf-selector-reference";
 import {
   createAnnotationScope,
   createReaderContext,

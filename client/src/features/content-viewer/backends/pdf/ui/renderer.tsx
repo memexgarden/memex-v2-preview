@@ -29,27 +29,20 @@ import {
   type DrawingSelectorEntity,
   filterContentEntityReferences,
   getContentEntityReferenceIds,
-  type ImageContentEntity,
   type ImageSelectorEntity,
-  type PdfDrawingStroke,
   type TextSelectorEntity,
-  toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import {
   MatchFlag,
   type PdfAnnotationObject,
   type PdfEngineError,
-  type Rect,
 } from "@embedpdf/models";
-import type { JSONContent } from "@tiptap/core";
 import { getAnnotationReferenceContentIds } from "@app/common/features/annotations/util/reference-content-ids";
+import type { JSONContent } from "@tiptap/core";
 import type { Command, CommandsCapability } from "@embedpdf/plugin-commands";
-import type { Selector } from "@/features/annotations/types/api";
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import { type FC, type MutableRefObject, useEffect } from "react";
 import type { CaptureCapability } from "@embedpdf/plugin-capture";
 import type { ScrollState } from "@embedpdf/plugin-scroll";
-import { mapImageContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
@@ -70,22 +63,12 @@ import type {
   PersistedEmbedPdfSelector,
 } from "../utils/pdf-renderer-types";
 import {
-  getAnnotationMemexSelectorId,
   getDirectEmbedPdfSelectorIdCandidates,
   getMemexPdfSelectorTarget,
   getPdfAnnotationSelectorId,
-  getPdfAnnotationSelectorIdForPersistence,
   getSelectedMemexPdfSelectorIds,
   getSelectedMemexPdfSelectorTargets,
 } from "../utils/embedpdf-selector-ids";
-import {
-  type EmbedPdfRectangleAnnotation,
-  getPdfTextMarkupSubtype,
-  getPdfTextMarkupType,
-  isPaintedPdfAnnotation,
-  isRectLikeAnnotation,
-  isTextMarkupAnnotation,
-} from "../utils/embedpdf-annotation-kinds";
 import {
   getEmbedPdfActiveDocumentId,
   getEmbedPdfCapability,
@@ -103,6 +86,14 @@ import {
   PDF_ANNOTATION_TOOL_IDS,
   PDF_SHAPE_TOOL_IDS,
 } from "../utils/embedpdf-annotation-tools";
+import { reportPdfViewerError } from "../utils/pdf-viewer-error-report";
+import {
+  type EmbedPdfRectangleAnnotation,
+  getPdfTextMarkupSubtype,
+  getPdfTextMarkupType,
+  isRectLikeAnnotation,
+  isTextMarkupAnnotation,
+} from "../utils/embedpdf-annotation-kinds";
 import {
   deleteEmbedPdfSelectorAnnotations,
   syncEmbedPdfAnnotationMemexSelectorIds,
@@ -117,14 +108,17 @@ import {
   mergeEmbedPdfAnnotationAppearancePatch,
 } from "../utils/embedpdf-annotation-appearance";
 import {
+  cacheEmbedPdfSelectorReference,
+  isEmbedPdfReferenceableSelector,
+  saveEmbedPdfPaintedAnnotationSelector,
+  shouldConfirmEmbedPdfAnnotationBeforePersistence,
+  shouldPersistEmbedPdfAnnotationEvent,
+} from "../utils/embedpdf-selector-save";
+import {
   getHighlightColorValue,
   getPdfAnnotationColorId,
 } from "../utils/pdf-highlight-colors";
-import {
-  getPdfExternalId,
-  getPdfTextSelectorMarkupType,
-  nativeAnnotationToSelectors,
-} from "../embedpdf-annotations";
+import { getPdfTextSelectorMarkupType } from "../embedpdf-annotations";
 import {
   getEmbedPdfAnnotationTextFromActiveSelection,
   getEmbedPdfAnnotationTextFromDom,
@@ -132,15 +126,15 @@ import {
   getPdfAnnotationText,
 } from "../utils/embedpdf-annotation-text";
 import {
+  finalizeSavedEmbedPdfAnnotationSelector,
+  openPdfImageSelectorReference,
+  savePdfSelectorReferenceAnnotation,
+} from "../utils/embedpdf-selector-reference";
+import {
   createEmbedPdfHighlightForCurrentSelection,
   getEmbedPdfTextSelectionRequest,
   trackEmbedPdfTextSelection,
 } from "../utils/embedpdf-text-selection";
-import {
-  buildPdfUnsavedReference,
-  getPdfSelectorTargetContentId,
-} from "../unsaved-reference";
-import { getNativePdfTextSelectionFollowUp } from "../utils/embedpdf-text-selection-match";
 import {
   PdfDocumentRendererLogic,
   type PdfRendererViewerActions,
@@ -288,60 +282,6 @@ type PdfSelectorDeletionContext = {
     emitDetached(event: { type: "rerenderHighlights" }): void;
   };
 };
-
-type EmbedPdfImageSnapshot = {
-  bytesBase64: string;
-  dataUrl: string;
-  mimeType: string;
-  width: number;
-  height: number;
-};
-
-function buildPdfTextSelectionReferenceNote(selectorId: string): JSONContent {
-  return {
-    type: "doc",
-    content: [
-      {
-        type: "memex-reference",
-        attrs: {
-          contentId: selectorId,
-        },
-      },
-    ],
-  };
-}
-
-async function savePdfSelectorReferenceAnnotation(params: {
-  selector: PersistedEmbedPdfSelector;
-  context: PdfDocumentRendererProps["context"];
-}): Promise<void> {
-  const noteId =
-    await params.context.globalLogic.generateContentId("annotation");
-  await params.context.globalLogic.saveNoteToPage(
-    buildPdfTextSelectionReferenceNote(params.selector.id),
-    params.selector.target_id,
-    noteId,
-    false,
-  );
-}
-
-function cacheEmbedPdfSelectorReference(params: {
-  selector: PersistedEmbedPdfSelector;
-  imageEntity?: ImageContentEntity | null;
-  context: PdfDocumentRendererProps["context"];
-}): void {
-  params.context.globalLogic.addContentEntitiesToCache(
-    params.imageEntity
-      ? [params.selector, params.imageEntity]
-      : [params.selector],
-  );
-  params.context.globalLogic.mergeReferencesByContentEntityId({
-    [params.selector.target_id]: {
-      contentEntityIds: toContentEntityReferences([params.selector.id]),
-      tagIds: [],
-    },
-  });
-}
 
 function getEmbedPdfNotesForSelector(params: {
   selectorId: string;
@@ -511,48 +451,6 @@ function removeEmbedPdfSelectorReferencesFromNote(params: {
   return removeReferences(params.note) ?? { type: "doc", content: [] };
 }
 
-export function shouldPersistEmbedPdfAnnotationEvent(event: {
-  type: string;
-  committed?: boolean;
-  annotation?: PdfAnnotationObject;
-}): boolean {
-  return (
-    (event.type === "create" || event.type === "update") &&
-    event.committed === true &&
-    !!event.annotation &&
-    !getAnnotationMemexSelectorId(event.annotation) &&
-    isPaintedPdfAnnotation(event.annotation)
-  );
-}
-
-export function shouldConfirmEmbedPdfAnnotationBeforePersistence(params: {
-  annotation: PdfAnnotationObject;
-  documentId: string;
-  confirmTextMarkupAnnotations?: boolean;
-  pendingNativeTextSelectionAction?: PendingEmbedPdfNativeTextSelectionAction | null;
-  existingEntity?: ContentEntity;
-}): boolean {
-  if (isRectLikeAnnotation(params.annotation)) {
-    return !(
-      params.existingEntity?.type === "selector" &&
-      params.existingEntity.selector_type === "image"
-    );
-  }
-
-  if (
-    !params.confirmTextMarkupAnnotations ||
-    !isTextMarkupAnnotation(params.annotation) ||
-    params.pendingNativeTextSelectionAction?.documentId === params.documentId
-  ) {
-    return false;
-  }
-
-  return !(
-    params.existingEntity?.type === "selector" &&
-    params.existingEntity.selector_type === "text_selector"
-  );
-}
-
 function isEditableKeyboardEventTarget(event: KeyboardEvent): boolean {
   const path = event.composedPath();
   return path.some((node) => {
@@ -681,148 +579,6 @@ function executeEmbedPdfNativeAnnotationDelete(params: {
 
   commands.execute(deleteCommandId, params.documentId, "api");
   return true;
-}
-
-function getInkStrokesFromSelectors(selectors: Selector[]): PdfDrawingStroke[] {
-  return selectors.flatMap((selector) => {
-    if (selector.type !== "InkSelector") {
-      return [];
-    }
-    return selector.strokes.map((stroke) => ({
-      points: stroke.points,
-      width: stroke.width,
-    }));
-  });
-}
-
-function getInkOpacityFromSelectors(selectors: Selector[]): number | undefined {
-  const inkSelector = selectors.find(
-    (selector): selector is Extract<Selector, { type: "InkSelector" }> =>
-      selector.type === "InkSelector",
-  );
-  return typeof inkSelector?.opacity === "number"
-    ? inkSelector.opacity
-    : undefined;
-}
-
-async function blobToEmbedPdfImageSnapshot(
-  blob: Blob,
-): Promise<EmbedPdfImageSnapshot> {
-  const bytesBase64 = arrayBufferToBase64(await blob.arrayBuffer());
-  const mimeType = blob.type || "image/png";
-  const dataUrl = `data:${mimeType};base64,${bytesBase64}`;
-  const dimensions = await new Promise<{ width: number; height: number }>(
-    (resolve) => {
-      const image = new Image();
-      image.onload = () => {
-        resolve({
-          width: image.naturalWidth,
-          height: image.naturalHeight,
-        });
-      };
-      image.onerror = () => resolve({ width: 0, height: 0 });
-      image.src = dataUrl;
-    },
-  );
-
-  return {
-    bytesBase64,
-    dataUrl,
-    mimeType,
-    width: dimensions.width,
-    height: dimensions.height,
-  };
-}
-
-function renderEmbedPdfAreaSnapshot(params: {
-  render: RenderCapability;
-  documentId: string;
-  pageIndex: number;
-  rect: Rect;
-}): Promise<EmbedPdfImageSnapshot | null> {
-  return new Promise<Blob | null>((resolve) => {
-    const timeoutId = window.setTimeout(() => {
-      resolve(null);
-    }, 5_000);
-    const task = params.render.forDocument(params.documentId).renderPageRect({
-      pageIndex: params.pageIndex,
-      rect: params.rect,
-      options: {
-        imageType: "image/png",
-        scaleFactor: 2,
-        withAnnotations: false,
-      },
-    });
-    task.wait(
-      (blob) => {
-        window.clearTimeout(timeoutId);
-        resolve(blob);
-      },
-      () => {
-        window.clearTimeout(timeoutId);
-        resolve(null);
-      },
-    );
-  }).then((blob) => (blob ? blobToEmbedPdfImageSnapshot(blob) : null));
-}
-
-async function stagePdfImageSnapshot(params: {
-  context: PdfDocumentRendererProps["context"];
-  imageId: string;
-  snapshot: EmbedPdfImageSnapshot;
-  sourceUrl: string;
-  sourceTitle?: string;
-}): Promise<void> {
-  try {
-    const result = await params.context.bgModules.imageSupport.uploadImage({
-      id: params.imageId,
-      bytes: params.snapshot.bytesBase64,
-      mimeType: params.snapshot.mimeType,
-      skipContentEntitySave: true,
-      recoverable: true,
-      description: "",
-      fileName: `${params.imageId}.png`,
-      isReference: true,
-      sourceUrl: params.sourceUrl,
-      sourceTitle: params.sourceTitle,
-    });
-    if (!result.staged) {
-      params.context.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message:
-          "Keep this tab open while the highlight image uploads. Memex couldn’t save a copy on this device to retry later.",
-      });
-    }
-  } catch (error) {
-    // The selector and its cached preview are useful even when this device
-    // cannot store a retry. Only selector failures should roll them back.
-    reportPdfViewerError({
-      context: params.context,
-      error,
-      operation: "pdf-viewer:upload-image",
-      message:
-        "Couldn’t upload the highlight image. The preview is available in this tab.",
-    });
-  }
-}
-
-function reportPdfViewerError(params: {
-  context: PdfDocumentRendererProps["context"];
-  error: unknown;
-  operation: string;
-  message: string;
-}): void {
-  params.context.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error: params.error,
-    options: { context: params.operation, errorClass: "red" },
-  });
-  params.context.events.emitDetached({
-    type: "showError",
-    errorCategory: "red",
-    message: params.message,
-  });
 }
 
 function getEmbedPdfSearchFlagState(flags: MatchFlag[]): {
@@ -2366,629 +2122,6 @@ function configureEmbedPdfNativeSelectionMenus(params: {
         },
       ]),
     ),
-  });
-}
-
-async function buildImageSelectorFromEmbedPdfRectangle(params: {
-  annotation: PdfAnnotationObject;
-  render: RenderCapability;
-  documentId: string;
-  context: PdfDocumentRendererProps["context"];
-  resolvedDocument: PdfDocumentRendererProps["resolvedDocument"];
-  targetContentId: string;
-  selectors: Selector[];
-}): Promise<{
-  selector: ImageSelectorEntity & { image_id: string };
-  imageEntity: ImageContentEntity;
-  snapshot: EmbedPdfImageSnapshot;
-}> {
-  const snapshot = await renderEmbedPdfAreaSnapshot({
-    render: params.render,
-    documentId: params.documentId,
-    pageIndex: params.annotation.pageIndex,
-    rect: params.annotation.rect,
-  });
-  if (!snapshot) {
-    throw new Error("Failed to render PDF rectangle image");
-  }
-
-  const imageId = await mapImageContentIdDeterministic({
-    bytesBase64: snapshot.bytesBase64,
-  });
-  const now = Date.now();
-  const selector: ImageSelectorEntity & { image_id: string } = {
-    id: getPdfAnnotationSelectorIdForPersistence(params.annotation),
-    target_id: params.targetContentId,
-    type: "selector",
-    selector_type: "image",
-    external_id: getPdfExternalId(params.resolvedDocument.entity),
-    color: getPdfAnnotationColorId({
-      annotation: params.annotation,
-      context: params.context,
-    }),
-    description: `PDF rectangle on page ${params.annotation.pageIndex + 1}`,
-    asset_type: "embedpdf_rectangle_region",
-    image_id: imageId,
-    pageStart: params.annotation.pageIndex + 1,
-    pageEnd: params.annotation.pageIndex + 1,
-    position: {
-      selectors: params.selectors,
-    },
-    created_at: now,
-    updated_at: now,
-  };
-  const imageEntity: ImageContentEntity = {
-    id: imageId,
-    type: "image",
-    source_url: snapshot.dataUrl,
-    description: "",
-    created_at: now,
-    updated_at: now,
-  };
-
-  return { selector, imageEntity, snapshot };
-}
-
-function buildDrawingSelectorFromEmbedPdfAnnotation(params: {
-  annotation: PdfAnnotationObject;
-  context: PdfDocumentRendererProps["context"];
-  resolvedDocument: PdfDocumentRendererProps["resolvedDocument"];
-  targetContentId: string;
-  selectors: Selector[];
-}): DrawingSelectorEntity {
-  const now = Date.now();
-  return {
-    id: getPdfAnnotationSelectorIdForPersistence(params.annotation),
-    target_id: params.targetContentId,
-    type: "selector",
-    selector_type: "drawing",
-    external_id: getPdfExternalId(params.resolvedDocument.entity),
-    color: getPdfAnnotationColorId({
-      annotation: params.annotation,
-      context: params.context,
-    }),
-    description: `PDF drawing on page ${params.annotation.pageIndex + 1}`,
-    pageStart: params.annotation.pageIndex + 1,
-    pageEnd: params.annotation.pageIndex + 1,
-    drawing: {
-      opacity:
-        getInkOpacityFromSelectors(params.selectors) ??
-        ("opacity" in params.annotation &&
-        typeof params.annotation.opacity === "number"
-          ? params.annotation.opacity
-          : 1),
-      strokes: getInkStrokesFromSelectors(params.selectors),
-    },
-    position: {
-      selectors: params.selectors,
-    },
-    created_at: now,
-    updated_at: now,
-  };
-}
-
-function buildTextSelectorFromEmbedPdfAnnotation(params: {
-  annotation: PdfAnnotationObject;
-  context: PdfDocumentRendererProps["context"];
-  resolvedDocument: PdfDocumentRendererProps["resolvedDocument"];
-  targetContentId: string;
-  selectors: Selector[];
-  text?: string;
-}): TextSelectorEntity {
-  const now = Date.now();
-  const quote = params.text ?? getPdfAnnotationText(params.annotation);
-  return {
-    id: getPdfAnnotationSelectorIdForPersistence(params.annotation),
-    target_id: params.targetContentId,
-    type: "selector",
-    selector_type: "text_selector",
-    external_id: getPdfExternalId(params.resolvedDocument.entity),
-    color: getPdfAnnotationColorId({
-      annotation: params.annotation,
-      context: params.context,
-    }),
-    quote,
-    page_number: params.annotation.pageIndex + 1,
-    position: {
-      selectors: params.selectors,
-      pdfMarkupType: getPdfTextMarkupType(params.annotation),
-    },
-    created_at: now,
-    updated_at: now,
-  };
-}
-
-function buildTextSelectorFromEmbedPdfAnnotations(params: {
-  annotations: PdfAnnotationObject[];
-  context: PdfDocumentRendererProps["context"];
-  resolvedDocument: PdfDocumentRendererProps["resolvedDocument"];
-  targetContentId: string;
-  text?: string;
-}): TextSelectorEntity {
-  const primaryAnnotation = params.annotations[0];
-  if (!primaryAnnotation) {
-    throw new Error("No EmbedPDF annotations supplied");
-  }
-
-  const regions = params.annotations.flatMap((annotation) =>
-    isTextMarkupAnnotation(annotation)
-      ? [
-          {
-            ...nativeAnnotationToSelectors(annotation).find(
-              (selector) => selector.type === "TextRegionSelector",
-            ),
-          },
-        ].filter(
-          (
-            selector,
-          ): selector is Extract<
-            ReturnType<typeof nativeAnnotationToSelectors>[number],
-            { type: "TextRegionSelector" }
-          > => selector?.type === "TextRegionSelector",
-        )
-      : [],
-  );
-  const selectors = [
-    ...(params.text
-      ? [
-          {
-            type: "TextQuoteSelector" as const,
-            exact: params.text,
-          },
-        ]
-      : []),
-    {
-      type: "PageSelector" as const,
-      index: primaryAnnotation.pageIndex,
-    },
-    ...(regions.length > 0
-      ? [
-          {
-            type: "TextRegionSelector" as const,
-            regions: regions.flatMap((selector) => selector.regions),
-          },
-        ]
-      : []),
-  ];
-  const now = Date.now();
-  const quote =
-    params.text ||
-    params.annotations
-      .map((annotation) => getPdfAnnotationText(annotation))
-      .find((text) => text.length > 0) ||
-    "";
-  const selectorId =
-    getPdfAnnotationSelectorIdForPersistence(primaryAnnotation);
-
-  return {
-    id: selectorId,
-    target_id: params.targetContentId,
-    type: "selector",
-    selector_type: "text_selector",
-    external_id: getPdfExternalId(params.resolvedDocument.entity),
-    color: getPdfAnnotationColorId({
-      annotation: primaryAnnotation,
-      context: params.context,
-    }),
-    quote,
-    page_number: primaryAnnotation.pageIndex + 1,
-    position: {
-      selectors,
-      pdfMarkupType: getPdfTextMarkupType(primaryAnnotation),
-    },
-    created_at: now,
-    updated_at: now,
-  };
-}
-
-function isEmbedPdfReferenceableSelector(
-  entity: ContentEntity,
-): entity is ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity {
-  return (
-    entity.type === "selector" &&
-    (entity.selector_type === "image" ||
-      entity.selector_type === "drawing" ||
-      entity.selector_type === "text_selector")
-  );
-}
-
-function stripRelatedEntitiesPayload<
-  TSelector extends
-    ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity,
->(selector: TSelector): TSelector {
-  const { entities: _entities, ...cleanSelector } = selector as TSelector & {
-    entities?: ContentEntity[];
-  };
-  return cleanSelector as TSelector;
-}
-
-export async function saveEmbedPdfPaintedAnnotationSelector(params: {
-  annotation: PdfAnnotationObject;
-  annotations?: PdfAnnotationObject[];
-  render: RenderCapability | null;
-  documentId: string;
-  context: PdfDocumentRendererProps["context"];
-  resolvedDocument: PdfDocumentRendererProps["resolvedDocument"];
-  text?: string;
-  allowMemexSelectorId?: boolean;
-  appearancePatch?: PendingEmbedPdfAnnotationAppearancePatch;
-  getAppearancePatch?: () =>
-    PendingEmbedPdfAnnotationAppearancePatch | undefined;
-  skipPersistence?: boolean;
-  onOptimisticSelector?: (params: {
-    selector: PersistedEmbedPdfSelector & { unsaved: true };
-    imageEntity: ImageContentEntity | null;
-  }) => void | Promise<void>;
-}): Promise<
-  ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity | null
-> {
-  if (
-    getAnnotationMemexSelectorId(params.annotation) &&
-    !params.allowMemexSelectorId
-  ) {
-    return null;
-  }
-  if (!isPaintedPdfAnnotation(params.annotation)) {
-    return null;
-  }
-
-  const targetContentId = getPdfSelectorTargetContentId(
-    params.resolvedDocument.entity,
-  );
-  await Promise.resolve();
-  const appearancePatch =
-    params.getAppearancePatch?.() ?? params.appearancePatch;
-  const annotation = applyEmbedPdfAnnotationAppearancePatch(
-    params.annotation,
-    appearancePatch,
-  );
-  const annotations = (params.annotations ?? [params.annotation]).map(
-    (annotation) =>
-      applyEmbedPdfAnnotationAppearancePatch(annotation, appearancePatch),
-  );
-  const selectors = nativeAnnotationToSelectors(annotation);
-  const selectorsWithText =
-    params.text &&
-    isTextMarkupAnnotation(annotation) &&
-    !selectors.some((selector) => selector.type === "TextQuoteSelector")
-      ? [
-          {
-            type: "TextQuoteSelector" as const,
-            exact: params.text,
-          },
-          ...selectors,
-        ]
-      : selectors;
-  const existingEntity =
-    params.context.globalLogic.state.contentEntities?.[annotation.id];
-  const shouldUpdateExistingSelector =
-    existingEntity?.type === "selector" &&
-    (existingEntity.selector_type === "image" ||
-      existingEntity.selector_type === "drawing" ||
-      existingEntity.selector_type === "text_selector");
-
-  let selector:
-    ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity;
-  let imageEntity: ImageContentEntity | null = null;
-  let snapshot: EmbedPdfImageSnapshot | null = null;
-
-  if (isRectLikeAnnotation(annotation)) {
-    if (!params.render) {
-      throw new Error("EmbedPDF render plugin is unavailable");
-    }
-    const builtSelector = await buildImageSelectorFromEmbedPdfRectangle({
-      annotation,
-      render: params.render,
-      documentId: params.documentId,
-      context: params.context,
-      resolvedDocument: params.resolvedDocument,
-      targetContentId,
-      selectors,
-    });
-    selector = builtSelector.selector;
-    imageEntity = builtSelector.imageEntity;
-    snapshot = builtSelector.snapshot;
-  } else if (isTextMarkupAnnotation(annotation)) {
-    selector = buildTextSelectorFromEmbedPdfAnnotations({
-      annotations,
-      context: params.context,
-      resolvedDocument: params.resolvedDocument,
-      targetContentId,
-      text: params.text,
-    });
-  } else {
-    selector = buildDrawingSelectorFromEmbedPdfAnnotation({
-      annotation,
-      context: params.context,
-      resolvedDocument: params.resolvedDocument,
-      targetContentId,
-      selectors,
-    });
-  }
-
-  if (params.onOptimisticSelector) {
-    await params.onOptimisticSelector({
-      selector: {
-        ...selector,
-        unsaved: true,
-      },
-      imageEntity,
-    });
-  }
-
-  if (params.skipPersistence) {
-    return selector;
-  }
-
-  const { globalLogic } = params.context;
-  const rectangleEntities = imageEntity ? [selector, imageEntity] : [];
-  const previousEntities = globalLogic.state.contentEntities;
-  globalLogic.addContentEntitiesToCache(rectangleEntities);
-  const optimisticEntities = globalLogic.state.contentEntities;
-
-  let savedEntity: ContentEntity | undefined;
-  try {
-    const unsavedPdfReference = await buildPdfUnsavedReference({
-      entity: params.resolvedDocument.entity,
-      document: params.resolvedDocument.document,
-      sourceUrl: params.resolvedDocument.sourceUrl,
-      uploadPdfSourceForIngestion:
-        params.context.bgModules.pageInteractions.uploadPdfSourceForIngestion,
-    });
-    if (snapshot && imageEntity) {
-      // Wait for the local outbox commit. The background module sends
-      // the image independently of the selector save.
-      await stagePdfImageSnapshot({
-        context: params.context,
-        imageId: imageEntity.id,
-        snapshot,
-        sourceUrl: params.resolvedDocument.sourceUrl,
-        sourceTitle: params.resolvedDocument.entity.title,
-      });
-    }
-
-    if (shouldUpdateExistingSelector) {
-      await params.context.bgModules.pageInteractions.updateSelector({
-        selector,
-      });
-    } else {
-      savedEntity =
-        await params.context.bgModules.pageInteractions.saveContentEntity({
-          data: selector,
-          ...(unsavedPdfReference
-            ? { unsavedReferences: [unsavedPdfReference] }
-            : {}),
-          sourceContentId: targetContentId,
-        });
-    }
-  } catch (error) {
-    for (const { id } of rectangleEntities) {
-      const previousEntity = previousEntities[id];
-      const optimisticEntity = optimisticEntities[id];
-      if (
-        optimisticEntity === previousEntity ||
-        globalLogic.state.contentEntities[id] !== optimisticEntity
-      ) {
-        continue;
-      }
-      if (previousEntity) {
-        globalLogic.addContentEntitiesToCache([previousEntity]);
-      } else {
-        globalLogic.removeViewerSelectorFromCache(id);
-      }
-    }
-    throw error;
-  }
-
-  let persistedSelector = selector;
-  if (savedEntity) {
-    const savedRelatedEntities =
-      (
-        savedEntity as ContentEntity & {
-          entities?: ContentEntity[];
-        }
-      ).entities ?? [];
-    const savedRelatedSelector =
-      savedRelatedEntities.find(
-        (
-          entity,
-        ): entity is
-          ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity =>
-          entity.id === selector.id && isEmbedPdfReferenceableSelector(entity),
-      ) ?? null;
-    if (savedRelatedSelector) {
-      persistedSelector = savedRelatedSelector;
-    } else if (isEmbedPdfReferenceableSelector(savedEntity)) {
-      persistedSelector = stripRelatedEntitiesPayload(savedEntity);
-    }
-    params.context.globalLogic.addContentEntitiesToCache([
-      ...savedRelatedEntities,
-    ]);
-  }
-
-  cacheEmbedPdfSelectorReference({
-    selector: persistedSelector,
-    imageEntity,
-    context: params.context,
-  });
-  return persistedSelector;
-}
-
-export async function openPdfImageSelectorReference(params: {
-  selector: ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity;
-  event: {
-    openEditor?: boolean;
-    addToActiveEditor?: boolean;
-    addToAi?: boolean;
-    shiftKey?: boolean;
-  };
-  context: PdfDocumentRendererProps["context"];
-}): Promise<void> {
-  if (params.event.addToActiveEditor === true) {
-    params.context.events.emitDetached({
-      type: "selectorReferenceAddRequested",
-      selectorId: params.selector.id,
-      routing: "last-active-editor",
-      ...(params.event.shiftKey !== undefined
-        ? { shiftKey: params.event.shiftKey }
-        : {}),
-    });
-    return;
-  }
-
-  if (params.event.addToAi) {
-    params.context.events.emitDetached({
-      type: "sidebarOpen",
-      tab: "summarize",
-      selectorReferenceRouting: "last-active-editor",
-      initEditor: {
-        "memex-reference": {
-          contentId: params.selector.id,
-        },
-      },
-    });
-    return;
-  }
-
-  if (params.event.openEditor) {
-    params.context.events.emitDetached({
-      type: "selectorReferenceAddRequested",
-      selectorId: params.selector.id,
-      routing: "new-note",
-      ...(params.event.shiftKey !== undefined
-        ? { shiftKey: params.event.shiftKey }
-        : {}),
-    });
-    return;
-  }
-
-  await savePdfSelectorReferenceAnnotation({
-    selector: params.selector,
-    context: params.context,
-  });
-}
-
-export async function finalizeSavedEmbedPdfAnnotationSelector(params: {
-  selector: PersistedEmbedPdfSelector | null;
-  annotation: PdfAnnotationObject;
-  annotationCapability: Pick<AnnotationCapability, "forDocument"> | null;
-  documentId: string;
-  pendingAction: PendingEmbedPdfNativeTextSelectionAction | null;
-  cachedSelection: CachedEmbedPdfTextSelection | null;
-  context: PdfDocumentRendererProps["context"];
-  nativeEventType: string;
-  skipReferenceAnnotationSave?: boolean;
-}): Promise<ReturnType<typeof getNativePdfTextSelectionFollowUp>> {
-  if (
-    params.selector &&
-    params.annotationCapability &&
-    isTextMarkupAnnotation(params.annotation)
-  ) {
-    syncEmbedPdfAnnotationMemexSelectorIds({
-      annotation: params.annotationCapability,
-      documentId: params.documentId,
-      annotations: [params.annotation],
-      selectorId: params.selector.id,
-    });
-  }
-
-  const followUp = getNativePdfTextSelectionFollowUp({
-    selector: params.selector,
-    annotation: params.annotation,
-    documentId: params.documentId,
-    pendingAction: params.pendingAction,
-    cachedSelection: params.cachedSelection,
-  });
-
-  if (!params.selector) {
-    return followUp;
-  }
-
-  if (followUp.followUp === "reference") {
-    await openPdfImageSelectorReference({
-      selector: params.selector,
-      event: params.pendingAction!,
-      context: params.context,
-    });
-    return followUp;
-  }
-
-  if (
-    params.skipReferenceAnnotationSave !== true &&
-    params.nativeEventType === "create" &&
-    params.selector.selector_type === "text_selector" &&
-    isTextMarkupAnnotation(params.annotation)
-  ) {
-    await savePdfSelectorReferenceAnnotation({
-      selector: params.selector,
-      context: params.context,
-    });
-  }
-
-  return followUp;
-}
-
-export async function finalizeEmbedPdfTextSelectionCreation(params: {
-  selection: Pick<SelectionCapability, "forDocument">;
-  documentId: string;
-  selector: TextSelectorEntity;
-  event: {
-    openEditor?: boolean;
-    addToActiveEditor?: boolean;
-    addToAi?: boolean;
-    shiftKey?: boolean;
-  };
-  context: PdfDocumentRendererProps["context"];
-}): Promise<void> {
-  const clearSelection = () =>
-    params.selection.forDocument(params.documentId).clear();
-
-  if (params.event.addToActiveEditor === true) {
-    params.context.events.emitDetached({
-      type: "selectorReferenceAddRequested",
-      selectorId: params.selector.id,
-      routing: "last-active-editor",
-      ...(params.event.shiftKey !== undefined
-        ? { shiftKey: params.event.shiftKey }
-        : {}),
-    });
-    clearSelection();
-    return;
-  }
-
-  if (params.event.addToAi) {
-    params.context.events.emitDetached({
-      type: "sidebarOpen",
-      tab: "summarize",
-      selectorReferenceRouting: "last-active-editor",
-      initEditor: {
-        "memex-reference": {
-          contentId: params.selector.id,
-        },
-      },
-    });
-    clearSelection();
-    return;
-  }
-
-  if (params.event.openEditor) {
-    params.context.events.emitDetached({
-      type: "selectorReferenceAddRequested",
-      selectorId: params.selector.id,
-      routing: "new-note",
-      ...(params.event.shiftKey !== undefined
-        ? { shiftKey: params.event.shiftKey }
-        : {}),
-    });
-    clearSelection();
-    return;
-  }
-
-  clearSelection();
-
-  await savePdfSelectorReferenceAnnotation({
-    selector: params.selector,
-    context: params.context,
   });
 }
 

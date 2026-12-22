@@ -6,7 +6,7 @@ import {
   saveEmbedPdfPaintedAnnotationSelector,
   shouldConfirmEmbedPdfAnnotationBeforePersistence,
   shouldPersistEmbedPdfAnnotationEvent,
-} from "../ui/renderer";
+} from "./embedpdf-selector-save";
 import {
   createReaderContext,
   createResolvedDocument,
