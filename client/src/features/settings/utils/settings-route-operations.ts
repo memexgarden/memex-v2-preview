@@ -1,0 +1,238 @@
+import type { SettingsOperationContext } from "./settings-operation-context";
+import type { ExtUIEvent } from "@/ui-scripts/types";
+import {
+  SETTINGS_CONFIG,
+  type UserSettings,
+} from "@app/common/features/users/types";
+import {
+  hydrateUserSettingsFromStorage,
+  serializeUserSettingsForStorage,
+} from "@app/common/features/users/settings-storage";
+import { matchesSettingsSearch } from "./settings-search";
+
+export async function runAtomicSettingsMutation(
+  ctx: Pick<
+    SettingsOperationContext,
+    "runtime" | "getSignal" | "setState" | "runSettingsTask"
+  >,
+  mutation: () => Promise<void>,
+): Promise<void> {
+  await ctx.runSettingsTask("settingsMutation", async () => {
+    await mutation();
+    if (!ctx.getSignal().aborted) showSavedMessage(ctx);
+  });
+}
+
+export function getCurrentRouteSettings(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+): UserSettings {
+  return (
+    ctx.getState().settingsForSettingsRoute ??
+    ctx.deps.globalLogic.plugins.settings.state.settings ??
+    SETTINGS_CONFIG
+  );
+}
+
+export async function loadSettingsForSettingsRoute(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "getState" | "setState" | "runSettingsTask"
+  >,
+): Promise<void> {
+  return ctx.runSettingsTask("loadSettings", async () => {
+    const settingsModule = ctx.deps.bgModules?.settings;
+    const getSettingsForSettingsRoute =
+      settingsModule?.getSettingsForSettingsRoute;
+    if (typeof getSettingsForSettingsRoute !== "function") {
+      return;
+    }
+    const settingsBeforeRead = ctx.getState().settingsForSettingsRoute;
+    const settings = await getSettingsForSettingsRoute.call(settingsModule);
+    // A change made while the read was in flight is newer than the
+    // read; its own save puts the stored settings in place.
+    if (ctx.getState().settingsForSettingsRoute !== settingsBeforeRead) {
+      return;
+    }
+    const hydratedSettings = settings
+      ? hydrateUserSettingsFromStorage(settings)
+      : undefined;
+    ctx.setState({
+      settingsForSettingsRoute: hydratedSettings,
+    });
+  });
+}
+
+export async function loadSensitiveSettingHints(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
+): Promise<void> {
+  const sensitiveSettingHints =
+    await ctx.deps.bgModules.settings.getSensitiveSettingHints();
+  ctx.setState({
+    sensitiveSettingHints,
+  });
+}
+
+export async function updateSettingsForSettingsRoute(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
+  settings: UserSettings,
+  shouldApplyResult: () => boolean = () => true,
+): Promise<UserSettings> {
+  const persistedSettings =
+    typeof ctx.deps.bgModules.settings.updateSettingsForSettingsRoute ===
+    "function"
+      ? await ctx.deps.bgModules.settings.updateSettingsForSettingsRoute(
+          settings,
+        )
+      : await ctx.deps.bgModules.settings.updateSettings(settings);
+  const hydratedSettings = hydrateUserSettingsFromStorage(persistedSettings);
+  if (shouldApplyResult()) {
+    ctx.setState({
+      settingsForSettingsRoute: hydratedSettings,
+    });
+  }
+  return hydratedSettings;
+}
+
+export function mergeSettingConfig(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+  settingId: string,
+  config: Partial<Record<string, unknown>>,
+): UserSettings {
+  const storedConfigs = serializeUserSettingsForStorage(
+    getCurrentRouteSettings(ctx),
+  );
+  storedConfigs[settingId] = {
+    ...storedConfigs[settingId],
+    ...config,
+  };
+  return hydrateUserSettingsFromStorage(storedConfigs);
+}
+
+export async function updateSettingConfig(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+  settingId: string,
+  config: Partial<Record<string, unknown>>,
+  shouldApplyResult?: () => boolean,
+): Promise<UserSettings> {
+  return updateSettingsForSettingsRoute(
+    ctx,
+    mergeSettingConfig(ctx, settingId, config),
+    shouldApplyResult,
+  );
+}
+
+export async function updateHighlightColorsConfig(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+  config: {
+    defaultColor?: number;
+    colorId?: string;
+    colorValue?: string;
+  },
+): Promise<UserSettings> {
+  const storedConfigs = serializeUserSettingsForStorage(
+    getCurrentRouteSettings(ctx),
+  );
+  const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
+  const currentConfig = storedConfigs[highlightColorsId] as
+    | {
+        colors?: Record<
+          number,
+          {
+            id: string;
+            label: string;
+            value: string;
+          }
+        >;
+      }
+    | undefined;
+  const updatedColors = {
+    ...(currentConfig?.colors ?? {}),
+  };
+  if (config.colorId !== undefined && config.colorValue !== undefined) {
+    const numId = Number(config.colorId);
+    if (Number.isFinite(numId)) {
+      const existingColor = updatedColors[numId];
+      updatedColors[numId] = {
+        ...existingColor,
+        id: config.colorId,
+        value: config.colorValue,
+        label: existingColor?.label ?? config.colorId,
+      };
+    }
+  }
+  storedConfigs[highlightColorsId] = {
+    ...storedConfigs[highlightColorsId],
+    colors: updatedColors,
+    ...(config.defaultColor !== undefined
+      ? {
+          defaultColor: config.defaultColor,
+        }
+      : {}),
+  };
+  return updateSettingsForSettingsRoute(
+    ctx,
+    hydrateUserSettingsFromStorage(storedConfigs),
+  );
+}
+
+export function showSavedMessage(
+  ctx: Pick<SettingsOperationContext, "runtime" | "getSignal" | "setState">,
+) {
+  if (ctx.getSignal().aborted) return;
+  if (ctx.runtime.savedMessageTimeout) {
+    clearTimeout(ctx.runtime.savedMessageTimeout);
+  }
+  ctx.setState({
+    showSavedMessage: true,
+  });
+  ctx.runtime.savedMessageTimeout = setTimeout(() => {
+    ctx.setState({
+      showSavedMessage: false,
+    });
+    ctx.runtime.savedMessageTimeout = null;
+  }, 2000);
+}
+
+export function openSearchLink(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  query: string,
+) {
+  ctx.setState({
+    searchLinkQuery: query,
+  });
+}
+
+export function clearSearchLink(
+  ctx: Pick<SettingsOperationContext, "setState">,
+) {
+  ctx.setState({
+    searchLinkQuery: null,
+  });
+}
+
+export function setSearchQuery(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  query: string,
+) {
+  ctx.setState({
+    searchQuery: query,
+  });
+}
+
+export function handleUIEvent(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  event: ExtUIEvent,
+) {
+  if (event.type !== "updateSettingsSearchQuery") {
+    return;
+  }
+  openSearchLink(ctx, event.searchQuery);
+}
+
+export function matchesSearch(
+  ctx: Pick<SettingsOperationContext, "getState">,
+  text: string,
+  query?: string,
+): boolean {
+  return matchesSettingsSearch(text, query ?? ctx.getState().searchQuery);
+}
