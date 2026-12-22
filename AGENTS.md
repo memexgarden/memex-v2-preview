@@ -44,7 +44,8 @@ Start here for every task, including delegated work.
 
 ## Custom instructions
 
-Standing rules default to project extensions. When maintaining Memex
+Standing rules default to project extensions. The Git option for private
+project instructions is `memex.projectInstructions`. When maintaining Memex
 upstream, first follow any instruction ownership policy in the active
 project guide. Only explicitly personal preferences go in the personal
 layer. Follow [saving a rule](.agents/core/development/memex-change.md#save-a-rule)

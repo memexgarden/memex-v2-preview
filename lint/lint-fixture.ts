@@ -47,7 +47,7 @@ const select = (rules: Record<string, unknown>) =>
     ),
   );
 
-/** The repository's own rule options, so the tests cover the real configuration. */
+/** The repository's own rule options. `templateRules` replaces some of them. */
 async function projectRules() {
   const config = JSON.parse(
     await readFile(path.join(repoRoot, ".oxlintrc.json"), "utf8"),

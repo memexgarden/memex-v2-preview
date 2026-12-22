@@ -4138,7 +4138,6 @@
       },
       "devDependencies": {
         "@types/lodash.throttle": {},
-        "@types/react": {},
         "@types/tinycolor2": {}
       }
     },
@@ -5219,11 +5218,6 @@
       "exports": {
         "oxlint": {},
         "repoRoot": {}
-      }
-    },
-    "lint/lint-test-helpers.ts": {
-      "files": {
-        "lint/lint-test-helpers.ts": {}
       }
     },
     "package.json": {

@@ -112,7 +112,7 @@ Resolution: maintainer-approval
 
 The pull request adds a Markdown document in `docs/for-agents-internal/`, and
 neither its description nor a commit message says that a person asked for it.
-`.agents/memex/development/AGENTS.md` ("Documents") permits a new documentation file only on request. Quote
+`.agents/memex/development/rules.md` ("Documents") permits a new documentation file only on request. Quote
 the first heading of the document.
 
 ### landing-demo-profiles

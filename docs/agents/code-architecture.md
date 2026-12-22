@@ -144,7 +144,7 @@ Import these modules through their public package subpaths:
 - `LatestRequest`: `@app/common/features/cancellation/latest-request`
 - `combineSignals`: `@app/common/features/cancellation/combine-signals`
 - `useLogic`: `@/features/core/logic/use-logic`
-- `useLogicState`: `@/features/core/logic/use-logic-state`
+- `useLogicState`: `@/features/core/use-logic-state`
 - `FrontendLogicProps`: `@/features/core/logic/types`
 - `LogicWithRPC`: `@/features/web-extension-rpc/stateful-logic/logic`
 

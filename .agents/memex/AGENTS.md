@@ -4,11 +4,8 @@ This file adds to the [shared instructions](../core/AGENTS.md), which are the
 same as in the boilerplate. It holds only what is specific to Memex. Forks get
 it with each update from Memex.
 
-## Differences from the shared instructions
+## Sources and layers
 
-- Use `node scripts/dev/memex-instructions.mjs` where they say
-  `scripts/instructions.mjs`, and `memex.projectInstructions` where they say
-  `template.projectInstructions`.
 - Memex has two update sources. Memex takes updates from the boilerplate, and
   a fork takes updates from Memex. The [sync source](../../AGENTS.md#sync-source)
   section says which one applies.
