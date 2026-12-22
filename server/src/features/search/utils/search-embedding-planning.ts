@@ -28,7 +28,7 @@ type SemanticAnchorEmbeddingDebug = NonNullable<
   SearchRetrievalDebug["semanticAnchorEmbeddings"]
 >;
 
-type PlannedSemanticAnchorEmbeddingResult = {
+export type PlannedSemanticAnchorEmbeddingResult = {
   anchorEmbeddings?: SearchAnchorEmbedding[];
   debug?: SemanticAnchorEmbeddingDebug;
 };

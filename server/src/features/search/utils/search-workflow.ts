@@ -1,5 +1,3 @@
-import { Effect } from "effect";
-import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
 import {
   mergeContentEntityReferences,
   type ContentReferences,
@@ -19,10 +17,6 @@ import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
 } from "@app/common/features/page-interactions/content-entity-types";
-import {
-  getSearchPrePaginationCoverageConfig,
-  type SearchPrePaginationCoverageConfig,
-} from "@app/common/features/search/utils";
 import type {
   ReferencesByResultId,
   SearchChunkMatchContextsByResultId,
@@ -32,9 +26,6 @@ import type {
   SearchRetrievalDebug,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
-import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
-import { getPublicImageUrl } from "~/features/core/utils/image-url";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import type {
   MemorySearchSession,
   SearchSessionRankedList,
@@ -44,31 +35,11 @@ import {
   prepareSearchFlow as runPrepareSearchFlow,
   type SearchFlowOptions,
 } from "./prepare-search-flow";
-import {
-  getSemanticAnchorEligibilityMode,
-  resolveSemanticAnchorRetrievalConfidence,
-  SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
-  SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
-  SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-  type SemanticAnchorRetrievalConfidenceDebug,
-} from "./semantic-anchor-planning";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { getEnv } from "../../core/utils/env";
-import {
-  resolveSearchRewriteRetrievalConfidence,
-  SEARCH_REWRITE_MIN_STRONG_NORMALIZED_FTS_SCORE,
-  SEARCH_REWRITE_MIN_STRONG_NORMALIZED_VECTOR_SCORE,
-  SEARCH_REWRITE_MIN_STRONG_TERM_COVERAGE,
-  SEARCH_REWRITE_MIN_CROSS_CHANNEL_FTS_SCORE,
-  SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
-  SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
-} from "./search-rewrite-retrieval-confidence";
 import { normalizeHashInput } from "./search-query-embedding-cache";
 import {
   createSearchExecutionTimingsRecorder,
   createSearchPreparationTimingsRecorder,
-  type SearchExecutionTimingsCallback,
-  type SearchPreparationTimingsCallback,
   type SearchServerPhaseTimings,
 } from "./search-server-timing";
 import {
@@ -79,10 +50,8 @@ import {
 import { compileQdrantSearchScope } from "./qdrant-scope";
 import { EMBED_MODEL } from "./constants";
 import type { SearchRetrievalTiming } from "../logic/search-retrieval-logic";
-import { resolveSearchRetrievalBackend } from "./retrieval-backend";
 import type {
   SearchExecutionResult,
-  RankingMatchedChunk,
   SearchChunkMatch,
 } from "./search-execution-types";
 import {
@@ -93,27 +62,21 @@ import type {
   SearchContentInput,
   SearchContentResult,
   SearchFlowInput,
-  SearchRewriteMetadata,
 } from "./search-request-types";
 import {
   getContentEntityValue,
   stripTranscriptPayloadFromEntity,
   stripTranscriptPayloadsFromResults,
   compactCachedSessionEntity,
-  normalizeTwitterEntityMedia,
-  normalizeTiktokEntityMedia,
-  applySearchMediaIntentFilters,
   rankedContentIdsByResultId,
   usesCompactPageEntities,
   collectSocialTarget,
 } from "./search-result-entities";
 import {
   applySearchRankingExperimentConfig,
-  shouldIncludeSearchTimingDebug,
   getSearchRetrievalConfiguration,
 } from "./search-configuration";
 import {
-  buildRankingCoverageEvidenceByResultId,
   applyLexicalTermCoverageBoostWithDiagnostic,
   shouldApplyLexicalTermCoverageBoost,
 } from "./lexical-coverage-boost";
@@ -127,30 +90,14 @@ import {
   getDirectRpcAuthContext,
   getRequestScopedPageInteractionsStorage,
 } from "./search-retrieval-access";
-import {
-  executeLexicalSearchRpcDirect,
-  executeHybridSearchRpcDirect,
-} from "./search-rpc-execution";
+import { executeHybridSearchRpcDirect } from "./search-rpc-execution";
 import { buildSearchFilterRpcParams } from "./search-rpc-params";
 import {
   type TrackedPromise,
   trackPromiseSettlement,
 } from "./promise-tracking";
-import {
-  type PlannedSearchEmbeddingsResult,
-  generateDeferredSemanticAnchorEmbeddings,
-  generatePlannedSearchEmbeddings,
-} from "./search-embedding-planning";
-import {
-  type SpeculativeSearchPrefetch,
-  type SpeculativeSearchPrefetchSlot,
-  findSpeculativePrefetch,
-} from "./search-prefetch";
 import { resolveNamedEntitySearchAccess } from "./named-entity-search";
-import {
-  prepareLexicalSearchRequest,
-  prepareSearchRequest,
-} from "./prepare-search-request";
+import { prepareLexicalSearchRequest } from "./prepare-search-request";
 import { buildSearchSessionRequestHash } from "./search-session-request-hash";
 import {
   type HydratedPageEntry,
@@ -158,6 +105,11 @@ import {
   type SearchSessionSnapshotPayloadV2,
   type DeferredSearchChunkContexts,
 } from "./search-session-types";
+import {
+  canSearchReturnRankingOnly,
+  executePreparedSearch,
+} from "./execute-prepared-search";
+import { prepareAndExecuteSearchWithRewriteGate } from "./search-rewrite-gate";
 
 // The most chunks per retrieval channel the list is ranked from, and with
 // that the most results it can hold. A query with more matches has an
@@ -170,12 +122,6 @@ export const MAX_STREAM_RESULT_CHUNK_MATCHES = 3;
 const SEARCH_SESSION_CHUNK_MATCHES_PER_RESULT = MAX_STREAM_RESULT_CHUNK_MATCHES;
 // Keep cached pre-warmed page payloads bounded to one page of compact cards.
 const MAX_PREWARMED_HYDRATED_PAGE_RESULTS = 30;
-const isStatementTimeoutError = (error: unknown): boolean =>
-  !!error &&
-  typeof error === "object" &&
-  ((error as { code?: unknown }).code === "57014" ||
-    (typeof (error as { message?: unknown }).message === "string" &&
-      (error as { message: string }).message.includes("statement timeout")));
 
 async function awaitSessionBuild(
   entry: MemorySearchSession,
@@ -207,848 +153,6 @@ async function awaitSessionBuild(
 }
 
 export { normalizeSearchError };
-
-/**
- * Whether a search without extra entities can return its ranking alone,
- * without loading its results.
- */
-const canSearchReturnRankingOnly = (
-  prepared: PreparedSearchRequest,
-  deps: FunctionHandlerDeps,
-): boolean =>
-  (prepared.searchParams.filters.namedEntityIds?.length ?? 0) === 0 &&
-  prepared.searchParams.filters.mediaIntent == null &&
-  getEnv("SEARCH_LIGHTWEIGHT_RANKING_MODE") !== "disabled";
-
-type ExecutePreparedSearchOptions = {
-  includeExtraEntities?: boolean;
-  includeNotes?: SearchIncludeNotesOption;
-  rankingOnly?: boolean;
-  rankingCandidateLimit?: number;
-  /**
-   * The caller checks library membership per visible page, so a
-   * saved-library Text ranking may skip it.
-   */
-  pageMembershipCheck?: boolean;
-  onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
-  onExecutionTimings?: SearchExecutionTimingsCallback;
-  forceSemanticAnchorsUpfront?: boolean;
-  speculativePrefetch?: SpeculativeSearchPrefetch;
-};
-
-type ExecutedPreparedSearchOutput = {
-  results: SearchResultEntity[];
-  extraEntities: ContentEntity[];
-  referencedEntities: ContentEntity[];
-  referencedTags: TagEntity[];
-  referencesByContentEntityId: NonNullable<
-    ContentReferences["referencesByContentEntityId"]
-  >;
-  chunkMatches: Array<{
-    resultId: string;
-    contentEntityId: string;
-    sourceContentEntityId: string;
-    evidenceScore?: number;
-    contributionScore?: number;
-    namedEntityEvidence?: NamedEntitySearchEvidence[];
-  }>;
-  rankingMatchedChunksByResultId?: Record<string, RankingMatchedChunk[]>;
-  lexicalCoverageEvidenceByResultId?: Record<string, string[]>;
-  searchRewriteStatus?: SearchRewriteMetadata["status"];
-  searchRewriteWarning?: SearchRewriteMetadata["warning"];
-  searchQualityWarning?: SearchQualityWarning;
-  retrievalDebug: SearchRetrievalDebug;
-  executedSearchParams: PreparedSearchRequest["searchParams"];
-  prePaginationCoverageConfig?: SearchPrePaginationCoverageConfig;
-  rankingOnlyApplied: boolean;
-  pageMembershipCheckApplied: boolean;
-};
-
-export function executePreparedSearchEffect(
-  prepared: PreparedSearchRequest,
-  deps: FunctionHandlerDeps,
-  options?: ExecutePreparedSearchOptions,
-): Effect.Effect<ExecutedPreparedSearchOutput, unknown> {
-  return Effect.gen(function* () {
-    const executionStartedAt = Date.now();
-    const retrievalBackend = resolveSearchRetrievalBackend(
-      prepared.userId,
-      getSearchRetrievalConfiguration(),
-    );
-    const mediaIntent = prepared.searchParams.filters.mediaIntent;
-    const shouldLoadExtraEntities = options?.includeExtraEntities !== false;
-    const pageInteractionsStorage =
-      getRequestScopedPageInteractionsStorage(deps);
-    const hasNamedEntityFilter =
-      (prepared.searchParams.filters.namedEntityIds?.length ?? 0) > 0;
-    const shouldUseDirectHybridSearch =
-      !hasNamedEntityFilter && !shouldLoadExtraEntities;
-    const shouldUseRankingOnlyOutput =
-      options?.rankingOnly === true &&
-      !shouldLoadExtraEntities &&
-      canSearchReturnRankingOnly(prepared, deps);
-    const compiledSearchPlan = prepared.searchParams.compiledSearchPlan;
-    const speculativePrefetch =
-      options?.speculativePrefetch ?? findSpeculativePrefetch(prepared);
-
-    const executeHybridSearchEffect = (
-      searchParams: PreparedSearchRequest["searchParams"],
-    ): Effect.Effect<SearchExecutionResult, unknown> =>
-      Effect.gen(function* () {
-        if (shouldUseDirectHybridSearch) {
-          const directResult = yield* Effect.tryPromise({
-            try: () =>
-              executeHybridSearchRpcDirect(
-                {
-                  ...prepared,
-                  searchParams,
-                },
-                deps,
-                {
-                  includeNotes: options?.includeNotes,
-                  rankingOnly: shouldUseRankingOnlyOutput,
-                  rankingCandidateLimit: options?.rankingCandidateLimit,
-                  onRetrievalTiming: options?.onRetrievalTiming,
-                  preResolvedScope: speculativePrefetch?.scope,
-                },
-              ),
-            catch: (error) => error,
-          });
-
-          return {
-            results: directResult.results,
-            extraEntities: [] as ContentEntity[],
-            referencedEntities: directResult.referencedEntities,
-            referencedTags: directResult.referencedTags,
-            referencesByContentEntityId:
-              directResult.referencesByContentEntityId,
-            chunkMatches: directResult.chunkMatches,
-            rankingMatchedChunksByResultId:
-              directResult.rankingMatchedChunksByResultId,
-            lexicalCoverageEvidenceByResultId:
-              directResult.lexicalCoverageEvidenceByResultId,
-            exactChunkMatchesByResultId:
-              directResult.exactChunkMatchesByResultId,
-            resultScores: directResult.resultScores,
-          };
-        }
-
-        const storageSearchParams = {
-          ...searchParams,
-          rewriteClassification:
-            searchParams.searchRewrite?.debug?.decision?.classification,
-        };
-        const storageResult = yield* Effect.tryPromise({
-          try: () =>
-            pageInteractionsStorage.hybridSearch(storageSearchParams, {
-              user_id: prepared.userId,
-              projection: prepared.projection,
-              includeExtraEntities: mediaIntent
-                ? false
-                : options?.includeExtraEntities,
-              includeNotes: options?.includeNotes,
-            }),
-          catch: (error) => error,
-        });
-        return { ...storageResult };
-      });
-
-    const executeLexicalSearchEffect = (
-      searchParams: PreparedSearchRequest["searchParams"],
-    ): Effect.Effect<SearchExecutionResult, unknown> =>
-      Effect.gen(function* () {
-        if (shouldUseDirectHybridSearch) {
-          const directResult = yield* Effect.tryPromise({
-            try: () =>
-              executeLexicalSearchRpcDirect(
-                {
-                  ...prepared,
-                  searchParams,
-                },
-                deps,
-                {
-                  includeNotes: options?.includeNotes,
-                  rankingOnly: shouldUseRankingOnlyOutput,
-                  rankingCandidateLimit: options?.rankingCandidateLimit,
-                  onRetrievalTiming: options?.onRetrievalTiming,
-                  preResolvedScope: speculativePrefetch?.scope,
-                  pageMembershipCheck: options?.pageMembershipCheck,
-                },
-              ),
-            catch: (error) => error,
-          });
-
-          return {
-            results: directResult.results,
-            extraEntities: [] as ContentEntity[],
-            referencedEntities: directResult.referencedEntities,
-            referencedTags: directResult.referencedTags,
-            referencesByContentEntityId:
-              directResult.referencesByContentEntityId,
-            chunkMatches: directResult.chunkMatches,
-            rankingMatchedChunksByResultId:
-              directResult.rankingMatchedChunksByResultId,
-            lexicalCoverageEvidenceByResultId:
-              directResult.lexicalCoverageEvidenceByResultId,
-            exactChunkMatchesByResultId:
-              directResult.exactChunkMatchesByResultId,
-            resultScores: directResult.resultScores,
-            pageMembershipCheckApplied: directResult.pageMembershipCheckApplied,
-          };
-        }
-
-        const storageSearchParams = {
-          ...searchParams,
-          rewriteClassification:
-            searchParams.searchRewrite?.debug?.decision?.classification,
-        };
-        const storageResult = yield* Effect.tryPromise({
-          try: () =>
-            pageInteractionsStorage.lexicalSearch(storageSearchParams, {
-              user_id: prepared.userId,
-              projection: prepared.projection,
-              includeExtraEntities: mediaIntent
-                ? false
-                : options?.includeExtraEntities,
-              includeNotes: options?.includeNotes,
-            }),
-          catch: (error) => error,
-        });
-        return {
-          ...storageResult,
-          resultScores: [],
-        };
-      });
-
-    const embeddingPreparationStartedAt = Date.now();
-    const plannedSearchEmbeddingsResult: PlannedSearchEmbeddingsResult =
-      prepared.searchMode !== "lexical" && compiledSearchPlan
-        ? yield* Effect.tryPromise({
-            try: () =>
-              generatePlannedSearchEmbeddings({
-                compiledSearchPlan,
-                originalQueryText:
-                  prepared.searchParams.searchRewrite?.debug?.originalQuery ??
-                  prepared.searchParams.queryText,
-                strictIntentApplied: prepared.searchParams.strictIntentApplied,
-                intentConfidence: prepared.searchParams.intentConfidence,
-                phraseGroups: prepared.searchParams.phraseGroups,
-                forceSemanticAnchorsUpfront:
-                  options?.forceSemanticAnchorsUpfront,
-                speculativeQueryEmbedding: speculativePrefetch?.queryEmbedding,
-                deps,
-              }),
-            catch: (error) => error,
-          })
-        : {
-            query: {
-              requested: false,
-              generated: false,
-            },
-            anchors: {},
-            anchorEligibility: {
-              eligible: false,
-              reason: "none",
-              candidateCount: 0,
-              mode: getSemanticAnchorEligibilityMode(),
-              version: SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
-            },
-            qualityDegraded: false,
-            strategy: "query_only",
-          };
-    const plannedSemanticQueryEmbeddingResult =
-      plannedSearchEmbeddingsResult.query;
-    let plannedSemanticAnchorEmbeddingResult =
-      plannedSearchEmbeddingsResult.anchors;
-    let embeddingPreparationMs = Date.now() - embeddingPreparationStartedAt;
-    const plannedTextSearchParams = compiledSearchPlan
-      ? {
-          ...prepared.searchParams,
-          queryEmbedding: undefined,
-          queryText: compiledSearchPlan.lexicalQueryText,
-          queryTextMatchMode: compiledSearchPlan.lexicalQueryTextMatchMode,
-          anchorEmbeddings: undefined,
-        }
-      : prepared.searchParams;
-    const plannedSemanticQueryEmbedding =
-      plannedSemanticQueryEmbeddingResult.embedding;
-    const plannedHybridSearchParams =
-      compiledSearchPlan && plannedSemanticQueryEmbedding
-        ? {
-            ...prepared.searchParams,
-            queryText: compiledSearchPlan.lexicalQueryText,
-            queryTextMatchMode: compiledSearchPlan.lexicalQueryTextMatchMode,
-            queryEmbedding: plannedSemanticQueryEmbedding,
-            anchorEmbeddings:
-              plannedSemanticAnchorEmbeddingResult.anchorEmbeddings,
-            semanticAnchorEmbeddingDebug:
-              plannedSemanticAnchorEmbeddingResult.debug,
-          }
-        : undefined;
-
-    let hybridSearchResult: SearchExecutionResult;
-    let retrievalMode: SearchRetrievalDebug["retrievalMode"];
-    let fallbackReason: SearchRetrievalDebug["fallbackReason"] | undefined;
-    let executedSearchParams: PreparedSearchRequest["searchParams"];
-    const retrievalStartedAt = Date.now();
-    if (prepared.searchMode === "lexical") {
-      retrievalMode = "lexical";
-      executedSearchParams = plannedTextSearchParams;
-      hybridSearchResult = yield* executeLexicalSearchEffect(
-        plannedTextSearchParams,
-      );
-    } else if (compiledSearchPlan && !plannedHybridSearchParams) {
-      if (prepared.searchParams.namedEntityRetrieval?.entities.length) {
-        return yield* Effect.fail(
-          new Error(
-            "Named entity search requires the query embedding, which could not be generated",
-          ),
-        );
-      }
-      retrievalMode = "lexical";
-      fallbackReason = "semantic_embedding_unavailable";
-      executedSearchParams = plannedTextSearchParams;
-      hybridSearchResult = yield* executeLexicalSearchEffect(
-        plannedTextSearchParams,
-      );
-    } else {
-      const hybridSearchParams =
-        plannedHybridSearchParams ?? plannedTextSearchParams;
-      retrievalMode = "hybrid";
-      executedSearchParams = hybridSearchParams;
-      hybridSearchResult = yield* executeHybridSearchEffect(
-        hybridSearchParams,
-      ).pipe(
-        Effect.catch((error) => {
-          if (
-            retrievalBackend === "qdrant" ||
-            !hybridSearchParams.queryEmbedding ||
-            hybridSearchParams.namedEntityRetrieval?.entities.length ||
-            !isStatementTimeoutError(error)
-          ) {
-            return Effect.fail(error);
-          }
-
-          fallbackReason = "statement_timeout";
-          deps.services.backendSentry.captureException(error, {
-            context: "search:hybrid-statement-timeout-lexical-fallback",
-          });
-          if (compiledSearchPlan) {
-            retrievalMode = "lexical";
-            executedSearchParams = plannedTextSearchParams;
-            return executeLexicalSearchEffect(plannedTextSearchParams);
-          }
-          const textOnlyHybridSearchParams = {
-            ...hybridSearchParams,
-            queryEmbedding: undefined,
-          };
-          retrievalMode = "hybrid";
-          executedSearchParams = textOnlyHybridSearchParams;
-          return executeHybridSearchEffect(textOnlyHybridSearchParams);
-        }),
-      );
-    }
-    const firstPassRetrievalMs = Date.now() - retrievalStartedAt;
-    let retrievalMs = firstPassRetrievalMs;
-    let retrievalConfidenceDebug:
-      SemanticAnchorRetrievalConfidenceDebug | undefined;
-    let escalationQualityDegraded = false;
-
-    const deferredAnchorInputs =
-      plannedSearchEmbeddingsResult.deferredAnchorInputs;
-    if (
-      deferredAnchorInputs &&
-      deferredAnchorInputs.length > 0 &&
-      retrievalMode === "hybrid"
-    ) {
-      const confidenceDecision = resolveSemanticAnchorRetrievalConfidence({
-        resultCount: hybridSearchResult.results.length,
-        resultScores: hybridSearchResult.resultScores ?? [],
-      });
-      const firstPass = {
-        ...confidenceDecision.firstPass,
-        ...(shouldIncludeSearchTimingDebug()
-          ? { durationMs: firstPassRetrievalMs }
-          : {}),
-      };
-      retrievalConfidenceDebug = {
-        version: SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-        maximumWeakTopWeightedAnchorEvidence:
-          SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
-        decisionReason: confidenceDecision.decisionReason,
-        outcome: "not_escalated",
-        firstPass,
-      };
-
-      if (confidenceDecision.shouldEscalate) {
-        const escalatedAnchors = yield* Effect.tryPromise({
-          try: () =>
-            generateDeferredSemanticAnchorEmbeddings({
-              inputs: deferredAnchorInputs,
-              deps,
-            }),
-          catch: (error) => error,
-        });
-        plannedSemanticAnchorEmbeddingResult = escalatedAnchors.result;
-        const escalationEmbeddingMs = escalatedAnchors.result.debug?.durationMs;
-        embeddingPreparationMs += escalationEmbeddingMs ?? 0;
-        escalationQualityDegraded = escalatedAnchors.qualityDegraded;
-        retrievalConfidenceDebug.outcome = escalatedAnchors.qualityDegraded
-          ? "anchor_generation_failed"
-          : "escalated";
-        retrievalConfidenceDebug.escalation =
-          shouldIncludeSearchTimingDebug() && escalationEmbeddingMs != null
-            ? { embeddingDurationMs: escalationEmbeddingMs }
-            : {};
-
-        if (
-          escalatedAnchors.result.anchorEmbeddings &&
-          escalatedAnchors.result.anchorEmbeddings.length > 0
-        ) {
-          const escalatedSearchParams = {
-            ...executedSearchParams,
-            anchorEmbeddings: escalatedAnchors.result.anchorEmbeddings,
-            semanticAnchorEmbeddingDebug: escalatedAnchors.result.debug,
-          };
-          const escalationRetrievalStartedAt = Date.now();
-          const escalatedSearchResult = yield* executeHybridSearchEffect(
-            escalatedSearchParams,
-          ).pipe(
-            Effect.catch((error) => {
-              escalationQualityDegraded = true;
-              if (retrievalConfidenceDebug) {
-                retrievalConfidenceDebug.outcome = "anchor_retrieval_failed";
-              }
-              deps.services.logger.warn(
-                "Failed escalated semantic anchor retrieval; preserving query-only results",
-                { error },
-              );
-              deps.services.backendSentry.captureException(error, {
-                context:
-                  "search:semantic-anchor-retrieval-confidence-search-fallback",
-              });
-              return Effect.succeed(null);
-            }),
-          );
-          if (escalatedSearchResult) {
-            hybridSearchResult = escalatedSearchResult;
-            executedSearchParams = escalatedSearchParams;
-          }
-          const escalationRetrievalMs =
-            Date.now() - escalationRetrievalStartedAt;
-          retrievalMs += escalationRetrievalMs;
-          if (shouldIncludeSearchTimingDebug()) {
-            retrievalConfidenceDebug.escalation.retrievalDurationMs =
-              escalationRetrievalMs;
-          }
-        }
-      }
-    }
-    options?.onExecutionTimings?.({
-      embeddingMs: embeddingPreparationMs,
-      retrievalMs,
-    });
-
-    const {
-      results: initialResults,
-      extraEntities,
-      chunkMatches,
-      rankingMatchedChunksByResultId,
-      lexicalCoverageEvidenceByResultId:
-        retrievedLexicalCoverageEvidenceByResultId,
-      exactChunkMatchesByResultId = {},
-    } = hybridSearchResult;
-    const lexicalCoverageEvidenceByResultId =
-      retrievedLexicalCoverageEvidenceByResultId ??
-      buildRankingCoverageEvidenceByResultId(exactChunkMatchesByResultId);
-    const includeTimingDebug = shouldIncludeSearchTimingDebug();
-    const semanticAnchorEmbeddingDebug =
-      executedSearchParams.semanticAnchorEmbeddingDebug ??
-      plannedSemanticAnchorEmbeddingResult.debug;
-    const embeddingStrategy =
-      retrievalConfidenceDebug?.outcome === "escalated"
-        ? ("retrieval_first_escalation" as const)
-        : plannedSearchEmbeddingsResult.strategy;
-    const prePaginationCoverageConfig =
-      shouldUseRankingOnlyOutput ||
-      executedSearchParams.enableExperimentalCoverageRanking !== true
-        ? undefined
-        : getSearchPrePaginationCoverageConfig({
-            query: executedSearchParams.queryText,
-            matchMode: executedSearchParams.queryTextMatchMode ?? "OR",
-            sortBy: executedSearchParams.filters.sortBy,
-            anchorGroups: executedSearchParams.anchorGroups,
-            peopleSearchTerms: executedSearchParams.peopleSearchTerms,
-            rewriteClassification:
-              executedSearchParams.searchRewrite?.debug?.decision
-                ?.classification,
-          });
-
-    const retrievalDebug: SearchRetrievalDebug = {
-      backend: retrievalBackend,
-      namedEntityResolution: prepared.searchParams.namedEntityResolution,
-      plannedSearch: compiledSearchPlan != null,
-      retrievalMode,
-      usedDirectRpc: shouldUseDirectHybridSearch,
-      fallbackReason,
-      compiledSearchPlan,
-      semanticEmbedding: {
-        requested: plannedSemanticQueryEmbeddingResult.requested,
-        generated: plannedSemanticQueryEmbeddingResult.generated,
-        ...(includeTimingDebug
-          ? {
-              durationMs: plannedSemanticQueryEmbeddingResult.durationMs,
-            }
-          : {}),
-        failureReason: plannedSemanticQueryEmbeddingResult.failureReason,
-      },
-      semanticAnchorEligibility:
-        plannedSearchEmbeddingsResult.anchorEligibility,
-      ...(retrievalConfidenceDebug
-        ? {
-            semanticAnchorRetrievalConfidence: retrievalConfidenceDebug,
-          }
-        : {}),
-      ...(semanticAnchorEmbeddingDebug
-        ? {
-            semanticAnchorEmbeddings: {
-              requested: semanticAnchorEmbeddingDebug.requested,
-              generated: semanticAnchorEmbeddingDebug.generated,
-              count: semanticAnchorEmbeddingDebug.count,
-              texts: semanticAnchorEmbeddingDebug.texts,
-              ...(includeTimingDebug
-                ? {
-                    durationMs: semanticAnchorEmbeddingDebug.durationMs,
-                  }
-                : {}),
-              failureReason: semanticAnchorEmbeddingDebug.failureReason,
-            },
-          }
-        : {}),
-      searchRewrite: prepared.searchParams.searchRewrite?.debug,
-      ...(includeTimingDebug
-        ? {
-            timings: {
-              ...prepared.preparationTimings,
-              embeddingStrategy,
-              embeddingPreparationMs,
-              retrievalMs,
-            },
-          }
-        : {}),
-      executedQuery: {
-        text: executedSearchParams.queryText,
-        matchMode: executedSearchParams.queryTextMatchMode ?? "OR",
-        hasQueryEmbedding: executedSearchParams.queryEmbedding != null,
-        strictIntentApplied: executedSearchParams.strictIntentApplied === true,
-      },
-      resultScores: hybridSearchResult.resultScores ?? [],
-    };
-
-    const resultHydrationStartedAt = Date.now();
-    const filteredResults = applySearchMediaIntentFilters(
-      initialResults,
-      mediaIntent,
-    );
-
-    const resolvedExtraEntities =
-      mediaIntent && shouldLoadExtraEntities
-        ? (yield* Effect.tryPromise({
-            try: () =>
-              pageInteractionsStorage.loadSearchExtraEntities(
-                {
-                  results: filteredResults,
-                  user_id: prepared.userId,
-                },
-                {
-                  projection: prepared.projection,
-                },
-              ),
-            catch: (error) => error,
-          })).extraEntities
-        : extraEntities;
-
-    const referencedEntities = hybridSearchResult.referencedEntities.filter(
-      (entity) =>
-        filteredResults.some((result) => result.id === entity.id) === false,
-    );
-    const entitiesWithUrls = addContentEntityUrls(
-      [...filteredResults, ...resolvedExtraEntities, ...referencedEntities].map(
-        (entity) =>
-          normalizeTiktokEntityMedia(normalizeTwitterEntityMedia(entity)),
-      ),
-      deps.services.runtimeConfig,
-      {
-        userId: prepared.userId,
-        getPublicImageUrl,
-      },
-    );
-
-    const shouldIncludeTranscriptPayload =
-      typeof prepared.searchParams.queryText === "string" &&
-      prepared.searchParams.queryText.trim().length > 0;
-
-    const hydratedResultsBase = shouldIncludeTranscriptPayload
-      ? entitiesWithUrls.slice(0, filteredResults.length)
-      : stripTranscriptPayloadsFromResults(
-          entitiesWithUrls.slice(0, filteredResults.length),
-        );
-    const hydratedResults = hydratedResultsBase.map(
-      (result): SearchResultEntity => {
-        const existingSearchResult = result as SearchResultEntity;
-
-        return {
-          ...result,
-          searchChunkMatches:
-            exactChunkMatchesByResultId[result.id] ??
-            existingSearchResult.searchChunkMatches,
-        };
-      },
-    );
-
-    const embeddingFailure = plannedSearchEmbeddingsResult.query.failureReason;
-    const supportsEmbeddings =
-      prepared.searchMode !== "lexical"
-        ? yield* deps.services.openRouter.supportsEmbeddingsEffect
-            ? deps.services.openRouter.supportsEmbeddingsEffect()
-            : Effect.tryPromise({
-                try: () => deps.services.openRouter.supportsEmbeddings(),
-                catch: (error) => error,
-              })
-        : true;
-    const searchQualityWarning: SearchQualityWarning | undefined =
-      (prepared.searchMode !== "lexical" && !supportsEmbeddings) ||
-      embeddingFailure === "missing_openrouter_config"
-        ? "openrouter_key_missing"
-        : embeddingFailure === "memex_credits_exhausted"
-          ? "memex_credits_exhausted"
-          : prepared.searchParams.searchRewrite?.warning ===
-                "search_rewrite_failed" ||
-              plannedSearchEmbeddingsResult.qualityDegraded ||
-              escalationQualityDegraded ||
-              fallbackReason === "statement_timeout"
-            ? "search_quality_degraded"
-            : undefined;
-
-    if (retrievalDebug.timings) {
-      retrievalDebug.timings.resultHydrationMs =
-        Date.now() - resultHydrationStartedAt;
-      retrievalDebug.timings.executionMs = Date.now() - executionStartedAt;
-    }
-
-    return {
-      results: hydratedResults,
-      extraEntities: entitiesWithUrls.slice(
-        filteredResults.length,
-        filteredResults.length + resolvedExtraEntities.length,
-      ),
-      referencedEntities: entitiesWithUrls.slice(
-        filteredResults.length + resolvedExtraEntities.length,
-      ),
-      referencedTags: hybridSearchResult.referencedTags,
-      referencesByContentEntityId:
-        hybridSearchResult.referencesByContentEntityId,
-      chunkMatches,
-      rankingMatchedChunksByResultId,
-      lexicalCoverageEvidenceByResultId,
-      searchRewriteStatus: prepared.searchParams.searchRewrite?.status,
-      searchRewriteWarning: prepared.searchParams.searchRewrite?.warning,
-      searchQualityWarning,
-      retrievalDebug,
-      executedSearchParams,
-      prePaginationCoverageConfig,
-      rankingOnlyApplied: shouldUseRankingOnlyOutput,
-      pageMembershipCheckApplied:
-        hybridSearchResult.pageMembershipCheckApplied === true,
-    };
-  });
-}
-
-export function executePreparedSearch(
-  prepared: PreparedSearchRequest,
-  deps: FunctionHandlerDeps,
-  options?: ExecutePreparedSearchOptions,
-): Promise<ExecutedPreparedSearchOutput> {
-  return runBoundaryEffect(
-    executePreparedSearchEffect(prepared, deps, options),
-    { signal: deps.request?.signal },
-  );
-}
-
-type PreparedSearchExecutionOptions = {
-  includeExtraEntities?: boolean;
-  includeNotes?: SearchIncludeNotesOption;
-  rankingOnly?: boolean;
-  /**
-   * Ranks from one candidate pool of this size per channel, instead of a
-   * pool sized by the result limit that widens until the limit is met.
-   */
-  rankingCandidateLimit?: number;
-  onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
-  onExecutionTimings?: SearchExecutionTimingsCallback;
-};
-
-export async function prepareAndExecuteSearchWithRewriteGate(params: {
-  input: SearchContentInput;
-  deps: FunctionHandlerDeps;
-  namedEntityIndexingEnabled?: boolean;
-  executionOptions?: PreparedSearchExecutionOptions;
-  onPreparationTimings?: SearchPreparationTimingsCallback;
-  /**
-   * Can replace the search and its options once its preparation is final,
-   * that is when no rewrite can follow the search.
-   */
-  resolveFinalSearch?: (prepared: PreparedSearchRequest) => Promise<
-    | {
-        prepared: PreparedSearchRequest;
-        executionOptions: PreparedSearchExecutionOptions;
-      }
-    | undefined
-  >;
-}): Promise<{
-  prepared: PreparedSearchRequest;
-  executedSearch: Awaited<ReturnType<typeof executePreparedSearch>>;
-}> {
-  const firstPassStartedAt = Date.now();
-  const firstPassPrefetchSlot: SpeculativeSearchPrefetchSlot = {};
-  let prepared = await prepareSearchRequest(params.input, params.deps, {
-    deferUncertainRewrite: true,
-    namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
-    speculativePrefetchSlot: firstPassPrefetchSlot,
-    onPreparationTimings: params.onPreparationTimings,
-  });
-  const rewriteDecision = prepared.searchParams.searchRewrite?.debug?.decision;
-  const finalSearch =
-    rewriteDecision?.retrievalFirst !== true
-      ? await params.resolveFinalSearch?.(prepared)
-      : undefined;
-  if (finalSearch) {
-    prepared = finalSearch.prepared;
-  }
-  const firstPassExecutionOptions =
-    finalSearch?.executionOptions ?? params.executionOptions;
-  let executedSearch = await executePreparedSearch(prepared, params.deps, {
-    ...firstPassExecutionOptions,
-    speculativePrefetch: firstPassPrefetchSlot.prefetch,
-  });
-  if (rewriteDecision?.retrievalFirst !== true) {
-    return { prepared, executedSearch };
-  }
-  const firstPassMs = Date.now() - firstPassStartedAt;
-  if (executedSearch.retrievalDebug.timings) {
-    executedSearch.retrievalDebug.timings.rewriteGateFirstPassMs = firstPassMs;
-  }
-
-  const confidenceDecision = resolveSearchRewriteRetrievalConfidence({
-    query:
-      prepared.searchParams.searchRewrite?.debug?.originalQuery ??
-      params.input.query ??
-      "",
-    resultCount: executedSearch.results.length,
-    resultScores: executedSearch.retrievalDebug.resultScores,
-    allowCrossChannelAgreement: rewriteDecision.reason === "unknown",
-    topRankingCoveredTerms: (() => {
-      const coveredTerms = (
-        executedSearch.results[0] as unknown as Record<string, unknown>
-      )?.rankingCoveredTerms;
-      return Array.isArray(coveredTerms)
-        ? coveredTerms.filter(
-            (term): term is string => typeof term === "string",
-          )
-        : undefined;
-    })(),
-  });
-  const retrievalConfidenceDebug: NonNullable<
-    SearchRetrievalDebug["uncertainRewriteRetrievalConfidence"]
-  > = {
-    version: SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
-    minimumStrongTermCoverage: SEARCH_REWRITE_MIN_STRONG_TERM_COVERAGE,
-    minimumStrongNormalizedFtsScore:
-      SEARCH_REWRITE_MIN_STRONG_NORMALIZED_FTS_SCORE,
-    minimumStrongNormalizedVectorScore:
-      SEARCH_REWRITE_MIN_STRONG_NORMALIZED_VECTOR_SCORE,
-    minimumCrossChannelFtsScore: SEARCH_REWRITE_MIN_CROSS_CHANNEL_FTS_SCORE,
-    minimumCrossChannelVectorScore:
-      SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
-    decisionReason: confidenceDecision.decisionReason,
-    outcome: confidenceDecision.shouldRewrite ? "escalated" : "not_escalated",
-    firstPass: confidenceDecision.firstPass,
-  };
-  executedSearch.retrievalDebug.uncertainRewriteRetrievalConfidence =
-    retrievalConfidenceDebug;
-
-  if (!confidenceDecision.shouldRewrite) {
-    return { prepared, executedSearch };
-  }
-
-  const escalationPreparationStartedAt = Date.now();
-  const escalationPrefetchSlot: SpeculativeSearchPrefetchSlot = {};
-  const rewrittenPrepared = await prepareSearchRequest(
-    params.input,
-    params.deps,
-    {
-      namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
-      speculativePrefetchSlot: escalationPrefetchSlot,
-      existingQueryEmbedding: firstPassPrefetchSlot.prefetch?.queryEmbedding,
-      existingScope: firstPassPrefetchSlot.prefetch?.scope,
-      onPreparationTimings: params.onPreparationTimings,
-    },
-  );
-  const escalationPreparationMs = Date.now() - escalationPreparationStartedAt;
-  if (
-    rewrittenPrepared.searchParams.compiledSearchPlan?.plannerApplied !== true
-  ) {
-    retrievalConfidenceDebug.outcome = "rewrite_failed";
-    prepared.searchParams.searchRewrite =
-      rewrittenPrepared.searchParams.searchRewrite;
-    executedSearch.searchRewriteStatus =
-      rewrittenPrepared.searchParams.searchRewrite?.status;
-    executedSearch.searchRewriteWarning =
-      rewrittenPrepared.searchParams.searchRewrite?.warning;
-    executedSearch.retrievalDebug.searchRewrite =
-      rewrittenPrepared.searchParams.searchRewrite?.debug;
-    if (executedSearch.searchRewriteWarning === "search_rewrite_failed") {
-      executedSearch.searchQualityWarning ??= "search_quality_degraded";
-    }
-    if (executedSearch.retrievalDebug.timings) {
-      executedSearch.retrievalDebug.timings.rewriteGateEscalationPreparationMs =
-        escalationPreparationMs;
-    }
-    return { prepared, executedSearch };
-  }
-
-  prepared = rewrittenPrepared;
-  const escalationExecutionStartedAt = Date.now();
-  const broadenedSearch = await executePreparedSearch(prepared, params.deps, {
-    ...params.executionOptions,
-    forceSemanticAnchorsUpfront: true,
-    speculativePrefetch: escalationPrefetchSlot.prefetch,
-  });
-  const merged = mergeDeepSearchCandidates(
-    executedSearch,
-    broadenedSearch,
-    executedSearch.results.length + broadenedSearch.results.length,
-  );
-  executedSearch = {
-    ...broadenedSearch,
-    ...merged,
-    retrievalDebug: {
-      ...broadenedSearch.retrievalDebug,
-      resultScores: merged.resultScores,
-    },
-  };
-  executedSearch.retrievalDebug.uncertainRewriteRetrievalConfidence =
-    retrievalConfidenceDebug;
-  if (executedSearch.retrievalDebug.timings) {
-    executedSearch.retrievalDebug.timings.rewriteGateFirstPassMs = firstPassMs;
-    executedSearch.retrievalDebug.timings.rewriteGateEscalationPreparationMs =
-      escalationPreparationMs;
-    executedSearch.retrievalDebug.timings.rewriteGateEscalationExecutionMs =
-      Date.now() - escalationExecutionStartedAt;
-  }
-
-  return { prepared, executedSearch };
-}
 
 /**
  * Picks a visible page from a ranked list whose ranking did not check the
@@ -1808,71 +912,6 @@ export const resolveInitialSearchPaginationMeta = (params: {
       : {}),
   };
 };
-
-function mergeDeepSearchCandidates(
-  primary: Awaited<ReturnType<typeof executePreparedSearch>>,
-  semantic: Awaited<ReturnType<typeof executePreparedSearch>>,
-  limit: number,
-) {
-  const results: SearchResultEntity[] = [];
-  const seen = new Set<string>();
-  for (
-    let index = 0;
-    index < Math.max(primary.results.length, semantic.results.length) &&
-    results.length < limit;
-    index += 1
-  ) {
-    for (const result of [primary.results[index], semantic.results[index]]) {
-      if (result && !seen.has(result.id) && results.length < limit) {
-        seen.add(result.id);
-        results.push(result);
-      }
-    }
-  }
-  const mergeById = <T extends { id: string }>(first: T[], second: T[]) => [
-    ...new Map([...second, ...first].map((item) => [item.id, item])).values(),
-  ];
-  const scores = new Map(
-    [
-      ...(semantic.retrievalDebug.resultScores ?? []),
-      ...(primary.retrievalDebug.resultScores ?? []),
-    ].map((score) => [score.resultId, score]),
-  );
-  const matches = new Map(
-    [...primary.chunkMatches, ...semantic.chunkMatches]
-      .filter((match) => seen.has(match.resultId))
-      .map((match) => [
-        `${match.resultId}:${match.contentEntityId}:${match.sourceContentEntityId}`,
-        match,
-      ]),
-  );
-  return {
-    results,
-    extraEntities: mergeById(primary.extraEntities, semantic.extraEntities),
-    referencedEntities: mergeById(
-      primary.referencedEntities,
-      semantic.referencedEntities,
-    ),
-    referencedTags: mergeById(primary.referencedTags, semantic.referencedTags),
-    referencesByContentEntityId: {
-      ...semantic.referencesByContentEntityId,
-      ...primary.referencesByContentEntityId,
-    },
-    chunkMatches: [...matches.values()],
-    rankingMatchedChunksByResultId: {
-      ...semantic.rankingMatchedChunksByResultId,
-      ...primary.rankingMatchedChunksByResultId,
-    },
-    lexicalCoverageEvidenceByResultId: {
-      ...semantic.lexicalCoverageEvidenceByResultId,
-      ...primary.lexicalCoverageEvidenceByResultId,
-    },
-    resultScores: results.flatMap((result) => {
-      const score = scores.get(result.id);
-      return score ? [score] : [];
-    }),
-  };
-}
 
 /** Whether a request filters its query's results beyond the list's scope. */
 const hasSearchSessionNarrowingFilters = (

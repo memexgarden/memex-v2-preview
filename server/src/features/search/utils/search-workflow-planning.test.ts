@@ -3,11 +3,8 @@ import type { SearchRetrievalInput } from "./search-retrieval-types";
 import type { SearchFlowInput } from "./search-request-types";
 import { prepareSearchRequest } from "./prepare-search-request";
 import { buildSearchSessionRequestHash } from "./search-session-request-hash";
-import {
-  executePreparedSearch,
-  runSearchFlow,
-  searchContent,
-} from "./search-workflow";
+import { executePreparedSearch } from "./execute-prepared-search";
+import { runSearchFlow, searchContent } from "./search-workflow";
 import {
   contentIdOf,
   createSearchWorld,
