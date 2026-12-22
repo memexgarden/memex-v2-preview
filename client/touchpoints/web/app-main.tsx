@@ -1,6 +1,6 @@
 import "@/features/core/ui/app.css";
 import "@/features/ui-theme/fonts.css";
-import { hasStoredSession } from "@/features/app-entry-points";
+import { hasStoredWebSessionHint } from "@/setup/web-session-hint";
 import { bootPrefetch } from "@/setup/boot-prefetch";
 import {
   getFunctionsUrl,
@@ -89,7 +89,7 @@ if (isSignUpProvider(setupSignInProvider)) {
   );
 } else if (typeof window !== "undefined") {
   // Start RPCs and load the platform and dashboard in parallel with the app.
-  if (shouldRunDashboardBoot(window.location) && hasStoredSession()) {
+  if (shouldRunDashboardBoot(window.location) && hasStoredWebSessionHint()) {
     void startDashboardBoot(window.location.href);
     const platform = import("./web-platform-setup");
     const dashboard = import("@/features/dashboard/ui");

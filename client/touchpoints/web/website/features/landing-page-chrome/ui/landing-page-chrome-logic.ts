@@ -1,8 +1,5 @@
-import {
-  AUTH_PATH,
-  DASHBOARD_PATH,
-  hasStoredSession,
-} from "@/features/app-entry-points";
+import { AUTH_PATH, DASHBOARD_PATH } from "@/features/app-entry-points/paths";
+import { hasStoredWebSessionHint } from "@/setup/web-session-hint";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -195,7 +192,7 @@ export class LandingPageChromeLogic extends Logic<
     });
   }
   protected async onInitialize(): Promise<void> {
-    this.setState({ hasStoredSession: hasStoredSession() });
+    this.setState({ hasStoredSession: hasStoredWebSessionHint() });
     this.applyStoredTheme();
     const unsubscribe = subscribeToSystemUIThemeChange(() => {
       const preference = getStoredUIThemeSync();
