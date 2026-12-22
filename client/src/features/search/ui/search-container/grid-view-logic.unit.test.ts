@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  SearchGridColumnDropdownLogic,
-  SearchGridPaginationBatchLogic,
-} from "./grid-view-logic";
+import { SearchGridColumnDropdownLogic } from "./grid-view-logic";
+import { SearchGridPaginationBatchLogic } from "./search-grid-pagination-batch-logic";
 import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 
 beforeEach(() => {

@@ -5,7 +5,7 @@ import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { SearchGridPaginationBatchLogic } from "./grid-view-logic";
+import { SearchGridPaginationBatchLogic } from "./search-grid-pagination-batch-logic";
 import type {
   MeasuredGridItemHeight,
   SearchResultsVirtualItem,
