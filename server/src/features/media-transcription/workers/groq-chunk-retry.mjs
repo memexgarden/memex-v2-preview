@@ -118,7 +118,7 @@ function transcribeChunkBufferWithGroqRetryEffect({
   });
 }
 
-// Promise boundary for the legacy Promise-based callers in server.mjs.
+// Promise boundary for the legacy Promise-based callers of the worker.
 export function transcribeChunkBufferWithGroqRetry(params) {
   return Effect.runPromise(transcribeChunkBufferWithGroqRetryEffect(params));
 }

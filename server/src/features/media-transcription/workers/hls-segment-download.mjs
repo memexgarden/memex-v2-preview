@@ -285,7 +285,7 @@ function buildSegmentHlsFfmpegInputEffect({
   });
 }
 
-// Promise boundary for the legacy Promise-based callers in server.mjs.
+// Promise boundary for the legacy Promise-based callers of the worker.
 export function buildSegmentHlsFfmpegInput(params) {
   return Effect.runPromise(buildSegmentHlsFfmpegInputEffect(params));
 }

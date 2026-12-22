@@ -15,16 +15,6 @@ export interface TranscriptionRequestHandlerOptions {
   transcribeMediaUrlDirect?: InjectedOperation;
 }
 
-export class GroqUpstreamError extends Error {
-  constructor(
-    status: number,
-    body: string,
-    requestId?: string | null,
-    region?: string | null,
-    cfRay?: string | null,
-    retryAfterMs?: number | null,
-  );
-}
 export function ensureFfmpegAvailable(requestId?: string): Promise<void>;
 export function createServer(
   options?: TranscriptionRequestHandlerOptions,

@@ -1,0 +1,275 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { mapWithConcurrency } from "./map-with-concurrency.mjs";
+import { join } from "node:path";
+import {
+  XAI_FILE_STT_DEFAULT_CHUNK_CONCURRENCY,
+  XAI_FILE_STT_DEFAULT_CHUNK_DURATION_SECONDS,
+  XAI_FILE_STT_DEFAULT_MIN_SPEAKER_RATIO,
+  XAI_FILE_STT_DEFAULT_MIN_SPEAKER_SECONDS,
+  XAI_FILE_STT_DEFAULT_RECONCILIATION_THRESHOLD,
+  XAI_FILE_STT_DEFAULT_SAMPLE_SECONDS,
+  XAI_FILE_STT_MAX_ATTEMPTS,
+} from "./worker-config.mjs";
+import { splitMp4UrlForXaiChunks } from "./xai-media-chunks.mjs";
+import {
+  buildFailedXaiFileSttResult,
+  transcribeAudioFileWithXaiRetry,
+} from "./xai-file-transcription.mjs";
+import { logStage } from "./stage-log.mjs";
+import { serializeErrorDetails } from "./worker-errors.mjs";
+import {
+  mapMergedXaiWordsToTranscriptionSegments,
+  mergeChunkedXaiResponses,
+} from "./diarized-segments.mjs";
+import {
+  buildGlobalSpeakerMapping,
+  buildRankReconciliationTests,
+  rankChunkSpeakers,
+  summarizeSyntheticDiarization,
+} from "./speaker-ranking.mjs";
+import { createSyntheticSpeakerSampleAudioFromVideoChunks } from "./speaker-samples.mjs";
+
+export async function transcribeMp4UrlChunkedAudioFileWithXai({
+  audioBitrate = "64k",
+  chunkConcurrency = XAI_FILE_STT_DEFAULT_CHUNK_CONCURRENCY,
+  chunkDurationSeconds,
+  diarize = true,
+  language = null,
+  mediaUrl,
+  minSpeakerRatio = XAI_FILE_STT_DEFAULT_MIN_SPEAKER_RATIO,
+  minSpeakerSeconds = XAI_FILE_STT_DEFAULT_MIN_SPEAKER_SECONDS,
+  onChunkPlan = null,
+  onChunkTranscription = null,
+  onSpeakerReconciliationStart = null,
+  reconciliationThreshold = XAI_FILE_STT_DEFAULT_RECONCILIATION_THRESHOLD,
+  requestId,
+  sampleSeconds = XAI_FILE_STT_DEFAULT_SAMPLE_SECONDS,
+  xaiApiKey,
+}) {
+  const tempDir = await mkdtemp(join(tmpdir(), "xai-chunked-file-stt-"));
+  const startedAt = Date.now();
+
+  try {
+    const mediaChunks = await splitMp4UrlForXaiChunks({
+      chunkDurationSeconds,
+      mediaUrl,
+      requestId,
+      tempDir,
+    });
+    if (typeof onChunkPlan === "function") {
+      onChunkPlan({
+        chunkCount: mediaChunks.length,
+        mediaDurationMs:
+          mediaChunks.length > 0 ? mediaChunks.at(-1).endSeconds * 1000 : null,
+      });
+    }
+    const chunkResults = await mapWithConcurrency(
+      mediaChunks,
+      chunkConcurrency,
+      async (chunk) => {
+        const chunkBuffer = await readFile(chunk.path);
+        const chunkStartedAt = Date.now();
+        let xai;
+
+        try {
+          xai = await transcribeAudioFileWithXaiRetry({
+            audioBuffer: chunkBuffer,
+            contentType: chunk.contentType,
+            diarize,
+            fileName: chunk.fileName,
+            language,
+            requestId,
+            retryDetails: {
+              chunkIndex: chunk.chunkIndex,
+              endSeconds: chunk.endSeconds,
+              startSeconds: chunk.startSeconds,
+            },
+            xaiApiKey,
+          });
+        } catch (error) {
+          logStage(requestId, "xAI chunk transcription failed after retries", {
+            chunkIndex: chunk.chunkIndex,
+            endSeconds: chunk.endSeconds,
+            errorDetails: serializeErrorDetails(error),
+            fileName: chunk.fileName,
+            startSeconds: chunk.startSeconds,
+          });
+          xai = buildFailedXaiFileSttResult({
+            attempts: XAI_FILE_STT_MAX_ATTEMPTS,
+            elapsedMs: Date.now() - chunkStartedAt,
+            error,
+          });
+        }
+
+        const chunkResult = {
+          media: {
+            bytes: chunkBuffer.length,
+            contentType: chunk.contentType,
+            fileName: chunk.fileName,
+          },
+          chunkIndex: chunk.chunkIndex,
+          startSeconds: chunk.startSeconds,
+          xai,
+        };
+        if (typeof onChunkTranscription === "function") {
+          // Speakers are only reconciled across chunks at the end.
+          await onChunkTranscription({
+            chunkIndex: chunk.chunkIndex,
+            endMs: chunk.endSeconds * 1000,
+            response: xai.response,
+            segments: mapMergedXaiWordsToTranscriptionSegments(
+              mergeChunkedXaiResponses({
+                chunkResults: [chunkResult],
+                localToGlobalSpeakerId: {},
+              }).words,
+            ),
+            startMs: chunk.startSeconds * 1000,
+          });
+        }
+        return chunkResult;
+      },
+    );
+    if (diarize && typeof onSpeakerReconciliationStart === "function") {
+      onSpeakerReconciliationStart();
+    }
+    const rankedChunks = rankChunkSpeakers({
+      chunkResults,
+      minSpeakerRatio,
+      minSpeakerSeconds,
+    });
+    const reconciliationPlan = buildRankReconciliationTests(rankedChunks);
+    const reconciliationTests = [];
+
+    for (const test of reconciliationPlan.tests) {
+      const sampleAudio =
+        await createSyntheticSpeakerSampleAudioFromVideoChunks({
+          audioBitrate,
+          mediaChunks,
+          refs: test.refs,
+          requestId,
+          sampleSeconds,
+          tempDir,
+        });
+
+      if (!sampleAudio) {
+        reconciliationTests.push({
+          ...test,
+          result: {
+            sameSpeaker: false,
+            skipped: true,
+          },
+        });
+        continue;
+      }
+
+      const sampleBuffer = await readFile(sampleAudio.path);
+      let xai;
+      try {
+        xai = await transcribeAudioFileWithXaiRetry({
+          audioBuffer: sampleBuffer,
+          contentType: sampleAudio.contentType,
+          diarize,
+          fileName: sampleAudio.fileName,
+          language,
+          requestId,
+          retryDetails: {
+            reconciliationRank: test.rank,
+            sampleBytes: sampleBuffer.length,
+          },
+          xaiApiKey,
+        });
+      } catch (error) {
+        reconciliationTests.push({
+          ...test,
+          result: {
+            sameSpeaker: false,
+            skipped: true,
+          },
+          sampleAudio: {
+            bytes: sampleBuffer.length,
+            selectedWindows: sampleAudio.selectedWindows,
+          },
+          xai: buildFailedXaiFileSttResult({
+            attempts: XAI_FILE_STT_MAX_ATTEMPTS,
+            error,
+          }),
+        });
+        continue;
+      }
+
+      reconciliationTests.push({
+        ...test,
+        result: summarizeSyntheticDiarization({
+          response: xai.response,
+          threshold: reconciliationThreshold,
+        }),
+        sampleAudio: {
+          bytes: sampleBuffer.length,
+          selectedWindows: sampleAudio.selectedWindows,
+        },
+        xai: {
+          elapsedMs: xai.elapsedMs,
+          ok: xai.ok,
+          responseContentType: xai.responseContentType,
+          responseTextLength: xai.responseTextLength,
+          status: xai.status,
+          summary: xai.summary,
+        },
+      });
+    }
+
+    const speakerMapping = buildGlobalSpeakerMapping({
+      meaningfulSpeakerCount: reconciliationPlan.meaningfulSpeakerCount,
+      rankedChunks,
+      reconciliationTests,
+    });
+    const merged = mergeChunkedXaiResponses({
+      chunkResults,
+      localToGlobalSpeakerId: speakerMapping.localToGlobalSpeakerId,
+    });
+
+    return {
+      sourceMedia: {
+        chunkCount: mediaChunks.length,
+        contentType: "video/mp4",
+        failedChunkCount: chunkResults.filter((chunk) => chunk.xai?.ok !== true)
+          .length,
+        successfulChunkCount: chunkResults.filter(
+          (chunk) => chunk.xai?.ok === true,
+        ).length,
+        uploadBytes: chunkResults.reduce(
+          (total, chunk) => total + (chunk.media?.bytes ?? 0),
+          0,
+        ),
+      },
+      chunks: chunkResults,
+      elapsedMs: Date.now() - startedAt,
+      merged,
+      reconciliation: {
+        ...speakerMapping,
+        rankedChunks,
+        tests: reconciliationTests,
+      },
+      request: {
+        chunkConcurrency,
+        chunkDurationSeconds:
+          chunkDurationSeconds ?? XAI_FILE_STT_DEFAULT_CHUNK_DURATION_SECONDS,
+        language:
+          typeof language === "string" && language.trim().length > 0
+            ? language.trim()
+            : null,
+        minSpeakerRatio,
+        minSpeakerSeconds,
+        reconciliationThreshold,
+        sampleSeconds,
+        sourceUrl: mediaUrl,
+      },
+    };
+  } finally {
+    await rm(tempDir, {
+      force: true,
+      recursive: true,
+    });
+  }
+}

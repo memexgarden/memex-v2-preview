@@ -3,13 +3,14 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureFfmpegAvailable, GroqUpstreamError } from "./server.mjs";
+import { ensureFfmpegAvailable } from "./server.mjs";
 import {
   SHORT_FIXTURE_ID,
   startMediaHost,
   startWorker,
   stubWorkerEnvironment,
 } from "./test-media-transcription-server";
+import { GroqUpstreamError } from "./worker-errors.mjs";
 
 const PHOTO = readFileSync(
   fileURLToPath(
@@ -200,7 +201,8 @@ describe("transcription requests", () => {
 
   it("hands the request's limits and media type to the transcription", async () => {
     const transcribeMediaUrlDirect = vi.fn(async () => ({ text: "" }));
-    const worker = await start({ transcribeMediaUrlDirect });
+    const logger = { info: () => undefined };
+    const worker = await start({ logger, transcribeMediaUrlDirect });
     const url = "https://video.twimg.com/audio.m4a";
 
     await worker.post(
@@ -217,6 +219,7 @@ describe("transcription requests", () => {
           mediaMimeType: "video/webm",
           forceTranscode: true,
           groqApiKey: "groq-key",
+          logger,
           maxAttempts: 2,
           maxConcurrency: 4,
           minConcurrency: 4,

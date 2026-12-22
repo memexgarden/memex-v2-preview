@@ -60,7 +60,7 @@ function fetchPublicRemoteUrlEffect(
   });
 }
 
-// Promise boundary for the Promise-based callers in server.mjs.
+// Promise boundary for the Promise-based callers of the worker.
 export function fetchPublicRemoteUrlWithEffect(
   rawUrl,
   init,

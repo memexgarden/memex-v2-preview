@@ -4,7 +4,7 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ffmpegStatic from "ffmpeg-static";
-import { transcribeMediaUrlDirect } from "../server.mjs";
+import { transcribeMediaUrlDirect } from "../media-url-transcription.mjs";
 import { mapWithConcurrency } from "../map-with-concurrency.mjs";
 import {
   extractAudioAssetUrls,
