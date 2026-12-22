@@ -101,7 +101,7 @@ export async function saveOpenRouterKeyAndLoadModels(
         availableModelsLoadState: "error",
         availableModelsLoadError: message,
       });
-      // Rule W: the failed key save is reported also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed key save is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,

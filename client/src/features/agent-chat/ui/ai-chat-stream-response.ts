@@ -315,7 +315,7 @@ export async function performStreamWithSession(
           void ctx.deps.bgModules.onboarding
             .trackSummarizeStart({ url })
             .catch((error) => {
-              // Rule W: the failed onboarding progress write is reported also when the page has closed.
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed onboarding progress write is reported also when the page has closed.
               ctx.deps.bgModules.errorHandling.events.emitDetached({
                 type: "captureError",
                 error,
