@@ -9,7 +9,6 @@ import type {
   AIChatSelectedModel,
   OpenRouterApiKeyStatus,
   OpenRouterMessage,
-  OpenRouterModelSummary,
 } from "@app/common/features/ai-chat/types";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
@@ -28,10 +27,8 @@ import type {
 } from "@app/common/features/prompt-templates/storage/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
-import type { AIChatStreamRequest } from "../logic/types";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
-import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
 import {
   EditorVoiceInputCollectionLogic,
@@ -102,7 +99,6 @@ import {
   saveQueuedFollowUpEdit,
   sendFollowUpWhileRunning,
   sendNextQueuedFollowUpMessage,
-  steerFollowUpDraft,
   steerNextQueuedFollowUpMessage,
   steerQueuedFollowUpMessage,
   toggleShowAllQueuedFollowUps,
@@ -134,18 +130,15 @@ import {
   handleTagSelect,
   quoteAssistantMessage,
   setActiveEditorId,
-  setCopyMenuOpen,
   setEditMode,
   setSearchOpen,
   setTagPickerOpen,
 } from "./ai-chat-message-editing";
 import {
-  AIChatModelConfigUpdates,
   connectModelAccess,
   selectFavoriteModel,
   selectModel,
   setModelAccessSetupOpen,
-  setSelectedModelId,
   setSelectedSpeed,
   setSelectedThinkingLevel,
   toggleFavoriteModel,
@@ -175,7 +168,6 @@ import {
 import {
   createNoteFromMessage,
   openOrCreateResponseNote,
-  openResponseNote,
 } from "./ai-chat-response-notes";
 import {
   dismissSendMessageError,
@@ -187,7 +179,6 @@ import {
   createSharedThreadLink,
   loadSharedThreadLinks,
 } from "./ai-chat-share-link";
-import { performStream } from "./ai-chat-stream-response";
 import { stopStream } from "./ai-chat-stream-sessions";
 import {
   createNewThread,
@@ -201,7 +192,6 @@ import {
 import {
   closeThreadHistoryMenu,
   closeThreadHistorySidebarOverlayPreview,
-  fetchAllThreads,
   hideThreadHistory,
   hideThreadHistorySidebar,
   lockThreadHistorySidebar,
@@ -226,24 +216,16 @@ import {
   AI_CHAT_CAN_USE_CUSTOM_AI_MODELS,
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
   getDefaultChatModelFor,
-  getSelectedChatModelIdFor,
   getSelectedModelIdFor,
 } from "../utils/ai-chat-model-source";
 import {
-  getHasActiveAiChatSubscriptionFor,
   getHasValidOpenRouterApiKeyFor,
   getInsufficientCreditsDisplayMessageFor,
   getOpenRouterApiKeyStatusFor,
   getSelectedModelSelectionFor,
-  getShouldDisplayInsufficientCreditsMessageFor,
-  getShouldOfferUpgradeForInsufficientCreditsFor,
 } from "../utils/ai-chat-model-access";
 import {
-  getDefaultChatThinkingLevelFor,
-  getFilteredAvailableModelsFor,
   getOpenRouterSelectedModelIdsFor,
-  getSelectedModelPickerValueFor,
-  getSelectedModelSectionsFor,
   getSelectedModelsFor,
   getSelectedThinkingLevelFor,
 } from "../utils/ai-chat-model-picker";
@@ -336,7 +318,9 @@ export class AIChatLogic extends Logic<
     waitForInitialization: (...args) =>
       waitForInitialization(this.ctx, ...args),
   };
-  readonly shareButtonMutableRef: { current: HTMLButtonElement | null } = {
+  private readonly shareButtonMutableRef: {
+    current: HTMLButtonElement | null;
+  } = {
     current: null,
   };
 
@@ -673,10 +657,6 @@ export class AIChatLogic extends Logic<
     return loadThread(this.ctx, threadId, options);
   }
 
-  fetchAllThreads() {
-    return fetchAllThreads(this.ctx);
-  }
-
   showThreadHistory() {
     return showThreadHistory(this.ctx);
   }
@@ -715,9 +695,6 @@ export class AIChatLogic extends Logic<
   ): void {
     return openOrCreateResponseNote(this.ctx, messageId, hasResponseNote);
   }
-
-  openResponseNote = (messageId: ChatMessageEntity["id"]): void =>
-    openResponseNote(this.ctx, messageId);
 
   hideThreadHistory() {
     return hideThreadHistory(this.ctx);
@@ -768,36 +745,14 @@ export class AIChatLogic extends Logic<
     return getDefaultChatModelFor(liveViewSource(this.ctx));
   }
 
-  get defaultChatThinkingLevel(): AIThinkingLevel {
-    return getDefaultChatThinkingLevelFor(liveViewSource(this.ctx));
-  }
-
   get selectedThinkingLevel(): AIThinkingLevel {
     return getSelectedThinkingLevelFor(liveViewSource(this.ctx));
   }
 
   readonly canUseCustomAiModels: boolean = AI_CHAT_CAN_USE_CUSTOM_AI_MODELS;
 
-  get selectedChatModelId(): string {
-    return getSelectedChatModelIdFor(liveViewSource(this.ctx));
-  }
-
-  get selectedModelPickerValue(): string {
-    return getSelectedModelPickerValueFor(liveViewSource(this.ctx));
-  }
-
   get openRouterSelectedModelIds(): string[] {
     return getOpenRouterSelectedModelIdsFor(liveViewSource(this.ctx));
-  }
-
-  get selectedModelSections():
-    | Array<{
-        id: string;
-        title: string;
-        models: AIChatSelectedModel[];
-      }>
-    | undefined {
-    return getSelectedModelSectionsFor(liveViewSource(this.ctx));
   }
 
   get selectedModels(): AIChatSelectedModel[] {
@@ -816,36 +771,12 @@ export class AIChatLogic extends Logic<
     return getHasValidOpenRouterApiKeyFor(liveViewSource(this.ctx));
   }
 
-  get hasActiveAiChatSubscription(): boolean {
-    return getHasActiveAiChatSubscriptionFor(liveViewSource(this.ctx));
-  }
-
   get insufficientCreditsDisplayMessage(): string {
     return getInsufficientCreditsDisplayMessageFor(liveViewSource(this.ctx));
   }
 
-  get shouldDisplayInsufficientCreditsMessage(): boolean {
-    return getShouldDisplayInsufficientCreditsMessageFor(
-      liveViewSource(this.ctx),
-    );
-  }
-
-  get shouldOfferUpgradeForInsufficientCredits(): boolean {
-    return getShouldOfferUpgradeForInsufficientCreditsFor(
-      liveViewSource(this.ctx),
-    );
-  }
-
-  get maskedOpenRouterApiKey(): string | null {
-    return this.openRouterApiKeyStatus?.maskedKey ?? null;
-  }
-
   get selectedModelSelection(): AIModelSelection {
     return getSelectedModelSelectionFor(liveViewSource(this.ctx));
-  }
-
-  get filteredAvailableModels(): OpenRouterModelSummary[] {
-    return getFilteredAvailableModelsFor(liveViewSource(this.ctx));
   }
 
   requestUpgradeForInsufficientCredits = (): Promise<void> =>
@@ -923,11 +854,6 @@ export class AIChatLogic extends Logic<
   requestProviderReconnectFor = (providerId: string): void =>
     requestProviderReconnectFor(this.ctx, providerId);
 
-  setSelectedModelId = (
-    selectedModelId: string | null,
-    modelConfig: AIChatModelConfigUpdates = {},
-  ) => setSelectedModelId(this.ctx, selectedModelId, modelConfig);
-
   setModelAccessSetupOpen = (isOpen: boolean): void =>
     setModelAccessSetupOpen(this.ctx, isOpen);
 
@@ -937,10 +863,6 @@ export class AIChatLogic extends Logic<
 
   setSelectedThinkingLevel = (selectedThinkingLevel: AIThinkingLevel) =>
     setSelectedThinkingLevel(this.ctx, selectedThinkingLevel);
-
-  setActiveMessageId(activeMessageId: string | null) {
-    this.setState({ activeMessageId });
-  }
 
   setEditMode(messageId: string, mode: "edit" | "view") {
     return setEditMode(this.ctx, messageId, mode);
@@ -963,14 +885,6 @@ export class AIChatLogic extends Logic<
    */
   sendFollowUpWhileRunning(messageId: number, alternate: boolean): void {
     return sendFollowUpWhileRunning(this.ctx, messageId, alternate);
-  }
-
-  /**
-   * Queues the draft and sends it into the running reply at once. When the
-   * reply cannot take it, it stays queued.
-   */
-  steerFollowUpDraft(messageId: number): Promise<void> {
-    return steerFollowUpDraft(this.ctx, messageId);
   }
 
   steerNextQueuedFollowUpMessage(): Promise<void> {
@@ -1046,10 +960,6 @@ export class AIChatLogic extends Logic<
     return setTagPickerOpen(this.ctx, messageId, isOpen);
   }
 
-  setCopyMenuOpen(messageId: string, isOpen: boolean) {
-    return setCopyMenuOpen(this.ctx, messageId, isOpen);
-  }
-
   handleSearchSelect(
     messageId: string,
     entity: ContentEntity & { searchChunkContext?: SearchChunkContext },
@@ -1119,14 +1029,6 @@ export class AIChatLogic extends Logic<
     return resolveContentEntityByAnyId({ id, contentEntities });
   }
 
-  performStream(
-    requestOrMessages: AIChatStreamRequest | OpenRouterMessage[],
-    _mode?: "fast" | "deep",
-    pendingMessages?: ChatMessageEntity[],
-  ) {
-    return performStream(this.ctx, requestOrMessages, _mode, pendingMessages);
-  }
-
   copyMessage(messageId: number, format: EditorCopyFormat) {
     return copyMessage(this.ctx, messageId, format);
   }
@@ -1134,6 +1036,4 @@ export class AIChatLogic extends Logic<
   get externalReferenceCounters(): Record<string, number> {
     return externalReferenceCounters(this.ctx);
   }
-
-  addContext() {}
 }
