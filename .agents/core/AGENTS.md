@@ -60,8 +60,8 @@ for prose and [commit guidance](publishing/make-commits.md) before committing.
 
 ## Instruction layers
 
-Run `node scripts/instructions.mjs` to see the active guides in read order.
-For a standing rule, use `node scripts/instructions.mjs --target <area>`.
+Run the loader that the [entry point](../../AGENTS.md) names to see the active
+guides in read order. For a standing rule, run it with `--target <area>`.
 Create the returned file if needed. No index edit is required.
 
 - Shared rules live in `.agents/core/`. Propose reusable changes in the
@@ -71,7 +71,8 @@ Create the returned file if needed. No index edit is required.
   `publishing` or `deployment`. Commit only additions and differences.
   Put CI reporting in publishing and host procedures in deployment.
 - A team can track the same layout in a separate private repository.
-  Each clone sets `git config --local template.projectInstructions /absolute/path/to/.agents/project`.
+  Each clone sets the Git option that the entry point names, with
+  `git config --local <option> /absolute/path/to/.agents/project`.
   That directory needs AGENTS.md and must be outside all product worktrees.
   Use one project source. Commit private changes in that repository's own
   change worktree. Keep its contents out of public commits and evidence.
