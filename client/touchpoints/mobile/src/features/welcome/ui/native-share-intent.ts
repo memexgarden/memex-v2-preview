@@ -21,9 +21,6 @@ import {
 import {
   setChildRuntimeErrorMessage,
   setChildWebViewState,
-  setCurrentWebViewUrl,
-  setIsMainWebViewLoading,
-  setIsWebViewLoaded,
   setMainWebViewError,
   setNativeShareSavePageLoadingState,
   setPendingSharedSaveUrl,
@@ -361,22 +358,6 @@ const handleNativeShareIntentChange = (
   return () => {
     deps.share.shareIntentRequest.cancel();
   };
-};
-export const showSharedFilePreparationLoader = (
-  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "child" | "main">,
-) => {
-  deps.child.pendingChildWebViewOpen = null;
-  deps.main.dashboardReturnState = null;
-  deps.main.latestMainNavigationState = null;
-  setPendingSharedSaveUrl(deps, null);
-  setNativeShareSavePageLoadingState(deps, null);
-  setSaveUrlRequestFailureState(deps, null);
-  setSaveUrlSentPillState(deps, null);
-  setChildWebViewState(deps, null);
-  setMainWebViewError(deps, null);
-  setIsWebViewLoaded(deps, false);
-  setCurrentWebViewUrl(deps, null);
-  setIsMainWebViewLoading(deps, true);
 };
 export const openDashboardForForwardedShareFiles = (
   deps: Pick<

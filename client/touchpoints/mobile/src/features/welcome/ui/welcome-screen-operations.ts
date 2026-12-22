@@ -13,7 +13,6 @@ import {
   type MobileBrowserNavigationStateMessage,
   type MobileImageFullscreenRequestMessage,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
-import { type SupportedMobileOAuthProvider } from "./mobile-webview-bridge";
 import {
   MOBILE_SAVE_URL_SENT_PILL_MS,
   SaveUrlRequestState,
@@ -29,12 +28,10 @@ import { syncShellThemeToWebViews } from "./web-view-surface-scripts";
 import { switchToDefaultInstance } from "./native-bridge-requests";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
-  markSaveUrlRequestSent,
   returnToDashboardFromSaveFailure,
   returnToDashboardFromSaveOverlay,
   resumeSaveQueue,
   scheduleSaveUrlSentPillDismiss,
-  showSaveUrlSentPill,
 } from "./save-url-requests";
 import {
   handleSidebarNavigationStateChange,
@@ -47,7 +44,6 @@ import {
 import {
   openDashboardForForwardedShareFiles,
   openSharedUrlImmediately,
-  showSharedFilePreparationLoader,
 } from "./native-share-intent";
 import { retryQueuedSave } from "./link-save-queue-connection";
 import {
@@ -89,7 +85,6 @@ import {
   handleOAuthOverlayShouldStartLoad,
   handlePendingExternalOAuthCallback,
 } from "./native-oauth-callbacks";
-import { runNativeOAuthFallback } from "./native-oauth-sign-in";
 import {
   closeOAuthOverlay,
   handleOAuthOverlayClose,
@@ -177,7 +172,6 @@ export const createWelcomeScreenOperations = ({
     handleSidebarWebViewRenderProcessGone: (
       event: WebViewRenderProcessGoneEvent,
     ) => handleSidebarWebViewRenderProcessGone(ctx, event),
-    showSharedFilePreparationLoader: () => showSharedFilePreparationLoader(ctx),
     openDashboardForForwardedShareFiles: () =>
       openDashboardForForwardedShareFiles(ctx),
     openSharedUrlImmediately: (url: string) =>
@@ -242,10 +236,6 @@ export const createWelcomeScreenOperations = ({
       handleIncomingOAuthCallbackUrl(ctx, callbackUrl),
     handleOAuthOverlayShouldStartLoad: (request: ShouldStartLoadRequest) =>
       handleOAuthOverlayShouldStartLoad(ctx, request),
-    runNativeOAuthFallback: (params: {
-      authorizeUrl: string;
-      provider: SupportedMobileOAuthProvider;
-    }) => runNativeOAuthFallback(ctx, params),
     closeOAuthOverlay: (error?: string) => closeOAuthOverlay(ctx, error),
     handleOAuthOverlayClose: () => handleOAuthOverlayClose(ctx),
     handleOAuthOverlayError: (description: string) =>
@@ -292,9 +282,6 @@ export const createWelcomeScreenOperations = ({
       id: string,
       delayMs = MOBILE_SAVE_URL_SENT_PILL_MS,
     ) => scheduleSaveUrlSentPillDismiss(ctx, id, delayMs),
-    showSaveUrlSentPill: (url: string) => showSaveUrlSentPill(ctx, url),
-    markSaveUrlRequestSent: (requestId: string) =>
-      markSaveUrlRequestSent(ctx, requestId),
     returnToDashboardFromSaveFailure: () =>
       returnToDashboardFromSaveFailure(ctx),
     returnToDashboardFromSaveOverlay: () =>

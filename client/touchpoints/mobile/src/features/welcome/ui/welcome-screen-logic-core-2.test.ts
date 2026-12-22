@@ -11,10 +11,7 @@ import {
   type ExpectedConsoleCallTracker,
 } from "@app/common/features/testing/expected-console";
 import { setupMobileAppTest } from "~/features/testing/setup";
-import {
-  setupWelcomeScreenTest,
-  webViewMessage,
-} from "./test-welcome-screen-setup";
+import { setupWelcomeScreenTest } from "./test-welcome-screen-setup";
 
 type WelcomeTest = Awaited<ReturnType<typeof setupWelcomeScreenTest>>;
 

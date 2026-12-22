@@ -4,8 +4,6 @@ export const MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS = 20_000;
 
 export const MOBILE_SAVE_URL_SENT_PILL_MS = 2_400;
 
-export const MOBILE_SAVE_URL_SENT_PILL_FALLBACK_MS = 8_000;
-
 export const MOBILE_SAVE_URL_TOP_UP_SOURCE = "mobile-save-url-out-of-credits";
 
 export const FEATUREBASE_HELP_URL = "https://help.memex.garden/";
@@ -48,13 +46,6 @@ export type SaveUrlSentPillState = {
   id: string;
   url: string;
 };
-
-export const createSaveUrlSentPillState = (
-  url: string,
-): SaveUrlSentPillState => ({
-  id: `${Date.now()}:${Math.random().toString(36).slice(2)}`,
-  url,
-});
 
 export type FeaturebaseJwtRequestState = {
   resolve: (jwtToken: string | undefined) => void;

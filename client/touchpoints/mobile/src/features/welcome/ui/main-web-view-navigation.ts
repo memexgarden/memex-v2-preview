@@ -8,10 +8,7 @@ import { isHttpUrl, isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { MainWebViewErrorState } from "../utils/web-view-state-types";
 import { withoutAuthSessionFragment } from "../utils/mobile-auth-urls";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
-import {
-  getMobileAuthUrl,
-  getMobileDashboardUrl,
-} from "./native-session-values";
+import { getMobileDashboardUrl } from "./native-session-values";
 import {
   setCurrentWebViewUrl,
   setImageFullscreenState,
@@ -97,14 +94,6 @@ export const openDashboardInMainWebView = (
   >,
 ) => {
   openUrlInMainWebView(deps, getMobileDashboardUrl(deps));
-};
-export const openAuthInMainWebView = (
-  deps: Pick<
-    WelcomeScreenContext,
-    "services" | "getState" | "setState" | "main"
-  >,
-) => {
-  openUrlInMainWebView(deps, getMobileAuthUrl(deps));
 };
 export const ensureDashboardInMainWebView = (
   deps: Pick<

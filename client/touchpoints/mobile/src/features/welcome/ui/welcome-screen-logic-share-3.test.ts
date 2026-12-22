@@ -354,22 +354,6 @@ describe("WelcomeScreenLogic share operations", () => {
     expect(t.logic.state.isWebViewLoaded).toBe(true);
   });
 
-  it("shows the loader for shared files on a fresh main web view", async () => {
-    const t = await setup({ inputs: { searchParams: KEY } });
-    await t.receive(urlShare(url));
-    loadMain(t);
-    t.logic.operations.showSharedFilePreparationLoader();
-    expect(t.logic.state).toMatchObject({
-      currentWebViewUrl: null,
-      isWebViewLoaded: false,
-      isMainWebViewLoading: true,
-      childWebViewState: null,
-      nativeShareSavePageLoadingState: null,
-      pendingSharedSaveUrl: null,
-      mainWebViewError: null,
-    });
-  });
-
   it("reuses the share page when the same URL opens again", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     t.logic.operations.openSharedUrlImmediately(url);

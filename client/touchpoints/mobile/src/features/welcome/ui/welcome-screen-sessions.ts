@@ -135,7 +135,6 @@ export interface WelcomeScreenSessions {
     pendingNativeOAuthResume: string | null;
     pendingExternalOAuth: PendingExternalOAuthState | null;
     lastHandledOAuthCallbackUrl: string | null;
-    pendingOAuthFallbackCallback: Promise<string | null> | null;
     resumedNativeOAuthUrl: string | null;
   };
 }
@@ -232,7 +231,6 @@ export const createWelcomeScreenSessions = (
     pendingNativeOAuthResume: null,
     pendingExternalOAuth: null,
     lastHandledOAuthCallbackUrl: null,
-    pendingOAuthFallbackCallback: null,
     resumedNativeOAuthUrl: null,
   },
 });

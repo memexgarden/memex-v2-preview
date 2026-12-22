@@ -17,7 +17,6 @@ const API_ORIGIN = "http://127.0.0.1:54321";
 const ARTICLE_URL = "https://example.com/article";
 const TIMEOUT_MESSAGE = "Saving this shared URL timed out.";
 const SEND_TIMEOUT_MS = 20_000;
-const PILL_FALLBACK_MS = 8_000;
 const NO_CREDITS_CODE = "SAVE_CONTENT_INSUFFICIENT_CREDITS";
 
 const base64Url = (value: object) =>
@@ -176,54 +175,6 @@ describe("WelcomeScreenLogic save requests", () => {
 
       expect(t.scriptsFor("sidebar")).toEqual([]);
     });
-
-    it("fails the share screen request when the timeout passes", async () => {
-      t = await setup({ share: true });
-      mockCloudSave(t);
-      const captureError = vi.spyOn(
-        t.app.services.errorHandling,
-        "captureError",
-      );
-      await signIn(t);
-      const requestId = t.logic.state.sharedSavePage?.requestId;
-      expect(requestId).toEqual(expect.stringContaining("mobile-save-url:"));
-      expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
-
-      // No code in the Logic marks a queued request as sent: it is dead code.
-      t.logic.operations.markSaveUrlRequestSent(requestId!);
-      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
-
-      expect(t.logic.state.nativeShareSavePageLoadingState).toBeNull();
-      expect(t.logic.state.saveUrlRequestFailureState).toEqual({
-        requestId,
-        url: ARTICLE_URL,
-        errorMessage: TIMEOUT_MESSAGE,
-        errorCode: undefined,
-      });
-      expect(captureError).toHaveBeenCalledWith(
-        new Error(TIMEOUT_MESSAGE),
-        expect.objectContaining({
-          context: "Mobile share URL save request failed",
-          errorClass: "red",
-        }),
-      );
-    });
-
-    it("drops the timeout of a share request after the share screen closed", async () => {
-      t = await setup({ share: true });
-      mockCloudSave(t);
-      await signIn(t);
-      t.logic.operations.markSaveUrlRequestSent(
-        t.logic.state.sharedSavePage!.requestId!,
-      );
-      t.viewModel().returnToDashboardFromSaveOverlay();
-      const stateAfterClose = { ...t.logic.state };
-
-      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
-
-      expect(t.logic.state).toEqual(stateAfterClose);
-      expect(t.logic.state.saveUrlRequestFailureState).toBeNull();
-    });
   });
 
   describe("failed saves", () => {
@@ -281,53 +232,6 @@ describe("WelcomeScreenLogic save requests", () => {
       });
       expect(t.viewModel().isOutOfCreditsSaveFailure).toBe(false);
       expect(cloudSave).not.toHaveBeenCalled();
-    });
-  });
-
-  // No code in the Logic shows the pill: these members are dead code.
-  describe("save sent pill", () => {
-    it("shows the pill, replaces it and dismisses it after the fallback delay", async () => {
-      t = await setup();
-      const initialState = { ...t.logic.state };
-      t.logic.operations.showSaveUrlSentPill(ARTICLE_URL);
-      const first = t.logic.state.saveUrlSentPillState;
-      expect(first).toEqual({ id: expect.any(String), url: ARTICLE_URL });
-
-      await vi.advanceTimersByTimeAsync(PILL_FALLBACK_MS - 1);
-      t.logic.operations.showSaveUrlSentPill("https://example.com/other");
-      const second = t.logic.state.saveUrlSentPillState;
-      expect(second?.url).toBe("https://example.com/other");
-      expect(second?.id).not.toBe(first?.id);
-
-      // The first timer is gone: the second pill stays for its own delay.
-      await vi.advanceTimersByTimeAsync(PILL_FALLBACK_MS - 1);
-      expect(t.logic.state.saveUrlSentPillState).toEqual(second);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(t.logic.state).toEqual(initialState);
-    });
-
-    it("scheduled dismissal only removes the pill with the same id", async () => {
-      t = await setup();
-      t.logic.operations.showSaveUrlSentPill(ARTICLE_URL);
-      const pill = t.logic.state.saveUrlSentPillState;
-
-      t.logic.operations.scheduleSaveUrlSentPillDismiss("another-id", 100);
-      await vi.advanceTimersByTimeAsync(100);
-      expect(t.logic.state.saveUrlSentPillState).toEqual(pill);
-
-      t.logic.operations.scheduleSaveUrlSentPillDismiss(pill!.id, 100);
-      await vi.advanceTimersByTimeAsync(100);
-      expect(t.logic.state.saveUrlSentPillState).toBeNull();
-    });
-
-    it("cleanup cancels the dismissal", async () => {
-      t = await setup();
-      t.logic.operations.showSaveUrlSentPill(ARTICLE_URL);
-      const pill = t.logic.state.saveUrlSentPillState;
-      await t.logic.cleanup();
-      await vi.advanceTimersByTimeAsync(PILL_FALLBACK_MS * 2);
-
-      expect(t.logic.state.saveUrlSentPillState).toEqual(pill);
     });
   });
 });

@@ -46,7 +46,6 @@ import { runNativeShareIntentHandling } from "./native-share-intent";
 import { connectSaveQueue } from "./link-save-queue-connection";
 import { subscribeMobileBackHandler } from "./back-navigation";
 import { subscribeIncomingOAuthCallbacks } from "./native-oauth-callbacks";
-import { resumePendingOAuthFallback } from "./native-oauth-sign-in";
 import {
   getForwardedSharePayload,
   getImageShareAccountId,
@@ -126,7 +125,6 @@ export class WelcomeScreenLogic extends Logic<
     const snapshot = readReactionSnapshot(this.ctx);
     this.ctx.reactions.reactionSnapshot = snapshot;
     runStateReactions(this.ctx, null, snapshot);
-    void resumePendingOAuthFallback(this.ctx, this.signal);
   }
 
   protected async onCleanup(): Promise<void> {

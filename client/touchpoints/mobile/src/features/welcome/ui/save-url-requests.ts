@@ -3,9 +3,7 @@ import { getJwtSubject } from "~/utils/jwt";
 import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import { applySaveUrlResultToChildWebViewState } from "./mobile-save-url-state";
 import {
-  createSaveUrlSentPillState,
   MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS,
-  MOBILE_SAVE_URL_SENT_PILL_FALLBACK_MS,
   MOBILE_SAVE_URL_SENT_PILL_MS,
   SaveUrlRequestState,
 } from "../utils/save-url-request-values";
@@ -44,22 +42,6 @@ export const scheduleSaveUrlSentPillDismiss = (
     setSaveUrlSentPillState(deps, (state) => (state?.id === id ? null : state));
     deps.save.saveUrlSentPillTimeout = null;
   }, delayMs);
-};
-export const showSaveUrlSentPill = (
-  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "save">,
-  url: string,
-) => {
-  const nextState = createSaveUrlSentPillState(url);
-  if (deps.save.saveUrlSentPillTimeout) {
-    clearTimeout(deps.save.saveUrlSentPillTimeout);
-    deps.save.saveUrlSentPillTimeout = null;
-  }
-  setSaveUrlSentPillState(deps, nextState);
-  scheduleSaveUrlSentPillDismiss(
-    deps,
-    nextState.id,
-    MOBILE_SAVE_URL_SENT_PILL_FALLBACK_MS,
-  );
 };
 export const handleSaveUrlRequestFailure = (
   deps: Pick<
@@ -158,43 +140,6 @@ const armSaveUrlRequestTimeout = (
       }),
     );
   }, MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS);
-};
-export const markSaveUrlRequestSent = (
-  deps: Pick<
-    WelcomeScreenContext,
-    "services" | "globalLogic" | "getInputs" | "getState" | "setState" | "save"
-  >,
-  requestId: string,
-) => {
-  const request = deps.save.saveUrlRequests[requestId];
-  if (!request) {
-    return;
-  }
-  if (request.phase === "sent") {
-    return;
-  }
-  request.phase = "sent";
-  armSaveUrlRequestTimeout(deps, requestId);
-};
-export const failQueuedNativeShareSaveRequest = (
-  deps: Pick<
-    WelcomeScreenContext,
-    "services" | "globalLogic" | "getState" | "setState" | "save"
-  >,
-  requestId: string,
-  errorMessage: string,
-) => {
-  const request = deps.save.saveUrlRequests[requestId];
-  if (!request) {
-    return;
-  }
-  delete deps.save.saveUrlRequests[requestId];
-  setNativeShareSavePageLoadingState(deps, null);
-  handleSaveUrlRequestFailure(deps, {
-    requestId,
-    url: request.url,
-    errorMessage,
-  });
 };
 export const registerSaveUrlRequest = (
   deps: Pick<
