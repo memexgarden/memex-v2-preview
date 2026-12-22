@@ -12,7 +12,7 @@ import type {
 } from "@app/common/features/self-hosting/releases";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
-import type { FeatureSettingsReader } from "../types";
+import type { AdminActionMessage, FeatureSettingsReader } from "../types";
 import {
   cachedBackups,
   isBackupOperation,
@@ -60,9 +60,6 @@ export type AdminStatus = {
     }>;
   };
 };
-
-/** What an action reported; the page shows it in the section of that action. */
-export type AdminActionMessage = { action: string; message: string };
 
 type UpdateResponse = {
   state: MemexUpdateState;

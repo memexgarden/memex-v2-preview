@@ -18,8 +18,7 @@ import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../../services/types";
-import type { FeatureSettingsReader } from "../../types";
-import type { AdminActionMessage } from "../self-hosting-admin-logic";
+import type { AdminActionMessage, FeatureSettingsReader } from "../../types";
 import { MemexGardenFramePlugin } from "./frame-plugin";
 
 type Inputs = {

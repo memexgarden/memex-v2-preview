@@ -13,9 +13,8 @@ import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../services/types";
-import type { FeatureSettingsReader } from "../types";
+import type { AdminActionMessage, FeatureSettingsReader } from "../types";
 import type { ProviderCredentialsActions } from "./provider-credentials-dialog";
-import type { AdminActionMessage } from "./self-hosting-admin-logic";
 import { SIGN_UP_PROVIDERS, type SignUpProvider } from "./sign-up-providers";
 import { verifyProviderCredentialsEffect } from "./verify-provider-credentials";
 

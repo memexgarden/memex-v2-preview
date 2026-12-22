@@ -3,6 +3,9 @@ import type { FeatureSettingsGlobalPlugin } from "./ui/feature-settings-global-p
 
 export type FeatureSettingsReader = FeatureSettingsGlobalPlugin["reader"];
 
+/** What an action reported; the page shows it in the section of that action. */
+export type AdminActionMessage = { action: string; message: string };
+
 export interface MobileInstanceBridgeServiceInterface {
   postMessage(message: string): void;
 }
