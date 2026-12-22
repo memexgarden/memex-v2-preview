@@ -13,18 +13,22 @@ import {
   materializeCanonicalChunks,
   type CanonicalChunkSpec,
 } from "../indexing/shared/canonical-chunks";
+import { buildAnnotationYaml } from "./llm-output-annotation";
+import { buildTranscriptChunks } from "./llm-output-media";
 import {
-  buildAnnotationYaml,
-  buildTranscriptChunks,
   formatLlmReadyContent,
   formatLlmReadyEntity,
-  getAttachedAnnotationEntities,
-  getEntityRecord,
-  getNonReplyReferenceIds,
-  resolveCreatedAt,
-  resolveEntityUrl,
-  type MaybeContentEntity,
 } from "./format-llm-search-output";
+import {
+  getAttachedAnnotationEntities,
+  getNonReplyReferenceIds,
+  resolveEntityUrl,
+} from "./llm-output-references";
+import {
+  getEntityRecord,
+  resolveCreatedAt,
+  type MaybeContentEntity,
+} from "./llm-output-fields";
 
 async function loadCanonicalChunks(params: {
   deps: FunctionHandlerDeps;
