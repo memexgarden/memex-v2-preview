@@ -1,10 +1,15 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { PointerTrackingServiceInterface } from "@/features/ui-environment/services/types";
+import type { App } from "@/features/core/types";
+
+type PointerTracking = Pick<
+  App["services"]["pointerTracking"],
+  "getLastPointerDownViewportY" | "start"
+>;
 
 type MobileSheetPosition = "bottom" | "top";
 
 function resolveSheetPosition(
-  pointerTracking: PointerTrackingServiceInterface,
+  pointerTracking: PointerTracking,
   triggerViewportY: number | null | undefined,
 ): MobileSheetPosition {
   const centerY =
@@ -22,7 +27,7 @@ interface MobileBottomSheetInputs {
 }
 
 interface MobileBottomSheetDeps {
-  pointerTracking: PointerTrackingServiceInterface;
+  pointerTracking: PointerTracking;
   initialInputs: MobileBottomSheetInputs;
 }
 
