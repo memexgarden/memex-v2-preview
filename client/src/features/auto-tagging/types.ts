@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType } from "@/features/core/logic/react-types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
   AutoTaggingRuleEntity,

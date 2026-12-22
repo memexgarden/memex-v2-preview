@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from "@/features/core/logic/react-types";
 import type { ExternalAgentLaunchPreference } from "@app/common/features/users/types";
 
 export type ExternalAgentLaunchTarget = ExternalAgentLaunchPreference;

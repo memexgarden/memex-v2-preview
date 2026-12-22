@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from "@/features/core/logic/react-types";
 import type {
   PromptTemplate,
   PromptTemplateCollectionId,

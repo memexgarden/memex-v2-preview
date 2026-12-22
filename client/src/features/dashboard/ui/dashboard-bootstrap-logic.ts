@@ -92,6 +92,7 @@ export class DashboardBootstrapLogic<Value> extends Logic<
         }
         await this.currentInputs.startLandingDemoSignup(authUser.uid);
       } catch (error) {
+        if (signal.aborted) return;
         this.deps.services.logger.error("Failed to start landing demo signup", {
           error,
         });

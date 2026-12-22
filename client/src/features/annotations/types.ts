@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from "@/features/core/logic/react-types";
 import type { App } from "@/features/core/types";
 import type { MemexEditorProps } from "@/features/editor/types";
 import type { ExtUIContextProviderProps } from "@/ui-scripts/context-provider";

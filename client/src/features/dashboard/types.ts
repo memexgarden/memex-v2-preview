@@ -16,8 +16,10 @@ import {
   type PersistedDashboardSurfaceLayoutState,
 } from "./utils/dashboard-persisted-layout";
 import { type DashboardSidebarShellState } from "./ui/action-bar/dashboard-action-bar-types";
-import type { MouseEventHandler } from "react";
-import type { ReactNode } from "@/features/core/logic/react-types";
+import type {
+  MouseEventHandler,
+  ReactNode,
+} from "@/features/core/logic/react-types";
 import type {
   ExtUIContextType,
   DashboardRoute,
