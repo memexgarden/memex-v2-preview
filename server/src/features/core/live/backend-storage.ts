@@ -2,6 +2,10 @@ import { ConsoleLoggerService } from "@app/common/features/core/services/console
 import { getEnv } from "../utils/env";
 import { OpenRouterCredentialStore } from "@app/common/features/entitlements/open-router-credentials";
 import { EncryptedProviderCredentialStore } from "@app/common/features/provider-credentials/encrypted-provider-credential-store";
+import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
+import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
+import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";
+import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import { maskElevenLabsApiKey } from "@app/common/features/transcription/elevenlabs-credentials";
 import { ElevenLabsCredentialStorage } from "../../transcription/storage/eleven-labs-credential-storage";
 import { AIModelCatalogStorage } from "../../ai-model-catalog/storage/ai-model-catalog-storage";
@@ -83,6 +87,10 @@ export function createBackendStorage(
 ): BackendStorageModules {
   const logger = new ConsoleLoggerService({ minLevel: "info" });
   const openRouterKeyEncryptionKey = getEnv("OPENROUTER_KEY_ENCRYPTION_KEY");
+  const openRouterCrypto = new ProviderCredentialCryptoService({
+    encryptionKey: openRouterKeyEncryptionKey,
+    encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
+  });
   const commonDeps = {
     storage: deps.db,
     getServerTimestamp: deps.getServerTimestamp,
@@ -179,7 +187,15 @@ export function createBackendStorage(
     aiModelCatalog: new AIModelCatalogStorage({ db: deps.db }),
     openRouterCredentials: new OpenRouterCredentialStore({
       db: deps.db,
-      encryptionKey: openRouterKeyEncryptionKey,
+      crypto: openRouterCrypto,
+      credentials: new ProviderCredentialLogic({
+        storage: new ProviderCredentialStorage({
+          db: deps.db,
+          provider: "openrouter",
+        }),
+        crypto: openRouterCrypto,
+        createKeyHint: maskOpenRouterApiKey,
+      }),
     }),
     search: new SearchStorage({
       db: deps.db,

@@ -1,6 +1,10 @@
 import { Effect } from "effect";
 import { OpenRouterCredentialStore } from "@app/common/features/entitlements/open-router-credentials";
+import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
+import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";
+import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
+import { UsersStorage } from "@app/common/features/users/storage";
 import { createDirectOpenRouterBillingGateway } from "../../ai-billing/utils/direct-open-router-billing";
 import { runBoundaryEffect } from "../handlers/handler-effect";
 import { MemexServicesCredentialLogic } from "../../memex-services/logic/memex-services-credential-logic";
@@ -173,19 +177,24 @@ export function createOpenRouter(params: {
   const openRouterKeyEncryptionKey = getEnv("OPENROUTER_KEY_ENCRYPTION_KEY");
   const memexServicesStorage =
     params.memexServices ?? new MemexServicesStorage({ db });
-  const memexServicesCrypto = new ProviderCredentialCryptoService({
+  const credentialCrypto = new ProviderCredentialCryptoService({
     encryptionKey: openRouterKeyEncryptionKey,
     encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
   });
   const memexServicesCredentials = new MemexServicesCredentialLogic({
     storage: memexServicesStorage,
-    services: { crypto: memexServicesCrypto },
+    services: { crypto: credentialCrypto },
   });
   const billingGateway = createDirectOpenRouterBillingGateway({
-    db,
+    users: new UsersStorage({ storage: db }),
     credentials: new OpenRouterCredentialStore({
       db,
-      encryptionKey: openRouterKeyEncryptionKey,
+      crypto: credentialCrypto,
+      credentials: new ProviderCredentialLogic({
+        storage: new ProviderCredentialStorage({ db, provider: "openrouter" }),
+        crypto: credentialCrypto,
+        createKeyHint: maskOpenRouterApiKey,
+      }),
     }),
   });
   const transport =

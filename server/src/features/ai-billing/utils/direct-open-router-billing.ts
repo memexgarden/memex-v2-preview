@@ -4,8 +4,6 @@ import {
   type AIModelSelection,
 } from "@app/common/features/entitlements/ai-billing";
 import { resolveBillingPlanTierIdFromPlanId } from "@app/common/features/entitlements/utils/usage-balance";
-import type { BackendDatabaseClient } from "../../core/database/database";
-import { UsersStorage } from "@app/common/features/users/storage";
 import type {
   OpenRouterBillingContext,
   OpenRouterBillingDispatch,
@@ -101,19 +99,17 @@ export function getRequestUserActionBillingContext(params: {
 }
 
 export function createDirectOpenRouterBillingGateway({
-  db,
+  users,
   credentials,
 }: {
-  db: BackendDatabaseClient;
+  users: Pick<BackendStorageModules["user"], "getEntitlementResolution">;
   credentials: BackendStorageModules["openRouterCredentials"];
 }): OpenRouterChatBillingGateway {
-  const userStorage = new UsersStorage({ storage: db });
   const userCache = new DirectOpenRouterBillingUserCache();
 
   const userHasByokPlan = async (userId: string): Promise<boolean> => {
     return userCache.byokPlan.getOrLoad(userId, async () => {
-      const entitlementState =
-        await userStorage.getEntitlementResolution(userId);
+      const entitlementState = await users.getEntitlementResolution(userId);
       return (
         entitlementState.status === "ok" &&
         resolveBillingPlanTierIdFromPlanId(
