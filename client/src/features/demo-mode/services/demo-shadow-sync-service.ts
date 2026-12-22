@@ -3,10 +3,10 @@ import type { DemoShadowSyncServiceInterface, DemoShadowUpdate } from "./types";
 export class DemoShadowSyncService implements DemoShadowSyncServiceInterface {
   private channel: BroadcastChannel | null = null;
 
-  constructor(deps: { sessionId: string }) {
+  constructor(private readonly deps: { sessionId: string }) {
     if (typeof BroadcastChannel !== "undefined") {
       this.channel = new BroadcastChannel(
-        `memex-demo-shadow:${deps.sessionId}`,
+        `memex-demo-shadow:${this.deps.sessionId}`,
       );
     }
   }
