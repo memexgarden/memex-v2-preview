@@ -152,6 +152,14 @@ finish after cleanup, such as discarding a draft after confirmed deletion, in a
 disable comment. `pnpm run lint` denies warnings, so each report needs a guard
 or an explained disable.
 
+The rule checks each client class that extends `Logic`, `LogicPlugin` or a class
+whose name ends with `Logic`. In `ui/` folders it also checks a class with
+another base class that extends `Logic` in the project. It follows the base
+class through imports, path aliases and re-exports, so a new base class needs no
+setting. In other folders, such as `logic/`, it does not follow the base class,
+because a background Logic has no page that closes. It cannot follow a base
+class from an outside package or a call such as `extends withRpc(Logic)`.
+
 ## Global UI state
 
 `GlobalLogicProvider` in `main.tsx` owns `GlobalLogic` from
