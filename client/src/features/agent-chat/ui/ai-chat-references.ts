@@ -21,6 +21,7 @@ export type AIChatReferencesContext = Pick<
   AIChatOperationContext,
   | "deps"
   | "getLiveGlobalState"
+  | "getSignal"
   | "getState"
   | "resolveContentEntityByAnyId"
   | "setState"
@@ -279,6 +280,7 @@ export async function insertReference(
   ctx: AIChatReferencesContext,
   params: Omit<AIChatReferenceRequest, "id">,
 ) {
+  const signal = ctx.getSignal();
   await ctx.waitForInitialization();
 
   if (params.contentEntity) {
@@ -294,6 +296,7 @@ export async function insertReference(
     );
   }
 
+  if (signal.aborted) return;
   ctx.deps.globalLogic.setActiveEditorId(params.editorId);
   await editor.addMention({
     contentId: params.contentEntityId,
