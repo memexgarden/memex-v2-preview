@@ -52,7 +52,7 @@ describe("follow links in the in-app browser", () => {
       .toBeGreaterThanOrEqual(0);
 
     await browser.backButton.tap();
-    await expect(dashboard.resultTitle(saved.title)).toBeVisible({
+    await expect(dashboard.visibleResultTitle(saved.title)).toBeVisible({
       timeout: 30_000,
     });
     await expect(browser.page(saved.title)).toBeHidden();

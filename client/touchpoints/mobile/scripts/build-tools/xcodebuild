@@ -22,4 +22,11 @@ if [[ -n "${MEMEX_MOBILE_DERIVED_DATA_PATH:-}" ]]; then
     derived_data_args=(-derivedDataPath "$MEMEX_MOBILE_DERIVED_DATA_PATH")
 fi
 
-exec /usr/bin/nice -n "$nice_level" /usr/bin/xcodebuild -jobs "$jobs" ${derived_data_args[@]+"${derived_data_args[@]}"} "$@"
+arch_args=()
+# A Release build for a generic simulator compiles for Intel and Apple silicon.
+# Unset: the project's own architectures.
+if [[ -n "${MEMEX_MOBILE_BUILD_ARCHS:-}" ]]; then
+    arch_args=("ARCHS=$MEMEX_MOBILE_BUILD_ARCHS")
+fi
+
+exec /usr/bin/nice -n "$nice_level" /usr/bin/xcodebuild -jobs "$jobs" ${derived_data_args[@]+"${derived_data_args[@]}"} ${arch_args[@]+"${arch_args[@]}"} "$@"

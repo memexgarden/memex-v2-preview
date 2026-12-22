@@ -106,6 +106,13 @@ jobs:
         with:
           key: ${{ steps.e2e_build_key.outputs.key }}
 
+      # The model catalog seed of the test backend calls psql, which the Linux
+      # runner has and the macOS runner does not.
+      - name: Install the Postgres client
+        run: |
+          brew install libpq
+          echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
+
       - name: Start isolated E2E namespace
         env:
           E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
