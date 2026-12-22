@@ -13,8 +13,8 @@ import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
-  isProviderWebSearchEnabled,
-} from "./provider-runtime-adapter";
+} from "../../core/utils/record-fields";
+import { isProviderWebSearchEnabled } from "./provider-runtime-adapter";
 import type { ProcessLaunchSpec } from "../../provider-execution/types";
 import type {
   ProviderFrameResult,

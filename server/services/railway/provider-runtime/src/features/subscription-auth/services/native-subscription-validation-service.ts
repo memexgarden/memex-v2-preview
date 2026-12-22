@@ -3,10 +3,7 @@ import {
   MuseHost,
   museCommandId,
 } from "../../provider-execution/utils/muse-host";
-import {
-  getRecord,
-  getString,
-} from "../../provider-adapters/adapters/provider-runtime-adapter";
+import { getRecord, getString } from "../../core/utils/record-fields";
 
 import type {
   SubscriptionConnectionValidationServiceInterface,

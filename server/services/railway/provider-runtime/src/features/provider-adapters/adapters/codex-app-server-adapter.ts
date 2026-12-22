@@ -5,8 +5,8 @@ import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
-  isProviderWebSearchEnabled,
-} from "./provider-runtime-adapter";
+} from "../../core/utils/record-fields";
+import { isProviderWebSearchEnabled } from "./provider-runtime-adapter";
 import type {
   AiExecutionApprovalDecision,
   AiExecution,

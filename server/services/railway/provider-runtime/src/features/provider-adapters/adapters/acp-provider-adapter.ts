@@ -11,7 +11,7 @@ import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
-} from "./provider-runtime-adapter";
+} from "../../core/utils/record-fields";
 import type { ProcessLaunchSpec } from "../../provider-execution/types";
 import type {
   ProviderFrameResult,

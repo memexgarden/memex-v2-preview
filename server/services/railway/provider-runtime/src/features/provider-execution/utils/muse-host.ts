@@ -1,9 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import {
-  getRecord,
-  getString,
-} from "../../provider-adapters/adapters/provider-runtime-adapter";
+import { getRecord, getString } from "../../core/utils/record-fields";
 import {
   MUSE_AUTH_FILE,
   type ProcessExecutor,

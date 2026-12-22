@@ -1,6 +1,5 @@
 import type { AiExecution } from "../../core/types";
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
-import { parseProviderFrame } from "../../provider-adapters/adapters/provider-runtime-adapter";
 import type { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
   buildCitationRepairPrompt,
@@ -21,6 +20,16 @@ export interface ActiveExecution {
   execution: AiExecution;
   protocol: ProviderProtocolSession;
   process: RuntimeProcessHandle;
+}
+
+function parseProviderFrame(line: string): unknown | undefined {
+  const trimmed = line.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return { type: "runtime_log", message: trimmed };
+  }
 }
 
 type TerminalStatus = NonNullable<

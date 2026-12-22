@@ -16,7 +16,7 @@ import type {
   AiRuntimeStorageInterface,
   AiRuntimeTaskSelectionContext,
 } from "../../provider-state/types";
-import { resolveModelThinkingLevel } from "../../provider-models/utils/model-catalog-policy";
+import { resolveModelThinkingLevel } from "../utils/model-thinking-level";
 import {
   defaultBackgroundModel,
   equivalentBackgroundModel,

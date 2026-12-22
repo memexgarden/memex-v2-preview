@@ -1,4 +1,4 @@
-import { getRecord, getString } from "./provider-runtime-adapter";
+import { getRecord, getString } from "../../core/utils/record-fields";
 
 export function getMcpToolFailureMessage(
   item: Record<string, unknown>,
