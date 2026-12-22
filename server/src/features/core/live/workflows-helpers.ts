@@ -3,24 +3,25 @@ import type {
   FunctionRequestContext,
 } from "../handlers/types";
 
-export function splitFunctionDeps({
-  getApiUrl,
-  getPublishableKey,
-  request,
-  userId,
-  authClaims,
-  isServiceRequest,
-  fixtureBundleId,
-  invokeFunction,
-  invokeRegisteredFunction,
-  backgroundTaskTracker,
-  ...appDeps
-}: FunctionHandlerDeps): {
+/** Splits the request fields off. `appDeps` keeps them at run time, because a rest binding makes the function bundler select every workflow. */
+export function splitFunctionDeps(deps: FunctionHandlerDeps): {
   appDeps: Omit<FunctionHandlerDeps, keyof FunctionRequestContext>;
   requestContext: FunctionRequestContext;
 } {
+  const {
+    getApiUrl,
+    getPublishableKey,
+    request,
+    userId,
+    authClaims,
+    isServiceRequest,
+    fixtureBundleId,
+    invokeFunction,
+    invokeRegisteredFunction,
+    backgroundTaskTracker,
+  } = deps;
   return {
-    appDeps,
+    appDeps: deps,
     requestContext: {
       getApiUrl,
       getPublishableKey,
