@@ -25,12 +25,9 @@ export type {
 } from "./content-script-logic-types";
 import { type TaskState } from "@app/common/features/core/logic/logic";
 import {
-  ContentReferences,
   ContentEntity,
   ContentType,
   PageEntity,
-  SelectorEntity,
-  TweetContentEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type {
@@ -56,23 +53,21 @@ import {
 } from "@app/common/features/page-interactions/id-policy";
 import { base64ToDataUrl } from "@app/common/utils/blob-utils";
 import type { UIThemeTarget } from "@/utils/ui-theme-bootstrap";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
-import type { RemoteClient } from "@/features/web-extension-rpc";
 import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
 import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
 import { isInsideEditor } from "@/features/keyboard-shortcuts/utils/editor-detection";
 import { generateDeterministicCurrentPageIds } from "./current-page-id";
+import {
+  hydrateUnsavedTwitterMetadata,
+  hydrateUnsavedYoutubeMetadata,
+} from "./unsaved-page-metadata";
 import { canReadSharedPageNotes, type PageNoteLoad } from "./page-note-load";
 import {
   classifyCurrentWebPage,
   formatSavePageErrorMessage,
   getImageFileName,
   resolveViewerRouteTargetEntity,
-  SAVE_CURRENT_PAGE_TIMEOUT_ERROR_PREFIX,
   SAVE_ENTITLEMENTS_REFRESH_DELAY_MS,
-  YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_INTERVAL_MS,
-  YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_TIMEOUT_MS,
-  YOUTUBE_SAVE_CURRENT_PAGE_TIMEOUT_MS,
   resolveCurrentPageUrl,
 } from "./content-script-save-helpers";
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/page-helper/types";
@@ -243,8 +238,10 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     }
 
     const pageMetadata =
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: this read builds the user's page save, so it must finish after cleanup.
       await this.deps.services.contentExtraction.getPageEntityData();
     const { cleanedHtml } =
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: this read builds the user's page save, so it must finish after cleanup.
       this.deps.services.contentExtraction.getCurrentPageContent();
     const html = cleanedHtml.trim();
     const { full_text: _ignoredFullText, ...currentWebEntity } =
@@ -359,9 +356,11 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       });
 
       if (params.responseMode === "content") {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this page, so the save must finish after cleanup.
         return this.deps.bgModules.pageInteractions.createPageFromData(request);
       }
 
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this page, so the save must finish after cleanup.
       return this.deps.bgModules.pageInteractions.saveContentEntity({
         ...request,
         data: getUnsavedContentEntitySaveData({
@@ -462,6 +461,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     this.saveEntitlementsRefreshTimeout = setTimeout(() => {
       this.saveEntitlementsRefreshTimeout = null;
       void this.refreshEntitlementsOnce().catch((error) => {
+        if (this.signal.aborted) return;
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -470,7 +470,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
             errorClass: "yellow",
           },
         });
-        if (this.signal.aborted) return;
         emitErrorToContentScript({
           events: this.events,
           logger: this.deps.services.logger,
@@ -923,6 +922,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
         let pendingUploadImageId: string | null = null;
         let pendingUploadCreatedAt: number | null = null;
         let hasEmittedPendingSidebarUpload = false;
+        const signal = this.signal;
         try {
           const imageId = await this.generateContentId("image");
           pendingUploadImageId = imageId;
@@ -939,7 +939,11 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
           });
           const createdAt = pendingUploadCreatedAt;
 
-          if (shouldUseSidebarInsertFlow && pendingUploadTempId != null) {
+          if (
+            shouldUseSidebarInsertFlow &&
+            pendingUploadTempId != null &&
+            !signal.aborted
+          ) {
             this.events.emitDetached({
               type: "dashboardImageUploadStarted",
               tempId: pendingUploadTempId,
@@ -958,6 +962,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
             description: fileName,
             originalUrl: imageUrl,
             sourceUrl:
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this image, so the upload must finish after cleanup.
               this.deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
               window.location.href,
             sourceTitle: document.title,
@@ -969,13 +974,14 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
               type: "image",
               status: "success",
             });
-          } else if (pendingUploadTempId != null) {
+          } else if (pendingUploadTempId != null && !signal.aborted) {
             this.events.emitDetached({
               type: "dashboardImageUploadCompleted",
               tempId: pendingUploadTempId,
             });
           }
         } catch (error) {
+          if (signal.aborted) return;
           const errorMessage =
             error instanceof Error ? error.message : String(error);
           if (shouldUseSidebarInsertFlow && pendingUploadTempId != null) {
@@ -1037,6 +1043,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     externalId: string;
   }): Promise<CachedContentEntity> {
     const { contentType, url, externalId } = params;
+    const signal = this.signal;
     const { contentId } = await generateDeterministicCurrentPageIds(
       this.state.user?.id,
       {
@@ -1057,7 +1064,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       updated_at: now,
     } as unknown as CachedContentEntity;
 
-    if (contentType === "twitter") {
+    if (contentType === "twitter" && !signal.aborted) {
       const tweetMetadata =
         this.deps.services.twitter.getTweetMetadata(externalId);
       return {
@@ -1103,87 +1110,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       description: "",
       published_at: now,
     } as CachedContentEntity;
-  }
-
-  private async hydrateUnsavedYoutubeMetadata(params: {
-    contentId: ContentEntity["id"];
-    externalId: string;
-    url: string;
-    previousTitle?: string;
-  }): Promise<void> {
-    try {
-      const [title, pageMetadata] = await Promise.all([
-        this.deps.services.globalUIBrowser.waitForYouTubeTitle(
-          params.previousTitle,
-        ),
-        this.deps.services.contentExtraction.getPageMetadata(),
-      ]);
-      const currentEntity = this.state.contentEntities[params.contentId];
-      if (
-        this.state.currentContentEntity !== params.contentId ||
-        (currentEntity?.type !== "youtube" &&
-          currentEntity?.type !== "youtubeShorts") ||
-        currentEntity.external_id !== params.externalId ||
-        currentEntity.unsaved !== true
-      ) {
-        return;
-      }
-
-      this.setState({
-        contentEntities: {
-          ...this.state.contentEntities,
-          [params.contentId]: {
-            ...currentEntity,
-            title:
-              normalizeCurrentPageTitle(title) ||
-              normalizeCurrentPageTitle(pageMetadata.title) ||
-              currentEntity.title,
-            description: pageMetadata.description ?? currentEntity.description,
-            published_at:
-              pageMetadata.published_at ?? currentEntity.published_at,
-            url: pageMetadata.url || params.url,
-          } as CachedContentEntity,
-        },
-      });
-    } catch {
-      // Metadata refresh is best-effort.
-    }
-  }
-
-  private async hydrateUnsavedTwitterMetadata(params: {
-    contentId: ContentEntity["id"];
-    externalId: string;
-  }): Promise<void> {
-    const tweetMetadata = await this.deps.services.twitter.waitForTweetMetadata(
-      params.externalId,
-    );
-    if (!tweetMetadata) {
-      return;
-    }
-
-    const currentEntity = this.state.contentEntities[params.contentId];
-    if (
-      this.state.currentContentEntity !== params.contentId ||
-      currentEntity?.type !== "twitter" ||
-      currentEntity.external_id !== params.externalId ||
-      currentEntity.unsaved !== true
-    ) {
-      return;
-    }
-
-    const currentTweet = currentEntity as CachedContentEntity &
-      Partial<TweetContentEntity>;
-    this.setState({
-      contentEntities: {
-        ...this.state.contentEntities,
-        [params.contentId]: {
-          ...currentTweet,
-          ...tweetMetadata,
-          title: tweetMetadata.title ?? tweetMetadata.text,
-          media: currentTweet.media ?? [],
-        } as CachedContentEntity,
-      },
-    });
   }
 
   protected override getPageNoteLoad(
@@ -1270,6 +1196,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
           );
           return;
         }
+        if (signal.aborted) return;
         this.deps.bgModules.pageInteractions.setBadgeText("");
         const contentType = detectContentType(url);
         if (contentType === "twitter" || contentType === "twitterProfile") {
@@ -1370,15 +1297,22 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
           csLoadState: "success",
         });
 
+        const metadataDeps = {
+          services: this.deps.services,
+          getState: () => this.state,
+          setState: (
+            updates: Pick<ContentScriptGlobalUIState, "contentEntities">,
+          ) => this.setState(updates),
+        };
         if (contentType === "youtube" || contentType === "youtubeShorts") {
-          void this.hydrateUnsavedYoutubeMetadata({
+          void hydrateUnsavedYoutubeMetadata(metadataDeps, {
             contentId: provisionalContentEntity.id,
             externalId,
             url,
             previousTitle: _previousTitle,
           });
         } else if (contentType === "twitter") {
-          void this.hydrateUnsavedTwitterMetadata({
+          void hydrateUnsavedTwitterMetadata(metadataDeps, {
             contentId: provisionalContentEntity.id,
             externalId,
           });
@@ -1545,6 +1479,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     if (!this.isPageReadyForStorageOps()) {
       return;
     }
+    const signal = this.signal;
     try {
       return await this.runCurrentPageSave({
         awaitResult: true,
@@ -1552,11 +1487,13 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
         responseMode: "content",
       });
     } catch (error) {
-      this.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: formatSavePageErrorMessage(error),
-      });
+      if (!signal.aborted) {
+        this.events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: formatSavePageErrorMessage(error),
+        });
+      }
       throw error;
     }
   };
