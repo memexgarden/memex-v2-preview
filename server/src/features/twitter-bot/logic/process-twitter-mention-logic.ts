@@ -1,6 +1,5 @@
 import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
 import {
   detectMentionIntent,
@@ -31,7 +30,9 @@ import {
   saveReplyContentEntity,
   startFirstMentionTargetTweetFastPath,
 } from "../utils/twitter-mention-content-entities";
+import { replyToAnnotateMention } from "../utils/twitter-mention-annotate-reply";
 import { normalizeErrorMessage } from "../utils/twitter-mention-error-message";
+import { createMentionReplyTiming } from "../utils/twitter-mention-reply-timing";
 import { buildAndPostTranscriptSourceThreads } from "../utils/twitter-mention-reply-threads";
 import {
   attachTargetTweetContentEntityToUserWithRetry,
@@ -51,110 +52,7 @@ import { getMissingTranscriptFailureReason } from "../utils/twitter-mention-medi
 import {
   buildDashboardFooter,
   getIgnoredIntentUsageReply,
-  getStandaloneAnnotateGuidanceReply,
 } from "../utils/twitter-mention-reply-text";
-
-const MEMEX_WEB_ORIGIN = "https://memex.garden";
-
-type MentionReplyTiming = {
-  webhookStartedAt: number;
-  targetTweetSaveStartedAt?: number;
-  transcriptAvailableAt?: number;
-  replyGeneratedAt?: number;
-  replyPostedAt?: number;
-};
-
-function createMentionReplyTiming(
-  webhookStartedAt?: number | null,
-): MentionReplyTiming {
-  const startedAt = Date.now();
-  return {
-    webhookStartedAt:
-      typeof webhookStartedAt === "number" && Number.isFinite(webhookStartedAt)
-        ? webhookStartedAt
-        : startedAt,
-  };
-}
-
-function getDurationMs(
-  startedAt?: number | null,
-  endedAt?: number | null,
-): number | null {
-  if (
-    typeof startedAt !== "number" ||
-    !Number.isFinite(startedAt) ||
-    typeof endedAt !== "number" ||
-    !Number.isFinite(endedAt)
-  ) {
-    return null;
-  }
-
-  return Math.max(0, endedAt - startedAt);
-}
-
-async function ensureContributableTweetShareUrl(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-}): Promise<string> {
-  const requestedAccessMode = "public_link_contribute" as const;
-  let link = await params.deps.contentWorkflows.ensureSharedLibraryEntryLink(
-    {
-      contentId: params.contentEntityId,
-      accessMode: requestedAccessMode,
-    },
-    params.userId,
-  );
-
-  if (link.accessMode !== requestedAccessMode) {
-    const updated =
-      await params.deps.contentWorkflows.updateSharedLibraryEntryLinkPermission(
-        {
-          sharedResourceId: link.sharedResourceId,
-          permission: "collaborate",
-        },
-        params.userId,
-      );
-    link = {
-      ...link,
-      accessMode: updated.accessMode,
-    };
-  }
-
-  return `${MEMEX_WEB_ORIGIN}${buildSharedReadPath({
-    contentId: params.contentEntityId,
-    inviteToken: link.publicToken,
-  })}`;
-}
-
-async function finalizeAnnotateMentionReply(params: {
-  deps: ProcessTwitterMentionDeps;
-  mentionId: string;
-  replyTweetId: string;
-  replyText: string;
-  userId: string;
-  targetLibraryId?: string | null;
-}): Promise<void> {
-  const replySaveResult = await saveReplyContentEntity({
-    deps: params.deps,
-    tweetId: params.replyTweetId,
-    text: params.replyText,
-    userId: params.userId,
-  });
-
-  if (replySaveResult && params.targetLibraryId) {
-    await params.deps.storage.pageInteractions.saveUserLibraryReference({
-      userId: params.userId,
-      sourceLibraryId: replySaveResult.libraryId,
-      targetLibraryId: params.targetLibraryId,
-    });
-  }
-
-  await updateMentionRow(params.mentionId, params.deps, {
-    user_id: params.userId,
-    reply_user_library_id: replySaveResult?.libraryId ?? null,
-  });
-}
 
 async function ensureMentionAuthorTwitterProfileEntity(params: {
   deps: ProcessTwitterMentionDeps;
@@ -546,140 +444,18 @@ async function processTwitterMention(
             }));
 
     if (intent === "annotate") {
-      if (!mentionTwitterUserId || !mentionTwitterHandle) {
-        throw new Error("Missing twitter user identity for annotate mention");
-      }
-
-      const userIdPromise = initialMentionUserId
-        ? Promise.resolve(initialMentionUserId)
-        : deps.mentionWorkflows
-            .getOrCreateUser({
-              twitterUserId: mentionTwitterUserId,
-              twitterHandle: mentionTwitterHandle,
-              twitterName: mentionTwitterName,
-            })
-            .then((user) => user.id);
-
-      if (!parentTweetId) {
-        const userId = await userIdPromise;
-        const replyText = getStandaloneAnnotateGuidanceReply(
-          deps.mentionConfig.botHandle,
-        );
-        const reply = await instrumentedDeps.services.twitterBot.createPost({
-          text: replyText,
-          inReplyToTweetId: mentionRow.tweet_id,
-        });
-        const replyTweetIds = [reply.id];
-
-        await updateMentionRow(mentionRow.id, instrumentedDeps, {
-          intent,
-          status: "replied",
-          user_id: userId,
-          target_user_library_id: null,
-          reply_thread_tweet_ids: replyTweetIds,
-          failure_reason: null,
-        });
-        schedulePostReplyFinalization(
-          finalizeAnnotateMentionReply({
-            deps: instrumentedDeps,
-            mentionId: mentionRow.id,
-            replyTweetId: reply.id,
-            replyText,
-            userId,
-          }),
-          {
-            tweetId,
-            mentionId: mentionRow.id,
-            backendSentry: instrumentedDeps.services.backendSentry,
-            backgroundTask: deps.backgroundTask,
-          },
-        );
-
-        return {
-          processed: true,
-          status: "replied",
-          replyTweetIds,
-        };
-      }
-
-      timing.targetTweetSaveStartedAt = Date.now();
-      const targetTweetPromise: Promise<{
-        contentEntityId: string;
-        libraryId?: string;
-      }> = initialMentionUserId
-        ? ensureMentionTweetEntity({
-            deps: instrumentedDeps,
-            tweetId: parentTweetId,
-            userId: initialMentionUserId,
-          })
-        : startFirstMentionTargetTweetFastPath({
-            deps: instrumentedDeps,
-            tweetId: parentTweetId,
-          });
-      const [userId, savedTargetTweet] = await Promise.all([
-        userIdPromise,
-        targetTweetPromise,
-      ]);
-
-      const targetLibraryId = await ensureValidUserLibraryId({
+      return await replyToAnnotateMention({
         deps: instrumentedDeps,
-        userId,
-        contentEntityId: savedTargetTweet.contentEntityId,
-        preferredLibraryId: savedTargetTweet.libraryId,
-      });
-      if (!targetLibraryId) {
-        throw new Error(
-          "Failed to attach annotatable tweet to the mention user",
-        );
-      }
-
-      await updateMentionRow(mentionRow.id, instrumentedDeps, {
+        tweetId,
+        mentionRow,
         intent,
-        user_id: userId,
-        target_user_library_id: targetLibraryId,
+        parentTweetId,
+        initialMentionUserId,
+        mentionTwitterUserId,
+        mentionTwitterHandle,
+        mentionTwitterName,
+        timing,
       });
-      const shareUrl = await ensureContributableTweetShareUrl({
-        deps: instrumentedDeps,
-        userId,
-        contentEntityId: savedTargetTweet.contentEntityId,
-      });
-      const replyText = `Annotate this post with Memex: ${shareUrl}`;
-      const reply = await instrumentedDeps.services.twitterBot.createPost({
-        text: replyText,
-        inReplyToTweetId: mentionRow.tweet_id,
-      });
-      const replyTweetIds = [reply.id];
-
-      await updateMentionRow(mentionRow.id, instrumentedDeps, {
-        intent,
-        status: "replied",
-        user_id: userId,
-        target_user_library_id: targetLibraryId,
-        reply_thread_tweet_ids: replyTweetIds,
-        failure_reason: null,
-      });
-      schedulePostReplyFinalization(
-        finalizeAnnotateMentionReply({
-          deps: instrumentedDeps,
-          mentionId: mentionRow.id,
-          replyTweetId: reply.id,
-          replyText,
-          userId,
-          targetLibraryId,
-        }),
-        {
-          tweetId,
-          mentionId: mentionRow.id,
-          backendSentry: instrumentedDeps.services.backendSentry,
-          backgroundTask: deps.backgroundTask,
-        },
-      );
-
-      return {
-        processed: true,
-        status: "replied",
-        replyTweetIds,
-      };
     }
 
     if (intent === "ignored") {
