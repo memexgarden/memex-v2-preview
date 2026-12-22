@@ -4,8 +4,8 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   formatAiSearchEstimate,
   formatEmbeddingPrice,
-  type MemexPrices,
 } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";

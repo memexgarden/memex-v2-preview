@@ -1,3 +1,4 @@
+import type { MemexPrices } from "./types";
 // What memex.garden charges for its services. memex.garden publishes these at
 // /api/prices, and a self-hosted server shows what it reads there, so a price
 // change on memex.garden needs no update of the servers.
@@ -11,18 +12,6 @@ import {
 import { MEMEX_SERVICES_MARKUP } from "./contracts";
 
 export const MEMEX_PRICES_FUNCTION = "prices";
-
-export type MemexPrices = {
-  /** Usage micros for one item that memex.garden fetches, by content type. */
-  contentFetchMicros: Record<string, number>;
-  /** What a credit pack buys in AI search. */
-  aiSearch: {
-    packUsd: number;
-    libraryEntries: number;
-    searches: number;
-    wordsPerCredit: number;
-  };
-};
 
 // What OpenRouter charges for EMBED_MODEL text, and the usual English ratio.
 // The charge itself uses the cost that OpenRouter reports; these feed only

@@ -3,7 +3,7 @@ import type {
   InstanceStorageUpdate,
 } from "@app/common/features/self-hosting/storage-settings";
 import type { Effect } from "effect";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type {
   MemexPerformanceStatusResponse,
   MemexPerformanceUpdatePayload,

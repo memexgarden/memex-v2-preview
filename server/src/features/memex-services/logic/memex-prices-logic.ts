@@ -1,9 +1,7 @@
 import { Deferred, Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import {
-  MEMEX_PRICES,
-  type MemexPrices,
-} from "@app/common/features/memex-services/prices";
+import { MEMEX_PRICES } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type { MemexPricesServiceInterface } from "../types";
 
 // memex.garden changes its prices rarely; an hour old list is current enough

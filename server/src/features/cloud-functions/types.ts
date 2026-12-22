@@ -6,7 +6,7 @@ import type {
   GetContentInput,
   GetContentOutput,
 } from "@app/common/features/content-api/types";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type {
   CloudFunctionMap,
   CloudFunctionName,

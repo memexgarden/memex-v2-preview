@@ -10,7 +10,7 @@ import {
   X_OWN_KEY_SAVE_USAGE_MICROS,
 } from "@app/common/features/usage-pricing/types";
 import { CONTENT_API_CONTENT_TYPES } from "@app/common/features/content-api/types";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import { PERSISTED_CONTENT_ENTITY_TYPES } from "@app/common/features/page-interactions/content-entity-types";
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";

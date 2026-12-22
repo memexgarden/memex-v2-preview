@@ -1,4 +1,4 @@
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,

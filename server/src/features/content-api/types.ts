@@ -6,7 +6,7 @@ import type {
   ProviderResponseRecording,
 } from "@app/common/features/content-api/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { RumbleChannelData } from "../rumble/types";
 import type { ContentFetchStorageInterface } from "./storage/types";

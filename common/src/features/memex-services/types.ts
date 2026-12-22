@@ -47,3 +47,15 @@ export type ConnectSelfHostedInstanceInput = {
 
 export type ConnectSelfHostedInstanceRequest =
   ConnectSelfHostedInstanceInput & { instanceOrigin: string };
+
+export type MemexPrices = {
+  /** Usage micros for one item that memex.garden fetches, by content type. */
+  contentFetchMicros: Record<string, number>;
+  /** What a credit pack buys in AI search. */
+  aiSearch: {
+    packUsd: number;
+    libraryEntries: number;
+    searches: number;
+    wordsPerCredit: number;
+  };
+};

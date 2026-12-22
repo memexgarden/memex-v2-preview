@@ -1,8 +1,8 @@
 import type { Effect } from "effect";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
 import type { EmbeddingResponse } from "../open-router/types";
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
 import type {
+  MemexPrices,
   ConnectSelfHostedInstanceInput,
   MemexServicesAccount,
   MemexServicesOpenRouterResponse,

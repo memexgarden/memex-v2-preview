@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type {
   InstanceBackupSettings,
   InstanceBackupUpdate,

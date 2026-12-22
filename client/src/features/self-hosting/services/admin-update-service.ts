@@ -27,8 +27,8 @@ import type {
 import {
   MEMEX_PRICES_FUNCTION,
   parseMemexPrices,
-  type MemexPrices,
 } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
 import { AdminUpdateRequestError } from "../admin-update-error";
 import type {
