@@ -20,6 +20,6 @@ export function createMobileSidebarPageRuntime(
       transport.destroy();
       readDocumentKey = undefined;
     },
-    messaging: new NativeWebViewMessagingService(viewWindow),
+    messaging: new NativeWebViewMessagingService({ viewWindow }),
   };
 }

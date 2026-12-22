@@ -32,8 +32,8 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
   >();
   private requestCounter = 0;
 
-  constructor(private readonly window: WindowWithMobileBridge) {
-    window.addEventListener(
+  constructor(private readonly deps: { window: WindowWithMobileBridge }) {
+    deps.window.addEventListener(
       MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT,
       this.handleNativeEvent,
     );
@@ -102,13 +102,13 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
         cleanup();
         reject(signal?.reason);
       };
-      const timeout = this.window.setTimeout(() => {
+      const timeout = this.deps.window.setTimeout(() => {
         cleanup();
         reject(new Error(`The Memex app did not answer ${methodName}.`));
       }, timeoutMs);
       const cleanup = () => {
         this.pendingRequests.delete(id);
-        this.window.clearTimeout(timeout);
+        this.deps.window.clearTimeout(timeout);
         signal?.removeEventListener("abort", abort);
       };
       signal?.addEventListener("abort", abort, { once: true });
@@ -141,7 +141,7 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
   }
 
   private post(message: MobileSavedPageWebMessage) {
-    const bridge = this.window.ReactNativeWebView;
+    const bridge = this.deps.window.ReactNativeWebView;
     if (typeof bridge?.postMessage !== "function") {
       throw new Error("The saved screen is not running in the Memex app.");
     }

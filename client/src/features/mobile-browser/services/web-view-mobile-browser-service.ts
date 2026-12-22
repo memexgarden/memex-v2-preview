@@ -11,10 +11,12 @@ type MobileBrowserWindow = Window & {
 };
 
 export class WebViewMobileBrowserService implements MobileBrowserServiceInterface {
-  constructor(private readonly getWindow: () => MobileBrowserWindow) {}
+  constructor(
+    private readonly deps: { getWindow: () => MobileBrowserWindow },
+  ) {}
 
   openUrl(params: Omit<MobileBrowserOpenUrlMessage, "type">): void {
-    const window = this.getWindow();
+    const window = this.deps.getWindow();
     const bridge = window.ReactNativeWebView;
     if (typeof bridge?.postMessage !== "function") {
       window.open(params.url, "_self");

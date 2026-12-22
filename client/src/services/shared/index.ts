@@ -73,14 +73,16 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
       enabled: !import.meta.env.VITE_IS_OBSIDIAN,
       browserPlatform: import.meta.env.VITE_IS_WEB_APP ? "web" : "extension",
     },
-    mobileBrowser: new WebViewMobileBrowserService(() => window),
+    mobileBrowser: new WebViewMobileBrowserService({
+      getWindow: () => window,
+    }),
     webExtension: new WebExtensionService({
       runtime: getChromeRuntime(),
       windowObject,
       getChromeRuntime,
     }),
-    mobileActionSidebarBridge: new BrowserMobileActionSidebarBridgeService(
-      windowObject,
-    ),
+    mobileActionSidebarBridge: new BrowserMobileActionSidebarBridgeService({
+      window: windowObject,
+    }),
   };
 }
