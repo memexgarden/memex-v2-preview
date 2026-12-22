@@ -1,4 +1,4 @@
-import type { BackendSentryServiceInterface } from "../../error-handling/services/backend-sentry-service";
+import type { BackendSentryServiceInterface } from "../../error-handling/types";
 
 type ErrorDetails = {
   classification: "external-service" | "implementation";

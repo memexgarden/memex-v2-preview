@@ -1,6 +1,6 @@
 import type { PositionedHosts } from "./positioned-host";
 import type { InstagramBackgroundRemoteInterface } from "../../logic/types";
-import type { WebExtensionServiceInterface } from "@/features/web-extension-api/services";
+import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
 import { VideoProgressController } from "./video-progress-controller";
 
 const SCROLL_HIDE_DELAY_MS = 220;
