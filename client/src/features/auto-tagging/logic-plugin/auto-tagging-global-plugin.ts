@@ -49,11 +49,9 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     this.setState(update);
   }
 
-  constructor(
-    private readonly dependencies: AutoTaggingGlobalLogicPluginDependencies,
-  ) {
+  constructor(deps: AutoTaggingGlobalLogicPluginDependencies) {
     super({
-      deps: dependencies,
+      deps,
       initialState: {
         loadState: "pristine",
         loadError: null,
@@ -90,8 +88,7 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     const loadPromise: Promise<AutoTaggingRuleEntity[]> = (async () => {
       this.setState({ loadState: "running", loadError: null });
       try {
-        const rules =
-          await this.dependencies.pageInteractions.getAutoTaggingRules();
+        const rules = await this.deps.pageInteractions.getAutoTaggingRules();
         if (signal.aborted) return rules;
         this.setState({
           loadState: "success",
@@ -136,10 +133,9 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     content_types?: AutoTaggingRuleEntity["content_types"];
     condition_expression?: AutoTaggingRuleEntity["condition_expression"];
   }): Promise<string> => {
-    const result =
-      await this.dependencies.pageInteractions.createAutoTaggingRule({
-        data,
-      });
+    const result = await this.deps.pageInteractions.createAutoTaggingRule({
+      data,
+    });
     await this.loadRulesIntoCache({ force: true });
     return result.ruleId;
   };
@@ -159,7 +155,7 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       >
     >,
   ): Promise<void> => {
-    await this.dependencies.pageInteractions.updateAutoTaggingRule({
+    await this.deps.pageInteractions.updateAutoTaggingRule({
       ruleId,
       data,
     });
@@ -167,7 +163,7 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
   };
 
   deleteRule = async (ruleId: string): Promise<void> => {
-    await this.dependencies.pageInteractions.deleteAutoTaggingRule({
+    await this.deps.pageInteractions.deleteAutoTaggingRule({
       ruleId,
     });
     await this.loadRulesIntoCache({ force: true });

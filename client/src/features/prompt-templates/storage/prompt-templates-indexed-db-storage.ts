@@ -45,16 +45,16 @@ type PromptTemplatesIndexedDbStorageInput =
 export class PromptTemplatesIndexedDbStorage {
   private readonly adapter: PromptTemplatesMirrorAdapter;
 
-  constructor(input: PromptTemplatesIndexedDbStorageInput) {
-    if ("adapter" in input) {
-      this.adapter = input.adapter;
+  constructor(deps: PromptTemplatesIndexedDbStorageInput) {
+    if ("adapter" in deps) {
+      this.adapter = deps.adapter;
       return;
     }
 
     const getIndexedDBFactory =
-      "getIndexedDBFactory" in input
-        ? input.getIndexedDBFactory
-        : () => ("indexedDBFactory" in input ? input.indexedDBFactory : input);
+      "getIndexedDBFactory" in deps
+        ? deps.getIndexedDBFactory
+        : () => ("indexedDBFactory" in deps ? deps.indexedDBFactory : deps);
 
     this.adapter = new IndexedDbAdapter({
       dbName: DB_NAME,

@@ -280,9 +280,9 @@ export function setupCoreBackgroundModules(
           ]);
         return new TagPickerBackgroundLogic({
           ...deps,
-          preferencesStorage: new TagPickerPreferencesStorage(
-            deps.webExtAPIs.storage.local,
-          ),
+          preferencesStorage: new TagPickerPreferencesStorage({
+            storage: deps.webExtAPIs.storage.local,
+          }),
         });
       },
       {
