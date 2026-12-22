@@ -38,7 +38,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { primary } from "./node-class-names";
 import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ReferenceHoverLogic } from "./nodes-logic";
+import { ReferenceHoverLogic } from "./reference-hover-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { PencilIcon, XIcon } from "@/features/icons";
 

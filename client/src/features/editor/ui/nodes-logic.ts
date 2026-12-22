@@ -2,7 +2,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
-import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
 import {
   ReferencePopoutPlugin,
   type ReferencePopoutDeps,
@@ -11,65 +10,6 @@ import {
   emitScrollToReference,
   type ReferenceNavigation,
 } from "./reference-navigation";
-
-export class ReferenceHoverLogic extends Logic<object, { hovered: boolean }> {
-  readonly iconRef = { current: null as HTMLDivElement | null };
-  constructor(deps: object) {
-    super({ deps, initialState: { hovered: false } });
-  }
-
-  setHovered = (hovered: boolean) => this.setState({ hovered });
-
-  scrollToReferenceFromEvent = (
-    event: ReferenceMouseEvent,
-    params: {
-      contentId: string | null;
-      navigation: ReferenceNavigation;
-      runtimeConfig: ImageUrlRuntimeConfig;
-    },
-  ): void => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!params.contentId) {
-      return;
-    }
-    emitScrollToReference({
-      globalLogic: params.navigation,
-      runtimeConfig: params.runtimeConfig,
-      contentId: params.contentId,
-    });
-  };
-}
-
-export class ImageReferencePillLogic extends Logic<
-  object,
-  object,
-  never,
-  { image: ImageReferencePillPlugin }
-> {
-  constructor(deps: object) {
-    super({
-      deps,
-      initialState: {},
-      plugins: { image: (deps) => new ImageReferencePillPlugin(deps) },
-    });
-  }
-}
-
-export class ReferencePopoutLogic extends Logic<
-  ReferencePopoutDeps,
-  object,
-  never,
-  { popout: ReferencePopoutPlugin }
-> {
-  constructor(deps: ReferencePopoutDeps) {
-    super({
-      deps,
-      initialState: {},
-      plugins: { popout: (deps) => new ReferencePopoutPlugin(deps) },
-    });
-  }
-}
 
 export interface TextSelectorPillInputs {
   nodeAttrs: Record<string, unknown>;

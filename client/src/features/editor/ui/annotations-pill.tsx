@@ -20,7 +20,8 @@ import {
 import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { ReferenceHoverLogic, ReferencePopoutLogic } from "./nodes-logic";
+import { ReferenceHoverLogic } from "./reference-hover-logic";
+import { ReferencePopoutLogic } from "./reference-popout-logic";
 import { XIcon } from "@/features/icons";
 import { type MentionPillProps } from "./mention-pill-props";
 import { AsyncFavicon } from "./async-favicon";

@@ -23,7 +23,7 @@ import {
 } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { ImageReferencePillLogic } from "./nodes-logic";
+import { ImageReferencePillLogic } from "./image-reference-pill-logic";
 import { XIcon } from "@/features/icons";
 import { type MentionPillProps } from "./mention-pill-props";
 

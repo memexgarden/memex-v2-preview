@@ -4,7 +4,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { timestampBadgeStyles, pill, primary } from "./node-class-names";
 import { NodeViewWrapper } from "@tiptap/react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ReferenceHoverLogic } from "./nodes-logic";
+import { ReferenceHoverLogic } from "./reference-hover-logic";
 import { EyeIcon, XIcon } from "@/features/icons";
 import { type MentionPillProps } from "./mention-pill-props";
 

@@ -7,7 +7,7 @@ import { MemexEditorContext } from "./contexts";
 import { useMemexEditorRuntime } from "./reference-pill-entities";
 import { emitScrollToReference } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ReferenceHoverLogic } from "./nodes-logic";
+import { ReferenceHoverLogic } from "./reference-hover-logic";
 import { HashIcon, XIcon } from "@/features/icons";
 import { type MentionPillProps } from "./mention-pill-props";
 

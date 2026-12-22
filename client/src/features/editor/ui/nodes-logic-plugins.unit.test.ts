@@ -5,7 +5,8 @@ import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/ty
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { referencePopoutEvents } from "../reference-popout-events";
 import type { ReferenceMouseEvent } from "./contexts";
-import { ImageReferencePillLogic, ReferencePopoutLogic } from "./nodes-logic";
+import { ImageReferencePillLogic } from "./image-reference-pill-logic";
+import { ReferencePopoutLogic } from "./reference-popout-logic";
 import type { ReferenceNavigation } from "./reference-navigation";
 
 const runtimeConfig = {} as ImageUrlRuntimeConfig;
