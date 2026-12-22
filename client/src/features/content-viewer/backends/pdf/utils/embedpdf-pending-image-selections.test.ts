@@ -6,7 +6,7 @@ import {
   markPdfImageSelectionSaved,
   markPdfImageSelectionSaveFailed,
   updatePendingEmbedPdfImageSelection,
-} from "../ui/renderer";
+} from "./embedpdf-pending-image-selections";
 import {
   createAnnotationScope,
   createReaderContext,

@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import {
-  createEmbedPdfMemexSelectionCommands,
-  getSelectedEmbedPdfSelectorColorTarget,
-} from "../ui/renderer";
+import { createEmbedPdfMemexSelectionCommands } from "./embedpdf-selection-commands";
+import { getSelectedEmbedPdfSelectorColorTarget } from "./embedpdf-selected-annotation";
 import {
   createAnnotationScope,
   createReaderContext,
@@ -87,10 +85,8 @@ function setup(params: {
     onPdfAnnotationStyleMenuRequested: () => {
       styleMenuRequests += 1;
     },
-    pdfAnnotationColorIdRef: { current: undefined },
-    pdfAnnotationColorRef: { current: undefined },
     getShiftKeyDown: () => params.shiftKey === true,
-  } as CommandParams);
+  });
   const command = (name: string) =>
     commands.find((entry) => entry.id === `memex:selection:${name}`)!;
   type CommandContext = Parameters<
