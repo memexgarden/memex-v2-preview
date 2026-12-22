@@ -35,7 +35,6 @@ import { TagsGlobalLogicPlugin } from "@/features/tag-picker/logic-plugin";
 import { ViewsGlobalLogicPlugin } from "@/features/views/logic-plugin";
 import { AutoTaggingGlobalLogicPlugin } from "@/features/auto-tagging/logic-plugin";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import type { IconKeys, IconSource } from "@/features/icons/types";
 import { HighlightAnchoringGlobalLogicPlugin } from "@/features/annotations/global-logic-plugin";
 import { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin";
 import { generateUUID } from "@app/common/utils/generate-uuid";
@@ -62,6 +61,7 @@ import {
 } from "./cache-equality";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
+import { getCurrentPageIcon } from "./current-page-icon";
 import {
   createGlobalUIPluginFactories,
   type GlobalUIPluginHost,
@@ -94,13 +94,6 @@ export type {
 } from "../types";
 import type { NormalizedContentReferences } from "../types";
 import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
-import {
-  FileIcon,
-  GlobeIcon,
-  ImageIcon,
-  PlayIcon,
-  PlusIcon,
-} from "@/features/icons";
 
 export {
   resolveContentEntityByAnyId,
@@ -881,48 +874,7 @@ export abstract class BaseGlobalUILogic<
     });
   }
 
-  getCurrentPageIcon = (contentEntity: ContentEntity): IconSource => {
-    if (contentEntity.type === "web" || contentEntity.type === "substack") {
-      return contentEntity.favicon_url as IconKeys;
-    }
-    if (contentEntity.type === "pdf") {
-      return FileIcon;
-    }
-    if (contentEntity.type === "image") {
-      return ImageIcon;
-    }
-    if (
-      contentEntity.type === "youtube" ||
-      contentEntity.type === "youtubeShorts"
-    ) {
-      return "youtubeLogo";
-    }
-    if (contentEntity.type === "tiktok") {
-      return "tiktokLogo";
-    }
-    if (contentEntity.type === "twitter") {
-      return "twitterLogo";
-    }
-    if (contentEntity.type === "twitterProfile") {
-      return "twitterLogo";
-    }
-    if (contentEntity.type === "facebook") {
-      return GlobeIcon;
-    }
-    if (contentEntity.type === "linkedin") {
-      return "linkedin";
-    }
-    if (contentEntity.type === "reddit") {
-      return "reddit";
-    }
-    if (contentEntity.type === "subreddit") {
-      return "reddit";
-    }
-    if (contentEntity.type === "transcribedMedia") {
-      return PlayIcon;
-    }
-    return PlusIcon;
-  };
+  getCurrentPageIcon = getCurrentPageIcon;
 
   readonly themePreferenceReader: ThemePreferenceReader = createReader(this, {
     setPreference: (preference: UIThemePreference) =>
