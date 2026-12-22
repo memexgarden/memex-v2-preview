@@ -8,27 +8,19 @@ export {
   resolveConfiguredExternalOrigins,
   isConfiguredExternalOriginSync,
 } from "./configured-external-origins";
-import {
-  MEMEX_DISCOVERY_SCHEMA_VERSION,
-  MEMEX_PROTOCOL_VERSION,
-  memexInstanceDiscoverySchema,
-  type MemexInstanceDiscovery,
-} from "@app/common/features/self-hosting/contracts";
+import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/contracts";
 import {
   MEMEX_BACKEND_PROFILE_STORAGE_KEY,
   MEMEX_COMPATIBILITY_STORAGE_KEY,
   MEMEX_PENDING_PAIRING_STORAGE_KEY,
   createMemexBackendProfile,
   memexBackendProfileStoreSchema,
-  memexStoredCompatibilitySchema,
-  permissionPatternForOrigin,
   type MemexBackendProfile,
   type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "@/features/self-hosting/profiles";
 import {
   MEMEX_EXTENSION_PAIRING_MESSAGE,
-  memexExtensionPairingMessageSchema,
   memexPendingPairingSchema,
 } from "@app/common/features/self-hosting/pairing";
 import { applyCompatibilitySignal } from "./compatibility-signal";
@@ -39,15 +31,11 @@ import {
 } from "@app/common/features/self-hosting/runtime-config";
 import {
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-  appendMemexEndpointPath,
   normalizeMemexInstanceOriginInput,
-  resolveMemexApiUrl,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
 import { getPublishableKey } from "@/setup/api-url";
 import { discoverMemexInstance } from "@app/common/features/self-hosting/discover-instance";
-import { compareMemexVersions } from "@app/common/features/self-hosting/version";
-import { MEMEX_MIN_SERVER_VERSION } from "@app/common/features/self-hosting/min-server-version";
 import { createServerUpdateRuntime } from "./server-update";
 import type {
   AdminUpdateServiceInterface,
@@ -60,9 +48,24 @@ import {
   type MemexServerUpdateNoticeMessage,
   type MemexServerUpdateNoticeResponse,
 } from "./server-update-messages";
+import {
+  MEMEX_BACKEND_PROFILE_COMMAND,
+  type MemexBackendProfileCommand,
+} from "../utils/backend-profile-command";
+import { completeExtensionPairing } from "../utils/extension-pairing";
+import {
+  readExtensionStorage,
+  writeExtensionStorage,
+} from "../utils/extension-storage";
+import {
+  createHostedDiscovery,
+  HOSTED_INSTANCE_ID,
+} from "../utils/hosted-discovery";
+import {
+  checkProfileCompatibility,
+  type CompatibilityStore,
+} from "../utils/profile-compatibility";
 
-const HOSTED_INSTANCE_ID = "00000000-0000-4000-8000-000000000001";
-const OFFICIAL_EXTENSION_ID = "jafcdndekgfbdajgmkiogbjackacckdp";
 const PAIRING_TTL_MS = 5 * 60 * 1000;
 
 type BackendProfileConfig = {
@@ -80,45 +83,6 @@ export function configureExtensionBackendProfiles(
   config = value;
 }
 
-export const MEMEX_BACKEND_PROFILE_COMMAND =
-  "MEMEX_BACKEND_PROFILE_COMMAND" as const;
-
-export type MemexBackendProfileCommand =
-  | { type: typeof MEMEX_BACKEND_PROFILE_COMMAND; action: "list" }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "add";
-      origin: string;
-    }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "switch";
-      profileId: string;
-    }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "remove";
-      profileId: string;
-    }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "begin-pairing";
-      profileId: string;
-    }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "check-compatibility";
-      profileId?: string;
-    }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "server-update-status";
-    }
-  | {
-      type: typeof MEMEX_BACKEND_PROFILE_COMMAND;
-      action: "request-server-update";
-    };
-
 /** Only the extension's own pages, never a content script in a web page. */
 function isExtensionPageSender(sender: chrome.runtime.MessageSender): boolean {
   if (sender.id !== chrome.runtime.id || !sender.url) return false;
@@ -129,89 +93,6 @@ function isExtensionPageSender(sender: chrome.runtime.MessageSender): boolean {
   } catch {
     return false;
   }
-}
-
-type CompatibilityStore = Record<string, MemexStoredCompatibility>;
-function chromeStorageGet<T>(key: string): Promise<T | undefined> {
-  return chrome.storage.local
-    .get(key)
-    .then((result) => result[key] as T | undefined);
-}
-
-function chromeStorageSet(key: string, value: unknown): Promise<void> {
-  return chrome.storage.local.set({ [key]: value });
-}
-
-function originsFromDiscovery(discovery: MemexInstanceDiscovery): string[] {
-  return Array.from(
-    new Set(
-      [
-        discovery.publicOrigin,
-        discovery.appUrl,
-        discovery.apiUrl,
-        discovery.functionsUrl,
-        discovery.providerRuntimeUrl,
-        discovery.transcriptionUrl,
-        discovery.authUrl,
-        discovery.authApiUrl,
-        discovery.storageUrl,
-        discovery.imagesUrl,
-        discovery.mediaUrl,
-      ].map((value) => permissionPatternForOrigin(value)),
-    ),
-  );
-}
-
-function createHostedDiscovery(): MemexInstanceDiscovery {
-  const endpoints = resolveMemexPublicEndpoints(config.hostedAppOrigin);
-  const webAppEndpoints = resolveMemexPublicEndpoints(
-    config.hostedWebAppOrigin,
-  );
-  const realtimeUrl = new URL("/api/v1/realtime", endpoints.publicOrigin);
-  realtimeUrl.protocol = realtimeUrl.protocol === "https:" ? "wss:" : "ws:";
-  const manifestVersion = chrome.runtime.getManifest().version;
-  const draft = {
-    schemaVersion: MEMEX_DISCOVERY_SCHEMA_VERSION,
-    instanceId: HOSTED_INSTANCE_ID,
-    displayName: "Memex Cloud",
-    serverVersion: manifestVersion,
-    protocolVersion: MEMEX_PROTOCOL_VERSION,
-    minExtensionVersion: "0.0.0",
-    maxExtensionVersion: null,
-    recommendedExtensionVersion: manifestVersion,
-    compatibilityUrl: resolveMemexApiUrl(
-      endpoints.publicOrigin,
-      "compatibility",
-    ),
-    publicOrigin: endpoints.publicOrigin,
-    appUrl: webAppEndpoints.dashboardUrl,
-    apiUrl: endpoints.apiUrl,
-    functionsUrl: endpoints.functionsUrl,
-    providerRuntimeUrl: endpoints.providerRuntimeUrl,
-    transcriptionUrl: endpoints.transcriptionUrl,
-    publishableKey: getPublishableKey(),
-    authUrl: endpoints.authUrl,
-    extensionPairingUrl: appendMemexEndpointPath(
-      endpoints.authUrl,
-      "extension-pairing",
-    ),
-    adminUrl: `${endpoints.publicOrigin}/settings`,
-    serverUpdateUrl: `${endpoints.publicOrigin}/settings`,
-    authApiUrl: endpoints.authApiUrl,
-    storageUrl: endpoints.storageUrl,
-    realtimeUrl: realtimeUrl.toString().replace(/\/$/, ""),
-    imagesUrl: endpoints.mediaUrl,
-    mediaUrl: endpoints.mediaUrl,
-    extensionIds: [OFFICIAL_EXTENSION_ID],
-    capabilities: {
-      emailAuth: true,
-      crossInstanceCollaboration: false,
-    },
-  };
-  return memexInstanceDiscoverySchema.parse({
-    ...draft,
-    permissionOrigins: originsFromDiscovery(draft as MemexInstanceDiscovery),
-  });
 }
 
 function withBackendProfileStoreLock<T>(work: () => Promise<T>): Promise<T> {
@@ -225,7 +106,7 @@ export function loadBackendProfileStore(): Promise<MemexBackendProfileStore> {
 async function readBackendProfileStore(
   persistDefault: boolean,
 ): Promise<MemexBackendProfileStore> {
-  const stored = await chromeStorageGet<unknown>(
+  const stored = await readExtensionStorage<unknown>(
     MEMEX_BACKEND_PROFILE_STORAGE_KEY,
   );
   const parsed = memexBackendProfileStoreSchema.safeParse(stored);
@@ -248,7 +129,12 @@ async function readBackendProfileStore(
     createMemexBackendProfile({
       discovery: custom
         ? await discoverMemexInstance(defaultOrigin)
-        : createHostedDiscovery(),
+        : createHostedDiscovery({
+            hostedAppOrigin: config.hostedAppOrigin,
+            hostedWebAppOrigin: config.hostedWebAppOrigin,
+            extensionVersion: chrome.runtime.getManifest().version,
+            publishableKey: getPublishableKey(),
+          }),
       kind: custom ? "self-hosted" : "hosted",
     });
   const active = profiles.find((entry) => entry.id === store?.activeProfileId);
@@ -269,7 +155,7 @@ async function readBackendProfileStore(
 async function saveBackendProfileStore(
   store: MemexBackendProfileStore,
 ): Promise<void> {
-  await chromeStorageSet(
+  await writeExtensionStorage(
     MEMEX_BACKEND_PROFILE_STORAGE_KEY,
     memexBackendProfileStoreSchema.parse(store),
   );
@@ -436,7 +322,7 @@ export async function beginExtensionPairing(
     "",
   );
   const now = Date.now();
-  await chromeStorageSet(
+  await writeExtensionStorage(
     MEMEX_PENDING_PAIRING_STORAGE_KEY,
     memexPendingPairingSchema.parse({
       profileId: profile.id,
@@ -489,71 +375,6 @@ export async function isConfiguredExternalOrigin(
   return hasConfiguredExternalOrigin(origin);
 }
 
-async function checkProfileCompatibility({
-  backendProfileHttp,
-  profileId,
-}: {
-  backendProfileHttp: BackendProfileHttpServiceInterface;
-  profileId?: string;
-}): Promise<MemexStoredCompatibility> {
-  const store = await loadBackendProfileStore();
-  const profile = profileId
-    ? store.profiles.find((entry) => entry.id === profileId)
-    : store.profiles.find((entry) => entry.id === store.activeProfileId);
-  if (!profile) throw new Error("Backend profile does not exist");
-  const extensionVersion = chrome.runtime.getManifest().version;
-  if (profile.kind === "hosted") {
-    return {
-      profileId: profile.id,
-      status: "compatible",
-      blocked: false,
-      componentToUpdate: null,
-      message: "The extension is connected to Memex Cloud.",
-      serverVersion: profile.discovery.serverVersion,
-      extensionVersion,
-      checkedAt: Date.now(),
-    };
-  }
-
-  const parsed = await backendProfileHttp.getCompatibility({
-    publicOrigin: profile.discovery.publicOrigin,
-    extensionVersion,
-    instanceId: profile.discovery.instanceId,
-  });
-  // An older server cannot know that this extension needs a newer one.
-  const serverTooOld =
-    !parsed.blocked &&
-    compareMemexVersions(parsed.serverVersion, MEMEX_MIN_SERVER_VERSION) < 0;
-  const compatibility = memexStoredCompatibilitySchema.parse({
-    profileId: profile.id,
-    status: serverTooOld
-      ? "server_update_required"
-      : "errorCode" in parsed
-        ? parsed.errorCode
-        : parsed.status,
-    blocked: serverTooOld || parsed.blocked,
-    componentToUpdate: serverTooOld ? "server" : parsed.componentToUpdate,
-    message: serverTooOld
-      ? `This extension needs Memex server ${MEMEX_MIN_SERVER_VERSION} or newer. The server runs ${parsed.serverVersion}.`
-      : parsed.message,
-    serverVersion: parsed.serverVersion,
-    extensionVersion,
-    checkedAt: Date.now(),
-    ...("helpUrl" in parsed && parsed.helpUrl
-      ? { helpUrl: parsed.helpUrl }
-      : {}),
-  });
-  const existing =
-    (await chromeStorageGet<CompatibilityStore>(
-      MEMEX_COMPATIBILITY_STORAGE_KEY,
-    )) ?? {};
-  await chromeStorageSet(MEMEX_COMPATIBILITY_STORAGE_KEY, {
-    ...existing,
-    [profile.id]: compatibility,
-  });
-  return compatibility;
-}
-
 export async function applyActiveProfileCompatibility({
   compatibility,
   extensionUpdate,
@@ -579,7 +400,11 @@ export function setupBackendProfileRuntime(params: {
 }) {
   const { auth, adminUpdate, backendProfileHttp, extensionUpdate } = params;
   const checkCompatibility = (profileId?: string) =>
-    checkProfileCompatibility({ backendProfileHttp, profileId });
+    checkProfileCompatibility({
+      backendProfileHttp,
+      loadBackendProfileStore,
+      profileId,
+    });
   const contextMenuId = "memex-backend-profile-settings";
   const ensureContextMenu = () => {
     chrome.contextMenus.remove(contextMenuId, () => {
@@ -659,7 +484,7 @@ export function setupBackendProfileRuntime(params: {
         return {
           store: await loadBackendProfileStore(),
           compatibility:
-            (await chromeStorageGet<CompatibilityStore>(
+            (await readExtensionStorage<CompatibilityStore>(
               MEMEX_COMPATIBILITY_STORAGE_KEY,
             )) ?? {},
         };
@@ -703,76 +528,14 @@ export function setupBackendProfileRuntime(params: {
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== MEMEX_EXTENSION_PAIRING_MESSAGE) return false;
-    void (async () => {
-      if (
-        sender.id !== chrome.runtime.id ||
-        sender.frameId !== 0 ||
-        sender.tab?.id == null
-      ) {
-        throw new Error("Pairing must come from the Memex content bridge");
-      }
-      const payload = memexExtensionPairingMessageSchema.parse(message);
-      const pending = memexPendingPairingSchema.parse(
-        await chromeStorageGet<unknown>(MEMEX_PENDING_PAIRING_STORAGE_KEY),
-      );
-      const senderUrl = sender.url
-        ? new URL(sender.url)
-        : sender.tab.url
-          ? new URL(sender.tab.url)
-          : null;
-      if (
-        pending.expiresAt <= Date.now() ||
-        senderUrl?.origin !== pending.origin ||
-        payload.instanceId !== pending.instanceId ||
-        payload.nonce !== pending.nonce
-      ) {
-        throw new Error("Pairing message does not match a pending request");
-      }
-      const hasPermission = await chrome.permissions.contains({
-        origins: [permissionPatternForOrigin(pending.origin)],
-      });
-      if (!hasPermission) {
-        throw new Error("Instance origin permission was revoked");
-      }
-      const store = await loadBackendProfileStore();
-      const profile = store.profiles.find(
-        (entry) => entry.id === pending.profileId,
-      );
-      if (!profile) throw new Error("Pairing profile no longer exists");
-      const expectedPairingUrl = new URL(profile.discovery.extensionPairingUrl);
-      if (
-        senderUrl?.origin !== expectedPairingUrl.origin ||
-        senderUrl.pathname.replace(/\/+$/, "") !==
-          expectedPairingUrl.pathname.replace(/\/+$/, "")
-      ) {
-        throw new Error("Pairing page is not authorized");
-      }
-      const session = await backendProfileHttp.exchangePairingCode({
-        publicOrigin: profile.discovery.publicOrigin,
-        instanceId: payload.instanceId,
-        nonce: payload.nonce,
-        code: payload.code,
-      });
-      await withBackendProfileStoreLock(async () => {
-        const current = await loadBackendProfileStore();
-        if (
-          !current.profiles.some(
-            (entry) =>
-              entry.id === profile.id &&
-              entry.authStorageKey === profile.authStorageKey &&
-              entry.discovery.publicOrigin === profile.discovery.publicOrigin,
-          )
-        ) {
-          throw new Error("Pairing profile changed during sign-in");
-        }
-        await params.getPairingAuth(profile).restoreSession({
-          access_token: session.accessToken,
-          refresh_token: session.refreshToken,
-        });
-      });
-      await chrome.storage.local.remove(MEMEX_PENDING_PAIRING_STORAGE_KEY);
-      return { status: "success" };
-    })()
+    void completeExtensionPairing({
+      message,
+      sender,
+      backendProfileHttp,
+      getPairingAuth: params.getPairingAuth,
+      loadBackendProfileStore,
+      withBackendProfileStoreLock,
+    })
       .then((result) => sendResponse(result))
       .catch((error: unknown) =>
         sendResponse({

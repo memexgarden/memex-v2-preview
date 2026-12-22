@@ -20,7 +20,7 @@ import type {
 import {
   MEMEX_BACKEND_PROFILE_COMMAND,
   type MemexBackendProfileCommand,
-} from "./backend-profiles";
+} from "../utils/backend-profile-command";
 function normalizeOrigin(value: string): string {
   const candidate = /^[a-z]+:\/\//i.test(value.trim())
     ? value.trim()

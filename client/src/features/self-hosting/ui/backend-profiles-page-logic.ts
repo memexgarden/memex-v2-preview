@@ -8,7 +8,7 @@ import type {
 import {
   MEMEX_BACKEND_PROFILE_COMMAND,
   type MemexBackendProfileCommand,
-} from "../extension/backend-profiles";
+} from "../utils/backend-profile-command";
 import type { MemexServerUpdatePageStatus } from "../extension/server-update";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
