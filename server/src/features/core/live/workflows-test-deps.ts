@@ -1,4 +1,4 @@
-import type { BackendWorkflows } from "./workflows";
+import type { BackendWorkflows } from "./types";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
 import { createTestBackendWorkflows } from "../tests/test-workflows";
 

@@ -59,7 +59,7 @@ import type { SocialSaveWorkflow } from "./social-save-workflow";
 import type { ContentProcessingWorkflow } from "./content-processing-workflow";
 import type { ContentApiWorkflow } from "../../content-api/types";
 import type { MemexServicesLogic } from "../../memex-services/logic/memex-services-logic";
-import type { BackendWorkflows } from "../live/workflows";
+import type { BackendWorkflows } from "../live/types";
 import type { QdrantChunkIndexingLogicPlugin } from "../../search/logic/qdrant-chunk-indexing-logic-plugin";
 import type { JevSearchQueryClassificationLogic } from "../../search/logic/jev-search-query-classification-logic";
 import type { JevNamedEntityAmbiguityLogic } from "../../search/logic/jev-named-entity-ambiguity-logic";

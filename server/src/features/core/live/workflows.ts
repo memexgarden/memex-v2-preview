@@ -12,16 +12,11 @@ import {
   getConfiguredMemexWebAppOrigin,
   getDefaultMemexWebAppOrigin,
 } from "~/features/core/utils/web-app-origin";
-import { OpenRouterApiError } from "~/features/open-router/types";
 import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
 import { UsersLogic } from "~/features/users/logic/users-logic";
-import { AiChatLogic } from "~/features/ai-billing/logic/ai-chat-logic";
 import { ContentProcessingTriggerLogic } from "~/features/content-processing/logic/content-processing-trigger-logic";
 import { AiBillingLogic } from "~/features/ai-billing/logic/ai-billing-logic";
 import { AiProviderGatewayLogic } from "~/features/ai-billing/logic/ai-provider-gateway-logic";
-import { AIModelCatalogLogic } from "~/features/ai-model-catalog/logic/ai-model-catalog-logic";
-import { ProviderRuntimeTaskLogic } from "~/features/ai-runtime/logic/provider-runtime-task-logic";
-import { AiIqService } from "~/features/ai-model-catalog/services/ai-iq-service";
 import { AnnotationEnrichmentLogic } from "~/features/annotations/logic/annotation-enrichment-logic";
 import { BlogLogic } from "~/features/blog/logic/blog-logic";
 import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
@@ -34,11 +29,6 @@ import type { ImagesStorageInterface } from "~/features/images/storage/images-st
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
 import { StreamSearchLogic } from "~/features/search/logic/stream-search-logic";
-import {
-  resolveSearchFilterViewKeywords,
-  resolveViewExpressionContentEntityIds,
-} from "~/features/search/utils/qdrant-view-keywords";
-import { SearchRetrievalLogic } from "~/features/search/logic/search-retrieval-logic";
 import { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
 import { createSharingAccessWorkflow } from "~/features/sharing/utils/access";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
@@ -62,7 +52,7 @@ import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/ut
 import { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
-import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
+import type { BackendLogicDeps } from "../handlers/types";
 
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
 import {
@@ -119,6 +109,13 @@ import { createLinkedInWorkflow } from "./create-linkedin-workflow";
 import { createMediaEnrichmentWorkflow } from "./create-media-enrichment-workflow";
 import { createSocialProfileAssetsWorkflow } from "./create-social-profile-assets-workflow";
 import { createTranscriptionWorkflow } from "./create-transcription-workflow";
+import {
+  createAiChatWorkflow,
+  createAiModelCatalogWorkflow,
+} from "./create-ai-model-workflows";
+import { createProviderRuntimeTaskExecutor } from "./create-provider-runtime-task-executor";
+import { bindSearchWorkflow } from "./bind-search-workflow";
+import type { BackendWorkflows } from "./types";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -134,74 +131,6 @@ const getContentEnrichmentTiming = memoizeSyncFactory(
 
 export const getMediaTranscriptionTimingLogs = (): boolean =>
   getContentEnrichmentTiming().transcription;
-
-export type BackendWorkflows = Pick<
-  FunctionHandlerDeps,
-  | "aiRuntimeWorkflow"
-  | "agentCreateUserWorkflow"
-  | "availablePlansWorkflow"
-  | "billingPortalWorkflow"
-  | "billingSummaryWorkflow"
-  | "checkoutWorkflow"
-  | "mobilePurchaseWorkflow"
-  | "onboardingOfferWorkflow"
-  | "revenueCatWebhookWorkflow"
-  | "stripeWebhookWorkflow"
-  | "aiBillingWorkflow"
-  | "contentProcessingWorkflow"
-  | "contentBillingWorkflow"
-  | "contentApiWorkflow"
-  | "memexServicesWorkflow"
-  | "socialProfileAssetsWorkflow"
-  | "mediaEnrichmentWorkflow"
-  | "bookEnrichmentWorkflow"
-  | "twitterWorkflow"
-  | "createXOwnKeysSyncWorkflow"
-  | "aiChatWorkflow"
-  | "contentProcessingTriggerWorkflow"
-  | "contentSummaryWorkflow"
-  | "modelBillingWorkflow"
-  | "aiProviderGatewayWorkflow"
-  | "aiModelCatalogWorkflow"
-  | "annotationEnrichmentWorkflow"
-  | "blogWebhookWorkflow"
-  | "contentEnrichmentTiming"
-  | "contentEnrichmentWorkflow"
-  | "imageAnalysisWorkflow"
-  | "imageProxyWorkflow"
-  | "prepareImageUploadWorkflow"
-  | "uploadImageWorkflow"
-  | "kindleClippingsWorkflow"
-  | "linkedInWorkflow"
-  | "mcpRuntimeWorkflow"
-  | "mediaTranscriptionTimingLogs"
-  | "onboardingWorkflow"
-  | "pageInteractionsRuntimeWorkflow"
-  | "searchRuntimeWorkflow"
-  | "railwayDeploymentWebhookWorkflow"
-  | "redditMediaWorkflow"
-  | "pdfEmbeddingsWorkflow"
-  | "streamSearchWorkflow"
-  | "searchWorkflow"
-  | "sharingRuntimeWorkflow"
-  | "socialSaveWorkflow"
-  | "userInitializationWorkflow"
-  | "usersWorkflow"
-  | "videoSummaryWorkflow"
-  | "twitterWorkflow"
-  | "youtubeSaveEnrichmentWorkflow"
-  | "youtubeTranscriptWorkflow"
-  | "sharingAccessWorkflow"
-  | "twitterBotWorkflow"
-  | "tiktokEnrichmentWorkflow"
-  | "tiktokSaveWorkflow"
-  | "transcriptionWorkflow"
-  | "transcriptionsWorkflow"
-  | "viewReadAccessWorkflow"
-  | "viewsWorkflow"
-  | "voiceInputWorkflow"
-  | "xSyncWorkflow"
->;
 
 export function createBackendWorkflows(
   deps: BackendLogicDeps & {
@@ -250,11 +179,8 @@ export function createBackendWorkflows(
   const stripePriceIds =
     deps.stripePriceIds ?? parseStripePriceIds(getEnv("STRIPE_PRICE_IDS"));
   const agentRuntimeToken = getEnv("AGENT_RUNTIME_INTERNAL_TOKEN");
-  const aiRuntimeLogic = new ProviderRuntimeTaskLogic({
-    services: deps.services,
-  });
   const executeProviderRuntimeTask =
-    aiRuntimeLogic.executeProviderRuntimeTask.bind(aiRuntimeLogic);
+    createProviderRuntimeTaskExecutor(services);
   const sharingAccessWorkflow = createSharingAccessWorkflow();
   const chunkIndexing = new QdrantChunkIndexingLogicPlugin({
     storage,
@@ -374,12 +300,7 @@ export function createBackendWorkflows(
       users: usersLogic,
       stripePriceIds,
     }),
-    aiChatWorkflow: new AiChatLogic({
-      storage,
-      services,
-      isOpenRouterApiError: (error): error is OpenRouterApiError =>
-        error instanceof OpenRouterApiError,
-    }),
+    aiChatWorkflow: createAiChatWorkflow({ storage, services }),
     contentProcessingTriggerWorkflow: new ContentProcessingTriggerLogic({
       storage,
     }),
@@ -387,13 +308,7 @@ export function createBackendWorkflows(
     modelBillingWorkflow: new AiBillingLogic(deps),
     aiBillingWorkflow,
     aiProviderGatewayWorkflow: new AiProviderGatewayLogic(deps),
-    aiModelCatalogWorkflow: new AIModelCatalogLogic({
-      storage: deps.storage,
-      services: {
-        openRouter: deps.services.openRouter,
-        aiIq: new AiIqService(),
-      },
-    }),
+    aiModelCatalogWorkflow: createAiModelCatalogWorkflow({ storage, services }),
     annotationEnrichmentWorkflow: new AnnotationEnrichmentLogic({
       storage: deps.storage,
       analyzeImage: (input) =>
@@ -580,28 +495,11 @@ export function bindSearchHandlerWorkflows(
   workflows: BackendWorkflows,
 ): BackendWorkflows {
   const { storage, services } = deps;
-  const retrieval = new SearchRetrievalLogic({
+  const searchWorkflow = bindSearchWorkflow({
     storage,
     services,
-    directQueries: storage.search.directQueries,
-    directUserScopeEnabled:
-      workflows.searchWorkflow.directQdrantUserScopeEnabled,
+    searchWorkflow: workflows.searchWorkflow,
   });
-  const viewKeywordsDeps = {
-    viewStorage: storage.searchViewKeywords,
-    qdrant: storage.searchQdrant,
-  };
-  const searchWorkflow: FunctionHandlerDeps["searchWorkflow"] = {
-    ...workflows.searchWorkflow,
-    retrieve: (input) => retrieval.execute(input),
-    resolveSearchFilterViewKeywords: (input) =>
-      resolveSearchFilterViewKeywords({ ...input, ...viewKeywordsDeps }),
-    resolveViewExpressionContentEntityIds: (input) =>
-      resolveViewExpressionContentEntityIds({
-        ...input,
-        ...viewKeywordsDeps,
-      }),
-  };
   const searchDeps = { ...deps, ...workflows, searchWorkflow };
   const searchContent = new SearchContentApiLogic({
     ...searchDeps,
