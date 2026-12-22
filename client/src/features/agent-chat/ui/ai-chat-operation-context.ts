@@ -24,7 +24,10 @@ import type { AIChatSettings } from "../utils/ai-chat-settings";
 import type { sendMessage } from "./ai-chat-send-message";
 import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type {
+  EventEmitter,
+  EventListener,
+} from "@app/common/features/core/events/event-emitter";
 
 /**
  * Fields of the AI chat Logic that its operation functions read and change.
@@ -72,6 +75,7 @@ export interface AIChatLogicFields {
   lastHighlightedMessageId: number | null;
   hasAnimatedVanillaChatEntry: boolean;
   previousLatestSentUserMessageId: number | null;
+  initializePromise: Promise<void> | null;
 }
 
 /**
@@ -93,6 +97,10 @@ export interface AIChatOperationContext {
   ) => Promise<void>;
   subscribe: (listener: () => void) => () => void;
   registerCleanup: (cleanup: () => void) => () => void;
+  listen: <OtherEvent>(
+    emitter: Pick<EventEmitter<OtherEvent>, "listen">,
+    listener: EventListener<OtherEvent>,
+  ) => () => void;
   aiChatSettings: () => AIChatSettings;
   continueReadOnlyThreadInNewThread: (
     messageId: number,

@@ -21,7 +21,6 @@ import {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { AIChatModelSource } from "@app/common/features/users/types";
 import type {
   AIThinkingLevel,
@@ -75,7 +74,6 @@ import type {
 import {
   approveSelectedAgentActions,
   rejectAgentApproval,
-  syncAgentActivityClock,
   toggleAgentActivityHistory,
   toggleAgentActivitySection,
   toggleAgentApprovalAction,
@@ -119,6 +117,14 @@ import {
   steerQueuedFollowUpMessage,
   toggleShowAllQueuedFollowUps,
 } from "./ai-chat-follow-up-queue";
+import {
+  applyChatInputs,
+  releaseChatView,
+  startAIChatView,
+  syncAuthGateFromGlobalState,
+  syncSharedThreadEntities,
+  waitForInitialization,
+} from "./ai-chat-initialization";
 import {
   handleMessageListScroll,
   isInitialComposerEditorReady,
@@ -173,10 +179,7 @@ import {
   requestProviderReconnectFor,
   requestUpgradeForInsufficientCredits,
 } from "./ai-chat-provider-access";
-import {
-  loadModelsForCurrentRuntime,
-  refreshProviderRuntimeConnection,
-} from "./ai-chat-provider-models";
+import { refreshProviderRuntimeConnection } from "./ai-chat-provider-models";
 import {
   externalReferenceCounters,
   insertReference,
@@ -197,7 +200,7 @@ import {
   loadSharedThreadLinks,
 } from "./ai-chat-share-link";
 import { performStream } from "./ai-chat-stream-response";
-import { detachActiveStream, stopStream } from "./ai-chat-stream-sessions";
+import { stopStream } from "./ai-chat-stream-sessions";
 import {
   createNewThread,
   createNewThreadWithConfirmation,
@@ -222,7 +225,6 @@ import {
   toggleThreadHistorySidebarMode,
 } from "./ai-chat-thread-history-sidebar";
 import {
-  applyLoadedThreadEntities,
   loadThread,
   restoreUserMessageFromStoredContent,
 } from "./ai-chat-thread-loading";
@@ -276,7 +278,6 @@ export class AIChatLogic extends Logic<
   static readonly canChangeSelectedModel: boolean =
     AI_CHAT_CAN_CHANGE_SELECTED_MODEL;
 
-  private initializePromise: Promise<void> | null = null;
   private requestOwner = this.signal;
   private readonly fields: AIChatLogicFields = {
     latestStreamRequestId: 0,
@@ -311,6 +312,7 @@ export class AIChatLogic extends Logic<
     lastHighlightedMessageId: null,
     hasAnimatedVanillaChatEntry: false,
     previousLatestSentUserMessageId: null,
+    initializePromise: null,
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -324,6 +326,7 @@ export class AIChatLogic extends Logic<
     executeTask: (name, task) => this.executeTask(name, task),
     subscribe: (listener) => this.subscribe(listener),
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+    listen: (emitter, listener) => this.listen(emitter, listener),
     aiChatSettings: () => this.aiChatSettings,
     continueReadOnlyThreadInNewThread: (...args) =>
       continueReadOnlyThreadInNewThread(this.ctx, ...args),
@@ -357,36 +360,15 @@ export class AIChatLogic extends Logic<
     sendNextQueuedFollowUpMessage: (...args) =>
       sendNextQueuedFollowUpMessage(this.ctx, ...args),
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
-    waitForInitialization: (...args) => this.waitForInitialization(...args),
+    waitForInitialization: (...args) =>
+      waitForInitialization(this.ctx, ...args),
   };
   readonly shareButtonMutableRef: { current: HTMLButtonElement | null } = {
     current: null,
   };
 
   protected onInputsChange(previous: AIChatLogicProps): void {
-    this.applyChatInputs(previous);
-  }
-
-  private applyChatInputs(previous: AIChatLogicProps): void {
-    this.syncAuthGateFromGlobalState({
-      user: this.currentInputs.hasUser ? true : null,
-      hasAuthSession: this.currentInputs.hasAuthSession,
-    });
-    if (
-      this.currentInputs.controlledThreadHistorySidebarIsOpen === true &&
-      previous.controlledThreadHistorySidebarIsOpen !== true
-    ) {
-      fetchAllThreads(this.ctx);
-    }
-    if (
-      this.currentInputs.sharedThreadEntities?.length &&
-      this.currentInputs.sharedThreadEntities !== previous.sharedThreadEntities
-    ) {
-      void this.syncSharedThreadEntities({
-        entities: this.currentInputs.sharedThreadEntities,
-        readOnly: this.currentInputs.readOnly === true,
-      });
-    }
+    applyChatInputs(this.ctx, previous);
   }
 
   getComposerUiState(
@@ -710,29 +692,11 @@ export class AIChatLogic extends Logic<
       typeof deriveAIChatAuthGateState
     >[0] = this.getLiveGlobalState(),
   ): void {
-    const authGateState = deriveAIChatAuthGateState(globalState);
-    if (this.state.authGateState === authGateState) {
-      return;
-    }
-
-    this.setState({ authGateState });
-  }
-
-  private releaseChatView(): void {
-    detachActiveStream(this.ctx);
-    this.plugins.voiceInputs.cancelRecordings();
-    if (this.fields.highlightedMessageTimer) {
-      clearTimeout(this.fields.highlightedMessageTimer);
-      this.fields.highlightedMessageTimer = undefined;
-    }
-    if (this.fields.agentActivityClock != null) {
-      cancelAnimationFrame(this.fields.agentActivityClock);
-      this.fields.agentActivityClock = null;
-    }
+    return syncAuthGateFromGlobalState(this.ctx, globalState);
   }
 
   protected async onCleanup() {
-    this.releaseChatView();
+    releaseChatView(this.ctx);
     this.fields.unobserveChatSurfaceResize?.();
     this.fields.unobserveChatSurfaceResize = undefined;
     this.fields.unobserveThreadComposerOverlayResize?.();
@@ -747,192 +711,14 @@ export class AIChatLogic extends Logic<
       this.fields.availableModelsRequest = new LatestRequest(signal);
       this.fields.sharedThreadLinksRequest = new LatestRequest(signal);
     }
-    // Reconcile viewer-only streaming flags if cleanup detached a stream
-    // while the Logic was closed and unable to commit setState.
-    if (
-      this.fields.activeStreamSession == null &&
-      (this.state.isStreaming ||
-        this.state.activeRunSupportsSteering ||
-        this.state.streamingMarkdown != null ||
-        this.state.streamingReasoning != null ||
-        this.state.streamingStage != null)
-    ) {
-      this.setState({
-        isStreaming: false,
-        activeRunSupportsSteering: false,
-        streamingMarkdown: null,
-        streamingReasoning: null,
-        streamingStage: null,
-        ...(this.state.loadState === "running"
-          ? { loadState: "pristine" }
-          : {}),
-      });
-    }
-    syncAgentActivityClock(this.ctx, this.state);
-    this.applyChatInputs(this.currentInputs);
-    // The dashboard defers the settings refresh, which brings the live AI
-    // provider connections, until an AI surface opens.
-    void this.deps.globalLogic.plugins.settings.refreshDeferredSettings();
-    if (this.currentInputs.disableThreadBootstrap) {
-      return;
-    }
-    this.initializePromise = this.executeTask("initialize", async () => {
-      try {
-        await this.initializeAIChat();
-      } catch (error) {
-        this.setState({
-          loadState: "error",
-          threadLoadState: "error",
-          threadLoadError:
-            error instanceof Error ? error.message : String(error),
-        });
-        throw error;
-      }
-    });
-    await this.initializePromise;
-    if (
-      !signal.aborted &&
-      this.currentInputs.controlledThreadHistorySidebarIsOpen === true &&
-      this.plugins.threadHistory.state.sections.allChats.loadState ===
-        "pristine"
-    ) {
-      fetchAllThreads(this.ctx);
-    }
+    await startAIChatView(this.ctx);
   }
 
-  private async initializeAIChat() {
-    const signal = this.signal;
-    const threadId = this.state.threadId || this.currentInputs.agentSessionId;
-    // The debug preference only turns on debug logs, so the model and
-    // thread setup below do not wait for it.
-    void this.deps.bgModules.aiChat.isDebugAskAIEnabled().then(
-      (persistedDebugAskAIEnabled) => {
-        if (signal.aborted) return;
-        this.setState({
-          debugAskAIEnabled:
-            persistedDebugAskAIEnabled || isAskAIGlobalDebugOverrideEnabled(),
-        });
-        if (this.isDebugAskAIEnabled) {
-          this.deps.services.logger.debug(
-            "[AskAI][ai-chat-logic] initialize:start",
-            {
-              threadId: this.state.threadId,
-              agentSessionId: this.currentInputs.agentSessionId,
-              disableThreadBootstrap: this.currentInputs.disableThreadBootstrap,
-              messages: this.state.messages.map((message) => ({
-                id: message.id,
-                role: message.llmMessage?.role ?? "draft",
-              })),
-            },
-          );
-        }
-      },
-      (error: unknown) => {
-        if (signal.aborted) return;
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Failed to load Ask AI debug preference",
-            errorClass: "yellow",
-          },
-        });
-      },
-    );
-    this.syncAuthGateFromGlobalState();
-
-    this.listen(this.currentInputs.events, async (event: ExtUIEvent) => {
-      if (event.type === "newAgentChatSession") {
-        if (event.skipConfirmation) {
-          await createNewThread(this.ctx);
-        } else {
-          await createNewThreadWithConfirmation(this.ctx);
-        }
-      }
-      if (event.type === "sendAgentChatMessage") {
-        void (async () => {
-          if (event.providerRuntimeConnectionId) {
-            this.setState({
-              threadRuntime: "provider",
-              selectedModelSource: {
-                type: "provider_runtime",
-                connectionId: event.providerRuntimeConnectionId,
-              },
-              providerRuntimeConnectionId: event.providerRuntimeConnectionId,
-              providerRuntimeModelId: undefined,
-            });
-          }
-          await sendMessage(this.ctx, 1, {
-            bypassAuthGate: event.bypassAuthGate,
-            bypassClientActionGate: event.bypassClientActionGate,
-          });
-        })().catch((error) =>
-          handleSendMessageError(
-            this.ctx,
-            error,
-            "Agent chat send message event failed",
-          ),
-        );
-      }
-      if (
-        (event.type === "openRoute" ||
-          event.type === "dashboardRouteRequested") &&
-        event.route === "agent-chat" &&
-        (event.agentSessionId || event.threadId)
-      ) {
-        loadThread(this.ctx, event.agentSessionId ?? event.threadId!, {
-          targetMessageId: event.messageId,
-        });
-      }
-      if (
-        event.type === "sidebarOpen" &&
-        event.route === "agent-chat" &&
-        (event.agentSessionId || event.threadId)
-      ) {
-        loadThread(this.ctx, event.agentSessionId ?? event.threadId!, {
-          targetMessageId: event.messageId,
-        });
-      }
-    });
-
-    if (this.currentInputs.sharedThreadEntities?.length) {
-      await applyLoadedThreadEntities(this.ctx, {
-        entities: this.currentInputs.sharedThreadEntities,
-        readOnly: this.currentInputs.readOnly === true,
-      });
-      return;
-    }
-
-    if (this.currentInputs.disableThreadBootstrap) {
-      await loadModelsForCurrentRuntime(this.ctx, { cachedOnly: true });
-      return;
-    }
-
-    if (threadId) {
-      await loadThread(this.ctx, threadId);
-      return;
-    }
-
-    await loadModelsForCurrentRuntime(this.ctx, {
-      connectionsFromSettings: true,
-    });
-  }
-
-  private async waitForInitialization(): Promise<void> {
-    if (this.initializePromise) {
-      await this.initializePromise;
-    }
-  }
-
-  async syncSharedThreadEntities(params: {
+  syncSharedThreadEntities(params: {
     entities: ContentEntity[];
     readOnly: boolean;
   }): Promise<void> {
-    detachActiveStream(this.ctx);
-    await applyLoadedThreadEntities(this.ctx, {
-      entities: params.entities,
-      readOnly: params.readOnly,
-    });
+    return syncSharedThreadEntities(this.ctx, params);
   }
 
   dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
