@@ -10,7 +10,7 @@ import type {
   mapPublicProfileRowToPublicUserProfile,
   PageUserProfileRpcRow,
   UserPublicProfileRow,
-} from "./index";
+} from "../utils/user-row-mapping";
 import {
   getTwitterHandleFromPublicProfileMetadata,
   getTwitterUserIdFromPublicProfileMetadata,
