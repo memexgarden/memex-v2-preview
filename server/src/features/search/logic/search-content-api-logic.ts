@@ -23,34 +23,21 @@ import type {
 import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 import { extractTextFromHtml } from "@app/common/utils/html-utils";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
+import type { SearchRemainingUsageBalance } from "@app/common/features/search/logic";
 import type {
   FunctionHandlerDeps,
   SearchLogicDeps,
   SearchRequest,
 } from "../../core/handlers/types";
 import type { SearchContentInput } from "../utils/search-request-types";
-import {
-  normalizeSearchError,
-  rerankSearchResultsWithLLM,
-  runSearchFlow,
-} from "../utils/search-workflow";
+import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "../utils/search-usage-balance";
+import { rerankSearchResultsWithLLM } from "../utils/rerank-search-page";
+import { normalizeSearchError, runSearchFlow } from "../utils/search-workflow";
 import { buildLlmReadySearchOutput } from "../utils/build-llm-search-output";
 import { buildLightweightSearchOutput } from "../handlers/format-lightweight-search-output";
 import { resolveEffectiveSearchUser } from "../utils/resolve-effective-search-user";
 import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 import { CONTENT_ENTITY_METADATA_EXCLUDED_FIELDS } from "../utils/search-content-api-helpers";
-
-type SearchRemainingUsageBalance = {
-  usageBalancePaygMicros: number;
-  usageBalanceSubscriptionMicros: number;
-  total: number;
-};
-
-const ZERO_REMAINING_USAGE_BALANCE: SearchRemainingUsageBalance = {
-  usageBalancePaygMicros: 0,
-  usageBalanceSubscriptionMicros: 0,
-  total: 0,
-};
 
 export type SearchContentApiInput = SearchContentInput & {
   raw?: boolean;
@@ -456,7 +443,7 @@ export async function searchContentApi(
       return emptyResponse(
         "Public token is not valid for shared search",
         undefined,
-        ZERO_REMAINING_USAGE_BALANCE,
+        EMPTY_SEARCH_REMAINING_USAGE_BALANCE,
       );
     }
 
@@ -508,7 +495,7 @@ export async function searchContentApi(
     return emptyResponse(
       "User not authenticated",
       undefined,
-      ZERO_REMAINING_USAGE_BALANCE,
+      EMPTY_SEARCH_REMAINING_USAGE_BALANCE,
     );
   }
   const isTwitterBotPreview = effectiveSearchUser.isTwitterBotPreview;
@@ -587,7 +574,7 @@ export async function searchContentApi(
     return emptyResponse(
       normalizeSearchError(error),
       undefined,
-      ZERO_REMAINING_USAGE_BALANCE,
+      EMPTY_SEARCH_REMAINING_USAGE_BALANCE,
     );
   }
 

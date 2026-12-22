@@ -29,7 +29,6 @@ import {
   normalizeSearchError,
   SearchRequestPreparationLogic,
   type PreparedSearchRequest,
-  type SearchRemainingUsageBalance,
   type SearchResultProjection,
 } from "@app/common/features/search/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
@@ -42,22 +41,17 @@ import {
   buildLexicalCandidateConceptGroups,
   buildSearchQueryText,
   countSearchQueryTerms,
-  getLexicalCoverageTerms,
   getSearchPrePaginationCoverageConfig,
   isLikelyNaturalLanguageSearchQuery,
-  normalizeLexicalCoverageToken,
-  normalizeTitleLightText,
   type SearchAnchorEmbedding,
   type SearchAnchorGroup,
   type SearchIntentConfidence,
   type SearchPrePaginationCoverageConfig,
   type SearchPhraseGroup,
-  type SearchQueryTextMatchMode,
 } from "@app/common/features/search/utils";
 import { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
 import type {
   ReferencesByResultId,
-  SearchChunkMatchContext,
   SearchChunkMatchContextsByResultId,
   SearchContentRawOutput,
   SearchIncludeNotesOption,
@@ -68,14 +62,10 @@ import type {
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import { getNowIso } from "@app/common/storage/database-helpers";
-import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import {
-  getEmbeddingFailureReason,
-  isMissingOpenRouterConfigError,
-} from "./embedding-failure";
+import { getEmbeddingFailureReason } from "./embedding-failure";
 import type {
   MemorySearchSession,
   SearchSessionStore,
@@ -108,11 +98,9 @@ import type {
 import type { SearchRewriteResult } from "../../open-router/types";
 import type { BackendDatabase } from "../../core/database/database";
 import { getEnv } from "../../core/utils/env";
-import { extractContentText } from "../extractors/registry";
 import {
   resolveSearchRewriteDecision,
   SEARCH_REWRITE_DECISION_VERSION,
-  type SearchRewriteClassification,
 } from "./search-rewrite-decision";
 import {
   resolveSearchRewriteRetrievalConfidence,
@@ -123,14 +111,7 @@ import {
   SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
   SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
 } from "./search-rewrite-retrieval-confidence";
-import {
-  isAiBillingError,
-  MAX_RERANK_WINDOW,
-  type SearchRerankDeps,
-  type SearchRerankModelSelection,
-  type SearchRerankProfile,
-} from "../logic/search-rerank-logic";
-import type { JevSearchRerankModelSelection } from "../logic/jev-search-rerank-logic";
+import { isAiBillingError } from "../logic/search-rerank-logic";
 import { moveIncludedContentTypesToFilter } from "./scope-content-types";
 import {
   normalizeHashInput,
@@ -166,10 +147,6 @@ import {
   resolveSearchRetrievalBackend,
   searchRetrievalIdentity,
 } from "./retrieval-backend";
-import type {
-  SearchRerankCandidateSummary,
-  SearchRerankEvidenceSummary,
-} from "../logic/types";
 import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
 import type {
   SearchExecutionResult,
@@ -188,7 +165,6 @@ import type {
 } from "./search-request-types";
 import {
   getContentEntityValue,
-  getStringEntityValue,
   stripTranscriptPayloadFromEntity,
   stripTranscriptPayloadsFromResults,
   compactCachedSessionEntity,
@@ -213,12 +189,23 @@ import {
 } from "./search-configuration";
 import { buildSearchRewriteCacheContext } from "./search-rewrite-cache";
 import {
-  isAnnotationMemoryStyleSearchQuery,
   resolveDetectedSearchFilters,
   resolveIntentAwareSearchText,
   applyRewriteIntentHeuristics,
 } from "./search-rewrite-intent";
 import { resolveSearchRewritePlanning } from "./search-rewrite-planning";
+import {
+  getRankingCoverageTerms,
+  buildRankingCoverageEvidenceByResultId,
+  applyLexicalTermCoverageBoostWithDiagnostic,
+  shouldApplyLexicalTermCoverageBoost,
+} from "./lexical-coverage-boost";
+import {
+  type SearchPageRerankModelSelection,
+  loadRankingEvidence,
+  rerankSearchResultPage,
+} from "./rerank-search-page";
+import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
 
 export {
   resolveSemanticAnchorEligibility,
@@ -232,35 +219,6 @@ export {
   MAX_RERANK_WINDOW,
   type SearchRerankProfile,
 } from "../logic/search-rerank-logic";
-
-type SearchPageRerankModelSelection =
-  SearchRerankModelSelection | JevSearchRerankModelSelection;
-
-function isLegacyRerankModelSelection(
-  selection: SearchPageRerankModelSelection,
-): selection is SearchRerankModelSelection {
-  return (
-    selection.source === "provider" ||
-    (selection.source === "openrouter" &&
-      (selection.model === "qwen/qwen3.7-flash" ||
-        selection.model === "qwen/qwen3.5-flash-02-23"))
-  );
-}
-
-type SearchPageRerankDeps = SearchRerankDeps;
-const EMPTY_SEARCH_REMAINING_USAGE_BALANCE: SearchRemainingUsageBalance = {
-  usageBalancePaygMicros: 0,
-  usageBalanceSubscriptionMicros: 0,
-  total: 0,
-};
-const RERANK_CANDIDATE_TEXT_CHAR_LIMIT = 500;
-const RERANK_CHUNK_TEXT_CHAR_LIMIT = 500;
-const RERANK_EVIDENCE_LIMIT = 2;
-const LEXICAL_COVERAGE_RRF_K = 60;
-const LEXICAL_COVERAGE_WEIGHT = 1;
-const LEXICAL_COVERAGE_MIN_QUERY_TERMS = 5;
-const LEXICAL_COVERAGE_DIAGNOSTIC_RANK_LIMIT = 30;
-const LEXICAL_COVERAGE_PRESERVE_MAX_SEARCHABLE_UNITS = 32;
 const SEARCH_SESSION_PAYLOAD_V2 = "search-session-payload-v2";
 const SEARCH_SESSION_REQUEST_VERSION = "search-session-request-v6";
 // The most chunks per retrieval channel the list is ranked from, and with
@@ -1370,13 +1328,6 @@ const collectRpcResultScores = (
   }
 
   return resultScores;
-};
-
-// Retrieval reports which of these words each ranked result's chunks contain,
-// only for queries long enough for the coverage boost.
-const getRankingCoverageTerms = (queryText: string | undefined): string[] => {
-  const terms = getLexicalCoverageTerms(queryText);
-  return terms.length >= LEXICAL_COVERAGE_MIN_QUERY_TERMS ? terms : [];
 };
 
 const mapRankingOnlySearchRows = (
@@ -3336,619 +3287,6 @@ export async function prepareAndExecuteSearchWithRewriteGate(params: {
   return { prepared, executedSearch };
 }
 
-async function summarizeEntityForRerank(entity: ContentEntity): Promise<{
-  id: string;
-  type: string;
-  searchableText: string;
-}> {
-  const normalizedEntity = normalizeWebContentEntities([entity])[0] ?? entity;
-  const searchableText = await extractContentText(
-    normalizedEntity.type,
-    normalizedEntity as unknown as Record<string, unknown>,
-    "rerank",
-  );
-
-  return {
-    id: normalizedEntity.id,
-    type: normalizedEntity.type,
-    searchableText: searchableText.slice(0, RERANK_CANDIDATE_TEXT_CHAR_LIMIT),
-  };
-}
-
-function getTitleLightText(entity: ContentEntity): string {
-  const title = getStringEntityValue(entity, [
-    "title",
-    "name",
-    "pageTitle",
-    "source_title",
-    "sourceTitle",
-    "threadTitle",
-    "channel_title",
-    "display_name",
-  ]);
-
-  if (title) {
-    return title;
-  }
-
-  return entity.type === "twitter"
-    ? (getStringEntityValue(entity, ["text"]) ?? "")
-    : "";
-}
-
-function getLexicalCoverageEntityTerms(text: string): Set<string> {
-  return new Set(
-    (normalizeTitleLightText(text).match(/[a-z0-9]+/g) ?? []).map(
-      normalizeLexicalCoverageToken,
-    ),
-  );
-}
-
-function getCoveredLexicalTerms(
-  queryTerms: string[],
-  entityTerms: Set<string>,
-): string[] {
-  const entityTermList = [...entityTerms];
-  return queryTerms.filter(
-    (term) =>
-      entityTerms.has(term) ||
-      (term.length >= 4 &&
-        entityTermList.some((entityTerm) => entityTerm.endsWith(term))),
-  );
-}
-
-function buildRankingCoverageEvidenceByResultId(
-  exactChunkMatchesByResultId: SearchChunkMatchContextsByResultId,
-): Record<string, string[]> {
-  const evidenceByResultId: Record<string, string[]> = {};
-
-  for (const [resultId, matchContexts] of Object.entries(
-    exactChunkMatchesByResultId,
-  )) {
-    const evidence = (matchContexts ?? [])
-      .flatMap((matchContext) => matchContext.chunks)
-      .map((chunk) => chunk.text.trim())
-      .filter((text) => text.length > 0);
-
-    evidenceByResultId[resultId] = evidence;
-  }
-
-  return evidenceByResultId;
-}
-
-async function applyLexicalTermCoverageBoostWithDiagnostic(params: {
-  query: string | undefined;
-  results: ContentEntity[];
-  coverageEvidenceByResultId?: Record<string, string[]>;
-  resultScores?: SearchRetrievalDebugResultScore[];
-}): Promise<{
-  results: ContentEntity[];
-  diagnostic: NonNullable<SearchRetrievalDebug["lexicalTermCoverageBoost"]>;
-}> {
-  const queryTerms = getLexicalCoverageTerms(params.query);
-  if (
-    params.results.length <= 1 ||
-    queryTerms.length < LEXICAL_COVERAGE_MIN_QUERY_TERMS
-  ) {
-    return {
-      results: params.results,
-      diagnostic: {
-        queryTerms,
-        applied: false,
-        results: [],
-      },
-    };
-  }
-
-  const scoredResults = await Promise.all(
-    params.results.map(async (entity, index) => {
-      const rankingCoveredTerms = getContentEntityValue(
-        entity,
-        "rankingCoveredTerms",
-      );
-      const coverageEvidence = params.coverageEvidenceByResultId?.[entity.id];
-      const titleTerms = getLexicalCoverageEntityTerms(
-        getTitleLightText(entity),
-      );
-      let coveredTerms: string[];
-      let coverage: number;
-      let documentCoverage: number | undefined;
-      let matchedEvidenceCoverage: number | undefined;
-
-      // A ranking-only result carries the query words that any of its
-      // keyword-matched chunks contains, per Qdrant's search per word.
-      if (Array.isArray(rankingCoveredTerms)) {
-        const entityTerms = new Set([
-          ...rankingCoveredTerms.filter(
-            (term): term is string => typeof term === "string",
-          ),
-          ...titleTerms,
-        ]);
-        coveredTerms = getCoveredLexicalTerms(queryTerms, entityTerms);
-        coverage = coveredTerms.length / queryTerms.length;
-      } else {
-        const normalizedEntity =
-          normalizeWebContentEntities([entity])[0] ?? entity;
-        const searchableText = await extractContentText(
-          normalizedEntity.type,
-          normalizedEntity as unknown as Record<string, unknown>,
-          "embed",
-        );
-        const documentTerms = new Set([
-          ...getLexicalCoverageEntityTerms(searchableText),
-          ...titleTerms,
-        ]);
-        coveredTerms = getCoveredLexicalTerms(queryTerms, documentTerms);
-        documentCoverage = coveredTerms.length / queryTerms.length;
-
-        if (coverageEvidence !== undefined) {
-          const matchedEvidenceTerms = new Set([
-            ...coverageEvidence.flatMap((evidence) => [
-              ...getLexicalCoverageEntityTerms(evidence),
-            ]),
-            ...titleTerms,
-          ]);
-          const matchedEvidenceCoveredTerms = getCoveredLexicalTerms(
-            queryTerms,
-            matchedEvidenceTerms,
-          );
-          matchedEvidenceCoverage =
-            matchedEvidenceCoveredTerms.length / queryTerms.length;
-          coverage = (documentCoverage + matchedEvidenceCoverage) / 2;
-        } else {
-          coverage = documentCoverage;
-        }
-      }
-      const originalRankScore = 1 / (LEXICAL_COVERAGE_RRF_K + index + 1);
-
-      return {
-        entity,
-        index,
-        coveredTerms,
-        coverage,
-        documentCoverage,
-        matchedEvidenceCoverage,
-        adjustedRankScore:
-          originalRankScore * (1 + LEXICAL_COVERAGE_WEIGHT * coverage ** 2),
-      };
-    }),
-  );
-
-  const sortedResults = scoredResults.sort(
-    (left, right) =>
-      right.adjustedRankScore - left.adjustedRankScore ||
-      left.index - right.index,
-  );
-  const originalTopResult = params.results[0];
-  const originalTopScore = params.resultScores?.find(
-    (score) => score.resultId === originalTopResult.id,
-  );
-  const preserveOriginalTopResult =
-    (originalTopScore?.ftsScore ?? 0) > 0 &&
-    (originalTopScore?.vectorScore ?? 0) > 0 &&
-    (originalTopScore?.ranking?.exactPhraseWeight ?? 0) > 0 &&
-    (originalTopScore?.ranking?.searchableUnitCount ?? Infinity) <=
-      LEXICAL_COVERAGE_PRESERVE_MAX_SEARCHABLE_UNITS;
-  if (preserveOriginalTopResult) {
-    const sortedTopIndex = sortedResults.findIndex(
-      ({ entity }) => entity.id === originalTopResult.id,
-    );
-    if (sortedTopIndex > 0) {
-      const [topResult] = sortedResults.splice(sortedTopIndex, 1);
-      sortedResults.unshift(topResult);
-    }
-  }
-  const afterRankByResultId = new Map(
-    sortedResults.map(({ entity }, index) => [entity.id, index + 1]),
-  );
-
-  return {
-    results: sortedResults.map(({ entity }) => entity),
-    diagnostic: {
-      source: "post_retrieval",
-      queryTerms,
-      applied: true,
-      ...(preserveOriginalTopResult
-        ? { preservedTopResultId: originalTopResult.id }
-        : {}),
-      results: scoredResults
-        .filter(({ entity, index }) => {
-          const afterRank = afterRankByResultId.get(entity.id) ?? index + 1;
-          return (
-            index < LEXICAL_COVERAGE_DIAGNOSTIC_RANK_LIMIT ||
-            afterRank <= LEXICAL_COVERAGE_DIAGNOSTIC_RANK_LIMIT
-          );
-        })
-        .map(
-          ({
-            entity,
-            index,
-            coveredTerms,
-            coverage,
-            documentCoverage,
-            matchedEvidenceCoverage,
-            adjustedRankScore,
-          }) => ({
-            resultId: entity.id,
-            beforeRank: index + 1,
-            afterRank: afterRankByResultId.get(entity.id) ?? index + 1,
-            coveredTerms,
-            coverage,
-            ...(documentCoverage !== undefined ? { documentCoverage } : {}),
-            ...(matchedEvidenceCoverage !== undefined
-              ? { matchedEvidenceCoverage }
-              : {}),
-            adjustedRankScore,
-          }),
-        ),
-    },
-  };
-}
-
-export async function applyLexicalTermCoverageBoost(params: {
-  query: string | undefined;
-  results: ContentEntity[];
-  coverageEvidenceByResultId?: Record<string, string[]>;
-  resultScores?: SearchRetrievalDebugResultScore[];
-}): Promise<ContentEntity[]> {
-  return (await applyLexicalTermCoverageBoostWithDiagnostic(params)).results;
-}
-
-export function shouldApplyLexicalTermCoverageBoost(params: {
-  matchMode: SearchQueryTextMatchMode;
-  sortBy: string | undefined;
-  rewriteClassification: SearchRewriteClassification | undefined;
-}): boolean {
-  return params.matchMode === "OR" && params.sortBy == null;
-}
-
-export function applyAnnotationSiblingSpecificityBoost(params: {
-  query: string | undefined;
-  results: ContentEntity[];
-  resultScores: SearchRetrievalDebugResultScore[];
-}): {
-  results: ContentEntity[];
-  diagnostic: NonNullable<
-    SearchRetrievalDebug["annotationSiblingSpecificityBoost"]
-  >;
-} {
-  if (!isAnnotationMemoryStyleSearchQuery(params.query)) {
-    return {
-      results: params.results,
-      diagnostic: {
-        applied: false,
-        groups: [],
-      },
-    };
-  }
-
-  const scoreByResultId = new Map(
-    params.resultScores.map((score) => [score.resultId, score]),
-  );
-  const candidates = params.results.flatMap((entity, index) => {
-    if (entity.type !== "annotation") {
-      return [];
-    }
-
-    const parentContentIdsValue = getContentEntityValue(
-      entity,
-      "parentContentIds",
-    );
-    const parentContentIds = Array.isArray(parentContentIdsValue)
-      ? parentContentIdsValue.filter(
-          (value): value is string => typeof value === "string",
-        )
-      : [];
-    const ranking = scoreByResultId.get(entity.id)?.ranking;
-    if (parentContentIds.length === 0 || !ranking?.hasAnchorEvidence) {
-      return [];
-    }
-
-    return [
-      {
-        entity,
-        index,
-        parentContentIds,
-        specificity:
-          0.9 * ranking.normalizedVectorScore +
-          0.1 * ranking.normalizedFtsScore,
-        weightedAnchorEvidence: ranking.weightedAnchorEvidence,
-      },
-    ];
-  });
-
-  if (candidates.length <= 1) {
-    return {
-      results: params.results,
-      diagnostic: {
-        applied: false,
-        groups: [],
-      },
-    };
-  }
-
-  const roots = candidates.map((_, index) => index);
-  const findRoot = (index: number): number => {
-    let root = index;
-    while (roots[root] !== root) {
-      root = roots[root];
-    }
-    while (roots[index] !== index) {
-      const parent = roots[index];
-      roots[index] = root;
-      index = parent;
-    }
-    return root;
-  };
-  const union = (left: number, right: number): void => {
-    const leftRoot = findRoot(left);
-    const rightRoot = findRoot(right);
-    if (leftRoot !== rightRoot) {
-      roots[rightRoot] = leftRoot;
-    }
-  };
-  const firstCandidateByParentId = new Map<string, number>();
-
-  candidates.forEach((candidate, candidateIndex) => {
-    for (const parentContentId of candidate.parentContentIds) {
-      const existingIndex = firstCandidateByParentId.get(parentContentId);
-      if (existingIndex == null) {
-        firstCandidateByParentId.set(parentContentId, candidateIndex);
-      } else {
-        union(existingIndex, candidateIndex);
-      }
-    }
-  });
-
-  const candidatesByRoot = new Map<
-    number,
-    Array<(typeof candidates)[number]>
-  >();
-  candidates.forEach((candidate, candidateIndex) => {
-    const root = findRoot(candidateIndex);
-    const group = candidatesByRoot.get(root) ?? [];
-    group.push(candidate);
-    candidatesByRoot.set(root, group);
-  });
-
-  const results = [...params.results];
-  const groups: NonNullable<
-    SearchRetrievalDebug["annotationSiblingSpecificityBoost"]
-  >["groups"] = [];
-
-  for (const candidatesInGroup of candidatesByRoot.values()) {
-    if (candidatesInGroup.length <= 1) {
-      continue;
-    }
-
-    const positions = candidatesInGroup
-      .map((candidate) => candidate.index)
-      .sort((left, right) => left - right);
-    const sortedCandidates = [...candidatesInGroup].sort(
-      (left, right) =>
-        right.specificity - left.specificity ||
-        right.weightedAnchorEvidence - left.weightedAnchorEvidence ||
-        left.index - right.index,
-    );
-    const beforeResultIds = positions.map((position) => results[position].id);
-    positions.forEach((position, index) => {
-      results[position] = sortedCandidates[index].entity;
-    });
-    const afterResultIds = positions.map((position) => results[position].id);
-
-    if (
-      beforeResultIds.some(
-        (resultId, index) => resultId !== afterResultIds[index],
-      )
-    ) {
-      groups.push({
-        parentContentIds: [
-          ...new Set(
-            candidatesInGroup.flatMap(
-              (candidate) => candidate.parentContentIds,
-            ),
-          ),
-        ].sort(),
-        beforeResultIds,
-        afterResultIds,
-      });
-    }
-  }
-
-  return {
-    results,
-    diagnostic: {
-      applied: groups.length > 0,
-      groups,
-    },
-  };
-}
-
-function isMatchedRerankChunk(
-  chunk: SearchChunkMatchContext["chunks"][number],
-  context: SearchChunkMatchContext,
-): boolean {
-  const metadata =
-    chunk.metadata && typeof chunk.metadata === "object"
-      ? (chunk.metadata as Record<string, unknown>)
-      : {};
-
-  return (
-    chunk.id === context.matchedSourceContentId ||
-    metadata.anchor_selector_content_id === context.matchedSourceContentId
-  );
-}
-
-async function summarizeEntityForChunkAwareRerank(
-  entity: ContentEntity,
-  chunkContextsByResultId?: SearchChunkMatchContextsByResultId,
-): Promise<SearchRerankCandidateSummary> {
-  const normalizedEntity = normalizeWebContentEntities([entity])[0] ?? entity;
-  const entitySearchableText = (
-    await summarizeEntityForRerank(normalizedEntity)
-  ).searchableText;
-  const evidence = (chunkContextsByResultId?.[normalizedEntity.id] ?? [])
-    .slice(0, RERANK_EVIDENCE_LIMIT)
-    .map((context): SearchRerankEvidenceSummary => ({
-      matchedSourceContentId: context.matchedSourceContentId,
-      evidenceScore: context.evidenceScore,
-      contributionScore: context.contributionScore,
-      namedEntityEvidence: context.namedEntityEvidence,
-      chunks: context.chunks.map((chunk) => ({
-        role: isMatchedRerankChunk(chunk, context) ? "matched" : "context",
-        index: chunk.index,
-        type: chunk.type,
-        text: chunk.text.slice(0, RERANK_CHUNK_TEXT_CHAR_LIMIT),
-      })),
-    }));
-
-  return {
-    id: normalizedEntity.id,
-    type: normalizedEntity.type,
-    title: getStringEntityValue(normalizedEntity, [
-      "title",
-      "name",
-      "description",
-    ]),
-    url: getStringEntityValue(normalizedEntity, [
-      "url",
-      "normalized_url",
-      "external_url",
-    ]),
-    evidence,
-    ...(entitySearchableText.length > 0
-      ? evidence.length > 0
-        ? { entitySearchableText }
-        : { fallbackSearchableText: entitySearchableText }
-      : {}),
-  };
-}
-
-function summarizeLightweightEntityForRerank(
-  entity: ContentEntity,
-  matchedTexts: string[] | undefined,
-): SearchRerankCandidateSummary {
-  const normalizedEntity = normalizeWebContentEntities([entity])[0] ?? entity;
-  const matchedText = matchedTexts?.find((text) => text.trim().length > 0);
-
-  return {
-    id: normalizedEntity.id,
-    type: normalizedEntity.type,
-    title: getStringEntityValue(normalizedEntity, [
-      "title",
-      "name",
-      "description",
-    ]),
-    evidence: matchedText
-      ? [
-          {
-            matchedSourceContentId: normalizedEntity.id,
-            chunks: [
-              {
-                role: "matched",
-                index: 0,
-                type: "search",
-                text: matchedText.slice(0, RERANK_CHUNK_TEXT_CHAR_LIMIT),
-              },
-            ],
-          },
-        ]
-      : [],
-  };
-}
-
-function applyRerankOrder(
-  results: ContentEntity[],
-  rankedIds: string[],
-  appendMissingResults = true,
-): ContentEntity[] {
-  const resultById = new Map(results.map((result) => [result.id, result]));
-  const seen = new Set<string>();
-  const reordered: ContentEntity[] = [];
-
-  for (const id of rankedIds) {
-    if (seen.has(id)) {
-      continue;
-    }
-    const entity = resultById.get(id);
-    if (!entity) {
-      continue;
-    }
-    reordered.push(entity);
-    seen.add(id);
-  }
-
-  if (appendMissingResults) {
-    for (const entity of results) {
-      if (seen.has(entity.id)) {
-        continue;
-      }
-      reordered.push(entity);
-    }
-  }
-
-  return reordered;
-}
-
-async function rerankSearchResultsWithLLMOutcome(
-  deps: SearchRerankDeps,
-  params: {
-    query: string;
-    candidates: ContentEntity[];
-    rerankProfile?: SearchRerankProfile;
-    chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId;
-    rerankModelSelection?: SearchRerankModelSelection;
-  },
-): Promise<
-  | {
-      status: "applied";
-      results: ContentEntity[];
-      rerankModelSelection: SearchRerankModelSelection;
-    }
-  | {
-      status: "invalid_response";
-      results: ContentEntity[];
-      rerankModelSelection: SearchRerankModelSelection;
-    }
-> {
-  const candidateSummaries = await Promise.all(
-    params.candidates.map((entity) =>
-      summarizeEntityForChunkAwareRerank(
-        entity,
-        params.chunkMatchContextsByResultId,
-      ),
-    ),
-  );
-  const outcome = await deps.searchWorkflow.rerankCandidates({
-    request: deps.request,
-    userId: deps.userId,
-    query: params.query,
-    candidates: candidateSummaries,
-    rerankProfile: params.rerankProfile,
-    rerankModelSelection: params.rerankModelSelection,
-    maxRankedIds: candidateSummaries.length,
-  });
-
-  return {
-    status: outcome.status,
-    results: applyRerankOrder(params.candidates, outcome.rankedIds, false),
-    rerankModelSelection: outcome.rerankModelSelection,
-  };
-}
-
-export async function rerankSearchResultsWithLLM(
-  deps: SearchRerankDeps,
-  params: {
-    query: string;
-    candidates: ContentEntity[];
-    rerankProfile?: SearchRerankProfile;
-    chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId;
-    rerankModelSelection?: SearchRerankModelSelection;
-  },
-): Promise<ContentEntity[]> {
-  return (await rerankSearchResultsWithLLMOutcome(deps, params)).results;
-}
-
 /**
  * Picks a visible page from a ranked list whose ranking did not check the
  * library. The saved-only page lookup is the membership check: a candidate
@@ -4387,98 +3725,6 @@ export async function hydrateRankedSearchPage(params: {
   };
 }
 
-async function loadChunkMatchContextsForResults(params: {
-  deps: SearchRerankDeps;
-  chunkMatches: SearchChunkMatch[];
-  results: Array<{ id: string }>;
-}): Promise<SearchChunkMatchContextsByResultId> {
-  const resultIds = new Set(params.results.map((result) => result.id));
-  const resultChunkMatches = params.chunkMatches.filter((match) =>
-    resultIds.has(match.resultId),
-  );
-  if (resultChunkMatches.length === 0) {
-    return {};
-  }
-
-  try {
-    return await params.deps.storage.pageInteractions.getSearchChunkMatchContexts(
-      {
-        matches: resultChunkMatches,
-        neighborRadius: 1,
-      },
-    );
-  } catch (error) {
-    params.deps.services.logger.error("Failed to load search chunk contexts", {
-      error,
-    });
-    if (resultChunkMatches.some((match) => match.namedEntityEvidence?.length)) {
-      throw error;
-    }
-    return {};
-  }
-}
-
-/**
- * Fetches each result's first matched title text and first matched text, in
- * match order, by chunk ID. A chunk whose text is blank or gone passes the
- * lookup to that result's next matched chunk.
- */
-async function loadRankingEvidence(params: {
-  deps: Pick<FunctionHandlerDeps, "storage">;
-  resultIds: string[];
-  matchedChunksByResultId: Record<string, RankingMatchedChunk[]>;
-}): Promise<{
-  textByResultId: Record<string, string[]>;
-  titleByResultId: Record<string, string>;
-}> {
-  const textByResultId: Record<string, string[]> = {};
-  const titleByResultId: Record<string, string> = {};
-  const textByChunkId = new Map<string, string>();
-  let lookups = params.resultIds.flatMap((resultId) =>
-    (["text", "title"] as const).map((kind) => ({
-      resultId,
-      kind,
-      position: 0,
-    })),
-  );
-  while (lookups.length > 0) {
-    const chunkLookups = lookups.flatMap((lookup) => {
-      const matchedChunks =
-        params.matchedChunksByResultId[lookup.resultId] ?? [];
-      const chunk = (
-        lookup.kind === "title"
-          ? matchedChunks.filter((matched) => matched.isTitle)
-          : matchedChunks
-      )[lookup.position];
-      return chunk ? [{ ...lookup, searchChunkId: chunk.searchChunkId }] : [];
-    });
-    const unreadChunkIds = [
-      ...new Set(
-        chunkLookups
-          .map((lookup) => lookup.searchChunkId)
-          .filter((searchChunkId) => !textByChunkId.has(searchChunkId)),
-      ),
-    ];
-    const rows =
-      await params.deps.storage.search.getSearchChunkTexts(unreadChunkIds);
-    for (const searchChunkId of unreadChunkIds)
-      textByChunkId.set(searchChunkId, "");
-    for (const row of rows) textByChunkId.set(row.id, row.text.trim());
-    lookups = [];
-    for (const lookup of chunkLookups) {
-      const text = textByChunkId.get(lookup.searchChunkId);
-      if (!text) {
-        lookups.push({ ...lookup, position: lookup.position + 1 });
-      } else if (lookup.kind === "title") {
-        titleByResultId[lookup.resultId] = text;
-      } else {
-        textByResultId[lookup.resultId] = [text];
-      }
-    }
-  }
-  return { textByResultId, titleByResultId };
-}
-
 function getPrimaryChunkContextsByResultId(
   chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId,
 ): SearchContentRawOutput["chunkContextsByResultId"] {
@@ -4488,194 +3734,6 @@ function getPrimaryChunkContextsByResultId(
         contexts?.[0] != null ? [[resultId, contexts[0]]] : [],
     ),
   );
-}
-
-export async function rerankSearchResultPage(params: {
-  deps: SearchPageRerankDeps;
-  query?: string;
-  shouldRerank: boolean;
-  rerankWindow: number;
-  rerankProfile?: SearchRerankProfile;
-  rerankModelSelection?: SearchPageRerankModelSelection;
-  results: SearchResultEntity[];
-  chunkMatches: SearchChunkMatch[];
-  candidateTextByResultId?: Record<string, string[]>;
-  resultScores?: SearchRetrievalDebugResultScore[];
-  retrievalQuery?: Pick<
-    PreparedSearchRequest["searchParams"],
-    "queryText" | "queryTextMatchMode" | "strictIntentApplied"
-  >;
-}): Promise<{
-  results: SearchResultEntity[];
-  rerankApplied: boolean;
-  qualityDegraded: boolean;
-  chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
-  rerankModelSelection?: SearchPageRerankModelSelection;
-}> {
-  const query = params.query?.trim();
-  if (!params.shouldRerank || !query || params.results.length <= 1) {
-    return {
-      results: params.results,
-      rerankApplied: false,
-      qualityDegraded: false,
-      chunkMatchContextsByResultId: {},
-    };
-  }
-
-  const candidates = params.results.slice(
-    0,
-    Math.min(params.rerankWindow, MAX_RERANK_WINDOW),
-  );
-  const rerankProvider = getEnv("SEARCH_RERANK_PROVIDER").trim() || "jev";
-  if (rerankProvider !== "jev" && rerankProvider !== "legacy") {
-    throw new Error("SEARCH_RERANK_PROVIDER must be jev or legacy");
-  }
-  const useLightweightCandidateText =
-    rerankProvider === "jev" && params.candidateTextByResultId != null;
-  const chunkMatchContextsByResultId = useLightweightCandidateText
-    ? {}
-    : await loadChunkMatchContextsForResults({
-        deps: params.deps,
-        chunkMatches: params.chunkMatches,
-        results: candidates,
-      });
-  if (rerankProvider === "jev" && params.rerankProfile !== "source-discovery") {
-    if (!params.deps.userId) {
-      throw new Error("Search reranking requires an authenticated user");
-    }
-    const candidateSummaries = useLightweightCandidateText
-      ? candidates.map((entity) =>
-          summarizeLightweightEntityForRerank(
-            entity,
-            params.candidateTextByResultId?.[entity.id],
-          ),
-        )
-      : await Promise.all(
-          candidates.map((entity) =>
-            summarizeEntityForChunkAwareRerank(
-              entity,
-              chunkMatchContextsByResultId,
-            ),
-          ),
-        );
-    const outcome = await params.deps.searchWorkflow
-      .rerankJev({
-        billingContext:
-          params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-            request: params.deps.request,
-            userId: params.deps.userId,
-          }),
-        query,
-        candidates: candidateSummaries,
-        model:
-          params.rerankModelSelection?.source === "typesafe"
-            ? params.rerankModelSelection.model
-            : undefined,
-        signal: params.deps.request.signal,
-      })
-      .catch((error: unknown) => {
-        if (!params.deps.request.signal.aborted) {
-          params.deps.services.backendSentry.captureException(error, {
-            context: "search:rerank-jev-failed",
-            extras: { candidateCount: candidates.length },
-          });
-        }
-        throw error;
-      });
-    const { rankedIds } = outcome;
-    const retrievalQuery = params.retrievalQuery;
-    if (
-      retrievalQuery?.strictIntentApplied &&
-      retrievalQuery.queryTextMatchMode === "OR" &&
-      countSearchQueryTerms(retrievalQuery.queryText ?? "") === 1 &&
-      params.resultScores?.length
-    ) {
-      // For a single required topic, a keyword hit is direct evidence.
-      // Use the keyword score from retrieval.
-      // Keep Jev's relative order among matches with the same evidence.
-      const topicMatchIds = new Set(
-        params.resultScores
-          .filter(({ ranking }) => (ranking?.ftsScore ?? 0) > 0)
-          .map(({ resultId }) => resultId),
-      );
-      rankedIds.sort(
-        (left, right) =>
-          Number(topicMatchIds.has(right)) - Number(topicMatchIds.has(left)),
-      );
-    }
-    return {
-      results: [
-        ...(applyRerankOrder(
-          candidates,
-          rankedIds,
-          false,
-        ) as SearchResultEntity[]),
-        ...params.results.slice(candidates.length),
-      ],
-      rerankApplied: true,
-      qualityDegraded: false,
-      chunkMatchContextsByResultId,
-      rerankModelSelection: outcome.rerankModelSelection,
-    };
-  }
-
-  try {
-    const rerankOutcome = await rerankSearchResultsWithLLMOutcome(params.deps, {
-      query,
-      candidates,
-      rerankProfile: params.rerankProfile,
-      chunkMatchContextsByResultId,
-      rerankModelSelection:
-        params.rerankModelSelection &&
-        isLegacyRerankModelSelection(params.rerankModelSelection)
-          ? params.rerankModelSelection
-          : undefined,
-    });
-
-    if (rerankOutcome.status === "invalid_response") {
-      params.deps.services.backendSentry.captureException(
-        new Error("Search rerank provider returned an invalid response"),
-        { context: "search:rerank-invalid-response-fallback" },
-      );
-      return {
-        results: params.results,
-        rerankApplied: false,
-        qualityDegraded: true,
-        chunkMatchContextsByResultId,
-        rerankModelSelection: rerankOutcome.rerankModelSelection,
-      };
-    }
-
-    return {
-      results: [
-        ...(rerankOutcome.results as SearchResultEntity[]),
-        ...params.results.slice(candidates.length),
-      ],
-      rerankApplied: true,
-      qualityDegraded: false,
-      chunkMatchContextsByResultId,
-      rerankModelSelection: rerankOutcome.rerankModelSelection,
-    };
-  } catch (rerankError) {
-    if (isAiBillingError(rerankError)) {
-      throw rerankError;
-    }
-    params.deps.services.logger.error(
-      "Search flow rerank error, falling back to default ranking",
-      { error: rerankError },
-    );
-    if (!isMissingOpenRouterConfigError(rerankError)) {
-      params.deps.services.backendSentry.captureException(rerankError, {
-        context: "search:rerank-provider-fallback",
-      });
-    }
-    return {
-      results: params.results,
-      rerankApplied: false,
-      qualityDegraded: true,
-      chunkMatchContextsByResultId,
-    };
-  }
 }
 
 const resolveRequestedSearchProjection = (

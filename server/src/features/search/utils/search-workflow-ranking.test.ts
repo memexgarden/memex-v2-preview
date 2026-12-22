@@ -1,11 +1,13 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchFlowInput } from "./search-request-types";
+import { applyAnnotationSiblingSpecificityBoost } from "./annotation-sibling-boost";
+import { applyLexicalTermCoverageBoost } from "./lexical-coverage-boost";
 import {
-  applyAnnotationSiblingSpecificityBoost,
-  applyLexicalTermCoverageBoost,
   rerankSearchResultPage,
   rerankSearchResultsWithLLM,
+} from "./rerank-search-page";
+import {
   resolveInitialSearchPaginationMeta,
   runSearchFlow,
 } from "./search-workflow";
