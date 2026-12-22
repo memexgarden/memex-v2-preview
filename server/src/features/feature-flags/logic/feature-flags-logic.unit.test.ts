@@ -47,7 +47,7 @@ function createDeps(
         id: PLAN_FLAG,
         label: "Plan",
         channel: "publicBeta",
-        allowedPlanIds: ["pro"],
+        allowedPlanIds: ["lifetime"],
       },
     ],
     ...overrides,
@@ -77,7 +77,7 @@ describe("feature flags of a user", () => {
   test("a flag with plans is on only for those plans", async () => {
     const flags = { [PLAN_FLAG]: true };
     const deps = createDeps([
-      user({ id: "pro", flags, currentPlanId: "pro" }),
+      user({ id: "pro", flags, currentPlanId: "lifetime" }),
       user({ id: "free", flags, currentPlanId: "free" }),
     ]);
 
