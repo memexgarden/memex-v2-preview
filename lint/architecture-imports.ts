@@ -166,7 +166,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
     type: "problem",
     docs: {
       description:
-        "Storage and Service classes depend on no other layer and on no Service except a Core Service, and Logic classes do not import each other.",
+        "Storage and Service classes depend on no other layer and on no Service except a Core Service, and a Logic class imports no other Logic class except its abstract base class.",
     },
     schema: [{ type: "object" }],
     messages: {
@@ -191,7 +191,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
         DOC +
         " (Dependency flow).",
       logic:
-        "A Logic class must not import another Logic class, except the abstract base class that it extends. Use an event or a LogicPlugin. " +
+        "A Logic class must not import another Logic class, except the abstract base class of its own feature that it extends. Use an event or a LogicPlugin. " +
         DOC +
         " (Dependency flow).",
     },
@@ -302,8 +302,8 @@ export const layerImports: Rule<ArchitectureOptions> = {
             });
           }
         }
-        // A concrete Logic class may extend an abstract one. An import that
-        // also takes anything else from that file is a dependency on it.
+        // A Logic class may extend an abstract one of its own feature. An import
+        // that also takes anything else from that file is a dependency on it.
         for (const { node, source, names } of logicImports) {
           const target = resolveImport(
             context.filename ?? context.getFilename(),
@@ -311,6 +311,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
           );
           const isBase =
             target !== null &&
+            importedFile(context, source)?.feature === file.feature &&
             names?.length &&
             names.every(
               (name) =>

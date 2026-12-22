@@ -155,4 +155,7 @@ export const declaresAbstractClass = (target: string, name: string) =>
   new RegExp(
     `^[ \\t]*(?:export\\s+)?(?:default\\s+)?abstract\\s+class\\s+${RegExp.escape(name)}(?![\\w$])`,
     "m",
-  ).test(readSource(target)?.text ?? "");
+  ).test(
+    // A comment can show a declaration that the file does not have.
+    (readSource(target)?.text ?? "").replace(/\/\*[\s\S]*?\*\//g, ""),
+  );
