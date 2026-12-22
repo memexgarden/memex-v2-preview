@@ -1,4 +1,4 @@
-import type { TranscriptSegment } from "../transcript-display/types";
+import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { TranscriptionProgressChunk } from "./types";
 
 /**
