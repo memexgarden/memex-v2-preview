@@ -155,6 +155,48 @@ describe("DashboardActionBarLogic Kindle import settings", () => {
   });
 });
 
+describe("DashboardActionBarLogic Kindle import status events", () => {
+  it("shows the syncing state and the problem of a background status", async () => {
+    const { logic, kindleImportEvents } = await setupDashboardActionBarTest();
+
+    await kindleImportEvents.emit({
+      type: "statusChanged",
+      state: {
+        settings: syncedSettings,
+        isSyncing: true,
+        lastError: null,
+        needsReauth: false,
+      },
+    });
+    expect(kindleState(logic)).toMatchObject({
+      isKindleImportSyncing: true,
+      kindleImportNeedsAttention: false,
+    });
+
+    await kindleImportEvents.emit({
+      type: "statusChanged",
+      state: {
+        settings: null,
+        isSyncing: false,
+        lastError: "Request failed",
+        needsReauth: true,
+      },
+    });
+    expect(kindleState(logic)).toEqual({
+      kindleImportNeedsAttention: true,
+      kindleImportAttentionMessage: REAUTH_MESSAGE,
+      kindleImportAttentionKind: "reauth",
+      kindleImportAlertDismissed: false,
+      kindleImportAlertKey: `reauth:${REAUTH_MESSAGE}`,
+      isKindleImportConfigured: false,
+      isKindleImportSyncing: false,
+      kindleImportLastSyncAt: null,
+      kindleImportMarketplaceDomain: null,
+      kindleImportSyncsPerDay: null,
+    });
+  });
+});
+
 describe("DashboardActionBarLogic Kindle import actions", () => {
   it("syncs Kindle once at a time with the marketplace of the settings", async () => {
     const { logic, uiCapabilities, globalLogic } =

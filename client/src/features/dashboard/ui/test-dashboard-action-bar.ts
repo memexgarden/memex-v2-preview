@@ -2,6 +2,7 @@ import { onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import type { KindleImportBackgroundEvent } from "@/features/kindle-import/logic/types";
 import {
   type GlobalUIHarnessRemote,
   setupGlobalUILogicTest,
@@ -17,7 +18,8 @@ import {
 /**
  * A DashboardActionBarLogic on a global UI Logic without a signed-in user.
  * The action bar calls the background modules in `remote` over an RPC
- * transport of its own. `capturedErrors` collects its error reports.
+ * transport of its own. `capturedErrors` collects its error reports, and
+ * `kindleImportEvents` sends Kindle import background events to it.
  */
 export async function setupDashboardActionBarTest(options?: {
   remote?: GlobalUIHarnessRemote;
@@ -33,6 +35,7 @@ export async function setupDashboardActionBarTest(options?: {
   errorHandlingEvents.listen((event) => {
     capturedErrors.push(event);
   });
+  const kindleImportEvents = new EventEmitter<KindleImportBackgroundEvent>();
   const remote = (options?.remote ?? {}) as Record<string, object>;
   const rpcTransport = new DirectRpcTransport();
   const disposeRpcServer = createRpcServer(
@@ -44,7 +47,9 @@ export async function setupDashboardActionBarTest(options?: {
           events:
             name === "errorHandling"
               ? errorHandlingEvents
-              : new EventEmitter<unknown>(),
+              : name === "kindleImport"
+                ? kindleImportEvents
+                : new EventEmitter<unknown>(),
           remoteInterface: remote[name] ?? {},
         },
       ]),
@@ -71,5 +76,12 @@ export async function setupDashboardActionBarTest(options?: {
     rpcTransport.destroy();
   });
 
-  return { logic, globalLogic, uiCapabilities, capturedErrors, logger };
+  return {
+    logic,
+    globalLogic,
+    uiCapabilities,
+    capturedErrors,
+    logger,
+    kindleImportEvents,
+  };
 }
