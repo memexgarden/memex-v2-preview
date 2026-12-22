@@ -10,7 +10,25 @@ import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { DashboardColumnsInputs } from "./dashboard-columns-plugin";
 import { DashboardLogic, type DashboardProps } from "./dashboard-logic";
+
+/** The columns of a wide web dashboard that shows search. */
+export const testColumnsInputs: DashboardColumnsInputs = {
+  dashboardContext: "dashboard",
+  isMobileAppWebView: false,
+  isMobilePhone: false,
+  viewportWidth: 1400,
+  routePathPrefix: undefined,
+  shouldUseSingleRouteLayout: false,
+  isSidebarRouteVisible: undefined,
+  onSidebarRouteActivated: undefined,
+  initialPrimaryColumn: "search",
+  initialSecondaryColumn: null,
+  initialFocusedColumn: "search",
+  initialRoute: undefined,
+  opensSearchColumnOnMount: false,
+};
 
 /**
  * A DashboardLogic on a global UI Logic. The dashboard calls the background
@@ -46,15 +64,17 @@ export async function setupDashboardLogicTest(options?: {
   globalLogic.events.listen((event) => {
     emitted.push(event);
   });
+  const inputs: DashboardProps = {
+    events: globalLogic.events,
+    uiCapabilities: createAppUICapabilities(),
+    columns: testColumnsInputs,
+    ...options?.inputs,
+  };
   const logic = new DashboardLogic({
     services,
     bgModules,
     globalLogic,
-    initialInputs: {
-      events: globalLogic.events,
-      uiCapabilities: createAppUICapabilities(),
-      ...options?.inputs,
-    },
+    initialInputs: inputs,
   });
   if (options?.skipInitialize !== true) {
     await logic.initialize();
@@ -66,5 +86,5 @@ export async function setupDashboardLogicTest(options?: {
     rpcTransport.destroy();
   });
 
-  return { logic, globalLogic, emitted, capturedErrors };
+  return { logic, inputs, globalLogic, emitted, capturedErrors };
 }

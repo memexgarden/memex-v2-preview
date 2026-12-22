@@ -210,10 +210,13 @@ describe("Dashboard columns that open a route", () => {
 
   it("calls the latest sidebar handler", async () => {
     const latest = vi.fn();
-    const { columns, inputs } = await setupDashboardColumnsTest({
+    const { logic, columns, inputs } = await setupDashboardColumnsTest({
       columns: { dashboardContext: "sidebar" },
     });
-    columns.receiveInputs({ ...inputs, onSidebarRouteActivated: latest });
+    logic.receiveInputs({
+      ...inputs,
+      columns: { ...inputs.columns, onSidebarRouteActivated: latest },
+    });
 
     columns.activateDashboardRoute("notes");
 
@@ -221,7 +224,7 @@ describe("Dashboard columns that open a route", () => {
   });
 
   it("drops the selected route when the sidebar hides and keeps it mounted", async () => {
-    const { columns, inputs } = await setupDashboardColumnsTest({
+    const { logic, columns, inputs } = await setupDashboardColumnsTest({
       columns: {
         dashboardContext: "sidebar",
         isSidebarRouteVisible: true,
@@ -229,7 +232,10 @@ describe("Dashboard columns that open a route", () => {
       },
     });
 
-    columns.receiveInputs({ ...inputs, isSidebarRouteVisible: false });
+    logic.receiveInputs({
+      ...inputs,
+      columns: { ...inputs.columns, isSidebarRouteVisible: false },
+    });
 
     expect(columns.state.activeSidebarRoute).toBeNull();
     expect(columns.state.mountedRouteOrder).toEqual(["notes"]);
@@ -237,7 +243,8 @@ describe("Dashboard columns that open a route", () => {
 
   it("clears notes and settings of the previous route outside the sidebar", async () => {
     const { logic, columns } = await setupDashboardColumnsTest();
-    logic.setShowSettings(true);
+    logic.openNestedNotes("content-1");
+    logic.setShowSettings(true, { preserveNotes: true });
     columns.setIsSettingsOverlayRequested(true);
     columns.setShouldForceNotesRoutePresentation(true);
 
@@ -246,6 +253,7 @@ describe("Dashboard columns that open a route", () => {
     expect(logic.state).toMatchObject({
       showNotes: false,
       showSettings: false,
+      notesContentStack: [],
     });
     expect(columns.state).toMatchObject({
       isSettingsOverlayRequested: false,
@@ -284,7 +292,10 @@ describe("Dashboard columns that become one route", () => {
       },
     });
 
-    columns.receiveInputs({ ...inputs, shouldUseSingleRouteLayout: true });
+    logic.receiveInputs({
+      ...inputs,
+      columns: { ...inputs.columns, shouldUseSingleRouteLayout: true },
+    });
     await settle();
 
     expect(columns.state).toMatchObject({

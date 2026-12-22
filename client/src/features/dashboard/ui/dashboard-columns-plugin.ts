@@ -1,8 +1,12 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { DashboardRoute } from "@/ui-scripts/types";
 import type { DashboardDisplayContext } from "../action-bar/layout";
-import type { DashboardLogic } from "./dashboard-logic";
-import type { ColumnType } from "../utils/dashboard-persisted-layout";
+import type { DashboardRouteActions } from "../types";
+import type { DashboardState } from "../utils/dashboard-logic-state";
+import type {
+  ColumnType,
+  PersistedDashboardSurfaceLayoutState,
+} from "../utils/dashboard-persisted-layout";
 import { withDashboardHistoryRouteState } from "../history-state";
 import {
   clampDashboardSideColumnWidth,
@@ -30,7 +34,7 @@ export interface DashboardColumnsInputs {
   shouldUseSingleRouteLayout: boolean;
   isSidebarRouteVisible: boolean | undefined;
   onSidebarRouteActivated: (() => void) | undefined;
-  /** Read once, when the Logic is created. */
+  /** Read once, when the columns are created. */
   initialPrimaryColumn: ColumnType;
   initialSecondaryColumn: ColumnType | null;
   initialFocusedColumn: ColumnType;
@@ -39,9 +43,33 @@ export interface DashboardColumnsInputs {
   opensSearchColumnOnMount: boolean;
 }
 
-export interface DashboardColumnsDeps {
-  dashboardLogic: DashboardLogic;
-  initialInputs: DashboardColumnsInputs;
+interface DashboardColumnsDeps {
+  /** The inputs of the first state. Later reads use `getInputs`. */
+  startInputs: DashboardColumnsInputs;
+  getInputs: () => DashboardColumnsInputs;
+  dashboard: Pick<
+    DashboardRouteActions,
+    | "openActiveSidebarOverlay"
+    | "setActiveRoute"
+    | "setShowAIChat"
+    | "setShowNotes"
+  > & {
+    getState: () => Pick<
+      DashboardState,
+      | "activeSidebarIsOpen"
+      | "activeSidebarMode"
+      | "activeSidebarWidth"
+      | "aiChatWidth"
+    >;
+    setShowSettings: (show: boolean) => void;
+    setAIChatWidth: (width: number) => void;
+    closeActiveSidebar: () => void;
+    persistRouteState: (state: {
+      openRoutes: DashboardRoute[];
+      focusedRoute: DashboardRoute;
+    }) => void;
+    persistSurfaceLayout: (state: PersistedDashboardSurfaceLayoutState) => void;
+  };
 }
 
 export interface DashboardColumnsState {
@@ -79,7 +107,7 @@ function getInitialMountedRouteOrder(
  * The dashboard's columns: which routes are shown and mounted, the side
  * column's width and sidebar, the persisted layout and the URL.
  */
-export class DashboardColumnsLogic extends Logic<
+export class DashboardColumnsPlugin extends LogicPlugin<
   DashboardColumnsDeps,
   DashboardColumnsState
 > {
@@ -90,7 +118,7 @@ export class DashboardColumnsLogic extends Logic<
   private shouldPersistMountedSearchColumn: boolean;
 
   constructor(deps: DashboardColumnsDeps) {
-    const inputs = deps.initialInputs;
+    const inputs = deps.startInputs;
     const hasResolvedInitialRoute =
       inputs.initialRoute != null ||
       inputs.initialSecondaryColumn != null ||
@@ -139,19 +167,20 @@ export class DashboardColumnsLogic extends Logic<
     }
   }
 
-  protected onInputsChange(previous: DashboardColumnsInputs): void {
+  /** The dashboard calls this after each change of its inputs. */
+  handleInputsChange(previous: DashboardColumnsInputs): void {
     // The phone sheet can reopen before the next route event arrives.
     // Keep the mounted routes and their drafts, but dismiss the selection.
     if (
-      this.currentInputs.dashboardContext === "sidebar" &&
+      this.deps.getInputs().dashboardContext === "sidebar" &&
       previous.isSidebarRouteVisible === true &&
-      this.currentInputs.isSidebarRouteVisible === false
+      this.deps.getInputs().isSidebarRouteVisible === false
     ) {
       this.setState({ activeSidebarRoute: null });
     }
     if (
       previous.shouldUseSingleRouteLayout !==
-      this.currentInputs.shouldUseSingleRouteLayout
+      this.deps.getInputs().shouldUseSingleRouteLayout
     ) {
       this.collapseToSingleRouteIfNeeded();
     }
@@ -159,7 +188,7 @@ export class DashboardColumnsLogic extends Logic<
 
   /** Hidden sidebar routes stay mounted in the sidebar dashboard. */
   private get shouldPreserveHiddenSidebarRoutes(): boolean {
-    return this.currentInputs.dashboardContext === "sidebar";
+    return this.deps.getInputs().dashboardContext === "sidebar";
   }
 
   isInitialRouteResolved = (): boolean => this.initialRouteResolved;
@@ -215,14 +244,14 @@ export class DashboardColumnsLogic extends Logic<
       dashboardContext,
       isSidebarRouteVisible,
       shouldUseSingleRouteLayout,
-    } = this.currentInputs;
+    } = this.deps.getInputs();
     const previousSidebarRoute = this.state.activeSidebarRoute;
     this.initialRouteResolved = true;
     this.setState({ hasResolvedInitialRoute: true });
     if (dashboardContext === "sidebar") {
       this.setState({ activeSidebarRoute: route });
     }
-    this.currentInputs.onSidebarRouteActivated?.();
+    this.deps.getInputs().onSidebarRouteActivated?.();
     const isSidebarRouteSurfaceVisible =
       dashboardContext !== "sidebar" || isSidebarRouteVisible !== false;
     if (
@@ -247,9 +276,9 @@ export class DashboardColumnsLogic extends Logic<
     if (this.shouldPreserveHiddenSidebarRoutes) {
       return;
     }
-    const { dashboardLogic } = this.deps;
-    dashboardLogic.setShowNotes(false);
-    dashboardLogic.setShowSettings(false);
+    const { dashboard } = this.deps;
+    dashboard.setShowNotes(false);
+    dashboard.setShowSettings(false);
     this.setState({
       isSettingsOverlayRequested: false,
       shouldForceNotesRoutePresentation: false,
@@ -257,12 +286,12 @@ export class DashboardColumnsLogic extends Logic<
   };
 
   toggleActiveSidebarOverlay = (): void => {
-    const { dashboardLogic } = this.deps;
-    if (dashboardLogic.state.activeSidebarIsOpen) {
-      dashboardLogic.closeActiveSidebar();
+    const { dashboard } = this.deps;
+    if (dashboard.getState().activeSidebarIsOpen) {
+      dashboard.closeActiveSidebar();
       return;
     }
-    dashboardLogic.openActiveSidebarOverlay();
+    dashboard.openActiveSidebarOverlay();
   };
 
   closeUnifiedMode = (mode: DashboardActionMode): void => {
@@ -289,7 +318,7 @@ export class DashboardColumnsLogic extends Logic<
       secondaryColumn: null,
       focusedColumn: remainingColumn,
     });
-    this.deps.dashboardLogic.setShowAIChat(remainingColumn === "agent-chat");
+    this.deps.dashboard.setShowAIChat(remainingColumn === "agent-chat");
   };
 
   openSecondaryColumnSidebarPreview = (type: ColumnType): void => {
@@ -355,7 +384,7 @@ export class DashboardColumnsLogic extends Logic<
         requestedWidth: rect.right - clientX,
         availableWidth: latestAvailableWidth,
       });
-      this.deps.dashboardLogic.setAIChatWidth(latestWidth);
+      this.deps.dashboard.setAIChatWidth(latestWidth);
     };
     const handlePointerMove = (pointerEvent: PointerEvent) => {
       updateWidth(pointerEvent.clientX);
@@ -380,7 +409,7 @@ export class DashboardColumnsLogic extends Logic<
   };
 
   persistSingleDashboardRoute = (route: DashboardRoute): void => {
-    this.deps.dashboardLogic.persistDashboardRouteState({
+    this.deps.dashboard.persistRouteState({
       openRoutes: [route],
       focusedRoute: route,
     });
@@ -401,7 +430,7 @@ export class DashboardColumnsLogic extends Logic<
       params.secondaryColumn == null || availableWidth <= 0
         ? null
         : width / availableWidth;
-    this.deps.dashboardLogic.persistDashboardSurfaceLayout({
+    this.deps.dashboard.persistSurfaceLayout({
       primaryColumn: params.primaryColumn,
       secondaryColumn: params.secondaryColumn,
       focusedColumn: params.focusedColumn,
@@ -417,7 +446,7 @@ export class DashboardColumnsLogic extends Logic<
     syncUrl?: boolean;
   }): void => {
     const { dashboardContext, isMobileAppWebView, routePathPrefix } =
-      this.currentInputs;
+      this.deps.getInputs();
     if (
       params.syncUrl === false ||
       dashboardContext !== "dashboard" ||
@@ -473,8 +502,8 @@ export class DashboardColumnsLogic extends Logic<
 
   private getSurfaceStackWidths() {
     const { dashboardContext, isMobilePhone, viewportWidth } =
-      this.currentInputs;
-    const dashboardState = this.deps.dashboardLogic.state;
+      this.deps.getInputs();
+    const dashboardState = this.deps.dashboard.getState();
     return getDashboardSurfaceStackWidths({
       isMobilePhone,
       isActiveSidebarDockedInline:
@@ -490,7 +519,7 @@ export class DashboardColumnsLogic extends Logic<
   private collapseToSingleRouteIfNeeded(): void {
     const { primaryColumn, secondaryColumn } = this.state;
     if (
-      !this.currentInputs.shouldUseSingleRouteLayout ||
+      !this.deps.getInputs().shouldUseSingleRouteLayout ||
       secondaryColumn == null
     ) {
       return;
@@ -508,7 +537,7 @@ export class DashboardColumnsLogic extends Logic<
       secondaryColumn: null,
       focusedColumn: primaryColumn,
     });
-    this.deps.dashboardLogic.setShowAIChat(primaryColumn === "agent-chat");
-    this.deps.dashboardLogic.setActiveRoute(primaryColumn);
+    this.deps.dashboard.setShowAIChat(primaryColumn === "agent-chat");
+    this.deps.dashboard.setActiveRoute(primaryColumn);
   }
 }

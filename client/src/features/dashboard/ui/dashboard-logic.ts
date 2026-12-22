@@ -1,11 +1,8 @@
-import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { DashboardRoute, ExtUIContextType } from "@/ui-scripts/types";
 import type { DashboardViewType } from "../utils/get-dashboard-view-state";
 import { buildAuthPath } from "@/features/auth/utils/post-auth-path";
-import type {
-  NotesListSourceContext,
-  NotesSidebarSection,
-} from "@/features/notes-list/types";
+import type { NotesListSourceContext } from "@/features/notes-list/types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import { getRootContentEntityIdForNotesOpen } from "../utils/notes-root-content-entity";
 import type {
@@ -17,37 +14,18 @@ import { uploadDashboardDroppedFiles } from "./dashboard-dropped-files-upload";
 import {
   type ColumnType,
   type DashboardInitialActiveSidebarState,
-  type DashboardSidebarMode,
   type PersistedDashboardSurfaceLayoutState,
   clampDashboardLockedSidebarWidth,
-  getDefaultDashboardActiveSidebarState,
 } from "../utils/dashboard-persisted-layout";
+import {
+  type DashboardState,
+  getInitialDashboardState,
+} from "../utils/dashboard-logic-state";
+import {
+  type DashboardColumnsInputs,
+  DashboardColumnsPlugin,
+} from "./dashboard-columns-plugin";
 import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/types";
-
-export interface DashboardState {
-  logoutState: TaskState;
-  logoutError: string | null;
-  columnOrder: ColumnType[];
-  showNotes: boolean;
-  showSettings: boolean;
-  selectedContentId?: string;
-  notesContentStack: string[];
-  notesSourceContextByContentEntityId: Record<string, NotesListSourceContext>;
-  notesForceLoadRequestKeyByContentEntityId: Record<string, number>;
-  initialEditNoteId?: string;
-  initialNotesSidebarSection?: NotesSidebarSection;
-  draggedType: ColumnType | null;
-  aiChatWidth: number;
-  showAIChat: boolean;
-  activeSidebarIsOpen: boolean;
-  activeSidebarMode: DashboardSidebarMode;
-  activeSidebarWidth: number;
-  activeSidebarPointerHasEnteredOverlay: boolean;
-  activeSidebarShouldAnimate: boolean;
-  isFileDragActive: boolean;
-  pendingImageUploads: number;
-  activeRoute: DashboardRoute;
-}
 
 export type DashboardDependencies = Pick<
   ExtUIContextType,
@@ -65,47 +43,57 @@ export interface DashboardProps extends Omit<
   initialRoute?: DashboardRoute;
   /** The ID of the signed-in user. */
   currentUserId?: string;
+  columns: DashboardColumnsInputs;
 }
 
 export class DashboardLogic extends Logic<
   DashboardDependencies & { initialInputs: DashboardProps },
-  DashboardState
+  DashboardState,
+  never,
+  { columns: DashboardColumnsPlugin }
 > {
   private activeImageUploadCount = 0;
+  private hasStarted = false;
+
   constructor(deps: DashboardDependencies & { initialInputs: DashboardProps }) {
-    const props = deps.initialInputs;
-
-    const activeSidebarState =
-      props.initialActiveSidebarState ??
-      getDefaultDashboardActiveSidebarState();
-
     super({
       deps,
-
-      initialState: {
-        logoutState: "pristine",
-        logoutError: null,
-        columnOrder: ["search", "agent-chat"],
-        showNotes: props.initialRoute === "notes",
-        showSettings: props.initialRoute === "settings",
-        draggedType: null,
-        notesContentStack: [],
-        notesSourceContextByContentEntityId: {},
-        notesForceLoadRequestKeyByContentEntityId: {},
-        initialEditNoteId: undefined,
-        initialNotesSidebarSection: undefined,
-        aiChatWidth: props.initialDashboardSideColumnWidth ?? 500,
-        showAIChat: props.initialRoute === "agent-chat",
-        ...activeSidebarState,
-        isFileDragActive: false,
-        pendingImageUploads: 0,
-        activeRoute: props.initialRoute ?? "search",
+      initialState: getInitialDashboardState(deps.initialInputs),
+      plugins: {
+        columns: () =>
+          new DashboardColumnsPlugin({
+            startInputs: deps.initialInputs.columns,
+            getInputs: () => this.currentInputs.columns,
+            dashboard: {
+              getState: () => this.state,
+              setShowNotes: (show) => this.setShowNotes(show),
+              setShowSettings: (show) => this.setShowSettings(show),
+              setShowAIChat: (show) => this.setShowAIChat(show),
+              setActiveRoute: (route) => this.setActiveRoute(route),
+              setAIChatWidth: (width) => this.setAIChatWidth(width),
+              closeActiveSidebar: () => this.closeActiveSidebar(),
+              openActiveSidebarOverlay: () => this.openActiveSidebarOverlay(),
+              persistRouteState: (state) =>
+                this.persistDashboardRouteState(state),
+              persistSurfaceLayout: (state) =>
+                this.persistDashboardSurfaceLayout(state),
+            },
+          }),
       },
     });
   }
 
   protected async onInitialize(): Promise<void> {
-    this.setState({ showAIChat: this.state.activeRoute === "agent-chat" });
+    // The first start keeps the value from the constructor: a requested route
+    // can open while the columns start, before this method runs.
+    if (this.hasStarted) {
+      this.setState({ showAIChat: this.state.activeRoute === "agent-chat" });
+    }
+    this.hasStarted = true;
+  }
+
+  protected onInputsChange(previous: DashboardProps): void {
+    this.plugins.columns.handleInputsChange(previous.columns);
   }
 
   private persistDashboardStateCachePatch(patch: DashboardStateCachePatch) {

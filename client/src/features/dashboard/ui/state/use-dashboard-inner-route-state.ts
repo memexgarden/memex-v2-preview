@@ -1,3 +1,4 @@
+import { getDashboardColumnsInputs } from "../routes/dashboard-columns-inputs";
 import { useDashboardRoutes } from "../routes/use-dashboard-routes";
 import { useDashboardBootEffects } from "./use-dashboard-boot-effects";
 import { getDashboardRouteVisibility } from "./use-dashboard-route-visibility";
@@ -60,6 +61,18 @@ export function useDashboardInnerRouteState(props: DashboardInnerProps) {
     props.initialSurfaceLayoutState.focusedColumn === initialSecondaryColumn
       ? props.initialSurfaceLayoutState.focusedColumn
       : initialPrimaryColumn;
+  const columnsInputs = getDashboardColumnsInputs({
+    props,
+    dashboardContext,
+    layout: {
+      isMobilePhone,
+      viewportWidth: viewportSize.width,
+      shouldUseSingleRouteLayout,
+      initialPrimaryColumn,
+      initialSecondaryColumn,
+      initialFocusedColumn,
+    },
+  });
   const ownedLogicInputs6: DashboardProps = {
     ...props,
     dashboardViewType,
@@ -67,6 +80,7 @@ export function useDashboardInnerRouteState(props: DashboardInnerProps) {
     initialDashboardSideColumnWidth: props.initialDashboardSideColumnWidth,
     initialRoute: props.initialRoute,
     currentUserId: props.userId,
+    columns: columnsInputs,
   };
   const { logic, state } = useLogic({
     LogicClass: DashboardLogic,
@@ -91,11 +105,8 @@ export function useDashboardInnerRouteState(props: DashboardInnerProps) {
     dashboardContext,
     createSelectionController,
     isMobilePhone,
-    viewportWidth: viewportSize.width,
     shouldUseSingleRouteLayout,
-    initialPrimaryColumn,
-    initialSecondaryColumn,
-    initialFocusedColumn,
+    opensSearchColumnOnMount: columnsInputs.opensSearchColumnOnMount,
   });
   const {
     askSearchMode,

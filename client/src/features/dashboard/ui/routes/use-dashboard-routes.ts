@@ -1,10 +1,9 @@
 import { useLogic } from "@/features/core/logic/use-logic";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import type { DashboardDisplayContext } from "../../action-bar/layout";
 import type { DashboardLogic } from "../dashboard-logic";
-import type { ColumnType } from "../../utils/dashboard-persisted-layout";
 import type { DashboardInnerProps } from "../../types";
-import { DashboardColumnsLogic } from "../dashboard-columns-logic";
 import { DashboardRouteOpenersLogic } from "../dashboard-route-openers-logic";
 import { DashboardRouteRequestsLogic } from "../dashboard-route-requests-logic";
 import { DashboardSearchNavigationLogic } from "../dashboard-search-navigation-logic";
@@ -17,46 +16,14 @@ export type DashboardRoutesParams = {
     typeof useUICapabilities
   >["search"]["createSelectionController"];
   isMobilePhone: boolean;
-  viewportWidth: number;
   shouldUseSingleRouteLayout: boolean;
-  initialPrimaryColumn: ColumnType;
-  initialSecondaryColumn: ColumnType | null;
-  initialFocusedColumn: ColumnType;
+  opensSearchColumnOnMount: boolean;
 };
 
 export function useDashboardRoutes(params: DashboardRoutesParams) {
   const { props, logic, dashboardContext, shouldUseSingleRouteLayout } = params;
-  // With nothing else to pick the first route, the dashboard's single
-  // search column mounts on the first render instead of in the fallback
-  // route timer after mount. The sidebar keeps the timer.
-  const opensSearchColumnOnMount =
-    dashboardContext !== "sidebar" &&
-    !props.shouldStartActionBarOnly &&
-    props.initialRoute == null &&
-    props.requestedRoute == null &&
-    props.initialEventBatch == null &&
-    params.initialSecondaryColumn == null &&
-    params.initialFocusedColumn === "search";
-  const { logic: columnsLogic, state: columnsState } = useLogic({
-    LogicClass: DashboardColumnsLogic,
-    deps: { dashboardLogic: logic },
-    inputs: {
-      dashboardContext,
-      isMobileAppWebView: props.deviceInfo.isMobileAppWebView,
-      isMobilePhone: params.isMobilePhone,
-      viewportWidth: params.viewportWidth,
-      routePathPrefix: props.routePathPrefix,
-      shouldUseSingleRouteLayout,
-      isSidebarRouteVisible: props.isSidebarRouteVisible,
-      onSidebarRouteActivated: props.onSidebarRouteActivated,
-      initialPrimaryColumn: params.initialPrimaryColumn,
-      initialSecondaryColumn: params.initialSecondaryColumn,
-      initialFocusedColumn: params.initialFocusedColumn,
-      initialRoute:
-        props.initialRoute === "settings" ? undefined : props.initialRoute,
-      opensSearchColumnOnMount,
-    },
-  });
+  const columnsLogic = logic.plugins.columns;
+  const columnsState = useLogicState(columnsLogic);
   const { globalLogic, events } = props;
   const { hasConnectedAIProvider, showAISubscriptionSetupIfMissing } =
     props.uiCapabilities.aiRuntime;
@@ -121,7 +88,7 @@ export function useDashboardRoutes(params: DashboardRoutesParams) {
       events: props.events,
       onOpenDashboard: props.onOpenDashboard,
       initialAgentSessionId: props.initialRouteThreadRequest?.agentSessionId,
-      opensSearchColumnOnMount,
+      opensSearchColumnOnMount: params.opensSearchColumnOnMount,
       hasInitialSelectedDashboardView:
         props.initialSelectedDashboardViewId != null,
       defaultSearchContentScope: props.defaultSearchContentScope,

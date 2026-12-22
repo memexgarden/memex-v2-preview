@@ -3,14 +3,14 @@ import type { DashboardDisplayContext } from "../../action-bar/layout";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardOverlayType } from "../../utils/dashboard-overlay-meta";
-import type { DashboardColumnsLogic } from "../dashboard-columns-logic";
+import type { DashboardColumnsPlugin } from "../dashboard-columns-plugin";
 import { DashboardOverlaysLogic } from "../dashboard-overlays-logic";
 import type { DashboardRouteOpenersLogic } from "../dashboard-route-openers-logic";
 
 export type DashboardOverlaysParams = {
   props: DashboardInnerProps;
   logic: DashboardLogic;
-  columnsLogic: DashboardColumnsLogic;
+  columnsLogic: DashboardColumnsPlugin;
   openersLogic: DashboardRouteOpenersLogic;
   dashboardContext: DashboardDisplayContext;
   activeOverlayType: DashboardOverlayType | null;
