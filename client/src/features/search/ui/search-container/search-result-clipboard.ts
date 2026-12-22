@@ -11,7 +11,7 @@ import { copyTextToClipboard } from "@/utils/clipboard";
 /** What the result copy reads from the SearchLogic. */
 export interface SearchResultClipboardContext extends Pick<
   SearchLogicCore,
-  "deps" | "executeTask" | "getInputs" | "getState"
+  "deps" | "executeTask" | "getInputs" | "getSignal" | "getState"
 > {
   readonly selection: () => Pick<
     SearchResultSelection,
@@ -65,6 +65,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
       return;
     }
 
+    const signal = ctx.getSignal();
     const globalState = ctx.deps.globalLogic.state;
     const resultTemplateSettings =
       ctx.deps.globalLogic.plugins.settings.state.settings?.resultTemplates
@@ -111,6 +112,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
         (entity) => hydratedEntitiesById.get(entity.id) ?? entity,
       );
     } catch (error) {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -119,11 +121,13 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
           errorClass: "yellow",
         },
       });
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load all fields for the copy.",
-      });
+      if (!signal.aborted) {
+        ctx.getInputs().events.emitDetached({
+          type: "showError",
+          errorCategory: "yellow",
+          message: "Could not load all fields for the copy.",
+        });
+      }
     }
 
     const contentEntitiesById = {
@@ -166,6 +170,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
         },
       );
     } catch (error) {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.services.logger.error("Failed to copy selected results", {
         error,
       });
