@@ -236,7 +236,7 @@ describe("WelcomeScreenLogic back state messages", () => {
       type: MOBILE_DASHBOARD_BACK_STATE_MESSAGE_TYPE,
       canConsumeBack: true,
     });
-    expect(t.logic.handleMobileBackNavigationRequest()).toBe(true);
+    expect(t.logic.operations.handleMobileBackNavigationRequest()).toBe(true);
     expect(t.scriptsFor("main")).toEqual([backRequest]);
 
     send(t, {
@@ -244,7 +244,7 @@ describe("WelcomeScreenLogic back state messages", () => {
       canConsumeBack: false,
     });
     t.webViewCalls.length = 0;
-    t.logic.handleMobileBackNavigationRequest();
+    t.logic.operations.handleMobileBackNavigationRequest();
     expect(t.scriptsFor("main")).toEqual([]);
     await t.logic.cleanup();
   });
@@ -258,7 +258,7 @@ describe("WelcomeScreenLogic back state messages", () => {
       canConsumeBack: true,
     });
     navigate(t, DASHBOARD);
-    t.logic.handleMobileBackNavigationRequest();
+    t.logic.operations.handleMobileBackNavigationRequest();
 
     expect(t.scriptsFor("main")).toEqual([]);
     await t.logic.cleanup();

@@ -194,7 +194,7 @@ describe("WelcomeScreenLogic input changes", () => {
     });
     t.webViewCalls.length = 0;
 
-    t.logic.handleImageFullscreenRequest({
+    t.logic.operations.handleImageFullscreenRequest({
       type: MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
       url: "https://images.example/cat.png",
     });
@@ -441,7 +441,7 @@ describe("WelcomeScreenLogic view model", () => {
       ].sort(),
     );
 
-    t.logic.handleImageFullscreenRequest({
+    t.logic.operations.handleImageFullscreenRequest({
       type: MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
       url: "https://images.example/cat.png",
     });
@@ -456,6 +456,24 @@ describe("WelcomeScreenLogic view model", () => {
       const key = name as keyof typeof first;
       expect(second[key], name).toBe(first[key]);
       expect(third[key], name).toBe(first[key]);
+    }
+  });
+
+  it("gives the saved page screen the same functions as the operations", async () => {
+    const t = await start();
+    const savedPageMembers = [
+      "canAnnotateSharedPage",
+      "ensureDashboardInMainWebView",
+      "getSavedPageContext",
+      "openSavedPageReader",
+      "resumeSaveQueue",
+      "retryFailedSaveUrlRequest",
+      "retryQueuedSave",
+    ] as const;
+
+    for (const name of savedPageMembers) {
+      expect(typeof t.logic[name], name).toBe("function");
+      expect(t.logic[name], name).toBe(t.logic.operations[name]);
     }
   });
 });

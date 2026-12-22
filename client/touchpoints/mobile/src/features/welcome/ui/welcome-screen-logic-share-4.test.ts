@@ -286,7 +286,7 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
   it("injects each forwarded payload once into the Memex page of the main web view", async () => {
     const t = await setup({ inputs: { searchParams: {} } });
     loadMain(t);
-    t.logic.forwardSharedItems([
+    t.logic.operations.forwardSharedItems([
       { kind: "url", value: "https://example.com/z" },
     ]);
     await settle(t);
@@ -300,11 +300,11 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
       t.viewModel().webViewInjectedJavaScriptBeforeContentLoaded,
     ).toContain("https://example.com/z");
     // A reload of the page does not repeat the same payload.
-    t.logic.openDashboardInMainWebView();
+    t.logic.operations.openDashboardInMainWebView();
     loadMain(t);
     await settle(t);
     expect(t.scriptsFor("main")).toHaveLength(1);
-    t.logic.forwardSharedItems([
+    t.logic.operations.forwardSharedItems([
       { kind: "url", value: "https://example.com/z" },
     ]);
     await settle(t);
@@ -315,7 +315,7 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
 
   it("waits for the main web view and sends nothing for an empty list", async () => {
     const t = await setup({ inputs: { searchParams: {} } });
-    t.logic.forwardSharedItems([
+    t.logic.operations.forwardSharedItems([
       { kind: "url", value: "https://example.com/z" },
     ]);
     await settle(t);
@@ -323,7 +323,7 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
     loadMain(t);
     await settle(t);
     expect(t.scriptsFor("main")).toHaveLength(1);
-    t.logic.forwardSharedItems([]);
+    t.logic.operations.forwardSharedItems([]);
     await settle(t);
     expect(t.scriptsFor("main")).toHaveLength(1);
     expect(t.logic.state.forwardedShareItems).toEqual([]);
@@ -335,11 +335,17 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
       .spyOn(t.app.services.welcomeCloud, "saveSharedImageUrl")
       .mockResolvedValue(cloudImage);
     await expect(
-      t.logic.saveSharedImageUrlForDashboard(IMAGE_URL, "placeholder-1"),
+      t.logic.operations.saveSharedImageUrlForDashboard(
+        IMAGE_URL,
+        "placeholder-1",
+      ),
     ).resolves.toEqual({ ...cloudImage, placeholderId: "placeholder-1" });
     save.mockResolvedValue(null);
     await expect(
-      t.logic.saveSharedImageUrlForDashboard(IMAGE_URL, "placeholder-2"),
+      t.logic.operations.saveSharedImageUrlForDashboard(
+        IMAGE_URL,
+        "placeholder-2",
+      ),
     ).resolves.toEqual({
       kind: "url",
       value: IMAGE_URL,
@@ -353,7 +359,10 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
     vi.spyOn(t.app.services.welcomeCloud, "saveSharedImageUrl").mockReturnValue(
       upload.promise,
     );
-    const result = t.logic.saveSharedImageUrlForDashboard(IMAGE_URL, "p");
+    const result = t.logic.operations.saveSharedImageUrlForDashboard(
+      IMAGE_URL,
+      "p",
+    );
     const rejection = expect(result).rejects.toThrow(
       "Your sign-in changed. Share the image again.",
     );

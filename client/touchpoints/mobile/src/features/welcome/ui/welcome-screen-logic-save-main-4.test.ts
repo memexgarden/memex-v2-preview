@@ -44,7 +44,7 @@ const loadEnd = (url: string) =>
   }) as unknown as Parameters<
     Awaited<
       ReturnType<typeof setupWelcomeScreenTest>
-    >["logic"]["handleWebViewLoadEnd"]
+    >["logic"]["operations"]["handleWebViewLoadEnd"]
   >[0];
 
 /** Starts the Logic with a spy that captures the hardware back listener. */

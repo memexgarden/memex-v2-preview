@@ -226,12 +226,12 @@ describe("WelcomeScreenLogic native share save flow", () => {
     const t = await shared();
     await t.receive(urlShare(url));
     const requestId = t.logic.state.sharedSavePage?.requestId ?? "";
-    t.logic.finishNativeShareSaveRequest({
+    t.logic.operations.finishNativeShareSaveRequest({
       requestId: "unknown-request",
       errorMessage: "ignored",
     });
     expect(t.webViewCalls).toEqual([]);
-    t.logic.finishNativeShareSaveRequest({
+    t.logic.operations.finishNativeShareSaveRequest({
       requestId,
       errorMessage: "Out of credits",
       errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS",
@@ -254,7 +254,10 @@ describe("WelcomeScreenLogic native share save flow", () => {
     expect(t.scriptsFor("sidebar")[0]).toContain('"ok":false');
     expect(t.scriptsFor("sidebar")[0]).toContain("Out of credits");
     // A request finishes once.
-    t.logic.finishNativeShareSaveRequest({ requestId, errorMessage: "again" });
+    t.logic.operations.finishNativeShareSaveRequest({
+      requestId,
+      errorMessage: "again",
+    });
     expect(t.webViewCalls).toHaveLength(1);
     expect(t.capturedErrors()).toEqual([new Error("Out of credits")]);
   });
@@ -263,7 +266,10 @@ describe("WelcomeScreenLogic native share save flow", () => {
     const t = await shared();
     await t.receive(urlShare(url));
     const requestId = t.logic.state.sharedSavePage?.requestId ?? "";
-    t.logic.finishNativeShareSaveRequest({ requestId, errorMessage: "failed" });
+    t.logic.operations.finishNativeShareSaveRequest({
+      requestId,
+      errorMessage: "failed",
+    });
     const failed = { ...t.logic.state };
     t.viewModel().retryFailedSaveUrlRequest();
     await settle(t);
@@ -326,14 +332,16 @@ describe("WelcomeScreenLogic native share save flow", () => {
 
   it("saves a link without a share page and hides the saved overlay later", async () => {
     const t = await setup();
-    await t.logic.startNativeShareSaveRequest("https://example.com/direct");
+    await t.logic.operations.startNativeShareSaveRequest(
+      "https://example.com/direct",
+    );
     await settle(t);
     expect(t.logic.state).toMatchObject({
       sharedSavePage: null,
       nativeShareSavePageLoadingState: "saved",
       childWebViewState: childFor("https://example.com/direct"),
     });
-    t.logic.scheduleNativeShareSaveReturn();
+    t.logic.operations.scheduleNativeShareSaveReturn();
     vi.advanceTimersByTime(2399);
     expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
     vi.advanceTimersByTime(1);
@@ -343,13 +351,13 @@ describe("WelcomeScreenLogic native share save flow", () => {
   it("does not hide the saved overlay after cleanup, or while a share page is open", async () => {
     const t = await shared();
     await t.receive(urlShare(url));
-    t.logic.scheduleNativeShareSaveReturn();
+    t.logic.operations.scheduleNativeShareSaveReturn();
     vi.advanceTimersByTime(5000);
     expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
     const t2 = await setup();
-    await t2.logic.startNativeShareSaveRequest(url);
+    await t2.logic.operations.startNativeShareSaveRequest(url);
     await settle(t2);
-    t2.logic.scheduleNativeShareSaveReturn();
+    t2.logic.operations.scheduleNativeShareSaveReturn();
     await t2.logic.cleanup();
     vi.advanceTimersByTime(5000);
     expect(t2.logic.state.nativeShareSavePageLoadingState).toBe("saved");
@@ -358,7 +366,7 @@ describe("WelcomeScreenLogic native share save flow", () => {
   it("does not start a save without a session", async () => {
     const t = await setup({ user: null });
     const initial = { ...t.logic.state };
-    await t.logic.startNativeShareSaveRequest(url);
+    await t.logic.operations.startNativeShareSaveRequest(url);
     expect(t.logic.state).toEqual(initial);
     expect(t.sendLink).not.toHaveBeenCalled();
   });

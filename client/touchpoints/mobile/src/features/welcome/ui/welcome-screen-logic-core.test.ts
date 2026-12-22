@@ -346,7 +346,7 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     ).mockRejectedValue(failure);
     const initialState = { ...t.logic.state };
 
-    t.logic.updateMobileActionSidebarVisibility(false);
+    t.logic.operations.updateMobileActionSidebarVisibility(false);
     await t.flush();
 
     expect(t.logic.state).toEqual({

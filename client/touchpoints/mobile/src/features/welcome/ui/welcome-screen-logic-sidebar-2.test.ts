@@ -65,7 +65,7 @@ const send = (t: Test, type: string, fields: object = {}) =>
     );
 
 const openReady = async (t: Test) => {
-  t.logic.openUrlInChildWebView(PAGE_URL);
+  t.logic.operations.openUrlInChildWebView(PAGE_URL);
   await t.flush();
   t.viewModel().handleSidebarWebViewLoadStart(navEvent(SIDEBAR_PAGE));
   send(t, MOBILE_SIDEBAR_READY_MESSAGE_TYPE);
@@ -142,15 +142,17 @@ describe("WelcomeScreenLogic sidebar view requests and save", () => {
   it("opens links of the sidebar view in the website view", async () => {
     const t = await setupWelcomeScreenTest();
     await openReady(t);
+    const url = "https://other.example.org/page";
+    const savedUrl = "https://saved.example.org/";
     send(t, MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE, {
-      url: "https://other.example.org/page",
-      savedUrl: "https://saved.example.org/",
+      url,
+      savedUrl,
       selectorId: "sel-1",
     });
     expect(t.logic.state.childWebViewState).toMatchObject({
-      url: "https://other.example.org/page",
-      openedUrl: "https://other.example.org/page",
-      savedUrl: "https://saved.example.org/",
+      url,
+      openedUrl: url,
+      savedUrl,
       selectorId: "sel-1",
       isLoading: true,
     });
@@ -184,7 +186,7 @@ describe("WelcomeScreenLogic sidebar view requests and save", () => {
       layout: "overlay",
       sideWidthPx: null,
     });
-    t.logic.openUrlInChildWebView(PAGE_URL);
+    t.logic.operations.openUrlInChildWebView(PAGE_URL);
     await t.flush();
     expect(sidebarMessages(t)).toEqual([]);
     await t.logic.cleanup();

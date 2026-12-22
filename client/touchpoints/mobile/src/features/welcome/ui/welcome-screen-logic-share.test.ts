@@ -235,14 +235,14 @@ describe("WelcomeScreenLogic share startup", () => {
       inputs: { searchParams: { dataUrl: "https://example.com/r" } },
     });
     const canGoBack = () =>
-      t.logic.buildChildNavigationStateForContentScript({
+      t.logic.operations.buildChildNavigationStateForContentScript({
         type: "MEMEX_MOBILE_BROWSER_NAVIGATION_STATE",
         url: "https://example.com/r",
         canGoBack: false,
         canGoForward: false,
       } as never).canGoBack;
     expect(canGoBack()).toBe(true);
-    t.logic.handleSavePageReturnToSourceApp();
+    t.logic.operations.handleSavePageReturnToSourceApp();
     expect(canGoBack()).toBe(false);
     // The launch inputs still hold the share, so a resize arms it again.
     await t.receive({ windowDimensions: FRESH_DIMENSIONS });
@@ -422,7 +422,7 @@ describe("WelcomeScreenLogic share intent handling", () => {
     const t = await setup();
     await t.receive({ searchParams: { dataUrl: url } });
     expect(t.logic.state.sharedSavePage).toMatchObject({ url });
-    t.logic.returnToDashboardFromSaveOverlay();
+    t.logic.operations.returnToDashboardFromSaveOverlay();
     expect(t.logic.state.sharedSavePage).toBeNull();
     await t.receive({
       searchParams: { dataUrl: url },

@@ -58,7 +58,7 @@ const openedAuth = (openerSurface: string, reason?: string) => ({
 describe("auth web view messages", () => {
   const open = async (t: Test) => {
     await signedOut(t);
-    t.logic.openAuthWebView("x");
+    t.logic.operations.openAuthWebView("x");
     return { ...t.logic.state };
   };
 
@@ -111,15 +111,15 @@ describe("auth web view messages", () => {
     });
     expect(auth(t).state.currentAuthSession).toEqual(session);
     expect(t.logic.state.authWebViewState).toBeNull();
-    expect(t.logic.hasRecentlyAcceptedAuthSession()).toBe(true);
+    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(true);
   });
 
   it("applies an empty session sync without the stale check", async () => {
     const t = await setup();
     auth(t).setNativeAuthSession(sessionWithUser);
-    t.logic.openAuthWebView("other-reason");
+    t.logic.operations.openAuthWebView("other-reason");
     expect(t.logic.state.authWebViewState).toBeNull();
-    t.logic.closeAuthWebView();
+    t.logic.operations.closeAuthWebView();
     auth(t).setNativeAuthSession(null);
     await open(t);
     auth(t).setNativeAuthSession(sessionWithUser);
@@ -241,20 +241,20 @@ describe("auth web view navigation", () => {
   it("closes the prompt and allows a new request after it", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.openAuthWebView("x");
+    t.logic.operations.openAuthWebView("x");
     t.viewModel().closeAuthWebView();
     expect(t.logic.state.authWebViewState).toBeNull();
-    t.logic.openAuthWebView("y");
+    t.logic.operations.openAuthWebView("y");
     expect(t.logic.state.authWebViewState).toEqual(openedAuth("main", "y"));
   });
 
   it("uses a new prompt page for the trust check after a close", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.openAuthWebView("x");
+    t.logic.operations.openAuthWebView("x");
     t.viewModel().handleAuthWebViewNavigationStateChange(nav(OTHER_SITE));
     t.viewModel().closeAuthWebView();
-    t.logic.openAuthWebView("y");
+    t.logic.operations.openAuthWebView("y");
     const vibrate = vi.spyOn(t.app.services.nativeInteraction, "vibrate");
     authMessage(t, { type: "MEMEX_MOBILE_VIBRATION_REQUEST", pattern: [1, 2] });
     expect(vibrate).toHaveBeenCalledExactlyOnceWith([1, 2]);

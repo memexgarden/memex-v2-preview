@@ -110,7 +110,10 @@ const setupLinked = async (inputs: Parameters<typeof setup>[0] = {}) => {
 
 describe("OAuth fallback sign in", () => {
   const start = (t: Test, authorizeUrl = `${AUTHORIZE}`) =>
-    t.logic.runNativeOAuthFallback({ authorizeUrl, provider: "google" });
+    t.logic.operations.runNativeOAuthFallback({
+      authorizeUrl,
+      provider: "google",
+    });
 
   it("opens the browser and sends the main view to the completion page", async () => {
     const t = await setup();
@@ -194,7 +197,7 @@ describe("OAuth fallback sign in", () => {
     switchToAndroid(t);
     services(t).authorize.mockResolvedValue(AUTHORIZE);
     const initial = { ...t.logic.state };
-    await t.logic.runNativeOAuthFallback({
+    await t.logic.operations.runNativeOAuthFallback({
       authorizeUrl: AUTHORIZE,
       provider: "twitter",
     });
@@ -210,7 +213,7 @@ describe("OAuth fallback sign in", () => {
     t.viewModel().handleOAuthOverlayClose();
     expect(t.logic.state).toEqual(initial);
     expect(results(t)).toEqual([]);
-    await t.logic.runNativeOAuthFallback({
+    await t.logic.operations.runNativeOAuthFallback({
       authorizeUrl: AUTHORIZE,
       provider: "twitter",
     });
@@ -277,7 +280,9 @@ describe("OAuth callback URLs", () => {
     const initial = { ...t.logic.state };
     fire("other://auth/callback?memex_native_oauth=1");
     fire("https://example.com/auth/callback");
-    expect(t.logic.handleIncomingOAuthCallbackUrl("other://x")).toBe(false);
+    expect(t.logic.operations.handleIncomingOAuthCallbackUrl("other://x")).toBe(
+      false,
+    );
     expect(t.logic.state).toEqual(initial);
     expect(t.webViewCalls).toEqual([]);
   });
@@ -286,9 +291,9 @@ describe("OAuth callback URLs", () => {
     const { t, fire } = await setupLinked();
     const initial = { ...t.logic.state };
     fire(`${CALLBACK}?code=1`);
-    expect(t.logic.handleIncomingOAuthCallbackUrl(`${CALLBACK}?code=1`)).toBe(
-      true,
-    );
+    expect(
+      t.logic.operations.handleIncomingOAuthCallbackUrl(`${CALLBACK}?code=1`),
+    ).toBe(true);
     expect(t.logic.state).toEqual(initial);
     expect(t.webViewCalls).toEqual([]);
   });
@@ -313,7 +318,9 @@ describe("OAuth callback URLs", () => {
     expect(navigations(t)).toEqual([
       `window.location.assign(${JSON.stringify(RESUME_PAGE)}); true;`,
     ]);
-    expect(t.logic.handleIncomingOAuthCallbackUrl(NATIVE_CALLBACK)).toBe(true);
+    expect(
+      t.logic.operations.handleIncomingOAuthCallbackUrl(NATIVE_CALLBACK),
+    ).toBe(true);
     expect(t.logic.state).toEqual(initial);
     fire(`${NATIVE_CALLBACK}&n=2`);
     expect(navigations(t)).toHaveLength(2);
@@ -321,9 +328,9 @@ describe("OAuth callback URLs", () => {
 
   it("never reports a pending external sign in", async () => {
     const t = await setup();
-    expect(t.logic.handlePendingExternalOAuthCallback(NATIVE_CALLBACK)).toBe(
-      false,
-    );
+    expect(
+      t.logic.operations.handlePendingExternalOAuthCallback(NATIVE_CALLBACK),
+    ).toBe(false);
     expect(t.webViewCalls).toEqual([]);
   });
 
