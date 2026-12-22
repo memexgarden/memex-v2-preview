@@ -1,7 +1,7 @@
 /* oxlint-disable no-console -- CLI release script writes upload and publish status to stdout. */
 import { Effect } from "effect";
 import { execFileSync } from "node:child_process";
-import { readFile, stat } from "node:fs/promises";
+import { appendFile, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -529,6 +529,11 @@ export function checkAccessEffect(config, fetchImpl = fetch) {
   });
 }
 
+/** Replacing a version in review would restart its review, so callers wait. */
+export function isReviewPending(item) {
+  return item?.submittedItemRevisionStatus?.state === "PENDING_REVIEW";
+}
+
 async function main() {
   const args = parseCliArgs();
   if (args.help) {
@@ -547,6 +552,19 @@ async function main() {
     const item = await Effect.runPromise(checkAccessEffect(config));
     console.log(`Chrome Web Store access confirmed: ${JSON.stringify(item)}`);
     return;
+  }
+
+  if (config.apiVersion === "v2") {
+    const item = await Effect.runPromise(checkAccessEffect(config));
+    if (isReviewPending(item)) {
+      console.log(
+        "::warning title=Extension not uploaded::Chrome is still reviewing an earlier version. The next release after the review uploads this one.",
+      );
+      if (process.env.GITHUB_OUTPUT) {
+        await appendFile(process.env.GITHUB_OUTPUT, "in_review=true\n");
+      }
+      return;
+    }
   }
 
   const zipPath = args.skipBuild

@@ -87,6 +87,12 @@ summary asks for a rescan of the Memex plugin at
 https://platform.openai.com/plugins. OpenAI has no API for it; without the
 rescan ChatGPT picks up the change at its next daily scan.
 
+## Chrome extension
+
+While Chrome still reviews an earlier version, the job uploads nothing, warns
+in the run and leaves the ledger unchanged. The next release after the review
+ships the extension. Replacing the version in review would restart its review.
+
 ## Agent plugins
 
 `release-agent-plugins.yml` validates each plugin, pushes it to its release

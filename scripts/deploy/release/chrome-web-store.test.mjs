@@ -15,6 +15,7 @@ import {
   buildTokenRequest,
   buildUploadRequest,
   checkAccessEffect,
+  isReviewPending,
   parseCliArgs,
   resolveConfig,
   validateDeployPercentage,
@@ -348,4 +349,23 @@ test("checkAccessEffect signs in and reads the item without uploading", async ()
       method: "GET",
     },
   ]);
+});
+
+test("isReviewPending is true only while a submitted version is in review", () => {
+  const publishedItemRevisionStatus = { state: "PUBLISHED" };
+  assert.equal(
+    isReviewPending({
+      publishedItemRevisionStatus,
+      submittedItemRevisionStatus: { state: "PENDING_REVIEW" },
+    }),
+    true,
+  );
+  assert.equal(
+    isReviewPending({
+      publishedItemRevisionStatus,
+      submittedItemRevisionStatus: { state: "REJECTED" },
+    }),
+    false,
+  );
+  assert.equal(isReviewPending({ publishedItemRevisionStatus }), false);
 });

@@ -114,6 +114,7 @@ jobs:
         run: node scripts/deploy/release/chrome-web-store.mjs --check-access
 
       - name: Upload and publish to Chrome Web Store
+        id: publish
         if: ${{ !inputs.rehearsal }}
         env:
           CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID || vars.CHROME_WEB_STORE_EXTENSION_ID }}
@@ -129,8 +130,10 @@ jobs:
             --skip-build \
             --zip dist/release/extension/extension-production.zip
 
+      # A version that was not uploaded stays out of the ledger, so the next
+      # release schedules it again.
       - name: Record extension release in ledger
-        if: ${{ !inputs.rehearsal }}
+        if: ${{ !inputs.rehearsal && steps.publish.outputs.in_review != 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
