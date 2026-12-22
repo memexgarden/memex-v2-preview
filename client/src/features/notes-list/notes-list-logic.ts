@@ -4,7 +4,6 @@ import { LatestRequest } from "@/features/cancellation/latest-request";
 import { TaskQueue } from "@/utils/tasks";
 import type {
   AnnotationEntity,
-  ContentReferences,
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
@@ -33,7 +32,16 @@ import {
   getSourceSelectionFromContext,
   hasSourceContextChanged,
 } from "./source-selection";
-import type { NotesListOperationCore } from "./ui/notes-list-operation-core";
+import type {
+  NotesListOperationCore,
+  NotesListRequests,
+} from "./ui/notes-list-operation-core";
+import {
+  loadNotesListAuthorProfiles,
+  loadNotesListNotes,
+  refreshNotesListSharedSources,
+  selectNotesListSharedSource,
+} from "./ui/notes-list-source-loads";
 import {
   retryNotesListUnsavedNotes,
   saveNotesListNote,
@@ -54,15 +62,19 @@ export class NotesListLogic extends Logic<
   { confirmation: ConfirmationDialogLogic }
 > {
   private ready = false;
-  private notesRequest = new LatestRequest(this.signal);
-  private sharedSourcesRequest = new LatestRequest(this.signal);
-  private selectedSourceRequest = new LatestRequest(this.signal);
-  private reloadRequest = new LatestRequest(this.signal);
+  private readonly requests: NotesListRequests = {
+    notes: new LatestRequest(this.signal),
+    sharedSources: new LatestRequest(this.signal),
+    selectedSource: new LatestRequest(this.signal),
+    reload: new LatestRequest(this.signal),
+  };
   private readonly exportQueue = new TaskQueue();
   private readonly restoreUnsavedNotesQueue = new TaskQueue();
 
-  private requestedAuthorProfileKeys = new Set<string>();
-  private initializedPublicTokenSource: string | null = null;
+  private readonly requestedAuthorProfileKeys = new Set<string>();
+  private readonly sharedSourceSelection = {
+    initializedPublicToken: null as string | null,
+  };
   private exportCopiedFeedbackTimeout: ReturnType<typeof setTimeout> | null =
     null;
   private readonly operations: NotesListOperationCore = {
@@ -79,6 +91,15 @@ export class NotesListLogic extends Logic<
       this.getWritableSelectedSharedResourceId(),
     getSelectedReferenceCacheKey: () => this.getSelectedReferenceCacheKey(),
     setEditMode: (id, mode) => this.setEditMode(id, mode),
+    getResolvedContentEntityId: () => this.getResolvedContentEntityId(),
+    isCurrentContentEntityAnnotation: () =>
+      this.isCurrentContentEntityAnnotation(),
+    getPublicTokenForNotesLoad: () => this.getPublicTokenForNotesLoad(),
+    hasCachedSelectedSharedNotes: (sharedResourceId) =>
+      this.hasCachedSelectedSharedNotesForCurrentContent(sharedResourceId),
+    requests: this.requests,
+    sharedSourceSelection: this.sharedSourceSelection,
+    requestedAuthorProfileKeys: this.requestedAuthorProfileKeys,
   };
 
   private getResolvedContentEntityId = (): string => {
@@ -96,12 +117,6 @@ export class NotesListLogic extends Logic<
       this.resolveContentEntityByAnyId(this.getResolvedContentEntityId())
         ?.type === "annotation"
     );
-  };
-
-  private getSharedResourceIdForNotesLoad = (): string | undefined => {
-    return this.state.selectedSource.type === "sharedResource"
-      ? this.state.selectedSource.sharedResourceId
-      : undefined;
   };
 
   private getAvailablePublicToken = (): string | undefined => {
@@ -234,19 +249,19 @@ export class NotesListLogic extends Logic<
   }
 
   protected async onInitialize() {
-    this.notesRequest = new LatestRequest(this.signal);
-    this.sharedSourcesRequest = new LatestRequest(this.signal);
-    this.selectedSourceRequest = new LatestRequest(this.signal);
-    this.reloadRequest = new LatestRequest(this.signal);
+    this.requests.notes = new LatestRequest(this.signal);
+    this.requests.sharedSources = new LatestRequest(this.signal);
+    this.requests.selectedSource = new LatestRequest(this.signal);
+    this.requests.reload = new LatestRequest(this.signal);
     this.ready = true;
     await this.reloadNotesForCurrentProps();
   }
 
   private async reloadNotesForCurrentProps() {
-    const signal = this.reloadRequest.start();
-    this.notesRequest.cancel();
-    this.sharedSourcesRequest.cancel();
-    this.selectedSourceRequest.cancel();
+    const signal = this.requests.reload.start();
+    this.requests.notes.cancel();
+    this.requests.sharedSources.cancel();
+    this.requests.selectedSource.cancel();
     const selectedSource = getSourceSelectionFromContext(
       this.currentInputs.sourceContext,
     );
@@ -358,157 +373,11 @@ export class NotesListLogic extends Logic<
     });
   };
 
-  private loadNotes = async (options?: { force?: boolean }) => {
-    const signal = this.notesRequest.start();
-    this.setState({ notesLoadState: "running", notesLoadError: null });
-    try {
-      const references = await this.deps.globalLogic.loadNotesForContentId(
-        this.getResolvedContentEntityId(),
-        this.currentInputs.forceLoadRequestKey != null ||
-          options?.force === true,
-        this.getPublicTokenForNotesLoad(),
-        this.getSharedResourceIdForNotesLoad(),
-        this.currentInputs.sourceContext?.publicNoteId,
-      );
-      if (signal.aborted) return;
-      this.applySharedNoteSourcesFromReferences(references);
-      this.setState({ notesLoadState: "success" });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error("Error loading notes", { error });
-      this.setState({
-        notesLoadState: "error",
-        notesLoadError: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
+  private loadNotes = (options?: { force?: boolean }) =>
+    loadNotesListNotes(this.operations, options);
 
-  private applySharedNoteSources = (
-    sources: SharedNoteSourceListItem[],
-    options: {
-      mergeExisting?: boolean;
-      allowEmpty?: boolean;
-    } = {},
-  ) => {
-    if (sources.length === 0 && options.allowEmpty !== true) {
-      return;
-    }
-
-    const sharedNoteSources = [
-      ...new Map(
-        [
-          ...(options.mergeExisting === true
-            ? this.state.sharedNoteSources
-            : []),
-          ...sources,
-        ].map((source) => [source.sharedResourceId, source]),
-      ).values(),
-    ];
-    const contentEntityId = this.getResolvedContentEntityId();
-    const isAnnotationTarget = this.isCurrentContentEntityAnnotation();
-    const requestedInitialSharedResourceId =
-      this.getInitialSharedSourceSelection(sharedNoteSources);
-    const initialSharedResourceId = requestedInitialSharedResourceId;
-    const selectedSharedResourceId =
-      initialSharedResourceId ??
-      (this.state.selectedSource.type === "sharedResource"
-        ? this.state.selectedSource.sharedResourceId
-        : null);
-    const selectedSourceStillExists =
-      selectedSharedResourceId == null ||
-      selectedSharedResourceId ===
-        this.currentInputs.sourceContext?.sharedResourceId?.trim() ||
-      this.hasCachedSelectedSharedNotesForCurrentContent(
-        selectedSharedResourceId,
-      ) ||
-      sharedNoteSources.some(
-        (source) => source.sharedResourceId === selectedSharedResourceId,
-      );
-
-    this.setState({
-      sharedNoteSources,
-      sharedNoteSourcesByContentEntityId: isAnnotationTarget
-        ? this.state.sharedNoteSourcesByContentEntityId
-        : {
-            ...this.state.sharedNoteSourcesByContentEntityId,
-            [contentEntityId]: sharedNoteSources,
-          },
-      sharedNoteSourcesContentEntityId: isAnnotationTarget
-        ? this.state.sharedNoteSourcesContentEntityId
-        : sharedNoteSources.length > 0
-          ? contentEntityId
-          : null,
-      sharedNoteSourcesLoadState: "success",
-      ...(initialSharedResourceId != null
-        ? {
-            selectedSource: {
-              type: "sharedResource" as const,
-              sharedResourceId: initialSharedResourceId,
-            },
-            selectedSharedSourceNotesLoadState: "pristine" as const,
-          }
-        : {}),
-      ...(selectedSourceStillExists
-        ? {}
-        : {
-            selectedSource: { type: "my" },
-            selectedSharedSourceNotesLoadState: "pristine",
-          }),
-    });
-  };
-
-  private applySharedNoteSourcesFromReferences = (
-    references: ContentReferences | void,
-  ) => {
-    this.applySharedNoteSources(references?.sharedNoteSources ?? [], {
-      mergeExisting: true,
-    });
-  };
-
-  refreshSharedNoteSourcesForCurrentContent = async () => {
-    const currentUserId = this.deps.globalLogic.state.user?.id;
-    if (!currentUserId || this.isCurrentContentEntityAnnotation()) {
-      return;
-    }
-
-    const contentId = this.getResolvedContentEntityId();
-    const contentEntity = this.resolveContentEntityByAnyId(contentId);
-    const externalId =
-      contentEntity != null &&
-      "external_id" in contentEntity &&
-      typeof contentEntity.external_id === "string"
-        ? contentEntity.external_id.trim() || undefined
-        : undefined;
-
-    const signal = this.sharedSourcesRequest.start();
-    this.setState({
-      sharedNoteSourcesLoadState: "running",
-      sharedNoteSourcesLoadError: null,
-    });
-    try {
-      const { sources } =
-        await this.deps.bgModules.search.listSharedNoteSourcesForContent({
-          contentId,
-          ...(externalId ? { externalId } : {}),
-        });
-      if (signal.aborted) return;
-      this.applySharedNoteSources(sources, {
-        mergeExisting: true,
-        allowEmpty: true,
-      });
-      this.setState({ sharedNoteSourcesLoadState: "success" });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error("Error loading shared note sources", {
-        error,
-      });
-      this.setState({
-        sharedNoteSourcesLoadState: "error",
-        sharedNoteSourcesLoadError:
-          error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
+  refreshSharedNoteSourcesForCurrentContent = () =>
+    refreshNotesListSharedSources(this.operations);
 
   private hasCachedMyNotesForCurrentContent = (): boolean => {
     const contentId = this.getResolvedContentEntityId();
@@ -679,7 +548,7 @@ export class NotesListLogic extends Logic<
   };
 
   selectMyNotes = async () => {
-    this.selectedSourceRequest.cancel();
+    this.requests.selectedSource.cancel();
     this.setState({
       selectedSource: { type: "my" },
       isSourceDropdownOpen: false,
@@ -695,126 +564,11 @@ export class NotesListLogic extends Logic<
     await this.loadNotes({ force: true });
   };
 
-  selectSharedNoteSource = async (sharedResourceId: string) => {
-    const signal = this.selectedSourceRequest.start();
-    this.setState({
-      selectedSource: {
-        type: "sharedResource",
-        sharedResourceId,
-      },
-      isSourceDropdownOpen: false,
-      selectedSharedSourceNotesLoadState: "pristine",
-      selectedSharedSourceNotesLoadError: null,
-    });
+  selectSharedNoteSource = (sharedResourceId: string) =>
+    selectNotesListSharedSource(this.operations, sharedResourceId);
 
-    if (this.hasCachedSelectedSharedNotesForCurrentContent(sharedResourceId)) {
-      this.setState({ selectedSharedSourceNotesLoadState: "success" });
-      return;
-    }
-
-    this.setState({
-      selectedSharedSourceNotesLoadState: "running",
-      selectedSharedSourceNotesLoadError: null,
-    });
-    try {
-      const references = await this.deps.globalLogic.loadNotesForContentId(
-        this.getResolvedContentEntityId(),
-        true,
-        this.getPublicTokenForNotesLoad(),
-        sharedResourceId,
-        this.currentInputs.sourceContext?.publicNoteId,
-      );
-      if (signal.aborted) return;
-      this.applySharedNoteSourcesFromReferences(references);
-      this.setState({ selectedSharedSourceNotesLoadState: "success" });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error("Error loading shared notes", {
-        error,
-      });
-      this.setState({
-        selectedSharedSourceNotesLoadState: "error",
-        selectedSharedSourceNotesLoadError:
-          error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
-
-  private getInitialSharedSourceSelection = (
-    sources: SharedNoteSourceListItem[],
-  ): string | undefined => {
-    const sharedResourceId =
-      this.currentInputs.sourceContext?.sharedResourceId?.trim();
-    if (sharedResourceId) {
-      return sharedResourceId;
-    }
-
-    const publicToken = this.currentInputs.sourceContext?.publicToken?.trim();
-    if (!publicToken) {
-      this.initializedPublicTokenSource = null;
-      return undefined;
-    }
-
-    const selectedSource = this.state.selectedSource;
-    if (
-      selectedSource.type === "sharedResource" &&
-      sources.some(
-        (source) => source.sharedResourceId === selectedSource.sharedResourceId,
-      )
-    ) {
-      return selectedSource.sharedResourceId;
-    }
-
-    if (
-      sources.length === 0 ||
-      this.initializedPublicTokenSource === publicToken
-    ) {
-      return undefined;
-    }
-    this.initializedPublicTokenSource = publicToken;
-
-    return sources
-      .slice()
-      .sort(
-        (left, right) =>
-          Date.parse(right.currentUserGrantCreatedAt) -
-          Date.parse(left.currentUserGrantCreatedAt),
-      )[0]?.sharedResourceId;
-  };
-
-  loadCollaborativeAuthorProfiles = async (notes: AnnotationEntity[]) => {
-    const userIds = [
-      ...new Set(
-        notes
-          .map((note) => note.user_id)
-          .filter((userId): userId is string => {
-            return typeof userId === "string" && userId.length > 0;
-          }),
-      ),
-    ];
-
-    if (userIds.length === 0) {
-      return;
-    }
-
-    const requestKey = userIds.slice().sort().join(":");
-    if (this.requestedAuthorProfileKeys.has(requestKey)) {
-      return;
-    }
-    this.requestedAuthorProfileKeys.add(requestKey);
-
-    const signal = this.signal;
-    try {
-      await this.deps.globalLogic.loadPublicUserProfilesByIds(userIds);
-    } catch (error) {
-      this.requestedAuthorProfileKeys.delete(requestKey);
-      if (signal.aborted) return;
-      this.deps.services.logger.error(
-        "Error loading annotation author profiles",
-        { error },
-      );
-    }
-  };
+  loadCollaborativeAuthorProfiles = (notes: AnnotationEntity[]) =>
+    loadNotesListAuthorProfiles(this.operations, notes);
 
   openNestedNotes = (
     contentEntityId: string,

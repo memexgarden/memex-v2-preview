@@ -1,11 +1,20 @@
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
+import type { LatestRequest } from "@/features/cancellation/latest-request";
 import type {
   NotesListDependencies,
   NotesListProps,
   NotesListState,
 } from "../logic-types";
+
+/** The latest requests of the notes list; a new one cancels the last one. */
+export interface NotesListRequests {
+  notes: LatestRequest;
+  sharedSources: LatestRequest;
+  selectedSource: LatestRequest;
+  reload: LatestRequest;
+}
 
 /**
  * The parts of NotesListLogic that its operation functions use. The Logic
@@ -27,4 +36,13 @@ export interface NotesListOperationCore {
   getWritableSelectedSharedResourceId: () => string | undefined;
   getSelectedReferenceCacheKey: () => string;
   setEditMode: (id: string, mode: "edit" | "view") => void;
+  getResolvedContentEntityId: () => string;
+  isCurrentContentEntityAnnotation: () => boolean;
+  getPublicTokenForNotesLoad: () => string | null | undefined;
+  hasCachedSelectedSharedNotes: (sharedResourceId: string) => boolean;
+  requests: NotesListRequests;
+  /** The public token whose newest shared source was selected. */
+  sharedSourceSelection: { initializedPublicToken: string | null };
+  /** The author sets whose profiles are loaded or loading. */
+  requestedAuthorProfileKeys: Set<string>;
 }
