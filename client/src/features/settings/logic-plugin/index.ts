@@ -1,5 +1,4 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/ui/base-logic";
@@ -15,51 +14,26 @@ import type {
   AiRuntimeConnection,
 } from "@app/common/features/ai-runtime";
 import {
-  getHideScrollbarsSetting,
-  maskOpenRouterApiKey,
   isOpenRouterKeyStatusConnection,
-  normalizeAiProviderConnectionSummaries,
-  normalizeExternalAgentLaunchPreference,
   sanitizeUserSettingsForProfileCache,
-  serializeUserSettingsForStorage,
 } from "@app/common/features/users/settings-storage";
-import { hydrateInpageUiSettings } from "@app/common/features/users/inpage-ui-settings";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type {
-  SearchResultDateFormatConfig,
   FeatureFlagsConfig,
   SidebarModeLocalConfig,
   UserSettings,
-  XIntegrationConfig,
-  KindleImportConfig,
 } from "@app/common/features/users/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { isSpecialTagType } from "@app/common/features/page-interactions/constants";
-import {
-  backfillFacebookReelsIntegration,
-  backfillInstagramIntegration,
-  backfillTikTokIntegration,
-  backfillYoutubeShortsIntegration,
-  type PersistedSettingsConfig,
-} from "./social-integrations";
-import {
-  normalizeFeatureFlagSettingsConfig,
-  serializeFeatureFlagSettingsConfig,
-} from "@app/common/features/feature-flags";
-import {
-  normalizeAIChatFavoriteModelIds,
-  normalizeAIChatModelSpeed,
-  normalizeAIChatSelectedModelsMode,
-} from "@app/common/features/ai-chat/utils/selected-models";
-import { normalizeAIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
+import { serializeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
 import { postMobileHotkeyDiagnostic } from "@/features/mobile-browser/ui/hotkey-diagnostics";
 import {
-  normalizeResultTemplateSettings,
-  type ResultTemplatesConfig,
-} from "@app/common/features/result-templates";
+  backfillSettings,
+  buildSettingsConfig,
+  buildSettingsFromStorageConfig,
+} from "../utils/settings-backfill";
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
 
 export type {
@@ -106,30 +80,6 @@ export interface SettingsGlobalLogicPluginDependencies {
     emitDetached(event: SettingsPluginEvent): void;
   };
   isPageReadyForStorageOps(): boolean;
-}
-type StoredPromptTemplateModel = {
-  id: string;
-  name: string;
-};
-function normalizeStoredPromptTemplateModel(
-  value: unknown,
-): StoredPromptTemplateModel | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  if (
-    typeof record.id !== "string" ||
-    record.id.trim().length === 0 ||
-    typeof record.name !== "string" ||
-    record.name.trim().length === 0
-  ) {
-    return null;
-  }
-  return {
-    id: record.id,
-    name: record.name,
-  };
 }
 export class SettingsGlobalLogicPlugin extends LogicPlugin<
   SettingsGlobalLogicPluginDependencies,
@@ -260,7 +210,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
                 event.settings.aiChat.config.aiProviderConnections.filter(
                   (connection) => !isOpenRouterKeyStatusConnection(connection),
                 );
-              const nextState = this.backfillSettings(event.settings);
+              const nextState = backfillSettings(event.settings);
               const currentRuntimeConnections =
                 this.getCurrentAiRuntimeConnectionSummaries();
               const settingsWithAiProviderConnections =
@@ -494,8 +444,8 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       ? sanitizeUserSettingsForProfileCache(storedSettings)
       : storedSettings;
     const nextSettings = user
-      ? this.backfillSettings(sanitizedStoredSettings)
-      : this.backfillSettings(undefined);
+      ? backfillSettings(sanitizedStoredSettings)
+      : backfillSettings(undefined);
     const currentRuntimeConnections =
       this.getCurrentAiRuntimeConnectionSummaries();
     const settingsWithCurrentAiProviderConnections = !user
@@ -596,6 +546,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         afterPending: true,
       });
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cache refresh is logged also when the page has closed.
       this.deps.logger.error(
         "Failed to cache updated AI provider connections",
         { error },
@@ -676,574 +627,6 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     );
     return runMutation;
   }
-  private backfillSettings(
-    storedSettings: UserSettings | null | undefined,
-  ): UserSettings {
-    const storedConfigs = storedSettings
-      ? this.buildSettingsConfig(storedSettings)
-      : {};
-    const shortcuts = this.backfillShortcuts(storedConfigs);
-    const highlightColors = this.backfillHighlightColors(storedConfigs);
-    const searchResultDateFormat =
-      this.backfillSearchResultDateFormat(storedConfigs);
-    const xIntegration = this.backfillXIntegration(storedConfigs);
-    const instagramIntegration = backfillInstagramIntegration(storedConfigs);
-    const tiktokIntegration = backfillTikTokIntegration(storedConfigs);
-    const facebookReelsIntegration =
-      backfillFacebookReelsIntegration(storedConfigs);
-    const youtubeShortsIntegration =
-      backfillYoutubeShortsIntegration(storedConfigs);
-    const aiChat = this.backfillAIChat(storedConfigs);
-    const featureFlags = this.backfillFeatureFlags(storedConfigs);
-    const kindleImport = this.backfillKindleImport(storedConfigs);
-    const resultTemplates = this.backfillResultTemplates(storedConfigs);
-    const inpageUi = hydrateInpageUiSettings(storedConfigs);
-    const mcpServer = this.backfillMcpServer(storedConfigs);
-    const mobileApp = this.backfillMobileApp(storedConfigs);
-    return {
-      mcpConnected: storedSettings?.mcpConnected,
-      shortcuts,
-      highlightColors,
-      searchResultDateFormat,
-      hideScrollbars: getHideScrollbarsSetting(
-        storedConfigs[SETTINGS_CONFIG.hideScrollbars.id],
-      ),
-      xIntegration,
-      instagramIntegration,
-      tiktokIntegration,
-      facebookReelsIntegration,
-      youtubeShortsIntegration,
-      aiChat,
-      featureFlags,
-      kindleImport,
-      resultTemplates,
-      inpageUi,
-      mcpServer,
-      mobileApp,
-    };
-  }
-  private buildSettingsConfig(
-    storedSettings: UserSettings | null | undefined,
-  ): PersistedSettingsConfig {
-    const configs = serializeUserSettingsForStorage(storedSettings);
-    if (storedSettings) {
-      // Runtime connections and joined shortlist details must survive
-      // UI edits; storage omits them when persisting.
-      configs[SETTINGS_CONFIG.aiChat.id] = {
-        ...configs[SETTINGS_CONFIG.aiChat.id],
-        aiProviderConnections:
-          storedSettings.aiChat.config.aiProviderConnections,
-        selectedModelDetails: storedSettings.aiChat.config.selectedModelDetails,
-      };
-    }
-    return configs;
-  }
-  private backfillShortcuts(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["shortcuts"] {
-    const shortcutsId = SETTINGS_CONFIG.shortcuts.id;
-    const storedConfig = storedConfigs[shortcutsId] as
-      | {
-          enabled?: boolean;
-          blocklist?: string[];
-        }
-      | undefined;
-    const defaultConfig = SETTINGS_CONFIG.shortcuts.config;
-    const config = {
-      enabled: storedConfig?.enabled ?? defaultConfig.enabled,
-      blocklist: storedConfig?.blocklist ?? defaultConfig.blocklist,
-    };
-    const actions: UserSettings["shortcuts"]["actions"] = [];
-    for (const actionDefault of SETTINGS_CONFIG.shortcuts.actions) {
-      const actionStored = storedConfigs[actionDefault.id] as
-        | {
-            enabled?: boolean;
-            shortcut?: string[];
-          }
-        | undefined;
-      const actionDefaultConfig = actionDefault.config;
-      const shortcutArray =
-        actionStored?.shortcut ?? actionDefaultConfig.shortcut;
-      const shortcut: [string, string] =
-        shortcutArray && shortcutArray.length >= 2
-          ? [shortcutArray[0], shortcutArray[1]]
-          : [actionDefaultConfig.shortcut[0], actionDefaultConfig.shortcut[1]];
-      actions.push({
-        id: actionDefault.id,
-        label: actionDefault.label,
-        description: actionDefault.description,
-        config: {
-          enabled: actionStored?.enabled ?? actionDefaultConfig.enabled,
-          shortcut,
-        },
-      });
-    }
-    return {
-      id: SETTINGS_CONFIG.shortcuts.id,
-      label: SETTINGS_CONFIG.shortcuts.label,
-      description: SETTINGS_CONFIG.shortcuts.description,
-      config,
-      actions,
-    };
-  }
-  private backfillHighlightColors(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["highlightColors"] {
-    const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
-    const storedConfig = storedConfigs[highlightColorsId] as
-      | {
-          colors?: Record<
-            number,
-            {
-              id: string;
-              label: string;
-              value: string;
-            }
-          >;
-          defaultColor?: number;
-        }
-      | undefined;
-    const defaultConfig = SETTINGS_CONFIG.highlightColors.config;
-    const defaultLocalConfig = SETTINGS_CONFIG.highlightColors.localConfig;
-    const defaultColors = defaultConfig.colors as Record<
-      number,
-      {
-        id: string;
-        label: string;
-        value: string;
-      }
-    >;
-    const storedColors = storedConfig?.colors ?? {};
-    const mergedColors: Record<
-      number,
-      {
-        id: string;
-        label: string;
-        value: string;
-      }
-    > = {};
-    for (const [key, defaultColor] of Object.entries(defaultColors)) {
-      const numKey = Number(key);
-      if (Number.isFinite(numKey)) {
-        const storedColor = storedColors[numKey];
-        mergedColors[numKey] = storedColor ?? defaultColor;
-      }
-    }
-    for (const [key, storedColor] of Object.entries(storedColors)) {
-      const numKey = Number(key);
-      if (Number.isFinite(numKey) && !mergedColors[numKey]) {
-        mergedColors[numKey] = storedColor;
-      }
-    }
-    const localDefaultColor =
-      storedConfig?.defaultColor ?? defaultLocalConfig.defaultColor;
-    const resolvedLocalDefaultColor =
-      typeof localDefaultColor === "number"
-        ? localDefaultColor
-        : defaultLocalConfig.defaultColor;
-    return {
-      id: SETTINGS_CONFIG.highlightColors.id,
-      label: SETTINGS_CONFIG.highlightColors.label,
-      description: SETTINGS_CONFIG.highlightColors.description,
-      config: {
-        colors: mergedColors,
-      },
-      localConfig: {
-        defaultColor: resolvedLocalDefaultColor,
-      },
-    };
-  }
-  private backfillSearchResultDateFormat(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["searchResultDateFormat"] {
-    const searchResultDateFormatId = SETTINGS_CONFIG.searchResultDateFormat.id;
-    const storedConfig = storedConfigs[searchResultDateFormatId] as
-      Partial<SearchResultDateFormatConfig> | undefined;
-    return {
-      id: SETTINGS_CONFIG.searchResultDateFormat.id,
-      label: SETTINGS_CONFIG.searchResultDateFormat.label,
-      description: SETTINGS_CONFIG.searchResultDateFormat.description,
-      config: {
-        shortDatePattern:
-          storedConfig?.shortDatePattern ??
-          SETTINGS_CONFIG.searchResultDateFormat.config.shortDatePattern,
-        longDatePattern:
-          storedConfig?.longDatePattern ??
-          SETTINGS_CONFIG.searchResultDateFormat.config.longDatePattern,
-      },
-    };
-  }
-  private backfillXIntegration(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["xIntegration"] {
-    const xIntegrationId = SETTINGS_CONFIG.xIntegration.id;
-    const storedConfig = storedConfigs[xIntegrationId] as
-      Partial<XIntegrationConfig> | undefined;
-    const enabledSaveTypes = Array.isArray(storedConfig?.enabledSaveTypes)
-      ? Array.from(
-          new Set(storedConfig.enabledSaveTypes.filter(isSpecialTagType)),
-        )
-      : [...SETTINGS_CONFIG.xIntegration.config.enabledSaveTypes];
-    const enabled =
-      typeof storedConfig?.enabled === "boolean"
-        ? storedConfig.enabled
-        : SETTINGS_CONFIG.xIntegration.config.enabled;
-    return {
-      id: SETTINGS_CONFIG.xIntegration.id,
-      label: SETTINGS_CONFIG.xIntegration.label,
-      description: SETTINGS_CONFIG.xIntegration.description,
-      config: {
-        enabled,
-        enabledSaveTypes,
-      },
-    };
-  }
-  private backfillAIChat(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["aiChat"] {
-    const aiChatId = SETTINGS_CONFIG.aiChat.id;
-    const storedConfig = storedConfigs[aiChatId] as
-      | {
-          openRouterApiKey?: string;
-          openRouterApiKeyStatus?: unknown;
-          masterPrompt?: string;
-          selectedModels?: Array<{
-            id?: string;
-            name?: string;
-            contextWindowTokens?: number;
-          }>;
-          selectedModelsMode?: unknown;
-          selectedModelDetails?: OpenRouterModelSummary[];
-          selectedModelId?: string | null;
-          selectedModelSource?: unknown;
-          selectedThinkingLevel?: unknown;
-          selectedSpeed?: unknown;
-          includeWebResults?: unknown;
-          favoriteModelIds?: unknown;
-          externalAgentLaunchPreference?: unknown;
-          aiProviderConnections?: unknown;
-          providerRuntime?: UserSettings["aiChat"]["config"]["providerRuntime"];
-          default_models?: {
-            chat?: unknown;
-          };
-          default_thinking_levels?: {
-            chat?: unknown;
-          };
-        }
-      | undefined;
-    const selectedModels = Array.isArray(storedConfig?.selectedModels)
-      ? storedConfig.selectedModels.filter(
-          (
-            model,
-          ): model is {
-            id: string;
-            name?: string;
-            contextWindowTokens?: number;
-          } =>
-            typeof model?.id === "string" &&
-            model.id.trim().length > 0 &&
-            (model.name == null ||
-              (typeof model.name === "string" &&
-                model.name.trim().length > 0)) &&
-            (model.contextWindowTokens == null ||
-              (typeof model.contextWindowTokens === "number" &&
-                Number.isFinite(model.contextWindowTokens) &&
-                model.contextWindowTokens > 0)),
-        )
-      : SETTINGS_CONFIG.aiChat.config.selectedModels;
-    const selectedModelsMode = normalizeAIChatSelectedModelsMode({
-      storedConfig,
-    });
-    const openRouterApiKey =
-      storedConfig?.openRouterApiKey ??
-      SETTINGS_CONFIG.aiChat.config.openRouterApiKey;
-    const storedOpenRouterStatus =
-      storedConfig?.openRouterApiKeyStatus &&
-      typeof storedConfig.openRouterApiKeyStatus === "object" &&
-      !Array.isArray(storedConfig.openRouterApiKeyStatus)
-        ? (storedConfig.openRouterApiKeyStatus as {
-            valid?: unknown;
-            maskedKey?: unknown;
-            validatedAt?: unknown;
-            invalidatedAt?: unknown;
-            errorMessage?: unknown;
-          })
-        : null;
-    const legacyMaskedOpenRouterKey = maskOpenRouterApiKey(openRouterApiKey);
-    const openRouterApiKeyStatus =
-      typeof storedOpenRouterStatus?.valid === "boolean"
-        ? {
-            valid: storedOpenRouterStatus.valid,
-            maskedKey:
-              typeof storedOpenRouterStatus.maskedKey === "string" &&
-              storedOpenRouterStatus.maskedKey.trim().length > 0
-                ? storedOpenRouterStatus.maskedKey
-                : null,
-            ...(typeof storedOpenRouterStatus.validatedAt === "number" &&
-            Number.isFinite(storedOpenRouterStatus.validatedAt)
-              ? {
-                  validatedAt: storedOpenRouterStatus.validatedAt,
-                }
-              : {}),
-            ...(typeof storedOpenRouterStatus.invalidatedAt === "number" &&
-            Number.isFinite(storedOpenRouterStatus.invalidatedAt)
-              ? {
-                  invalidatedAt: storedOpenRouterStatus.invalidatedAt,
-                }
-              : {}),
-            ...(typeof storedOpenRouterStatus.errorMessage === "string" &&
-            storedOpenRouterStatus.errorMessage.trim().length > 0
-              ? {
-                  errorMessage: storedOpenRouterStatus.errorMessage,
-                }
-              : {}),
-          }
-        : legacyMaskedOpenRouterKey
-          ? {
-              valid: true,
-              maskedKey: legacyMaskedOpenRouterKey,
-            }
-          : null;
-    const masterPrompt =
-      typeof storedConfig?.masterPrompt === "string"
-        ? storedConfig.masterPrompt
-        : SETTINGS_CONFIG.aiChat.config.masterPrompt;
-    const selectedModelId =
-      typeof storedConfig?.selectedModelId === "string"
-        ? storedConfig.selectedModelId
-        : storedConfig?.selectedModelId === null
-          ? null
-          : SETTINGS_CONFIG.aiChat.config.selectedModelId;
-    const storedSelectedModelSource =
-      storedConfig?.selectedModelSource != null &&
-      typeof storedConfig.selectedModelSource === "object" &&
-      !Array.isArray(storedConfig.selectedModelSource)
-        ? (storedConfig.selectedModelSource as {
-            type?: unknown;
-            connectionId?: unknown;
-          })
-        : null;
-    const selectedModelSource =
-      storedSelectedModelSource?.type === "openrouter"
-        ? ({
-            type: "openrouter",
-          } as const)
-        : storedSelectedModelSource?.type === "provider_runtime" &&
-            typeof storedSelectedModelSource.connectionId === "string" &&
-            storedSelectedModelSource.connectionId.trim().length > 0
-          ? ({
-              type: "provider_runtime",
-              connectionId: storedSelectedModelSource.connectionId,
-            } as const)
-          : null;
-    const selectedThinkingLevel =
-      normalizeAIThinkingLevel(storedConfig?.selectedThinkingLevel) ??
-      (storedConfig?.selectedThinkingLevel === null
-        ? null
-        : SETTINGS_CONFIG.aiChat.config.selectedThinkingLevel);
-    const selectedSpeed = normalizeAIChatModelSpeed(
-      storedConfig?.selectedSpeed,
-    );
-    const includeWebResults = storedConfig?.includeWebResults !== false;
-    const favoriteModelIds = normalizeAIChatFavoriteModelIds({
-      storedFavoriteModelIds: storedConfig?.favoriteModelIds,
-      selectedModels,
-      selectedModelsMode,
-    });
-    const externalAgentLaunchPreference =
-      normalizeExternalAgentLaunchPreference(
-        storedConfig?.externalAgentLaunchPreference,
-      );
-    const aiProviderConnections = normalizeAiProviderConnectionSummaries(
-      storedConfig?.aiProviderConnections,
-    );
-    const hasStoredAIChatDefaultModels = storedConfig?.default_models != null;
-    const storedAIChatDefaultModel = normalizeStoredPromptTemplateModel(
-      storedConfig?.default_models?.chat,
-    );
-    const defaultAIChatModel = hasStoredAIChatDefaultModels
-      ? storedAIChatDefaultModel
-      : selectedModelId
-        ? (() => {
-            const selectedModel = selectedModels.find(
-              (model) => model.id === selectedModelId,
-            );
-            return {
-              id: selectedModelId,
-              name: selectedModel?.name?.trim() || selectedModelId,
-            };
-          })()
-        : SETTINGS_CONFIG.aiChat.config.default_models.chat;
-    const defaultAIChatThinkingLevel =
-      normalizeAIThinkingLevel(storedConfig?.default_thinking_levels?.chat) ??
-      SETTINGS_CONFIG.aiChat.config.default_thinking_levels.chat;
-    return {
-      ...SETTINGS_CONFIG.aiChat,
-      config: {
-        ...SETTINGS_CONFIG.aiChat.config,
-        openRouterApiKey,
-        openRouterApiKeyStatus,
-        masterPrompt,
-        selectedModels,
-        selectedModelsMode,
-        selectedModelDetails: storedConfig?.selectedModelDetails,
-        selectedModelId,
-        selectedModelSource,
-        selectedThinkingLevel,
-        selectedSpeed,
-        includeWebResults,
-        favoriteModelIds,
-        externalAgentLaunchPreference,
-        aiProviderConnections,
-        providerRuntime: {
-          ...SETTINGS_CONFIG.aiChat.config.providerRuntime,
-          ...storedConfig?.providerRuntime,
-          connections: {
-            ...SETTINGS_CONFIG.aiChat.config.providerRuntime.connections,
-            ...storedConfig?.providerRuntime?.connections,
-          },
-        },
-        default_models: {
-          chat: defaultAIChatModel,
-        },
-        default_thinking_levels: {
-          chat: defaultAIChatThinkingLevel,
-        },
-      },
-    };
-  }
-  private backfillFeatureFlags(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["featureFlags"] {
-    const featureFlagsId = SETTINGS_CONFIG.featureFlags.id;
-    const storedConfig = storedConfigs[featureFlagsId] as
-      Partial<FeatureFlagsConfig> | undefined;
-    return {
-      ...SETTINGS_CONFIG.featureFlags,
-      config: normalizeFeatureFlagSettingsConfig(storedConfig),
-    };
-  }
-  private backfillKindleImport(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["kindleImport"] {
-    const kindleImportId = SETTINGS_CONFIG.kindleImport.id;
-    const storedConfig = storedConfigs[kindleImportId] as
-      Partial<KindleImportConfig> | undefined;
-    const defaultConfig = SETTINGS_CONFIG.kindleImport.config;
-    const syncsPerDay =
-      typeof storedConfig?.syncsPerDay === "number" &&
-      Number.isFinite(storedConfig.syncsPerDay)
-        ? Math.max(1, Math.min(24, Math.round(storedConfig.syncsPerDay)))
-        : defaultConfig.syncsPerDay;
-    const marketplaceDomain =
-      typeof storedConfig?.marketplaceDomain === "string" ||
-      storedConfig?.marketplaceDomain === null
-        ? storedConfig.marketplaceDomain
-        : defaultConfig.marketplaceDomain;
-    const lastSyncAt =
-      typeof storedConfig?.lastSyncAt === "string" ||
-      storedConfig?.lastSyncAt === null
-        ? storedConfig.lastSyncAt
-        : defaultConfig.lastSyncAt;
-    return {
-      ...SETTINGS_CONFIG.kindleImport,
-      config: {
-        enabled: storedConfig?.enabled ?? defaultConfig.enabled,
-        syncsPerDay,
-        marketplaceDomain,
-        lastSyncAt,
-        status: storedConfig?.status ?? defaultConfig.status,
-        errorMessage: storedConfig?.errorMessage ?? defaultConfig.errorMessage,
-      },
-    };
-  }
-  private backfillResultTemplates(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["resultTemplates"] {
-    const storedConfig = storedConfigs[SETTINGS_CONFIG.resultTemplates.id] as
-      Partial<ResultTemplatesConfig> | undefined;
-    return {
-      ...SETTINGS_CONFIG.resultTemplates,
-      config: {
-        templates: normalizeResultTemplateSettings(storedConfig?.templates),
-      },
-    };
-  }
-  private backfillMcpServer(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["mcpServer"] {
-    const mcpServerId = SETTINGS_CONFIG.mcpServer.id;
-    const storedConfig = storedConfigs[mcpServerId] as {
-      apiKey?: string;
-    };
-    return {
-      ...SETTINGS_CONFIG.mcpServer,
-      config: {
-        ...SETTINGS_CONFIG.mcpServer.config,
-        ...storedConfig,
-      },
-    };
-  }
-  private backfillMobileApp(
-    storedConfigs: PersistedSettingsConfig,
-  ): UserSettings["mobileApp"] {
-    const storedConfig = storedConfigs[SETTINGS_CONFIG.mobileApp.id] as
-      | {
-          lastSeenAt?: unknown;
-        }
-      | undefined;
-    return {
-      ...SETTINGS_CONFIG.mobileApp,
-      config: {
-        lastSeenAt:
-          typeof storedConfig?.lastSeenAt === "string"
-            ? storedConfig.lastSeenAt
-            : null,
-      },
-    };
-  }
-  private async buildFromStorageConfig(
-    storedConfigs: PersistedSettingsConfig,
-  ): Promise<UserSettings> {
-    const shortcuts = this.backfillShortcuts(storedConfigs);
-    const highlightColors = this.backfillHighlightColors(storedConfigs);
-    const searchResultDateFormat =
-      this.backfillSearchResultDateFormat(storedConfigs);
-    const xIntegration = this.backfillXIntegration(storedConfigs);
-    const instagramIntegration = backfillInstagramIntegration(storedConfigs);
-    const tiktokIntegration = backfillTikTokIntegration(storedConfigs);
-    const facebookReelsIntegration =
-      backfillFacebookReelsIntegration(storedConfigs);
-    const youtubeShortsIntegration =
-      backfillYoutubeShortsIntegration(storedConfigs);
-    const aiChat = this.backfillAIChat(storedConfigs);
-    const featureFlags = this.backfillFeatureFlags(storedConfigs);
-    const kindleImport = this.backfillKindleImport(storedConfigs);
-    const resultTemplates = this.backfillResultTemplates(storedConfigs);
-    const inpageUi = hydrateInpageUiSettings(storedConfigs);
-    const mcpServer = this.backfillMcpServer(storedConfigs);
-    const mobileApp = this.backfillMobileApp(storedConfigs);
-    return {
-      shortcuts,
-      highlightColors,
-      searchResultDateFormat,
-      hideScrollbars: getHideScrollbarsSetting(
-        storedConfigs[SETTINGS_CONFIG.hideScrollbars.id],
-      ),
-      xIntegration,
-      instagramIntegration,
-      tiktokIntegration,
-      facebookReelsIntegration,
-      youtubeShortsIntegration,
-      aiChat,
-      featureFlags,
-      kindleImport,
-      resultTemplates,
-      inpageUi,
-      mcpServer,
-      mobileApp,
-    };
-  }
   updateSettings = async (settings: UserSettings) => {
     // TODO: Only checks reference equality - check values instead
     const hasHighlightColorsChanged =
@@ -1251,7 +634,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       settings.highlightColors?.config.colors;
     const persistedSettings =
       await this.dependencies.settings.updateSettings(settings);
-    const nextState = this.backfillSettings(persistedSettings);
+    const nextState = backfillSettings(persistedSettings);
     this.rebindShortcutsForNextState(nextState);
     this.setState({
       settings: nextState,
@@ -1269,12 +652,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): Promise<void> {
     await this.enqueueMutation(async () => {
       const currentState = this.state;
-      const storedConfigs = this.buildSettingsConfig(currentState.settings);
+      const storedConfigs = buildSettingsConfig(currentState.settings);
       storedConfigs[settingId] = {
         ...storedConfigs[settingId],
         ...config,
       };
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
@@ -1346,12 +729,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   async updateFeatureFlagConfig(config: FeatureFlagsConfig): Promise<void> {
     await this.enqueueMutation(async () => {
       const currentState = this.state;
-      const storedConfigs = this.buildSettingsConfig(currentState.settings);
+      const storedConfigs = buildSettingsConfig(currentState.settings);
       storedConfigs[SETTINGS_CONFIG.featureFlags.id] =
         serializeFeatureFlagSettingsConfig({
           config,
         });
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
@@ -1474,7 +857,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       if (!currentState) {
         return;
       }
-      const storedConfigs = this.buildSettingsConfig(currentState.settings);
+      const storedConfigs = buildSettingsConfig(currentState.settings);
       const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
       const currentConfig = storedConfigs[highlightColorsId] as
         | {
@@ -1511,7 +894,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         ...storedConfigs[highlightColorsId],
         colors: updatedColors,
       };
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
@@ -1564,12 +947,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         return;
       }
       const sidebarModeId = "sidebarMode";
-      const storedConfigs = this.buildSettingsConfig(settings);
+      const storedConfigs = buildSettingsConfig(settings);
       storedConfigs[sidebarModeId] = {
         ...storedConfigs[sidebarModeId],
         ...config,
       };
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
@@ -1582,12 +965,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         return;
       }
       const sidebarTriggerId = "sidebarTrigger";
-      const storedConfigs = this.buildSettingsConfig(settings);
+      const storedConfigs = buildSettingsConfig(settings);
       storedConfigs[sidebarTriggerId] = {
         ...storedConfigs[sidebarTriggerId],
         position,
       };
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
@@ -1600,12 +983,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         return;
       }
       const sidebarTriggerId = "sidebarTrigger";
-      const storedConfigs = this.buildSettingsConfig(settings);
+      const storedConfigs = buildSettingsConfig(settings);
       storedConfigs[sidebarTriggerId] = {
         ...storedConfigs[sidebarTriggerId],
         size,
       };
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
@@ -1616,12 +999,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         return;
       }
       const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
-      const storedConfigs = this.buildSettingsConfig(settings);
+      const storedConfigs = buildSettingsConfig(settings);
       storedConfigs[highlightColorsId] = {
         ...storedConfigs[highlightColorsId],
         defaultColor,
       };
-      const updated = await this.buildFromStorageConfig(storedConfigs);
+      const updated = await buildSettingsFromStorageConfig(storedConfigs);
       await this.updateSettings(updated);
     });
   }
