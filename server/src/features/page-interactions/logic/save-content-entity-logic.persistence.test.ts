@@ -30,6 +30,9 @@ describe("the rows that a save writes", () => {
     await expect(save(backend, { data: page })).rejects.toThrow(
       "Authentication required",
     );
+    await expect(
+      save(backend, { data: page, skipUserLibrary: true }),
+    ).rejects.toThrow("Authentication required");
     await save(backend, {
       data: page,
       skipUserLibrary: true,
@@ -99,6 +102,9 @@ describe("the rows that a save writes", () => {
     const { entity } = await save(backend, { data: copy });
 
     expect(entity).toMatchObject({ contentEntityId: personalId });
+    expect(
+      backend.inputsOf(storage("getDirectContentEntitiesByIds"))[0],
+    ).toEqual([[personalId], { user_id: TEST_USER_ID }]);
     expect(
       backend.inputsOf(storage("assignContentOwnerIfUnownedOrMatching")),
     ).toEqual([

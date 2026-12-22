@@ -420,8 +420,11 @@ describe("a save with a video to transcribe", () => {
     expect(
       backend
         .inputsOf(processing("waitForContentProcessingStage"))
-        .map(({ requestId }) => requestId),
-    ).toEqual(["media-1", "media-2"]);
+        .map(({ requestId, stage }) => [requestId, stage]),
+    ).toEqual([
+      ["media-1", "enrichment"],
+      ["media-2", "enrichment"],
+    ]);
     expect(
       backend.inputsOf(processing("markContentProcessingStageCompleted")).at(-1)
         ?.resultPatch,
@@ -434,6 +437,36 @@ describe("a save with a video to transcribe", () => {
     });
     expect(backend.inputsOf(SCHEDULE_INDEX)).toHaveLength(1);
     expect(backend.inputsOf("invokeRegisteredFunction")).toHaveLength(1);
+  });
+
+  test("waits for the transcription and returns the stored post", async () => {
+    const backend = createTestSaveContentBackend({
+      respond: {
+        ...queuedTranscription,
+        [ENRICH]: async () => ({ entity: { title: "Enriched" } }),
+        "storage.pageInteractions.getContentEntitiesByIds": async () => [
+          { text: "Stored text", title: "Stored" },
+        ],
+      },
+    });
+
+    const { entity } = await save(backend, {
+      data: reel,
+      waitForEnrichment: true,
+    });
+
+    expect(backend.inputsOf(ENRICH)[0]).toMatchObject({
+      waitForEnrichment: true,
+      skipMediaTranscription: true,
+      deferIndexing: true,
+      deferProcessingStageCompletion: true,
+    });
+    expect(entity).toMatchObject({
+      title: "Stored",
+      text: "Stored text",
+      contentEntityId: TEST_STORED_CONTENT_ID,
+    });
+    expect(backend.inputsOf(SCHEDULE_INDEX)).toHaveLength(1);
   });
 
   test("records and reports a transcription worker that does not start", async () => {

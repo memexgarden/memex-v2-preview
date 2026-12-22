@@ -225,6 +225,33 @@ describe("the content that a save fetches", () => {
     },
   );
 
+  test("refreshes a stored X post without media and keeps the media of the page", async () => {
+    const photo = { type: "image", original_url: "https://example.com/p.png" };
+    const backend = createTestSaveContentBackend({
+      respond: {
+        [STORED]: async () => ({ id: storedId, type: "twitter", media: [] }),
+        "social.getTweetSaveData": async () => ({
+          entity: {
+            type: "twitter",
+            external_id: "20",
+            text: "New text",
+            media: [],
+          },
+        }),
+      },
+    });
+
+    await saveContentEntity(
+      payload("twitter", "https://x.com/jack/status/20", { media: [photo] }),
+      backend.deps,
+    );
+
+    expect(backend.inputsOf(UPDATE).map(({ data }) => data)).toEqual([
+      expect.objectContaining({ text: "New text" }),
+      { media: [expect.objectContaining(photo)] },
+    ]);
+  });
+
   test("keeps a complete stored X profile as it is", async () => {
     const backend = createTestSaveContentBackend({
       respond: {
