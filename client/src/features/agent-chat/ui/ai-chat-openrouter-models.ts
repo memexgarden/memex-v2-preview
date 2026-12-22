@@ -103,6 +103,7 @@ export async function saveOpenRouterKeyAndLoadModels(
         availableModelsLoadState: "error",
         availableModelsLoadError: message,
       });
+      // Rule W: the failed key save is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -256,9 +257,11 @@ export async function refreshSelectedModelMetadata(
     if (!refreshesAll) return;
   }
   if (ctx.getState().providerRuntimeModelsLoadState === "running") return;
+  const signal = ctx.getSignal();
   await loadProviderRuntimeModels(ctx, undefined, {
     refresh: refreshesAll ? true : (railId as AiRuntimeProvider),
   }).catch((error: unknown) => {
+    if (signal.aborted) return;
     // The picker shows the failure; this only reports it.
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
