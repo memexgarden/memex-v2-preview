@@ -1,20 +1,4 @@
 import {
-  type AnnotationEntity,
-  type ContentEntity,
-  type ContentEntityReference,
-  type DrawingSelectorEntity,
-  filterContentEntityReferences,
-  getContentEntityReferenceIds,
-  type ImageContentEntity,
-  type ImageSelectorEntity,
-  type PdfContentEntity,
-  type PdfDrawingStroke,
-  type SelectorEntity,
-  type TextChunkSelectorEntity,
-  type TextSelectorEntity,
-  toContentEntityReferences,
-} from "@app/common/features/page-interactions/types";
-import {
   type AnnotationCapability,
   type DocumentManagerCapability,
   type FullscreenCapability,
@@ -40,40 +24,86 @@ import {
   type ZoomLevel,
 } from "@embedpdf/react-pdf-viewer";
 import {
+  type AnnotationEntity,
+  type ContentEntity,
+  type ContentEntityReference,
+  type DrawingSelectorEntity,
+  filterContentEntityReferences,
+  getContentEntityReferenceIds,
+  type ImageContentEntity,
+  type ImageSelectorEntity,
+  type PdfDrawingStroke,
+  type SelectorEntity,
+  type TextChunkSelectorEntity,
+  type TextSelectorEntity,
+  toContentEntityReferences,
+} from "@app/common/features/page-interactions/types";
+import {
   MatchFlag,
-  PdfAnnotationBorderStyle,
   type PdfAnnotationObject,
-  PdfAnnotationSubtype,
   type PdfEngineError,
   type Rect,
 } from "@embedpdf/models";
-import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
-import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
 import type { JSONContent } from "@tiptap/core";
 import { getAnnotationReferenceContentIds } from "@app/common/features/annotations/util/reference-content-ids";
-import {
-  isUuidString,
-  mapImageContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
-import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { Command, CommandsCapability } from "@embedpdf/plugin-commands";
 import type { Selector } from "@/features/annotations/types/api";
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import { type FC, type MutableRefObject, useEffect } from "react";
 import type { CaptureCapability } from "@embedpdf/plugin-capture";
 import type { ScrollState } from "@embedpdf/plugin-scroll";
+import { generateUUID } from "@app/common/utils/generate-uuid";
+import { mapImageContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import type { HighlightElement } from "@/features/annotations/highlighter";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
+import {
+  getEmbedPdfAnnotationClientRect,
+  getEmbedPdfTextSelectionClientRect,
+  getEmbedPdfViewportElement,
+  type PdfSelectionClientRect,
+} from "../utils/embedpdf-client-rects";
+import {
+  applyEmbedPdfAnnotationAppearancePatch,
+  buildEmbedPdfAnnotationColorPatch,
+  buildEmbedPdfAnnotationSyncPatch,
+  type EmbedPdfHighlightAnnotationDraft,
+  mergeEmbedPdfAnnotationAppearancePatch,
+} from "../utils/embedpdf-annotation-appearance";
 import type {
-  PdfTextMarkupStyle,
-  PdfToolbarControls,
-  PdfToolbarTool,
-  ViewerBackendRenderProps,
-} from "../../../types";
-import type { PdfViewerDocument } from "../resolve";
+  ActiveEmbedPdfTextSelection,
+  CachedEmbedPdfTextSelection,
+  EmbedPdfAnnotationSelectionReader,
+  PdfDocumentRendererProps,
+  PendingEmbedPdfAnnotationAppearancePatch,
+  PendingEmbedPdfImageSelection,
+  PendingEmbedPdfNativeTextSelectionAction,
+  PersistedEmbedPdfSelector,
+} from "../utils/pdf-renderer-types";
+import {
+  getAnnotationMemexSelectorId,
+  getDirectEmbedPdfSelectorIdCandidates,
+  getMemexPdfSelectorTarget,
+  getPdfAnnotationSelectorId,
+  getPdfAnnotationSelectorIdForPersistence,
+  getSelectedMemexPdfSelectorIds,
+  getSelectedMemexPdfSelectorTargets,
+  getTextMarkupSelectorIdFromAnnotationId,
+} from "../utils/embedpdf-selector-ids";
+import {
+  type EmbedPdfRectangleAnnotation,
+  getPdfTextMarkupSubtype,
+  getPdfTextMarkupType,
+  isPaintedPdfAnnotation,
+  isRectLikeAnnotation,
+  isTextMarkupAnnotation,
+} from "../utils/embedpdf-annotation-kinds";
+import {
+  getEmbedPdfActiveDocumentId,
+  getEmbedPdfCapability,
+} from "../utils/embedpdf-capabilities";
 import {
   buildEmbedPdfAnnotationsFromMemexSelector,
   buildEmbedPdfHighlightAnnotationsFromMemexSelector,
@@ -83,15 +113,19 @@ import {
   nativeAnnotationToSelectors,
 } from "../embedpdf-annotations";
 import {
-  getEmbedPdfAnnotationClientRect,
-  getEmbedPdfTextSelectionClientRect,
-  getEmbedPdfViewportElement,
-  type PdfSelectionClientRect,
-} from "../utils/embedpdf-client-rects";
+  getFocusedPdfSelectorColor,
+  getHighlightColorValue,
+  getPdfAnnotationColorId,
+} from "../utils/pdf-highlight-colors";
+import type { PdfTextMarkupStyle, PdfToolbarControls } from "../../../types";
 import {
-  getEmbedPdfActiveDocumentId,
-  getEmbedPdfCapability,
-} from "../utils/embedpdf-capabilities";
+  applyEmbedPdfAnnotationColorDefaults,
+  applyEmbedPdfAnnotationEditorState,
+  getAnnotationToolbarTool,
+  getEmbedPdfAnnotationToolId,
+  PDF_ANNOTATION_TOOL_IDS,
+  PDF_SHAPE_TOOL_IDS,
+} from "../utils/embedpdf-annotation-tools";
 import {
   buildPdfUnsavedReference,
   getPdfSelectorTargetContentId,
@@ -130,10 +164,6 @@ import {
 } from "../utils/pdf-drawing-scroll-lock";
 import { createEmbedPdfViewerConfig } from "../utils/embedpdf-viewer-config";
 
-type PdfDocumentRendererProps = ViewerBackendRenderProps<
-  PdfContentEntity,
-  PdfViewerDocument
->;
 const PDF_MEMEX_SELECTION_COMMAND_IDS = {
   highlight: "memex:selection:highlight",
   note: "memex:selection:note",
@@ -197,65 +227,11 @@ registerIcons({
     ],
   },
 });
-const PDF_ANNOTATION_TOOL_IDS = [
-  "highlight",
-  "underline",
-  "strikeout",
-  "squiggly",
-  "ink",
-  "inkHighlighter",
-  "textComment",
-  "freeText",
-];
-const PDF_SHAPE_TOOL_IDS = [
-  "square",
-  "circle",
-  "line",
-  "lineArrow",
-  "polyline",
-  "polygon",
-];
-const PDF_COLORABLE_TOOL_IDS = [
-  ...PDF_ANNOTATION_TOOL_IDS,
-  ...PDF_SHAPE_TOOL_IDS,
-];
-const PDF_INSERT_TOOL_IDS = new Set([
-  "insertText",
-  "replaceText",
-  "freeTextCallout",
-  "stamp",
-  "link",
-]);
 const PDF_ANNOTATION_HISTORY_TOPIC = "annotations";
-const PDF_IMAGE_SELECTION_STROKE_WIDTH = 4;
-const PDF_IMAGE_SELECTION_OPACITY = 0.5;
-const PDF_TRANSPARENT_ANNOTATION_FILL = "transparent";
 
 type PdfImageSelectionTarget = {
   targetElement: HTMLElement;
   cleanup?: () => void;
-};
-
-type ActiveEmbedPdfTextSelection = {
-  selectionId: string;
-  documentId: string;
-};
-
-type CachedEmbedPdfTextSelection = {
-  documentId: string;
-  data: EmbedPdfTextSelectionData;
-};
-
-type EmbedPdfRectangleAnnotation = Extract<
-  PdfAnnotationObject,
-  { type: PdfAnnotationSubtype.SQUARE }
->;
-
-type PendingEmbedPdfImageSelection = {
-  selectionId: string;
-  documentId: string;
-  annotation: PdfAnnotationObject;
-  hasBeenSelected?: boolean;
 };
 
 type SelectedEmbedPdfSelectorColorTarget = {
@@ -280,10 +256,6 @@ type PdfSelectorColorMenuState = {
     }
 );
 
-type EmbedPdfHighlightAnnotationDraft = ReturnType<
-  typeof buildEmbedPdfAnnotationsFromMemexSelector
->[number];
-
 type EmbedPdfAnnotationCreator = {
   forDocument(documentId: string): {
     getAnnotationById(id: string): unknown;
@@ -301,47 +273,9 @@ type EmbedPdfAnnotationCreator = {
   };
 };
 
-type EmbedPdfAnnotationSelectionReader = {
-  getSelectedAnnotations(): Array<TrackedAnnotation<PdfAnnotationObject>>;
-  getAnnotations(): Array<TrackedAnnotation<PdfAnnotationObject>>;
-  updateAnnotations(
-    annotations: Array<{
-      pageIndex: number;
-      id: string;
-      patch: Partial<PdfAnnotationObject>;
-    }>,
-  ): void;
-  deleteAnnotations(
-    annotations: Array<{
-      pageIndex: number;
-      id: string;
-    }>,
-    documentId?: string,
-  ): void;
-};
-
 type EmbedPdfAnnotationScroller = {
   getAnnotations(): Array<TrackedAnnotation<PdfAnnotationObject>>;
   selectAnnotation?: (pageIndex: number, annotationId: string) => void;
-};
-
-type PendingEmbedPdfTextMarkupRecolor = {
-  selectorId: string;
-  annotationIds: Set<string>;
-};
-
-type PendingEmbedPdfAnnotationAppearancePatch = {
-  color?: string;
-  textMarkupStyle?: PdfTextMarkupStyle;
-};
-
-type PendingEmbedPdfNativeTextSelectionAction = {
-  selectionId: string;
-  documentId: string;
-  openEditor?: boolean;
-  addToActiveEditor?: boolean;
-  addToAi?: boolean;
-  shiftKey?: boolean;
 };
 
 type PdfSelectorDeletionContext = {
@@ -375,36 +309,6 @@ type EmbedPdfImageSnapshot = {
   width: number;
   height: number;
 };
-
-function getHighlightColorValue(params: {
-  color?: number;
-  userId?: string | null;
-  context: PdfDocumentRendererProps["context"];
-}): string {
-  const colorId = params.color ?? 1;
-  const userId = params.userId?.trim();
-  const currentUserId = params.context.globalLogic.state.user?.id?.trim();
-  if (colorId === 1 && userId && userId !== currentUserId) {
-    return (
-      params.context.globalLogic.state.publicUserProfilesById?.[userId]
-        ?.color ?? getAnonymousUserColor(userId)
-    );
-  }
-
-  const colors =
-    params.context.globalLogic.plugins.settings.state.settings?.highlightColors
-      .config.colors ?? DEFAULT_HIGHLIGHT_COLORS;
-  const colorsArray = Array.isArray(colors)
-    ? colors
-    : Object.values(
-        colors as Record<string, { id: string; label: string; value: string }>,
-      );
-
-  return (
-    colorsArray.find((color) => Number(color.id) === colorId)?.value ??
-    DEFAULT_HIGHLIGHT_COLORS[1].value
-  );
-}
 
 function buildPdfTextSelectionReferenceNote(selectorId: string): JSONContent {
   return {
@@ -450,53 +354,6 @@ function cacheEmbedPdfSelectorReference(params: {
       tagIds: [],
     },
   });
-}
-
-function isRectLikeAnnotation(
-  annotation: PdfAnnotationObject,
-): annotation is EmbedPdfRectangleAnnotation {
-  return annotation.type === PdfAnnotationSubtype.SQUARE;
-}
-
-function isPaintedPdfAnnotation(annotation: PdfAnnotationObject): boolean {
-  return (
-    annotation.type === PdfAnnotationSubtype.HIGHLIGHT ||
-    annotation.type === PdfAnnotationSubtype.UNDERLINE ||
-    annotation.type === PdfAnnotationSubtype.STRIKEOUT ||
-    annotation.type === PdfAnnotationSubtype.SQUIGGLY ||
-    annotation.type === PdfAnnotationSubtype.SQUARE ||
-    annotation.type === PdfAnnotationSubtype.CIRCLE ||
-    annotation.type === PdfAnnotationSubtype.LINE ||
-    annotation.type === PdfAnnotationSubtype.POLYLINE ||
-    annotation.type === PdfAnnotationSubtype.POLYGON ||
-    annotation.type === PdfAnnotationSubtype.INK ||
-    annotation.type === PdfAnnotationSubtype.FREETEXT ||
-    annotation.type === PdfAnnotationSubtype.TEXT ||
-    annotation.type === PdfAnnotationSubtype.STAMP
-  );
-}
-
-function getAnnotationMemexSelectorId(
-  annotation: PdfAnnotationObject,
-): string | null {
-  const custom =
-    annotation.custom != null && typeof annotation.custom === "object"
-      ? (annotation.custom as { memexSelectorId?: unknown })
-      : null;
-  return typeof custom?.memexSelectorId === "string"
-    ? custom.memexSelectorId
-    : null;
-}
-
-function getTextMarkupSelectorIdFromAnnotationId(
-  annotationId: string,
-): string | null {
-  const match = /^(.*):(\d+):(\d+)$/.exec(annotationId);
-  return match != null ? match[1] : null;
-}
-
-function getPdfAnnotationSelectorId(annotation: PdfAnnotationObject): string {
-  return getAnnotationMemexSelectorId(annotation) ?? annotation.id;
 }
 
 function getEmbedPdfNotesForSelector(params: {
@@ -667,21 +524,6 @@ function removeEmbedPdfSelectorReferencesFromNote(params: {
   return removeReferences(params.note) ?? { type: "doc", content: [] };
 }
 
-function getPdfAnnotationSelectorIdForPersistence(
-  annotation: PdfAnnotationObject,
-): string {
-  const memexSelectorId = getAnnotationMemexSelectorId(annotation);
-  if (memexSelectorId) {
-    return memexSelectorId;
-  }
-
-  if (isUuidString(annotation.id)) {
-    return annotation.id;
-  }
-
-  return generateUUID();
-}
-
 export function shouldPersistEmbedPdfAnnotationEvent(event: {
   type: string;
   committed?: boolean;
@@ -749,69 +591,6 @@ function removePdfSelectorFromViewerState(params: {
   selectorId: string;
 }): void {
   params.context.globalLogic.removeViewerSelectorFromCache(params.selectorId);
-}
-
-export function getSelectedMemexPdfSelectorIds(params: {
-  annotation: Pick<EmbedPdfAnnotationSelectionReader, "getSelectedAnnotations">;
-  contentEntities: Record<string, ContentEntity | undefined>;
-}): string[] {
-  const selectedSelectorIds = getSelectedMemexPdfSelectorTargets(params).map(
-    (target) => target.selectorId,
-  );
-
-  return [...new Set(selectedSelectorIds)];
-}
-
-export function getSelectedMemexPdfSelectorTargets(params: {
-  annotation: Pick<EmbedPdfAnnotationSelectionReader, "getSelectedAnnotations">;
-  contentEntities: Record<string, ContentEntity | undefined>;
-}): Array<{ selectorId: string; annotation: PdfAnnotationObject }> {
-  return params.annotation
-    .getSelectedAnnotations()
-    .flatMap((selectedAnnotation) => {
-      const target = getMemexPdfSelectorTarget({
-        annotation: selectedAnnotation.object,
-        contentEntities: params.contentEntities,
-      });
-
-      return target ? [target] : [];
-    });
-}
-
-function getMemexPdfSelectorTarget(params: {
-  annotation: PdfAnnotationObject;
-  contentEntities: Record<string, ContentEntity | undefined>;
-}): { selectorId: string; annotation: PdfAnnotationObject } | null {
-  const selectorId = getPdfAnnotationSelectorId(params.annotation);
-  const entity = params.contentEntities[selectorId];
-  if (entity?.type === "selector") {
-    return {
-      selectorId,
-      annotation: params.annotation,
-    };
-  }
-
-  const memexSelectorId = getAnnotationMemexSelectorId(params.annotation);
-  if (memexSelectorId) {
-    return {
-      selectorId: memexSelectorId,
-      annotation: params.annotation,
-    };
-  }
-
-  const parsedSelectorId = getTextMarkupSelectorIdFromAnnotationId(selectorId);
-  const parsedSelector = parsedSelectorId
-    ? params.contentEntities[parsedSelectorId]
-    : undefined;
-
-  if (!parsedSelectorId || parsedSelector?.type !== "selector") {
-    return null;
-  }
-
-  return {
-    selectorId: parsedSelectorId,
-    annotation: params.annotation,
-  };
 }
 
 export async function deleteSelectedMemexPdfSelectors(params: {
@@ -975,26 +754,6 @@ export function scrollEmbedPdfToSelector(params: {
   return true;
 }
 
-export function getFocusedPdfSelectorColor(params: {
-  colorValue: string;
-  colorUtils: PdfDocumentRendererProps["context"]["uiCapabilities"]["annotations"]["colorUtils"];
-}): string {
-  const rgb = params.colorUtils.parseRgb(params.colorValue);
-  if (!rgb) {
-    return params.colorValue;
-  }
-
-  const [h, s, l] = params.colorUtils.rgbToHsl(rgb.r, rgb.g, rgb.b);
-  const focusedSaturation = Math.min(100, s + 18);
-  const focusedLightness = Math.max(0, l - 8);
-  const [r, g, b] = params.colorUtils.hslToRgb(
-    h,
-    focusedSaturation,
-    focusedLightness,
-  );
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
 export function syncFocusedEmbedPdfSelectorColors(params: {
   annotation: EmbedPdfAnnotationSelectionReader;
   previousFocusedSelectorIds: Set<string>;
@@ -1046,118 +805,6 @@ export function syncFocusedEmbedPdfSelectorColors(params: {
       }),
     });
   }
-}
-
-function getPdfAnnotationColorId(params: {
-  annotation: PdfAnnotationObject;
-  context: PdfDocumentRendererProps["context"];
-}): number {
-  const freeTextFontColor =
-    params.annotation.type === PdfAnnotationSubtype.FREETEXT &&
-    "fontColor" in params.annotation &&
-    typeof params.annotation.fontColor === "string"
-      ? params.annotation.fontColor
-      : undefined;
-  const colorValue =
-    freeTextFontColor ??
-    ("strokeColor" in params.annotation &&
-    typeof params.annotation.strokeColor === "string"
-      ? params.annotation.strokeColor
-      : "color" in params.annotation &&
-          typeof params.annotation.color === "string"
-        ? params.annotation.color
-        : "fontColor" in params.annotation &&
-            typeof params.annotation.fontColor === "string"
-          ? params.annotation.fontColor
-          : undefined);
-  if (!colorValue) {
-    return 1;
-  }
-
-  const colors =
-    params.context.globalLogic.plugins.settings.state.settings?.highlightColors
-      .config.colors ?? DEFAULT_HIGHLIGHT_COLORS;
-  const colorsArray = Array.isArray(colors)
-    ? colors
-    : Object.values(
-        colors as Record<string, { id: string; label: string; value: string }>,
-      );
-  const matchedColor = colorsArray.find(
-    (color) => color.value.toLowerCase() === colorValue.toLowerCase(),
-  );
-  return matchedColor ? Number(matchedColor.id) : 1;
-}
-
-function isTextMarkupAnnotation(annotation: PdfAnnotationObject): boolean {
-  return (
-    annotation.type === PdfAnnotationSubtype.HIGHLIGHT ||
-    annotation.type === PdfAnnotationSubtype.UNDERLINE ||
-    annotation.type === PdfAnnotationSubtype.STRIKEOUT ||
-    annotation.type === PdfAnnotationSubtype.SQUIGGLY
-  );
-}
-
-function getPdfTextMarkupType(
-  annotation: PdfAnnotationObject,
-): PdfTextMarkupStyle {
-  if (annotation.type === PdfAnnotationSubtype.UNDERLINE) {
-    return "underline";
-  }
-  if (annotation.type === PdfAnnotationSubtype.STRIKEOUT) {
-    return "strikeout";
-  }
-  if (annotation.type === PdfAnnotationSubtype.SQUIGGLY) {
-    return "squiggly";
-  }
-  return "highlight";
-}
-
-function getPdfTextMarkupSubtype(style: PdfTextMarkupStyle) {
-  switch (style) {
-    case "underline":
-      return PdfAnnotationSubtype.UNDERLINE;
-    case "strikeout":
-      return PdfAnnotationSubtype.STRIKEOUT;
-    case "squiggly":
-      return PdfAnnotationSubtype.SQUIGGLY;
-    case "highlight":
-      return PdfAnnotationSubtype.HIGHLIGHT;
-  }
-}
-
-function applyEmbedPdfAnnotationAppearancePatch(
-  annotation: PdfAnnotationObject,
-  patch?: PendingEmbedPdfAnnotationAppearancePatch,
-): PdfAnnotationObject {
-  if (!patch) {
-    return annotation;
-  }
-
-  let nextAnnotation = annotation;
-  if (patch.textMarkupStyle && isTextMarkupAnnotation(nextAnnotation)) {
-    nextAnnotation = {
-      ...nextAnnotation,
-      type: getPdfTextMarkupSubtype(patch.textMarkupStyle),
-    } as PdfAnnotationObject;
-  }
-  if (patch.color) {
-    nextAnnotation = {
-      ...nextAnnotation,
-      ...buildEmbedPdfAnnotationColorPatch(nextAnnotation, patch.color),
-    } as PdfAnnotationObject;
-  }
-
-  return nextAnnotation;
-}
-
-function mergeEmbedPdfAnnotationAppearancePatch(
-  existing: PendingEmbedPdfAnnotationAppearancePatch | undefined,
-  patch: PendingEmbedPdfAnnotationAppearancePatch,
-): PendingEmbedPdfAnnotationAppearancePatch {
-  return {
-    ...existing,
-    ...patch,
-  };
 }
 
 function getInkStrokesFromSelectors(selectors: Selector[]): PdfDrawingStroke[] {
@@ -1579,29 +1226,6 @@ function reportPdfViewerError(params: {
   });
 }
 
-function getAnnotationToolbarTool(params: {
-  annotation: AnnotationCapability | null;
-  documentId: string;
-  toolId: string;
-}): PdfToolbarTool | null {
-  const state = params.annotation?.forDocument(params.documentId).getState();
-  const tool = params.annotation
-    ?.getTools()
-    .find((candidate) => candidate.id === params.toolId);
-  if (!tool || PDF_INSERT_TOOL_IDS.has(tool.id)) {
-    return null;
-  }
-
-  return {
-    id: tool.id,
-    label: tool.name,
-    active: state?.activeToolId === tool.id,
-    disabled:
-      params.annotation?.forDocument(params.documentId).isToolLocked(tool.id) ??
-      false,
-  };
-}
-
 function getEmbedPdfSearchFlagState(flags: MatchFlag[]): {
   matchCase: boolean;
   wholeWord: boolean;
@@ -1958,45 +1582,6 @@ function createPdfToolbarControls(params: {
   };
 }
 
-export function getPdfSelectionDefaultColor(params: {
-  context: PdfDocumentRendererProps["context"];
-  colorId?: number;
-  colorValue?: string;
-}): { color: number; colorValue?: string } {
-  const settings = params.context.globalLogic.plugins.settings.state.settings;
-  const colors =
-    settings?.highlightColors.config.colors ?? DEFAULT_HIGHLIGHT_COLORS;
-  const colorsArray = Array.isArray(colors) ? colors : Object.values(colors);
-
-  if (params.colorId != null && Number.isFinite(params.colorId)) {
-    return {
-      color: params.colorId,
-      colorValue:
-        params.colorValue ??
-        colorsArray.find((entry) => Number(entry.id) === params.colorId)?.value,
-    };
-  }
-
-  if (params.colorValue != null) {
-    const matchedColor = colorsArray.find(
-      (entry) => entry.value.toLowerCase() === params.colorValue?.toLowerCase(),
-    );
-    if (matchedColor != null) {
-      return {
-        color: Number(matchedColor.id),
-        colorValue: matchedColor.value,
-      };
-    }
-  }
-
-  const color = settings?.highlightColors.localConfig.defaultColor ?? 1;
-
-  return {
-    color,
-    colorValue: colorsArray.find((entry) => Number(entry.id) === color)?.value,
-  };
-}
-
 function getActiveEmbedPdfTextSelection(params: {
   documentId: string;
   activeSelectionRef: MutableRefObject<ActiveEmbedPdfTextSelection | null>;
@@ -2165,9 +1750,6 @@ function getSelectedPendingEmbedPdfAnnotation(params: {
     : null;
 }
 
-type PersistedEmbedPdfSelector =
-  ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity;
-
 function getEmbedPdfAnnotationSaveKey(params: {
   documentId: string;
   annotation: Pick<PdfAnnotationObject, "id">;
@@ -2194,29 +1776,6 @@ function recordPendingEmbedPdfAnnotationAppearancePatch(params: {
       params.patch,
     ),
   );
-}
-
-function getDirectEmbedPdfSelectorIdCandidates(
-  annotation: PdfAnnotationObject,
-): string[] {
-  const candidateIds: string[] = [];
-  if (typeof annotation.id === "string" && annotation.id.length > 0) {
-    candidateIds.push(annotation.id);
-  }
-
-  const memexSelectorId = getAnnotationMemexSelectorId(annotation);
-  if (memexSelectorId && !candidateIds.includes(memexSelectorId)) {
-    candidateIds.push(memexSelectorId);
-  }
-
-  const legacySelectorId = getTextMarkupSelectorIdFromAnnotationId(
-    annotation.id,
-  );
-  if (legacySelectorId && !candidateIds.includes(legacySelectorId)) {
-    candidateIds.push(legacySelectorId);
-  }
-
-  return candidateIds;
 }
 
 function getReferenceableEmbedPdfSelectorById(params: {
@@ -4470,132 +4029,6 @@ function trackEmbedPdfTextSelection(params: {
   };
 }
 
-function getEmbedPdfAnnotationToolId(
-  mode: PdfDocumentRendererProps["pdfAnnotationEditorMode"],
-): string | null {
-  if (mode === "ink") {
-    return "ink";
-  }
-  if (mode === "stamp") {
-    return "stamp";
-  }
-  return null;
-}
-
-function applyEmbedPdfAnnotationEditorState(params: {
-  registry: PluginRegistry | null;
-  mode: PdfDocumentRendererProps["pdfAnnotationEditorMode"];
-  color: string | undefined;
-}) {
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    params.registry,
-    "annotation",
-  );
-  if (!annotation) {
-    return;
-  }
-
-  applyEmbedPdfAnnotationColorDefaults(params.registry, params.color);
-
-  const toolId = getEmbedPdfAnnotationToolId(params.mode);
-  annotation.setActiveTool(toolId);
-}
-
-function applyEmbedPdfAnnotationColorDefaults(
-  registry: PluginRegistry | null,
-  color: string | undefined,
-) {
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    registry,
-    "annotation",
-  );
-  if (!annotation) {
-    return;
-  }
-
-  annotation.setToolDefaults("square", {
-    opacity: PDF_IMAGE_SELECTION_OPACITY,
-    strokeWidth: PDF_IMAGE_SELECTION_STROKE_WIDTH,
-    color: PDF_TRANSPARENT_ANNOTATION_FILL,
-    strokeStyle: PdfAnnotationBorderStyle.SOLID,
-    ...(color ? { strokeColor: color } : {}),
-  });
-
-  if (!color) {
-    return;
-  }
-
-  for (const toolId of PDF_COLORABLE_TOOL_IDS) {
-    if (toolId === "square") {
-      continue;
-    }
-
-    if (toolId === "freeText") {
-      annotation.setToolDefaults(toolId, {
-        color: PDF_TRANSPARENT_ANNOTATION_FILL,
-        backgroundColor: PDF_TRANSPARENT_ANNOTATION_FILL,
-        fontColor: color,
-      });
-      continue;
-    }
-
-    if (PDF_SHAPE_TOOL_IDS.includes(toolId)) {
-      annotation.setToolDefaults(toolId, {
-        color: PDF_TRANSPARENT_ANNOTATION_FILL,
-        strokeWidth: PDF_IMAGE_SELECTION_STROKE_WIDTH,
-        strokeColor: color,
-      });
-      continue;
-    }
-
-    annotation.setToolDefaults(toolId, {
-      color,
-      strokeColor: color,
-    });
-  }
-}
-
-function buildEmbedPdfAnnotationColorPatch(
-  annotation: PdfAnnotationObject,
-  color: string,
-) {
-  const patch: Partial<
-    Record<"color" | "strokeColor" | "backgroundColor" | "fontColor", string>
-  > = {};
-
-  switch (annotation.type) {
-    case PdfAnnotationSubtype.HIGHLIGHT:
-    case PdfAnnotationSubtype.UNDERLINE:
-    case PdfAnnotationSubtype.STRIKEOUT:
-    case PdfAnnotationSubtype.SQUIGGLY:
-      patch.color = color;
-      patch.strokeColor = color;
-      break;
-    case PdfAnnotationSubtype.TEXT:
-    case PdfAnnotationSubtype.STAMP:
-      patch.color = color;
-      break;
-    case PdfAnnotationSubtype.INK:
-    case PdfAnnotationSubtype.LINE:
-    case PdfAnnotationSubtype.POLYLINE:
-    case PdfAnnotationSubtype.POLYGON:
-    case PdfAnnotationSubtype.SQUARE:
-    case PdfAnnotationSubtype.CIRCLE:
-      patch.color = PDF_TRANSPARENT_ANNOTATION_FILL;
-      patch.strokeColor = color;
-      break;
-    case PdfAnnotationSubtype.FREETEXT:
-      patch.color = PDF_TRANSPARENT_ANNOTATION_FILL;
-      patch.backgroundColor = PDF_TRANSPARENT_ANNOTATION_FILL;
-      patch.fontColor = color;
-      break;
-    default:
-      break;
-  }
-
-  return patch;
-}
-
 function getEmbedPdfTrackedAnnotationObject(
   trackedAnnotation: unknown,
 ): PdfAnnotationObject | null {
@@ -4620,106 +4053,6 @@ function isEmbedPdfTrackedAnnotationDeleted(
     "commitState" in trackedAnnotation &&
     trackedAnnotation.commitState === "deleted"
   );
-}
-
-function buildEmbedPdfAnnotationSyncPatch(params: {
-  current: PdfAnnotationObject;
-  target: EmbedPdfHighlightAnnotationDraft;
-}): Partial<PdfAnnotationObject> {
-  const patch: Record<string, unknown> = {};
-
-  if ("strokeColor" in params.target && params.target.strokeColor != null) {
-    const nextColor = params.target.strokeColor;
-
-    switch (params.current.type) {
-      case PdfAnnotationSubtype.HIGHLIGHT:
-      case PdfAnnotationSubtype.UNDERLINE:
-      case PdfAnnotationSubtype.STRIKEOUT:
-      case PdfAnnotationSubtype.SQUIGGLY:
-        if (
-          ("color" in params.current && params.current.color !== nextColor) ||
-          (!("color" in params.current) &&
-            (!("strokeColor" in params.current) ||
-              params.current.strokeColor !== nextColor))
-        ) {
-          patch.color = nextColor;
-        }
-        if (
-          !("strokeColor" in params.current) ||
-          params.current.strokeColor !== nextColor
-        ) {
-          patch.strokeColor = nextColor;
-        }
-        break;
-      case PdfAnnotationSubtype.TEXT:
-        if (
-          ("color" in params.current && params.current.color !== nextColor) ||
-          (!("color" in params.current) &&
-            (!("strokeColor" in params.current) ||
-              params.current.strokeColor !== nextColor))
-        ) {
-          patch.color = nextColor;
-        }
-        if (
-          !("strokeColor" in params.current) ||
-          params.current.strokeColor !== nextColor
-        ) {
-          patch.strokeColor = nextColor;
-        }
-        break;
-      case PdfAnnotationSubtype.INK:
-      case PdfAnnotationSubtype.LINE:
-      case PdfAnnotationSubtype.POLYLINE:
-      case PdfAnnotationSubtype.POLYGON:
-      case PdfAnnotationSubtype.SQUARE:
-      case PdfAnnotationSubtype.CIRCLE:
-        if (
-          !("color" in params.current) ||
-          params.current.color !== PDF_TRANSPARENT_ANNOTATION_FILL
-        ) {
-          patch.color = PDF_TRANSPARENT_ANNOTATION_FILL;
-        }
-        if (
-          !("strokeColor" in params.current) ||
-          params.current.strokeColor !== nextColor
-        ) {
-          patch.strokeColor = nextColor;
-        }
-        break;
-      default:
-        break;
-    }
-  }
-
-  if (params.current.type === PdfAnnotationSubtype.FREETEXT) {
-    if (
-      "color" in params.target &&
-      params.target.color != null &&
-      (!("color" in params.current) ||
-        params.current.color !== params.target.color)
-    ) {
-      patch.color = params.target.color;
-    }
-    if (
-      "backgroundColor" in params.target &&
-      params.target.backgroundColor != null &&
-      (!("backgroundColor" in params.current) ||
-        params.current.backgroundColor !== params.target.backgroundColor)
-    ) {
-      patch.backgroundColor = params.target.backgroundColor;
-    }
-  }
-
-  if (
-    "fontColor" in params.target &&
-    params.target.fontColor != null &&
-    (!("fontColor" in params.current) ||
-      params.current.fontColor !== params.target.fontColor)
-  ) {
-    patch.fontColor = params.target.fontColor;
-  }
-
-  return patch as Partial<PdfAnnotationObject>;
 }
 
 export function markPdfImageSelectionSaved(

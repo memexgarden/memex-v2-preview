@@ -94,7 +94,7 @@ export class PdfDocumentRendererLogic extends Logic<
   annotationLoadedDocumentIdsRef = createRef(new Set<string>());
   nativeAnnotationSaveIdsRef = createRef(new Set<string>());
   // These transient maps are consumed by the EmbedPDF integration, whose
-  // feature-local record types remain private to the renderer module.
+  // feature-local record types are in utils/pdf-renderer-types.ts.
   // oxlint-disable-next-line typescript/no-explicit-any
   nativeAnnotationSavePromisesRef = createRef(new Map<string, any>());
   // oxlint-disable-next-line typescript/no-explicit-any

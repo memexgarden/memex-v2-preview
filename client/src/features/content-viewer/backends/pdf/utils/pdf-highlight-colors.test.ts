@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import {
   getFocusedPdfSelectorColor,
   getPdfSelectionDefaultColor,
-} from "../ui/renderer";
+} from "./pdf-highlight-colors";
 import { createReaderContext } from "./test-fixtures/embedpdf-fakes";
 
 it("finds the default, a chosen and a matching highlight color", () => {
