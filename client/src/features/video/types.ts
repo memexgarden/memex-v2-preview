@@ -28,7 +28,7 @@ export interface YoutubeIframeApiPlayer {
   destroy(): void;
 }
 
-export interface YoutubeIframeApiPlayerOptions {
+interface YoutubeIframeApiPlayerOptions {
   height?: string;
   width?: string;
   videoId?: string;

@@ -98,6 +98,7 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
   }
 
   load = async (): Promise<void> => {
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed where an existing Promise operation gets its Service. Follow-up: memex-ey6t.
     await this.executeTask("load", async () => {
       const signal = this.loadRequest.start();
       const { auth, publicOrigin } = this.currentInputs;
@@ -137,6 +138,7 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
       mode === "s3" ? { mode, ...fields } : { mode };
     const { auth, publicOrigin } = this.currentInputs;
 
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed where an existing Promise operation gets its Service. Follow-up: memex-ey6t.
     await this.executeTask("save", async () => {
       try {
         const session = await auth.refreshIdToken();

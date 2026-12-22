@@ -47,6 +47,7 @@ export class LazyVoiceRecordingLogic extends Logic<
 
   startRecording = async (): Promise<void> => {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only renamed the class that an existing Promise operation makes. Follow-up: memex-ey6t.
     await this.executeTask("startRecording", async () => {
       try {
         let controller = this.state.controller;
