@@ -1,12 +1,60 @@
-import type { Content, JSONContent } from "@tiptap/react";
+import type { Content, Editor, JSONContent } from "@tiptap/react";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
 } from "@/features/dashboard/types";
 import type { MemexReferenceActivation } from "./ui/contexts";
-import type { AddMentionOptions, MemexEditorLogicProps } from "./logic";
+import type { MemexContentEntityResolver } from "./content-entity-resolver";
+import type { EditorCommandActions } from "./editor-command-runner";
 import type { MemexReferenceStorageAttrs } from "./utils/reference-storage";
+
+export type MemexEditorDependencies = Pick<
+  ExtUIContextType,
+  "services" | "globalLogic" | "bgModules" | "storage"
+>;
+
+/** The runtime fields other than `events` are read live from the deps. */
+export interface MemexEditorLogicProps extends Pick<
+  ExtUIContextType,
+  "events"
+> {
+  commandActions: EditorCommandActions;
+  onConfirm: (options?: EditorConfirmEditOptions) => void;
+  onCancel: () => void;
+  content?: Content;
+  editorId: string;
+  type?: "user" | "assistant";
+  editable?: boolean;
+  onFocus?: () => void;
+  onEditorReady?: (editor: Editor) => void;
+  contentEntityResolver?: MemexContentEntityResolver;
+  onContentChanged?: (content: JSONContent) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  /** Focuses the document once the editor is ready. */
+  focusWhenReady?: boolean;
+  /** `focusWhenReady` only while nothing else on the page has focus. */
+  keepOtherFocus?: boolean;
+  placeholder?: string;
+  showPlaceholderWhenReadOnly?: boolean;
+  className?: string;
+  context?: "notes" | "agent-chat";
+  currentContentEntityId?: string;
+  editorState?: "default" | "search";
+  isStreaming?: boolean;
+  highlightQuery?: string;
+  referenceResolutionState?: "loading" | "settled";
+  assetUserId?: string;
+  onReferenceSearchStateChange?: (
+    request: ExternalReferenceSearchRequest | null,
+  ) => void;
+  onInitialDisplayReady?: () => void;
+}
+
+export type AddMentionOptions = {
+  replaceEmptyEditor?: boolean;
+  appendIfNotEditable?: boolean;
+};
 
 export interface MemexEditorProps extends Omit<
   MemexEditorLogicProps,

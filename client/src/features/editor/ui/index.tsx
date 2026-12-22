@@ -4,9 +4,13 @@
 import { forwardRef, useContext, useEffect, useImperativeHandle } from "react";
 import type { Content } from "@tiptap/react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { type MemexEditorLogicProps, MemexEditorLogic } from "../logic";
+import { MemexEditorLogic } from "../logic";
 import { useEditor, EditorContent } from "@tiptap/react";
-import type { MemexEditorProps, MemexEditorRef } from "../types";
+import type {
+  MemexEditorLogicProps,
+  MemexEditorProps,
+  MemexEditorRef,
+} from "../types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {

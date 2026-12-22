@@ -17,7 +17,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
-import { NodeSelection, TextSelection } from "prosemirror-state";
+import { TextSelection } from "prosemirror-state";
 import type { Node as ProseMirrorNode, Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { getPublicImageUrl } from "@/utils/image-url";
@@ -29,14 +29,12 @@ import {
 } from "./utils/reference-storage";
 import type { MemexContentEntityResolver } from "./content-entity-resolver";
 import { generateHTML } from "@tiptap/html";
-import { scrollElementIntoLocalContainers } from "@/utils/focus-element-without-scroll";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
 import {
   getContentEntityIdentityIds,
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
 } from "@/ui-scripts/content-entity-cache";
-import { decodeHTML } from "@app/common/utils/html-utils";
 import {
   addVoiceProcessingPlaceholder,
   getVoiceProcessingPlaceholderPosition,
@@ -83,17 +81,19 @@ import {
   normalizeDroppedImageUrl,
   showUnsupportedImageDropError,
 } from "./dropped-image-utils";
-import {
-  executeEditorCommandRequest,
-  type EditorCommandActions,
-} from "./editor-command-runner";
+import { executeEditorCommandRequest } from "./editor-command-runner";
 import { watchReferenceDisplaySources } from "./reference-display-sources";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
 } from "@/features/dashboard/types";
 import { createContentEntityResolverFromState } from "./content-entity-resolver";
-import type { ExternalReferenceSearchRequest, MemexEditorRef } from "./types";
+import type {
+  AddMentionOptions,
+  MemexEditorDependencies,
+  MemexEditorLogicProps,
+  MemexEditorRef,
+} from "./types";
 import {
   mentionSuggestionPluginKey,
   tagPickerSuggestionPluginKey,
@@ -106,66 +106,43 @@ import {
   getInitialEditorDocumentCommand,
   type InitialEditorDocumentCommand,
 } from "./utils/initial-editor-document";
+import {
+  convertSimpleHtmlToParagraphContent,
+  getInsertableContent,
+  isMeaningfullyEmpty,
+} from "./utils/editor-document-content";
+import {
+  focusEditor,
+  focusEditorEndWithoutHostScroll,
+  focusEditorWithoutHostScroll,
+  moveIntoEmptyParagraphAfterReference,
+} from "./utils/editor-focus";
+import {
+  type EditorSelectionRange,
+  getDocumentEndSelection,
+  getEmptyParagraphReplacementRange,
+  getMeaningfullyEmptyDocumentReplacementRange,
+  isAtStartOfTextBlock,
+  isValidSelectionRange,
+} from "./utils/editor-selection";
+import {
+  cacheEditorSelectionRange,
+  captureCurrentSelection,
+  type EditorContext,
+  getCurrentLiveEditor,
+  isCurrentLiveEditor,
+  readSelectedText,
+  resolveInsertionTarget,
+  runProgrammaticEditorMutation,
+} from "./utils/live-editor";
 import { hydratePastedReferences } from "./utils/pasted-reference-hydration";
 import { waitForAnimationFrame } from "./utils/wait-for-animation-frame";
-
-export type MemexEditorDependencies = Pick<
-  ExtUIContextType,
-  "services" | "globalLogic" | "bgModules" | "storage"
->;
-
-/** The runtime fields other than `events` are read live from the deps. */
-export interface MemexEditorLogicProps extends Pick<
-  ExtUIContextType,
-  "events"
-> {
-  commandActions: EditorCommandActions;
-  onConfirm: (options?: EditorConfirmEditOptions) => void;
-  onCancel: () => void;
-  content?: Content;
-  editorId: string;
-  type?: "user" | "assistant";
-  editable?: boolean;
-  onFocus?: () => void;
-  onEditorReady?: (editor: Editor) => void;
-  contentEntityResolver?: MemexContentEntityResolver;
-  onContentChanged?: (content: JSONContent) => void;
-  onKeyDown?: (event: KeyboardEvent) => void;
-  /** Focuses the document once the editor is ready. */
-  focusWhenReady?: boolean;
-  /** `focusWhenReady` only while nothing else on the page has focus. */
-  keepOtherFocus?: boolean;
-  placeholder?: string;
-  showPlaceholderWhenReadOnly?: boolean;
-  className?: string;
-  context?: "notes" | "agent-chat";
-  currentContentEntityId?: string;
-  editorState?: "default" | "search";
-  isStreaming?: boolean;
-  highlightQuery?: string;
-  referenceResolutionState?: "loading" | "settled";
-  assetUserId?: string;
-  onReferenceSearchStateChange?: (
-    request: ExternalReferenceSearchRequest | null,
-  ) => void;
-  onInitialDisplayReady?: () => void;
-}
 
 type PopupState = {
   isActive: boolean;
   query: string;
   position: { x: number; y: number };
 } | null;
-
-type EditorSelectionRange = {
-  from: number;
-  to: number;
-};
-
-export type AddMentionOptions = {
-  replaceEmptyEditor?: boolean;
-  appendIfNotEditable?: boolean;
-};
 
 interface MemexEditorState {
   bootstrapEditorState: TaskState;
@@ -187,6 +164,15 @@ export class MemexEditorLogic extends Logic<
   MemexEditorState
 > {
   editor: Editor | null = null;
+  /** How the editor operations read this Logic. The state stays here. */
+  private readonly editorContext: EditorContext = {
+    getEditor: () => this.editor,
+    getInputs: () => this.currentInputs,
+    getLastKnownSelection: () => this.lastKnownSelection,
+    setLastKnownSelection: (selection) => {
+      this.lastKnownSelection = selection;
+    },
+  };
   hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
   private softwareKeyboard: ReturnType<
@@ -223,55 +209,18 @@ export class MemexEditorLogic extends Logic<
   }: {
     editor: Editor;
   }) => {
-    this.captureCurrentSelection(editor);
+    captureCurrentSelection(this.editorContext, editor);
   };
   private readonly handleEditorBlur = ({ editor }: { editor: Editor }) => {
-    this.captureCurrentSelection(editor);
+    captureCurrentSelection(this.editorContext, editor);
   };
   private readonly handleEditorFocus = ({ editor }: { editor: Editor }) => {
     if (this.currentInputs.context === "notes" && editor.isEditable) {
       this.deps.globalLogic.setActiveEditorId(this.currentInputs.editorId);
     }
     this.currentInputs.onFocus?.();
-    if (!editor.isEditable) return;
-    const firstChildName = editor.$doc.content.firstChild?.type.name;
-    if (!firstChildName?.startsWith("memex-")) return;
-    if (editor.$doc.content.childCount === 1) return;
-    const secondChildNode = editor.$doc.content.child(1);
-    if (secondChildNode?.content.size !== 0) return;
-    const firstChildSize = editor.$doc.content.firstChild?.nodeSize || 0;
-    const secondChildPos = 1 + firstChildSize;
-    editor.commands.focus();
-    editor.commands.setTextSelection(secondChildPos);
-    editor.commands.scrollIntoView();
+    moveIntoEmptyParagraphAfterReference(editor);
   };
-
-  private runProgrammaticEditorMutation<T>(
-    editor: Editor,
-    mutation: () => T,
-  ): T {
-    const canSetEditable = typeof editor.setEditable === "function";
-    const shouldRestoreReadOnly =
-      canSetEditable && !editor.isEditable && !this.currentInputs.editable;
-
-    if (shouldRestoreReadOnly) {
-      editor.setEditable(true, false);
-    } else if (
-      canSetEditable &&
-      !editor.isEditable &&
-      this.currentInputs.editable
-    ) {
-      editor.setEditable(true);
-    }
-
-    try {
-      return mutation();
-    } finally {
-      if (shouldRestoreReadOnly && !editor.isDestroyed) {
-        editor.setEditable(false, false);
-      }
-    }
-  }
 
   constructor(
     deps: MemexEditorDependencies & {
@@ -348,7 +297,7 @@ export class MemexEditorLogic extends Logic<
           event.type === "mentionStart" &&
           event.editorInstanceId === this.currentInputs.editorId
         ) {
-          this.cacheEditorSelectionRange(event.range);
+          cacheEditorSelectionRange(this.editorContext, event.range);
           this.openMentionPopup(event.query, event.position);
         } else if (
           event.type === "mentionClose" &&
@@ -488,104 +437,6 @@ export class MemexEditorLogic extends Logic<
     editor.off("focus", this.handleEditorFocus);
   }
 
-  private captureCurrentSelection(
-    editor: Editor | null = this.editor,
-  ): EditorSelectionRange | null {
-    if (!editor || this.isEditorDestroyed(editor)) {
-      return null;
-    }
-
-    const selection = editor.state.selection;
-    if (
-      !(selection instanceof TextSelection) &&
-      !(selection instanceof NodeSelection)
-    ) {
-      return this.lastKnownSelection;
-    }
-
-    this.lastKnownSelection = {
-      from: selection.from,
-      to: selection.to,
-    };
-    return this.lastKnownSelection;
-  }
-
-  private isEditorDestroyed(editor: Editor): boolean {
-    return editor.isDestroyed === true;
-  }
-
-  private isCurrentLiveEditor(editor: Editor): boolean {
-    return this.editor === editor && !this.isEditorDestroyed(editor);
-  }
-
-  private getCurrentLiveEditor(): Editor | null {
-    const editor = this.editor;
-    if (!editor || this.isEditorDestroyed(editor)) {
-      return null;
-    }
-    return editor;
-  }
-
-  private prepareEditorForImperativeFocus(
-    editor: Editor,
-    force?: boolean,
-  ): boolean {
-    if (!this.isCurrentLiveEditor(editor)) {
-      return false;
-    }
-
-    if (
-      this.currentInputs.editable &&
-      (!editor.isEditable || force) &&
-      typeof editor.setEditable === "function"
-    ) {
-      editor.setEditable(true);
-    }
-
-    if (!this.isCurrentLiveEditor(editor)) {
-      return false;
-    }
-
-    if (force) {
-      this.currentInputs.onFocus?.();
-    }
-
-    return this.isCurrentLiveEditor(editor);
-  }
-
-  private focusCurrentEditorView(editor: Editor): boolean {
-    if (!this.isCurrentLiveEditor(editor)) {
-      return false;
-    }
-
-    editor.view.focus();
-    return this.isCurrentLiveEditor(editor);
-  }
-
-  private setCurrentEditorTextSelection(
-    editor: Editor,
-    selection: EditorSelectionRange | number,
-  ): boolean {
-    if (!this.isCurrentLiveEditor(editor)) {
-      return false;
-    }
-
-    editor.commands.setTextSelection(selection);
-    return this.isCurrentLiveEditor(editor);
-  }
-
-  private getDocumentEndSelection(editor: Editor): EditorSelectionRange {
-    const endPos = editor.state.doc.content.size;
-    return {
-      from: endPos,
-      to: endPos,
-    };
-  }
-
-  private getDocumentEndCursorPosition(editor: Editor): number {
-    return Math.max(1, editor.state.doc.content.size - 1);
-  }
-
   private findReferenceNodePosition(params: {
     editor: Editor;
     attrs: MemexReferenceStorageAttrs;
@@ -614,195 +465,6 @@ export class MemexEditorLogic extends Logic<
     });
 
     return referencePosition;
-  }
-
-  private isValidSelectionRange(
-    editor: Editor,
-    range: EditorSelectionRange | null | undefined,
-  ): range is EditorSelectionRange {
-    if (!range) {
-      return false;
-    }
-
-    const maxPos = editor.state.doc.content.size;
-    return (
-      Number.isInteger(range.from) &&
-      Number.isInteger(range.to) &&
-      range.from >= 0 &&
-      range.to >= range.from &&
-      range.to <= maxPos
-    );
-  }
-
-  private resolveInsertionTarget(
-    editor: Editor,
-    preferred?: EditorSelectionRange,
-  ): EditorSelectionRange {
-    const currentSelection = this.captureCurrentSelection(editor);
-    const candidates = [preferred, currentSelection, this.lastKnownSelection];
-
-    for (const candidate of candidates) {
-      if (this.isValidSelectionRange(editor, candidate)) {
-        return candidate;
-      }
-    }
-
-    return this.getDocumentEndSelection(editor);
-  }
-
-  private getInsertableContent(content: Content): Content {
-    if (
-      content == null ||
-      typeof content === "string" ||
-      Array.isArray(content)
-    ) {
-      return content;
-    }
-
-    return content.type === "doc" ? (content.content ?? []) : content;
-  }
-
-  private convertSimpleHtmlToParagraphContent(htmlContent: string): Content {
-    const paragraphTexts = htmlContent
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/p>/gi, "\n")
-      .replace(/<p[^>]*>/gi, "")
-      .replace(/<[^>]*>/g, "")
-      .split(/\n+/)
-      .map((text) => decodeHTML(text).trim())
-      .filter((text) => text.length > 0);
-
-    return paragraphTexts.map((text) => ({
-      type: "paragraph",
-      content: [{ type: "text", text }],
-    }));
-  }
-
-  private hasMeaningfulNodeContent(
-    node: JSONContent | JSONContent[] | string | null | undefined,
-  ): boolean {
-    if (!node) {
-      return false;
-    }
-
-    if (typeof node === "string") {
-      return node.trim().length > 0;
-    }
-
-    if (Array.isArray(node)) {
-      return node.some((child) => this.hasMeaningfulNodeContent(child));
-    }
-
-    if (node.type === "text") {
-      return typeof node.text === "string" && node.text.trim().length > 0;
-    }
-
-    if (
-      node.type === "mention" ||
-      node.type === "memex-inline-reference" ||
-      node.type === "memex-block-reference" ||
-      node.type === "image"
-    ) {
-      return true;
-    }
-
-    return this.hasMeaningfulNodeContent(node.content);
-  }
-
-  private isMeaningfullyEmpty(editor: Editor | null = this.editor): boolean {
-    if (!editor || this.isEditorDestroyed(editor)) {
-      return true;
-    }
-
-    return !this.hasMeaningfulNodeContent(editor.getJSON());
-  }
-
-  private hasMeaningfulProseMirrorNodeContent(node: ProseMirrorNode): boolean {
-    if (node.isText) {
-      return node.text?.trim().length !== 0;
-    }
-
-    if (
-      node.type.name === "mention" ||
-      node.type.name === "memex-inline-reference" ||
-      node.type.name === "memex-block-reference" ||
-      node.type.name === "image"
-    ) {
-      return true;
-    }
-
-    for (let index = 0; index < node.childCount; index++) {
-      const child = node.child(index);
-      if (this.hasMeaningfulProseMirrorNodeContent(child)) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  private getEmptyParagraphReplacementRange(
-    editor: Editor,
-    selection: EditorSelectionRange,
-  ): EditorSelectionRange | null {
-    try {
-      const resolvedPos = editor.state.doc.resolve(selection.from);
-
-      for (let depth = resolvedPos.depth; depth > 0; depth--) {
-        const node = resolvedPos.node(depth);
-        if (node.type.name !== "paragraph") {
-          continue;
-        }
-
-        if (this.hasMeaningfulProseMirrorNodeContent(node)) {
-          return null;
-        }
-
-        return {
-          from: resolvedPos.before(depth),
-          to: resolvedPos.after(depth),
-        };
-      }
-    } catch {
-      return null;
-    }
-
-    return null;
-  }
-
-  private getMeaningfullyEmptyDocumentReplacementRange(
-    editor: Editor,
-  ): EditorSelectionRange | null {
-    const { doc } = editor.state;
-
-    if (doc.childCount !== 1) {
-      return null;
-    }
-
-    const firstChild = doc.firstChild;
-    if (
-      firstChild == null ||
-      firstChild.type.name !== "paragraph" ||
-      this.hasMeaningfulProseMirrorNodeContent(firstChild)
-    ) {
-      return null;
-    }
-
-    return {
-      from: 0,
-      to: doc.content.size,
-    };
-  }
-
-  private isAtStartOfTextBlock(
-    editor: Editor,
-    selection: EditorSelectionRange,
-  ): boolean {
-    try {
-      return editor.state.doc.resolve(selection.from).parentOffset === 0;
-    } catch {
-      return false;
-    }
   }
 
   protected async onCleanup() {
@@ -847,7 +509,7 @@ export class MemexEditorLogic extends Logic<
   };
 
   refreshEditorFromInputs() {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     const runtimeContent = this.getRuntimeContent();
     if (runtimeContent != null) {
       this.setInitialState(runtimeContent);
@@ -899,7 +561,7 @@ export class MemexEditorLogic extends Logic<
   private refreshNotesOutsideMouseDownListener() {
     this.detachNotesOutsideMouseDownListener();
     const wrapper = this.editorWrapper;
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     const ownerDocument = wrapper?.ownerDocument;
     if (
       this.currentInputs.context !== "notes" ||
@@ -1404,7 +1066,7 @@ export class MemexEditorLogic extends Logic<
   }
 
   private hydratePastedReferences(slice: Slice): Slice {
-    if (!this.getCurrentLiveEditor()) return slice;
+    if (!getCurrentLiveEditor(this.editorContext)) return slice;
     return hydratePastedReferences({
       slice,
       inputs: this.currentInputs,
@@ -1418,7 +1080,7 @@ export class MemexEditorLogic extends Logic<
     event: ClipboardEvent,
     slice: Slice,
   ): boolean {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     const clipboardData = event.clipboardData;
     if (!editor?.isEditable || !clipboardData) return false;
     const text = readPastedPlainText(clipboardData);
@@ -1504,7 +1166,7 @@ export class MemexEditorLogic extends Logic<
     },
     event: DragEvent,
   ): boolean {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) return false;
     const memexRefData = event.dataTransfer?.getData(
       "application/x-memex-reference",
@@ -1587,7 +1249,7 @@ export class MemexEditorLogic extends Logic<
     entity: ContentEntity & { searchChunkContext?: SearchChunkContext };
     rangeToDelete?: { from: number; to: number };
   }) => {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) return;
     this.closeMentionPopup();
     const suggestionState = mentionSuggestionPluginKey.getState(
@@ -1607,7 +1269,7 @@ export class MemexEditorLogic extends Logic<
   };
 
   handleTagPickerSelect = async (tag: TagEntity) => {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) return;
     this.closeTagPickerPopup();
     const suggestionState = tagPickerSuggestionPluginKey.getState(
@@ -1679,31 +1341,22 @@ export class MemexEditorLogic extends Logic<
     this.editor?.commands.setContent(this.state.initialContent);
   }
 
-  private cacheEditorSelectionRange(range?: EditorSelectionRange) {
-    const editor = this.getCurrentLiveEditor();
-    if (!editor || !range || !this.isValidSelectionRange(editor, range)) {
-      return;
-    }
-
-    this.lastKnownSelection = range;
-  }
-
   consumeCachedMentionTriggerRange() {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     const range = this.lastKnownSelection;
     if (
       !editor ||
-      !this.isValidSelectionRange(editor, range) ||
+      !isValidSelectionRange(editor, range) ||
       range.from === range.to
     ) {
       return;
     }
 
     const insertionPosition = range.from;
-    this.runProgrammaticEditorMutation(editor, () => {
+    runProgrammaticEditorMutation(this.editorContext, editor, () => {
       editor.commands.deleteRange(range);
     });
-    if (!this.isCurrentLiveEditor(editor)) {
+    if (!isCurrentLiveEditor(this.editorContext, editor)) {
       return;
     }
 
@@ -1715,7 +1368,7 @@ export class MemexEditorLogic extends Logic<
       from: collapsedPosition,
       to: collapsedPosition,
     };
-    if (!this.isValidSelectionRange(editor, collapsedRange)) {
+    if (!isValidSelectionRange(editor, collapsedRange)) {
       return;
     }
 
@@ -1749,7 +1402,7 @@ export class MemexEditorLogic extends Logic<
       editorId: this.currentInputs.editorId,
       onClose: this.closeExternalReferenceSearchFromOverlay,
     });
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (editor) exitSuggestion(editor.view, mentionSuggestionPluginKey);
     this.consumeCachedMentionTriggerRange();
   }
@@ -1930,7 +1583,7 @@ export class MemexEditorLogic extends Logic<
       insertWithNewParagraph?: boolean;
     },
   ) => {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) {
       return;
     }
@@ -1942,8 +1595,8 @@ export class MemexEditorLogic extends Logic<
     } = options ?? {};
 
     try {
-      return this.runProgrammaticEditorMutation(editor, () => {
-        if (!this.isCurrentLiveEditor(editor)) {
+      return runProgrammaticEditorMutation(this.editorContext, editor, () => {
+        if (!isCurrentLiveEditor(this.editorContext, editor)) {
           return;
         }
 
@@ -1956,11 +1609,12 @@ export class MemexEditorLogic extends Logic<
           undefined,
           this.currentInputs.contentEntityResolver,
         );
-        const resolvedInsertionTarget = this.resolveInsertionTarget(
+        const resolvedInsertionTarget = resolveInsertionTarget(
+          this.editorContext,
           editor,
           rangeToDelete ?? insertionTarget,
         );
-        if (!this.isCurrentLiveEditor(editor)) {
+        if (!isCurrentLiveEditor(this.editorContext, editor)) {
           return;
         }
 
@@ -2010,7 +1664,7 @@ export class MemexEditorLogic extends Logic<
               return true;
             })
             .insertContentAt(insertion.range, insertion.content);
-          if (!this.isCurrentLiveEditor(editor)) {
+          if (!isCurrentLiveEditor(this.editorContext, editor)) {
             return;
           }
           chain.run();
@@ -2019,13 +1673,13 @@ export class MemexEditorLogic extends Logic<
             .chain()
             .focus(false, { scrollIntoView: false })
             .insertContentAt(resolvedInsertionTarget, referenceNode);
-          if (!this.isCurrentLiveEditor(editor)) {
+          if (!isCurrentLiveEditor(this.editorContext, editor)) {
             return;
           }
           chain.run();
 
           if (insertWithNewParagraph) {
-            if (!this.isCurrentLiveEditor(editor)) {
+            if (!isCurrentLiveEditor(this.editorContext, editor)) {
               return;
             }
             const referencePosition = this.findReferenceNodePosition({
@@ -2045,7 +1699,7 @@ export class MemexEditorLogic extends Logic<
                 trailingNode.childCount > 0;
 
               if (needsTrailingParagraph) {
-                if (!this.isCurrentLiveEditor(editor)) {
+                if (!isCurrentLiveEditor(this.editorContext, editor)) {
                   return;
                 }
                 editor.commands.insertContentAt(afterReferencePos, {
@@ -2053,7 +1707,7 @@ export class MemexEditorLogic extends Logic<
                 });
               }
 
-              if (!this.isCurrentLiveEditor(editor)) {
+              if (!isCurrentLiveEditor(this.editorContext, editor)) {
                 return;
               }
               editor.commands.setTextSelection(afterReferencePos + 1);
@@ -2062,18 +1716,18 @@ export class MemexEditorLogic extends Logic<
               .chain()
               .focus(false, { scrollIntoView: false })
               .scrollIntoView();
-            if (!this.isCurrentLiveEditor(editor)) {
+            if (!isCurrentLiveEditor(this.editorContext, editor)) {
               return;
             }
             focusChain.run();
           }
         }
-        if (!this.isCurrentLiveEditor(editor)) {
+        if (!isCurrentLiveEditor(this.editorContext, editor)) {
           return;
         }
         editor.commands.focus(false, { scrollIntoView: false });
-        this.captureCurrentSelection(editor);
-        if (!this.isCurrentLiveEditor(editor)) {
+        captureCurrentSelection(this.editorContext, editor);
+        if (!isCurrentLiveEditor(this.editorContext, editor)) {
           return;
         }
         editor.commands.scrollIntoView();
@@ -2146,80 +1800,13 @@ export class MemexEditorLogic extends Logic<
     });
   };
 
-  focus = (force?: boolean) => {
-    const editor = this.getCurrentLiveEditor();
-    if (!editor || !this.prepareEditorForImperativeFocus(editor, force)) {
-      return;
-    }
+  focus = (force?: boolean) => focusEditor(this.editorContext, force);
 
-    const selection = this.resolvePreferredFocusSelection(editor);
-    if (!this.focusCurrentEditorView(editor)) {
-      return;
-    }
-    if (selection != null) {
-      this.setCurrentEditorTextSelection(editor, selection);
-    }
-  };
+  focusWithoutHostScroll = (force?: boolean) =>
+    focusEditorWithoutHostScroll(this.editorContext, force);
 
-  focusWithoutHostScroll = (force?: boolean) => {
-    const editor = this.getCurrentLiveEditor();
-    if (!editor || !this.prepareEditorForImperativeFocus(editor, force)) {
-      return;
-    }
-
-    const selection = this.resolvePreferredFocusSelection(editor);
-    if (!this.focusCurrentEditorView(editor)) {
-      return;
-    }
-    if (selection != null) {
-      this.setCurrentEditorTextSelection(editor, selection);
-    }
-    if (!this.isCurrentLiveEditor(editor)) {
-      return;
-    }
-    this.scrollCurrentSelectionIntoLocalContainers(editor);
-  };
-
-  focusEndWithoutHostScroll = (force?: boolean) => {
-    const editor = this.getCurrentLiveEditor();
-    if (!editor || !this.prepareEditorForImperativeFocus(editor, force)) {
-      return;
-    }
-
-    const endPos = this.getDocumentEndCursorPosition(editor);
-    if (!this.focusCurrentEditorView(editor)) {
-      return;
-    }
-    this.setCurrentEditorTextSelection(editor, endPos);
-    if (!this.isCurrentLiveEditor(editor)) {
-      return;
-    }
-    this.scrollCurrentSelectionIntoLocalContainers(editor);
-  };
-
-  private scrollCurrentSelectionIntoLocalContainers(editor: Editor) {
-    requestAnimationFrame(() => {
-      if (!this.isCurrentLiveEditor(editor)) {
-        return;
-      }
-
-      const selectionDom = editor.view.domAtPos(editor.state.selection.from);
-      const target =
-        selectionDom.node instanceof HTMLElement
-          ? selectionDom.node
-          : selectionDom.node.parentElement;
-
-      scrollElementIntoLocalContainers(target ?? editor.view.dom);
-    });
-  }
-
-  private resolvePreferredFocusSelection(
-    editor: Editor,
-  ): EditorSelectionRange | null {
-    return this.isValidSelectionRange(editor, this.lastKnownSelection)
-      ? this.lastKnownSelection
-      : null;
-  }
+  focusEndWithoutHostScroll = (force?: boolean) =>
+    focusEditorEndWithoutHostScroll(this.editorContext, force);
 
   getEditorJSONState = () => {
     const doc = this.editor?.getJSON() || {
@@ -2229,26 +1816,19 @@ export class MemexEditorLogic extends Logic<
     return normalizeDocForStorage(doc);
   };
 
-  getSelectedText = (): string => {
-    const editor = this.getCurrentLiveEditor();
-    const selection = editor?.state.selection;
-    if (!editor || !(selection instanceof TextSelection) || selection.empty) {
-      return "";
-    }
-
-    return editor.state.doc.textBetween(selection.from, selection.to, "\n");
-  };
+  getSelectedText = () => readSelectedText(this.editorContext);
 
   insertVoiceProcessingPlaceholder = (params: {
     id: string;
     label: string;
   }): boolean => {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) {
       return false;
     }
 
-    const selection = this.resolveInsertionTarget(
+    const selection = resolveInsertionTarget(
+      this.editorContext,
       editor,
       this.lastKnownSelection ?? undefined,
     );
@@ -2263,7 +1843,7 @@ export class MemexEditorLogic extends Logic<
     id: string,
     content: Content,
   ): boolean => {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) {
       return false;
     }
@@ -2274,15 +1854,18 @@ export class MemexEditorLogic extends Logic<
     }
 
     const replacementRange = getVoiceProcessingReplacementRange(editor, id);
-    const insertableContent = this.getInsertableContent(content);
+    const insertableContent = getInsertableContent(content);
     if (Array.isArray(insertableContent) && insertableContent.length === 0) {
       return false;
     }
-    const didInsert = this.runProgrammaticEditorMutation(editor, () =>
-      editor.commands.insertContentAt(
-        replacementRange ?? position,
-        insertableContent,
-      ),
+    const didInsert = runProgrammaticEditorMutation(
+      this.editorContext,
+      editor,
+      () =>
+        editor.commands.insertContentAt(
+          replacementRange ?? position,
+          insertableContent,
+        ),
     );
     if (!didInsert) {
       return false;
@@ -2293,7 +1876,7 @@ export class MemexEditorLogic extends Logic<
   };
 
   removeVoiceProcessingPlaceholder = (id: string): boolean => {
-    const editor = this.getCurrentLiveEditor();
+    const editor = getCurrentLiveEditor(this.editorContext);
     return editor ? removeVoiceProcessingPlaceholder(editor, id) : false;
   };
 
@@ -2320,7 +1903,7 @@ export class MemexEditorLogic extends Logic<
       return;
     }
 
-    this.runProgrammaticEditorMutation(editor, () => {
+    runProgrammaticEditorMutation(this.editorContext, editor, () => {
       editor.commands.setContent(content);
     });
   };
@@ -2330,43 +1913,47 @@ export class MemexEditorLogic extends Logic<
     editorRole?: "user" | "assistant",
     options?: AddMentionOptions,
   ) => {
-    const initialEditor = this.getCurrentLiveEditor();
+    const initialEditor = getCurrentLiveEditor(this.editorContext);
     if (!initialEditor) return;
     const shouldAppendToEnd =
       options?.appendIfNotEditable === true && !initialEditor.isEditable;
     if (!initialEditor.isEditable && this.currentInputs.editable) {
       initialEditor.setEditable(true);
     }
-    if (!this.isCurrentLiveEditor(initialEditor)) {
+    if (!isCurrentLiveEditor(this.editorContext, initialEditor)) {
       return;
     }
     const resolvedEditorRole = editorRole ?? this.currentInputs.type ?? "user";
-    const currentSelection = this.captureCurrentSelection(initialEditor);
+    const currentSelection = captureCurrentSelection(
+      this.editorContext,
+      initialEditor,
+    );
     const hadKnownSelection =
-      this.isValidSelectionRange(initialEditor, currentSelection) &&
+      isValidSelectionRange(initialEditor, currentSelection) &&
       !shouldAppendToEnd;
-    const insertionTarget = this.resolveInsertionTarget(
+    const insertionTarget = resolveInsertionTarget(
+      this.editorContext,
       initialEditor,
       hadKnownSelection
         ? (currentSelection ?? undefined)
-        : this.getDocumentEndSelection(initialEditor),
+        : getDocumentEndSelection(initialEditor),
     );
     const emptyParagraphTarget = hadKnownSelection
       ? insertionTarget
-      : this.isMeaningfullyEmpty(initialEditor)
-        ? this.resolveInsertionTarget(initialEditor)
+      : isMeaningfullyEmpty(initialEditor)
+        ? resolveInsertionTarget(this.editorContext, initialEditor)
         : undefined;
     const emptyParagraphReplacementRange =
       emptyParagraphTarget == null
         ? null
-        : (this.getEmptyParagraphReplacementRange(
+        : (getEmptyParagraphReplacementRange(
             initialEditor,
             emptyParagraphTarget,
           ) ??
-          (this.isMeaningfullyEmpty(initialEditor)
-            ? this.getMeaningfullyEmptyDocumentReplacementRange(initialEditor)
+          (isMeaningfullyEmpty(initialEditor)
+            ? getMeaningfullyEmptyDocumentReplacementRange(initialEditor)
             : null));
-    if (!this.isCurrentLiveEditor(initialEditor)) {
+    if (!isCurrentLiveEditor(this.editorContext, initialEditor)) {
       return;
     }
 
@@ -2377,13 +1964,13 @@ export class MemexEditorLogic extends Logic<
     });
     if (this.signal.aborted) return;
     if (!hadKnownSelection) {
-      const editor = this.getCurrentLiveEditor();
+      const editor = getCurrentLiveEditor(this.editorContext);
       if (editor == null || editor !== initialEditor) {
         return;
       }
 
-      this.runProgrammaticEditorMutation(editor, () => {
-        if (!this.isCurrentLiveEditor(editor)) {
+      runProgrammaticEditorMutation(this.editorContext, editor, () => {
+        if (!isCurrentLiveEditor(this.editorContext, editor)) {
           return;
         }
         const endPos = Math.max(1, editor.state.doc.content.size - 1);
@@ -2392,11 +1979,11 @@ export class MemexEditorLogic extends Logic<
           .focus(false, { scrollIntoView: false })
           .setTextSelection(endPos)
           .scrollIntoView();
-        if (!this.isCurrentLiveEditor(editor)) {
+        if (!isCurrentLiveEditor(this.editorContext, editor)) {
           return;
         }
         chain.run();
-        this.captureCurrentSelection(editor);
+        captureCurrentSelection(this.editorContext, editor);
       });
     }
   };
@@ -2405,8 +1992,8 @@ export class MemexEditorLogic extends Logic<
     if (!this.editor) return;
     const editor = this.editor;
 
-    this.runProgrammaticEditorMutation(editor, () => {
-      const content = this.convertSimpleHtmlToParagraphContent(htmlContent);
+    runProgrammaticEditorMutation(this.editorContext, editor, () => {
+      const content = convertSimpleHtmlToParagraphContent(htmlContent);
       if (Array.isArray(content) && content.length === 0) {
         return;
       }
@@ -2431,7 +2018,7 @@ export class MemexEditorLogic extends Logic<
     if (!this.editor) return;
     const editor = this.editor;
 
-    this.runProgrammaticEditorMutation(editor, () => {
+    runProgrammaticEditorMutation(this.editorContext, editor, () => {
       const endPos = editor.state.doc.content.size;
       editor
         .chain()
@@ -2439,7 +2026,7 @@ export class MemexEditorLogic extends Logic<
         .setTextSelection(endPos)
         .insertContent(
           this.currentInputs.context === "agent-chat"
-            ? this.getInsertableContent(this.toRuntimeContent(content))
+            ? getInsertableContent(this.toRuntimeContent(content))
             : content,
         )
         .command(({ tr, dispatch }) => {
@@ -2462,8 +2049,8 @@ export class MemexEditorLogic extends Logic<
     }
     const editor = this.editor;
 
-    this.runProgrammaticEditorMutation(editor, () => {
-      const insertableContent = this.getInsertableContent(
+    runProgrammaticEditorMutation(this.editorContext, editor, () => {
+      const insertableContent = getInsertableContent(
         this.currentInputs.context === "agent-chat"
           ? this.toRuntimeContent(content)
           : content,
@@ -2472,10 +2059,13 @@ export class MemexEditorLogic extends Logic<
         return;
       }
 
-      const insertionTarget = this.resolveInsertionTarget(editor);
+      const insertionTarget = resolveInsertionTarget(
+        this.editorContext,
+        editor,
+      );
       const shouldInsertNewLine =
         options?.startOnNewLine &&
-        !this.isAtStartOfTextBlock(editor, insertionTarget);
+        !isAtStartOfTextBlock(editor, insertionTarget);
 
       const chain = editor.chain().focus();
       if (insertionTarget.from === insertionTarget.to) {
@@ -2499,7 +2089,7 @@ export class MemexEditorLogic extends Logic<
         })
         .run();
 
-      this.captureCurrentSelection(editor);
+      captureCurrentSelection(this.editorContext, editor);
     });
   };
 
@@ -2519,7 +2109,7 @@ export class MemexEditorLogic extends Logic<
       return;
     }
 
-    this.runProgrammaticEditorMutation(editor, () => {
+    runProgrammaticEditorMutation(this.editorContext, editor, () => {
       editor.commands.clearContent();
     });
   };
@@ -2529,7 +2119,7 @@ export class MemexEditorLogic extends Logic<
   };
 
   isEmpty = () => {
-    return this.isMeaningfullyEmpty();
+    return isMeaningfullyEmpty(this.editor);
   };
 
   isEditable = () => {
@@ -2615,7 +2205,7 @@ export class MemexEditorLogic extends Logic<
       return;
     }
 
-    if (!this.isCurrentLiveEditor(editor)) {
+    if (!isCurrentLiveEditor(this.editorContext, editor)) {
       insertion?.dispose();
       return;
     }
@@ -2700,7 +2290,7 @@ export class MemexEditorLogic extends Logic<
         isReference: true,
       });
 
-      if (!this.isCurrentLiveEditor(editor)) {
+      if (!isCurrentLiveEditor(this.editorContext, editor)) {
         return;
       }
 
@@ -2717,7 +2307,7 @@ export class MemexEditorLogic extends Logic<
       });
       releaseObjectUrl();
     } catch (error) {
-      if (!this.isCurrentLiveEditor(editor)) {
+      if (!isCurrentLiveEditor(this.editorContext, editor)) {
         return;
       }
       this.updateReferenceNodeAttrs(imageId, {
