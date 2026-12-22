@@ -23,7 +23,7 @@ import { isForcedRetryProcessingPayload } from "../utils/is-forced-retry-process
 import { isImageUrl } from "../utils/is-image-url";
 import { resolveSaveContentUrlInputRedirects } from "../utils/resolve-save-content-url-input-redirects";
 import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
-import type { PersonalCopyEvidence } from "./page-content-retrieval-logic";
+import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
 
 const getFetchedImageMimeType = (
   contentType: string | undefined,

@@ -10,3 +10,17 @@ export function getUrlWithoutQueryValues(
     return null;
   }
 }
+
+export function roundScore(
+  score: number | null | undefined,
+): number | undefined {
+  return score == null ? undefined : Math.round(score * 1_000) / 1_000;
+}
+
+export function getDomain(url: string | undefined): string | null {
+  try {
+    return url ? new URL(url).hostname : null;
+  } catch {
+    return null;
+  }
+}

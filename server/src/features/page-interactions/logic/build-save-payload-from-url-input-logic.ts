@@ -37,7 +37,7 @@ import { selectPageLikeSaveHtml } from "../utils/select-page-like-save-html";
 import { shouldProbePublicWebFeeds } from "../utils/should-probe-public-web-feeds";
 import { stripUtmSourceQueryParamFromUrl } from "../utils/strip-utm-source-query-param-from-url";
 import type { PageInteractionsServiceInterface } from "../services/types";
-import type { PersonalCopyEvidence } from "./page-content-retrieval-logic";
+import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
 
 function isFetchedImageContent(
   fetchedContent: FetchedPublicUrlContent | undefined,
