@@ -3,7 +3,7 @@ import type {
   SearchAnchorGroup,
   SearchAnchorEmbedding,
   SearchPhraseGroup,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/types";
 import type { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
 import { getNowIso } from "@app/common/storage/database-helpers";
 import { moveIncludedContentTypesToFilter } from "./scope-content-types";

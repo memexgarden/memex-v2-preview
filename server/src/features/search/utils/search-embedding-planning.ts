@@ -2,7 +2,7 @@ import type {
   SearchAnchorEmbedding,
   SearchIntentConfidence,
   SearchPhraseGroup,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/types";
 import type { SearchRetrievalDebug } from "@app/common/features/cloud-functions/services/types";
 import { getEmbeddingFailureReason } from "./embedding-failure";
 import {

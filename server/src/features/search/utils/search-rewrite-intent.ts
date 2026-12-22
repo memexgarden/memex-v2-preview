@@ -1,12 +1,12 @@
 import type { ContentType } from "@app/common/features/page-interactions/types";
-import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import {
+  type SearchMediaIntentFilters,
   type SearchQueryTextMatchMode,
   type SearchAnchorGroup,
   type SearchPhraseGroup,
-  buildStrictSearchQueryText,
-  applySearchIntentHeuristics,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/types";
+import { buildStrictSearchQueryText } from "@app/common/features/search/utils/strict-search-query";
+import { applySearchIntentHeuristics } from "@app/common/features/search/utils/search-intent-heuristics";
 import {
   ANNOTATION_MEMORY_QUERY_PATTERNS,
   GENERIC_MEMORY_QUERY_PATTERNS,

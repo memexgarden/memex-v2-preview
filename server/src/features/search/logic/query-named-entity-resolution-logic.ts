@@ -6,7 +6,7 @@ import {
   type NamedEntityRetrievalPlan,
   type ResolvedNamedEntityQueryEntity,
 } from "@app/common/features/named-entities/query";
-import type { SearchAnchorGroup } from "@app/common/features/search/utils";
+import type { SearchAnchorGroup } from "@app/common/features/search/types";
 
 import type {
   QueryNamedEntityAmbiguityCase,

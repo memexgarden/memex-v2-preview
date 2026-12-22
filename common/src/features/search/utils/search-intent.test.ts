@@ -1,16 +1,18 @@
 import { describe, expect, test } from "vitest";
+import { applySearchIntentHeuristics } from "./search-intent-heuristics";
+import { buildLiteralSearchEvidence } from "./search-query-phrases";
 import {
-  applySearchIntentHeuristics,
-  buildLiteralSearchEvidence,
   buildLexicalCandidateConceptGroups,
-  buildSearchQueryText,
   buildStrictSearchQueryText,
+} from "./strict-search-query";
+import {
+  buildSearchQueryText,
   countSearchQueryTerms,
-  getSearchPrePaginationCoverageConfig,
   getSearchResultPageSize,
   isLikelyNaturalLanguageSearchQuery,
   tokenizeQuery,
 } from "./index";
+import { getSearchPrePaginationCoverageConfig } from "./search-lexical-coverage";
 
 describe("the words of a query", () => {
   test("keep a quoted phrase together", () => {

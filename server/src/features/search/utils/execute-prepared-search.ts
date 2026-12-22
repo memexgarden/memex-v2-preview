@@ -9,7 +9,7 @@ import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import {
   type SearchPrePaginationCoverageConfig,
   getSearchPrePaginationCoverageConfig,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/utils/search-lexical-coverage";
 import type {
   SearchIncludeNotesOption,
   SearchResultEntity,

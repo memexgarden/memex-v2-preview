@@ -3,13 +3,42 @@ import type { PersistedContentEntityType } from "@app/common/features/content-en
 import type { ViewExpression } from "@app/common/features/views/types";
 
 export type { SearchServerTiming } from "./performance-types";
-export type {
-  SearchAnchorGroup,
-  SearchIntentConfidence,
-  SearchPhraseGroup,
-} from "./utils";
 
 export type SearchQueryTextMatchMode = "AND" | "OR" | "WEBSEARCH";
+
+export type SearchIntentConfidence = "high" | "medium" | "low";
+
+export type SearchRewriteClassification = "skip" | "rewrite" | "uncertain";
+
+export interface SearchAnchorGroup {
+  key: string;
+  exactTerms: string[];
+  weight: number;
+}
+
+export interface SearchPhraseGroup {
+  phrase: string;
+  weight: number;
+}
+
+export interface SearchAnchorEmbedding {
+  key: string;
+  kind: "anchor" | "phrase";
+  text: string;
+  weight: number;
+  embedding: number[];
+}
+
+export interface StructuredSearchIntent {
+  wordingUncertain?: boolean;
+  requiredTerms?: string[];
+  requiredPhrases?: string[];
+  optionalTerms?: string[];
+  excludedTerms?: string[];
+  intentConfidence?: SearchIntentConfidence;
+  anchorGroups?: SearchAnchorGroup[];
+  phraseGroups?: SearchPhraseGroup[];
+}
 
 export const SEARCH_FILTER_CONTENT_TYPES = [
   "web",

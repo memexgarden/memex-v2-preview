@@ -1,8 +1,6 @@
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import {
-  preprocessSearchQuery,
-  buildStrictSearchQueryText,
-} from "@app/common/features/search/utils";
+import { preprocessSearchQuery } from "@app/common/features/search/utils";
+import { buildStrictSearchQueryText } from "@app/common/features/search/utils/strict-search-query";
 import type { SearchRewriteResult } from "../../open-router/types";
 
 export type CompiledSearchPlan = NonNullable<

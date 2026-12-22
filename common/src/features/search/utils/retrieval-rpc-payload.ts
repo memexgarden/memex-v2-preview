@@ -3,16 +3,16 @@ import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functi
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import { getNowIso } from "@app/common/storage/database-helpers";
 import { resolveHybridSearchRankingConfig } from "../ranking-config";
-import type { SearchEntitiesFilters } from "../types";
 import {
-  buildSearchQueryText,
-  getSearchPrePaginationCoverageConfig,
+  type SearchEntitiesFilters,
   type SearchAnchorEmbedding,
   type SearchAnchorGroup,
   type SearchPhraseGroup,
   type SearchQueryTextMatchMode,
   type SearchRewriteClassification,
-} from ".";
+} from "../types";
+import { buildSearchQueryText } from ".";
+import { getSearchPrePaginationCoverageConfig } from "./search-lexical-coverage";
 
 export type SearchRetrievalRpcName = "lexical_search_v2" | "hybrid_search_v2";
 

@@ -1,10 +1,12 @@
 import {
   isMemoryStyleSearchQuery,
   preprocessSearchQuery,
+} from "@app/common/features/search/utils";
+import {
   type SearchAnchorEmbedding,
   type SearchIntentConfidence,
   type SearchPhraseGroup,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/types";
 import type {
   SearchRetrievalDebug,
   SearchRetrievalDebugResultScore,

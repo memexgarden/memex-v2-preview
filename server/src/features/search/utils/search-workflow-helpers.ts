@@ -1,4 +1,4 @@
-import type { SearchPhraseGroup } from "@app/common/features/search/utils";
+import type { SearchPhraseGroup } from "@app/common/features/search/types";
 
 export const serializeSearchPhraseGroups = (
   phraseGroups?: SearchPhraseGroup[],

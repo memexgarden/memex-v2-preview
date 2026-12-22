@@ -3,8 +3,8 @@ import {
   getLexicalCoverageTerms,
   normalizeTitleLightText,
   normalizeLexicalCoverageToken,
-  type SearchQueryTextMatchMode,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/utils/search-lexical-coverage";
+import { type SearchQueryTextMatchMode } from "@app/common/features/search/types";
 import type {
   SearchChunkMatchContextsByResultId,
   SearchRetrievalDebugResultScore,

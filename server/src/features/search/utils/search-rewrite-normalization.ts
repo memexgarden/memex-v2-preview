@@ -7,7 +7,7 @@ import type { ContentType } from "@app/common/features/page-interactions/types";
 import type {
   SearchAnchorGroup,
   SearchPhraseGroup,
-} from "@app/common/features/search/utils";
+} from "@app/common/features/search/types";
 import type { Json } from "@app/common/storage/database.types";
 import type { SearchRewriteResult } from "../../open-router/types";
 import {

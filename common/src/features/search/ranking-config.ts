@@ -1,6 +1,8 @@
 import type { ContentType } from "@app/common/features/page-interactions/types";
-import type { SearchMediaIntentFilters } from "./types";
-import type { SearchQueryTextMatchMode } from "./utils";
+import type {
+  SearchMediaIntentFilters,
+  SearchQueryTextMatchMode,
+} from "./types";
 
 export type HybridSearchSelectorTypeWeights = Record<string, number>;
 

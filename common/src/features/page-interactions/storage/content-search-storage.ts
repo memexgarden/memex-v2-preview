@@ -1,5 +1,12 @@
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import type { SearchEntitiesFilters } from "@app/common/features/search/types";
+import {
+  type SearchEntitiesFilters,
+  type SearchAnchorEmbedding,
+  type SearchAnchorGroup,
+  type SearchPhraseGroup,
+  type SearchQueryTextMatchMode,
+  type SearchRewriteClassification,
+} from "@app/common/features/search/types";
 import {
   canonicalizeSearchFilters,
   buildSearchRetrievalRpcPayload,
@@ -26,13 +33,6 @@ import type {
   SearchRankingDebug,
   SearchRetrievalDebugResultScore,
 } from "@app/common/features/cloud-functions/services/types";
-import {
-  type SearchAnchorEmbedding,
-  type SearchAnchorGroup,
-  type SearchPhraseGroup,
-  type SearchQueryTextMatchMode,
-  type SearchRewriteClassification,
-} from "@app/common/features/search/utils";
 import {
   SearchResultProjection,
   projectContentEntity,

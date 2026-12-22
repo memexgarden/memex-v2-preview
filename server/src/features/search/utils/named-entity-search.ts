@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { NamedEntityQueryMention } from "@app/common/features/named-entities/query";
 import type { NamedEntityKind } from "@app/common/features/named-entities/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import type { SearchAnchorGroup } from "@app/common/features/search/utils";
+import type { SearchAnchorGroup } from "@app/common/features/search/types";
 import { getEnv } from "../../core/utils/env";
 import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-resolution-logic";
 import { hasJevKeyEffect } from "./has-jev-key";
