@@ -9,7 +9,7 @@ import type { EditorContext } from "./live-editor";
 import { waitForAnimationFrame } from "./wait-for-animation-frame";
 
 async function waitForRenderedReferenceDom(
-  getEditorWrapper: () => HTMLElement | null,
+  getEditorWrapper: () => HTMLDivElement | null,
   createdEditor: Editor,
   signal: AbortSignal,
   expectedReferenceCount = countReferenceNodes(
@@ -42,7 +42,7 @@ export async function runPendingEditorCommands(
     signal: AbortSignal;
     /** The command whose document the editor already has. */
     initialCommand: InitialEditorDocumentCommand | null;
-    getEditorWrapper: () => HTMLElement | null;
+    getEditorWrapper: () => HTMLDivElement | null;
     executeCommand: (command: EditorCommandRequest) => Promise<boolean>;
     onDisplayReady: () => void;
   },

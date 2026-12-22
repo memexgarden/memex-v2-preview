@@ -1,7 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import { type Content, type Editor } from "@tiptap/react";
-import type { MemexContentEntityResolver } from "./content-entity-resolver";
+import type { Content, Editor } from "@tiptap/react";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
 import { observeComposerSoftwareKeyboard } from "./t3-composer-keyboard";
 import { watchReferenceDisplaySources } from "./reference-display-sources";
@@ -9,7 +8,10 @@ import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
 } from "@/features/dashboard/types";
-import { createContentEntityResolverFromState } from "./content-entity-resolver";
+import {
+  createContentEntityResolverFromState,
+  type MemexContentEntityResolver,
+} from "./content-entity-resolver";
 import type {
   MemexEditorDependencies,
   MemexEditorLogicProps,
@@ -31,7 +33,7 @@ import {
 } from "./utils/initial-editor-document";
 import { convertContentForInputs } from "./utils/editor-runtime-content";
 import { blurEditor } from "./utils/editor-focus";
-import { type EditorSelectionRange } from "./utils/editor-selection";
+import type { EditorSelectionRange } from "./utils/editor-selection";
 import { type EditorContext, getCurrentLiveEditor } from "./utils/live-editor";
 import { listenToEditorSelection } from "./utils/editor-listeners";
 import { listenToPageImageDrags } from "./utils/page-image-drags";

@@ -15,7 +15,7 @@ import { buildReferenceRuntime } from "../reference-utils";
 import { inlineChipInsertion } from "../t3-composer-content";
 import { markAsClipboardEdit } from "../t3-composer-undo-grouping";
 import type { MemexReferenceStorageAttrs } from "./reference-storage";
-import { type EditorSelectionRange } from "./editor-selection";
+import type { EditorSelectionRange } from "./editor-selection";
 import {
   captureCurrentSelection,
   type EditorContext,

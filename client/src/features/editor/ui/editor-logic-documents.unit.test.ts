@@ -17,7 +17,8 @@ import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/dire
 import { setupContentScriptTestServices } from "@/services/content-script/tests";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { MemexEditorLogic, type MemexEditorLogicProps } from "../logic";
+import { MemexEditorLogic } from "../logic";
+import type { MemexEditorLogicProps } from "../types";
 
 /** A saved video, built from the captured YouTube fixture. */
 const video: YoutubeContentEntity = {
