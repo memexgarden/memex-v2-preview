@@ -57,6 +57,15 @@ export class GlobalUIBootController {
   deferredBootReleasePromise: Promise<void> | null = null;
   resolveDeferredBootRelease: (() => void) | null = null;
 
+  isDeferredBootBundleReleased(): boolean {
+    return this.deferredBootBundleReleased;
+  }
+
+  /** Holds the library resources load until the deferred startup is released. */
+  markDeferredLibraryResourcesPending(): void {
+    this.deferredLibraryResourcesPending = true;
+  }
+
   shouldDeferInitialBootBundle(): boolean {
     return (
       this.currentInputs.deferBootBundleUntilSearchSettled === true &&

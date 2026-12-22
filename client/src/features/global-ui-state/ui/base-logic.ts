@@ -281,7 +281,6 @@ export abstract class BaseGlobalUILogic<
     getErrorCode: (...args) => this.getErrorCode(...args),
     saveCurrentPage: (...args) => this.saveCurrentPage(...args),
     getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
-    refreshGlobalState: (...args) => this.refreshGlobalState(...args),
     getInputs: () => this.currentInputs,
     getPageNoteLoad: (...args) => this.getPageNoteLoad(...args),
     buildSourceContentUnsavedReferenceForNoteSave: (...args) =>
@@ -291,6 +290,7 @@ export abstract class BaseGlobalUILogic<
     generateContentId: (...args) => this.generateContentId(...args),
     getThemeApplicationTarget: (...args) =>
       this.getThemeApplicationTarget(...args),
+    restartRpcServer: (...args) => this.restartRpcServer(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -394,6 +394,8 @@ export abstract class BaseGlobalUILogic<
   readonly checkExtensionValidity = this.parts.tabGuards.checkExtensionValidity;
   readonly uploadImage = this.parts.imageUpload.uploadImage;
   readonly getCurrentUser = this.parts.userState.getCurrentUser;
+  readonly refreshGlobalState = this.parts.globalLoad.refreshGlobalState;
+  readonly refreshGlobalPlugins = this.parts.globalLoad.refreshGlobalPlugins;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -577,8 +579,13 @@ export abstract class BaseGlobalUILogic<
     return document;
   }
 
-  private globalUIReady = false;
-  private globalRefreshQueued = false;
+  /** Serves the remote interface of this Logic again. */
+  private restartRpcServer(): void {
+    if (this.cleanupRpcServer) {
+      this.cleanupRpcServer();
+    }
+    this.cleanupRpcServer = createRpcServer(this.deps.rpcTransport, this);
+  }
 
   protected async onInitialize(): Promise<void> {
     await this.refreshGlobalState().catch((error) => {
@@ -586,119 +593,6 @@ export abstract class BaseGlobalUILogic<
         this.reportContentProcessingError(error, "global-ui-state:initialize");
       }
     });
-  }
-
-  async refreshGlobalState(options: { force?: boolean } = {}): Promise<void> {
-    if (this.signal.aborted) return;
-    if (this.state.loadState === "running") {
-      if (options.force) this.globalRefreshQueued = true;
-      return;
-    }
-    if (
-      !options.force &&
-      (this.state.loadState === "success" || this.state.loadState === "running")
-    ) {
-      return;
-    }
-
-    const shouldDeferBootBundle =
-      !options.force && this.parts.boot.shouldDeferInitialBootBundle();
-    let initializationError: unknown;
-    await this.executeTask("load" as TaskName<State>, async () => {
-      const signal = this.signal;
-      try {
-        const currentUserBootstrap = this.parts.boot.bootstrapCurrentUserState({
-          hasAuthSession: true,
-          deferBootBundle: shouldDeferBootBundle,
-        });
-        // The theme listeners act on the stored theme preference, so
-        // they start once it is read.
-        const persistedUIStateLoad = this.loadPersistedUIState().then(() => {
-          if (this.signal.aborted) return;
-          this.parts.preferences.setupSystemThemeListener();
-          this.parts.preferences.setupMobileShellThemeListener();
-        });
-
-        if (this.cleanupRpcServer) {
-          this.cleanupRpcServer();
-        }
-        this.cleanupRpcServer = createRpcServer(this.deps.rpcTransport, this);
-        // The dashboard shows while this load runs, so its events,
-        // Escape and resize are handled from the start.
-        this.parts.backgroundListeners.setupBackgroundListeners();
-        this.parts.overlays.setupEscapeListener();
-        this.parts.preferences.setupResizeListener();
-        this.parts.backgroundListeners.setupVisibilityListener();
-        this.parts.overlays.setupMobileDashboardBackListener();
-
-        await Promise.all([currentUserBootstrap, persistedUIStateLoad]);
-        if (this.signal.aborted) return;
-
-        const settingsInitialization = this.plugins.settings.loadSettings();
-        void this.plugins.onboarding.refreshForCurrentPage().catch((error) => {
-          if (!signal.aborted) {
-            this.deps.services.logger.error(
-              "Failed to initialize onboarding plugin",
-              { error },
-            );
-          }
-        });
-        void this.plugins.highlightAnchoring
-          .rerenderHighlightsForCurrentState()
-          .catch((error) => {
-            if (!signal.aborted) {
-              this.deps.services.logger.error(
-                "Failed to initialize highlight anchoring plugin",
-                { error },
-              );
-            }
-          });
-
-        // loadLibraryResourcesIntoGlobalCache reports a failed load
-        // and ends both load states in `error`. When deferring until
-        // initial search settles, wait for releaseDeferredBootBundle().
-        if (
-          shouldDeferBootBundle &&
-          !this.parts.boot.deferredBootBundleReleased &&
-          this.state.user != null
-        ) {
-          this.parts.boot.deferredLibraryResourcesPending = true;
-        } else {
-          if (shouldDeferBootBundle && this.state.user == null) {
-            this.releaseDeferredBootBundle();
-          }
-          void this.loadLibraryResourcesIntoGlobalCache().catch((error) => {
-            if (!signal.aborted) {
-              this.deps.services.logger.error(
-                "Failed to initialize library resources",
-                { error },
-              );
-            }
-          });
-        }
-
-        await settingsInitialization;
-        if (this.signal.aborted) return;
-
-        this.parts.preferences.syncMobileThemeToNative(
-          this.state.colorTheme,
-          this.state.colorThemePreference,
-        );
-        this.globalUIReady = true;
-      } catch (error) {
-        initializationError = error;
-        // A failure before the library load started leaves the tags
-        // and views without a load; end them in `error`.
-        this.parts.boot.replaceLibraryResourceLoadState(["pristine"], "error");
-        throw error;
-      }
-    });
-    if (this.globalRefreshQueued && !this.signal.aborted) {
-      this.globalRefreshQueued = false;
-      await this.refreshGlobalState({ force: true });
-      return;
-    }
-    if (initializationError) throw initializationError;
   }
 
   protected async onCleanup() {
@@ -811,15 +705,6 @@ export abstract class BaseGlobalUILogic<
     setPreference: (preference: UIThemePreference) =>
       this.setColorThemePreference(preference),
   });
-
-  async refreshGlobalPlugins(): Promise<void> {
-    await this.plugins.settings.loadSettings();
-    await Promise.all([
-      this.plugins.tags.loadAllTagsIntoCache(),
-      this.plugins.onboarding.refreshForCurrentPage(),
-      this.plugins.highlightAnchoring.rerenderHighlightsForCurrentState(),
-    ]);
-  }
 
   protected getPageNoteLoad(
     _contentId: string,

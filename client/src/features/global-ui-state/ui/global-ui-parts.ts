@@ -27,6 +27,7 @@ import { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controll
 import { GlobalUITabGuardsController } from "./global-ui-tab-guards-controller";
 import { GlobalUIImageUploadController } from "./global-ui-image-upload-controller";
 import { GlobalUIUserStateController } from "./global-ui-user-state-controller";
+import { GlobalUIGlobalLoadController } from "./global-ui-global-load-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -58,6 +59,7 @@ export type GlobalUIParts = {
   tabGuards: GlobalUITabGuardsController;
   imageUpload: GlobalUIImageUploadController;
   userState: GlobalUIUserStateController;
+  globalLoad: GlobalUIGlobalLoadController;
 };
 
 /**
@@ -82,6 +84,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     applySavedUnsavedReferenceEntities: (...args) =>
       parts.noteReferences.applySavedUnsavedReferenceEntities(...args),
     beginTabBlocking: (...args) => parts.tabGuards.beginTabBlocking(...args),
+    bootstrapCurrentUserState: (...args) =>
+      parts.boot.bootstrapCurrentUserState(...args),
     buildOptimisticNoteEntity: (...args) =>
       parts.optimisticNotes.buildOptimisticNoteEntity(...args),
     buildReferencedContentUnsavedReferences: (...args) =>
@@ -132,12 +136,20 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.noteReferences.incrementInFlightSourceContentSave(...args),
     isAskAiDebugEnabled: (...args) =>
       parts.preferences.isAskAiDebugEnabled(...args),
+    isDeferredBootBundleReleased: (...args) =>
+      parts.boot.isDeferredBootBundleReleased(...args),
     loadCurrentUserState: (...args) =>
       parts.currentUserLoad.loadCurrentUserState(...args),
     loadCurrentUserStateFromBootBundle: (...args) =>
       parts.currentUserLoad.loadCurrentUserStateFromBootBundle(...args),
+    loadLibraryResourcesIntoGlobalCache: (...args) =>
+      parts.boot.loadLibraryResourcesIntoGlobalCache(...args),
     loadNotesForContentId: (...args) =>
       parts.notesLoad.loadNotesForContentId(...args),
+    loadPersistedUIState: (...args) =>
+      parts.preferences.loadPersistedUIState(...args),
+    markDeferredLibraryResourcesPending: (...args) =>
+      parts.boot.markDeferredLibraryResourcesPending(...args),
     markOptimisticNotePersisted: (...args) =>
       parts.optimisticNotes.markOptimisticNotePersisted(...args),
     mergeContentReferencesIntoCache: (...args) =>
@@ -148,10 +160,16 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
     refreshContentProcessingStatus: (...args) =>
       parts.contentProcessing.refreshContentProcessingStatus(...args),
+    refreshGlobalState: (...args) =>
+      parts.globalLoad.refreshGlobalState(...args),
+    releaseDeferredBootBundle: (...args) =>
+      parts.boot.releaseDeferredBootBundle(...args),
     remindWhenCreditsRunLow: (...args) =>
       parts.saveNotification.remindWhenCreditsRunLow(...args),
     removeUnsavedAnnotationSaveEntries: (...args) =>
       parts.annotationSaveQueue.removeUnsavedAnnotationSaveEntries(...args),
+    replaceLibraryResourceLoadState: (...args) =>
+      parts.boot.replaceLibraryResourceLoadState(...args),
     reportContentChangesError: (...args) =>
       parts.contentChanges.reportContentChangesError(...args),
     requestUpgradeFlow: (...args) =>
@@ -171,6 +189,22 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     setSaveContentBulkImportPollState: (...args) =>
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
     setUserState: (...args) => parts.userState.setUserState(...args),
+    setupBackgroundListeners: (...args) =>
+      parts.backgroundListeners.setupBackgroundListeners(...args),
+    setupEscapeListener: (...args) =>
+      parts.overlays.setupEscapeListener(...args),
+    setupMobileDashboardBackListener: (...args) =>
+      parts.overlays.setupMobileDashboardBackListener(...args),
+    setupMobileShellThemeListener: (...args) =>
+      parts.preferences.setupMobileShellThemeListener(...args),
+    setupResizeListener: (...args) =>
+      parts.preferences.setupResizeListener(...args),
+    setupSystemThemeListener: (...args) =>
+      parts.preferences.setupSystemThemeListener(...args),
+    setupVisibilityListener: (...args) =>
+      parts.backgroundListeners.setupVisibilityListener(...args),
+    shouldDeferInitialBootBundle: (...args) =>
+      parts.boot.shouldDeferInitialBootBundle(...args),
     showFullScreenOverlay: (...args) =>
       parts.overlays.showFullScreenOverlay(...args),
     showOutOfCreditsOverlay: (...args) =>
@@ -195,6 +229,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.stopSaveContentBulkImportPolling(...args),
     syncContentChangesSubscription: (...args) =>
       parts.contentChanges.syncContentChangesSubscription(...args),
+    syncMobileThemeToNative: (...args) =>
+      parts.preferences.syncMobileThemeToNative(...args),
     takeLibraryBootBundle: (...args) =>
       parts.currentUserLoad.takeLibraryBootBundle(...args),
     trackContentProcessing: (...args) =>
@@ -235,6 +271,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     tabGuards: new GlobalUITabGuardsController(deps),
     imageUpload: new GlobalUIImageUploadController(deps),
     userState: new GlobalUIUserStateController(deps),
+    globalLoad: new GlobalUIGlobalLoadController(deps),
   };
   return parts;
 }
