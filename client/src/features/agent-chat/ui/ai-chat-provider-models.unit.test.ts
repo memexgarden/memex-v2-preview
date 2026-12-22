@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
+import type {
+  AiRuntimeConnection,
+  AiRuntimeModel,
+} from "@app/common/features/ai-runtime";
 import type { AIChatState } from "./ai-chat-logic-types";
 import {
+  PROVIDER_CONNECTION,
   PROVIDER_CONNECTION_ID,
   PROVIDER_MODEL,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
@@ -22,6 +26,18 @@ const CATALOG_MODEL: OpenRouterModelSummary = {
   inputPricePerMillion: 3,
   outputPricePerMillion: 15,
   supportsTools: true,
+};
+
+const SECOND_CONNECTION: AiRuntimeConnection = {
+  ...PROVIDER_CONNECTION,
+  id: "b7d2e0c4-5f1a-4e8b-9c3d-2a6f0e9b1c47",
+  account: { email: "second@example.com", displayName: "Second account" },
+};
+
+const THIRD_CONNECTION: AiRuntimeConnection = {
+  ...PROVIDER_CONNECTION,
+  id: "c1a9f3e5-7b2d-4c6e-8f0a-3d5b7e9c2f18",
+  account: { email: "third@example.com", displayName: "Third account" },
 };
 
 async function setup(
@@ -207,6 +223,165 @@ describe("AIChatLogic provider models", () => {
       [
         "agent-chat-load-openrouter-catalog",
       ]
+    `);
+  });
+
+  it("saves the source and both new accounts when the chat closes during the discovery", async () => {
+    const firstModels = Promise.withResolvers<AiRuntimeModel[]>();
+    const listed: string[] = [];
+    let connections = [PROVIDER_CONNECTION];
+    const { logic, settingsSaves } = await setup({
+      listConnections: async () => connections,
+      listConnectionModels: async (connectionId) => {
+        listed.push(connectionId);
+        return connectionId === SECOND_CONNECTION.id
+          ? firstModels.promise
+          : [FASTER_MODEL];
+      },
+    });
+    connections = [SECOND_CONNECTION, THIRD_CONNECTION];
+    const savesAtStart = settingsSaves.length;
+
+    const loading = logic.refreshProviderRuntimeConnection();
+    await vi.waitFor(() => expect(listed).toContain(SECOND_CONNECTION.id));
+    await logic.cleanup();
+    firstModels.resolve([PROVIDER_MODEL]);
+    await loading;
+
+    expect(
+      settingsSaves.slice(savesAtStart).map(({ aiChat: { config } }) => ({
+        selectedModelSource: config.selectedModelSource,
+        connectionIds: Object.keys(config.providerRuntime.connections),
+      })),
+    ).toMatchInlineSnapshot(`
+      [
+        {
+          "connectionIds": [
+            "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+            "b7d2e0c4-5f1a-4e8b-9c3d-2a6f0e9b1c47",
+            "c1a9f3e5-7b2d-4c6e-8f0a-3d5b7e9c2f18",
+          ],
+          "selectedModelSource": null,
+        },
+        {
+          "connectionIds": [
+            "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+            "b7d2e0c4-5f1a-4e8b-9c3d-2a6f0e9b1c47",
+            "c1a9f3e5-7b2d-4c6e-8f0a-3d5b7e9c2f18",
+          ],
+          "selectedModelSource": {
+            "connectionId": "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+            "type": "provider_runtime",
+          },
+        },
+      ]
+    `);
+  });
+
+  it("saves one refresh of both accounts when the chat closes during the refresh", async () => {
+    const firstModels = Promise.withResolvers<AiRuntimeModel[]>();
+    const refreshed: string[] = [];
+    let connections = [PROVIDER_CONNECTION];
+    const { logic, settingsSaves } = await setup({
+      listConnections: async () => connections,
+      refreshConnectionModels: async (connectionId) => {
+        refreshed.push(connectionId);
+        return connectionId === PROVIDER_CONNECTION_ID
+          ? firstModels.promise
+          : [FASTER_MODEL];
+      },
+    });
+    connections = [PROVIDER_CONNECTION, SECOND_CONNECTION];
+    const savesAtStart = settingsSaves.length;
+
+    const refreshing = logic.refreshSelectedModelMetadata("codex");
+    await vi.waitFor(() => expect(refreshed).toContain(PROVIDER_CONNECTION_ID));
+    await logic.cleanup();
+    firstModels.resolve([FASTER_MODEL, PROVIDER_MODEL]);
+    await refreshing;
+
+    const saves = settingsSaves.slice(savesAtStart);
+    expect(refreshed).toEqual([PROVIDER_CONNECTION_ID, SECOND_CONNECTION.id]);
+    expect(
+      saves.map((settings) =>
+        Object.entries(settings.aiChat.config.providerRuntime.connections).map(
+          ([id, connection]) => ({
+            id,
+            modelIds: connection.availableModels.map((model) => model.id),
+          }),
+        ),
+      ),
+    ).toMatchInlineSnapshot(`
+      [
+        [
+          {
+            "id": "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+            "modelIds": [
+              "gpt-6.1-terra",
+              "gpt-6.1-terra-mini",
+            ],
+          },
+          {
+            "id": "b7d2e0c4-5f1a-4e8b-9c3d-2a6f0e9b1c47",
+            "modelIds": [
+              "gpt-6.1-terra-mini",
+            ],
+          },
+        ],
+      ]
+    `);
+  });
+
+  it("reports a failed account and saves the other one when the chat closes during the discovery", async () => {
+    const firstModels = Promise.withResolvers<AiRuntimeModel[]>();
+    const listed: string[] = [];
+    let connections = [PROVIDER_CONNECTION];
+    const { logic, settingsSaves, capturedErrors } = await setup({
+      listConnections: async () => connections,
+      listConnectionModels: async (connectionId) => {
+        listed.push(connectionId);
+        return connectionId === SECOND_CONNECTION.id
+          ? firstModels.promise
+          : [FASTER_MODEL];
+      },
+    });
+    connections = [SECOND_CONNECTION, THIRD_CONNECTION];
+    const savesAtStart = settingsSaves.length;
+    const errorCount = capturedErrors.length;
+
+    const loading = logic.refreshProviderRuntimeConnection();
+    await vi.waitFor(() => expect(listed).toContain(SECOND_CONNECTION.id));
+    await logic.cleanup();
+    firstModels.reject(new Error("Account signed out"));
+    await loading;
+
+    expect({
+      reported: capturedErrors
+        .slice(errorCount)
+        .map((event) =>
+          event.type === "captureError" ? event.options?.context : event.type,
+        ),
+      savedConnectionIds: settingsSaves
+        .slice(savesAtStart)
+        .map(({ aiChat: { config } }) =>
+          Object.keys(config.providerRuntime.connections),
+        ),
+    }).toMatchInlineSnapshot(`
+      {
+        "reported": [
+          "agent-chat-load-provider-models",
+        ],
+        "savedConnectionIds": [
+          [
+            "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+            "c1a9f3e5-7b2d-4c6e-8f0a-3d5b7e9c2f18",
+          ],
+          [
+            "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+            "c1a9f3e5-7b2d-4c6e-8f0a-3d5b7e9c2f18",
+          ],
+        ],
+      }
     `);
   });
 });

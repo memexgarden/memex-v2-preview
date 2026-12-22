@@ -3,6 +3,7 @@ import type {
   AiExecution,
   AiExecutionEvent,
   AiExecutionStartRequest,
+  AiRuntimeConnection,
   AiRuntimeModel,
   AiRuntimeTaskSelection,
 } from "@app/common/features/ai-runtime";
@@ -161,6 +162,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   streamReturnError?: Error;
   cancelExecutionError?: Error;
   persistedThreadEntities?: ContentEntity[];
+  listConnections?: () => Promise<AiRuntimeConnection[]>;
   listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   refreshConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
@@ -229,6 +231,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   };
 
   let storedSettings: UserSettings | null = null;
+  const settingsSaves: UserSettings[] = [];
   const disposeRpcServer = createRpcServer(rpcTransport, {
     chatgptComposer: {
       events: new EventEmitter<unknown>(),
@@ -247,6 +250,7 @@ export async function setupChatStreamLifecycleTest(options?: {
           if (options?.settingsUpdate?.error)
             throw options.settingsUpdate.error;
           storedSettings = next;
+          settingsSaves.push(next);
           return next;
         },
         fetchOpenRouterModels: async () =>
@@ -341,7 +345,10 @@ export async function setupChatStreamLifecycleTest(options?: {
           connection: PROVIDER_CONNECTION,
           modelId: PROVIDER_MODEL_ID,
         }),
-        listConnections: async () => [PROVIDER_CONNECTION],
+        listConnections: async () =>
+          options?.listConnections
+            ? options.listConnections()
+            : [PROVIDER_CONNECTION],
         listConnectionModels: async (connectionId: string) =>
           options?.listConnectionModels
             ? options.listConnectionModels(connectionId)
@@ -493,6 +500,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     cancelledExecutionIds,
     getThreadCalls,
     deletedThreadIds,
+    settingsSaves,
     defaultPreparationOutput,
     sendSteveJobsPrompt: (messageId = 1) =>
       logic.sendMessage(messageId, {

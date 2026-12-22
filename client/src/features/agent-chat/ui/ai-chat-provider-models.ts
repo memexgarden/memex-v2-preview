@@ -164,7 +164,6 @@ export async function loadProviderRuntimeModels(
   let modelsChanged = false;
 
   for (const connection of targetConnections) {
-    if (signal.aborted) return;
     const stored = configuredAtStart.connections[connection.id];
     const isOpenRouter = connection.provider === "openrouter";
     if (options.cachedOnly && !isOpenRouter && !stored?.availableModels.length)
@@ -175,7 +174,8 @@ export async function loadProviderRuntimeModels(
       const models = isOpenRouter
         ? getProviderRuntimeConnectionModels(connection, liveViewSource(ctx))
         : options.refresh === true || options.refresh === connection.provider
-          ? await ctx.deps.bgModules.aiExecutions.refreshConnectionModels(
+          ? // oxlint-disable-next-line architecture/logic-signal -- Rule W: the discovered models are saved to the settings for the next open, and the settings must not be left half-saved.
+            await ctx.deps.bgModules.aiExecutions.refreshConnectionModels(
               connection.id,
             )
           : stored?.availableModels.length
@@ -201,12 +201,12 @@ export async function loadProviderRuntimeModels(
             : stored.modelsUpdatedAt,
       };
     } catch (error) {
-      if (signal.aborted) return;
       errors.push(
         `${PROVIDER_RUNTIME_LABELS[connection.provider]}: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the discovery runs on to its settings save, so its error is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
