@@ -1,4 +1,8 @@
-import type { PageInteractionsServicesInterface } from "@/features/page-interactions/services/types";
+import type {
+  ContentChangesRealtimeServiceInterface,
+  ContentProcessingRealtimeServiceInterface,
+  PageInteractionsServicesInterface,
+} from "@/features/page-interactions/services/types";
 import type { AppAuthServiceInterface } from "@/features/auth/services/types";
 import type { SharedServices } from "../shared/types";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
@@ -12,8 +16,6 @@ import type { RemoteClient } from "@/features/web-extension-rpc";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/options-script/types";
 import type { PermissionsServiceInterface } from "@/features/permissions/services/types";
-import type { ContentProcessingRealtimeServiceInterface } from "@/features/page-interactions/services/content-processing-realtime";
-import type { ContentChangesRealtimeServiceInterface } from "@/features/page-interactions/services/content-changes-realtime";
 import type { AiRuntimeServiceInterface } from "@/features/ai-runtime/services/types";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
 

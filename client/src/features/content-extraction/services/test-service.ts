@@ -1,6 +1,6 @@
 import type { PageContent } from "@/features/page-interactions/types";
 import type { PageEntity } from "@app/common/features/page-interactions/types";
-import type { ContentExtractionServiceInterface } from "./index";
+import type { ContentExtractionServiceInterface } from "./types";
 import type { FetchImageResult } from "@/features/image-support/logic/types";
 
 function buildDefaultPageMetadata(): Omit<

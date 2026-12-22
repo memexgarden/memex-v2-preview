@@ -10,7 +10,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 
-export interface Deps extends Pick<
+interface Deps extends Pick<
   BackgroundServicesDeps,
   "webExtAPIs" | "contentScriptRpcClient"
 > {

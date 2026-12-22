@@ -6,29 +6,10 @@ import {
 } from "@/setup/realtime-subscription";
 import type { RealtimeChannel } from "@supabase/realtime-js";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-
-/**
- * What the user's content changes ask a client to do. The database names the
- * changed content entities and nothing about their shape, so a client reloads
- * them through its normal read API.
- */
-type ContentChangesRealtimeUpdate =
-  | { type: "changed"; entityIds: string[] }
-  /** Changes were missed or too many: reload everything shown. */
-  | { type: "resyncRequired" };
-
-export interface ContentChangesRealtimeServiceInterface {
-  /**
-   * Listens to the content changes of the user until `stop`. After a
-   * reconnect it replays the changes it missed. Starting again for the same
-   * user only replaces `onUpdate`.
-   */
-  start(params: {
-    userId: string;
-    onUpdate(update: ContentChangesRealtimeUpdate): void;
-  }): void;
-  stop(): void;
-}
+import type {
+  ContentChangesRealtimeServiceInterface,
+  ContentChangesRealtimeUpdate,
+} from "./types";
 
 // Sent by private.broadcast_user_content_changes in the database.
 const TOPIC_PREFIX = "user-content-changes:";

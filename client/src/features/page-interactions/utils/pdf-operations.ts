@@ -3,10 +3,7 @@ import type {
   ContentEntity,
   PdfDocumentPage,
 } from "@app/common/features/page-interactions/types";
-import {
-  RemoteMediaHttpError,
-  type RemotePdfSource,
-} from "../services/remote-media";
+import type { RemotePdfSource } from "../services/types";
 import { getContentEntities } from "./content-entity-queries";
 import type {
   OperationContext,
@@ -17,6 +14,7 @@ import {
   inferPdfSourceFileName,
 } from "./pdf-source-file-name";
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
+import { RemoteMediaHttpError } from "./remote-media-http-error";
 import { SignedObjectUploadError } from "./signed-object-upload-error";
 import { requireCurrentUserId } from "./require-current-user-id";
 

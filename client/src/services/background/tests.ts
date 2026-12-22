@@ -8,8 +8,8 @@ import { setupSharedTestServices } from "../shared/tests";
 import { TestTwitterService } from "@/features/twitter/services/test-service";
 import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
 import { TestPermissionsService } from "@/features/permissions/services/test-service";
-import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime";
-import { ContentChangesRealtimeService } from "@/features/page-interactions/services/content-changes-realtime";
+import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime-service";
+import { ContentChangesRealtimeService } from "@/features/page-interactions/services/content-changes-realtime-service";
 import { createAppRuntimeConfig } from "../shared/runtime-config";
 import { AiRuntimeClient } from "@/features/ai-runtime/services";
 

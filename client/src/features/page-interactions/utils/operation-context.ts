@@ -1,7 +1,9 @@
 import type { BackgroundModuleDeps } from "@/background-worker/common";
-import type { PageInteractionsBrowserServiceInterface } from "../services/types";
+import type {
+  PageInteractionsBrowserServiceInterface,
+  RemoteMediaServiceInterface,
+} from "../services/types";
 import type { RecentlyUsedTagsStorageInterface } from "../storage/recently-used-tags-storage";
-import type { RemoteMediaServiceInterface } from "../services/remote-media";
 import type { SignedObjectUploadStorageInterface } from "../storage/signed-object-upload-storage";
 import type { PageInteractionsEvent } from "../logic/types";
 

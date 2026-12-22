@@ -1,27 +1,9 @@
-export interface RemotePdfSource {
-  bytes: Uint8Array;
-  resolvedSourceUrl: string;
-  contentDisposition: string | null;
-}
-
-export interface RemoteMediaServiceInterface {
-  fetchPdfSource(sourceUrl: string): Promise<RemotePdfSource>;
-}
+import type { RemoteMediaServiceInterface, RemotePdfSource } from "./types";
+import { RemoteMediaHttpError } from "../utils/remote-media-http-error";
 
 export interface RemoteMediaServiceDeps {
   fetch: typeof fetch;
   functionsUrl: string;
-}
-
-export class RemoteMediaHttpError extends Error {
-  constructor(
-    readonly operation: "pdf",
-    readonly status: number,
-    readonly statusText: string,
-  ) {
-    super(`Remote media request failed: ${status} ${statusText}`.trim());
-    this.name = "RemoteMediaHttpError";
-  }
 }
 
 const FETCH_PDF_PROXY_FUNCTION_NAME = "fetch-pdf-proxy";

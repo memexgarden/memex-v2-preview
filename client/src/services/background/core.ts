@@ -1,4 +1,4 @@
-import { PageInteractionsService } from "@/features/page-interactions/services";
+import { PageInteractionsService } from "@/features/page-interactions/services/page-interactions-service";
 import { CloudFunctionsService } from "@/features/cloud-functions/services";
 import { AuthService } from "@/features/auth/services";
 import { authForDataClient } from "@/features/auth/services/memex-auth-client";
@@ -7,8 +7,8 @@ import type { BackgroundServices, BackgroundServicesDeps } from "./types";
 import { setupSharedServices } from "../shared";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { PermissionsService } from "@/features/permissions/services";
-import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime";
-import { ContentChangesRealtimeService } from "@/features/page-interactions/services/content-changes-realtime";
+import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime-service";
+import { ContentChangesRealtimeService } from "@/features/page-interactions/services/content-changes-realtime-service";
 import { createAiRuntimeClient } from "@/features/ai-runtime/services";
 import { createAppRuntimeConfig } from "../shared/runtime-config";
 

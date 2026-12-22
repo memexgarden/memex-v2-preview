@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { UIServicesDeps } from "./types";
 import { setupSharedServices } from "../shared";
 import { AnnotationBrowserService } from "@/features/annotations/services/annotation-browser-service";
-import { ContentExtractionService } from "@/features/content-extraction/services";
+import { ContentExtractionService } from "@/features/content-extraction/services/content-extraction-service";
 import { SorensenKeyboardShortcutsService } from "@/features/keyboard-shortcuts/services/sorensen-keyboard-shortcuts-service";
 import { HighlightDom } from "@/features/annotations/services/highlight-dom";
 import type { AnnotationHighlightingServiceInterface } from "@/features/annotations/services/types";

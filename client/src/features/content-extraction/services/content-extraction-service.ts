@@ -6,6 +6,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { UIServicesDeps } from "@/services/content-script/types";
 import type { FetchImageResult } from "@/features/image-support/logic/types";
+import type { ContentExtractionServiceInterface } from "./types";
 function isClaudeChatPage(document: Document): boolean {
   try {
     const url = new URL(document.location.href);
@@ -119,19 +120,6 @@ function buildClaudeChatSnapshotHtml(document: Document): string | null {
     "</body>",
     "</html>",
   ].join("\n");
-}
-
-export interface ContentExtractionServiceInterface {
-  fetchImage(url: string): Promise<FetchImageResult>;
-  getCurrentPageContent(): PageContent;
-  getCurrentPageText(): string;
-  getPageMetadata(): Promise<
-    Omit<
-      PageEntity,
-      "id" | "type" | "user_id" | "tag_ids" | "html" | "full_text"
-    >
-  >;
-  getPageEntityData(): Promise<Partial<PageEntity | SubstackPostEntity>>;
 }
 
 export class ContentExtractionService implements ContentExtractionServiceInterface {

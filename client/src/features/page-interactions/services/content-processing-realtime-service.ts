@@ -6,49 +6,12 @@ import {
 } from "@/setup/realtime-subscription";
 import type { RealtimeChannel } from "@supabase/realtime-js";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-
-export type ContentProcessingStageStatus =
-  "pending" | "running" | "completed" | "failed" | "skipped";
-
-export type ContentProcessingOverallStatus =
-  "queued" | "running" | "completed" | "failed";
-
-type ContentProcessingRealtimeChange = {
-  subscriptionId: string;
-  jobId: string;
-  contentEntityId: string | null;
-  fetchStatus: ContentProcessingStageStatus;
-  enrichmentStatus: ContentProcessingStageStatus;
-  indexingStatus: ContentProcessingStageStatus;
-  autoTaggingStatus: ContentProcessingStageStatus;
-  overallStatus: ContentProcessingOverallStatus;
-};
-
-type ContentProcessingRealtimeReady = {
-  subscriptionId: string;
-  jobId: string;
-};
-
-type ContentProcessingRealtimeError = ContentProcessingRealtimeReady & {
-  error: Error;
-};
-
-export interface ContentProcessingRealtimeServiceInterface {
-  subscribe(params: {
-    subscriptionId: string;
-    jobId: string;
-    onReady(ready: ContentProcessingRealtimeReady): void;
-    onChange(change: ContentProcessingRealtimeChange): void;
-    onError(error: ContentProcessingRealtimeError): void;
-    /**
-     * Called when the transcription server reports progress for the job.
-     * Carries no data; read it with
-     * `getContentProcessingTranscriptionProgress`.
-     */
-    onTranscriptionProgress?(update: ContentProcessingRealtimeReady): void;
-  }): void;
-  unsubscribe(subscriptionId: string): void;
-}
+import type {
+  ContentProcessingOverallStatus,
+  ContentProcessingRealtimeChange,
+  ContentProcessingRealtimeServiceInterface,
+  ContentProcessingStageStatus,
+} from "./types";
 
 type RealtimeSubscription = Parameters<
   ContentProcessingRealtimeServiceInterface["subscribe"]

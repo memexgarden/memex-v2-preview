@@ -1,6 +1,6 @@
 import type { VideoService } from "@/features/video/types";
 import type { RedditContentScriptLogic } from "@/features/reddit/content-script";
-import type { ContentExtractionServiceInterface } from "@/features/content-extraction/services";
+import type { ContentExtractionServiceInterface } from "@/features/content-extraction/services/types";
 import type { KeyboardShortcutsServiceInterface } from "@/features/keyboard-shortcuts/types";
 import type {
   AnnotationBrowserServiceInterface,

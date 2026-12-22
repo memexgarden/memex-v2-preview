@@ -42,11 +42,11 @@ import type {
   AddNoteToContentOutput,
   PdfSourceStorageReference,
 } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { CurrentWindowTabImportPreview } from "../services/types";
 import type {
+  CurrentWindowTabImportPreview,
   ContentProcessingOverallStatus,
   ContentProcessingStageStatus,
-} from "../services/content-processing-realtime";
+} from "../services/types";
 import type { RemotelyCallableInterface as BackgroundModuleRemoteInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type { StorageChanges } from "@app/common/storage/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
