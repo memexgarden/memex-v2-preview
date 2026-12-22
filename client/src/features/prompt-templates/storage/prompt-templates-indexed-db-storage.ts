@@ -36,30 +36,16 @@ type PromptTemplatesMirrorAdapter = Pick<
   "getAllFromIndex" | "putMany" | "put" | "isUnavailableError"
 >;
 
-type PromptTemplatesIndexedDbStorageInput =
-  | IDBFactory
-  | { indexedDBFactory: IDBFactory }
-  | { getIndexedDBFactory: () => IDBFactory | undefined }
-  | { adapter: PromptTemplatesMirrorAdapter };
+type PromptTemplatesIndexedDbStorageDeps = {
+  getIndexedDBFactory: () => IDBFactory | undefined;
+};
 
 export class PromptTemplatesIndexedDbStorage {
-  private readonly adapter: PromptTemplatesMirrorAdapter;
-
-  constructor(deps: PromptTemplatesIndexedDbStorageInput) {
-    if ("adapter" in deps) {
-      this.adapter = deps.adapter;
-      return;
-    }
-
-    const getIndexedDBFactory =
-      "getIndexedDBFactory" in deps
-        ? deps.getIndexedDBFactory
-        : () => ("indexedDBFactory" in deps ? deps.indexedDBFactory : deps);
-
-    this.adapter = new IndexedDbAdapter({
+  private readonly adapter: PromptTemplatesMirrorAdapter = new IndexedDbAdapter(
+    {
       dbName: DB_NAME,
       version: DB_VERSION,
-      getIndexedDBFactory,
+      getIndexedDBFactory: () => this.deps.getIndexedDBFactory(),
       stores: [
         {
           name: TEMPLATE_STORE,
@@ -84,8 +70,10 @@ export class PromptTemplatesIndexedDbStorage {
           keyPath: "key",
         },
       ],
-    });
-  }
+    },
+  );
+
+  constructor(private readonly deps: PromptTemplatesIndexedDbStorageDeps) {}
 
   private isUnavailableError(error: unknown): boolean {
     return this.adapter.isUnavailableError(error);
