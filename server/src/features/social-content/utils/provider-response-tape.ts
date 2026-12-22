@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import type { AsyncLocalStorage } from "node:async_hooks";
 import { Effect } from "effect";
 import type {
   ProviderResponse,
@@ -8,6 +8,7 @@ import type {
   MemexSocialOperation,
   MemexSocialProviderMode,
 } from "@app/common/features/self-hosting/types";
+import type { ProviderResponseTape } from "../types";
 import { SocialContentProviderError } from "./provider-config";
 
 // Records what the social provider answered while memex.garden fetches a URL,
@@ -22,8 +23,6 @@ type Tape =
       replay?: ProviderResponseRecording;
     }
   | { kind: "replay"; recording: ProviderResponseRecording };
-
-const tapes = new AsyncLocalStorage<Tape>();
 
 function normalizeUrl(value: string): string {
   if (!URL.canParse(value)) return value.trim();
@@ -70,45 +69,6 @@ function providerResponseKey(
   return `${operation}?${new URLSearchParams(entries).toString()}`;
 }
 
-export async function recordProviderResponses<T>(
-  providerMode: MemexSocialProviderMode,
-  run: () => Promise<T>,
-): Promise<{ result: T; recording: ProviderResponseRecording }> {
-  const outer = tapes.getStore();
-  const replay = outer?.kind === "replay" ? outer.recording : outer?.replay;
-  const tape: Tape = { kind: "record", responses: [], replay };
-  const result = await tapes.run(tape, run);
-  return {
-    result,
-    recording: {
-      providerMode: replay?.providerMode ?? providerMode,
-      responses: tape.responses,
-    },
-  };
-}
-
-export function replayProviderResponses<T>(
-  recording: ProviderResponseRecording,
-  run: () => Promise<T>,
-): Promise<T> {
-  return tapes.run({ kind: "replay", recording }, run);
-}
-
-/** The mode whose answers the provider gives now: the recording's during a replay. */
-export function currentProviderMode(
-  configuredMode: MemexSocialProviderMode,
-): MemexSocialProviderMode {
-  return currentReplay()?.providerMode ?? configuredMode;
-}
-
-function currentReplay(): ProviderResponseRecording | undefined {
-  const tape = tapes.getStore();
-  return tape?.kind === "replay" ? tape.recording : tape?.replay;
-}
-
-export const isReplayingProviderResponses = (): boolean =>
-  currentReplay() !== undefined;
-
 function answerFromRecordingEffect(
   recording: ProviderResponseRecording,
   key: string,
@@ -130,57 +90,110 @@ function answerFromRecordingEffect(
   return Effect.succeed(response.payload);
 }
 
-export function acquireThroughTape(
-  operation: MemexSocialOperation,
-  input: Record<string, string>,
-  live: () => Effect.Effect<unknown, unknown>,
-): Effect.Effect<unknown, unknown> {
-  return Effect.gen(function* () {
+/** The caller supplies the storage that follows one save through its calls. */
+export function createProviderResponseTape(
+  tapes: Pick<AsyncLocalStorage<Tape>, "getStore" | "run">,
+): ProviderResponseTape {
+  async function recordProviderResponses<T>(
+    providerMode: MemexSocialProviderMode,
+    run: () => Promise<T>,
+  ): Promise<{ result: T; recording: ProviderResponseRecording }> {
+    const outer = tapes.getStore();
+    const replay = outer?.kind === "replay" ? outer.recording : outer?.replay;
+    const tape: Tape = { kind: "record", responses: [], replay };
+    const result = await tapes.run(tape, run);
+    return {
+      result,
+      recording: {
+        providerMode: replay?.providerMode ?? providerMode,
+        responses: tape.responses,
+      },
+    };
+  }
+
+  function replayProviderResponses<T>(
+    recording: ProviderResponseRecording,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    return tapes.run({ kind: "replay", recording }, run);
+  }
+
+  function currentProviderMode(
+    configuredMode: MemexSocialProviderMode,
+  ): MemexSocialProviderMode {
+    return currentReplay()?.providerMode ?? configuredMode;
+  }
+
+  function currentReplay(): ProviderResponseRecording | undefined {
     const tape = tapes.getStore();
-    if (!tape) {
-      return yield* live();
-    }
-    const key = providerResponseKey(operation, input);
-    if (tape.kind === "replay") {
-      return yield* answerFromRecordingEffect(tape.recording, key);
-    }
-    const { replay } = tape;
-    const answer = replay ? () => answerFromRecordingEffect(replay, key) : live;
-    const recorded = () =>
-      tape.responses.some((candidate) => candidate.key === key);
-    return yield* answer().pipe(
-      Effect.tap((payload) =>
-        Effect.sync(() => {
-          if (!recorded()) {
-            tape.responses.push({
-              operation,
-              key,
-              ok: true,
-              payload,
-            });
-          }
-        }),
-      ),
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          if (error instanceof SocialContentProviderError && !recorded()) {
-            tape.responses.push({
-              operation,
-              key,
-              ok: false,
-              error: {
-                code: error.code,
-                message: error.message,
-                ...(error.retryAfterSeconds
-                  ? {
-                      retryAfterSeconds: error.retryAfterSeconds,
-                    }
-                  : {}),
-              },
-            });
-          }
-        }),
-      ),
-    );
-  });
+    return tape?.kind === "replay" ? tape.recording : tape?.replay;
+  }
+
+  const isReplayingProviderResponses = (): boolean =>
+    currentReplay() !== undefined;
+
+  function acquireThroughTape(
+    operation: MemexSocialOperation,
+    input: Record<string, string>,
+    live: () => Effect.Effect<unknown, unknown>,
+  ): Effect.Effect<unknown, unknown> {
+    return Effect.gen(function* () {
+      const tape = tapes.getStore();
+      if (!tape) {
+        return yield* live();
+      }
+      const key = providerResponseKey(operation, input);
+      if (tape.kind === "replay") {
+        return yield* answerFromRecordingEffect(tape.recording, key);
+      }
+      const { replay } = tape;
+      const answer = replay
+        ? () => answerFromRecordingEffect(replay, key)
+        : live;
+      const recorded = () =>
+        tape.responses.some((candidate) => candidate.key === key);
+      return yield* answer().pipe(
+        Effect.tap((payload) =>
+          Effect.sync(() => {
+            if (!recorded()) {
+              tape.responses.push({
+                operation,
+                key,
+                ok: true,
+                payload,
+              });
+            }
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (error instanceof SocialContentProviderError && !recorded()) {
+              tape.responses.push({
+                operation,
+                key,
+                ok: false,
+                error: {
+                  code: error.code,
+                  message: error.message,
+                  ...(error.retryAfterSeconds
+                    ? {
+                        retryAfterSeconds: error.retryAfterSeconds,
+                      }
+                    : {}),
+                },
+              });
+            }
+          }),
+        ),
+      );
+    });
+  }
+
+  return {
+    acquireThroughTape,
+    currentProviderMode,
+    isReplayingProviderResponses,
+    recordProviderResponses,
+    replayProviderResponses,
+  };
 }

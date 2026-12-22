@@ -7,15 +7,18 @@ import {
 } from "@app/common/features/content-api/types";
 import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import { detectContentType } from "@app/common/utils/url-utils/detect-content-type";
-import type { MemexSocialSource } from "../../social-content/types";
-import {
-  isReplayingProviderResponses,
-  replayProviderResponses,
-} from "../../social-content/utils/provider-response-tape";
+import type {
+  MemexSocialSource,
+  ProviderResponseTape,
+} from "../../social-content/types";
 
 import { MemexGardenNotConnectedError } from "../utils/memex-garden-not-connected-error";
 type Dependencies = {
   source: MemexSocialSource | undefined;
+  responseTape: Pick<
+    ProviderResponseTape,
+    "isReplayingProviderResponses" | "replayProviderResponses"
+  >;
   readCredential: () => Promise<MemexServicesCredential | null>;
   requestContent: (
     credential: MemexServicesCredential,
@@ -53,7 +56,7 @@ export class ReplayMemexGardenContentLogic extends Logic<
       if (
         this.deps.source !== "memex-garden" ||
         urls.length === 0 ||
-        isReplayingProviderResponses()
+        this.deps.responseTape.isReplayingProviderResponses()
       ) {
         return yield* Effect.tryPromise({
           try: () => params.run(),
@@ -94,7 +97,7 @@ export class ReplayMemexGardenContentLogic extends Logic<
       }
       return yield* Effect.tryPromise({
         try: () =>
-          replayProviderResponses(
+          this.deps.responseTape.replayProviderResponses(
             {
               providerMode: contents[0].providerMode,
               responses: contents.flatMap(

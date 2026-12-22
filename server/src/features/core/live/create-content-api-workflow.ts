@@ -11,10 +11,10 @@ import { MemexPricesLogic } from "~/features/memex-services/logic/memex-prices-l
 import { MemexServicesCredentialLogic } from "~/features/memex-services/logic/memex-services-credential-logic";
 import { MemexPricesService } from "~/features/memex-services/services/memex-prices-service";
 import { resolveSocialContentProviderConfig } from "~/features/social-content/utils/provider-config";
-import { recordProviderResponses } from "~/features/social-content/utils/provider-response-tape";
 import { getEnv } from "~/features/core/utils/env";
 import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data-logic";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
+import { providerResponseTape } from "./provider-response-tape";
 import { createTwitterLogic } from "./x-workflows";
 
 type ContentApiWorkflowRefs = Pick<
@@ -66,7 +66,7 @@ export function createContentApiWorkflow(
     recordProviderResponses: (work) =>
       Effect.tryPromise({
         try: (signal) =>
-          recordProviderResponses(provider.mode, () =>
+          providerResponseTape.recordProviderResponses(provider.mode, () =>
             runBoundaryEffect(work, { signal }),
           ),
         catch: (error) => error,
@@ -141,6 +141,7 @@ export function createContentApiWorkflow(
   });
   const memexGardenContent = new ReplayMemexGardenContentLogic({
     source: provider.source,
+    responseTape: providerResponseTape,
     readCredential: () =>
       runBoundaryEffect(memexServicesCredentials.readCredential()),
     requestContent: (credential, url, signal) =>

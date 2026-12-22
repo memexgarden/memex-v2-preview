@@ -24,6 +24,7 @@ import {
   getPositiveIntegerEnvValue,
   resolveXApiConfig,
 } from "./backend-services-helpers";
+import { providerResponseTape } from "./provider-response-tape";
 
 function createSocialOutboundRequests(): SafeOutboundRequestService {
   return new SafeOutboundRequestService((input, init) => fetch(input, init));
@@ -194,6 +195,7 @@ export function createRedditService({
     return wrapRedditService({
       acquire,
       config,
+      currentProviderMode: providerResponseTape.currentProviderMode,
       legacy: new RedditService({ outbound: createSocialOutboundRequests() }),
       mapReddit3PostToEntity,
       mapSubredditAboutToEntity,

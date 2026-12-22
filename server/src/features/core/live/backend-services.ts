@@ -24,6 +24,7 @@ import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
 import type { BooksServiceInterface } from "../../books/types";
 import { createProviderRuntimeService } from "./provider-runtime-service";
+import { providerResponseTape } from "./provider-response-tape";
 import {
   createFacebookService,
   createInstagramService,
@@ -166,6 +167,7 @@ export function createBackendServices(options?: {
   );
   const socialContentProvider = new SocialContentProviderService({
     config: socialContentProviderConfig,
+    responseTape: providerResponseTape,
   });
   const acquireSocialContent = socialContentProvider.acquire.bind(
     socialContentProvider,
@@ -337,6 +339,7 @@ export function createBackendServices(options?: {
     linkedIn: wrapLinkedInService({
       acquire: acquireSocialContent,
       config: socialContentProviderConfig,
+      currentProviderMode: providerResponseTape.currentProviderMode,
       legacy: new LinkedInService({ outbound: safeOutboundRequests }),
     }),
     safeOutboundRequests,

@@ -2,13 +2,9 @@ import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
 import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
-import type { RumbleServiceInterface } from "~/features/rumble/types";
-import type { ScraperServiceInterface } from "~/features/scrapers/types";
 import type {
-  YoutubeChannelServiceInterface,
   YoutubeChannelVideo,
   YoutubeChannelVideoPage,
-  YoutubeTranscriptServiceInterface,
 } from "~/features/youtube/types";
 import {
   SocialContentProviderError,
@@ -22,7 +18,6 @@ import {
   youtubeUrl,
 } from "../utils/payload-helpers";
 import { operationInput, memexProviderRequest } from "../utils/requests";
-import { acquireThroughTape } from "../utils/provider-response-tape";
 import {
   toRumbleVideoData,
   toRumbleChannelData,
@@ -40,8 +35,9 @@ import {
 } from "../utils/youtube-transcript-payload";
 
 import type {
+  ProviderResponseTape,
+  SocialContentPlatformServiceInterface,
   SocialContentProviderAcquireOptions,
-  SocialContentProviderServiceInterface,
 } from "../types";
 
 function mapHttpError(
@@ -91,13 +87,21 @@ function unwrapProviderPayload(payload: unknown): unknown {
   return envelope.result ?? envelope;
 }
 
-export class SocialContentProviderService implements SocialContentProviderServiceInterface {
-  constructor(private readonly deps: { config: SocialContentProviderConfig }) {}
+export class SocialContentProviderService implements SocialContentPlatformServiceInterface {
+  constructor(
+    private readonly deps: {
+      config: SocialContentProviderConfig;
+      responseTape: Pick<ProviderResponseTape, "acquireThroughTape">;
+    },
+  ) {}
 
-  fetchVideo: RumbleServiceInterface["fetchVideo"] = async (videoUrl) =>
-    toRumbleVideoData(await this.acquire("rumble-video", { url: videoUrl }));
+  fetchVideo: SocialContentPlatformServiceInterface["fetchVideo"] = async (
+    videoUrl,
+  ) => toRumbleVideoData(await this.acquire("rumble-video", { url: videoUrl }));
 
-  fetchChannel: RumbleServiceInterface["fetchChannel"] = async (channelUrl) =>
+  fetchChannel: SocialContentPlatformServiceInterface["fetchChannel"] = async (
+    channelUrl,
+  ) =>
     toRumbleChannelData(
       await this.acquire("rumble-channel", { url: channelUrl }),
     );
@@ -117,29 +121,26 @@ export class SocialContentProviderService implements SocialContentProviderServic
     };
   };
 
-  searchChannels: YoutubeChannelServiceInterface["searchChannels"] = async (
-    query,
-  ) =>
-    normalizeYoutubeChannelSearch(
-      await this.acquire("youtube-channel-search", { query }),
-    );
+  searchChannels: SocialContentPlatformServiceInterface["searchChannels"] =
+    async (query) =>
+      normalizeYoutubeChannelSearch(
+        await this.acquire("youtube-channel-search", { query }),
+      );
 
-  fetchChannelInfo: YoutubeChannelServiceInterface["fetchChannelInfo"] = async (
-    channelIdentifier,
-  ) =>
-    normalizeYoutubeChannel(
-      await this.acquire(
-        "youtube-channel",
-        youtubeChannelInput(channelIdentifier),
-      ),
-    );
+  fetchChannelInfo: SocialContentPlatformServiceInterface["fetchChannelInfo"] =
+    async (channelIdentifier) =>
+      normalizeYoutubeChannel(
+        await this.acquire(
+          "youtube-channel",
+          youtubeChannelInput(channelIdentifier),
+        ),
+      );
 
-  fetchChannelVideoPage: NonNullable<
-    YoutubeChannelServiceInterface["fetchChannelVideoPage"]
-  > = async (channelIdentifier, options = {}) =>
-    this.acquireChannelVideoPage(channelIdentifier, options.pageToken);
+  fetchChannelVideoPage: SocialContentPlatformServiceInterface["fetchChannelVideoPage"] =
+    async (channelIdentifier, options = {}) =>
+      this.acquireChannelVideoPage(channelIdentifier, options.pageToken);
 
-  fetchChannelVideos: YoutubeChannelServiceInterface["fetchChannelVideos"] =
+  fetchChannelVideos: SocialContentPlatformServiceInterface["fetchChannelVideos"] =
     async (channelIdentifier, options = {}) => {
       const videos: YoutubeChannelVideo[] = [];
       const seenVideoIds = new Set<string>();
@@ -183,17 +184,16 @@ export class SocialContentProviderService implements SocialContentProviderServic
       return videos;
     };
 
-  fetchVideoInfo: YoutubeTranscriptServiceInterface["fetchVideoInfo"] = async (
-    videoId,
-  ) =>
-    normalizeYoutubeVideo(
-      await this.acquire("youtube-video", {
-        url: youtubeUrl(videoId),
-      }),
-      videoId,
-    );
+  fetchVideoInfo: SocialContentPlatformServiceInterface["fetchVideoInfo"] =
+    async (videoId) =>
+      normalizeYoutubeVideo(
+        await this.acquire("youtube-video", {
+          url: youtubeUrl(videoId),
+        }),
+        videoId,
+      );
 
-  fetchTranscript: YoutubeTranscriptServiceInterface["fetchTranscript"] =
+  fetchTranscript: SocialContentPlatformServiceInterface["fetchTranscript"] =
     async (videoId, language) =>
       normalizeTranscript(
         await this.acquire("youtube-transcript", {
@@ -202,15 +202,16 @@ export class SocialContentProviderService implements SocialContentProviderServic
         }),
       );
 
-  fetchAudio: NonNullable<YoutubeTranscriptServiceInterface["fetchAudio"]> =
-    async (videoId) =>
-      normalizeYoutubeAudio(
-        await this.acquire("youtube-audio", {
-          url: youtubeUrl(videoId),
-        }),
-      );
+  fetchAudio: SocialContentPlatformServiceInterface["fetchAudio"] = async (
+    videoId,
+  ) =>
+    normalizeYoutubeAudio(
+      await this.acquire("youtube-audio", {
+        url: youtubeUrl(videoId),
+      }),
+    );
 
-  fetchJSON: ScraperServiceInterface["fetchJSON"] = async <T>(
+  fetchJSON: SocialContentPlatformServiceInterface["fetchJSON"] = async <T>(
     urlToScrape: string,
   ) =>
     normalizeJsonPayload<T>(
@@ -222,7 +223,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
     input: Record<string, string>,
     options?: SocialContentProviderAcquireOptions,
   ): Effect.Effect<unknown, unknown> {
-    return acquireThroughTape(operation, input, () =>
+    return this.deps.responseTape.acquireThroughTape(operation, input, () =>
       this.acquireLiveEffect(operation, input, options),
     );
   }

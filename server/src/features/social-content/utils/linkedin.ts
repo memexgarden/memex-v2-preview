@@ -9,8 +9,7 @@ import {
   type SocialContentProviderConfig,
 } from "./provider-config";
 import { asRecord, asNumber, firstValue, firstString } from "./payload-helpers";
-import type { AcquireSocialContent } from "../types";
-import { currentProviderMode } from "./provider-response-tape";
+import type { AcquireSocialContent, ProviderResponseTape } from "../types";
 
 function toLinkedInPostAcquisition(
   payload: unknown,
@@ -193,6 +192,7 @@ function toLinkedInCompanyAcquisition(
 export function wrapLinkedInService(params: {
   config: SocialContentProviderConfig;
   acquire: AcquireSocialContent;
+  currentProviderMode: ProviderResponseTape["currentProviderMode"];
   legacy: LinkedInServiceInterface;
 }): LinkedInServiceInterface {
   return {
@@ -207,7 +207,7 @@ export function wrapLinkedInService(params: {
         url,
       ),
     fetchPublicPostHtml: async (url) => {
-      if (currentProviderMode(params.config.mode) !== "memex") {
+      if (params.currentProviderMode(params.config.mode) !== "memex") {
         return params.legacy.fetchPublicPostHtml(url);
       }
       const result = asRecord(

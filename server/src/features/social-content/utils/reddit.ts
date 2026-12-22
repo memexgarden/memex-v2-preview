@@ -20,8 +20,7 @@ import {
   normalizeMediaEntries,
   normalizeEpochSeconds,
 } from "./payload-helpers";
-import type { AcquireSocialContent } from "../types";
-import { currentProviderMode } from "./provider-response-tape";
+import type { AcquireSocialContent, ProviderResponseTape } from "../types";
 
 type NormalizedRedditComment =
   Reddit3PostResponse["body"]["post_comments"][number];
@@ -324,6 +323,7 @@ function normalizeRedditPostUrlForReddit3(url: string): string {
 export function wrapRedditService(params: {
   config: SocialContentProviderConfig;
   acquire: AcquireSocialContent;
+  currentProviderMode: ProviderResponseTape["currentProviderMode"];
   legacy: RedditServiceInterface;
   mapReddit3PostToEntity: (
     response: Reddit3PostResponse,
@@ -341,7 +341,7 @@ export function wrapRedditService(params: {
       url: normalizedUrl,
     });
     const commentsPayload =
-      currentProviderMode(params.config.mode) === "memex"
+      params.currentProviderMode(params.config.mode) === "memex"
         ? postPayload
         : await params.acquire("reddit-comments", {
             url: normalizedUrl,
