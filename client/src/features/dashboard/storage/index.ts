@@ -15,19 +15,19 @@ export class DashboardStorage {
     Promise<void>
   >();
 
-  constructor(private readonly storage: BrowserStorageArea) {}
+  constructor(private readonly deps: { storageArea: BrowserStorageArea }) {}
 
   async getItem<T>(key: string): Promise<T | null> {
-    const values = await this.storage.get(key);
+    const values = await this.deps.storageArea.get(key);
     return (values[key] as T | undefined) ?? null;
   }
 
   setItem<T>(key: string, value: T): Promise<void> {
-    return this.storage.set({ [key]: value });
+    return this.deps.storageArea.set({ [key]: value });
   }
 
   removeItem(key: string): Promise<void> {
-    return this.storage.remove(key);
+    return this.deps.storageArea.remove(key);
   }
 
   async readBootSearchRecord(): Promise<DashboardBootSearchRecord | null> {
@@ -46,7 +46,7 @@ export class DashboardStorage {
 
   async writeStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
     const previousWrite =
-      DashboardStorage.stateCacheWriteQueues.get(this.storage) ??
+      DashboardStorage.stateCacheWriteQueues.get(this.deps.storageArea) ??
       Promise.resolve();
     const nextWrite = previousWrite
       .catch(() => undefined)
@@ -63,7 +63,7 @@ export class DashboardStorage {
       });
 
     DashboardStorage.stateCacheWriteQueues.set(
-      this.storage,
+      this.deps.storageArea,
       nextWrite.catch(() => undefined),
     );
     await nextWrite;

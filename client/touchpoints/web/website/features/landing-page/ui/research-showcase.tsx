@@ -15,7 +15,7 @@ import {
 } from "@/features/onboarding/download-target";
 import { useThemeState } from "@/features/ui-theme/provider";
 export { Capabilities } from "./capabilities";
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 
 function Preview() {
   const { isDark } = useThemeState();

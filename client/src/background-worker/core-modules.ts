@@ -301,7 +301,9 @@ export function setupCoreBackgroundModules(
     ).module,
     dashboard: new DashboardBackgroundLogic({
       ...deps,
-      dashboardStorage: new DashboardStorage(deps.webExtAPIs.storage.local),
+      dashboardStorage: new DashboardStorage({
+        storageArea: deps.webExtAPIs.storage.local,
+      }),
     }),
     instagram: lazyBackgroundModule(
       errorHandling,

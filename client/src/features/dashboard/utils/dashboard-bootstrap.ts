@@ -16,7 +16,7 @@ import {
   parseDashboardStateCache,
 } from "../state-cache";
 import type { Props } from "../types";
-import type { DashboardPageLocalStorage } from "../storage/page-local-storage";
+import type { PageLocalStorageInterface } from "../storage/types";
 import {
   getCachedColumnSurfaceLayoutState,
   getOptionalLocalStorageItem,
@@ -90,7 +90,7 @@ export async function loadDashboardBootstrap(
  */
 export function readDashboardBootstrapSync(
   params: DashboardBootstrapParams & {
-    storage: DashboardPageLocalStorage | null;
+    storage: PageLocalStorageInterface | null;
   },
 ): DashboardBootstrap | null {
   if (!params.shouldUsePersistedDashboardState || params.storage == null) {

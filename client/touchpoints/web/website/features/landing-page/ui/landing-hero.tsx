@@ -1,6 +1,6 @@
 import { useWebsiteDependencies } from "../../../website-dependencies";
 import { HeroPreview } from "./hero-preview";
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { heroPhrases, MorphingHeroWordLogic } from "./morphing-hero-word-logic";
 import { useMediaQuery } from "@/features/core/ui/coss/use-media-query";
 import { useLogic } from "@/features/core/logic/use-logic";

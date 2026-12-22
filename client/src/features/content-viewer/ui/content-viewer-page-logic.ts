@@ -3,7 +3,7 @@ import {
   openOriginalSourceUrl,
 } from "./viewer-back-navigation";
 import { createViewerInitialState } from "./viewer-initial-state";
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";

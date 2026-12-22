@@ -4,7 +4,6 @@ import {
   loadDashboardBootstrap,
   readDashboardBootstrapSync,
 } from "../utils/dashboard-bootstrap";
-import { getDashboardPageLocalStorage } from "../storage/page-local-storage";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -54,7 +53,8 @@ export const Dashboard = (props: Props) => {
   const globalState = useLogicState(uiContext.globalLogic);
   const deviceInfo = globalState.deviceInfo;
   const userId = globalState.user?.id;
-  const { dashboardSearchViewModeStorageKey } = useUICapabilities().search;
+  const { dashboard, search } = useUICapabilities();
+  const { dashboardSearchViewModeStorageKey } = search;
   const isSidebarDashboard = props.context === "sidebar";
   const isLandingDemoRoute =
     typeof window !== "undefined" &&
@@ -156,7 +156,7 @@ export const Dashboard = (props: Props) => {
     readBootstrapSync: () =>
       readDashboardBootstrapSync({
         ...bootstrapParams,
-        storage: getDashboardPageLocalStorage(),
+        storage: dashboard.getPageLocalStorage(),
       }),
     loadBootstrap,
     isLandingDemoRoute,

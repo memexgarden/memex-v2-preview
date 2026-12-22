@@ -21,7 +21,7 @@ import {
   DASHBOARD_SIDE_COLUMN_DEFAULT_WIDTH,
 } from "./dashboard-layout-constants";
 import { type DashboardActionMode } from "./dashboard-overlay-meta";
-import type { DashboardPageLocalStorage } from "../storage/page-local-storage";
+import type { PageLocalStorageInterface } from "../storage/types";
 
 export function getDashboardViewportSize(params: {
   deviceInfo: ExtUIContextType["globalState"]["deviceInfo"];
@@ -214,7 +214,7 @@ export async function readLegacyDashboardInitialState(
 }
 /** Reads the same legacy values synchronously from the page's localStorage. */
 export function readLegacyDashboardInitialStateSync(
-  storage: DashboardPageLocalStorage,
+  storage: PageLocalStorageInterface,
 ): LegacyDashboardInitialState {
   return resolveLegacyDashboardInitialState({
     activeSidebarValue: storage.getItem(DASHBOARD_ACTIVE_SIDEBAR_STORAGE_KEY),

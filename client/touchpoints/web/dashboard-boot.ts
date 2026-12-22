@@ -145,7 +145,7 @@ async function prefetchDashboardSearch(
   isCurrentSession: () => boolean,
 ): Promise<void> {
   const storageArea = getWebStorageArea();
-  const dashboardStorage = new DashboardStorage(storageArea);
+  const dashboardStorage = new DashboardStorage({ storageArea });
   const record = await dashboardStorage.readBootSearchRecord();
   if (record != null && record.userId !== session.userId) {
     return;

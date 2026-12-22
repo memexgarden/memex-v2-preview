@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { DEMO_MODE_QUERY_PARAM } from "@app/common/features/demo-mode/types";
 
 import { DEFAULT_UI_THEME_PREFERENCE } from "@/utils/ui-theme-bootstrap";

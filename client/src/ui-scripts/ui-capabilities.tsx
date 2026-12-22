@@ -30,6 +30,7 @@ import type {
 import type { ReferenceSearchOverlaySurfaceProps } from "@/features/search/ui/reference-search-overlay/types";
 import type { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import type { ViewsRouteProps } from "@/features/views/types";
+import type { PageLocalStorageInterface } from "@/features/dashboard/storage/types";
 import type { DashboardServices } from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
@@ -183,6 +184,8 @@ export type ExtUICapabilities = {
     >;
     ViewsRoute: ComponentType<ViewsRouteProps>;
     services: DashboardServices;
+    /** The page's stored dashboard values. Null where the page holds none. */
+    getPageLocalStorage: () => PageLocalStorageInterface | null;
   };
   aiRuntime: {
     hasConnectedAIProvider: typeof hasConnectedAIProvider;

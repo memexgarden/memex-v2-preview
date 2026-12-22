@@ -13,8 +13,7 @@ import {
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { getApiUrl } from "@/setup/api-url";
 import { DemoShadowStorage } from "./storage/demo-shadow-storage";
-
-export const HERO_PREVIEW_SLUG = "hero-preview";
+import { HERO_PREVIEW_SLUG } from "./types";
 
 const DEMO_SHADOW_SESSION_STORAGE_PREFIX = "memex-demo-mode-shadow-session";
 const LANDING_DEMO_CONVERSION_USER_ID_SESSION_KEY =

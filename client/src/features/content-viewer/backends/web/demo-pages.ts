@@ -1,4 +1,4 @@
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { LANDING_DEMO_DEFAULT_SLUG } from "@app/common/features/demo-mode/types";
 import meditationsOnMolochHtml from "./demo-pages/meditations-on-moloch.html?raw";
 import landingYoutubeHtml from "./demo-pages/landing-youtube.html?raw";
