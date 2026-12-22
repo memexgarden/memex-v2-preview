@@ -13,15 +13,15 @@ export function createPageInteractionsBackground(deps: BackgroundModuleDeps) {
       browser: deps.webExtAPIs,
       getWindow: () => window,
     }),
-    recentlyUsedTagsStorage: new RecentlyUsedTagsStorage(
-      deps.webExtAPIs.storage.local,
-    ),
+    recentlyUsedTagsStorage: new RecentlyUsedTagsStorage({
+      storage: deps.webExtAPIs.storage.local,
+    }),
     remoteMediaService: new RemoteMediaService({
       fetch: globalThis.fetch.bind(globalThis),
       functionsUrl: getFunctionsUrl(),
     }),
-    signedObjectUploadStorage: new SignedObjectUploadStorage(
-      globalThis.fetch.bind(globalThis),
-    ),
+    signedObjectUploadStorage: new SignedObjectUploadStorage({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
   });
 }

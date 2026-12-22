@@ -31,13 +31,13 @@ function createCleanupDependencies() {
     sentry,
     logic: new ContentBodyCleanupLogic({
       contentBodies: deps.storage.contentBodies,
-      maintenance: new ContentBodyMaintenanceStorage(
-        () =>
+      maintenance: new ContentBodyMaintenanceStorage({
+        createClient: () =>
           new PgClient({
             connectionString,
             application_name: "memex-content-body-cleanup",
           }),
-      ),
+      }),
       sentry,
     }),
   };

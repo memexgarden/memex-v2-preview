@@ -2,14 +2,14 @@ import type { Client } from "pg";
 
 // Keep the queue claim in the same transaction until object storage answers.
 export class ContentBodyMaintenanceStorage {
-  constructor(private readonly createClient: () => Client) {}
+  constructor(private readonly deps: { createClient: () => Client }) {}
 
   async processDeletionBatch(params: {
     limit: number;
     remove: (paths: string[]) => Promise<boolean>;
     onClientError: (error: Error) => void;
   }): Promise<{ removed: number; failed: number }> {
-    const client = this.createClient();
+    const client = this.deps.createClient();
     client.on("error", params.onClientError);
     try {
       await client.connect();

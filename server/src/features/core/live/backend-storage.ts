@@ -88,7 +88,9 @@ export function createBackendStorage(
     getServerTimestamp: deps.getServerTimestamp,
   } satisfies CommonStorageModuleDeps;
   const qdrantNamedEntities = createDefaultQdrantNamedEntitiesStorage();
-  const contentBodies = new ContentBodyStorage(deps.objectStorage);
+  const contentBodies = new ContentBodyStorage({
+    objectStorage: deps.objectStorage,
+  });
 
   const entitlements = new EntitlementsStorage({ db: deps.db, logger });
   return {
@@ -108,9 +110,9 @@ export function createBackendStorage(
         contentBodies,
       ),
     ),
-    pageInteractionObjects: new PageInteractionsObjectStorage(
-      deps.objectStorage,
-    ),
+    pageInteractionObjects: new PageInteractionsObjectStorage({
+      objectStorage: deps.objectStorage,
+    }),
     contentBodies,
     contentFetches: new ContentFetchStorage({
       uploadObject: (params) => deps.objectStorage.upload(params),
@@ -137,17 +139,17 @@ export function createBackendStorage(
     social: new SocialStorage(deps.objectStorage),
     images: new ImagesStorage(deps.db, deps.objectStorage),
     auth: new AuthStorage(deps.db, deps.objectStorage),
-    contentEnrichment: new ContentEnrichmentStorage(
-      deps.db,
-      deps.objectStorage,
-    ),
+    contentEnrichment: new ContentEnrichmentStorage({
+      db: deps.db,
+      objectStorage: deps.objectStorage,
+    }),
     users: new FeatureUsersStorage(deps.objectStorage),
     twitter: new TwitterStorage(deps.db, deps.objectStorage),
     twitterCredentials: new XDeveloperCredentialStorage(
       deps.db,
       openRouterKeyEncryptionKey,
     ),
-    contentProcessing: new ContentProcessingStorage(deps.db),
+    contentProcessing: new ContentProcessingStorage({ db: deps.db }),
     mcpServer: new McpServerStorage({ db: deps.db }),
     memexServices: new MemexServicesStorage({ db: deps.db }),
     settings: new SettingsStorage(deps.db),

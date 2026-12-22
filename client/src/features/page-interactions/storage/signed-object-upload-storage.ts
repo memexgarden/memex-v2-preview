@@ -16,7 +16,7 @@ export class SignedObjectUploadError extends Error {
 }
 
 export class SignedObjectUploadStorage implements SignedObjectUploadStorageInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async upload(params: {
     signedUploadUrl: string;
@@ -32,7 +32,7 @@ export class SignedObjectUploadStorage implements SignedObjectUploadStorageInter
       new Blob([bodyBytes.buffer], { type: params.mimeType }),
     );
 
-    const response = await this.fetch(params.signedUploadUrl, {
+    const response = await this.deps.fetch(params.signedUploadUrl, {
       method: "PUT",
       headers: { "x-upsert": "true" },
       body: formData,

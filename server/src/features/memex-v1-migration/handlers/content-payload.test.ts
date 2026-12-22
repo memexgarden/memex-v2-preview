@@ -67,7 +67,9 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
     "insert into public.user_data_migration_runs (id,legacy_firebase_uid,destination_user_id,stage) values ($1,$2,$3,'paused')",
     [run.id, legacyFirebaseUid, owner.id],
   );
-  const storage = new ContentProcessingStorage(backend.serviceClient);
+  const storage = new ContentProcessingStorage({
+    db: backend.serviceClient,
+  });
   const progress = new MemexV1MigrationProgressStorage(backend.serviceClient);
   const html = readFileSync(
     new URL(

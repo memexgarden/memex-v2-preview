@@ -2,18 +2,22 @@ import type { ObjectStorageServiceInterface } from "@app/common/features/object-
 
 // PDF sources and other page objects in Memex object storage.
 export class PageInteractionsObjectStorage {
-  constructor(private readonly objectStorage: ObjectStorageServiceInterface) {}
+  constructor(
+    private readonly deps: { objectStorage: ObjectStorageServiceInterface },
+  ) {}
 
   async createSignedUploadUrl(params: {
     bucket: string;
     path: string;
     upsert?: boolean;
   }): Promise<{ signedUrl: string; token: string } | null> {
-    const { data, error } = await this.objectStorage.createSignedUploadUrl({
-      bucket: params.bucket,
-      path: params.path,
-      upsert: params.upsert ?? false,
-    });
+    const { data, error } = await this.deps.objectStorage.createSignedUploadUrl(
+      {
+        bucket: params.bucket,
+        path: params.path,
+        upsert: params.upsert ?? false,
+      },
+    );
 
     if (error) throw error;
     return data?.signedUrl && data.token
@@ -26,7 +30,7 @@ export class PageInteractionsObjectStorage {
     path: string;
     expiresIn: number;
   }): Promise<string | null> {
-    const { data, error } = await this.objectStorage.createSignedUrl({
+    const { data, error } = await this.deps.objectStorage.createSignedUrl({
       bucket: params.bucket,
       path: params.path,
       expiresIn: params.expiresIn,
@@ -43,7 +47,7 @@ export class PageInteractionsObjectStorage {
     contentType: string;
     upsert?: boolean;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: params.bucket,
       path: params.path,
       body: params.body,

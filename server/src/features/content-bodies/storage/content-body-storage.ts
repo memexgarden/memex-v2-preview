@@ -52,7 +52,9 @@ function transcriptLanguages(transcript: MetadataRecord): string[] {
 // Stored page HTML, legacy full text and media transcripts in object storage.
 // Metadata holds only their references (see content-bodies/types).
 export class ContentBodyStorage {
-  constructor(private readonly objectStorage: ObjectStorageServiceInterface) {}
+  constructor(
+    private readonly deps: { objectStorage: ObjectStorageServiceInterface },
+  ) {}
 
   private async uploadBody(
     contentEntityId: string,
@@ -64,7 +66,7 @@ export class ContentBodyStorage {
     const path = buildContentBodyObjectPath(contentEntityId, kind, sha256);
     // Objects are content-addressed, so re-uploading the same body is a
     // no-op overwrite.
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: CONTENT_BODIES_STORAGE_BUCKET,
       path,
       body: bytes,
@@ -76,7 +78,7 @@ export class ContentBodyStorage {
   }
 
   async readBody(ref: ContentBodyRef): Promise<string> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: CONTENT_BODIES_STORAGE_BUCKET,
       path: ref.path,
     });
@@ -86,7 +88,7 @@ export class ContentBodyStorage {
 
   async removeBodies(paths: string[]): Promise<void> {
     if (!paths.length) return;
-    const { error } = await this.objectStorage.remove({
+    const { error } = await this.deps.objectStorage.remove({
       bucket: CONTENT_BODIES_STORAGE_BUCKET,
       paths,
     });

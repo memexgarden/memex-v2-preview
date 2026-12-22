@@ -23,7 +23,7 @@ const QUEUED_SAVE_CONTENT_ITEM_SOURCES = [
 ];
 
 export class SaveContentBulkImportStorage implements SaveContentBulkImportStorageInterface {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async listQueuedItems({
     limit,
@@ -32,7 +32,7 @@ export class SaveContentBulkImportStorage implements SaveContentBulkImportStorag
   }: ListQueuedSaveContentItemsInput): Promise<QueuedSaveContentItem[]> {
     const staleAfterMs = staleAfterMinutes * 60 * 1000;
     const staleCutoff = new Date(Date.now() - staleAfterMs).toISOString();
-    let queuedQuery = this.db
+    let queuedQuery = this.deps.db
       .from("content_processing_requests")
       .select("id,parent_request_id")
       .in("source", QUEUED_SAVE_CONTENT_ITEM_SOURCES)
@@ -55,7 +55,7 @@ export class SaveContentBulkImportStorage implements SaveContentBulkImportStorag
       return queuedRows ?? [];
     }
 
-    let staleQuery = this.db
+    let staleQuery = this.deps.db
       .from("content_processing_requests")
       .select("id,parent_request_id")
       .in("source", QUEUED_SAVE_CONTENT_ITEM_SOURCES)

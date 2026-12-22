@@ -135,7 +135,7 @@ export interface ContentExtractionServiceInterface {
 }
 
 export class ContentExtractionService implements ContentExtractionServiceInterface {
-  constructor(private deps: UIServicesDeps) {}
+  constructor(private readonly deps: UIServicesDeps) {}
 
   private arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
     const bytes =

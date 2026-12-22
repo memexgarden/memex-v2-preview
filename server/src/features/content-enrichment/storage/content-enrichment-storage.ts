@@ -46,14 +46,16 @@ export interface ContentEnrichmentStorageInterface {
 
 export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterface {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async getContentEntity(
     entityId: string,
   ): Promise<ContentEnrichmentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata, lifecycle_status")
       .eq("id", entityId)
@@ -69,7 +71,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   async getContentEntityLifecycleStatus(
     entityId: string,
   ): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("lifecycle_status")
       .eq("id", entityId)
@@ -83,7 +85,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   }
 
   async getContentEntityType(entityId: string): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("type")
       .eq("id", entityId)
@@ -97,7 +99,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   }
 
   async hasContentEntity(entityId: string): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id")
       .eq("id", entityId)
@@ -111,7 +113,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   }
 
   async getSelectorPdfTargetId(selectorId: string): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities_relationships")
       .select("target_id")
       .eq("source_id", selectorId)
@@ -129,7 +131,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
     bucket: string,
     path: string,
   ): Promise<ContentEnrichmentStorageAsset | null> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: bucket,
       path: path,
     });
@@ -146,11 +148,13 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   }
 
   async createSignedImageUploadUrl(storagePath: string): Promise<string> {
-    const { data, error } = await this.objectStorage.createSignedUploadUrl({
-      bucket: "images",
-      path: storagePath,
-      upsert: true,
-    });
+    const { data, error } = await this.deps.objectStorage.createSignedUploadUrl(
+      {
+        bucket: "images",
+        path: storagePath,
+        upsert: true,
+      },
+    );
 
     if (error) {
       throw error;
@@ -168,7 +172,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: params.storagePath,
       body: params.bytes,
@@ -184,7 +188,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   async getMediaTranscriptionDataByIdentifiers(
     identifiers: string[],
   ): Promise<unknown | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("media_transcriptions")
       .select("data")
       .overlaps("identifiers", identifiers)
@@ -201,7 +205,7 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
   async getFirstTwoPdfDocumentPages(
     contentEntityId: string,
   ): Promise<ContentEnrichmentPdfPageRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("pdf_document_pages")
       .select("page_number, text")
       .eq("content_entity_id", contentEntityId)

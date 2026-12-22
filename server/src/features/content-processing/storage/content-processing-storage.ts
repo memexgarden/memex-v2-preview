@@ -124,13 +124,13 @@ export interface ContentProcessingStorageInterface {
 }
 
 export class ContentProcessingStorage implements ContentProcessingStorageInterface {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async loadMigrationSourceUserId(params: {
     runId: string;
     destinationUserId: string;
   }): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_data_migration_runs")
       .select("legacy_firebase_uid")
       .eq("id", params.runId)
@@ -143,7 +143,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
   async updateLockedRequest(
     params: ContentProcessingLockedUpdate,
   ): Promise<boolean> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "memex_update_content_processing_request",
       {
         p_request_id: params.requestId,
@@ -161,7 +161,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
   async loadIndexingWaitStatus(
     requestId: string,
   ): Promise<ContentProcessingIndexingWaitStatusRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .select(
         "id, current_stage, overall_status, fetch_status, enrichment_status, indexing_status, auto_tagging_status, indexing_started_at, last_error_message, indexing_checkpoint:result_payload->indexingCheckpoint",
@@ -176,7 +176,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
   async insertRequest(
     request: ContentProcessingRequestInsert,
   ): Promise<{ id: string }> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .insert(request)
       .select("id")
@@ -195,7 +195,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     identity: ContentProcessingPayloadIdentity | null;
     originalPayloadHash: string;
   }): Promise<ContentProcessingRetryCandidateRow | null> {
-    let query = this.db
+    let query = this.deps.db
       .from("content_processing_requests")
       .select("id, fetch_attempts")
       .eq("source", params.source)
@@ -239,7 +239,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     requestId: string,
     patch: ContentProcessingRequestUpdate,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_processing_requests")
       .update(patch)
       .eq("id", requestId);
@@ -254,7 +254,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     updatedAt: string;
     patch: ContentProcessingRequestUpdate;
   }): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .update(params.patch)
       .eq("id", params.requestId)
@@ -271,7 +271,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     fetchAttempts: number;
     patch: ContentProcessingRequestUpdate;
   }): Promise<{ id: string } | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .update(params.patch)
       .eq("id", params.requestId)
@@ -293,7 +293,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
   async loadRequest(
     requestId: string,
   ): Promise<ContentProcessingRequestRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .select("*")
       .eq("id", requestId)
@@ -312,7 +312,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     userId?: string | null;
     parentRequestId?: string | null;
   }): Promise<ContentProcessingRequestRow | null> {
-    let query = this.db
+    let query = this.deps.db
       .from("content_processing_requests")
       .select("*")
       .eq("source", params.source)
@@ -351,7 +351,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     parentRequestId: string;
     source?: string;
   }): Promise<ContentProcessingRequestRow[]> {
-    let query = this.db
+    let query = this.deps.db
       .from("content_processing_requests")
       .select("*")
       .eq("parent_request_id", params.parentRequestId)
@@ -373,7 +373,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     requestId: string,
     patch: ContentProcessingRequestUpdate,
   ): Promise<ContentProcessingRequestRow> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .update(patch)
       .eq("id", requestId)
@@ -391,7 +391,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     contentEntityId: string;
     excludeRequestId?: string;
   }): Promise<ActiveContentProcessingRequestForEntityRow | null> {
-    let query = this.db
+    let query = this.deps.db
       .from("content_processing_requests")
       .select("id, current_stage, overall_status, source")
       .eq("content_entity_id", params.contentEntityId)
@@ -418,7 +418,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
   ): Promise<number> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .select(column)
       .eq("id", requestId)
@@ -434,7 +434,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
   async loadWaitStatus(
     requestId: string,
   ): Promise<ContentProcessingWaitStatusRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .rpc("get_content_processing_wait_status", {
         p_request_id: requestId,
       })

@@ -58,7 +58,7 @@ function createLogic(
   db: BackendDatabaseClient,
 ): SaveContentBulkImportWorkerLogic {
   return new SaveContentBulkImportWorkerLogic({
-    storage: new SaveContentBulkImportStorage(db),
+    storage: new SaveContentBulkImportStorage({ db }),
     service: new SaveContentBulkImportWorkerService({
       functionUrl:
         process.env.SAVE_CONTENT_ENTITY_FUNCTION_URL?.trim() ||
