@@ -1,10 +1,11 @@
 import type { CommonAppDependencies } from "@/setup/types";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
+import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import {
-  PreparedSearchStreamLogic,
-  SearchRequestPreparationLogic,
-} from "@app/common/features/search/logic";
+  streamPreparedSearchEvents,
+  type PreparedSearchStreamDeps,
+} from "@app/common/features/search/utils/stream-prepared-search-events";
 import type { SearchBackgroundContentInput } from "../logic/types";
 import { recordDashboardSearchActivity } from "./dashboard-search-warm-up";
 import {
@@ -48,11 +49,14 @@ export async function* streamSearchContent({
     return;
   }
   if (user && shouldPrepareStreamSearchOnClient(resolvedParams, user)) {
-    const prepared = await new SearchRequestPreparationLogic({
-      userId: user.uid,
-      getTagIdsByName: (resolvedUserId, tagNames) =>
-        storage.pageInteractions.getTagIdsByName(resolvedUserId, tagNames),
-    }).prepareSearchRequestBase(resolvedParams);
+    const prepared = await prepareSearchRequestBase(
+      {
+        userId: user.uid,
+        getTagIdsByName: (resolvedUserId, tagNames) =>
+          storage.pageInteractions.getTagIdsByName(resolvedUserId, tagNames),
+      },
+      resolvedParams,
+    );
     if (signal.aborted) {
       return;
     }
@@ -63,7 +67,7 @@ export async function* streamSearchContent({
         ...directPrepared
       } = prepared;
 
-      const streamLogic = new PreparedSearchStreamLogic({
+      const streamDeps: PreparedSearchStreamDeps = {
         executePreparedSearch: (nextPrepared, options) => {
           const executeSearch =
             nextPrepared.searchMode === "lexical"
@@ -78,8 +82,9 @@ export async function* streamSearchContent({
             libraryBrowseCursor: resolvedParams.libraryBrowseCursor ?? null,
           });
         },
-      });
-      for await (const event of streamLogic.streamPreparedSearchEvents(
+      };
+      for await (const event of streamPreparedSearchEvents(
+        streamDeps,
         directPrepared,
       )) {
         yield event;
