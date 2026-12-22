@@ -10,9 +10,6 @@ import {
   type ContentEntityWithRuntimeAliases,
 } from "../utils/reference-counters";
 
-const APPROX_CHARS_PER_TOKEN = 4;
-const MIN_RESPONSE_TOKEN_RESERVE = 1024;
-const RESPONSE_TOKEN_RESERVE_RATIO = 0.1;
 export const INSUFFICIENT_CREDITS_ERROR_CODE = "INSUFFICIENT_CREDITS";
 
 export function initializeCopyMenuStates(
@@ -308,52 +305,6 @@ export function editorNodeHasStructuredReferences(
   }
 
   return editorNodeHasStructuredReferences(node.content);
-}
-
-export function estimateContentTextTokens(content: string): number {
-  return Math.ceil(content.length / APPROX_CHARS_PER_TOKEN);
-}
-
-export function estimateOpenRouterMessageTokens(
-  messages: OpenRouterMessage[],
-): number {
-  let tokenEstimate = 0;
-
-  for (const message of messages) {
-    tokenEstimate += estimateContentTextTokens(message.role) + 6;
-
-    if (typeof message.content === "string") {
-      tokenEstimate += estimateContentTextTokens(message.content);
-      continue;
-    }
-
-    for (const part of message.content) {
-      if (part.type === "text") {
-        tokenEstimate += estimateContentTextTokens(part.text);
-        continue;
-      }
-
-      if (part.type === "image_url") {
-        tokenEstimate += 1024;
-        continue;
-      }
-
-      if (part.type === "file") {
-        tokenEstimate += estimateContentTextTokens(part.file.filename);
-        tokenEstimate += estimateContentTextTokens(part.file.file_data);
-      }
-    }
-  }
-
-  return tokenEstimate;
-}
-
-export function getPromptTokenBudget(contextWindowTokens: number): number {
-  const reservedForResponse = Math.max(
-    MIN_RESPONSE_TOKEN_RESERVE,
-    Math.floor(contextWindowTokens * RESPONSE_TOKEN_RESERVE_RATIO),
-  );
-  return Math.max(1, contextWindowTokens - reservedForResponse);
 }
 
 export function isMemexCreditError(

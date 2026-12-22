@@ -1,8 +1,6 @@
 import type { OpenRouterMessage } from "../types";
 
 export const STORED_REFERENCE_TOKEN_REGEX = /\{\{content:([^}]+)\}\}/g;
-const STORED_REFERENCE_TOKEN_QUOTED_REGEX =
-  /refId:\s*"?\{\{content:([^}]+)\}\}"?/g;
 const PROMPT_REFERENCE_DASH_PATTERN =
   "[-\u2010\u2011\u2012\u2013\u2014\u2015\u2212]";
 export const PROMPT_REFERENCE_TOKEN_REGEX = new RegExp(
@@ -14,8 +12,6 @@ export const PROMPT_OR_STORED_REFERENCE_TOKEN_REGEX = new RegExp(
   "g",
 );
 const PROMPT_REFERENCE_ID_LINE_REGEX = /refId:\s*(\d+)/g;
-const STORED_REFERENCE_LIST_ITEM_REGEX =
-  /^([ \t]*-[ \t]*)"?\{\{content:([^}]+)\}\}"?/gm;
 const PROMPT_REFERENCE_LIST_ITEM_REGEX = new RegExp(
   `^([ \\t]*-[ \\t]*)\\{\\{ref${PROMPT_REFERENCE_DASH_PATTERN}(\\d+)\\}\\}`,
   "gm",
@@ -103,30 +99,6 @@ export function replacePromptReferencesWithStoredTokens(
         return replacement === rawCounter ? match : replacement;
       },
     );
-}
-
-export function replaceStoredTokensWithPromptReferences(
-  text: string,
-  params: {
-    getOrAssignRefNumber: (contentId: string) => number;
-  },
-): string {
-  return text
-    .replace(
-      STORED_REFERENCE_LIST_ITEM_REGEX,
-      (_match, listPrefix, rawContentId) => {
-        const contentId = rawContentId.trim();
-        return `${listPrefix}{{ref-${params.getOrAssignRefNumber(contentId)}}}`;
-      },
-    )
-    .replace(STORED_REFERENCE_TOKEN_QUOTED_REGEX, (_match, rawContentId) => {
-      const contentId = rawContentId.trim();
-      return `refId: ${params.getOrAssignRefNumber(contentId)}`;
-    })
-    .replace(STORED_REFERENCE_TOKEN_REGEX, (_match, rawContentId) => {
-      const contentId = rawContentId.trim();
-      return `{{ref-${params.getOrAssignRefNumber(contentId)}}}`;
-    });
 }
 
 export function stripAnyStoredOrPromptReferenceMarkers(value: string): string {

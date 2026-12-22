@@ -27,7 +27,6 @@ import type {
   PromptTemplateModel,
 } from "@app/common/features/prompt-templates/storage/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
-import { replaceStoredTokensWithPromptReferences } from "@app/common/features/ai-chat/utils/reference-tokens";
 import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
 import type { AIChatStreamRequest } from "../logic/types";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
@@ -39,12 +38,7 @@ import {
   type EditorVoiceInputLogic,
 } from "@/features/voice-input/ui/editor-voice-input/logic";
 import { AI_CHAT_MODEL_PICKER_FAVORITES_ID } from "./model-selection";
-import {
-  estimateOpenRouterMessageTokens,
-  getInitialReferenceCounter,
-  getPromptTokenBudget,
-  getTextContent,
-} from "./chat-message-helpers";
+import { getTextContent } from "./chat-message-helpers";
 import type {
   AIChatComposerProps,
   AIChatReferenceRequest,
@@ -159,11 +153,9 @@ import {
   toggleIncludeWebResults,
 } from "./ai-chat-model-preferences";
 import {
-  fetchAgentOpenRouterModels,
   loadAvailableModels,
   loadOpenRouterFavoriteModelDetails,
   loadSelectedModelMetadata,
-  mergeAvailableModels,
   refreshSelectedModelMetadata,
   removeOpenRouterKey,
   requestUpgradeForModelSelection,
@@ -681,48 +673,6 @@ export class AIChatLogic extends Logic<
     return handleSendMessageError(this.ctx, error, context);
   }
 
-  private convertStoredMessageToPromptMessage(params: {
-    llmMessage: OpenRouterMessage;
-    referenceMap: Record<ContentEntity["id"], number>;
-  }): OpenRouterMessage {
-    let nextCounter = getInitialReferenceCounter(params.referenceMap);
-    const getOrAssignRefNumber = (contentId: string): number => {
-      const existing = params.referenceMap[contentId];
-      if (typeof existing === "number" && Number.isFinite(existing)) {
-        return existing;
-      }
-
-      nextCounter += 1;
-      params.referenceMap[contentId] = nextCounter;
-      return nextCounter;
-    };
-
-    const convertText = (text: string) =>
-      replaceStoredTokensWithPromptReferences(text, {
-        getOrAssignRefNumber,
-      });
-
-    if (typeof params.llmMessage.content === "string") {
-      return {
-        ...params.llmMessage,
-        content: convertText(params.llmMessage.content),
-      };
-    }
-
-    if (!Array.isArray(params.llmMessage.content)) {
-      return params.llmMessage;
-    }
-
-    return {
-      ...params.llmMessage,
-      content: params.llmMessage.content.map((part) =>
-        part?.type === "text" && typeof part.text === "string"
-          ? { ...part, text: convertText(part.text) }
-          : part,
-      ),
-    };
-  }
-
   loadThread(
     threadId: string,
     options?: {
@@ -941,89 +891,6 @@ export class AIChatLogic extends Logic<
   }
 
   readonly getSelectedModelSelectionFor = getSelectedModelSelectionFor;
-
-  private getChatTargetModelId(): string {
-    return this.selectedChatModelId;
-  }
-
-  private async ensureTargetModelSummary(
-    modelId: string,
-  ): Promise<OpenRouterModelSummary> {
-    const availableModel = this.state.availableModels.find(
-      (model) =>
-        model.id === modelId &&
-        typeof model.contextWindowTokens === "number" &&
-        model.contextWindowTokens > 0,
-    );
-    if (availableModel) {
-      return availableModel;
-    }
-
-    const storedSelectedModel = this.selectedModels.find(
-      (model) =>
-        model.id === modelId &&
-        typeof model.contextWindowTokens === "number" &&
-        model.contextWindowTokens > 0,
-    );
-    if (storedSelectedModel) {
-      return {
-        ...storedSelectedModel,
-        name: storedSelectedModel.name ?? storedSelectedModel.id,
-        inputPricePerMillion: storedSelectedModel.inputPricePerMillion ?? 0,
-        outputPricePerMillion: storedSelectedModel.outputPricePerMillion ?? 0,
-      };
-    }
-
-    const fetchedModels = await fetchAgentOpenRouterModels(
-      this.ctx,
-      this.openRouterApiKey,
-      [modelId],
-    );
-    mergeAvailableModels(this.ctx, fetchedModels);
-
-    const fetchedModel = fetchedModels.find(
-      (model) =>
-        model.id === modelId &&
-        typeof model.contextWindowTokens === "number" &&
-        model.contextWindowTokens > 0,
-    );
-    if (fetchedModel) {
-      return fetchedModel;
-    }
-
-    throw new Error(
-      `Failed to determine the context window for model "${modelId}". Memex refuses to truncate or summarize full YouTube transcripts when checking prompt size.`,
-    );
-  }
-
-  private async assertMessagesFitTargetModelContext(
-    messages: OpenRouterMessage[],
-  ): Promise<void> {
-    const targetModelId = this.getChatTargetModelId();
-    const targetModel = await this.ensureTargetModelSummary(targetModelId);
-    const contextWindowTokens = targetModel.contextWindowTokens;
-
-    if (
-      typeof contextWindowTokens !== "number" ||
-      !Number.isFinite(contextWindowTokens) ||
-      contextWindowTokens <= 0
-    ) {
-      throw new Error(
-        `Failed to determine the context window for model "${targetModelId}". Memex refuses to truncate or summarize full YouTube transcripts when checking prompt size.`,
-      );
-    }
-
-    const estimatedPromptTokens = estimateOpenRouterMessageTokens(messages);
-    const promptTokenBudget = getPromptTokenBudget(contextWindowTokens);
-
-    if (estimatedPromptTokens <= promptTokenBudget) {
-      return;
-    }
-
-    throw new Error(
-      `Full YouTube transcript exceeds the selected model's context window. Memex refused to truncate or summarize it, and model "${targetModel.name}" cannot accept the full transcript.`,
-    );
-  }
 
   get filteredAvailableModels(): OpenRouterModelSummary[] {
     return getFilteredAvailableModelsFor(liveViewSource(this.ctx));

@@ -149,7 +149,7 @@ export async function removeOpenRouterKey(ctx: AIChatOpenRouterModelsContext) {
   });
 }
 
-export function mergeAvailableModels(
+function mergeAvailableModels(
   ctx: AIChatOpenRouterModelsContext,
   models: OpenRouterModelSummary[],
 ): void {
@@ -171,7 +171,7 @@ export function mergeAvailableModels(
   });
 }
 
-export async function fetchAgentOpenRouterModels(
+async function fetchAgentOpenRouterModels(
   ctx: AIChatOpenRouterModelsContext,
   _openRouterApiKey?: string,
   modelIds?: string[],

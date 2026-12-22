@@ -135,7 +135,6 @@
     "client/src/features/agent-chat/ui/chat-message-helpers.ts": {
       "exports": {
         "dedupeContentEntitiesById": {},
-        "estimateContentTextTokens": {},
         "extractStoredReferenceIdsFromOpenRouterContent": {},
         "hasMeaningfulEditorNode": {}
       }
