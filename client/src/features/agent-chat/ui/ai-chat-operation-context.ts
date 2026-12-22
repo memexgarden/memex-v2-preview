@@ -79,7 +79,9 @@ export interface AIChatLogicFields {
 
 /**
  * What the AI chat Logic gives to its operation functions. Each operation
- * module types its context as the members that it uses.
+ * function types its context as a Pick of the members that it reaches: the
+ * members it reads, the members of the functions that it gives the context
+ * to, and the members that the context callbacks it uses read.
  */
 export interface AIChatOperationContext {
   deps: AIChatLogicIdentityDependencies;

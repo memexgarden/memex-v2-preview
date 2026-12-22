@@ -1,6 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
 
-import { MemexEditorRef } from "@/features/editor/ui";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import type { AIChatComposerProps } from "./ai-chat-composer-types";
 import type { AIChatComposerUiState, AIChatState } from "./ai-chat-logic-types";
@@ -110,11 +109,8 @@ export function createAIChatComposerActions(
     },
     setComposerEditorRef(
       editorId: string,
-      instance: MemexEditorRef | null,
-      forwardedRef?:
-        | ((instance: MemexEditorRef | null) => void)
-        | { current: MemexEditorRef | null }
-        | null,
+      instance: Parameters<typeof setComposerEditorRef>[2],
+      forwardedRef?: Parameters<typeof setComposerEditorRef>[3],
     ): void {
       return setComposerEditorRef(ctx, editorId, instance, forwardedRef);
     },
