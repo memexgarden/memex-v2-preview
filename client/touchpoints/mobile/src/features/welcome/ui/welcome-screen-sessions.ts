@@ -140,17 +140,13 @@ export interface WelcomeScreenSessions {
   };
 }
 
-/** The part of the operation base that a function reads. */
-export type OperationBase<K extends keyof WelcomeScreenOperationBase> = Pick<
-  WelcomeScreenOperationBase,
-  K
->;
-
-/** A narrow dependency object: the base members and session records used. */
-export type WelcomeScreenDeps<
-  B extends keyof WelcomeScreenOperationBase,
-  S extends keyof WelcomeScreenSessions = never,
-> = { base: OperationBase<B> } & Pick<WelcomeScreenSessions, S>;
+/**
+ * The live values of the Logic and its private records. Only
+ * `WelcomeScreenLogic` holds all of them. Each operation function names the
+ * members that it and its callees use with `Pick<WelcomeScreenContext, ...>`.
+ */
+export interface WelcomeScreenContext
+  extends WelcomeScreenOperationBase, WelcomeScreenSessions {}
 
 export const createWelcomeScreenSessions = (
   signal: AbortSignal,

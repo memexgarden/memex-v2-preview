@@ -10,32 +10,16 @@ import {
   isTopFrameNavigation,
 } from "../utils/web-view-urls";
 import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { requestAuthFromWebViewSurface } from "./auth-prompt";
 import { isAuthSessionNavigation } from "./auth-web-view-events";
 
-/** Load requests of the main web view and the sign-in view. */
-export type WebViewLoadRequestDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  | "auth"
-  | "child"
-  | "main"
-  | "nativeBridge"
-  | "oauth"
-  | "runtime"
-  | "save"
-  | "share"
->;
-
 export const handleShouldStartLoadForSurface = (
-  deps: WebViewLoadRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
   request: ShouldStartLoadRequest,
   surface: Exclude<MobileBrowserWebViewSurface, "auth" | "bridge">,
 ) => {
@@ -61,7 +45,7 @@ export const handleShouldStartLoadForSurface = (
   }
   if (
     isHttpUrl(request.url) ||
-    isSameOriginAsDashboard(request.url, getMobileDashboardUrl(deps.base)) ||
+    isSameOriginAsDashboard(request.url, getMobileDashboardUrl(deps)) ||
     (isInternalWebViewUrl(request.url) && !isTopFrame) ||
     !isTopFrame
   ) {
@@ -70,7 +54,10 @@ export const handleShouldStartLoadForSurface = (
   return false;
 };
 export const handleShouldStartLoad = (
-  deps: WebViewLoadRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
   request: ShouldStartLoadRequest,
 ) => {
   return handleShouldStartLoadForSurface(deps, request, "main");

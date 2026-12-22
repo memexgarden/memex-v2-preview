@@ -21,7 +21,7 @@ import {
 import { parseMobileWebViewBridgeMessage } from "./mobile-webview-bridge";
 import { isHttpUrl, isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { hasAuthSessionFragment } from "../utils/mobile-auth-urls";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import {
   isInstanceSelectionRequestAllowed,
@@ -41,27 +41,24 @@ import {
 } from "./auth-prompt";
 import { runNativeOAuth } from "./native-oauth-sign-in";
 
-/** Messages, navigation and new windows of the sign-in view. */
-export type AuthWebViewEventDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  | "auth"
-  | "child"
-  | "main"
-  | "nativeBridge"
-  | "oauth"
-  | "runtime"
-  | "save"
-  | "share"
->;
-
 export const handleAuthWebViewMessage = (
-  deps: AuthWebViewEventDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "nativeBridge"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "auth"
+    | "oauth"
+  >,
   event: WebViewMessageEvent,
 ) => {
   if (!isTrustedAuthWebViewMessage(deps, event)) {
@@ -72,7 +69,7 @@ export const handleAuthWebViewMessage = (
     return;
   }
   if (message.type === MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE) {
-    deps.base.services.nativeInteraction.vibrate(message.pattern);
+    deps.services.nativeInteraction.vibrate(message.pattern);
     return;
   }
   if (message.type === MOBILE_OAUTH_REQUEST_MESSAGE_TYPE) {
@@ -85,7 +82,7 @@ export const handleAuthWebViewMessage = (
         deps,
         event.nativeEvent.url,
         deps.auth.authWebViewNavigationUrl ??
-          deps.base.getState().authWebViewState?.url,
+          deps.getState().authWebViewState?.url,
       )
     ) {
       void runInstanceSelection(deps, message, "auth");
@@ -93,7 +90,7 @@ export const handleAuthWebViewMessage = (
     return;
   }
   if (message.type === MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE) {
-    void deps.base.globalLogic.plugins.auth.setWebAuthState({
+    void deps.globalLogic.plugins.auth.setWebAuthState({
       hasAuthSession: message.hasAuthSession,
       userId: message.userId ?? null,
       remainingUsageBalanceMicros: message.remainingUsageBalanceMicros ?? null,
@@ -101,7 +98,7 @@ export const handleAuthWebViewMessage = (
     return;
   }
   if (message.type === MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE) {
-    deps.base.globalLogic.plugins.auth.setNativeAuthSession(message.session);
+    deps.globalLogic.plugins.auth.setNativeAuthSession(message.session);
     if (message.session) {
       completeAuthWebViewSignIn(deps, message.session);
       openPendingChildWebViewWithNativeSession(deps, message.session);
@@ -146,9 +143,9 @@ export const handleAuthWebViewMessage = (
   }
   if (message.type === MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE) {
     if (message.command === "back") {
-      deps.base.getInputs().authWebViewRef.current?.goBack();
+      deps.getInputs().authWebViewRef.current?.goBack();
     } else {
-      deps.base.getInputs().authWebViewRef.current?.goForward();
+      deps.getInputs().authWebViewRef.current?.goForward();
     }
     return;
   }
@@ -161,24 +158,24 @@ export const handleAuthWebViewMessage = (
     return;
   }
   if (message.type === MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE) {
-    deps.base.services.errorHandling.captureError(new Error(message.error), {
+    deps.services.errorHandling.captureError(new Error(message.error), {
       context: "auth-webview:sidebar-runtime-boot",
       errorClass: "yellow",
     });
   }
 };
 export const handleAuthWebViewOpenWindow = (
-  deps: AuthWebViewEventDeps,
+  deps: Pick<WelcomeScreenContext, "services">,
   event: WebViewOpenWindowEvent,
 ) => {
   const targetUrl = event.nativeEvent.targetUrl;
   if (!targetUrl || !isHttpUrl(targetUrl)) {
     return;
   }
-  void deps.base.services.nativeLinking.openUrl(targetUrl);
+  void deps.services.nativeLinking.openUrl(targetUrl);
 };
 export const handleAuthWebViewNavigationStateChange = (
-  deps: AuthWebViewEventDeps,
+  deps: Pick<WelcomeScreenContext, "auth">,
   navigationState: WebViewNavigation,
 ) => {
   deps.auth.authWebViewNavigationUrl = navigationState.url;
@@ -188,16 +185,16 @@ export const handleAuthWebViewNavigationStateChange = (
  * would sign the shared origin storage into the session's account.
  */
 export function isAuthSessionNavigation(
-  deps: AuthWebViewEventDeps,
+  deps: Pick<WelcomeScreenContext, "services">,
   url: string,
 ): boolean {
   return (
-    isSameOriginAsDashboard(url, getMobileDashboardUrl(deps.base)) &&
+    isSameOriginAsDashboard(url, getMobileDashboardUrl(deps)) &&
     hasAuthSessionFragment(url)
   );
 }
 export const handleAuthShouldStartLoad = (
-  deps: AuthWebViewEventDeps,
+  deps: Pick<WelcomeScreenContext, "services">,
   request: ShouldStartLoadRequest,
 ) => {
   return !isAuthSessionNavigation(deps, request.url);

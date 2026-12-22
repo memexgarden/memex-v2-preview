@@ -3,43 +3,57 @@ import {
   MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import { resolveMobileBackAction } from "./mobile-navigation-stack";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { dispatchBrowserBridgeMessageToWebView } from "./web-view-surface-scripts";
 import { ensureDashboardInMainWebView } from "./main-web-view-navigation";
 import { handleChildBackNavigationRequest } from "./child-web-view-page";
 import { closeSidebarPanel } from "./sidebar-view";
 
-/** The hardware back button and back requests of the Memex pages. */
-export type BackNavigationDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share" | "sidebar"
->;
-
 export const subscribeMobileBackHandler = (
-  deps: BackNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "sidebar"
+  >,
 ): (() => void) => {
-  return deps.base.services.nativeInteraction.subscribeToHardwareBackPress(() =>
+  return deps.services.nativeInteraction.subscribeToHardwareBackPress(() =>
     handleHardwareBackPress(deps),
   );
 };
 /** Closes the visible page's topmost overlay first, then navigates back. */
-const handleHardwareBackPress = (deps: BackNavigationDeps): boolean => {
+const handleHardwareBackPress = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "sidebar"
+  >,
+): boolean => {
   if (
-    deps.base.getState().childWebViewState &&
-    deps.base.getState().sidebarPanel.isOpen
+    deps.getState().childWebViewState &&
+    deps.getState().sidebarPanel.isOpen
   ) {
     if (
       deps.sidebar.isSidebarViewReady &&
       deps.sidebar.sidebarViewHasOpenOverlay
     ) {
-      dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", {
+      dispatchBrowserBridgeMessageToWebView(deps, "sidebar", {
         type: MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
       });
     } else {
@@ -47,13 +61,13 @@ const handleHardwareBackPress = (deps: BackNavigationDeps): boolean => {
     }
     return true;
   }
-  const surface = deps.base.getState().childWebViewState ? "child" : "main";
+  const surface = deps.getState().childWebViewState ? "child" : "main";
   const hasOpenOverlay =
     surface === "child"
       ? deps.child.childWebViewHasOpenOverlay
       : deps.main.mainWebViewHasOpenOverlay;
   if (hasOpenOverlay) {
-    dispatchBrowserBridgeMessageToWebView(deps.base, surface, {
+    dispatchBrowserBridgeMessageToWebView(deps, surface, {
       type: MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
     });
     return true;
@@ -63,7 +77,18 @@ const handleHardwareBackPress = (deps: BackNavigationDeps): boolean => {
   });
 };
 export const handleMobileBackNavigationRequest = (
-  deps: BackNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   options: { consumeUnhandled?: boolean } = {},
 ): boolean => {
   if (handleChildBackNavigationRequest(deps)) {
@@ -72,17 +97,17 @@ export const handleMobileBackNavigationRequest = (
   const action = resolveMobileBackAction({
     returnState: deps.main.dashboardReturnState,
     navigationState: deps.main.latestMainNavigationState,
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
     dashboardCanConsumeBack: deps.main.dashboardCanConsumeBack,
   });
   if (action === "dashboard") {
-    dispatchBrowserBridgeMessageToWebView(deps.base, "main", {
+    dispatchBrowserBridgeMessageToWebView(deps, "main", {
       type: MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE,
     });
     return true;
   }
   if (action === "go-back") {
-    deps.base.getInputs().webViewRef.current?.goBack();
+    deps.getInputs().webViewRef.current?.goBack();
     return true;
   }
   if (action === "open-dashboard") {

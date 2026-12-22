@@ -28,7 +28,7 @@ import {
 import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import { isAllowedPageHelperMessage } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { dispatchBrowserBridgeMessageToWebView } from "./web-view-surface-scripts";
 import {
@@ -54,28 +54,16 @@ import {
   sendToSidebarView,
 } from "./sidebar-view";
 
-/** Messages of the page helper and the content script runtime in the website view. */
-export type ChildWebViewMessageDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share" | "sidebar"
->;
-
 /**
  * Android delivers messages from every frame, ad iframes included, and
  * reports the sender's origin. Only the main frame's origin is accepted.
  * iOS delivers main-frame messages only.
  */
 function isChildMessageFromMainFrame(
-  deps: ChildWebViewMessageDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getState" | "child">,
   event: WebViewMessageEvent,
 ): boolean {
-  if (deps.base.services.nativeRuntime.platform !== "android") {
+  if (deps.services.nativeRuntime.platform !== "android") {
     return true;
   }
   const pageUrl = childPageUrl(deps);
@@ -94,19 +82,22 @@ function isChildMessageFromMainFrame(
  * comes from native navigation, never from the page.
  */
 function handleChildDocumentStarted(
-  deps: ChildWebViewMessageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "child"
+  >,
   message: MobileWebViewDocumentStartedMessage,
 ) {
-  const childWebViewState = deps.base.getState().childWebViewState;
+  const childWebViewState = deps.getState().childWebViewState;
   const url = childPageUrl(deps);
   if (!childWebViewState || !url || !shouldOpenUrlInMobileWebViewBrowser(url)) {
     return;
   }
   const shouldWaitForChildRuntime = shouldInjectMobileContentScriptIntoUrl(
     url,
-    getMobileDashboardUrl(deps.base),
+    getMobileDashboardUrl(deps),
   );
-  deps.base.setState({
+  deps.setState({
     childDocumentReadyState: {
       type: MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE,
       url,
@@ -126,12 +117,25 @@ function handleChildDocumentStarted(
  * to the sidebar view and keeps every privileged message for Memex pages.
  */
 export const handleChildWebViewMessage = (
-  deps: ChildWebViewMessageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "sidebar"
+  >,
   event: WebViewMessageEvent,
 ) => {
   const data = event.nativeEvent.data;
   if (
-    !deps.base.getState().childWebViewState ||
+    !deps.getState().childWebViewState ||
     data.length > MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH
   ) {
     return;
@@ -181,11 +185,11 @@ export const handleChildWebViewMessage = (
       // once it runs the command; until then the page stays usable.
       if (
         deps.sidebar.isSidebarViewReady &&
-        deps.base.getState().sidebarPanel.layout != null
+        deps.getState().sidebarPanel.layout != null
       ) {
-        deps.base.setState({
+        deps.setState({
           sidebarPanel: {
-            ...deps.base.getState().sidebarPanel,
+            ...deps.getState().sidebarPanel,
             isOpen: true,
           },
         });
@@ -198,7 +202,7 @@ export const handleChildWebViewMessage = (
       if (message.command === "back") {
         handleChildBackNavigationRequest(deps);
       } else {
-        deps.base.getInputs().childWebViewRef.current?.goForward();
+        deps.getInputs().childWebViewRef.current?.goForward();
       }
       return;
     case MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE:
@@ -220,22 +224,26 @@ export const handleChildWebViewMessage = (
       return;
   }
 };
-function handleChildRuntimeUiReady(deps: ChildWebViewMessageDeps) {
+function handleChildRuntimeUiReady(
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "runtime" | "save"
+  >,
+) {
   if (
-    !deps.base.getState().childWebViewState ||
+    !deps.getState().childWebViewState ||
     deps.runtime.failedChildContentScriptInjection != null
   ) {
     return;
   }
   deps.runtime.childContentScriptInjectionAttempt = null;
   logMobileShareStartup("child runtime ui ready", {
-    childUrl: deps.base.getState().childWebViewState?.url,
-    childNavigationUrl:
-      deps.base.getState().childWebViewState?.navigationState?.url,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
+    childUrl: deps.getState().childWebViewState?.url,
+    childNavigationUrl: deps.getState().childWebViewState?.navigationState?.url,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
   });
-  setChildRuntimeErrorMessage(deps.base, null);
-  setChildWebViewState(deps.base, (state) =>
+  setChildRuntimeErrorMessage(deps, null);
+  setChildWebViewState(deps, (state) =>
     state
       ? {
           ...state,
@@ -243,24 +251,34 @@ function handleChildRuntimeUiReady(deps: ChildWebViewMessageDeps) {
         }
       : state,
   );
-  if (deps.base.getState().nativeShareSavePageLoadingState === "saved") {
+  if (deps.getState().nativeShareSavePageLoadingState === "saved") {
     scheduleNativeShareSaveReturn(deps);
   }
 }
-function handleChildRuntimeBridgeReady(deps: ChildWebViewMessageDeps) {
+function handleChildRuntimeBridgeReady(
+  deps: Pick<
+    WelcomeScreenContext,
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "sidebar"
+  >,
+) {
   deps.child.childPageHelperReadyDocumentKey = deps.child.childDocumentKey;
   sendPageHelperReadyToSidebarView(deps);
   logMobileShareStartup("child runtime bridge ready", {
-    childUrl: deps.base.getState().childWebViewState?.url,
-    childNavigationUrl:
-      deps.base.getState().childWebViewState?.navigationState?.url,
+    childUrl: deps.getState().childWebViewState?.url,
+    childNavigationUrl: deps.getState().childWebViewState?.navigationState?.url,
     hasInjection: deps.runtime.lastChildContentScriptInjection != null,
   });
   if (!deps.runtime.lastChildContentScriptInjection) {
     return;
   }
   const latestNavigationState =
-    deps.base.getState().childWebViewState?.navigationState ??
+    deps.getState().childWebViewState?.navigationState ??
     (deps.main.dashboardReturnState
       ? {
           type: MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE,
@@ -271,19 +289,19 @@ function handleChildRuntimeBridgeReady(deps: ChildWebViewMessageDeps) {
       : null);
   if (latestNavigationState) {
     dispatchBrowserBridgeMessageToWebView(
-      deps.base,
+      deps,
       "child",
       buildChildNavigationStateForContentScript(deps, latestNavigationState),
     );
   }
-  const selectorId = deps.base.getState().childWebViewState?.selectorId;
+  const selectorId = deps.getState().childWebViewState?.selectorId;
   if (selectorId) {
     dispatchBrowserBridgeMessageToWebView(
-      deps.base,
+      deps,
       "child",
       createMobileSelectorScrollRequestMessage(selectorId),
     );
-    setChildWebViewState(deps.base, (state) =>
+    setChildWebViewState(deps, (state) =>
       state && state.selectorId === selectorId
         ? {
             ...state,
@@ -294,7 +312,10 @@ function handleChildRuntimeBridgeReady(deps: ChildWebViewMessageDeps) {
   }
 }
 function handleChildRuntimeBridgeError(
-  deps: ChildWebViewMessageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "child" | "runtime"
+  >,
   errorMessage: string,
 ) {
   // UI mount messages can arrive after a failed boot. Neither proves
@@ -307,7 +328,7 @@ function handleChildRuntimeBridgeError(
     currentAttempt.reportedStalled = true;
     currentAttempt.lastAttemptAt = Date.now();
   }
-  setChildWebViewState(deps.base, (state) =>
+  setChildWebViewState(deps, (state) =>
     state
       ? {
           ...state,
@@ -316,12 +337,12 @@ function handleChildRuntimeBridgeError(
       : state,
   );
   if (allowChildErrorReport(deps)) {
-    deps.base.services.errorHandling.captureError(new Error(errorMessage), {
+    deps.services.errorHandling.captureError(new Error(errorMessage), {
       context: "child-webview:sidebar-runtime-boot",
       errorClass: "yellow",
     });
   }
-  if (deps.base.getState().nativeShareSavePageLoadingState === "saved") {
+  if (deps.getState().nativeShareSavePageLoadingState === "saved") {
     failSavedChildRuntime(
       deps,
       `Saved, but the page tools failed to load: ${errorMessage}`,

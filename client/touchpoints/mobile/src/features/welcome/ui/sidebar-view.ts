@@ -28,7 +28,7 @@ import {
   MOBILE_SIDEBAR_QUEUE_MAX_LENGTH,
   MOBILE_SIDEBAR_QUEUE_MAX_MESSAGES,
 } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getMobileDashboardUrl,
@@ -48,25 +48,11 @@ import { updateMobileActionSidebarVisibility } from "./action-sidebar-visibility
 import { registerSaveUrlRequest } from "./save-url-requests";
 import { finishNativeShareSaveRequest } from "./native-share-save";
 
-/** The sidebar view: its messages, page context, panel and save requests. */
-export type SidebarViewDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share" | "sidebar"
->;
-
 /** The sidebar view's page on the instance origin, hosted or self-hosted. */
-export function sidebarViewUrl(deps: SidebarViewDeps) {
+export function sidebarViewUrl(deps: Pick<WelcomeScreenContext, "services">) {
   return buildMobileWebViewUrl(
-    deps.base.services.nativeRuntime.getMobileWebAppUrl(
-      MOBILE_SIDEBAR_PAGE_PATH,
-    ),
-    { mobilePlatform: deps.base.services.nativeRuntime.platform },
+    deps.services.nativeRuntime.getMobileWebAppUrl(MOBILE_SIDEBAR_PAGE_PATH),
+    { mobilePlatform: deps.services.nativeRuntime.platform },
   );
 }
 /**
@@ -75,17 +61,17 @@ export function sidebarViewUrl(deps: SidebarViewDeps) {
  * sidebar page. Android reports only the sender's origin.
  */
 export function isTrustedSidebarViewMessage(
-  deps: SidebarViewDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "sidebar">,
   event: WebViewMessageEvent,
 ): boolean {
   return (
     isSameOriginAsDashboard(
       event.nativeEvent.url,
-      getMobileDashboardUrl(deps.base),
+      getMobileDashboardUrl(deps),
     ) &&
     isMobileSidebarPageUrl(
       deps.sidebar.sidebarViewNavigationUrl,
-      getMobileDashboardUrl(deps.base),
+      getMobileDashboardUrl(deps),
     )
   );
 }
@@ -94,12 +80,12 @@ export function isTrustedSidebarViewMessage(
  * sidebar view is ready. The queue is bounded; a full queue drops it.
  */
 export function sendToSidebarView(
-  deps: SidebarViewDeps,
+  deps: Pick<WelcomeScreenContext, "getInputs" | "sidebar">,
   message: MobileSidebarRelayMessage | MobileSidebarCommandMessage,
   length: number,
 ) {
   if (deps.sidebar.isSidebarViewReady) {
-    dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", message);
+    dispatchBrowserBridgeMessageToWebView(deps, "sidebar", message);
     return;
   }
   if (
@@ -113,7 +99,9 @@ export function sendToSidebarView(
   deps.sidebar.pendingSidebarMessages.push(message);
   deps.sidebar.pendingSidebarMessagesLength += length;
 }
-export function clearPendingSidebarMessages(deps: SidebarViewDeps) {
+export function clearPendingSidebarMessages(
+  deps: Pick<WelcomeScreenContext, "sidebar">,
+) {
   deps.sidebar.pendingSidebarMessages = [];
   deps.sidebar.pendingSidebarMessagesLength = 0;
 }
@@ -121,8 +109,13 @@ export function clearPendingSidebarMessages(deps: SidebarViewDeps) {
  * Tells the sidebar view which page the website view shows, from native
  * navigation state only. Sent when it changed since the last one.
  */
-export function syncSidebarPageContext(deps: SidebarViewDeps) {
-  const childWebViewState = deps.base.getState().childWebViewState;
+export function syncSidebarPageContext(
+  deps: Pick<
+    WelcomeScreenContext,
+    "getInputs" | "getState" | "child" | "main" | "sidebar"
+  >,
+) {
+  const childWebViewState = deps.getState().childWebViewState;
   if (!deps.sidebar.isSidebarViewReady || !childWebViewState) {
     return;
   }
@@ -142,7 +135,7 @@ export function syncSidebarPageContext(deps: SidebarViewDeps) {
     return;
   }
   deps.sidebar.lastSentSidebarPageContext = serializedContext;
-  dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", {
+  dispatchBrowserBridgeMessageToWebView(deps, "sidebar", {
     type: MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
     context,
   });
@@ -152,7 +145,12 @@ export function syncSidebarPageContext(deps: SidebarViewDeps) {
  * listening, after the page context of that document. A sidebar view that
  * gets ready later hears it in `handleSidebarViewReady`.
  */
-export function sendPageHelperReadyToSidebarView(deps: SidebarViewDeps) {
+export function sendPageHelperReadyToSidebarView(
+  deps: Pick<
+    WelcomeScreenContext,
+    "getInputs" | "getState" | "child" | "main" | "sidebar"
+  >,
+) {
   if (
     !deps.sidebar.isSidebarViewReady ||
     deps.child.childPageHelperReadyDocumentKey !== deps.child.childDocumentKey
@@ -160,12 +158,17 @@ export function sendPageHelperReadyToSidebarView(deps: SidebarViewDeps) {
     return;
   }
   syncSidebarPageContext(deps);
-  dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", {
+  dispatchBrowserBridgeMessageToWebView(deps, "sidebar", {
     type: MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
     documentKey: deps.child.childDocumentKey,
   });
 }
-export function handleSidebarViewReady(deps: SidebarViewDeps) {
+export function handleSidebarViewReady(
+  deps: Pick<
+    WelcomeScreenContext,
+    "getInputs" | "getState" | "child" | "main" | "sidebar"
+  >,
+) {
   deps.sidebar.isSidebarViewReady = true;
   deps.sidebar.lastSentSidebarPageContext = null;
   syncSidebarPageContext(deps);
@@ -173,25 +176,32 @@ export function handleSidebarViewReady(deps: SidebarViewDeps) {
   const pendingMessages = deps.sidebar.pendingSidebarMessages;
   clearPendingSidebarMessages(deps);
   for (const message of pendingMessages) {
-    dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", message);
+    dispatchBrowserBridgeMessageToWebView(deps, "sidebar", message);
   }
 }
 /** A sidebar view that is not loaded or not open, and its queue. */
-export function resetSidebarView(deps: SidebarViewDeps) {
+export function resetSidebarView(
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "sidebar">,
+) {
   deps.sidebar.isSidebarViewReady = false;
   deps.sidebar.sidebarViewHasOpenOverlay = false;
   deps.sidebar.sidebarViewNavigationUrl = null;
   deps.sidebar.lastSentSidebarPageContext = null;
   clearPendingSidebarMessages(deps);
-  if (deps.base.getState().sidebarPanel.isOpen) {
-    deps.base.setState({
-      sidebarPanel: { ...deps.base.getState().sidebarPanel, isOpen: false },
+  if (deps.getState().sidebarPanel.isOpen) {
+    deps.setState({
+      sidebarPanel: { ...deps.getState().sidebarPanel, isOpen: false },
     });
   }
 }
 /** Without a website view there is no sidebar view and no page. */
-export const releaseSidebarViewWithoutChild = (deps: SidebarViewDeps) => {
-  if (deps.base.getState().childWebViewState) {
+export const releaseSidebarViewWithoutChild = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "getState" | "setState" | "child" | "sidebar"
+  >,
+) => {
+  if (deps.getState().childWebViewState) {
     return;
   }
   deps.child.childMainFrameUrl = null;
@@ -200,17 +210,17 @@ export const releaseSidebarViewWithoutChild = (deps: SidebarViewDeps) => {
   resetSidebarView(deps);
 };
 export function applySidebarPanelRequest(
-  deps: SidebarViewDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "setState">,
   message: MobileSidebarPanelMessage,
 ) {
   if (message.layout === "side" && message.sideWidthPx == null) {
-    deps.base.services.errorHandling.captureMessage(
+    deps.services.errorHandling.captureMessage(
       "The sidebar view asked for a side panel without a width",
       { context: "sidebar-view:panel" },
     );
     return;
   }
-  deps.base.setState({
+  deps.setState({
     sidebarPanel: {
       isOpen: message.request === "open",
       layout: message.layout,
@@ -220,11 +230,16 @@ export function applySidebarPanelRequest(
   });
 }
 /** Closes the panel and tells the sidebar view, which owns its own UI. */
-export function closeSidebarPanel(deps: SidebarViewDeps) {
-  const panel = deps.base.getState().sidebarPanel;
-  deps.base.setState({ sidebarPanel: { ...panel, isOpen: false } });
+export function closeSidebarPanel(
+  deps: Pick<
+    WelcomeScreenContext,
+    "getInputs" | "getState" | "setState" | "sidebar"
+  >,
+) {
+  const panel = deps.getState().sidebarPanel;
+  deps.setState({ sidebarPanel: { ...panel, isOpen: false } });
   if (deps.sidebar.isSidebarViewReady && panel.layout) {
-    dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", {
+    dispatchBrowserBridgeMessageToWebView(deps, "sidebar", {
       type: MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
       request: "close",
       layout: panel.layout,
@@ -240,7 +255,7 @@ export function closeSidebarPanel(deps: SidebarViewDeps) {
  * view on the new page context.
  */
 export function relaySidebarMessageToChild(
-  deps: SidebarViewDeps,
+  deps: Pick<WelcomeScreenContext, "getInputs" | "getState" | "child">,
   message: MobileSidebarRelayMessage,
 ) {
   const pageUrl = childPageUrl(deps);
@@ -262,11 +277,24 @@ export function relaySidebarMessageToChild(
   } catch {
     return;
   }
-  injectJavaScriptIntoWebViewSurface(deps.base, "child", script);
+  injectJavaScriptIntoWebViewSurface(deps, "child", script);
 }
 /** Links from the sidebar view open in the website view, or Memex viewer links in the main view. */
 export function openUrlFromSidebarView(
-  deps: SidebarViewDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   params: {
     url: string;
     savedUrl?: string;
@@ -278,7 +306,7 @@ export function openUrlFromSidebarView(
   }
   const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
     url: params.url,
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
   });
   if (viewerDestinationUrl) {
     closeChildWebView(deps);
@@ -297,7 +325,18 @@ export function openUrlFromSidebarView(
 }
 /** Saves a web page the sidebar view asked for, with the native session. */
 export function runSidebarSaveUrlRequest(
-  deps: SidebarViewDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "child"
+    | "runtime"
+    | "save"
+  >,
   params: { requestId: string; url: string },
 ) {
   if (!isHttpUrl(params.url)) {
@@ -309,11 +348,11 @@ export function runSidebarSaveUrlRequest(
     source: "child-runtime",
     phase: "sent",
   });
-  setChildWebViewState(deps.base, (state) =>
+  setChildWebViewState(deps, (state) =>
     keepSaveUrlRequestPending(state, params.url, "child-runtime"),
   );
   void (async () => {
-    const authSession = getEffectiveNativeAuthSession(deps.base);
+    const authSession = getEffectiveNativeAuthSession(deps);
     if (!authSession) {
       finishNativeShareSaveRequest(deps, {
         requestId: params.requestId,
@@ -324,10 +363,10 @@ export function runSidebarSaveUrlRequest(
 
     const lifecycle = {
       request: deps.save.saveUrlRequests[params.requestId],
-      signal: deps.base.getSignal(),
+      signal: deps.getSignal(),
     };
     try {
-      await deps.base.getInputs().background.welcome.saveSidebarPage({
+      await deps.getInputs().background.welcome.saveSidebarPage({
         url: params.url,
         authSession,
       });

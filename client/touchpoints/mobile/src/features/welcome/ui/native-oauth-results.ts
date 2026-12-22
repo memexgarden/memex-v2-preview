@@ -3,7 +3,7 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import { buildMobileOAuthResultDispatchScript } from "../utils/native-dispatch-scripts";
 import { buildWebOAuthCompletionUrl } from "../utils/mobile-auth-urls";
 import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getMobileAuthUrl,
   getMobileOAuthCallbackUrl,
@@ -11,33 +11,30 @@ import {
 import { injectJavaScriptIntoWebViewSurface } from "./web-view-surface-scripts";
 import { setOAuthOverlayState } from "./welcome-screen-state-updates";
 
-/** Results of native OAuth sign-ins: answers to the page, the overlay and the completed session. */
-export type NativeOAuthResultDeps = WelcomeScreenDeps<
-  "getInputs" | "getState" | "globalLogic" | "services" | "setState",
-  "oauth"
->;
-
 export const dispatchOAuthResult = (
-  deps: NativeOAuthResultDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs">,
   result: MobileOAuthBridgeResult,
   target: MobileBrowserWebViewSurface = "main",
 ) => {
   injectJavaScriptIntoWebViewSurface(
-    deps.base,
+    deps,
     target,
     buildMobileOAuthResultDispatchScript(
       result,
-      new URL(getMobileAuthUrl(deps.base)).origin,
+      new URL(getMobileAuthUrl(deps)).origin,
     ),
   );
 };
 export const closeOAuthOverlay = (
-  deps: NativeOAuthResultDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "oauth"
+  >,
   error?: string,
 ) => {
-  const overlayState = deps.base.getState().oauthOverlayState;
+  const overlayState = deps.getState().oauthOverlayState;
   if (!overlayState) return;
-  setOAuthOverlayState(deps.base, null);
+  setOAuthOverlayState(deps, null);
   deps.oauth.nativeSignInInFlight = false;
   if (error && overlayState.mode === "bridge" && overlayState.requestId) {
     dispatchOAuthResult(
@@ -52,7 +49,7 @@ export const closeOAuthOverlay = (
   }
 };
 export const navigateWebViewToOAuthCompletion = (
-  deps: NativeOAuthResultDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "oauth">,
   callbackUrl: string,
 ) => {
   if (new URL(callbackUrl).searchParams.has("memex_native_oauth")) {
@@ -60,34 +57,39 @@ export const navigateWebViewToOAuthCompletion = (
   }
   const completionUrl = buildWebOAuthCompletionUrl({
     callbackUrl,
-    mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(deps.base),
-    mobileAuthUrl: getMobileAuthUrl(deps.base),
-    mobilePlatform: deps.base.services.nativeRuntime.platform,
+    mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(deps),
+    mobileAuthUrl: getMobileAuthUrl(deps),
+    mobilePlatform: deps.services.nativeRuntime.platform,
   });
   const serializedUrl = JSON.stringify(completionUrl);
-  deps.base
+  deps
     .getInputs()
     .webViewRef.current?.injectJavaScript(
       `window.location.assign(${serializedUrl}); true;`,
     );
 };
 export const completeNativeOAuthSession = async (
-  deps: NativeOAuthResultDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
   callbackUrl: string,
 ): Promise<AuthSessionPayload> => {
   const session =
-    await deps.base.services.nativeOAuth.completeFromCallbackUrl(callbackUrl);
-  deps.base.globalLogic.plugins.auth.setNativeAuthSession(session);
+    await deps.services.nativeOAuth.completeFromCallbackUrl(callbackUrl);
+  deps.globalLogic.plugins.auth.setNativeAuthSession(session);
   return session;
 };
-export const handleOAuthOverlayClose = (deps: NativeOAuthResultDeps) => {
+export const handleOAuthOverlayClose = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "oauth"
+  >,
+) => {
   closeOAuthOverlay(deps, "OAuth login cancelled");
 };
 export const handleOAuthOverlayError = (
-  deps: NativeOAuthResultDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState">,
   description: string,
 ) => {
-  setOAuthOverlayState(deps.base, (currentState) =>
+  setOAuthOverlayState(deps, (currentState) =>
     currentState
       ? {
           ...currentState,

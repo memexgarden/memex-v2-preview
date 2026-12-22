@@ -10,7 +10,7 @@ import {
 } from "../utils/mobile-auth-urls";
 import { isTopFrameNavigation } from "../utils/web-view-urls";
 import { nativeOAuthFailure } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getMobileAuthUrl,
   getMobileOAuthCallbackUrl,
@@ -24,49 +24,63 @@ import {
   navigateWebViewToOAuthCompletion,
 } from "./native-oauth-results";
 
-/** OAuth callback URLs that reach the app, and the resume of a native sign-in. */
-export type NativeOAuthCallbackDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "services"
-  | "setState",
-  "main" | "oauth"
->;
-
-export const syncInitialOAuthCallbackUrl = (deps: NativeOAuthCallbackDeps) => {
+export const syncInitialOAuthCallbackUrl = (
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "oauth">,
+) => {
   deps.oauth.lastHandledOAuthCallbackUrl = resolveOAuthCallbackParam({
-    rawValue: getRawOAuthCallbackUrl(deps.base),
-    expectedCallbackUrl: getMobileOAuthCallbackUrl(deps.base),
+    rawValue: getRawOAuthCallbackUrl(deps),
+    expectedCallbackUrl: getMobileOAuthCallbackUrl(deps),
   });
 };
 export const subscribeIncomingOAuthCallbacks = (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "main"
+    | "oauth"
+  >,
 ): (() => void) => {
-  return deps.base.services.nativeLinking.subscribeToUrls((url) => {
+  return deps.services.nativeLinking.subscribeToUrls((url) => {
     handleIncomingOAuthCallbackUrl(deps, url);
   });
 };
 export const handleInitialOAuthCallbackParam = (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "main"
+    | "oauth"
+  >,
 ) => {
   const callbackUrl = resolveOAuthCallbackParam({
-    rawValue: getRawOAuthCallbackUrl(deps.base),
-    expectedCallbackUrl: getMobileOAuthCallbackUrl(deps.base),
+    rawValue: getRawOAuthCallbackUrl(deps),
+    expectedCallbackUrl: getMobileOAuthCallbackUrl(deps),
     lastHandledCallbackUrl: deps.oauth.lastHandledOAuthCallbackUrl,
   });
-  if (!callbackUrl || deps.base.getState().currentWebViewUrl == null) {
+  if (!callbackUrl || deps.getState().currentWebViewUrl == null) {
     return;
   }
   handleIncomingOAuthCallbackUrl(deps, callbackUrl);
 };
 export const resumeNativeOAuth = async (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getSignal" | "oauth"
+  >,
   pageUrl: string,
 ) => {
   const page = new URL(pageUrl);
-  const authPage = new URL(getMobileAuthUrl(deps.base));
+  const authPage = new URL(getMobileAuthUrl(deps));
   if (
     page.origin !== authPage.origin ||
     page.pathname !== authPage.pathname ||
@@ -74,14 +88,11 @@ export const resumeNativeOAuth = async (
   )
     return;
   const callbackUrl =
-    deps.oauth.pendingNativeOAuthResume || getRawOAuthCallbackUrl(deps.base);
+    deps.oauth.pendingNativeOAuthResume || getRawOAuthCallbackUrl(deps);
   if (
     !callbackUrl ||
     callbackUrl === deps.oauth.resumedNativeOAuthUrl ||
-    !isMatchingOAuthCallbackUrl(
-      callbackUrl,
-      getMobileOAuthCallbackUrl(deps.base),
-    )
+    !isMatchingOAuthCallbackUrl(callbackUrl, getMobileOAuthCallbackUrl(deps))
   )
     return;
   const callback = new URL(callbackUrl);
@@ -94,7 +105,7 @@ export const resumeNativeOAuth = async (
   deps.oauth.pendingNativeOAuthResume = null;
   deps.oauth.resumedNativeOAuthUrl = callbackUrl;
   const result = { requestId: "", provider, resumed: true } as const;
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   try {
     const session = await completeNativeOAuthSession(deps, callbackUrl);
     if (signal.aborted) return;
@@ -108,16 +119,25 @@ export const resumeNativeOAuth = async (
   }
 };
 export const handleOAuthOverlayCallback = (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "oauth"
+  >,
   callbackUrl: string,
 ) => {
-  const overlayState = deps.base.getState().oauthOverlayState;
+  const overlayState = deps.getState().oauthOverlayState;
   if (!overlayState) {
     return;
   }
-  setOAuthOverlayState(deps.base, null);
+  setOAuthOverlayState(deps, null);
   if (overlayState.mode === "bridge" && overlayState.requestId) {
-    const signal = deps.base.getSignal();
+    const signal = deps.getSignal();
     void completeNativeOAuthSession(deps, callbackUrl)
       .then((session) => {
         if (signal.aborted) return;
@@ -133,7 +153,7 @@ export const handleOAuthOverlayCallback = (
       })
       .catch((error) => {
         if (!(error instanceof OAuthTwoFactorRequired)) {
-          deps.base.services.errorHandling.captureError(error, {
+          deps.services.errorHandling.captureError(error, {
             context: "mobile-oauth:overlay-completion",
             errorClass: "yellow",
           });
@@ -158,7 +178,10 @@ export const handleOAuthOverlayCallback = (
   navigateWebViewToOAuthCompletion(deps, callbackUrl);
 };
 export const handlePendingExternalOAuthCallback = (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getSignal" | "oauth"
+  >,
   callbackUrl: string,
 ): boolean => {
   const pendingOAuth = deps.oauth.pendingExternalOAuth;
@@ -168,7 +191,7 @@ export const handlePendingExternalOAuthCallback = (
   deps.oauth.pendingExternalOAuth = null;
   deps.oauth.nativeSignInInFlight = false;
   if (pendingOAuth.mode === "bridge" && pendingOAuth.requestId) {
-    const signal = deps.base.getSignal();
+    const signal = deps.getSignal();
     void completeNativeOAuthSession(deps, callbackUrl)
       .then((session) => {
         if (signal.aborted) return;
@@ -192,14 +215,21 @@ export const handlePendingExternalOAuthCallback = (
   return true;
 };
 export const handleIncomingOAuthCallbackUrl = (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "main"
+    | "oauth"
+  >,
   callbackUrl: string,
 ): boolean => {
   if (
-    !isMatchingOAuthCallbackUrl(
-      callbackUrl,
-      getMobileOAuthCallbackUrl(deps.base),
-    )
+    !isMatchingOAuthCallbackUrl(callbackUrl, getMobileOAuthCallbackUrl(deps))
   ) {
     return false;
   }
@@ -216,7 +246,7 @@ export const handleIncomingOAuthCallbackUrl = (
   if (handlePendingExternalOAuthCallback(deps, callbackUrl)) {
     return true;
   }
-  if (deps.base.getState().oauthOverlayState) {
+  if (deps.getState().oauthOverlayState) {
     handleOAuthOverlayCallback(deps, callbackUrl);
     return true;
   }
@@ -224,14 +254,14 @@ export const handleIncomingOAuthCallbackUrl = (
     if (deps.oauth.nativeSignInInFlight) return true;
     deps.oauth.pendingNativeOAuthResume = callbackUrl;
   }
-  if (!deps.base.getState().isWebViewLoaded) {
+  if (!deps.getState().isWebViewLoaded) {
     openUrlInMainWebView(
       deps,
       buildWebOAuthCompletionUrl({
         callbackUrl,
-        mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(deps.base),
-        mobileAuthUrl: getMobileAuthUrl(deps.base),
-        mobilePlatform: deps.base.services.nativeRuntime.platform,
+        mobileOAuthCallbackUrl: getMobileOAuthCallbackUrl(deps),
+        mobileAuthUrl: getMobileAuthUrl(deps),
+        mobilePlatform: deps.services.nativeRuntime.platform,
       }),
     );
     return true;
@@ -240,10 +270,19 @@ export const handleIncomingOAuthCallbackUrl = (
   return true;
 };
 export const handleOAuthOverlayShouldStartLoad = (
-  deps: NativeOAuthCallbackDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "oauth"
+  >,
   request: ShouldStartLoadRequest,
 ) => {
-  const callbackUrl = deps.base.getState().oauthOverlayState?.callbackUrl;
+  const callbackUrl = deps.getState().oauthOverlayState?.callbackUrl;
   if (
     callbackUrl &&
     isTopFrameNavigation(request) &&

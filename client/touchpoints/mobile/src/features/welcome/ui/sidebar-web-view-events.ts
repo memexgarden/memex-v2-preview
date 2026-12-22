@@ -46,7 +46,7 @@ import {
   isMobileSidebarPageUrl,
   isTopFrameNavigation,
 } from "../utils/web-view-urls";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import {
   runNativeRestorePurchase,
@@ -76,38 +76,33 @@ import {
 import { isAuthSessionNavigation } from "./auth-web-view-events";
 import { handleTrustedAuthSessionSync } from "./main-web-view-messages";
 
-/** The sidebar view: its bridge messages, loads, navigation and new windows. */
-export type SidebarWebViewEventsDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  | "auth"
-  | "child"
-  | "main"
-  | "nativeBridge"
-  | "oauth"
-  | "runtime"
-  | "save"
-  | "share"
-  | "sidebar"
->;
-
 /**
  * Messages from the sidebar view: the page relay, its panel, and the
  * trusted requests the in-page sidebar used to send. Taken only from the
  * sidebar page on the instance origin.
  */
 export const handleSidebarWebViewMessage = (
-  deps: SidebarWebViewEventsDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "sidebar"
+    | "auth"
+  >,
   event: WebViewMessageEvent,
 ) => {
   const data = event.nativeEvent.data;
   if (
-    !deps.base.getState().childWebViewState ||
+    !deps.getState().childWebViewState ||
     data.length > MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH ||
     !isTrustedSidebarViewMessage(deps, event)
   ) {
@@ -126,7 +121,7 @@ export const handleSidebarWebViewMessage = (
       return;
     case MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE:
       if (isMobileShellColorThemeChangedEvent(message.event)) {
-        deps.base.globalLogic.setColorThemeFromWebRuntime(
+        deps.globalLogic.setColorThemeFromWebRuntime(
           message.event.args[0].colorTheme,
           message.event.args[0].colorThemePreference,
         );
@@ -139,7 +134,7 @@ export const handleSidebarWebViewMessage = (
       relaySidebarMessageToChild(deps, message);
       return;
     case MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE:
-      void deps.base.globalLogic.plugins.auth.setWebAuthState({
+      void deps.globalLogic.plugins.auth.setWebAuthState({
         hasAuthSession: message.hasAuthSession,
         userId: message.userId ?? null,
         remainingUsageBalanceMicros:
@@ -192,7 +187,7 @@ export const handleSidebarWebViewMessage = (
       handleImageFullscreenRequest(deps, message);
       return;
     case MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE:
-      deps.base.services.nativeInteraction.vibrate(message.pattern);
+      deps.services.nativeInteraction.vibrate(message.pattern);
       return;
     case MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE:
       deps.sidebar.sidebarViewHasOpenOverlay = message.hasOpenOverlay;
@@ -201,7 +196,7 @@ export const handleSidebarWebViewMessage = (
       if (message.command === "back") {
         handleChildBackNavigationRequest(deps);
       } else {
-        deps.base.getInputs().childWebViewRef.current?.goForward();
+        deps.getInputs().childWebViewRef.current?.goForward();
       }
       return;
     case MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE:
@@ -213,7 +208,7 @@ export const handleSidebarWebViewMessage = (
       reportWebViewRuntimeError(deps, message, "sidebar");
       return;
     case MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE:
-      deps.base.services.errorHandling.captureError(new Error(message.error), {
+      deps.services.errorHandling.captureError(new Error(message.error), {
         context: "sidebar-view:boot",
         errorClass: "yellow",
       });
@@ -225,14 +220,14 @@ export const handleSidebarWebViewMessage = (
 };
 /** A new sidebar document: it is not ready until it says so. */
 export const handleSidebarWebViewLoadStart = (
-  deps: SidebarWebViewEventsDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "sidebar">,
   event: WebViewNavigationEvent,
 ) => {
   resetSidebarView(deps);
   deps.sidebar.sidebarViewNavigationUrl = event.nativeEvent.url;
 };
 export const handleSidebarNavigationStateChange = (
-  deps: SidebarWebViewEventsDeps,
+  deps: Pick<WelcomeScreenContext, "sidebar">,
   navigationState: WebViewNavigation,
 ) => {
   deps.sidebar.sidebarViewNavigationUrl = navigationState.url;
@@ -242,7 +237,20 @@ export const handleSidebarNavigationStateChange = (
  * website view; every other scheme is blocked.
  */
 export const handleSidebarShouldStartLoad = (
-  deps: SidebarWebViewEventsDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   request: ShouldStartLoadRequest,
 ) => {
   if (isAuthSessionNavigation(deps, request.url)) {
@@ -251,7 +259,7 @@ export const handleSidebarShouldStartLoad = (
   if (!isTopFrameNavigation(request)) {
     return isHttpUrl(request.url) || isInternalWebViewUrl(request.url);
   }
-  if (isMobileSidebarPageUrl(request.url, getMobileDashboardUrl(deps.base))) {
+  if (isMobileSidebarPageUrl(request.url, getMobileDashboardUrl(deps))) {
     return true;
   }
   if (shouldOpenUrlInMobileWebViewBrowser(request.url)) {
@@ -261,7 +269,20 @@ export const handleSidebarShouldStartLoad = (
 };
 /** No new windows: a web link opens in the website view. */
 export const handleSidebarOpenWindow = (
-  deps: SidebarWebViewEventsDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   event: WebViewOpenWindowEvent,
 ) => {
   const targetUrl = event.nativeEvent.targetUrl;
@@ -270,7 +291,10 @@ export const handleSidebarOpenWindow = (
   }
 };
 export const handleSidebarWebViewRenderProcessGone = (
-  deps: SidebarWebViewEventsDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "sidebar"
+  >,
   event: WebViewRenderProcessGoneEvent,
 ) => {
   captureMobileWebViewError(
@@ -279,7 +303,7 @@ export const handleSidebarWebViewRenderProcessGone = (
     new Error("Sidebar WebView render process gone"),
   );
   resetSidebarView(deps);
-  deps.base.setState({
-    sidebarViewReloadKey: deps.base.getState().sidebarViewReloadKey + 1,
+  deps.setState({
+    sidebarViewReloadKey: deps.getState().sidebarViewReloadKey + 1,
   });
 };

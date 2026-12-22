@@ -21,7 +21,7 @@ import {
 } from "./mobile-navigation-stack";
 import { isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import {
   setIsMainWebViewLoading,
@@ -38,34 +38,18 @@ import {
 import { openUrlInChildWebView } from "./child-web-view-page";
 import { handleAuthWebViewOpenWindow } from "./auth-web-view-events";
 
-/** Navigation, loads, errors and new windows of the main web view. */
-export type MainWebViewEventDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  | "auth"
-  | "child"
-  | "main"
-  | "nativeBridge"
-  | "oauth"
-  | "runtime"
-  | "save"
-  | "share"
->;
-
 export const handleWebViewLoadEnd = (
-  deps: MainWebViewEventDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "main"
+  >,
   event: WebViewNavigationEvent | WebViewErrorEvent,
 ) => {
   const loadedUrl = event.nativeEvent.url;
   deps.main.mainWebViewNativeUrl = loadedUrl;
   const isDashboard = isMobileDashboardUrl({
     url: loadedUrl,
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
   });
   if (!isDashboard) {
     deps.main.dashboardCanConsumeBack = false;
@@ -82,27 +66,27 @@ export const handleWebViewLoadEnd = (
     state: deps.main.dashboardReturnState,
     navigationUrl: loadedUrl,
   });
-  setIsWebViewLoaded(deps.base, true);
+  setIsWebViewLoaded(deps, true);
   const isErrorEvent = "code" in event.nativeEvent;
   const shouldWaitForWebFirstPaint =
     !isErrorEvent &&
-    deps.base.getState().isMainWebViewLoading &&
-    isSameOriginAsDashboard(loadedUrl, getMobileDashboardUrl(deps.base));
+    deps.getState().isMainWebViewLoading &&
+    isSameOriginAsDashboard(loadedUrl, getMobileDashboardUrl(deps));
   if (shouldWaitForWebFirstPaint) {
     if (deps.main.mainWebViewReadyFallbackTimeout == null) {
       deps.main.mainWebViewReadyFallbackTimeout = setTimeout(() => {
         deps.main.mainWebViewReadyFallbackTimeout = null;
-        setIsMainWebViewLoading(deps.base, false);
+        setIsMainWebViewLoading(deps, false);
       }, MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS);
     }
   } else {
     clearMainWebViewReadyFallbackTimeout(deps);
-    setIsMainWebViewLoading(deps.base, false);
+    setIsMainWebViewLoading(deps, false);
   }
   refreshDashboardAfterLinkSave(deps);
 };
 export const handleNavigationStateChange = (
-  deps: MainWebViewEventDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "main">,
   navigationState: WebViewNavigation,
 ) => {
   deps.main.mainWebViewNativeUrl = navigationState.url;
@@ -115,7 +99,7 @@ export const handleNavigationStateChange = (
   if (
     !isMobileDashboardUrl({
       url: navigationState.url,
-      dashboardUrl: getMobileDashboardUrl(deps.base),
+      dashboardUrl: getMobileDashboardUrl(deps),
     })
   ) {
     deps.main.dashboardCanConsumeBack = false;
@@ -127,7 +111,20 @@ export const handleNavigationStateChange = (
   });
 };
 export const handleOpenWindow = (
-  deps: MainWebViewEventDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   event: WebViewOpenWindowEvent,
 ) => {
   const targetUrl = event.nativeEvent.targetUrl;
@@ -144,10 +141,10 @@ export const handleOpenWindow = (
   if (shouldOpenUrlInMobileWebViewBrowser(targetUrl)) {
     const currentMainWebViewUrl =
       deps.main.latestMainNavigationState?.url ??
-      deps.base.getState().currentWebViewUrl;
+      deps.getState().currentWebViewUrl;
     const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
       url: targetUrl,
-      dashboardUrl: getMobileDashboardUrl(deps.base),
+      dashboardUrl: getMobileDashboardUrl(deps),
     });
     if (viewerDestinationUrl) {
       openUrlInMainWebView(deps, viewerDestinationUrl, {
@@ -159,7 +156,7 @@ export const handleOpenWindow = (
       currentMainWebViewUrl != null &&
       isMobileDashboardUrl({
         url: currentMainWebViewUrl,
-        dashboardUrl: getMobileDashboardUrl(deps.base),
+        dashboardUrl: getMobileDashboardUrl(deps),
       })
     ) {
       openUrlInChildWebView(deps, targetUrl);
@@ -170,7 +167,10 @@ export const handleOpenWindow = (
   }
 };
 export const handleMainWebViewError = (
-  deps: MainWebViewEventDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "main"
+  >,
   event: WebViewErrorEvent,
 ) => {
   captureMobileWebViewError(
@@ -181,15 +181,17 @@ export const handleMainWebViewError = (
   handleMainWebViewStartupFailure(
     deps,
     {
-      url:
-        event.nativeEvent.url || deps.base.getState().currentWebViewUrl || "",
+      url: event.nativeEvent.url || deps.getState().currentWebViewUrl || "",
       description: event.nativeEvent.description || "This site did not load.",
     },
     "webview-error",
   );
 };
 export const handleMainWebViewHttpError = (
-  deps: MainWebViewEventDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "main"
+  >,
   event: WebViewHttpErrorEvent,
 ) => {
   captureMobileWebViewError(
@@ -200,15 +202,17 @@ export const handleMainWebViewHttpError = (
   handleMainWebViewStartupFailure(
     deps,
     {
-      url:
-        event.nativeEvent.url || deps.base.getState().currentWebViewUrl || "",
+      url: event.nativeEvent.url || deps.getState().currentWebViewUrl || "",
       description: `This site returned HTTP ${event.nativeEvent.statusCode}.`,
     },
     "webview-http-error",
   );
 };
 export const handleMainWebViewRenderProcessGone = (
-  deps: MainWebViewEventDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "main"
+  >,
   event: WebViewRenderProcessGoneEvent,
 ) => {
   captureMobileWebViewError(
@@ -219,7 +223,7 @@ export const handleMainWebViewRenderProcessGone = (
   handleMainWebViewStartupFailure(
     deps,
     {
-      url: deps.base.getState().currentWebViewUrl || "",
+      url: deps.getState().currentWebViewUrl || "",
       description: "The embedded browser process stopped.",
     },
     "webview-render-process-gone",

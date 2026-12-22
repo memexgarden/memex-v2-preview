@@ -1,4 +1,4 @@
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import type { WelcomeScreenReactionSnapshot } from "./welcome-screen-state";
 import {
   ensureInitialShareDashboardReturnState,
@@ -32,35 +32,15 @@ import { startPendingSharedSaveRequest } from "./native-share-save";
 import { syncSaveQueueSession } from "./save-url-requests";
 import { syncShellThemeToWebViews } from "./web-view-surface-scripts";
 
-/** The state reactions: what runs when the state, auth session or inputs change. */
-export type WelcomeScreenReactionsDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  | "auth"
-  | "child"
-  | "main"
-  | "oauth"
-  | "reactions"
-  | "runtime"
-  | "save"
-  | "share"
-  | "sidebar"
->;
-
 export const readReactionSnapshot = (
-  deps: WelcomeScreenReactionsDeps,
+  deps: Pick<WelcomeScreenContext, "globalLogic" | "getInputs" | "getState">,
 ): WelcomeScreenReactionSnapshot => {
-  const authState = deps.base.globalLogic.plugins.auth.state;
+  const authState = deps.globalLogic.plugins.auth.state;
   return {
-    state: deps.base.getState(),
+    state: deps.getState(),
     currentAuthSession: authState.currentAuthSession,
     hasAuthSession: authState.hasAuthSession,
-    inputs: deps.base.getInputs(),
+    inputs: deps.getInputs(),
   };
 };
 
@@ -68,7 +48,27 @@ export const readReactionSnapshot = (
  * Runs once after a burst of changes to this Logic's state, the auth
  * session or the inputs, so the reactions see the settled values.
  */
-export const scheduleStateReactions = (deps: WelcomeScreenReactionsDeps) => {
+export const scheduleStateReactions = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "sidebar"
+    | "share"
+    | "reactions"
+    | "auth"
+    | "oauth"
+  >,
+) => {
   if (
     deps.reactions.reactionSnapshot == null ||
     deps.reactions.isStateReactionScheduled
@@ -78,7 +78,7 @@ export const scheduleStateReactions = (deps: WelcomeScreenReactionsDeps) => {
   deps.reactions.isStateReactionScheduled = true;
   queueMicrotask(() => {
     deps.reactions.isStateReactionScheduled = false;
-    if (deps.base.getSignal().aborted) {
+    if (deps.getSignal().aborted) {
       return;
     }
     const previous = deps.reactions.reactionSnapshot;
@@ -93,7 +93,25 @@ export const scheduleStateReactions = (deps: WelcomeScreenReactionsDeps) => {
  * last run, and all of them on the first run. The order carries behaviour.
  */
 export const runStateReactions = (
-  deps: WelcomeScreenReactionsDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "sidebar"
+    | "share"
+    | "reactions"
+    | "auth"
+    | "oauth"
+  >,
   previous: WelcomeScreenReactionSnapshot | null,
   next: WelcomeScreenReactionSnapshot,
 ): void => {
@@ -238,7 +256,7 @@ export const runStateReactions = (
       s.inputs.globalState.colorThemePreference,
     ])
   ) {
-    syncShellThemeToWebViews(deps.base);
+    syncShellThemeToWebViews(deps);
   }
   if (
     !deps.reactions.didNotifyInitialPresentationReady &&

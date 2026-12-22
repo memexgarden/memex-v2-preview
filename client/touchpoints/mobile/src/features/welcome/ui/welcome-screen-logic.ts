@@ -19,7 +19,6 @@ import type {
   WelcomeScreenLogicDeps,
   WelcomeScreenLogicProps,
   WelcomeScreenState,
-  WelcomeScreenOperationBase,
 } from "./welcome-screen-state";
 import {
   getHostEnvironment,
@@ -29,7 +28,10 @@ import {
   isIosPlatform,
 } from "./native-session-values";
 import { syncNativeSafeAreaInsetToWebViews } from "./web-view-surface-scripts";
-import { createWelcomeScreenSessions } from "./welcome-screen-sessions";
+import {
+  createWelcomeScreenSessions,
+  type WelcomeScreenContext,
+} from "./welcome-screen-sessions";
 import {
   createWelcomeScreenOperations,
   type WelcomeScreenOperations,
@@ -63,8 +65,8 @@ export class WelcomeScreenLogic extends Logic<
   WelcomeScreenLogicDeps & { initialInputs: WelcomeScreenLogicProps },
   WelcomeScreenState
 > {
-  /** The live state that the extracted operations read and write. */
-  private readonly base: WelcomeScreenOperationBase = {
+  /** The live values that the operation functions read and write. */
+  private readonly ctx: WelcomeScreenContext = {
     services: this.deps.services,
     globalLogic: this.deps.globalLogic,
     getInputs: () => this.currentInputs,
@@ -72,10 +74,6 @@ export class WelcomeScreenLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
-  };
-  /** The operation base and the private values of each part of the screen. */
-  private readonly ctx = {
-    base: this.base,
     ...createWelcomeScreenSessions(this.signal),
   };
   /**
@@ -156,7 +154,7 @@ export class WelcomeScreenLogic extends Logic<
     if (
       previous.nativeBottomSafeAreaInset !== inputs.nativeBottomSafeAreaInset
     ) {
-      syncNativeSafeAreaInsetToWebViews(this.base);
+      syncNativeSafeAreaInsetToWebViews(this.ctx);
     }
     this.scheduleStateReactions();
   }
@@ -172,10 +170,7 @@ export class WelcomeScreenLogic extends Logic<
     const mobileShellBackground = tokens.background;
     const mobileShellStatusBarStyle: StatusBarStyle =
       deps.globalState.colorTheme === "dark" ? "light" : "dark";
-    const hostEnvironment = getHostEnvironment(
-      this.base,
-      deps.windowDimensions,
-    );
+    const hostEnvironment = getHostEnvironment(this.ctx, deps.windowDimensions);
     const isNativeDesktop = hostEnvironment.deviceType === "desktop";
     const instance = deps.background.mobileInstance?.getInstance();
     const buildPreload = (sharedPayload?: unknown) =>
@@ -208,7 +203,7 @@ export class WelcomeScreenLogic extends Logic<
             // The website gets the theme, never the shared items.
             preloadScript: buildPreload(),
             mobileContentScriptRuntimeVersion:
-              getMobileContentScriptRuntimeVersion(this.base, state),
+              getMobileContentScriptRuntimeVersion(this.ctx, state),
             savedUrl: state.childWebViewState.savedUrl,
             forceInitialSidebarOpen: true,
             hostEnvironment,
@@ -219,7 +214,7 @@ export class WelcomeScreenLogic extends Logic<
     // backend config, shared items and instance stay on Memex's origin.
     const webViewInjectedJavaScriptBeforeContentLoaded =
       buildOriginGuardedScript(
-        new URL(getMobileDashboardUrl(this.base)).origin,
+        new URL(getMobileDashboardUrl(this.ctx)).origin,
         buildInjectedJavaScriptBeforeContentLoaded({
           preloadScript: `${this.deps.services.nativeRuntime.webBackendConfigScript ?? ""}\n${buildNativeSafeAreaInsetScript(deps.nativeBottomSafeAreaInset)}\n${preloadScript}`,
           hostEnvironment: getMainHostEnvironment(hostEnvironment, instance),
@@ -227,7 +222,7 @@ export class WelcomeScreenLogic extends Logic<
       );
     const sidebarInjectedJavaScriptBeforeContentLoaded =
       buildOriginGuardedScript(
-        new URL(getMobileDashboardUrl(this.base)).origin,
+        new URL(getMobileDashboardUrl(this.ctx)).origin,
         buildInjectedJavaScriptBeforeContentLoaded({
           preloadScript: `${this.deps.services.nativeRuntime.webBackendConfigScript ?? ""}\n${buildNativeSafeAreaInsetScript(deps.nativeBottomSafeAreaInset)}`,
           hostEnvironment,
@@ -240,7 +235,7 @@ export class WelcomeScreenLogic extends Logic<
       state.mainWebViewError != null &&
       isSameOriginAsDashboard(
         state.mainWebViewError.url,
-        getMobileDashboardUrl(this.base),
+        getMobileDashboardUrl(this.ctx),
       )
         ? getMemexInstanceDisplayName(instance.defaultOrigin)
         : null;
@@ -258,7 +253,7 @@ export class WelcomeScreenLogic extends Logic<
       closeImageFullscreen: this.operations.closeImageFullscreen,
       currentWebViewUrl: state.currentWebViewUrl,
       failedPageOpenTarget: getFailedPageOpenTarget(
-        getFailedPageUrl(this.ctx, state) || "",
+        getFailedPageUrl(state) || "",
         this.deps.services.nativeRuntime.platform,
       ),
       handleAuthWebViewMessage: this.operations.handleAuthWebViewMessage,
@@ -311,7 +306,7 @@ export class WelcomeScreenLogic extends Logic<
       handleWebViewLoadEnd: this.operations.handleWebViewLoadEnd,
       handleWebViewMessage: this.operations.handleWebViewMessage,
       hasChildWebViewState: state.childWebViewState != null,
-      isIosPlatform: isIosPlatform(this.base),
+      isIosPlatform: isIosPlatform(this.ctx),
       isMainWebViewLoading: state.isMainWebViewLoading,
       isOutOfCreditsSaveFailure:
         state.saveUrlRequestFailureState != null &&

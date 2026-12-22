@@ -11,7 +11,7 @@ import {
 } from "../utils/save-url-request-values";
 import { doesAuthSessionMatchApiUrl } from "../utils/mobile-auth-urls";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getMobileDashboardUrl,
@@ -32,20 +32,8 @@ import {
 } from "./main-web-view-navigation";
 import { closeChildWebView } from "./child-web-view-page";
 
-/** Save URL requests: their timeouts, failures, sent pill and sessions. */
-export type SaveUrlRequestDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "child" | "main" | "runtime" | "save"
->;
-
 export const scheduleSaveUrlSentPillDismiss = (
-  deps: SaveUrlRequestDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "save">,
   id: string,
   delayMs = MOBILE_SAVE_URL_SENT_PILL_MS,
 ) => {
@@ -53,19 +41,20 @@ export const scheduleSaveUrlSentPillDismiss = (
     clearTimeout(deps.save.saveUrlSentPillTimeout);
   }
   deps.save.saveUrlSentPillTimeout = setTimeout(() => {
-    setSaveUrlSentPillState(deps.base, (state) =>
-      state?.id === id ? null : state,
-    );
+    setSaveUrlSentPillState(deps, (state) => (state?.id === id ? null : state));
     deps.save.saveUrlSentPillTimeout = null;
   }, delayMs);
 };
-export const showSaveUrlSentPill = (deps: SaveUrlRequestDeps, url: string) => {
+export const showSaveUrlSentPill = (
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "save">,
+  url: string,
+) => {
   const nextState = createSaveUrlSentPillState(url);
   if (deps.save.saveUrlSentPillTimeout) {
     clearTimeout(deps.save.saveUrlSentPillTimeout);
     deps.save.saveUrlSentPillTimeout = null;
   }
-  setSaveUrlSentPillState(deps.base, nextState);
+  setSaveUrlSentPillState(deps, nextState);
   scheduleSaveUrlSentPillDismiss(
     deps,
     nextState.id,
@@ -73,7 +62,10 @@ export const showSaveUrlSentPill = (deps: SaveUrlRequestDeps, url: string) => {
   );
 };
 export const handleSaveUrlRequestFailure = (
-  deps: SaveUrlRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState"
+  >,
   params: {
     requestId: string;
     url: string;
@@ -81,13 +73,10 @@ export const handleSaveUrlRequestFailure = (
     errorCode?: string;
   },
 ) => {
-  deps.base.services.errorHandling.captureError(
-    new Error(params.errorMessage),
-    {
-      context: "Mobile share URL save request failed",
-      errorClass: "red",
-    },
-  );
+  deps.services.errorHandling.captureError(new Error(params.errorMessage), {
+    context: "Mobile share URL save request failed",
+    errorClass: "red",
+  });
   const failureState = {
     requestId: params.requestId,
     url: params.url,
@@ -98,20 +87,21 @@ export const handleSaveUrlRequestFailure = (
     requestId: params.requestId,
     errorMessage: params.errorMessage,
     errorCode: params.errorCode,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    globalHasAuthSession:
-      deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+    hasNativeAuthSession: getNativeAuthSession(deps) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
-  deps.base.setState({
+  deps.setState({
     nativeShareSavePageLoadingState: null,
     saveUrlRequestFailureState: failureState,
   });
 };
 const armSaveUrlRequestTimeout = (
-  deps: SaveUrlRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getState" | "setState" | "save"
+  >,
   requestId: string,
 ) => {
   const request = deps.save.saveUrlRequests[requestId];
@@ -129,7 +119,7 @@ const armSaveUrlRequestTimeout = (
     }
     if (
       pendingRequest.source === "native-share" &&
-      deps.base.getState().sharedSavePage?.requestId !== requestId
+      deps.getState().sharedSavePage?.requestId !== requestId
     ) {
       delete deps.save.saveUrlRequests[requestId];
       delete deps.save.saveUrlRequestTimeouts[requestId];
@@ -139,13 +129,13 @@ const armSaveUrlRequestTimeout = (
       source: pendingRequest.source,
       phase: pendingRequest.phase,
       hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(deps.base) != null,
-      savePageState: deps.base.getState().nativeShareSavePageLoadingState,
+        getEffectiveNativeAuthSession(deps) != null,
+      savePageState: deps.getState().nativeShareSavePageLoadingState,
     });
     delete deps.save.saveUrlRequests[requestId];
     delete deps.save.saveUrlRequestTimeouts[requestId];
     if (pendingRequest.source === "native-share") {
-      setNativeShareSavePageLoadingState(deps.base, null);
+      setNativeShareSavePageLoadingState(deps, null);
       handleSaveUrlRequestFailure(deps, {
         requestId,
         url: pendingRequest.url,
@@ -153,14 +143,14 @@ const armSaveUrlRequestTimeout = (
       });
       return;
     }
-    dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", {
+    dispatchBrowserBridgeMessageToWebView(deps, "sidebar", {
       type: MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
       requestId,
       url: pendingRequest.url,
       ok: false,
       error: "Saving this shared URL timed out.",
     });
-    setChildWebViewState(deps.base, (state) =>
+    setChildWebViewState(deps, (state) =>
       applySaveUrlResultToChildWebViewState(state, {
         url: pendingRequest.url,
         ok: false,
@@ -170,7 +160,10 @@ const armSaveUrlRequestTimeout = (
   }, MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS);
 };
 export const markSaveUrlRequestSent = (
-  deps: SaveUrlRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getState" | "setState" | "save"
+  >,
   requestId: string,
 ) => {
   const request = deps.save.saveUrlRequests[requestId];
@@ -184,7 +177,10 @@ export const markSaveUrlRequestSent = (
   armSaveUrlRequestTimeout(deps, requestId);
 };
 export const failQueuedNativeShareSaveRequest = (
-  deps: SaveUrlRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "save"
+  >,
   requestId: string,
   errorMessage: string,
 ) => {
@@ -193,7 +189,7 @@ export const failQueuedNativeShareSaveRequest = (
     return;
   }
   delete deps.save.saveUrlRequests[requestId];
-  setNativeShareSavePageLoadingState(deps.base, null);
+  setNativeShareSavePageLoadingState(deps, null);
   handleSaveUrlRequestFailure(deps, {
     requestId,
     url: request.url,
@@ -201,7 +197,10 @@ export const failQueuedNativeShareSaveRequest = (
   });
 };
 export const registerSaveUrlRequest = (
-  deps: SaveUrlRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getState" | "setState" | "save"
+  >,
   params: {
     requestId: string;
     url: string;
@@ -218,34 +217,59 @@ export const registerSaveUrlRequest = (
     armSaveUrlRequestTimeout(deps, params.requestId);
   }
 };
-export const syncSaveQueueSession = (deps: SaveUrlRequestDeps) => {
-  deps.base.getInputs().background.linkSaveQueue.resume();
+export const syncSaveQueueSession = (
+  deps: Pick<WelcomeScreenContext, "getInputs">,
+) => {
+  deps.getInputs().background.linkSaveQueue.resume();
 };
-export const resumeSaveQueue = (deps: SaveUrlRequestDeps) =>
-  deps.base.getInputs().background.linkSaveQueue.resume();
-export const requestFeaturebaseJwtToken = (
-  deps: SaveUrlRequestDeps,
-): Promise<string | undefined> => {
+export const resumeSaveQueue = (
+  deps: Pick<WelcomeScreenContext, "getInputs">,
+) => deps.getInputs().background.linkSaveQueue.resume();
+export const requestFeaturebaseJwtToken = (): Promise<string | undefined> => {
   return Promise.resolve(undefined);
 };
-export const returnToDashboardFromSaveFailure = (deps: SaveUrlRequestDeps) => {
-  setSaveUrlRequestFailureState(deps.base, null);
+export const returnToDashboardFromSaveFailure = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
+) => {
+  setSaveUrlRequestFailureState(deps, null);
   closeChildWebView(deps);
   ensureDashboardInMainWebView(deps);
 };
-export const returnToDashboardFromSaveOverlay = (deps: SaveUrlRequestDeps) => {
-  deps.base.setState({ sharedSavePage: null });
+export const returnToDashboardFromSaveOverlay = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
+) => {
+  deps.setState({ sharedSavePage: null });
   logMobileShareStartup("save overlay go back pressed", {
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    hasSaveFailure: deps.base.getState().saveUrlRequestFailureState != null,
-    hasChildWebViewState: deps.base.getState().childWebViewState != null,
-    currentWebViewUrl: deps.base.getState().currentWebViewUrl,
-    dashboardUrl: getMobileDashboardUrl(deps.base),
-    globalHasAuthSession:
-      deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    hasSaveFailure: deps.getState().saveUrlRequestFailureState != null,
+    hasChildWebViewState: deps.getState().childWebViewState != null,
+    currentWebViewUrl: deps.getState().currentWebViewUrl,
+    dashboardUrl: getMobileDashboardUrl(deps),
+    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+    hasNativeAuthSession: getNativeAuthSession(deps) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
   if (deps.save.nativeShareSaveReturnTimeout) {
     clearTimeout(deps.save.nativeShareSaveReturnTimeout);
@@ -254,7 +278,7 @@ export const returnToDashboardFromSaveOverlay = (deps: SaveUrlRequestDeps) => {
   deps.main.dashboardReturnState = null;
   deps.child.pendingChildWebViewOpen = null;
   resetChildContentScriptInjectionState(deps);
-  deps.base.setState({
+  deps.setState({
     childWebViewState: null,
     nativeShareSavePageLoadingState: null,
     childRuntimeErrorMessage: null,
@@ -265,19 +289,19 @@ export const returnToDashboardFromSaveOverlay = (deps: SaveUrlRequestDeps) => {
   ensureDashboardInMainWebView(deps);
 };
 export async function refreshNativeSaveSession(
-  deps: SaveUrlRequestDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
   previous: AuthSessionPayload,
 ) {
-  const apiUrl = getNativeApiUrl(deps.base);
+  const apiUrl = getNativeApiUrl(deps);
   const userId = getJwtSubject(previous.accessToken);
   const refreshed =
-    await deps.base.services.nativeOAuth.refreshAuthSession(previous);
-  const current = getEffectiveNativeAuthSession(deps.base);
+    await deps.services.nativeOAuth.refreshAuthSession(previous);
+  const current = getEffectiveNativeAuthSession(deps);
   if (
     !current ||
     !userId ||
     getJwtSubject(current.accessToken) !== userId ||
-    getNativeApiUrl(deps.base) !== apiUrl
+    getNativeApiUrl(deps) !== apiUrl
   ) {
     throw new Error("Your sign-in changed. Try the action again.");
   }
@@ -288,11 +312,13 @@ export async function refreshNativeSaveSession(
   ) {
     throw new Error("Your sign-in changed. Try the action again.");
   }
-  deps.base.globalLogic.plugins.auth.setNativeAuthSession(refreshed);
+  deps.globalLogic.plugins.auth.setNativeAuthSession(refreshed);
   return refreshed;
 }
 /** Clears the timers and open requests that must not outlive the Logic. */
-export const cleanupTransientRequests = (deps: SaveUrlRequestDeps) => {
+export const cleanupTransientRequests = (
+  deps: Pick<WelcomeScreenContext, "main" | "save">,
+) => {
   clearMainWebViewReadyFallbackTimeout(deps);
   for (const timeoutId of Object.values(deps.save.saveUrlRequestTimeouts)) {
     clearTimeout(timeoutId);

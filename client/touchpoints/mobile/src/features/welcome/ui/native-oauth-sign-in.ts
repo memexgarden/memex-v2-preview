@@ -4,7 +4,7 @@ import { isMatchingOAuthCallbackUrl } from "../utils/auth-callback-routing";
 import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 import { shouldUseEmbeddedOAuthOverlay } from "../utils/mobile-auth-urls";
 import { nativeOAuthFailure } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileOAuthCallbackUrl } from "./native-session-values";
 import { setOAuthOverlayState } from "./welcome-screen-state-updates";
 import {
@@ -13,19 +13,17 @@ import {
   navigateWebViewToOAuthCompletion,
 } from "./native-oauth-results";
 
-/** Native OAuth sign-ins that a Memex page asks for, and the fallback flow. */
-export type NativeOAuthSignInDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "services"
-  | "setState",
-  "oauth"
->;
-
 export const runNativeOAuth = async (
-  deps: NativeOAuthSignInDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "oauth"
+  >,
   request: MobileOAuthBridgeRequest,
   target: MobileBrowserWebViewSurface = "main",
 ) => {
@@ -41,7 +39,7 @@ export const runNativeOAuth = async (
     );
     return;
   }
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   deps.oauth.nativeSignInInFlight = true;
   let unsubscribeAuthSession: (() => void) | null = null;
   let overlayOpened = false;
@@ -49,26 +47,25 @@ export const runNativeOAuth = async (
     if (
       !isMatchingOAuthCallbackUrl(
         request.returnUrl,
-        getMobileOAuthCallbackUrl(deps.base),
+        getMobileOAuthCallbackUrl(deps),
       )
     ) {
       throw new Error("Unregistered mobile sign-in callback");
     }
-    const authorizeUrl =
-      await deps.base.services.nativeOAuth.requestAuthorizeUrl({
-        provider: request.provider,
-        callbackUrl: getMobileOAuthCallbackUrl(deps.base),
-        scopes: request.scopes,
-        linkAccessToken: request.linkAccessToken,
-      });
+    const authorizeUrl = await deps.services.nativeOAuth.requestAuthorizeUrl({
+      provider: request.provider,
+      callbackUrl: getMobileOAuthCallbackUrl(deps),
+      scopes: request.scopes,
+      linkAccessToken: request.linkAccessToken,
+    });
     if (signal.aborted) return;
     if (
       shouldUseEmbeddedOAuthOverlay(
         request.provider,
-        deps.base.services.nativeRuntime.platform,
+        deps.services.nativeRuntime.platform,
       )
     ) {
-      setOAuthOverlayState(deps.base, {
+      setOAuthOverlayState(deps, {
         mode: "bridge",
         provider: request.provider,
         requestId: request.requestId,
@@ -81,7 +78,7 @@ export const runNativeOAuth = async (
       return;
     }
     let capturedDeepLinkUrl: string | null = null;
-    unsubscribeAuthSession = deps.base.services.nativeLinking.subscribeToUrls(
+    unsubscribeAuthSession = deps.services.nativeLinking.subscribeToUrls(
       (url) => {
         if (isMatchingOAuthCallbackUrl(url, request.returnUrl)) {
           capturedDeepLinkUrl = url;
@@ -89,7 +86,7 @@ export const runNativeOAuth = async (
       },
     );
     const authSessionResult =
-      await deps.base.services.nativeAuthBrowser.openAuthSession(
+      await deps.services.nativeAuthBrowser.openAuthSession(
         authorizeUrl,
         request.returnUrl,
       );
@@ -137,7 +134,10 @@ export const runNativeOAuth = async (
   }
 };
 export const runNativeOAuthFallback = async (
-  deps: NativeOAuthSignInDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "getSignal" | "oauth"
+  >,
   params: {
     authorizeUrl: string;
     provider: SupportedMobileOAuthProvider;
@@ -146,13 +146,13 @@ export const runNativeOAuthFallback = async (
   if (deps.oauth.nativeSignInInFlight) {
     return;
   }
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   deps.oauth.nativeSignInInFlight = true;
   let authorizeUrl: string;
   try {
-    authorizeUrl = await deps.base.services.nativeOAuth.requestAuthorizeUrl({
+    authorizeUrl = await deps.services.nativeOAuth.requestAuthorizeUrl({
       provider: params.provider,
-      callbackUrl: getMobileOAuthCallbackUrl(deps.base),
+      callbackUrl: getMobileOAuthCallbackUrl(deps),
       scopes:
         new URL(params.authorizeUrl).searchParams.get("scopes") || undefined,
     });
@@ -162,12 +162,12 @@ export const runNativeOAuthFallback = async (
     }
   } catch (error) {
     deps.oauth.nativeSignInInFlight = false;
-    deps.base.services.errorHandling.captureError(error, {
+    deps.services.errorHandling.captureError(error, {
       context: "Start mobile sign-in",
       errorClass: "yellow",
     });
     if (signal.aborted) return;
-    const returnUrl = new URL(getMobileOAuthCallbackUrl(deps.base));
+    const returnUrl = new URL(getMobileOAuthCallbackUrl(deps));
     returnUrl.searchParams.set(
       "error_description",
       "Could not start sign-in. Please try again.",
@@ -178,13 +178,13 @@ export const runNativeOAuthFallback = async (
   if (
     shouldUseEmbeddedOAuthOverlay(
       params.provider,
-      deps.base.services.nativeRuntime.platform,
+      deps.services.nativeRuntime.platform,
     )
   ) {
-    setOAuthOverlayState(deps.base, {
+    setOAuthOverlayState(deps, {
       mode: "fallback",
       provider: params.provider,
-      callbackUrl: getMobileOAuthCallbackUrl(deps.base),
+      callbackUrl: getMobileOAuthCallbackUrl(deps),
       authorizeUrl,
       targetSurface: "main",
       error: null,
@@ -192,22 +192,18 @@ export const runNativeOAuthFallback = async (
     return;
   }
   let capturedDeepLinkUrl: string | null = null;
-  const unsubscribe = deps.base.services.nativeLinking.subscribeToUrls(
-    (url) => {
-      if (
-        isMatchingOAuthCallbackUrl(url, getMobileOAuthCallbackUrl(deps.base))
-      ) {
-        capturedDeepLinkUrl = url;
-      }
-    },
-  );
+  const unsubscribe = deps.services.nativeLinking.subscribeToUrls((url) => {
+    if (isMatchingOAuthCallbackUrl(url, getMobileOAuthCallbackUrl(deps))) {
+      capturedDeepLinkUrl = url;
+    }
+  });
   // Keep the browser result available if the screen restarts.
   deps.oauth.pendingOAuthFallbackCallback = (async () => {
     try {
       const authSessionResult =
-        await deps.base.services.nativeAuthBrowser.openAuthSession(
+        await deps.services.nativeAuthBrowser.openAuthSession(
           authorizeUrl,
-          getMobileOAuthCallbackUrl(deps.base),
+          getMobileOAuthCallbackUrl(deps),
         );
       const resultUrl =
         authSessionResult.status === "success" &&
@@ -223,7 +219,7 @@ export const runNativeOAuthFallback = async (
   return resumePendingOAuthFallback(deps, signal);
 };
 export async function resumePendingOAuthFallback(
-  deps: NativeOAuthSignInDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "oauth">,
   signal: AbortSignal,
 ): Promise<void> {
   const pendingCallback = deps.oauth.pendingOAuthFallbackCallback;

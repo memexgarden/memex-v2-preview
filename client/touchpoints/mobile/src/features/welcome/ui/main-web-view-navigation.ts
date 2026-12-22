@@ -7,7 +7,7 @@ import {
 import { isHttpUrl, isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { MainWebViewErrorState } from "../utils/web-view-state-types";
 import { withoutAuthSessionFragment } from "../utils/mobile-auth-urls";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getMobileAuthUrl,
   getMobileDashboardUrl,
@@ -20,14 +20,8 @@ import {
   setMainWebViewError,
 } from "./welcome-screen-state-updates";
 
-/** Navigation, readiness and trust of the main web view. */
-export type MainWebViewNavigationDeps = WelcomeScreenDeps<
-  "getInputs" | "getState" | "services" | "setState",
-  "main"
->;
-
 export const clearMainWebViewReadyFallbackTimeout = (
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "main">,
 ) => {
   if (deps.main.mainWebViewReadyFallbackTimeout) {
     clearTimeout(deps.main.mainWebViewReadyFallbackTimeout);
@@ -35,16 +29,18 @@ export const clearMainWebViewReadyFallbackTimeout = (
   }
 };
 export const handleMainWebViewStartupFailure = (
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "main">,
   errorState: MainWebViewErrorState,
   _reason: string,
 ) => {
   clearMainWebViewReadyFallbackTimeout(deps);
-  setMainWebViewError(deps.base, errorState);
-  setIsMainWebViewLoading(deps.base, false);
+  setMainWebViewError(deps, errorState);
+  setIsMainWebViewLoading(deps, false);
 };
-export const isMainWebViewOnAuthRoute = (deps: MainWebViewNavigationDeps) => {
-  const currentWebViewUrl = deps.base.getState().currentWebViewUrl;
+export const isMainWebViewOnAuthRoute = (
+  deps: Pick<WelcomeScreenContext, "getState">,
+) => {
+  const currentWebViewUrl = deps.getState().currentWebViewUrl;
   if (!currentWebViewUrl) {
     return false;
   }
@@ -57,7 +53,10 @@ export const isMainWebViewOnAuthRoute = (deps: MainWebViewNavigationDeps) => {
   }
 };
 export const openUrlInMainWebView = (
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "main"
+  >,
   requestedUrl: string,
   options: {
     returnToDashboard?: boolean;
@@ -67,7 +66,7 @@ export const openUrlInMainWebView = (
   const url = withoutAuthSessionFragment(requestedUrl);
   clearMainWebViewReadyFallbackTimeout(deps);
   deps.main.dashboardReturnState = createMobileDashboardReturnState({
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
     openedUrl: url,
     returnToDashboard: options.returnToDashboard,
   });
@@ -75,32 +74,50 @@ export const openUrlInMainWebView = (
   deps.main.mainWebViewHasOpenOverlay = false;
   deps.main.isMainWebViewBridgeReady = false;
   deps.main.mainWebViewNativeUrl = null;
-  setMainWebViewError(deps.base, null);
-  setIsWebViewLoaded(deps.base, false);
-  setIsMainWebViewLoading(deps.base, true);
-  setCurrentWebViewUrl(deps.base, url);
+  setMainWebViewError(deps, null);
+  setIsWebViewLoaded(deps, false);
+  setIsMainWebViewLoading(deps, true);
+  setCurrentWebViewUrl(deps, url);
 };
-export const handleMainWebViewReady = (deps: MainWebViewNavigationDeps) => {
+export const handleMainWebViewReady = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "main"
+  >,
+) => {
   clearMainWebViewReadyFallbackTimeout(deps);
-  setIsWebViewLoaded(deps.base, true);
-  setIsMainWebViewLoading(deps.base, false);
+  setIsWebViewLoaded(deps, true);
+  setIsMainWebViewLoading(deps, false);
   refreshDashboardAfterLinkSave(deps);
 };
-export const openDashboardInMainWebView = (deps: MainWebViewNavigationDeps) => {
-  openUrlInMainWebView(deps, getMobileDashboardUrl(deps.base));
+export const openDashboardInMainWebView = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "main"
+  >,
+) => {
+  openUrlInMainWebView(deps, getMobileDashboardUrl(deps));
 };
-export const openAuthInMainWebView = (deps: MainWebViewNavigationDeps) => {
-  openUrlInMainWebView(deps, getMobileAuthUrl(deps.base));
+export const openAuthInMainWebView = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "main"
+  >,
+) => {
+  openUrlInMainWebView(deps, getMobileAuthUrl(deps));
 };
 export const ensureDashboardInMainWebView = (
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "main"
+  >,
 ) => {
-  const currentWebViewUrl = deps.base.getState().currentWebViewUrl;
+  const currentWebViewUrl = deps.getState().currentWebViewUrl;
   if (
     currentWebViewUrl &&
     isMobileDashboardUrl({
       url: currentWebViewUrl,
-      dashboardUrl: getMobileDashboardUrl(deps.base),
+      dashboardUrl: getMobileDashboardUrl(deps),
     })
   ) {
     refreshDashboardAfterLinkSave(deps);
@@ -111,15 +128,18 @@ export const ensureDashboardInMainWebView = (
   openDashboardInMainWebView(deps);
 };
 export const refreshDashboardAfterLinkSave = (
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "main"
+  >,
 ) => {
-  const webView = deps.base.getInputs().webViewRef.current;
+  const webView = deps.getInputs().webViewRef.current;
   if (
     !deps.main.pendingDashboardRefreshAfterLinkSave ||
-    deps.base.getState().sharedSavePage != null ||
-    deps.base.getState().childWebViewState != null ||
+    deps.getState().sharedSavePage != null ||
+    deps.getState().childWebViewState != null ||
     !isMainWebViewOnDashboard(deps) ||
-    !deps.base.getState().isWebViewLoaded ||
+    !deps.getState().isWebViewLoaded ||
     !webView
   ) {
     return;
@@ -129,25 +149,27 @@ export const refreshDashboardAfterLinkSave = (
   deps.main.dashboardCanConsumeBack = false;
   deps.main.mainWebViewHasOpenOverlay = false;
   deps.main.isMainWebViewBridgeReady = false;
-  setIsWebViewLoaded(deps.base, false);
-  setIsMainWebViewLoading(deps.base, true);
+  setIsWebViewLoaded(deps, false);
+  setIsMainWebViewLoading(deps, true);
   webView.reload();
 };
-export const isMainWebViewOnDashboard = (deps: MainWebViewNavigationDeps) => {
-  const currentWebViewUrl = deps.base.getState().currentWebViewUrl;
+export const isMainWebViewOnDashboard = (
+  deps: Pick<WelcomeScreenContext, "services" | "getState">,
+) => {
+  const currentWebViewUrl = deps.getState().currentWebViewUrl;
   return (
     currentWebViewUrl != null &&
     isMobileDashboardUrl({
       url: currentWebViewUrl,
-      dashboardUrl: getMobileDashboardUrl(deps.base),
+      dashboardUrl: getMobileDashboardUrl(deps),
     })
   );
 };
 export const handleImageFullscreenRequest = (
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState">,
   message: MobileImageFullscreenRequestMessage,
 ) => {
-  setImageFullscreenState(deps.base, {
+  setImageFullscreenState(deps, {
     url: message.url,
     altText: message.altText,
   });
@@ -158,27 +180,27 @@ export const handleImageFullscreenRequest = (
  * instance origin. The main view also shows other sites.
  */
 export function isTrustedMainWebViewMessage(
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getState" | "main">,
   event: WebViewMessageEvent,
 ): boolean {
   const topLevelUrl =
-    deps.main.mainWebViewNativeUrl ?? deps.base.getState().currentWebViewUrl;
+    deps.main.mainWebViewNativeUrl ?? deps.getState().currentWebViewUrl;
   return (
     topLevelUrl != null &&
     isSameOriginAsDashboard(
       event.nativeEvent.url,
-      getMobileDashboardUrl(deps.base),
+      getMobileDashboardUrl(deps),
     ) &&
-    isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(deps.base))
+    isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(deps))
   );
 }
 /** Memex pages open only web links outside the app. */
 export function openExternalHttpUrl(
-  deps: MainWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "services">,
   url: string,
 ) {
   if (!isHttpUrl(url)) {
     return;
   }
-  void deps.base.services.nativeLinking.openUrl(url);
+  void deps.services.nativeLinking.openUrl(url);
 }

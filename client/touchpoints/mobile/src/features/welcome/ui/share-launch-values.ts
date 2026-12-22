@@ -2,70 +2,84 @@ import {
   resolveWelcomeScreenShareLaunch,
   getWelcomeScreenInitialWebViewUrl,
 } from "./welcome-screen-launch";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getRawOAuthCallbackUrl,
 } from "./native-session-values";
 
-/** Launch values of the screen, read from the share intent and route inputs. */
-export type ShareLaunchDeps = WelcomeScreenDeps<
-  "getInputs" | "globalLogic" | "services",
-  "share"
->;
-
-export const logInitialLaunchDiagnostic = (deps: ShareLaunchDeps) => {
+export const logInitialLaunchDiagnostic = (
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) => {
   if (
-    !deps.base.services.nativeRuntime.isDevelopment ||
-    getRawOAuthCallbackUrl(deps.base)
+    !deps.services.nativeRuntime.isDevelopment ||
+    getRawOAuthCallbackUrl(deps)
   ) {
     return;
   }
 
   console.warn("[mobile-launch-diagnostic]", {
-    currentAppUrl: deps.base.getInputs().currentAppUrl,
+    currentAppUrl: deps.getInputs().currentAppUrl,
     routeDataUrl: initialRouteParamUrl(deps),
-    hasShareIntent: deps.base.getInputs().hasShareIntent,
+    hasShareIntent: deps.getInputs().hasShareIntent,
     initialSharedUrl: initialSharedUrl(deps),
     initialWebViewUrl: initialWebViewUrl(deps),
     initialChildWebViewUrl: initialNativeShareSaveUrl(deps),
   });
 };
-export function shareLaunchState(deps: ShareLaunchDeps) {
+export function shareLaunchState(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return resolveWelcomeScreenShareLaunch(
-    deps.base.getInputs(),
-    deps.base.services.nativeRuntime.shareExtensionKey,
+    deps.getInputs(),
+    deps.services.nativeRuntime.shareExtensionKey,
     deps.share.hasResolvedInitialShareIntent,
   );
 }
-function initialRouteParamUrl(deps: ShareLaunchDeps) {
+function initialRouteParamUrl(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return shareLaunchState(deps).initialRouteParamUrl;
 }
-export function shouldWaitForInitialShareIntent(deps: ShareLaunchDeps) {
+export function shouldWaitForInitialShareIntent(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return shareLaunchState(deps).shouldWaitForInitialShareIntent;
 }
-export function initialSharedUrl(deps: ShareLaunchDeps) {
+export function initialSharedUrl(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return shareLaunchState(deps).initialSharedUrl;
 }
-export function hasDashboardFileShareIntent(deps: ShareLaunchDeps) {
+export function hasDashboardFileShareIntent(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return shareLaunchState(deps).hasDashboardFileShareIntent;
 }
-export function initialNativeShareSaveUrl(deps: ShareLaunchDeps) {
+export function initialNativeShareSaveUrl(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return shareLaunchState(deps).initialNativeShareSaveUrl;
 }
-export function initialNativeShareShouldSkipPageTools(deps: ShareLaunchDeps) {
+export function initialNativeShareShouldSkipPageTools(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return shareLaunchState(deps).initialNativeShareShouldSkipPageTools;
 }
-export function initialWebViewUrl(deps: ShareLaunchDeps) {
+export function initialWebViewUrl(
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+) {
   return getWelcomeScreenInitialWebViewUrl(
-    deps.base.services,
-    deps.base.getInputs(),
+    deps.services,
+    deps.getInputs(),
     shareLaunchState(deps),
   );
 }
-export const shouldLoadInitialMainWebView = (deps: ShareLaunchDeps) => {
+export const shouldLoadInitialMainWebView = (
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic" | "getInputs">,
+) => {
   return (
-    getRawOAuthCallbackUrl(deps.base) != null ||
-    getEffectiveNativeAuthSession(deps.base) != null
+    getRawOAuthCallbackUrl(deps) != null ||
+    getEffectiveNativeAuthSession(deps) != null
   );
 };

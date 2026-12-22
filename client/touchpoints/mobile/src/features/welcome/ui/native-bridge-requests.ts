@@ -12,39 +12,37 @@ import {
 } from "../utils/native-dispatch-scripts";
 import { isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getMobileDashboardUrl,
   isIosPlatform,
 } from "./native-session-values";
 import { injectJavaScriptIntoWebViewSurface } from "./web-view-surface-scripts";
-/** Purchases, sharing and server switches that Memex pages ask the app for. */
-export type NativeBridgeRequestDeps = WelcomeScreenDeps<
-  "services" | "globalLogic" | "getInputs" | "getSignal",
-  "nativeBridge"
->;
 
 /** The purchase account is the native session's user, never one a page names. */
 export const runNativeUpgrade = async (
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getSignal"
+  >,
   params: {
     requestId: string;
     source: string;
   },
   target: MobileBrowserWebViewSurface = "main",
 ) => {
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   let result: MobileUpgradeBridgeResult;
   try {
-    const authSession = getEffectiveNativeAuthSession(deps.base);
+    const authSession = getEffectiveNativeAuthSession(deps);
     const userId = authSession ? getJwtSubject(authSession.accessToken) : null;
     if (!userId) {
       throw new Error("Cannot open upgrade flow without an authenticated user");
     }
-    await deps.base.services.revenuecat.syncUser(userId);
+    await deps.services.revenuecat.syncUser(userId);
     if (signal.aborted) return;
-    result = await deps.base.services.revenuecat.presentUpgradeOffer(params);
+    result = await deps.services.revenuecat.presentUpgradeOffer(params);
   } catch (error) {
     result = {
       requestId: params.requestId,
@@ -55,26 +53,26 @@ export const runNativeUpgrade = async (
   }
   if (signal.aborted) return;
   injectJavaScriptIntoWebViewSurface(
-    deps.base,
+    deps,
     target,
     buildMobileUpgradeResultDispatchScript(result),
   );
 };
 export const runNativeRestorePurchase = async (
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "getSignal">,
   params: {
     requestId: string;
     source: string;
   },
   target: MobileBrowserWebViewSurface = "main",
 ) => {
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   let result: MobileRestorePurchaseBridgeResult;
   try {
-    if (!isIosPlatform(deps.base)) {
+    if (!isIosPlatform(deps)) {
       throw new Error("Restore purchase is only available on iOS");
     }
-    result = await deps.base.services.revenuecat.restorePurchases(params);
+    result = await deps.services.revenuecat.restorePurchases(params);
   } catch (error) {
     result = {
       requestId: params.requestId,
@@ -85,13 +83,13 @@ export const runNativeRestorePurchase = async (
   }
   if (signal.aborted) return;
   injectJavaScriptIntoWebViewSurface(
-    deps.base,
+    deps,
     target,
     buildMobileRestorePurchaseResultDispatchScript(result),
   );
 };
 export const runNativeShare = async (
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "getSignal">,
   params: {
     requestId: string;
     source: string;
@@ -101,10 +99,10 @@ export const runNativeShare = async (
   },
   target: MobileBrowserWebViewSurface = "main",
 ) => {
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   let result: MobileShareBridgeResult;
   try {
-    const shareResult = await deps.base.services.nativeShare.share(params);
+    const shareResult = await deps.services.nativeShare.share(params);
     result = {
       requestId: params.requestId,
       source: params.source,
@@ -121,7 +119,7 @@ export const runNativeShare = async (
   }
   if (signal.aborted) return;
   injectJavaScriptIntoWebViewSurface(
-    deps.base,
+    deps,
     target,
     buildMobileShareResultDispatchScript(result),
   );
@@ -132,14 +130,14 @@ export const runNativeShare = async (
  * route: Android reports only the sender's origin.
  */
 export function isInstanceSelectionRequestAllowed(
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<WelcomeScreenContext, "services">,
   frameUrl: string,
   topLevelUrl: string | null | undefined,
 ): boolean {
   if (
     !topLevelUrl ||
-    !isSameOriginAsDashboard(frameUrl, getMobileDashboardUrl(deps.base)) ||
-    !isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(deps.base))
+    !isSameOriginAsDashboard(frameUrl, getMobileDashboardUrl(deps)) ||
+    !isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(deps))
   ) {
     return false;
   }
@@ -150,23 +148,26 @@ export function isInstanceSelectionRequestAllowed(
   }
 }
 const dispatchInstanceSelectionFailure = (
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs">,
   requestId: string,
   error: string,
   target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
 ) => {
   injectJavaScriptIntoWebViewSurface(
-    deps.base,
+    deps,
     target,
     buildMobileSelectInstanceResultDispatchScript(
       { requestId, error },
-      new URL(getMobileDashboardUrl(deps.base)).origin,
+      new URL(getMobileDashboardUrl(deps)).origin,
     ),
   );
 };
 /** A successful switch reloads the app, so only a failure is reported back to the page. */
 export const runInstanceSelection = async (
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getSignal" | "nativeBridge"
+  >,
   request: MobileSelectInstanceBridgeRequest,
   target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
 ) => {
@@ -179,10 +180,10 @@ export const runInstanceSelection = async (
     );
     return;
   }
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   deps.nativeBridge.isInstanceSelectionInFlight = true;
   try {
-    const mobileInstance = deps.base.getInputs().background.mobileInstance;
+    const mobileInstance = deps.getInputs().background.mobileInstance;
     if (!mobileInstance) {
       throw new Error("This app cannot switch Memex servers");
     }
@@ -192,7 +193,7 @@ export const runInstanceSelection = async (
         : normalizeMemexInstanceOriginInput(request.origin),
     );
   } catch (error) {
-    deps.base.services.errorHandling.captureError(error, {
+    deps.services.errorHandling.captureError(error, {
       context: "Switch the mobile app to another Memex instance",
       errorClass: "red",
     });
@@ -211,16 +212,16 @@ export const runInstanceSelection = async (
 };
 /** Return to the default deployment from the main web view failure screen. */
 export const switchToDefaultInstance = async (
-  deps: NativeBridgeRequestDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs">,
 ) => {
   try {
-    const mobileInstance = deps.base.getInputs().background.mobileInstance;
+    const mobileInstance = deps.getInputs().background.mobileInstance;
     if (!mobileInstance) {
       throw new Error("This app cannot switch Memex servers");
     }
     await mobileInstance.selectInstance(null);
   } catch (error) {
-    deps.base.services.errorHandling.captureError(error, {
+    deps.services.errorHandling.captureError(error, {
       context:
         "Return the mobile app to the default deployment after a load failure",
       errorClass: "red",

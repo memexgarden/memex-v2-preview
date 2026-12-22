@@ -15,7 +15,7 @@ import {
 import type { WelcomeScreenState } from "./welcome-screen-state";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import { shouldRefreshNativeAuthSessionBeforeSave } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getNativeApiUrl,
@@ -41,76 +41,95 @@ import {
 } from "./save-url-requests";
 import { openAuthWebView } from "./auth-prompt";
 
-/** The save of a page that the share extension sent, and the saved page tools. */
-export type NativeShareSaveDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share"
->;
-
-export const startPendingSharedSaveRequest = (deps: NativeShareSaveDeps) => {
-  const sharedSaveUrl = deps.base.getState().pendingSharedSaveUrl;
+export const startPendingSharedSaveRequest = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "runtime"
+    | "save"
+    | "auth"
+  >,
+) => {
+  const sharedSaveUrl = deps.getState().pendingSharedSaveUrl;
   if (!sharedSaveUrl) {
     return;
   }
-  if (deps.base.globalLogic.plugins.auth.state.hasAuthSession == null) {
+  if (deps.globalLogic.plugins.auth.state.hasAuthSession == null) {
     return;
   }
-  if (!getEffectiveNativeAuthSession(deps.base)) {
-    setNativeShareSavePageLoadingState(deps.base, null);
+  if (!getEffectiveNativeAuthSession(deps)) {
+    setNativeShareSavePageLoadingState(deps, null);
     openAuthWebView(deps, "native-share-save-missing-shell-session", "child");
     return;
   }
-  setPendingSharedSaveUrl(deps.base, null);
+  setPendingSharedSaveUrl(deps, null);
   void startNativeShareSaveRequest(deps, sharedSaveUrl);
 };
-export const scheduleNativeShareSaveReturn = (deps: NativeShareSaveDeps) => {
-  if (deps.base.getState().sharedSavePage) return;
+export const scheduleNativeShareSaveReturn = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "save"
+  >,
+) => {
+  if (deps.getState().sharedSavePage) return;
   if (deps.save.nativeShareSaveReturnTimeout) {
     clearTimeout(deps.save.nativeShareSaveReturnTimeout);
   }
   logMobileShareStartup("scheduling saved overlay hide", {
     delayMs: MOBILE_SAVE_URL_SENT_PILL_MS,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    globalHasAuthSession:
-      deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+    hasNativeAuthSession: getNativeAuthSession(deps) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
   deps.save.nativeShareSaveReturnTimeout = setTimeout(() => {
     logMobileShareStartup("saved overlay hide fired", {
-      savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-      hasChildWebViewState: deps.base.getState().childWebViewState != null,
-      savedUrlSource: deps.base.getState().childWebViewState?.savedUrlSource,
-      globalHasAuthSession:
-        deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
+      savePageState: deps.getState().nativeShareSavePageLoadingState,
+      hasChildWebViewState: deps.getState().childWebViewState != null,
+      savedUrlSource: deps.getState().childWebViewState?.savedUrlSource,
+      globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+      hasNativeAuthSession: getNativeAuthSession(deps) != null,
       hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(deps.base) != null,
+        getEffectiveNativeAuthSession(deps) != null,
     });
     deps.save.nativeShareSaveReturnTimeout = null;
-    setNativeShareSavePageLoadingState(deps.base, null);
+    setNativeShareSavePageLoadingState(deps, null);
   }, MOBILE_SAVE_URL_SENT_PILL_MS);
 };
-const finishSavedOnlyNativeShareSave = (deps: NativeShareSaveDeps) => {
+const finishSavedOnlyNativeShareSave = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "getState" | "setState" | "child" | "runtime" | "save"
+  >,
+) => {
   deps.save.nativeShareSaveCompletedForCurrentChild = true;
   resetChildContentScriptInjectionState(deps);
   if (deps.save.nativeShareSaveReturnTimeout) {
     clearTimeout(deps.save.nativeShareSaveReturnTimeout);
     deps.save.nativeShareSaveReturnTimeout = null;
   }
-  setChildRuntimeErrorMessage(deps.base, null);
-  setNativeShareSavePageLoadingState(deps.base, "saved");
-  setChildWebViewState(deps.base, null);
+  setChildRuntimeErrorMessage(deps, null);
+  setNativeShareSavePageLoadingState(deps, "saved");
+  setChildWebViewState(deps, null);
 };
 export const finishNativeShareSaveRequest = (
-  deps: NativeShareSaveDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "runtime"
+    | "save"
+  >,
   params: {
     requestId: string;
     errorMessage?: string;
@@ -135,15 +154,15 @@ export const finishNativeShareSaveRequest = (
   const savedUrl = saveRequest.url;
   if (
     saveRequest.source === "native-share" &&
-    deps.base.getState().sharedSavePage?.requestId !== params.requestId
+    deps.getState().sharedSavePage?.requestId !== params.requestId
   ) {
     return;
   }
   const saveSucceeded = !params.errorMessage;
-  const childWebViewState = deps.base.getState().childWebViewState;
+  const childWebViewState = deps.getState().childWebViewState;
   const shouldDriveSavePageLoadingState =
     saveRequest.source === "native-share" ||
-    deps.base.getState().nativeShareSavePageLoadingState === "saving";
+    deps.getState().nativeShareSavePageLoadingState === "saving";
   logMobileShareStartup("native share save finished", {
     saveSucceeded,
     source: saveRequest.source,
@@ -151,16 +170,14 @@ export const finishNativeShareSaveRequest = (
     hasChildWebViewState: childWebViewState != null,
     childIsLoading: childWebViewState?.isLoading,
     childIsRuntimeReady: childWebViewState?.isRuntimeReady,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    globalHasAuthSession:
-      deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+    hasNativeAuthSession: getNativeAuthSession(deps) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
     errorCode: params.errorCode,
     errorMessage: params.errorMessage,
   });
-  dispatchBrowserBridgeMessageToWebView(deps.base, "sidebar", {
+  dispatchBrowserBridgeMessageToWebView(deps, "sidebar", {
     type: MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
     requestId: params.requestId,
     url: savedUrl,
@@ -170,9 +187,9 @@ export const finishNativeShareSaveRequest = (
   if (!saveSucceeded) {
     const finishFailure = () => {
       if (shouldDriveSavePageLoadingState) {
-        setNativeShareSavePageLoadingState(deps.base, null);
+        setNativeShareSavePageLoadingState(deps, null);
       }
-      setChildWebViewState(deps.base, (state) =>
+      setChildWebViewState(deps, (state) =>
         applySaveUrlResultToChildWebViewState(state, {
           url: savedUrl,
           ok: false,
@@ -201,12 +218,12 @@ export const finishNativeShareSaveRequest = (
       deps.save.nativeShareSaveCompletedForCurrentChild = true;
     }
     if (shouldDriveSavePageLoadingState) {
-      setNativeShareSavePageLoadingState(deps.base, "saved");
-      if (deps.base.getState().childWebViewState?.isRuntimeReady === true) {
+      setNativeShareSavePageLoadingState(deps, "saved");
+      if (deps.getState().childWebViewState?.isRuntimeReady === true) {
         scheduleNativeShareSaveReturn(deps);
       }
     }
-    setChildWebViewState(deps.base, (state) =>
+    setChildWebViewState(deps, (state) =>
       state
         ? applySaveUrlResultToChildWebViewState(state, {
             url: savedUrl,
@@ -215,7 +232,7 @@ export const finishNativeShareSaveRequest = (
           })
         : createSavedChildWebViewState(savedUrl),
     );
-    deps.base
+    deps
       .getInputs()
       .childWebViewRef.current?.injectJavaScript(
         buildMobileSavedUrlInjectionScript(savedUrl),
@@ -224,11 +241,22 @@ export const finishNativeShareSaveRequest = (
   finishSuccess();
 };
 export const startNativeShareSaveRequest = async (
-  deps: NativeShareSaveDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "runtime"
+    | "save"
+  >,
   url: string,
 ) => {
-  if (!getEffectiveNativeAuthSession(deps.base)) return;
-  const activeSave = deps.base.getState().sharedSavePage;
+  if (!getEffectiveNativeAuthSession(deps)) return;
+  const activeSave = deps.getState().sharedSavePage;
   if (
     activeSave?.url === url &&
     (activeSave.queued ||
@@ -236,16 +264,16 @@ export const startNativeShareSaveRequest = async (
   )
     return;
   const requestId = createMobileSaveUrlRequestId();
-  const screenId = deps.base.getState().sharedSavePage?.id;
-  const sharedSavePage = deps.base.getState().sharedSavePage;
+  const screenId = deps.getState().sharedSavePage?.id;
+  const sharedSavePage = deps.getState().sharedSavePage;
   if (sharedSavePage?.url === url) {
-    deps.base.setState({
+    deps.setState({
       sharedSavePage: { ...sharedSavePage, requestId },
     });
   }
-  setNativeShareSavePageLoadingState(deps.base, "saving");
-  setSaveUrlRequestFailureState(deps.base, null);
-  setChildRuntimeErrorMessage(deps.base, null);
+  setNativeShareSavePageLoadingState(deps, "saving");
+  setSaveUrlRequestFailureState(deps, null);
+  setChildRuntimeErrorMessage(deps, null);
   registerSaveUrlRequest(deps, {
     requestId,
     url,
@@ -256,19 +284,19 @@ export const startNativeShareSaveRequest = async (
   if (!shouldSkipMobileSharePageTools(url)) {
     startMobileContentScriptCache(deps);
     setChildWebViewState(
-      deps.base,
+      deps,
       (state) => state ?? createInitialSharedUrlChildWebViewState(url),
     );
   }
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   try {
-    await deps.base
+    await deps
       .getInputs()
       .background.linkSaveQueue.enqueue({ id: requestId, url });
-    if (signal.aborted || deps.base.getState().sharedSavePage?.id !== screenId)
+    if (signal.aborted || deps.getState().sharedSavePage?.id !== screenId)
       return;
-    const queuedSavePage = deps.base.getState().sharedSavePage;
-    deps.base.setState({
+    const queuedSavePage = deps.getState().sharedSavePage;
+    deps.setState({
       sharedSavePage: queuedSavePage
         ? { ...queuedSavePage, queued: true }
         : null,
@@ -276,7 +304,7 @@ export const startNativeShareSaveRequest = async (
     });
   } catch (error) {
     delete deps.save.saveUrlRequests[requestId];
-    if (signal.aborted || deps.base.getState().sharedSavePage?.id !== screenId)
+    if (signal.aborted || deps.getState().sharedSavePage?.id !== screenId)
       return;
     handleSaveUrlRequestFailure(deps, {
       requestId,
@@ -286,10 +314,10 @@ export const startNativeShareSaveRequest = async (
   }
 };
 export const getSavedPageContext = async (
-  deps: NativeShareSaveDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
 ): Promise<SavedPageContext> => {
-  let authSession = getEffectiveNativeAuthSession(deps.base);
-  const userId = deps.base.globalLogic.plugins.auth.state.currentUserId;
+  let authSession = getEffectiveNativeAuthSession(deps);
+  const userId = deps.globalLogic.plugins.auth.state.currentUserId;
   if (!authSession || !userId)
     throw new Error("Sign in to edit your saved link.");
   if (shouldRefreshNativeAuthSessionBeforeSave(authSession)) {
@@ -298,46 +326,56 @@ export const getSavedPageContext = async (
   return {
     authSession,
     userId,
-    apiUrl: getNativeApiUrl(deps.base),
-    functionsUrl: getNativeFunctionsUrl(deps.base),
-    publishableKey: getNativePublishableKey(deps.base),
+    apiUrl: getNativeApiUrl(deps),
+    functionsUrl: getNativeFunctionsUrl(deps),
+    publishableKey: getNativePublishableKey(deps),
   };
 };
-export const openSavedPageReader = (deps: NativeShareSaveDeps) => {
-  const sharedSavePage = deps.base.getState().sharedSavePage;
+export const openSavedPageReader = (
+  deps: Pick<WelcomeScreenContext, "getState" | "setState">,
+) => {
+  const sharedSavePage = deps.getState().sharedSavePage;
   if (
     !sharedSavePage ||
     !sharedSavePage.processingRequestId ||
-    deps.base.getState().childWebViewState?.isRuntimeReady !== true ||
-    deps.base.getState().nativeShareSavePageLoadingState !== "saved" ||
-    deps.base.getState().childRuntimeErrorMessage
+    deps.getState().childWebViewState?.isRuntimeReady !== true ||
+    deps.getState().nativeShareSavePageLoadingState !== "saved" ||
+    deps.getState().childRuntimeErrorMessage
   )
     return;
-  deps.base.setState({
+  deps.setState({
     sharedSavePage: null,
     nativeShareSavePageLoadingState: null,
   });
 };
-export function canAnnotateSharedPage(
-  deps: NativeShareSaveDeps,
-  state: Readonly<WelcomeScreenState>,
-) {
+export function canAnnotateSharedPage(state: Readonly<WelcomeScreenState>) {
   return (
     state.sharedSavePage != null &&
     !shouldSkipMobileSharePageTools(state.sharedSavePage.url)
   );
 }
-export const handleSavePageReturnToSourceApp = (deps: NativeShareSaveDeps) => {
+export const handleSavePageReturnToSourceApp = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
+) => {
   logMobileShareStartup("returning from native share save", {
-    platform: deps.base.services.nativeRuntime.platform,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    hasChildWebViewState: deps.base.getState().childWebViewState != null,
-    currentWebViewUrl: deps.base.getState().currentWebViewUrl,
-    globalHasAuthSession:
-      deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    platform: deps.services.nativeRuntime.platform,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    hasChildWebViewState: deps.getState().childWebViewState != null,
+    currentWebViewUrl: deps.getState().currentWebViewUrl,
+    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+    hasNativeAuthSession: getNativeAuthSession(deps) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
   if (deps.save.nativeShareSaveReturnTimeout) {
     clearTimeout(deps.save.nativeShareSaveReturnTimeout);

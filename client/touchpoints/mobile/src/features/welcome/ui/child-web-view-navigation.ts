@@ -30,7 +30,7 @@ import {
   shouldInjectMobileContentScriptIntoUrl,
 } from "../utils/web-view-urls";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import {
   dispatchBrowserBridgeMessageToWebView,
@@ -59,35 +59,18 @@ import { scheduleSaveUrlSentPillDismiss } from "./save-url-requests";
 import { clearPendingSidebarMessages } from "./sidebar-view";
 import { handleShouldStartLoadForSurface } from "./web-view-load-requests";
 
-/** Navigation, loads, errors and new windows of the website view. */
-export type ChildWebViewNavigationDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  | "auth"
-  | "child"
-  | "main"
-  | "nativeBridge"
-  | "oauth"
-  | "runtime"
-  | "save"
-  | "share"
-  | "sidebar"
->;
-
 const recoverChildWebViewFromInternalXNavigation = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "getState" | "setState" | "child" | "runtime"
+  >,
 ) => {
   resetChildContentScriptInjectionState(deps);
-  const state = deps.base.getState().childWebViewState;
+  const state = deps.getState().childWebViewState;
   if (!state || !isXTwitterUrl(state.openedUrl)) {
     return;
   }
-  deps.base.setState({
+  deps.setState({
     childDocumentReadyState: null,
     childWebViewState:
       state.internalNavigationRecoveryCount >= 2
@@ -111,12 +94,23 @@ const recoverChildWebViewFromInternalXNavigation = (
   });
 };
 export const handleChildNavigationStateChange = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   navigationState: WebViewNavigation,
 ) => {
   if (
     isInternalWebViewUrl(navigationState.url) &&
-    isXTwitterUrl(deps.base.getState().childWebViewState?.openedUrl)
+    isXTwitterUrl(deps.getState().childWebViewState?.openedUrl)
   ) {
     recoverChildWebViewFromInternalXNavigation(deps);
     return;
@@ -130,13 +124,13 @@ export const handleChildNavigationStateChange = (
     canGoForward: navigationState.canGoForward,
   };
   const pendingSaveResolution = resolvePendingSaveUrlForNavigation(
-    deps.base.getState().childWebViewState,
+    deps.getState().childWebViewState,
     navigationState.url,
   );
   if (
     isMobileDashboardUrl({
       url: navigationState.url,
-      dashboardUrl: getMobileDashboardUrl(deps.base),
+      dashboardUrl: getMobileDashboardUrl(deps),
     })
   ) {
     closeChildWebView(deps);
@@ -147,13 +141,13 @@ export const handleChildNavigationStateChange = (
     navigationUrl: navigationState.url,
   });
   dispatchBrowserBridgeMessageToWebView(
-    deps.base,
+    deps,
     "child",
     buildChildNavigationStateForContentScript(deps, message),
   );
-  setChildWebViewState(deps.base, (state) => {
+  setChildWebViewState(deps, (state) => {
     const resolvedState =
-      state === deps.base.getState().childWebViewState
+      state === deps.getState().childWebViewState
         ? pendingSaveResolution.state
         : resolvePendingSaveUrlForNavigation(state, navigationState.url).state;
     return resolvedState
@@ -164,16 +158,19 @@ export const handleChildNavigationStateChange = (
       : resolvedState;
   });
   if (pendingSaveResolution.saveUrl) {
-    setPendingSharedSaveUrl(deps.base, pendingSaveResolution.saveUrl);
+    setPendingSharedSaveUrl(deps, pendingSaveResolution.saveUrl);
   }
 };
 export const handleChildWebViewLoadStart = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "getState" | "setState" | "child" | "runtime" | "sidebar"
+  >,
   event: WebViewNavigationEvent,
 ) => {
   if (
     isInternalWebViewUrl(event.nativeEvent.url) &&
-    isXTwitterUrl(deps.base.getState().childWebViewState?.openedUrl)
+    isXTwitterUrl(deps.getState().childWebViewState?.openedUrl)
   ) {
     recoverChildWebViewFromInternalXNavigation(deps);
     return;
@@ -189,8 +186,8 @@ export const handleChildWebViewLoadStart = (
   // Keeps `childDocumentReadyState`: on Android the new document can
   // announce itself before this event, and its runtime injection must
   // still happen. The injection key skips a document that got it.
-  const childWebViewState = deps.base.getState().childWebViewState;
-  deps.base.setState({
+  const childWebViewState = deps.getState().childWebViewState;
+  deps.setState({
     childWebViewState: childWebViewState
       ? {
           ...childWebViewState,
@@ -202,13 +199,23 @@ export const handleChildWebViewLoadStart = (
   });
 };
 export const handleChildWebViewLoadEnd = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   event: WebViewNavigationEvent | WebViewErrorEvent,
 ) => {
   const loadedUrl = event.nativeEvent.url;
   if (
     isInternalWebViewUrl(loadedUrl) &&
-    isXTwitterUrl(deps.base.getState().childWebViewState?.openedUrl)
+    isXTwitterUrl(deps.getState().childWebViewState?.openedUrl)
   ) {
     recoverChildWebViewFromInternalXNavigation(deps);
     return;
@@ -222,35 +229,32 @@ export const handleChildWebViewLoadEnd = (
     canGoForward: event.nativeEvent.canGoForward,
   };
   const pendingSaveResolution = resolvePendingSaveUrlForNavigation(
-    deps.base.getState().childWebViewState,
+    deps.getState().childWebViewState,
     loadedUrl,
   );
   const shouldWaitForChildRuntime = shouldInjectMobileContentScriptIntoUrl(
     loadedUrl,
-    getMobileDashboardUrl(deps.base),
+    getMobileDashboardUrl(deps),
   );
   deps.main.dashboardReturnState = updateMobileDashboardReturnState({
     state: deps.main.dashboardReturnState,
     navigationUrl: loadedUrl,
   });
   if (
-    deps.base.getState().nativeShareSavePageLoadingState !== "saving" &&
-    deps.base.getState().nativeShareSavePageLoadingState !== "saved"
+    deps.getState().nativeShareSavePageLoadingState !== "saving" &&
+    deps.getState().nativeShareSavePageLoadingState !== "saved"
   ) {
-    setNativeShareSavePageLoadingState(deps.base, null);
+    setNativeShareSavePageLoadingState(deps, null);
   }
-  setSaveUrlSentPillState(deps.base, (state) => {
-    if (
-      state &&
-      deps.base.getState().childWebViewState?.openedUrl === state.url
-    ) {
+  setSaveUrlSentPillState(deps, (state) => {
+    if (state && deps.getState().childWebViewState?.openedUrl === state.url) {
       scheduleSaveUrlSentPillDismiss(deps, state.id);
     }
     return state;
   });
-  removeChildWebViewLoadingOverlay(deps.base);
+  removeChildWebViewLoadingOverlay(deps);
   dispatchBrowserBridgeMessageToWebView(
-    deps.base,
+    deps,
     "child",
     buildChildNavigationStateForContentScript(deps, message),
   );
@@ -265,19 +269,19 @@ export const handleChildWebViewLoadEnd = (
           isRuntimeReady: state.isRuntimeReady || !shouldWaitForChildRuntime,
         }
       : state;
-  setChildWebViewState(deps.base, (state) => {
+  setChildWebViewState(deps, (state) => {
     const resolvedState =
-      state === deps.base.getState().childWebViewState
+      state === deps.getState().childWebViewState
         ? pendingSaveResolution.state
         : resolvePendingSaveUrlForNavigation(state, loadedUrl).state;
     return applyLoadedNavigationState(resolvedState);
   });
   if (pendingSaveResolution.saveUrl) {
-    setPendingSharedSaveUrl(deps.base, pendingSaveResolution.saveUrl);
+    setPendingSharedSaveUrl(deps, pendingSaveResolution.saveUrl);
   }
 };
 export const handleChildWebViewError = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getState" | "setState">,
   event: WebViewErrorEvent,
 ) => {
   captureMobileWebViewError(
@@ -285,7 +289,7 @@ export const handleChildWebViewError = (
     `child-webview:error:${event.nativeEvent.code}`,
     new Error("Child WebView error"),
   );
-  setChildWebViewState(deps.base, (state) =>
+  setChildWebViewState(deps, (state) =>
     state
       ? {
           ...state,
@@ -300,7 +304,7 @@ export const handleChildWebViewError = (
   );
 };
 export const handleChildWebViewHttpError = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getState" | "setState">,
   event: WebViewHttpErrorEvent,
 ) => {
   captureMobileWebViewError(
@@ -308,7 +312,7 @@ export const handleChildWebViewHttpError = (
     `child-webview:http-error:${event.nativeEvent.statusCode}`,
     new Error("Child WebView HTTP error"),
   );
-  setChildWebViewState(deps.base, (state) =>
+  setChildWebViewState(deps, (state) =>
     state
       ? {
           ...state,
@@ -322,7 +326,7 @@ export const handleChildWebViewHttpError = (
   );
 };
 export const handleChildWebViewRenderProcessGone = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getState" | "setState">,
   event: WebViewRenderProcessGoneEvent,
 ) => {
   captureMobileWebViewError(
@@ -330,7 +334,7 @@ export const handleChildWebViewRenderProcessGone = (
     `child-webview:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
     new Error("Child WebView render process gone"),
   );
-  setChildWebViewState(deps.base, (state) =>
+  setChildWebViewState(deps, (state) =>
     state
       ? {
           ...state,
@@ -344,23 +348,35 @@ export const handleChildWebViewRenderProcessGone = (
   );
 };
 export const handleChildShouldStartLoad = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "auth"
+  >,
   request: ShouldStartLoadRequest,
 ) => {
   // A website may frame or open Memex's own pages, which share the
   // signed-in origin storage. Frames are blocked; a top-level Memex
   // page opens in the main view, without a session fragment.
-  if (isSameOriginAsDashboard(request.url, getMobileDashboardUrl(deps.base))) {
+  if (isSameOriginAsDashboard(request.url, getMobileDashboardUrl(deps))) {
     if (isTopFrameNavigation(request)) {
       closeChildWebView(deps);
       if (
         isMobileDashboardUrl({
           url: request.url,
-          dashboardUrl: getMobileDashboardUrl(deps.base),
+          dashboardUrl: getMobileDashboardUrl(deps),
         }) &&
         !resolveMobileViewerDestinationUrl({
           url: request.url,
-          dashboardUrl: getMobileDashboardUrl(deps.base),
+          dashboardUrl: getMobileDashboardUrl(deps),
         })
       ) {
         ensureDashboardInMainWebView(deps);
@@ -375,7 +391,7 @@ export const handleChildShouldStartLoad = (
   const viewerDestinationUrl = isTopFrameNavigation(request)
     ? resolveMobileViewerDestinationUrl({
         url: request.url,
-        dashboardUrl: getMobileDashboardUrl(deps.base),
+        dashboardUrl: getMobileDashboardUrl(deps),
       })
     : null;
   if (viewerDestinationUrl) {
@@ -388,7 +404,20 @@ export const handleChildShouldStartLoad = (
   return handleShouldStartLoadForSurface(deps, request, "child");
 };
 export const handleChildOpenWindow = (
-  deps: ChildWebViewNavigationDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   event: WebViewOpenWindowEvent,
 ) => {
   const targetUrl = event.nativeEvent.targetUrl;
@@ -401,7 +430,7 @@ export const handleChildOpenWindow = (
   if (shouldOpenUrlInMobileWebViewBrowser(targetUrl)) {
     const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
       url: targetUrl,
-      dashboardUrl: getMobileDashboardUrl(deps.base),
+      dashboardUrl: getMobileDashboardUrl(deps),
     });
     if (viewerDestinationUrl) {
       closeChildWebView(deps);

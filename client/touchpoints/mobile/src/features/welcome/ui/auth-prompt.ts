@@ -8,7 +8,7 @@ import {
   INVALID_NATIVE_AUTH_SESSION_REASONS,
   POST_AUTH_SESSION_SETTLE_MS,
 } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   doesNativeAuthSessionMatchApiUrl,
   getEffectiveNativeAuthSession,
@@ -22,36 +22,35 @@ import {
   shouldWaitForInitialShareIntent,
 } from "./share-launch-values";
 
-/** The sign-in view and the rules that decide when the auth prompt opens. */
-export type AuthPromptDeps = WelcomeScreenDeps<
-  "getInputs" | "getState" | "globalLogic" | "services" | "setState",
-  "auth" | "child" | "main" | "share"
->;
-
 const setAuthWebViewState = (
-  deps: AuthPromptDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "auth">,
   value: StateUpdate<WelcomeScreenState["authWebViewState"]>,
 ) => {
   const authWebViewState = resolveStateUpdate(
-    deps.base.getState().authWebViewState,
+    deps.getState().authWebViewState,
     value,
   );
   // A new auth web view starts on its own page.
-  if (authWebViewState !== deps.base.getState().authWebViewState) {
+  if (authWebViewState !== deps.getState().authWebViewState) {
     deps.auth.authWebViewNavigationUrl = null;
   }
-  deps.base.setState({ authWebViewState });
+  deps.setState({ authWebViewState });
 };
-export const handlePendingAuthRequired = (deps: AuthPromptDeps) => {
-  if (deps.base.globalLogic.plugins.auth.state.hasAuthSession == null) {
+export const handlePendingAuthRequired = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
+) => {
+  if (deps.globalLogic.plugins.auth.state.hasAuthSession == null) {
     return;
   }
   const pendingAuthRequired = deps.auth.pendingAuthRequired;
   deps.auth.pendingAuthRequired = null;
   if (
     !pendingAuthRequired ||
-    deps.base.globalLogic.plugins.auth.state.currentAuthSession ||
-    deps.base.globalLogic.plugins.auth.state.hasAuthSession
+    deps.globalLogic.plugins.auth.state.currentAuthSession ||
+    deps.globalLogic.plugins.auth.state.hasAuthSession
   ) {
     return;
   }
@@ -62,65 +61,80 @@ export const handlePendingAuthRequired = (deps: AuthPromptDeps) => {
   );
 };
 export const handleNativeAuthSessionBackendMismatch = (
-  deps: AuthPromptDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
 ) => {
-  if (
-    !getNativeAuthSession(deps.base) ||
-    doesNativeAuthSessionMatchApiUrl(deps.base)
-  ) {
+  if (!getNativeAuthSession(deps) || doesNativeAuthSessionMatchApiUrl(deps)) {
     return;
   }
   openAuthWebView(deps, "native-auth-session-backend-mismatch", "child");
 };
-export const handleMissingChildAuthSession = (deps: AuthPromptDeps) => {
-  const childWebViewState = deps.base.getState().childWebViewState;
+export const handleMissingChildAuthSession = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
+) => {
+  const childWebViewState = deps.getState().childWebViewState;
   if (
     !childWebViewState ||
     childWebViewState.error ||
-    deps.base.globalLogic.plugins.auth.state.hasAuthSession == null ||
-    getEffectiveNativeAuthSession(deps.base)
+    deps.globalLogic.plugins.auth.state.hasAuthSession == null ||
+    getEffectiveNativeAuthSession(deps)
   ) {
     return;
   }
   openAuthWebView(deps, "child-webview-missing-shell-session", "child");
 };
-export const handleInitialNativeAuthRouting = (deps: AuthPromptDeps) => {
+export const handleInitialNativeAuthRouting = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "main"
+    | "share"
+  >,
+) => {
   if (
     shouldWaitForInitialShareIntent(deps) ||
-    deps.base.getState().childWebViewState ||
-    deps.base.getState().pendingSharedSaveUrl ||
-    deps.base.getState().nativeShareSavePageLoadingState ||
-    deps.base.getState().saveUrlRequestFailureState
+    deps.getState().childWebViewState ||
+    deps.getState().pendingSharedSaveUrl ||
+    deps.getState().nativeShareSavePageLoadingState ||
+    deps.getState().saveUrlRequestFailureState
   ) {
     return;
   }
-  if (initialSharedUrl(deps) || getRawOAuthCallbackUrl(deps.base)) {
+  if (initialSharedUrl(deps) || getRawOAuthCallbackUrl(deps)) {
     return;
   }
-  if (deps.base.globalLogic.plugins.auth.state.hasAuthSession == null) {
+  if (deps.globalLogic.plugins.auth.state.hasAuthSession == null) {
     return;
   }
-  if (!deps.base.getState().currentWebViewUrl) {
+  if (!deps.getState().currentWebViewUrl) {
     openDashboardInMainWebView(deps);
   }
 };
-const getAuthSessionCompletionKey = (
-  deps: AuthPromptDeps,
-  session: AuthSessionPayload,
-): string =>
+const getAuthSessionCompletionKey = (session: AuthSessionPayload): string =>
   `${session.accessToken}:${session.refreshToken}:${session.expiresAt ?? ""}`;
 export const completeAuthWebViewSignIn = (
-  deps: AuthPromptDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "auth">,
   session: AuthSessionPayload,
 ) => {
-  const sessionKey = getAuthSessionCompletionKey(deps, session);
+  const sessionKey = getAuthSessionCompletionKey(session);
   deps.auth.lastAuthSessionAcceptedAt = Date.now();
   setAuthWebViewState(deps, null);
   if (deps.auth.lastCompletedAuthWebViewSessionKey !== sessionKey) {
     deps.auth.lastCompletedAuthWebViewSessionKey = sessionKey;
   }
 };
-export const hasRecentlyAcceptedAuthSession = (deps: AuthPromptDeps) => {
+export const hasRecentlyAcceptedAuthSession = (
+  deps: Pick<WelcomeScreenContext, "auth">,
+) => {
   return (
     deps.auth.lastAuthSessionAcceptedAt > 0 &&
     Date.now() - deps.auth.lastAuthSessionAcceptedAt <
@@ -128,16 +142,16 @@ export const hasRecentlyAcceptedAuthSession = (deps: AuthPromptDeps) => {
   );
 };
 export const shouldKeepNativeSessionDuringAuthSettle = (
-  deps: AuthPromptDeps,
+  deps: Pick<WelcomeScreenContext, "globalLogic" | "auth">,
 ) => {
   return (
-    getNativeAuthSession(deps.base) != null &&
+    getNativeAuthSession(deps) != null &&
     (hasRecentlyAcceptedAuthSession(deps) ||
-      deps.base.globalLogic.plugins.auth.state.currentUserId != null)
+      deps.globalLogic.plugins.auth.state.currentUserId != null)
   );
 };
 export const shouldSuppressAuthPromptForNativeSession = (
-  deps: AuthPromptDeps,
+  deps: Pick<WelcomeScreenContext, "globalLogic" | "auth">,
   reason?: string,
 ) => {
   return (
@@ -146,17 +160,20 @@ export const shouldSuppressAuthPromptForNativeSession = (
   );
 };
 export const shouldIgnoreStaleEmptyAuthSessionSync = (
-  deps: AuthPromptDeps,
+  deps: Pick<WelcomeScreenContext, "globalLogic" | "auth">,
   reason?: string,
 ) => {
   return shouldSuppressAuthPromptForNativeSession(deps, reason);
 };
 export const openAuthWebView = (
-  deps: AuthPromptDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
   reason?: string,
   openerSurface: MobileBrowserWebViewSurface = "main",
 ) => {
-  if (deps.base.getState().authWebViewState) {
+  if (deps.getState().authWebViewState) {
     return;
   }
   if (shouldSuppressAuthPromptForNativeSession(deps, reason)) {
@@ -170,7 +187,7 @@ export const openAuthWebView = (
     return;
   }
   if (
-    deps.base.globalLogic.plugins.auth.state.currentAuthSession &&
+    deps.globalLogic.plugins.auth.state.currentAuthSession &&
     !shouldBypassStaleAuthRequiredGuard
   ) {
     return;
@@ -178,9 +195,9 @@ export const openAuthWebView = (
   if (shouldBypassStaleAuthRequiredGuard) {
     deps.auth.lastAuthSessionAcceptedAt = 0;
     deps.auth.lastCompletedAuthWebViewSessionKey = null;
-    deps.base.globalLogic.plugins.auth.setNativeAuthSession(null);
+    deps.globalLogic.plugins.auth.setNativeAuthSession(null);
   }
-  if (deps.base.globalLogic.plugins.auth.state.hasAuthSession == null) {
+  if (deps.globalLogic.plugins.auth.state.hasAuthSession == null) {
     deps.auth.pendingAuthRequired = {
       reason,
       openerSurface,
@@ -189,20 +206,23 @@ export const openAuthWebView = (
   }
   deps.auth.lastCompletedAuthWebViewSessionKey = null;
   setAuthWebViewState(deps, {
-    url: getMobileAuthUrl(deps.base),
+    url: getMobileAuthUrl(deps),
     openerSurface,
     reason,
   });
 };
 export const requestAuthFromWebViewSurface = (
-  deps: AuthPromptDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
   reason: string | undefined,
   openerSurface: MobileBrowserWebViewSurface,
 ) => {
   // No web view gets the native session: a Memex page signs in with
   // its own origin's session, so a known session only closes the prompt.
   if (shouldSuppressAuthPromptForNativeSession(deps, reason)) {
-    if (getNativeAuthSession(deps.base)) {
+    if (getNativeAuthSession(deps)) {
       deps.auth.lastAuthSessionAcceptedAt = Date.now();
       setAuthWebViewState(deps, null);
     }
@@ -210,10 +230,7 @@ export const requestAuthFromWebViewSurface = (
   }
   const isInvalidRuntimeAuthSession =
     reason != null && INVALID_NATIVE_AUTH_SESSION_REASONS.has(reason);
-  if (
-    !isInvalidRuntimeAuthSession &&
-    getEffectiveNativeAuthSession(deps.base)
-  ) {
+  if (!isInvalidRuntimeAuthSession && getEffectiveNativeAuthSession(deps)) {
     deps.auth.lastAuthSessionAcceptedAt = Date.now();
     setAuthWebViewState(deps, null);
     return;
@@ -222,22 +239,20 @@ export const requestAuthFromWebViewSurface = (
 };
 /** Like the main view: the auth modal's frame and top-level page on the instance origin. */
 export function isTrustedAuthWebViewMessage(
-  deps: AuthPromptDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getState" | "auth">,
   event: WebViewMessageEvent,
 ): boolean {
   const topLevelUrl =
-    deps.auth.authWebViewNavigationUrl ??
-    deps.base.getState().authWebViewState?.url;
+    deps.auth.authWebViewNavigationUrl ?? deps.getState().authWebViewState?.url;
   return (
     topLevelUrl != null &&
-    isSameOriginAsDashboard(
-      event.nativeEvent.url,
-      getMobileAuthUrl(deps.base),
-    ) &&
-    isSameOriginAsDashboard(topLevelUrl, getMobileAuthUrl(deps.base))
+    isSameOriginAsDashboard(event.nativeEvent.url, getMobileAuthUrl(deps)) &&
+    isSameOriginAsDashboard(topLevelUrl, getMobileAuthUrl(deps))
   );
 }
-export const closeAuthWebView = (deps: AuthPromptDeps) => {
+export const closeAuthWebView = (
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "child" | "auth">,
+) => {
   deps.child.pendingChildWebViewOpen = null;
   setAuthWebViewState(deps, null);
 };

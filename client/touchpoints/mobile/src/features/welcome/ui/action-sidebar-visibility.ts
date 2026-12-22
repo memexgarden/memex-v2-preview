@@ -1,22 +1,18 @@
-// @imports
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { setMobileActionSidebarVisible } from "./welcome-screen-state-updates";
 
-/** The stored visibility of the mobile action sidebar. */
-export type ActionSidebarVisibilityDeps = WelcomeScreenDeps<
-  "getInputs" | "getState" | "services" | "setState",
-  "sidebar"
->;
-
 export const loadMobileActionSidebarVisibility = (
-  deps: ActionSidebarVisibilityDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "sidebar"
+  >,
 ): (() => void) => {
   const signal = deps.sidebar.sidebarVisibilityRequest.start();
-  deps.base.setState({
+  deps.setState({
     loadSidebarVisibilityState: "running",
     loadSidebarVisibilityError: null,
   });
-  deps.base
+  deps
     .getInputs()
     .background.welcome.getMobileActionSidebarVisibility()
     .then((isVisible) => {
@@ -24,17 +20,17 @@ export const loadMobileActionSidebarVisibility = (
         return;
       }
       if (isVisible != null) {
-        setMobileActionSidebarVisible(deps.base, isVisible);
+        setMobileActionSidebarVisible(deps, isVisible);
       }
-      deps.base.setState({ loadSidebarVisibilityState: "success" });
+      deps.setState({ loadSidebarVisibilityState: "success" });
     })
     .catch((error) => {
       if (signal.aborted) return;
-      deps.base.services.errorHandling.captureError(error, {
+      deps.services.errorHandling.captureError(error, {
         context: "Failed to load mobile action sidebar visibility",
         errorClass: "yellow",
       });
-      deps.base.setState({
+      deps.setState({
         loadSidebarVisibilityState: "error",
         loadSidebarVisibilityError:
           error instanceof Error ? error.message : String(error),
@@ -45,15 +41,18 @@ export const loadMobileActionSidebarVisibility = (
   };
 };
 export const updateMobileActionSidebarVisibility = (
-  deps: ActionSidebarVisibilityDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState"
+  >,
   isVisible: boolean,
 ) => {
-  setMobileActionSidebarVisible(deps.base, isVisible);
-  deps.base
+  setMobileActionSidebarVisible(deps, isVisible);
+  deps
     .getInputs()
     .background.welcome.setMobileActionSidebarVisibility(isVisible)
     .catch((error) => {
-      deps.base.services.errorHandling.captureError(error, {
+      deps.services.errorHandling.captureError(error, {
         context: "Failed to save mobile action sidebar visibility",
         errorClass: "yellow",
       });

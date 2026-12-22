@@ -12,7 +12,7 @@ import { createMobileSaveUrlRequestId } from "../utils/save-url-request-values";
 import { getFirstParamValue } from "../utils/web-view-urls";
 import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 import { extractForwardableShareItems } from "./shared-file";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getMobileDashboardUrl,
   getNativeApiUrl,
@@ -52,20 +52,8 @@ import { startPendingSharedSaveRequest } from "./native-share-save";
 import { forwardSharedItems } from "./forwarded-share-payload";
 import { completeSharedImageUrl } from "./image-share";
 
-/** Native share intents: their startup, their dashboard return and the shared URL or files. */
-export type NativeShareIntentDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share"
->;
-
 export const ensureInitialShareDashboardReturnState = (
-  deps: NativeShareIntentDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "main" | "share">,
 ) => {
   const initialSaveUrl = initialNativeShareSaveUrl(deps);
   if (
@@ -76,44 +64,89 @@ export const ensureInitialShareDashboardReturnState = (
     return;
   }
   deps.main.dashboardReturnState = createMobileDashboardReturnState({
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
     openedUrl: initialSaveUrl,
     returnToDashboard: true,
   });
 };
 /** Runs the share intent handling when the main web view URL changed since its last run. */
 export const handleCurrentWebViewUrlChange = (
-  deps: NativeShareIntentDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "share"
+    | "auth"
+  >,
 ): void => {
   if (
     deps.share.nativeShareIntentHandledForWebViewUrl ===
-    deps.base.getState().currentWebViewUrl
+    deps.getState().currentWebViewUrl
   ) {
     return;
   }
   runNativeShareIntentHandling(deps);
 };
 export function runNativeShareIntentHandling(
-  deps: NativeShareIntentDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "share"
+    | "auth"
+  >,
 ): void {
   deps.share.nativeShareIntentHandledForWebViewUrl =
-    deps.base.getState().currentWebViewUrl;
+    deps.getState().currentWebViewUrl;
   handleNativeShareIntentChange(deps);
 }
 const handleNativeShareIntentChange = (
-  deps: NativeShareIntentDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "share"
+    | "auth"
+  >,
 ): (() => void) => {
-  if (deps.base.getInputs().hasShareIntent) {
+  if (deps.getInputs().hasShareIntent) {
     deps.share.hasResolvedInitialShareIntent = true;
   }
-  if (!deps.base.getInputs().hasShareIntent) {
+  if (!deps.getInputs().hasShareIntent) {
     deps.share.lastHandledShareSignature = null;
   }
-  const shareSignature = deps.base.getInputs().hasShareIntent
+  const shareSignature = deps.getInputs().hasShareIntent
     ? JSON.stringify({
-        webUrl: deps.base.getInputs().shareIntent.webUrl ?? null,
-        text: deps.base.getInputs().shareIntent.text ?? null,
-        files: (deps.base.getInputs().shareIntent.files ?? []).map((file) => ({
+        webUrl: deps.getInputs().shareIntent.webUrl ?? null,
+        text: deps.getInputs().shareIntent.text ?? null,
+        files: (deps.getInputs().shareIntent.files ?? []).map((file) => ({
           path: file.path,
           mimeType: file.mimeType,
           fileName: file.fileName,
@@ -133,17 +166,17 @@ const handleNativeShareIntentChange = (
   const signal = deps.share.shareIntentRequest.start();
   deps.share.inFlightFileShare = null;
   const routeParamUrl = getFirstParamValue(
-    deps.base.getInputs().searchParams.dataUrl,
+    deps.getInputs().searchParams.dataUrl,
   );
   const isRouteParamShareKey =
-    routeParamUrl === deps.base.services.nativeRuntime.shareExtensionKey ||
+    routeParamUrl === deps.services.nativeRuntime.shareExtensionKey ||
     routeParamUrl === "memexShareKey";
   const routeParamHttpUrl =
     routeParamUrl && !isRouteParamShareKey
       ? extractFirstHttpUrl(routeParamUrl)
       : undefined;
-  const sharedIntentUrl = deps.base.getInputs().hasShareIntent
-    ? getSharedHttpUrlFromShareIntent(deps.base.getInputs().shareIntent)
+  const sharedIntentUrl = deps.getInputs().hasShareIntent
+    ? getSharedHttpUrlFromShareIntent(deps.getInputs().shareIntent)
     : undefined;
   const shouldInspectSharedUrlForImage =
     isRouteParamShareKey &&
@@ -156,7 +189,7 @@ const handleNativeShareIntentChange = (
       : undefined;
   if (
     isRouteParamShareKey &&
-    !deps.base.getInputs().isReady &&
+    !deps.getInputs().isReady &&
     !launch.hasNativeDashboardFileShareRoute
   ) {
     if (sharedPageUrl && !shouldSkipMobileSharePageTools(sharedPageUrl)) {
@@ -179,7 +212,7 @@ const handleNativeShareIntentChange = (
     if (deps.share.lastHandledShareSignature !== shareSignature) {
       deps.share.lastHandledShareSignature = shareSignature;
       openSharedUrlImmediately(deps, sharedPageUrl);
-      deps.base.getInputs().resetShareIntent();
+      deps.getInputs().resetShareIntent();
     }
     return () => {
       deps.share.shareIntentRequest.cancel();
@@ -188,10 +221,10 @@ const handleNativeShareIntentChange = (
   void (async () => {
     let sharedItems: MobileSharedPayloadItem[] = [];
     try {
-      sharedItems = deps.base.getInputs().hasShareIntent
+      sharedItems = deps.getInputs().hasShareIntent
         ? await extractForwardableShareItems(
-            deps.base.getInputs().shareIntent,
-            deps.base.services.nativeSharedFile,
+            deps.getInputs().shareIntent,
+            deps.services.nativeSharedFile,
           )
         : [];
     } finally {
@@ -217,7 +250,7 @@ const handleNativeShareIntentChange = (
     if (
       shouldInspectSharedUrlForImage &&
       sharedIntentUrl &&
-      deps.base.getInputs().hasShareIntent
+      deps.getInputs().hasShareIntent
     ) {
       if (
         shareSignature &&
@@ -233,7 +266,7 @@ const handleNativeShareIntentChange = (
       const placeholderId = `pending-mobile-image-fetch:${Date.now()}:${Math.random().toString(36).slice(2)}`;
       const share = {
         id: placeholderId,
-        apiUrl: getNativeApiUrl(deps.base),
+        apiUrl: getNativeApiUrl(deps),
         accountGeneration: deps.share.shareAccountGeneration,
         cancelled: false,
       };
@@ -242,14 +275,14 @@ const handleNativeShareIntentChange = (
         [{ kind: "image-placeholder", id: placeholderId }],
         share,
       );
-      deps.base.getInputs().resetShareIntent();
+      deps.getInputs().resetShareIntent();
       void completeSharedImageUrl(deps, sharedIntentUrl, share);
       return;
     }
     if (
       (hasDashboardFileShareIntent(deps) ||
         sharedDashboardFileItems.length > 0) &&
-      deps.base.getInputs().hasShareIntent
+      deps.getInputs().hasShareIntent
     ) {
       if (
         shareSignature &&
@@ -266,11 +299,11 @@ const handleNativeShareIntentChange = (
       }
       if (sharedDashboardFileItems.length > 0) {
         forwardSharedItems(deps, sharedDashboardFileItems);
-        deps.base.getInputs().resetShareIntent();
+        deps.getInputs().resetShareIntent();
       }
       return;
     }
-    if (firstSharedUrl && deps.base.getInputs().hasShareIntent) {
+    if (firstSharedUrl && deps.getInputs().hasShareIntent) {
       if (
         shareSignature &&
         deps.share.lastHandledShareSignature === shareSignature
@@ -282,10 +315,10 @@ const handleNativeShareIntentChange = (
         return;
       }
       openSharedUrlImmediately(deps, firstSharedUrl.value);
-      deps.base.getInputs().resetShareIntent();
+      deps.getInputs().resetShareIntent();
       return;
     }
-    if (sharedItems.length > 0 && deps.base.getInputs().hasShareIntent) {
+    if (sharedItems.length > 0 && deps.getInputs().hasShareIntent) {
       if (
         shareSignature &&
         deps.share.lastHandledShareSignature === shareSignature
@@ -296,25 +329,25 @@ const handleNativeShareIntentChange = (
       if (signal.aborted) {
         return;
       }
-      if (!deps.base.getState().currentWebViewUrl) {
+      if (!deps.getState().currentWebViewUrl) {
         openDashboardInMainWebView(deps);
       }
       forwardSharedItems(deps, sharedItems);
-      deps.base.getInputs().resetShareIntent();
+      deps.getInputs().resetShareIntent();
       return;
     }
-    if (deps.base.getInputs().hasShareIntent && isRouteParamShareKey) {
+    if (deps.getInputs().hasShareIntent && isRouteParamShareKey) {
       return;
     }
     if (!routeParamHttpUrl) {
       if (
-        !deps.base.getState().currentWebViewUrl &&
+        !deps.getState().currentWebViewUrl &&
         !signal.aborted &&
-        getRawOAuthCallbackUrl(deps.base) != null &&
+        getRawOAuthCallbackUrl(deps) != null &&
         shouldLoadInitialMainWebView(deps)
       ) {
         const resolvedInitialWebViewUrl =
-          initialWebViewUrl(deps) ?? getMobileDashboardUrl(deps.base);
+          initialWebViewUrl(deps) ?? getMobileDashboardUrl(deps);
         openUrlInMainWebView(deps, resolvedInitialWebViewUrl);
       }
       return;
@@ -330,32 +363,35 @@ const handleNativeShareIntentChange = (
   };
 };
 export const showSharedFilePreparationLoader = (
-  deps: NativeShareIntentDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "child" | "main">,
 ) => {
   deps.child.pendingChildWebViewOpen = null;
   deps.main.dashboardReturnState = null;
   deps.main.latestMainNavigationState = null;
-  setPendingSharedSaveUrl(deps.base, null);
-  setNativeShareSavePageLoadingState(deps.base, null);
-  setSaveUrlRequestFailureState(deps.base, null);
-  setSaveUrlSentPillState(deps.base, null);
-  setChildWebViewState(deps.base, null);
-  setMainWebViewError(deps.base, null);
-  setIsWebViewLoaded(deps.base, false);
-  setCurrentWebViewUrl(deps.base, null);
-  setIsMainWebViewLoading(deps.base, true);
+  setPendingSharedSaveUrl(deps, null);
+  setNativeShareSavePageLoadingState(deps, null);
+  setSaveUrlRequestFailureState(deps, null);
+  setSaveUrlSentPillState(deps, null);
+  setChildWebViewState(deps, null);
+  setMainWebViewError(deps, null);
+  setIsWebViewLoaded(deps, false);
+  setCurrentWebViewUrl(deps, null);
+  setIsMainWebViewLoading(deps, true);
 };
 export const openDashboardForForwardedShareFiles = (
-  deps: NativeShareIntentDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "child" | "main"
+  >,
 ) => {
   deps.child.pendingChildWebViewOpen = null;
   deps.main.dashboardReturnState = null;
-  setPendingSharedSaveUrl(deps.base, null);
-  setNativeShareSavePageLoadingState(deps.base, null);
-  setSaveUrlRequestFailureState(deps.base, null);
-  setSaveUrlSentPillState(deps.base, null);
-  setChildWebViewState(deps.base, null);
-  setMainWebViewError(deps.base, null);
+  setPendingSharedSaveUrl(deps, null);
+  setNativeShareSavePageLoadingState(deps, null);
+  setSaveUrlRequestFailureState(deps, null);
+  setSaveUrlSentPillState(deps, null);
+  setChildWebViewState(deps, null);
+  setMainWebViewError(deps, null);
   if (isMainWebViewOnDashboard(deps)) {
     return;
   }
@@ -363,13 +399,27 @@ export const openDashboardForForwardedShareFiles = (
   openDashboardInMainWebView(deps);
 };
 export const openSharedUrlImmediately = (
-  deps: NativeShareIntentDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "auth"
+  >,
   url: string,
 ) => {
-  deps.base.setState({
+  deps.setState({
     sharedSavePage:
-      deps.base.getState().sharedSavePage?.url === url
-        ? deps.base.getState().sharedSavePage
+      deps.getState().sharedSavePage?.url === url
+        ? deps.getState().sharedSavePage
         : { id: createMobileSaveUrlRequestId(), url },
     pendingSharedSaveUrl: url,
   });
@@ -379,12 +429,12 @@ export const openSharedUrlImmediately = (
   if (shouldSkipMobileSharePageTools(url)) {
     deps.main.dashboardReturnState = null;
     resetChildContentScriptInjectionState(deps);
-    setNativeShareSavePageLoadingState(deps.base, "saving");
-    setChildRuntimeErrorMessage(deps.base, null);
-    setSaveUrlRequestFailureState(deps.base, null);
-    setSaveUrlSentPillState(deps.base, null);
-    setChildWebViewState(deps.base, null);
-    setMainWebViewError(deps.base, null);
+    setNativeShareSavePageLoadingState(deps, "saving");
+    setChildRuntimeErrorMessage(deps, null);
+    setSaveUrlRequestFailureState(deps, null);
+    setSaveUrlSentPillState(deps, null);
+    setChildWebViewState(deps, null);
+    setMainWebViewError(deps, null);
     if (!isMainWebViewOnDashboard(deps)) {
       deps.main.latestMainNavigationState = null;
       openDashboardInMainWebView(deps);
@@ -392,20 +442,20 @@ export const openSharedUrlImmediately = (
     return;
   }
   deps.main.dashboardReturnState = createMobileDashboardReturnState({
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
     openedUrl: url,
     returnToDashboard: true,
   });
-  setNativeShareSavePageLoadingState(deps.base, "saving");
-  setSaveUrlRequestFailureState(deps.base, null);
-  setSaveUrlSentPillState(deps.base, null);
+  setNativeShareSavePageLoadingState(deps, "saving");
+  setSaveUrlRequestFailureState(deps, null);
+  setSaveUrlSentPillState(deps, null);
   deps.child.childMainFrameUrl = null;
   deps.child.childMainFrameTitle = null;
-  deps.base.setState({
+  deps.setState({
     childWebViewState: createInitialSharedUrlChildWebViewState(url),
     childDocumentReadyState: null,
     shouldMountChildWebView: false,
   });
   prepareChildRuntimeForUrl(deps, url);
-  setMainWebViewError(deps.base, null);
+  setMainWebViewError(deps, null);
 };

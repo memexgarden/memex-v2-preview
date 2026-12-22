@@ -6,7 +6,7 @@ import {
 import { isSameOriginAsDashboard } from "../utils/web-view-urls";
 import type { WelcomeScreenState } from "./welcome-screen-state";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getMobileDashboardUrl,
@@ -24,18 +24,6 @@ import {
   openUrlInMainWebView,
 } from "./main-web-view-navigation";
 
-/** Opening, mounting and closing the website view. */
-export type ChildWebViewPageDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "child" | "main" | "runtime" | "save"
->;
-
 /**
  * Shows the child page when its first load ended, so the page does not
  * wait for the runtime's UI. A runtime that gets ready before the load
@@ -43,9 +31,9 @@ export type ChildWebViewPageDeps = WelcomeScreenDeps<
  * does not show a blank page.
  */
 export const revealChildPageAfterFirstLoad = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState">,
 ): void => {
-  const childWebViewState = deps.base.getState().childWebViewState;
+  const childWebViewState = deps.getState().childWebViewState;
   if (
     !childWebViewState ||
     childWebViewState.isPageRevealed ||
@@ -53,49 +41,70 @@ export const revealChildPageAfterFirstLoad = (
   ) {
     return;
   }
-  setChildWebViewState(deps.base, (state) =>
+  setChildWebViewState(deps, (state) =>
     state ? { ...state, isPageRevealed: true } : state,
   );
 };
 /** Mounts the child web view one frame after its loading overlay shows. */
 export const mountChildWebViewAfterLoadingFrame = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "runtime"
+  >,
 ): void => {
   cancelChildWebViewMountFrame(deps);
-  const childWebViewState = deps.base.getState().childWebViewState;
+  const childWebViewState = deps.getState().childWebViewState;
   if (!childWebViewState) return;
   startMobileContentScriptCache(deps);
-  if (deps.base.getState().shouldMountChildWebView) {
+  if (deps.getState().shouldMountChildWebView) {
     return;
   }
 
   deps.child.childWebViewMountFrame = requestAnimationFrame(() => {
     deps.child.childWebViewMountFrame = null;
-    if (deps.base.getState().childWebViewState !== childWebViewState) {
+    if (deps.getState().childWebViewState !== childWebViewState) {
       return;
     }
-    deps.base.setState({ shouldMountChildWebView: true });
+    deps.setState({ shouldMountChildWebView: true });
   });
 };
 export const cancelChildWebViewMountFrame = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<WelcomeScreenContext, "child">,
 ): void => {
   if (deps.child.childWebViewMountFrame != null) {
     cancelAnimationFrame(deps.child.childWebViewMountFrame);
     deps.child.childWebViewMountFrame = null;
   }
 };
-export function getFailedPageUrl(
-  deps: ChildWebViewPageDeps,
-  state: WelcomeScreenState,
-) {
+export function getFailedPageUrl(state: WelcomeScreenState) {
   if (state.mainWebViewError) {
     return state.mainWebViewError.url || state.currentWebViewUrl;
   }
   return state.childWebViewState?.error?.url || state.currentWebViewUrl;
 }
 export const openUrlInChildWebView = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   url: string,
   options: {
     savedUrl?: string;
@@ -105,7 +114,20 @@ export const openUrlInChildWebView = (
   openUrlInChildWebViewWithNativeSession(deps, url, options);
 };
 const openUrlInChildWebViewWithNativeSession = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   url: string,
   options: {
     savedUrl?: string;
@@ -114,19 +136,19 @@ const openUrlInChildWebViewWithNativeSession = (
 ) => {
   // Memex's own pages share the signed-in origin storage: they open in
   // the main view, never in the website view next to other sites.
-  if (isSameOriginAsDashboard(url, getMobileDashboardUrl(deps.base))) {
+  if (isSameOriginAsDashboard(url, getMobileDashboardUrl(deps))) {
     closeChildWebView(deps);
     openUrlInMainWebView(deps, url, { returnToDashboard: true });
     return;
   }
   deps.main.dashboardReturnState = createMobileDashboardReturnState({
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
     openedUrl: url,
     returnToDashboard: true,
   });
   deps.child.childMainFrameUrl = null;
   deps.child.childMainFrameTitle = null;
-  deps.base.setState({
+  deps.setState({
     childWebViewState: {
       url,
       openedUrl: url,
@@ -146,12 +168,25 @@ const openUrlInChildWebViewWithNativeSession = (
   prepareChildRuntimeForUrl(deps, url);
 };
 export const openPendingChildWebViewWithNativeSession = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
   session?: AuthSessionPayload,
 ) => {
   if (
     !deps.child.pendingChildWebViewOpen ||
-    (!session && !getEffectiveNativeAuthSession(deps.base))
+    (!session && !getEffectiveNativeAuthSession(deps))
   ) {
     return;
   }
@@ -163,17 +198,27 @@ export const openPendingChildWebViewWithNativeSession = (
     selectorId: pendingOpen.selectorId,
   });
 };
-export const closeChildWebView = (deps: ChildWebViewPageDeps) => {
-  deps.base.setState({ sharedSavePage: null });
+export const closeChildWebView = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
+) => {
+  deps.setState({ sharedSavePage: null });
   logMobileShareStartup("closing child webview", {
-    hasChildWebViewState: deps.base.getState().childWebViewState != null,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    currentWebViewUrl: deps.base.getState().currentWebViewUrl,
-    globalHasAuthSession:
-      deps.base.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps.base) != null,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    hasChildWebViewState: deps.getState().childWebViewState != null,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    currentWebViewUrl: deps.getState().currentWebViewUrl,
+    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
+    hasNativeAuthSession: getNativeAuthSession(deps) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
   deps.main.dashboardReturnState = null;
   deps.child.pendingChildWebViewOpen = null;
@@ -182,7 +227,7 @@ export const closeChildWebView = (deps: ChildWebViewPageDeps) => {
     clearTimeout(deps.save.nativeShareSaveReturnTimeout);
     deps.save.nativeShareSaveReturnTimeout = null;
   }
-  deps.base.setState({
+  deps.setState({
     childWebViewState: null,
     childDocumentReadyState: null,
     shouldMountChildWebView: false,
@@ -191,15 +236,26 @@ export const closeChildWebView = (deps: ChildWebViewPageDeps) => {
     saveUrlRequestFailureState: null,
   });
   logMobileShareStartup("child webview closed", {
-    hasChildWebViewState: deps.base.getState().childWebViewState != null,
-    savePageState: deps.base.getState().nativeShareSavePageLoadingState,
-    currentWebViewUrl: deps.base.getState().currentWebViewUrl,
+    hasChildWebViewState: deps.getState().childWebViewState != null,
+    savePageState: deps.getState().nativeShareSavePageLoadingState,
+    currentWebViewUrl: deps.getState().currentWebViewUrl,
   });
 };
 export const handleChildBackNavigationRequest = (
-  deps: ChildWebViewPageDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
 ): boolean => {
-  const childWebViewState = deps.base.getState().childWebViewState;
+  const childWebViewState = deps.getState().childWebViewState;
   if (!childWebViewState) {
     return false;
   }
@@ -214,10 +270,10 @@ export const handleChildBackNavigationRequest = (
   const action = resolveMobileBackAction({
     returnState: deps.main.dashboardReturnState,
     navigationState: childWebViewState.navigationState,
-    dashboardUrl: getMobileDashboardUrl(deps.base),
+    dashboardUrl: getMobileDashboardUrl(deps),
   });
   if (action === "go-back") {
-    deps.base.getInputs().childWebViewRef.current?.goBack();
+    deps.getInputs().childWebViewRef.current?.goBack();
     return true;
   }
   closeChildWebView(deps);
@@ -225,17 +281,21 @@ export const handleChildBackNavigationRequest = (
   return true;
 };
 /** The website view's main-frame URL, from native events only. */
-export function childPageUrl(deps: ChildWebViewPageDeps): string | null {
+export function childPageUrl(
+  deps: Pick<WelcomeScreenContext, "getState" | "child">,
+): string | null {
   return (
     deps.child.childMainFrameUrl ??
-    deps.base.getState().childWebViewState?.url ??
+    deps.getState().childWebViewState?.url ??
     null
   );
 }
-export const openFailedPageInBrowser = (deps: ChildWebViewPageDeps) => {
-  const targetUrl = getFailedPageUrl(deps, deps.base.getState());
+export const openFailedPageInBrowser = (
+  deps: Pick<WelcomeScreenContext, "services" | "getState">,
+) => {
+  const targetUrl = getFailedPageUrl(deps.getState());
   if (!targetUrl) {
     return;
   }
-  void deps.base.services.nativeLinking.openUrl(targetUrl);
+  void deps.services.nativeLinking.openUrl(targetUrl);
 };

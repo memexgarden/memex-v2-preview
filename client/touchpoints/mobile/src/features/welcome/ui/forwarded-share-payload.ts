@@ -9,48 +9,44 @@ import type {
   WelcomeScreenState,
   ForwardedImageShare,
 } from "./welcome-screen-state";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getMobileDashboardUrl,
   getNativeApiUrl,
 } from "./native-session-values";
 
-/** Shared items that go to the dashboard in the main web view. */
-export type ForwardedSharePayloadDeps = WelcomeScreenDeps<
-  "getInputs" | "getState" | "globalLogic" | "services" | "setState",
-  "share"
->;
-
 export const injectForwardedSharePayload = (
-  deps: ForwardedSharePayloadDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "setState" | "share"
+  >,
 ) => {
   const forwardedImageShare = deps.share.forwardedImageShare;
   if (forwardedImageShare && !isCurrentImageShare(deps, forwardedImageShare)) {
     if (
-      deps.base
+      deps
         .getState()
         .forwardedShareItems.some(
           (item) => item.kind === "image-placeholder",
         ) ||
-      deps.share.lastInjectedShareNonce !==
-        deps.base.getState().forwardedShareNonce
+      deps.share.lastInjectedShareNonce !== deps.getState().forwardedShareNonce
     ) {
       cancelSharedImage(deps, forwardedImageShare);
     } else {
       forwardSharedItems(deps, []);
     }
   }
-  const webView = deps.base.getInputs().webViewRef.current;
-  if (!deps.base.getState().isWebViewLoaded || !webView) {
+  const webView = deps.getInputs().webViewRef.current;
+  if (!deps.getState().isWebViewLoaded || !webView) {
     return;
   }
-  const nonce = deps.base.getState().forwardedShareNonce;
+  const nonce = deps.getState().forwardedShareNonce;
   const items: MobileSharedPayloadItem[] = [
     ...deps.share.cancelledImageShareIds,
   ].map((id) => ({ kind: "image-cancelled", id }));
   if (nonce && deps.share.lastInjectedShareNonce !== nonce) {
-    items.push(...deps.base.getState().forwardedShareItems);
+    items.push(...deps.getState().forwardedShareItems);
   }
   const payload = buildMobileSharedPayload({ items, shareNonce: nonce });
   if (!payload) {
@@ -59,8 +55,8 @@ export const injectForwardedSharePayload = (
   // Only a Memex page gets the shared items, never another site.
   webView.injectJavaScript(
     buildOriginGuardedScript(
-      new URL(getMobileDashboardUrl(deps.base)).origin,
-      deps.base
+      new URL(getMobileDashboardUrl(deps)).origin,
+      deps
         .getInputs()
         .background.welcome.buildWebViewSharePayloadStorageScript({
           sharedPayload: payload,
@@ -71,7 +67,7 @@ export const injectForwardedSharePayload = (
   deps.share.cancelledImageShareIds.clear();
 };
 export function getForwardedSharePayload(
-  deps: ForwardedSharePayloadDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "share">,
   state: Readonly<WelcomeScreenState>,
 ) {
   if (
@@ -86,34 +82,34 @@ export function getForwardedSharePayload(
   });
 }
 export const forwardSharedItems = (
-  deps: ForwardedSharePayloadDeps,
+  deps: Pick<WelcomeScreenContext, "setState" | "share">,
   sharedItems: MobileSharedPayloadItem[],
   imageShare: ForwardedImageShare | null = null,
 ) => {
   deps.share.forwardedImageShare = imageShare;
-  deps.base.setState({
+  deps.setState({
     forwardedShareItems: sharedItems,
     forwardedShareNonce: createMobileSaveUrlRequestId(),
   });
 };
 export function getImageShareAccountId(
-  deps: ForwardedSharePayloadDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
 ): string | null {
-  const session = getEffectiveNativeAuthSession(deps.base);
+  const session = getEffectiveNativeAuthSession(deps);
   return session ? getJwtSubject(session.accessToken) : null;
 }
 export function isCurrentImageShare(
-  deps: ForwardedSharePayloadDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "share">,
   share: ForwardedImageShare,
 ): boolean {
   return (
     !share.cancelled &&
-    share.apiUrl === getNativeApiUrl(deps.base) &&
+    share.apiUrl === getNativeApiUrl(deps) &&
     share.accountGeneration === deps.share.shareAccountGeneration
   );
 }
 export function cancelSharedImage(
-  deps: ForwardedSharePayloadDeps,
+  deps: Pick<WelcomeScreenContext, "setState" | "share">,
   share: ForwardedImageShare,
 ): void {
   if (share.cancelled) return;

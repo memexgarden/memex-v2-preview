@@ -1,4 +1,4 @@
-import type { OperationBase } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
@@ -13,63 +13,65 @@ import {
 } from "../utils/web-view-injected-scripts";
 import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 export const removeChildWebViewLoadingOverlay = (
-  base: OperationBase<"getInputs">,
+  deps: Pick<WelcomeScreenContext, "getInputs">,
 ) => {
-  base
+  deps
     .getInputs()
     .childWebViewRef.current?.injectJavaScript(
       buildMobileWebViewLoadingOverlayRemovalScript(),
     );
 };
 export const injectJavaScriptIntoWebViewSurface = (
-  base: OperationBase<"getInputs">,
+  deps: Pick<WelcomeScreenContext, "getInputs">,
   target: MobileBrowserWebViewSurface,
   script: string,
 ) => {
   const targetWebView =
     target === "child"
-      ? base.getInputs().childWebViewRef.current
+      ? deps.getInputs().childWebViewRef.current
       : target === "auth"
-        ? base.getInputs().authWebViewRef.current
+        ? deps.getInputs().authWebViewRef.current
         : target === "sidebar"
-          ? base.getInputs().sidebarWebViewRef.current
+          ? deps.getInputs().sidebarWebViewRef.current
           : target === "bridge"
             ? null
-            : base.getInputs().webViewRef.current;
+            : deps.getInputs().webViewRef.current;
   targetWebView?.injectJavaScript(script);
 };
 /** Memex pages in the main and sidebar web views lift their bottom bars above the Android navigation bar. */
 export const syncNativeSafeAreaInsetToWebViews = (
-  base: OperationBase<"getInputs" | "services">,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs">,
 ) => {
   const script = buildOriginGuardedScript(
-    new URL(getMobileDashboardUrl(base)).origin,
-    buildNativeSafeAreaInsetScript(base.getInputs().nativeBottomSafeAreaInset),
+    new URL(getMobileDashboardUrl(deps)).origin,
+    buildNativeSafeAreaInsetScript(deps.getInputs().nativeBottomSafeAreaInset),
   );
-  base.getInputs().webViewRef.current?.injectJavaScript(script);
-  base.getInputs().sidebarWebViewRef.current?.injectJavaScript(script);
+  deps.getInputs().webViewRef.current?.injectJavaScript(script);
+  deps.getInputs().sidebarWebViewRef.current?.injectJavaScript(script);
 };
-export const syncShellThemeToWebViews = (base: OperationBase<"getInputs">) => {
-  if (base.getInputs().globalState.colorThemePreference !== "system") {
+export const syncShellThemeToWebViews = (
+  deps: Pick<WelcomeScreenContext, "getInputs">,
+) => {
+  if (deps.getInputs().globalState.colorThemePreference !== "system") {
     return;
   }
 
   const script = buildMobileShellColorThemeSyncDispatchScript(
     createMobileShellColorThemeSyncMessage(
-      base.getInputs().globalState.colorTheme,
+      deps.getInputs().globalState.colorTheme,
     ),
   );
-  base.getInputs().webViewRef.current?.injectJavaScript(script);
-  base.getInputs().childWebViewRef.current?.injectJavaScript(script);
-  base.getInputs().sidebarWebViewRef.current?.injectJavaScript(script);
+  deps.getInputs().webViewRef.current?.injectJavaScript(script);
+  deps.getInputs().childWebViewRef.current?.injectJavaScript(script);
+  deps.getInputs().sidebarWebViewRef.current?.injectJavaScript(script);
 };
 export const dispatchBrowserBridgeMessageToWebView = (
-  base: OperationBase<"getInputs">,
+  deps: Pick<WelcomeScreenContext, "getInputs">,
   target: MobileBrowserWebViewSurface,
   message: MobileNativeDispatchMessage,
 ) => {
   injectJavaScriptIntoWebViewSurface(
-    base,
+    deps,
     target,
     buildMobileNativeBridgeDispatchScript(message),
   );

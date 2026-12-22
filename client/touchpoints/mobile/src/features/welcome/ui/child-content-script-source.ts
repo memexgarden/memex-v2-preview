@@ -1,7 +1,7 @@
 import { MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS } from "../utils/content-script-injection-scripts";
 import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import {
   getEffectiveNativeAuthSession,
@@ -14,60 +14,58 @@ import {
 } from "./welcome-screen-state-updates";
 import { resetChildContentScriptInjectionState } from "./child-content-script-injection";
 
-/** The content script source for the website view: cache, load, refresh and failures. */
-export type ChildContentScriptSourceDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "services"
-  | "setState"
-  | "registerCleanup",
-  "child" | "main" | "runtime"
->;
-
 /**
  * Starts the runtime cache for the child web view and reads the runtime
  * from disk. Only an open child web view holds the source in memory.
  */
 export const startMobileContentScriptCache = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "runtime"
+  >,
 ): void => {
-  if (deps.base.getSignal().aborted) return;
+  if (deps.getSignal().aborted) return;
   if (deps.runtime.hasStartedContentScriptCache) {
     loadMobileContentScriptSource(deps);
     return;
   }
   deps.runtime.hasStartedContentScriptCache = true;
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   let devRefreshInterval: ReturnType<typeof setInterval> | undefined;
   loadMobileContentScriptSource(deps);
-  if (deps.base.services.nativeRuntime.isDevelopment) {
+  if (deps.services.nativeRuntime.isDevelopment) {
     devRefreshInterval = setInterval(() => {
       if (signal.aborted) return;
-      void deps.base
+      void deps
         .getInputs()
         .background.mobileContentScriptCache.refreshIfStale("manual");
     }, MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS);
   }
-  const unsubscribeContentScript = deps.base
+  const unsubscribeContentScript = deps
     .getInputs()
     .background.mobileContentScriptCache.subscribe((runtimeVersion) => {
       if (signal.aborted) return;
       // An open page keeps the runtime it holds: injecting a
       // new version reloads it. The next open reads the new one.
       if (
-        deps.base.getState().childWebViewState &&
-        deps.base.getState().mobileContentScriptSource
+        deps.getState().childWebViewState &&
+        deps.getState().mobileContentScriptSource
       ) {
         return;
       }
-      setMobileContentScriptManifestRuntimeVersion(deps.base, runtimeVersion);
-      if (deps.base.getState().childWebViewState) {
+      setMobileContentScriptManifestRuntimeVersion(deps, runtimeVersion);
+      if (deps.getState().childWebViewState) {
         loadMobileContentScriptSource(deps, { reload: true });
       }
     });
-  deps.base.registerCleanup(() => {
+  deps.registerCleanup(() => {
     deps.runtime.hasStartedContentScriptCache = false;
     if (devRefreshInterval) {
       clearInterval(devRefreshInterval);
@@ -76,30 +74,37 @@ export const startMobileContentScriptCache = (
   });
 };
 const loadMobileContentScriptSource = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "runtime"
+  >,
   options: { reload?: boolean } = {},
 ): void => {
   if (
-    deps.base.getSignal().aborted ||
+    deps.getSignal().aborted ||
     (!options.reload &&
-      (deps.base.getState().mobileContentScriptSource ||
+      (deps.getState().mobileContentScriptSource ||
         deps.runtime.isLoadingMobileContentScriptSource))
   ) {
     return;
   }
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   const load = ++deps.runtime.mobileContentScriptSourceLoad;
   deps.runtime.isLoadingMobileContentScriptSource = true;
-  deps.base.setState({
+  deps.setState({
     loadContentScriptState: "running",
     loadContentScriptError: null,
   });
   void (async () => {
-    await deps.base
-      .getInputs()
-      .background.mobileContentScriptCache.initialize();
+    await deps.getInputs().background.mobileContentScriptCache.initialize();
     if (signal.aborted) return;
-    let runtime = await deps.base
+    let runtime = await deps
       .getInputs()
       .background.mobileContentScriptCache.getReadyRuntime();
     if (signal.aborted || load !== deps.runtime.mobileContentScriptSourceLoad) {
@@ -107,7 +112,7 @@ const loadMobileContentScriptSource = (
     }
     if (!runtime) {
       // The cache reports why a refresh fails; here the person learns of it.
-      await deps.base
+      await deps
         .getInputs()
         .background.mobileContentScriptCache.refreshIfStale("manual");
       if (
@@ -116,7 +121,7 @@ const loadMobileContentScriptSource = (
       ) {
         return;
       }
-      runtime = await deps.base
+      runtime = await deps
         .getInputs()
         .background.mobileContentScriptCache.getReadyRuntime();
       if (
@@ -127,25 +132,25 @@ const loadMobileContentScriptSource = (
       }
     }
     if (!runtime) {
-      deps.base.setState({
+      deps.setState({
         loadContentScriptState: "error",
         loadContentScriptError: MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE,
       });
       showChildRuntimeSourceUnavailable(deps);
       return;
     }
-    setMobileContentScriptManifestRuntimeVersion(deps.base, runtime.version);
-    deps.base.setState({ loadContentScriptState: "success" });
+    setMobileContentScriptManifestRuntimeVersion(deps, runtime.version);
+    deps.setState({ loadContentScriptState: "success" });
     // Without a child web view the source stays on disk; opening one
     // reads it again.
-    if (deps.base.getState().childWebViewState) {
-      setMobileContentScriptSource(deps.base, runtime.source);
+    if (deps.getState().childWebViewState) {
+      setMobileContentScriptSource(deps, runtime.source);
       // A later refresh brought the runtime the reader was missing.
       if (
-        deps.base.getState().childRuntimeErrorMessage ===
+        deps.getState().childRuntimeErrorMessage ===
         MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE
       ) {
-        setChildRuntimeErrorMessage(deps.base, null);
+        setChildRuntimeErrorMessage(deps, null);
       }
     }
   })()
@@ -156,11 +161,11 @@ const loadMobileContentScriptSource = (
       ) {
         return;
       }
-      deps.base.services.errorHandling.captureError(error, {
+      deps.services.errorHandling.captureError(error, {
         context: "child-webview:sidebar-runtime-source-load",
         errorClass: "yellow",
       });
-      deps.base.setState({
+      deps.setState({
         loadContentScriptState: "error",
         loadContentScriptError:
           error instanceof Error ? error.message : String(error),
@@ -174,51 +179,66 @@ const loadMobileContentScriptSource = (
 };
 /** Drops the runtime source once no child web view needs it. */
 export const releaseMobileContentScriptSource = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<WelcomeScreenContext, "getState" | "setState" | "runtime">,
 ): void => {
-  if (deps.base.getState().childWebViewState) return;
+  if (deps.getState().childWebViewState) return;
   deps.runtime.mobileContentScriptSourceLoad += 1;
   deps.runtime.isLoadingMobileContentScriptSource = false;
-  if (deps.base.getState().mobileContentScriptSource) {
-    setMobileContentScriptSource(deps.base, null);
+  if (deps.getState().mobileContentScriptSource) {
+    setMobileContentScriptSource(deps, null);
   }
 };
 export const refreshChildContentScriptSourceIfMissing = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "runtime"
+  >,
 ) => {
   const childUrl =
-    deps.base.getState().childWebViewState?.navigationState?.url ??
-    deps.base.getState().childWebViewState?.url ??
-    deps.base.getState().childWebViewState?.openedUrl;
+    deps.getState().childWebViewState?.navigationState?.url ??
+    deps.getState().childWebViewState?.url ??
+    deps.getState().childWebViewState?.openedUrl;
   if (
     !childUrl ||
     !shouldInjectMobileContentScriptIntoUrl(
       childUrl,
-      getMobileDashboardUrl(deps.base),
+      getMobileDashboardUrl(deps),
     ) ||
-    deps.base.getState().mobileContentScriptSource
+    deps.getState().mobileContentScriptSource
   ) {
     return;
   }
   refreshMobileContentScriptForChildUrl(deps, childUrl);
 };
 export const refreshMobileContentScriptForChildUrl = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "runtime"
+  >,
   url: string,
 ) => {
   if (
-    !shouldInjectMobileContentScriptIntoUrl(
-      url,
-      getMobileDashboardUrl(deps.base),
-    )
+    !shouldInjectMobileContentScriptIntoUrl(url, getMobileDashboardUrl(deps))
   ) {
     return;
   }
   deps.runtime.lastChildContentScriptRetryAt = Date.now();
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   void (async () => {
     try {
-      const cache = deps.base.getInputs().background.mobileContentScriptCache;
+      const cache = deps.getInputs().background.mobileContentScriptCache;
       // A ready runtime opens the page at once; its manifest is
       // checked only when stale, and a new version waits for the
       // next open. Without one, the manifest is fetched now.
@@ -239,7 +259,7 @@ export const refreshMobileContentScriptForChildUrl = (
         return;
       }
       deps.runtime.lastChildContentScriptUnavailableReport = url;
-      deps.base.services.errorHandling.captureError(
+      deps.services.errorHandling.captureError(
         new Error("Mobile sidebar runtime source unavailable"),
         {
           context: "child-webview:sidebar-runtime-source-unavailable",
@@ -248,7 +268,7 @@ export const refreshMobileContentScriptForChildUrl = (
       );
       showChildRuntimeSourceUnavailable(deps);
     } catch (error) {
-      deps.base.services.errorHandling.captureError(error, {
+      deps.services.errorHandling.captureError(error, {
         context: "child-webview:sidebar-runtime-refresh",
         errorClass: "yellow",
       });
@@ -257,21 +277,35 @@ export const refreshMobileContentScriptForChildUrl = (
   })();
 };
 export const prepareChildRuntimeForUrl = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "runtime"
+  >,
   url: string,
 ) => {
   startMobileContentScriptCache(deps);
   resetChildContentScriptInjectionState(deps);
-  setChildRuntimeErrorMessage(deps.base, null);
+  setChildRuntimeErrorMessage(deps, null);
   refreshMobileContentScriptForChildUrl(deps, url);
 };
 export const failSavedChildRuntime = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState"
+  >,
   errorMessage: string,
 ) => {
-  const childWebViewState = deps.base.getState().childWebViewState;
+  const childWebViewState = deps.getState().childWebViewState;
   if (
-    deps.base.getState().nativeShareSavePageLoadingState !== "saved" ||
+    deps.getState().nativeShareSavePageLoadingState !== "saved" ||
     !childWebViewState
   ) {
     return;
@@ -280,24 +314,26 @@ export const failSavedChildRuntime = (
     errorMessage,
     childUrl: childWebViewState.url,
     childNavigationUrl: childWebViewState.navigationState?.url,
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
-  setChildRuntimeErrorMessage(deps.base, errorMessage);
+  setChildRuntimeErrorMessage(deps, errorMessage);
 };
 /** The reader opened without its sidebar runtime: tell the person, in the share flow as before. */
 const showChildRuntimeSourceUnavailable = (
-  deps: ChildContentScriptSourceDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState"
+  >,
 ) => {
   if (
-    deps.base.getState().nativeShareSavePageLoadingState != null ||
-    deps.base.getState().sharedSavePage != null
+    deps.getState().nativeShareSavePageLoadingState != null ||
+    deps.getState().sharedSavePage != null
   ) {
     failSavedChildRuntime(deps, "Saved, but the page tools failed to load.");
     return;
   }
-  if (!deps.base.getState().childWebViewState) {
+  if (!deps.getState().childWebViewState) {
     return;
   }
-  setChildRuntimeErrorMessage(deps.base, MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE);
+  setChildRuntimeErrorMessage(deps, MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE);
 };

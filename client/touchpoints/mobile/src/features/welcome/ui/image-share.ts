@@ -2,7 +2,7 @@ import { getJwtSubject } from "~/utils/jwt";
 import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 import type { ForwardedImageShare } from "./welcome-screen-state";
 import { shouldRefreshNativeAuthSessionBeforeSave } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getNativeApiUrl,
@@ -18,26 +18,23 @@ import {
   isCurrentImageShare,
 } from "./forwarded-share-payload";
 
-/** Image URL shares that are saved as images for the dashboard. */
-export type ImageShareDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "child" | "main" | "runtime" | "save" | "share"
->;
-
 export async function completeSharedImageUrl(
-  deps: ImageShareDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "share"
+  >,
   url: string,
   share: ForwardedImageShare,
 ): Promise<void> {
   // Resetting the share intent cancels its read. The upload still owns
   // the placeholder until it finishes or the destination changes.
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   if (!isCurrentImageShare(deps, share)) {
     cancelSharedImage(deps, share);
     injectForwardedSharePayload(deps);
@@ -48,7 +45,7 @@ export async function completeSharedImageUrl(
   try {
     item = await saveSharedImageUrlForDashboard(deps, url, share.id, share);
   } catch (error) {
-    deps.base.services.errorHandling.captureError(error, {
+    deps.services.errorHandling.captureError(error, {
       context: "mobile-share:image-url-save",
       errorClass: "yellow",
     });
@@ -67,41 +64,41 @@ export async function completeSharedImageUrl(
   );
 }
 export const saveSharedImageUrlForDashboard = async (
-  deps: ImageShareDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic" | "share">,
   url: string,
   placeholderId: string,
   share?: ForwardedImageShare,
 ): Promise<Extract<MobileSharedPayloadItem, { kind: "image" | "url" }>> => {
-  const authSession = getEffectiveNativeAuthSession(deps.base);
+  const authSession = getEffectiveNativeAuthSession(deps);
   if (!authSession) {
     return { kind: "url", value: url, placeholderId };
   }
 
-  const apiUrl = getNativeApiUrl(deps.base);
+  const apiUrl = getNativeApiUrl(deps);
   const userId = getJwtSubject(authSession.accessToken);
   const saveAuthSession = shouldRefreshNativeAuthSessionBeforeSave(authSession)
     ? await refreshNativeSaveSession(deps, authSession)
     : authSession;
   if (
-    getEffectiveNativeAuthSession(deps.base) !== saveAuthSession ||
-    getNativeApiUrl(deps.base) !== apiUrl ||
+    getEffectiveNativeAuthSession(deps) !== saveAuthSession ||
+    getNativeApiUrl(deps) !== apiUrl ||
     (share && !isCurrentImageShare(deps, share))
   ) {
     throw new Error("Your sign-in changed. Share the image again.");
   }
 
-  const imageItem = await deps.base.services.welcomeCloud.saveSharedImageUrl({
+  const imageItem = await deps.services.welcomeCloud.saveSharedImageUrl({
     url,
-    functionsUrl: getNativeFunctionsUrl(deps.base),
-    publishableKey: getNativePublishableKey(deps.base),
+    functionsUrl: getNativeFunctionsUrl(deps),
+    publishableKey: getNativePublishableKey(deps),
     authSession: saveAuthSession,
   });
 
-  const currentAuth = getEffectiveNativeAuthSession(deps.base);
+  const currentAuth = getEffectiveNativeAuthSession(deps);
   if (
     !currentAuth ||
     getJwtSubject(currentAuth.accessToken) !== userId ||
-    getNativeApiUrl(deps.base) !== apiUrl
+    getNativeApiUrl(deps) !== apiUrl
   ) {
     throw new Error("Your sign-in changed. Share the image again.");
   }

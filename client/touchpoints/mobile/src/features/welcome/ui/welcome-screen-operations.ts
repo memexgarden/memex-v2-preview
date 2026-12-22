@@ -22,16 +22,12 @@ import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
 import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
 import type {
   WelcomeScreenState,
-  WelcomeScreenOperationBase,
   ForwardedImageShare,
 } from "./welcome-screen-state";
 import { setImageFullscreenState } from "./welcome-screen-state-updates";
 import { syncShellThemeToWebViews } from "./web-view-surface-scripts";
 import { switchToDefaultInstance } from "./native-bridge-requests";
-import type {
-  WelcomeScreenDeps,
-  WelcomeScreenSessions,
-} from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   markSaveUrlRequestSent,
   returnToDashboardFromSaveFailure,
@@ -140,18 +136,11 @@ import {
   buildChildNavigationStateForContentScript,
   injectMobileContentScriptIntoChildWebView,
 } from "./child-content-script-injection";
-// A test imports this type from here.
 /** The task runner of the Logic, for the operations that record their progress in state. */
 export type WelcomeScreenTaskRunner = (
   name: "openSaveUrlTopUp" | "openSaveUrlSupport" | "returnToDefaultInstance",
   task: () => Promise<void>,
 ) => Promise<void>;
-
-/** Everything the operations of the welcome screen may read and write. */
-export type WelcomeScreenContext = WelcomeScreenDeps<
-  keyof WelcomeScreenOperationBase,
-  keyof WelcomeScreenSessions
->;
 
 /**
  * The operations that the view model and callers outside the Logic use.
@@ -282,7 +271,7 @@ export const createWelcomeScreenOperations = ({
     getSavedPageContext: () => getSavedPageContext(ctx),
     openSavedPageReader: () => openSavedPageReader(ctx),
     canAnnotateSharedPage: (state: Readonly<WelcomeScreenState>) => {
-      return canAnnotateSharedPage(ctx, state);
+      return canAnnotateSharedPage(state);
     },
     handleSavePageReturnToSourceApp: () => handleSavePageReturnToSourceApp(ctx),
     completeAuthWebViewSignIn: (session: AuthSessionPayload) =>
@@ -345,7 +334,7 @@ export const createWelcomeScreenOperations = ({
     buildChildNavigationStateForContentScript: (
       message: MobileBrowserNavigationStateMessage,
     ) => buildChildNavigationStateForContentScript(ctx, message),
-    syncShellThemeToWebViews: () => syncShellThemeToWebViews(ctx.base),
+    syncShellThemeToWebViews: () => syncShellThemeToWebViews(ctx),
     /** Return to the default deployment from the main web view failure screen. */
     returnToDefaultInstance: () =>
       runTask("returnToDefaultInstance", () => switchToDefaultInstance(ctx)),
@@ -356,7 +345,7 @@ export const createWelcomeScreenOperations = ({
       void openSaveUrlFailureSupport();
     },
     closeImageFullscreen: () => {
-      setImageFullscreenState(ctx.base, null);
+      setImageFullscreenState(ctx, null);
     },
   });
 };

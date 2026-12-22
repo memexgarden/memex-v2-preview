@@ -10,7 +10,7 @@ import {
 } from "../utils/content-script-injection-scripts";
 import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX } from "./welcome-screen-helpers";
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
 import {
   getEffectiveNativeAuthSession,
@@ -22,45 +22,36 @@ import {
 import { setChildRuntimeErrorMessage } from "./welcome-screen-state-updates";
 import { allowChildErrorReport } from "./web-view-error-reports";
 
-/** Injection of the content script runtime and its chunks into the website view. */
-export type ChildContentScriptInjectionDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "services"
-  | "setState",
-  "child" | "main" | "runtime"
->;
-
 /**
  * Loads the drawer chunks that the child page's chunk registry asked for
  * and injects them. Like the drawer, the source is read from disk for each
  * request and never kept in state.
  */
 export const injectSidebarChunksIntoChildWebView = (
-  deps: ChildContentScriptInjectionDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getInputs" | "getState" | "getSignal" | "child"
+  >,
   message: MobileSidebarChunksRequestMessage,
 ): void => {
-  if (deps.base.getSignal().aborted || !deps.base.getState().childWebViewState)
-    return;
-  const signal = deps.base.getSignal();
+  if (deps.getSignal().aborted || !deps.getState().childWebViewState) return;
+  const signal = deps.getSignal();
   // The website can post chunk requests too: a document gets a few at
   // a time, and each reads every chunk once (see the cache).
   const documentKey = deps.child.childDocumentKey;
-  const webView = deps.base.getInputs().childWebViewRef.current;
+  const webView = deps.getInputs().childWebViewRef.current;
   const isCurrentDocument = () =>
     !signal.aborted &&
-    deps.base.getState().childWebViewState != null &&
+    deps.getState().childWebViewState != null &&
     deps.child.childDocumentKey === documentKey &&
-    deps.base.getInputs().childWebViewRef.current === webView;
+    deps.getInputs().childWebViewRef.current === webView;
   if (deps.child.childChunkRequests.documentKey !== documentKey) {
     deps.child.childChunkRequests = { documentKey, inFlight: 0 };
   }
   if (
     deps.child.childChunkRequests.inFlight >= CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX
   ) {
-    deps.base.getInputs().childWebViewRef.current?.injectJavaScript(
+    deps.getInputs().childWebViewRef.current?.injectJavaScript(
       buildMobileSidebarChunksFailureScript({
         requestId: message.requestId,
         message: "Too many chunk requests at once",
@@ -74,7 +65,7 @@ export const injectSidebarChunksIntoChildWebView = (
     ? undefined
     : message.runtimeVersion;
   void (async () => {
-    const chunksSource = await deps.base
+    const chunksSource = await deps
       .getInputs()
       .background.mobileContentScriptCache.getDrawerChunksSource(
         message.chunkIds,
@@ -92,7 +83,7 @@ export const injectSidebarChunksIntoChildWebView = (
     .catch((error: unknown) => {
       if (!isCurrentDocument()) return;
       if (allowChildErrorReport(deps)) {
-        deps.base.services.errorHandling.captureError(error, {
+        deps.services.errorHandling.captureError(error, {
           context: "child-webview:sidebar-runtime-chunks-load",
           errorClass: "yellow",
         });
@@ -111,15 +102,23 @@ export const injectSidebarChunksIntoChildWebView = (
     });
 };
 export const injectChildContentScriptWhenReady = (
-  deps: ChildContentScriptInjectionDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "runtime"
+  >,
 ): void => {
-  const childWebViewState = deps.base.getState().childWebViewState;
-  const childDocumentReadyState = deps.base.getState().childDocumentReadyState;
+  const childWebViewState = deps.getState().childWebViewState;
+  const childDocumentReadyState = deps.getState().childDocumentReadyState;
   const childUrl = childDocumentReadyState?.url;
   const shouldInjectUrl = childUrl
     ? shouldInjectMobileContentScriptIntoUrl(
         childUrl,
-        getMobileDashboardUrl(deps.base),
+        getMobileDashboardUrl(deps),
       )
     : false;
   if (childWebViewState) {
@@ -129,7 +128,7 @@ export const injectChildContentScriptWhenReady = (
       childWebViewState.openedUrl,
       childWebViewState.isLoading ? "loading" : "loaded",
       childDocumentReadyState?.documentId ?? "no-document",
-      deps.base.getState().mobileContentScriptSource ? "source" : "no-source",
+      deps.getState().mobileContentScriptSource ? "source" : "no-source",
       shouldInjectUrl ? "injectable" : "not-injectable",
       childWebViewState.isRuntimeReady ? "ready" : "not-ready",
     ].join("|");
@@ -143,13 +142,13 @@ export const injectChildContentScriptWhenReady = (
         childIsRuntimeReady: childWebViewState.isRuntimeReady,
         childDocumentId: childDocumentReadyState?.documentId ?? null,
         hasEffectiveNativeAuthSession:
-          getEffectiveNativeAuthSession(deps.base) != null,
+          getEffectiveNativeAuthSession(deps) != null,
         hasMobileContentScriptSource:
-          deps.base.getState().mobileContentScriptSource != null,
+          deps.getState().mobileContentScriptSource != null,
         shouldInjectUrl,
         runtimeVersion: getMobileContentScriptRuntimeVersion(
-          deps.base,
-          deps.base.getState(),
+          deps,
+          deps.getState(),
         ),
       });
     }
@@ -158,7 +157,7 @@ export const injectChildContentScriptWhenReady = (
     !childWebViewState ||
     !childDocumentReadyState ||
     !childUrl ||
-    !deps.base.getState().mobileContentScriptSource ||
+    !deps.getState().mobileContentScriptSource ||
     !shouldInjectUrl
   ) {
     return;
@@ -170,16 +169,19 @@ export const injectChildContentScriptWhenReady = (
   );
 };
 export const resetChildContentScriptInjectionState = (
-  deps: ChildContentScriptInjectionDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    "getState" | "setState" | "child" | "runtime"
+  >,
 ) => {
   deps.child.childWebViewHasOpenOverlay = false;
   deps.runtime.lastChildContentScriptInjection = null;
   deps.runtime.failedChildContentScriptInjection = null;
   deps.runtime.childContentScriptInjectionAttempt = null;
-  setChildRuntimeErrorMessage(deps.base, null);
+  setChildRuntimeErrorMessage(deps, null);
 };
 export const buildChildNavigationStateForContentScript = (
-  deps: ChildContentScriptInjectionDeps,
+  deps: Pick<WelcomeScreenContext, "main">,
   message: MobileBrowserNavigationStateMessage,
 ): MobileBrowserNavigationStateMessage => {
   return {
@@ -188,7 +190,15 @@ export const buildChildNavigationStateForContentScript = (
   };
 };
 export const injectMobileContentScriptIntoChildWebView = (
-  deps: ChildContentScriptInjectionDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "runtime"
+  >,
   url: string | null | undefined,
   documentId: string,
 ) => {
@@ -196,31 +206,26 @@ export const injectMobileContentScriptIntoChildWebView = (
     return;
   }
   if (
-    !shouldInjectMobileContentScriptIntoUrl(
-      url,
-      getMobileDashboardUrl(deps.base),
-    )
+    !shouldInjectMobileContentScriptIntoUrl(url, getMobileDashboardUrl(deps))
   ) {
     return;
   }
   const now = Date.now();
-  const mobileContentScriptSource =
-    deps.base.getState().mobileContentScriptSource;
+  const mobileContentScriptSource = deps.getState().mobileContentScriptSource;
   if (!mobileContentScriptSource) {
     if (
       now - deps.runtime.lastChildContentScriptRetryAt >=
       MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS
     ) {
       deps.runtime.lastChildContentScriptRetryAt = now;
-      void deps.base
+      void deps
         .getInputs()
         .background.mobileContentScriptCache.refreshIfStale("manual");
     }
     return;
   }
-  const runtimeTargetUrl =
-    deps.base.getState().childWebViewState?.openedUrl ?? url;
-  const injectionKey = `${documentId}:${runtimeTargetUrl}:${deps.base.getState().mobileContentScriptSourceKey}:${getMobileContentScriptRuntimeVersion(deps.base, deps.base.getState()) ?? ""}`;
+  const runtimeTargetUrl = deps.getState().childWebViewState?.openedUrl ?? url;
+  const injectionKey = `${documentId}:${runtimeTargetUrl}:${deps.getState().mobileContentScriptSourceKey}:${getMobileContentScriptRuntimeVersion(deps, deps.getState()) ?? ""}`;
   if (
     deps.runtime.injectedChildDocumentKey === injectionKey ||
     deps.runtime.failedChildContentScriptInjection === injectionKey
@@ -229,12 +234,12 @@ export const injectMobileContentScriptIntoChildWebView = (
   }
   const previousInjectionKey = deps.runtime.lastChildContentScriptInjection;
   if (
-    deps.base.getState().childWebViewState?.isRuntimeReady &&
+    deps.getState().childWebViewState?.isRuntimeReady &&
     previousInjectionKey === injectionKey
   ) {
     return;
   }
-  const childWebView = deps.base.getInputs().childWebViewRef.current;
+  const childWebView = deps.getInputs().childWebViewRef.current;
   if (!childWebView) {
     return;
   }
@@ -259,34 +264,30 @@ export const injectMobileContentScriptIntoChildWebView = (
   deps.runtime.lastChildContentScriptInjection = injectionKey;
   deps.runtime.injectedChildDocumentKey = injectionKey;
   deps.runtime.failedChildContentScriptInjection = null;
-  setChildRuntimeErrorMessage(deps.base, null);
+  setChildRuntimeErrorMessage(deps, null);
   const shouldCleanupExistingRuntime = attempt.reportedStalled;
   logMobileShareStartup("child runtime injecting", {
     url,
     runtimeTargetUrl,
     attemptCount: attempt.count,
     shouldCleanupExistingRuntime,
-    runtimeVersion: getMobileContentScriptRuntimeVersion(
-      deps.base,
-      deps.base.getState(),
-    ),
-    hasEffectiveNativeAuthSession:
-      getEffectiveNativeAuthSession(deps.base) != null,
+    runtimeVersion: getMobileContentScriptRuntimeVersion(deps, deps.getState()),
+    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
   });
   childWebView.injectJavaScript(
     buildMobileContentScriptInjectionScript({
       mobileContentScriptSource,
       runtimeVersion: getMobileContentScriptRuntimeVersion(
-        deps.base,
-        deps.base.getState(),
+        deps,
+        deps.getState(),
       ),
       cleanupExisting: shouldCleanupExistingRuntime,
-      savedUrl: deps.base.getState().childWebViewState?.savedUrl,
+      savedUrl: deps.getState().childWebViewState?.savedUrl,
       hostEnvironment: getHostEnvironment(
-        deps.base,
-        deps.base.getInputs().windowDimensions,
+        deps,
+        deps.getInputs().windowDimensions,
       ),
-      forceDesktopSidebarLayout: isNativeDesktop(deps.base),
+      forceDesktopSidebarLayout: isNativeDesktop(deps),
     }),
   );
 };

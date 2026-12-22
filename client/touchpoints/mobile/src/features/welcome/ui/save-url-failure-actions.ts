@@ -1,4 +1,4 @@
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { requestFeaturebaseJwtToken } from "./save-url-requests";
 import { startNativeShareSaveRequest } from "./native-share-save";
 import {
@@ -7,20 +7,21 @@ import {
   MOBILE_SAVE_URL_TOP_UP_SOURCE,
 } from "../utils/save-url-request-values";
 
-/** The actions of the save failure view: retry, credit top-up and support. */
-export type SaveUrlFailureActionsDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share"
->;
-
-export const retryFailedSaveUrlRequest = (deps: SaveUrlFailureActionsDeps) => {
-  const failureState = deps.base.getState().saveUrlRequestFailureState;
+export const retryFailedSaveUrlRequest = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "runtime"
+    | "save"
+  >,
+) => {
+  const failureState = deps.getState().saveUrlRequestFailureState;
   if (!failureState) {
     return;
   }
@@ -31,23 +32,34 @@ export const retryFailedSaveUrlRequest = (deps: SaveUrlFailureActionsDeps) => {
  * The request ID, user, URL and signal are read when the task is made.
  */
 export const createSaveUrlTopUpTask = (
-  deps: SaveUrlFailureActionsDeps,
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "runtime"
+    | "save"
+  >,
 ): (() => Promise<void>) | null => {
-  const failureState = deps.base.getState().saveUrlRequestFailureState;
+  const failureState = deps.getState().saveUrlRequestFailureState;
   if (!failureState) {
     return null;
   }
   const requestId = createMobileSaveUrlTopUpRequestId();
-  const userId = deps.base.globalLogic.plugins.auth.state.currentUserId;
+  const userId = deps.globalLogic.plugins.auth.state.currentUserId;
   const url = failureState.url;
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   return async () => {
     try {
       if (userId) {
-        await deps.base.services.revenuecat.syncUser(userId);
+        await deps.services.revenuecat.syncUser(userId);
       }
       if (signal.aborted) return;
-      const result = await deps.base.services.revenuecat.presentUpgradeOffer({
+      const result = await deps.services.revenuecat.presentUpgradeOffer({
         requestId,
         source: MOBILE_SAVE_URL_TOP_UP_SOURCE,
       });
@@ -57,7 +69,7 @@ export const createSaveUrlTopUpTask = (
         throw new Error(result.error ?? "RevenueCat offer could not be opened");
       }
     } catch (error) {
-      deps.base.services.errorHandling.captureError(error, {
+      deps.services.errorHandling.captureError(error, {
         context:
           "Failed to open RevenueCat offer from mobile save URL credit blocker",
         errorClass: "yellow",
@@ -68,21 +80,21 @@ export const createSaveUrlTopUpTask = (
 };
 /** Opens the support page of the failed save, signed in with a Featurebase JWT. */
 export const runSaveUrlSupportTask = async (
-  deps: SaveUrlFailureActionsDeps,
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "getSignal">,
 ) => {
-  const signal = deps.base.getSignal();
+  const signal = deps.getSignal();
   try {
-    const jwtToken = await requestFeaturebaseJwtToken(deps);
+    const jwtToken = await requestFeaturebaseJwtToken();
     if (signal.aborted) return;
-    await deps.base.services.nativeLinking.openUrl(
+    await deps.services.nativeLinking.openUrl(
       buildFeaturebaseHelpUrl({
         jwtToken,
-        theme: deps.base.getInputs().globalState.colorTheme,
+        theme: deps.getInputs().globalState.colorTheme,
       }),
     );
   } catch (error) {
     if (signal.aborted) return;
-    deps.base.services.errorHandling.captureError(error, {
+    deps.services.errorHandling.captureError(error, {
       context: "Failed to open mobile save URL support link",
       errorClass: "yellow",
     });

@@ -1,40 +1,38 @@
-import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { refreshDashboardAfterLinkSave } from "./main-web-view-navigation";
 import { finishNativeShareSaveRequest } from "./native-share-save";
 
-/** The link save queue: its auth, its events and its retries. */
-export type LinkSaveQueueConnectionDeps = WelcomeScreenDeps<
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "globalLogic"
-  | "registerCleanup"
-  | "services"
-  | "setState",
-  "auth" | "child" | "main" | "runtime" | "save" | "share"
->;
-
-export const connectSaveQueue = (deps: LinkSaveQueueConnectionDeps) => {
-  const queue = deps.base.getInputs().background.linkSaveQueue;
+export const connectSaveQueue = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+  >,
+) => {
+  const queue = deps.getInputs().background.linkSaveQueue;
   queue.configureAuth({
-    getSession: () =>
-      deps.base.globalLogic.plugins.auth.state.currentAuthSession,
+    getSession: () => deps.globalLogic.plugins.auth.state.currentAuthSession,
     acceptRefresh: (previous, refreshed) => {
-      if (
-        deps.base.globalLogic.plugins.auth.state.currentAuthSession !== previous
-      )
+      if (deps.globalLogic.plugins.auth.state.currentAuthSession !== previous)
         return false;
-      deps.base.globalLogic.plugins.auth.setNativeAuthSession(refreshed);
+      deps.globalLogic.plugins.auth.setNativeAuthSession(refreshed);
       return true;
     },
   });
-  const sync = () => deps.base.setState({ linkSaveQueue: queue.getSnapshot() });
+  const sync = () => deps.setState({ linkSaveQueue: queue.getSnapshot() });
   sync();
   const unsubscribe = queue.subscribe((event) => {
     sync();
-    const sharedSavePage = deps.base.getState().sharedSavePage;
+    const sharedSavePage = deps.getState().sharedSavePage;
     if (event.type === "sent" && sharedSavePage?.requestId === event.id) {
-      deps.base.setState({
+      deps.setState({
         sharedSavePage: {
           ...sharedSavePage,
           processingRequestId: event.processingRequestId,
@@ -55,8 +53,8 @@ export const connectSaveQueue = (deps: LinkSaveQueueConnectionDeps) => {
   };
 };
 export const retryQueuedSave = async (
-  deps: LinkSaveQueueConnectionDeps,
+  deps: Pick<WelcomeScreenContext, "getInputs">,
   id: string,
 ) => {
-  await deps.base.getInputs().background.linkSaveQueue.retry(id);
+  await deps.getInputs().background.linkSaveQueue.retry(id);
 };
