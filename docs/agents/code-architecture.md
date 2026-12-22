@@ -110,9 +110,9 @@ extension, mobile, Obsidian) lives outside `src/`, in
 - Frontend `ui/`: the route table, the App provider, the error boundary,
   `GlobalLogic` and its plugin list, and global styles.
 
-The frontend's live composition roots are in `features/core/live/` and
-`features/app-runtime/`. With the test root, only they construct Storage,
-Service, and Logic instances across features.
+Composition roots: `features/core/live/`, `features/app-runtime/` and
+`compositionFiles` in `lint.project.json`. Only they and the test root
+construct instances across features.
 
 Product code that two features need goes in a named shared feature, not in
 `core`. Each feature may import it, and it imports only `core`.
@@ -142,7 +142,7 @@ Import these modules through their public package subpaths:
 - `LatestRequest`: `@app/common/features/cancellation/utils/latest-request`
 - `combineSignals`: `@app/common/features/core/utils/combine-signals`
 - `useLogic`: `@/features/core/logic/use-logic`
-- `useLogicState`: `@/features/core/logic/use-logic-state`
+- `useLogicState`: `@app/common/features/core/logic/use-logic-state`
 - `FrontendLogicProps`: `@/features/core/logic/types`
 - `LogicWithRPC`: `@/features/core/utils/rpc/logic-with-rpc`
 

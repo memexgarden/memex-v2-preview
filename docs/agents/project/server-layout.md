@@ -3,7 +3,8 @@
 How the server workspace (`server/src`) and the provider runtime
 (`server/services/railway/provider-runtime/src`) follow the file layout and role
 naming rules of [code architecture](../code-architecture.md). The options that
-make this possible are in `lint.project.json`. Each entry has its reason here.
+make this possible are in `lint.project.json`. Each entry has its reason here,
+also the entries for the client.
 
 Every source file lives in `src/features/<feature>/<role>/`. A file that is not
 a class of the role (a helper, a type or a plain function) goes in `utils/`. A
@@ -20,8 +21,9 @@ file in `services/`, `storage/` or `logic/` holds one class and is named for it.
 - `features/core/tests/`: the test composition roots and shared fixtures. The
   files that build Services, Storage and workflows for tests are listed in
   `compositionFiles`.
-- `features/cloud-functions/utils/`: the registry of cloud functions and the
-  internal invoke helper. The generated options
+- `features/cloud-functions/utils/`: the registry of cloud functions. The
+  internal invoke helper is `features/core/utils/internal-function-invocation.ts`.
+  The generated options
   (`scripts/build-tools/generate-self-hosted-function-options.mjs` writes
   `generated-options.ts`) and the direct invoke helper are in `features/core/live/`.
 - `features/background-workers/workers/`: the background worker runtime, its
@@ -32,6 +34,46 @@ file in `services/`, `storage/` or `logic/` holds one class and is named for it.
   server (see the role `runtime` below).
 - The handlers of a function are in `features/<feature>/handlers/`. The
   `function-routes.json` of the feature names them.
+
+## Other composition files (`compositionFiles`)
+
+- `features/background-workers/workers/runtime-dependencies.ts`: builds what the
+  worker runtime itself uses. The Sentry service and the quota Logic load on
+  their first use.
+- `features/background-workers/workers/pdf-document-renderer.ts`: the entry of
+  the PDF renderer process. It cannot use the instances of its parent, so it
+  constructs its own PDF Service.
+- `features/app-runtime/` (client): the views, page capabilities and overlay
+  registry that join the UI of many features for the web app and the page
+  runtimes.
+- `features/in-page-ui/ui/root.tsx` (client): the root of the in-page UI. It
+  joins the providers and surfaces of many features in one shadow root.
+- `features/in-page-ui/ui/sidebar/sidebar-surfaces.tsx` and
+  `dashboard-surface.tsx` (client): place the surfaces of other features in the
+  sidebar.
+
+## Shared features (`sharedFeatures`)
+
+Each one has no product decision of its own, and many features use it.
+
+- `cancellation`: `LatestRequest`, which drops the result of an old request.
+- `checkout-routing` and `kindle-import-routing`: the query parameters and the
+  sign-in intent that pages of different features read and write.
+- `icons`, `ui-theme` and `mobile-bottom-sheet`: parts of the interface that
+  every surface uses.
+- `image-support`: the permitted image hosts and the cached image component.
+- `social-media`: helpers for posts and post videos of social networks.
+- `ui-environment`: Services for the clipboard, browser files and the pointer.
+- `web-extension-api` and `web-extension-rpc`: the browser API of the extension
+  and the calls between its processes.
+
+## Object storage and Storage contracts
+
+- `coreServiceFeatures` lists `object-storage`. Storage and Service classes of
+  many features write files through it, and it depends only on Core Services.
+- `storageContracts` is `true`. A feature that reads the data of another feature
+  outside a transaction selects the methods from the `<Name>StorageInterface` in
+  the `types.ts` of the owner. The alternative was a copy of each query.
 
 ## Entry points (`srcRootFiles`)
 

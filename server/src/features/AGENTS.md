@@ -5,9 +5,9 @@ It is specifically here because the durable save-content pipeline crosses these
 feature folders:
 
 - `page-interactions/handlers/save-content-entity.ts`
-- `content-processing/logic/processing-requests.ts`
+- `content-processing/utils/processing-requests.ts`
 - `content-enrichment/handlers/enrich-content.ts`
-- `search/logic/index-content.ts`
+- `search/handlers/index-content.ts`
 - search indexing and embedding job helpers under `search/`
 
 Read this before changing save-content, enrichment, indexing, transcript fetches,
@@ -169,7 +169,7 @@ unless it is moved into the required result.
 ### Indexing
 
 Indexing is scheduled from enrichment and executed through
-`search/logic/index-content.ts`.
+`search/handlers/index-content.ts`.
 
 This stage should:
 
