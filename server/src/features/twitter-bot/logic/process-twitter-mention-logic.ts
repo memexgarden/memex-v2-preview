@@ -27,7 +27,6 @@ import {
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
 } from "@app/common/features/youtube/utils/media";
-import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 import {
   appendFooterToLastReply,
   buildTranscriptBlockGroups,
@@ -55,7 +54,19 @@ import type {
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import { hasReadyYoutubeMediaReference } from "../utils/process-twitter-mention-helpers";
 import { normalizeString } from "../utils/normalize-string";
+import {
+  canSaveReplyContentEntity,
+  ensureMentionTweetEntity,
+  loadMentionTweetEntity,
+  loadMentionTweetEntityByExternalId,
+  saveReplyContentEntity,
+  startFirstMentionTargetTweetFastPath,
+} from "../utils/twitter-mention-content-entities";
 import { normalizeErrorMessage } from "../utils/twitter-mention-error-message";
+import {
+  attachTargetTweetContentEntityToUserWithRetry,
+  ensureValidUserLibraryId,
+} from "../utils/twitter-mention-library-entries";
 import {
   createMentionRowFromPayload,
   getMentionShortCircuitResult,
@@ -66,11 +77,7 @@ import {
   upsertMentionRow,
   upsertRecoveredMentionRow,
 } from "../utils/twitter-mention-rows";
-import {
-  getMissingTranscriptFailureReason,
-  hasTranscribableMediaCandidate,
-  isEnrichmentDoneStatus,
-} from "../utils/twitter-mention-media-status";
+import { getMissingTranscriptFailureReason } from "../utils/twitter-mention-media-status";
 import {
   buildDashboardFooter,
   buildYoutubeChaptersHeader,
@@ -86,24 +93,12 @@ import {
 
 const MEMEX_WEB_ORIGIN = "https://memex.garden";
 
-type SavedTwitterLibraryEntry = {
-  libraryId: string;
-  contentEntityId: string;
-  reusedExistingEntity?: boolean;
-  enrichedTweetEntity?: TweetContentEntity | null;
-};
-
 type MentionReplyTiming = {
   webhookStartedAt: number;
   targetTweetSaveStartedAt?: number;
   transcriptAvailableAt?: number;
   replyGeneratedAt?: number;
   replyPostedAt?: number;
-};
-
-type FirstMentionFastPathTargetTweet = {
-  contentEntityId: string;
-  enrichedTweetEntity: TweetContentEntity;
 };
 
 type TranscriptSourceBundle = {
@@ -154,474 +149,6 @@ function toFiniteOffset(value: unknown): number {
     }
   }
   return 0;
-}
-
-function canSaveReplyContentEntity(tweetId: string): boolean {
-  return /^\d+$/.test(tweetId);
-}
-
-async function syncTargetTweetSearchUserIds(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-}): Promise<void> {
-  try {
-    await params.deps.syncSearchContentUserIds(params.contentEntityId);
-  } catch (error) {
-    params.deps.services.backendSentry.captureException(error, {
-      context: "twitter-bot:attach-target-tweet:qdrant-sync",
-      extras: {
-        userId: params.userId,
-        contentId: params.contentEntityId,
-      },
-    });
-    throw error;
-  }
-}
-
-async function attachTargetTweetContentEntityToUser(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-}): Promise<{ libraryId: string }> {
-  const { libraryId } =
-    await params.deps.storage.pageInteractions.saveUserLibraryEntry({
-      userId: params.userId,
-      contentEntityId: params.contentEntityId,
-    });
-
-  return {
-    libraryId,
-  };
-}
-
-async function saveTargetTweetLibraryEntryWithRetry(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-}): Promise<{ libraryId: string }> {
-  const retryUntil = Date.now() + 15_000;
-  let lastError: unknown = null;
-
-  while (Date.now() < retryUntil) {
-    try {
-      return await attachTargetTweetContentEntityToUser(params);
-    } catch (error) {
-      lastError = error;
-      const existingLibraryRow =
-        await params.deps.storage.twitterBot.findUserLibraryEntry({
-          userId: params.userId,
-          contentEntityId: params.contentEntityId,
-        });
-      if (existingLibraryRow?.id) {
-        return {
-          libraryId: existingLibraryRow.id,
-        };
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("Failed to attach target tweet content entity to user");
-}
-
-async function attachTargetTweetContentEntityToUserWithRetry(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-}): Promise<{ libraryId: string }> {
-  const attached = await saveTargetTweetLibraryEntryWithRetry(params);
-  await syncTargetTweetSearchUserIds(params);
-  return attached;
-}
-
-async function resolveExistingUserLibraryId(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-  preferredLibraryId?: string | null;
-}): Promise<string | null> {
-  const preferredLibraryId = params.preferredLibraryId?.trim();
-  if (preferredLibraryId) {
-    const existingPreferredRow =
-      await params.deps.storage.twitterBot.findUserLibraryEntry({
-        userId: params.userId,
-        libraryId: preferredLibraryId,
-      });
-    if (existingPreferredRow?.id) {
-      return existingPreferredRow.id;
-    }
-  }
-
-  return (
-    (await params.deps.storage.pageInteractions.findLibraryEntryId(
-      params.contentEntityId,
-      params.userId,
-    )) ?? null
-  );
-}
-
-async function ensureValidUserLibraryId(params: {
-  deps: ProcessTwitterMentionDeps;
-  userId: string;
-  contentEntityId: string;
-  preferredLibraryId?: string | null;
-}): Promise<string | null> {
-  const existingLibraryId = await resolveExistingUserLibraryId({
-    deps: params.deps,
-    userId: params.userId,
-    contentEntityId: params.contentEntityId,
-    preferredLibraryId: params.preferredLibraryId,
-  });
-  if (existingLibraryId) {
-    return existingLibraryId;
-  }
-
-  let attachedLibrary: { libraryId: string };
-  try {
-    attachedLibrary = await saveTargetTweetLibraryEntryWithRetry({
-      deps: params.deps,
-      userId: params.userId,
-      contentEntityId: params.contentEntityId,
-    });
-  } catch (error) {
-    params.deps.services.logger.warn(
-      "Failed to ensure target user library ownership",
-      {
-        userId: params.userId,
-        contentEntityId: params.contentEntityId,
-        preferredLibraryId: params.preferredLibraryId ?? null,
-        error,
-      },
-    );
-    return null;
-  }
-
-  await syncTargetTweetSearchUserIds({
-    deps: params.deps,
-    userId: params.userId,
-    contentEntityId: params.contentEntityId,
-  });
-  return attachedLibrary.libraryId;
-}
-
-async function startFirstMentionTargetTweetFastPath(params: {
-  deps: ProcessTwitterMentionDeps;
-  tweetId: string;
-}): Promise<FirstMentionFastPathTargetTweet> {
-  const deterministicTweetId = await mapSharedContentIdDeterministic({
-    type: "twitter",
-    externalId: params.tweetId,
-  });
-  const saveResult = await params.deps.contentWorkflows.saveContentEntity(
-    {
-      data: {
-        id: deterministicTweetId,
-        type: "twitter",
-        external_id: params.tweetId,
-        created_at: Date.now(),
-        updated_at: Date.now(),
-      },
-      skipUserLibrary: true,
-      skipBilling: true,
-      waitForEnrichment: true,
-    },
-    null,
-  );
-
-  const savedEntity = saveResult.entity as {
-    contentEntityId?: unknown;
-  };
-  const contentEntityId =
-    typeof savedEntity.contentEntityId === "string" &&
-    savedEntity.contentEntityId.trim().length > 0
-      ? savedEntity.contentEntityId
-      : null;
-  if (!contentEntityId) {
-    throw new Error(
-      `First-mention target tweet fast path did not return a content entity ID for ${params.tweetId}`,
-    );
-  }
-
-  const enrichedTweetEntity =
-    saveResult.entity &&
-    typeof saveResult.entity === "object" &&
-    !Array.isArray(saveResult.entity)
-      ? ({
-          ...(saveResult.entity as object),
-          id: contentEntityId,
-          type: "twitter",
-        } as TweetContentEntity)
-      : await loadMentionTweetEntity(contentEntityId, params.deps);
-
-  if (!enrichedTweetEntity) {
-    throw new Error(
-      `First-mention target tweet fast path did not load content entity ${contentEntityId}`,
-    );
-  }
-
-  return {
-    contentEntityId,
-    enrichedTweetEntity,
-  };
-}
-
-async function loadMentionTweetEntity(
-  contentEntityId: string,
-  deps: ProcessTwitterMentionDeps,
-): Promise<TweetContentEntity | null> {
-  const data =
-    await deps.storage.twitterBot.loadTweetContentEntity(contentEntityId);
-
-  if (!data) {
-    return null;
-  }
-
-  // Transcript replies read the stored media transcripts.
-  return {
-    ...(await deps.storage.contentBodies.hydrateBodies(
-      (data.metadata ?? {}) as Record<string, unknown>,
-      { transcripts: true },
-    )),
-    status: data.lifecycle_status ?? undefined,
-    id: data.id,
-    type: "twitter",
-  } as TweetContentEntity & { status?: string };
-}
-
-async function loadMentionTweetEntityByExternalId(
-  tweetId: string,
-  userId: string,
-  deps: ProcessTwitterMentionDeps,
-): Promise<TweetContentEntity | null> {
-  const entity =
-    await deps.storage.pageInteractions.getContentEntityByExternalId(
-      tweetId,
-      userId,
-    );
-  if (!entity || entity.type !== "twitter") {
-    return null;
-  }
-
-  const [hydratedEntity] = await hydrateContentEntityBodies({
-    contentBodies: deps.storage.contentBodies,
-    entities: [entity],
-    bodies: { transcripts: true },
-  });
-  return hydratedEntity;
-}
-
-async function loadTweetContentEntityIdByExternalId(
-  tweetId: string,
-  deps: ProcessTwitterMentionDeps,
-): Promise<string | null> {
-  return deps.storage.twitterBot.findTweetContentEntityId(tweetId);
-}
-
-async function refreshMentionTweetEntity(params: {
-  deps: ProcessTwitterMentionDeps;
-  tweetId: string;
-  userId: string;
-}): Promise<SavedTwitterLibraryEntry> {
-  const now = Date.now();
-  const deterministicTweetId = await mapSharedContentIdDeterministic({
-    type: "twitter",
-    externalId: params.tweetId,
-  });
-  const saveResult = await params.deps.contentWorkflows.saveContentEntity(
-    {
-      data: {
-        id: deterministicTweetId,
-        type: "twitter",
-        external_id: params.tweetId,
-        created_at: now,
-        updated_at: now,
-      },
-      skipBilling: true,
-      waitForEnrichment: true,
-    },
-    params.userId,
-  );
-
-  const savedEntity = saveResult.entity as {
-    id?: unknown;
-    contentEntityId?: unknown;
-    userLibraryId?: unknown;
-  };
-  const contentEntityId =
-    typeof savedEntity.contentEntityId === "string" &&
-    savedEntity.contentEntityId.trim().length > 0
-      ? savedEntity.contentEntityId
-      : null;
-  const libraryId =
-    typeof savedEntity.userLibraryId === "string" &&
-    savedEntity.userLibraryId.trim().length > 0
-      ? savedEntity.userLibraryId
-      : contentEntityId != null
-        ? await params.deps.storage.pageInteractions.findLibraryEntryId(
-            contentEntityId,
-            params.userId,
-          )
-        : null;
-  const enrichedTweetEntity =
-    contentEntityId &&
-    saveResult.entity &&
-    typeof saveResult.entity === "object" &&
-    !Array.isArray(saveResult.entity)
-      ? ({
-          ...(saveResult.entity as object),
-          id: contentEntityId,
-          type: "twitter",
-        } as TweetContentEntity)
-      : null;
-
-  if (!libraryId || !contentEntityId) {
-    throw new Error("Twitter bot target tweet save did not return IDs");
-  }
-
-  return {
-    libraryId,
-    contentEntityId,
-    enrichedTweetEntity,
-  };
-}
-
-async function ensureMentionTweetEntity(params: {
-  deps: ProcessTwitterMentionDeps;
-  tweetId: string;
-  userId: string;
-}): Promise<SavedTwitterLibraryEntry> {
-  const existingContentEntityId = await loadTweetContentEntityIdByExternalId(
-    params.tweetId,
-    params.deps,
-  );
-
-  if (existingContentEntityId) {
-    const existingLibraryId = await ensureValidUserLibraryId({
-      deps: params.deps,
-      userId: params.userId,
-      contentEntityId: existingContentEntityId,
-    });
-    const existingTweetEntity = await loadMentionTweetEntity(
-      existingContentEntityId,
-      params.deps,
-    );
-
-    if (existingLibraryId && existingTweetEntity) {
-      const transcriptGroups = extractTwitterVideoTranscriptGroups(
-        existingTweetEntity.media,
-      );
-      const hasReadyYoutubeMedia = hasReadyYoutubeMediaReference(
-        existingTweetEntity.media,
-      );
-      const hasTranscriptSourceCandidates = hasTranscribableMediaCandidate(
-        existingTweetEntity.media,
-      );
-
-      if (
-        transcriptGroups.length > 0 ||
-        hasReadyYoutubeMedia ||
-        (!hasTranscriptSourceCandidates &&
-          isEnrichmentDoneStatus(existingTweetEntity))
-      ) {
-        return {
-          libraryId: existingLibraryId,
-          contentEntityId: existingContentEntityId,
-          enrichedTweetEntity: existingTweetEntity,
-          reusedExistingEntity: true,
-        };
-      }
-    }
-
-    const refreshed = await refreshMentionTweetEntity({
-      deps: params.deps,
-      tweetId: params.tweetId,
-      userId: params.userId,
-    });
-
-    return {
-      ...refreshed,
-      reusedExistingEntity: true,
-    };
-  }
-
-  return {
-    ...(await refreshMentionTweetEntity({
-      deps: params.deps,
-      tweetId: params.tweetId,
-      userId: params.userId,
-    })),
-    reusedExistingEntity: false,
-  };
-}
-
-async function saveReplyContentEntity(params: {
-  deps: ProcessTwitterMentionDeps;
-  tweetId: string;
-  text: string;
-  userId: string;
-}): Promise<{ libraryId: string } | null> {
-  if (!canSaveReplyContentEntity(params.tweetId)) {
-    return null;
-  }
-
-  const now = Date.now();
-  const deterministicTweetId = await mapSharedContentIdDeterministic({
-    type: "twitter",
-    externalId: params.tweetId,
-  });
-  const saveResult = await params.deps.contentWorkflows.saveContentEntity(
-    {
-      data: {
-        id: deterministicTweetId,
-        type: "twitter",
-        external_id: params.tweetId,
-        author_name: params.deps.mentionConfig.replyAuthorName,
-        author_handle: params.deps.mentionConfig.botHandle,
-        created_at: now,
-        updated_at: now,
-      } satisfies Partial<TweetContentEntity>,
-      skipBilling: true,
-    },
-    params.userId,
-  );
-
-  const savedReplyEntity = saveResult.entity as {
-    id?: unknown;
-    contentEntityId?: unknown;
-    userLibraryId?: unknown;
-  };
-  const contentEntityId =
-    typeof savedReplyEntity.contentEntityId === "string" &&
-    savedReplyEntity.contentEntityId.trim().length > 0
-      ? savedReplyEntity.contentEntityId
-      : typeof savedReplyEntity.id === "string" &&
-          savedReplyEntity.id.trim().length > 0
-        ? savedReplyEntity.id
-        : null;
-  const libraryId =
-    typeof savedReplyEntity.userLibraryId === "string" &&
-    savedReplyEntity.userLibraryId.trim().length > 0
-      ? savedReplyEntity.userLibraryId
-      : contentEntityId != null
-        ? await params.deps.storage.pageInteractions.findLibraryEntryId(
-            contentEntityId,
-            params.userId,
-          )
-        : null;
-
-  if (!libraryId) {
-    throw new Error(
-      `Twitter bot reply save did not return a library ID for reply ${params.tweetId}`,
-    );
-  }
-
-  return {
-    libraryId,
-  };
 }
 
 async function ensureContributableTweetShareUrl(params: {
