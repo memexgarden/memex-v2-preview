@@ -2,7 +2,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { sleep } from "@/utils/sleep";
-import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
   ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS,
   DEFAULT_RIBBON_CLOSE_DELAY_MS,
@@ -18,39 +17,19 @@ import {
   updateActionRibbonDrag,
   type ActionRibbonDrag,
 } from "./action-ribbon-drag";
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
-import {
-  getContentEntityReferenceIds,
-  type AnnotationEntity,
-  type ContentEntity,
-  type SelectorEntity,
-} from "@app/common/features/page-interactions/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { saveAskAiDisplayEffect } from "./ask-ai-display-save";
-import {
-  compareNewestFirst,
-  isOwnAnnotation,
-} from "./selector-annotation-order";
 import {
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
 } from "@/ui-scripts/content-entity-cache";
-import {
-  buildAskAiOpenEvent,
-  canCustomizeAskAI,
-  getDefaultPromptTextFromTemplates,
-  resolveSidebarOpenRoute,
-} from "./sidebar-open-request";
-import { hasShortcutSelection } from "../highlighting-tooltip/shortcut-consumers";
+import { buildAskAiOpenEvent, canCustomizeAskAI } from "./sidebar-open-request";
 import { getImageUrlFromDragEvent } from "./dragged-image-url";
-import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/event-router";
 import type {
   ActionRibbonItemId,
   SidebarModeLocalConfig,
 } from "@app/common/features/users/types";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode";
-import { Effect } from "effect";
-import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
 import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import { preloadSidebarDashboard } from "./dashboard-surface";
 import {
@@ -64,6 +43,14 @@ import type {
   SidebarLogicState,
   SidebarLogicDependencies,
 } from "./logic-state";
+import {
+  createSidebarDashboardQueue,
+  resetSidebarDashboardQueue,
+} from "./sidebar-dashboard-events";
+import {
+  handleSidebarUIEvent,
+  type SidebarUIEventDeps,
+} from "./sidebar-ui-events";
 
 export type Mode = "default" | "ribbon" | "sidebar" | "hidden";
 
@@ -109,9 +96,7 @@ export class SidebarLogic extends Logic<
   private pendingResizeWidth: number | null = null;
   private resizeAnimationFrameId: number | null = null;
   private restoreResizeStyles: (() => void) | null = null;
-  private isSidebarDashboardReady = false;
-  private pendingDashboardEvents: ExtUIEvent[] = [];
-  private initialDashboardEventBatchId = 0;
+  private dashboardQueue = createSidebarDashboardQueue();
   private pendingActionRibbonOrder: ActionRibbonItemId[] | null = null;
   private actionRibbonDrag: ActionRibbonDrag | null = null;
   private suppressNextActionRibbonClick = false;
@@ -149,20 +134,6 @@ export class SidebarLogic extends Logic<
       effectiveMode === "sideBySide" ? "sidepanel" : "overlay";
     if (this.state.displayMode !== nextDisplayMode) {
       this.setState({ displayMode: nextDisplayMode });
-    }
-  }
-
-  private async resolveDefaultInstantExecutePrompt(): Promise<string> {
-    try {
-      const cachedTemplates =
-        await this.deps.bgModules.promptTemplates.getCachedPromptTemplates();
-
-      return (
-        getDefaultPromptTextFromTemplates(cachedTemplates) ??
-        ASK_INSTANT_EXECUTE_FALLBACK_PROMPT
-      );
-    } catch {
-      return ASK_INSTANT_EXECUTE_FALLBACK_PROMPT;
     }
   }
 
@@ -342,16 +313,6 @@ export class SidebarLogic extends Logic<
     await openDashboard;
   };
 
-  private askAIShortcut(shiftKey?: boolean) {
-    if (hasShortcutSelection(this.currentInputs.events)) return;
-
-    const { mode, isFloating, tab } = this.state;
-    if (mode === "sidebar" && isFloating && tab === "agent-chat") {
-      return this.setMode("default");
-    }
-    this.openAskAI({ shiftKey });
-  }
-
   openAskAI = (options?: { shiftKey?: boolean }) => {
     const currentContentEntity = resolveCurrentContentEntity(
       this.deps.globalLogic.state,
@@ -521,9 +482,7 @@ export class SidebarLogic extends Logic<
     this.cancelRibbonClose();
     this.cancelShortcutSaveRibbonClose();
     this.cleanupResizeInteraction();
-    this.isSidebarDashboardReady = false;
-    this.pendingDashboardEvents = [];
-    this.initialDashboardEventBatchId = 0;
+    resetSidebarDashboardQueue(this.dashboardQueue);
     this.setState({ initialDashboardEventBatch: undefined });
     this.pendingActionRibbonOrder = null;
     if (this.actionRibbonDrag != null) {
@@ -1057,9 +1016,34 @@ export class SidebarLogic extends Logic<
     await saveImage;
   };
 
+  private uiEventDeps(signal: AbortSignal): SidebarUIEventDeps {
+    return {
+      signal,
+      queue: this.dashboardQueue,
+      agentChatProviderGate: new LatestRequest(signal),
+      globalLogic: this.deps.globalLogic,
+      bgModules: this.deps.bgModules,
+      getState: () => this.state,
+      setState: (patch) => this.setState(patch),
+      getInputs: () => this.currentInputs,
+      setMode: this.setMode,
+      openTagPicker: this.openTagPicker,
+      setDisplayMode: this.setDisplayMode,
+      savePage: this.savePage,
+      revealShortcutSaveRibbon: this.revealShortcutSaveRibbon,
+      openDashboard: this.openDashboard,
+      openAskAI: this.openAskAI,
+      canFloat: () => canSidebarFloat({ ...this.deps, ...this.currentInputs }),
+      setFloatNextOpen: (floatNextOpen) => {
+        this.floatNextOpen = floatNextOpen;
+      },
+      isMobileActionSidebarRuntime: () =>
+        isMobileActionSidebarRuntime({ ...this.deps, ...this.currentInputs }),
+    };
+  }
+
   private setupEventListeners = () => {
     const signal = this.connectionSignal;
-    const agentChatProviderGate = new LatestRequest(signal);
     for (const unsubscribe of this.eventUnsubscribes) {
       unsubscribe();
     }
@@ -1080,540 +1064,11 @@ export class SidebarLogic extends Logic<
       }),
     );
 
-    const emitDashboardEvents = async (
-      dashboardEvents: ExtUIEvent[],
-      forceOpen?: boolean,
-      openSidebar = true,
-    ) => {
-      if (signal.aborted) {
-        return;
-      }
-      if (this.state.isTagPickerOpen) {
-        this.setState({ isTagPickerOpen: false });
-      }
-
-      const hasInitialEditorCommandRequest =
-        !this.isSidebarDashboardReady &&
-        this.state.initialDashboardEventBatch == null &&
-        dashboardEvents.some((dashboardEvent) => {
-          if (dashboardEvent.type === "dashboardMentionRequested") {
-            return (
-              dashboardEvent.target === "agent-chat" ||
-              dashboardEvent.target === "notes"
-            );
-          }
-
-          if (dashboardEvent.type === "editorCommandRequested") {
-            const request =
-              "request" in dashboardEvent
-                ? dashboardEvent.request
-                : dashboardEvent;
-            return (
-              request.target === "agent-chat" || request.target === "notes"
-            );
-          }
-
-          return false;
-        });
-
-      let initialDashboardEventBatch:
-        SidebarLogicState["initialDashboardEventBatch"] | undefined;
-
-      if (hasInitialEditorCommandRequest) {
-        this.initialDashboardEventBatchId += 1;
-        initialDashboardEventBatch = {
-          id: this.initialDashboardEventBatchId,
-          events: dashboardEvents,
-        };
-      }
-
-      if (!openSidebar) {
-        this.setState({
-          isDashboardRuntimePreloaded: true,
-          ...(initialDashboardEventBatch ? { initialDashboardEventBatch } : {}),
-        });
-      } else if (this.state.mode !== "sidebar") {
-        await this.setMode("sidebar", {
-          force: forceOpen,
-          state: initialDashboardEventBatch
-            ? { initialDashboardEventBatch }
-            : undefined,
-        });
-      } else if (initialDashboardEventBatch) {
-        this.setState({ initialDashboardEventBatch });
-      }
-
-      if (signal.aborted) {
-        return;
-      }
-      if (openSidebar && this.state.mode !== "sidebar") {
-        return;
-      }
-
-      if (hasInitialEditorCommandRequest) {
-        return;
-      }
-
-      if (!this.isSidebarDashboardReady) {
-        this.pendingDashboardEvents.push(...dashboardEvents);
-        return;
-      }
-
-      for (const dashboardEvent of dashboardEvents) {
-        this.currentInputs.events.emitDetached(dashboardEvent);
-      }
-    };
-
-    const flushPendingDashboardEvents = () => {
-      if (!this.isSidebarDashboardReady) {
-        return;
-      }
-
-      const pendingEvents = this.pendingDashboardEvents.splice(0);
-
-      for (const pendingEvent of pendingEvents) {
-        this.currentInputs.events.emitDetached(pendingEvent);
-      }
-    };
-
-    const getCachedContentEntity = (
-      contentEntityId?: string,
-    ): ContentEntity | undefined => {
-      if (!contentEntityId) {
-        return undefined;
-      }
-
-      return this.deps.globalLogic.state.contentEntities?.[contentEntityId] as
-        ContentEntity | undefined;
-    };
-
-    const getCachedReferencesForContentEntity = (contentEntityId: string) =>
-      this.deps.globalLogic.state.referencesByContentEntityId?.[
-        contentEntityId
-      ];
-
-    const getReferenceIdsForAnnotation = (
-      annotation: AnnotationEntity,
-    ): string[] => [
-      ...new Set([
-        ...(annotation.reference_content_ids ?? []),
-        ...getContentEntityReferenceIds(
-          getCachedReferencesForContentEntity(annotation.id)?.contentEntityIds,
-        ),
-      ]),
-    ];
-
-    const getOwnSelectorAnnotations = (
-      selectorId: string,
-    ): AnnotationEntity[] =>
-      this.deps.globalLogic.plugins.highlightAnchoring
-        .findAnnotationsBySelectorId(selectorId)
-        .filter((annotation) =>
-          isOwnAnnotation(annotation, this.deps.globalLogic.state.user?.id),
-        )
-        .sort(compareNewestFirst);
-
-    const resolveExistingSelectorNote = async (
-      selectorId: string,
-    ): Promise<AnnotationEntity | undefined> => {
-      const cachedAnnotation = getOwnSelectorAnnotations(selectorId)[0];
-      if (cachedAnnotation != null) {
-        return cachedAnnotation;
-      }
-
-      const selector = getCachedContentEntity(selectorId);
-      if (selector?.type !== "selector") {
-        return undefined;
-      }
-
-      try {
-        await this.deps.globalLogic.loadNotesForContentId(
-          (selector as SelectorEntity).target_id,
-          true,
-        );
-      } catch (error) {
-        // The lookup only finds a note to reopen. A new note still works.
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed note lookup is reported also when the page has closed.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "sidebar:resolve-existing-selector-note",
-            errorClass: "yellow",
-          },
-        });
-        return undefined;
-      }
-
-      return getOwnSelectorAnnotations(selectorId)[0];
-    };
-
-    const resolveSelectorNotesContentId = (
-      selectorId: string,
-      annotation: AnnotationEntity,
-    ): string | undefined => {
-      const selector = getCachedContentEntity(selectorId);
-      if (selector?.type === "selector") {
-        return (selector as SelectorEntity).target_id;
-      }
-
-      return getReferenceIdsForAnnotation(annotation).find(
-        (referenceId) => referenceId !== selectorId,
-      );
-    };
-
+    const deps = this.uiEventDeps(signal);
     this.eventUnsubscribes.push(
-      this.currentInputs.events.listen(async (event) => {
-        try {
-          if (event.type === "dashboardReady" && event.context === "sidebar") {
-            this.isSidebarDashboardReady = true;
-            this.setState({
-              initialDashboardEventBatch: undefined,
-            });
-            flushPendingDashboardEvents();
-            return;
-          }
-
-          if (event.type === "autoHighlightModeChanged") {
-            this.setState({
-              isAutoHighlightActive: event.isActive,
-            });
-            if (event.isActive && this.state.mode !== "ribbon") {
-              await this.setMode("ribbon");
-            }
-            if (
-              !event.isActive &&
-              this.state.mode === "ribbon" &&
-              !this.deps.globalLogic.state.isMobile
-            ) {
-              await this.setMode("default");
-            }
-            return;
-          }
-
-          if (event.type === "dashboardPageTagRequested") {
-            await this.openTagPicker({
-              targetElement: event.targetElement,
-            });
-            return;
-          }
-
-          if (event.type === "dashboardSidebarCloseRequested") {
-            await this.setMode(
-              (this.deps.globalLogic.state.isMobile &&
-                this.currentInputs.renderMode === "mobile-browser") ||
-                this.currentInputs.hideMobileActionSidebarOnClose === true
-                ? "hidden"
-                : "default",
-            );
-            return;
-          }
-
-          if (event.type === "dashboardSidebarDisplayModeToggleRequested") {
-            await this.setDisplayMode(
-              this.state.displayMode === "overlay" ? "sideBySide" : "overlay",
-            );
-            return;
-          }
-
-          if (event.type === "shortcutTriggered") {
-            switch (event.shortcutId) {
-              case "savePage":
-                if (event.shiftKey) {
-                  this.showCurrentWindowTabImportOverlay();
-                  break;
-                }
-
-                {
-                  const previousMode = this.state.mode;
-                  const didSave = await this.savePage();
-                  if (didSave && !signal.aborted) {
-                    await this.revealShortcutSaveRibbon(previousMode);
-                  }
-                }
-                break;
-              case "addTag":
-                if (signal.aborted) return;
-                if (!this.deps.globalLogic.openSaveNotificationTagPicker()) {
-                  await this.openTagPicker();
-                }
-                break;
-              case "askAi":
-                await this.askAIShortcut(event.shiftKey);
-                break;
-              case "search":
-                if (event.shiftKey) {
-                  await this.openDashboard();
-                  break;
-                }
-                await emitDashboardEvents(
-                  [
-                    {
-                      type: "dashboardRouteRequested",
-                      route: "search",
-                      queryMode: "search",
-                    } as ExtUIEvent,
-                  ],
-                  true,
-                );
-                if (signal.aborted) return;
-                {
-                  const onboardingSubstepId =
-                    resolveOnboardingSubstepIdForAction({
-                      action: "open-search",
-                      url: window.location.href,
-                    });
-                  if (onboardingSubstepId) {
-                    this.currentInputs.events.emitDetached({
-                      type: "onboarding_completeSubsteps",
-                      substepIds: [onboardingSubstepId],
-                    });
-                  }
-                }
-                break;
-              case "showNotes": {
-                await emitDashboardEvents(
-                  [
-                    {
-                      type: "showNotes",
-                    } as ExtUIEvent,
-                  ],
-                  true,
-                );
-                break;
-              }
-              case "showTranscript": {
-                if (signal.aborted) return;
-                await this.currentInputs.events.emit({
-                  type: "sidebarOpen",
-                  route: "transcript",
-                  mode: "sidebar",
-                  forceOpen: true,
-                });
-                break;
-              }
-            }
-          } else if (event.type === "selectorReferenceAddRequested") {
-            const routing =
-              event.shiftKey === true ? "last-active-editor" : event.routing;
-            const existingSelectorNote =
-              routing === "new-note"
-                ? await resolveExistingSelectorNote(event.selectorId)
-                : undefined;
-            if (signal.aborted) {
-              return;
-            }
-            if (existingSelectorNote != null) {
-              await emitDashboardEvents([
-                {
-                  type: "showNotes",
-                  contentEntityId: resolveSelectorNotesContentId(
-                    event.selectorId,
-                    existingSelectorNote,
-                  ),
-                  initialEditNoteId: existingSelectorNote.id,
-                } as ExtUIEvent,
-              ]);
-              return;
-            }
-
-            await emitDashboardEvents([
-              {
-                type: "dashboardMentionRequested",
-                target: "notes",
-                contentEntityId: event.selectorId,
-                contentEntity: getCachedContentEntity(event.selectorId),
-                routing,
-              } as ExtUIEvent,
-            ]);
-            return;
-          } else if (event.type === "editorCommandRequested") {
-            if (
-              this.state.mode !== "sidebar" ||
-              !this.isSidebarDashboardReady
-            ) {
-              await emitDashboardEvents([event], true);
-            }
-            return;
-          } else if (event.type === "sidebarOpen") {
-            agentChatProviderGate.cancel();
-            if (
-              event.forceOpen &&
-              event.route !== "settings" &&
-              event.tab !== "settings"
-            ) {
-              this.setState({ setForceOpen: true });
-            }
-
-            const mode = event.mode || "sidebar";
-            if (mode !== "sidebar") {
-              if (this.state.mode !== mode) {
-                await this.setMode(mode, {
-                  force: event.forceOpen,
-                });
-              }
-              return;
-            }
-
-            const { queryMode, route, nextSidebarTab } =
-              resolveSidebarOpenRoute(event, this.currentInputs);
-            if (route === "settings") {
-              preloadSettingsUI(this.deps.bgModules.errorHandling);
-              await emitDashboardEvents(
-                [
-                  {
-                    type: "dashboardRouteRequested",
-                    route: "settings",
-                    settingsSearchQuery: event.settingsSearchQuery,
-                  },
-                ],
-                undefined,
-                false,
-              );
-              return;
-            }
-            if (
-              route === "agent-chat" &&
-              event.skipProviderGate !== true &&
-              (await Effect.runPromise(
-                shouldBlockSidebarAgentChatEffect(
-                  {
-                    globalLogic: this.deps.globalLogic,
-                    bgModules: this.deps.bgModules,
-                    events: this.currentInputs.events,
-                  },
-                  agentChatProviderGate.start(),
-                ),
-              ))
-            ) {
-              return;
-            }
-            const referenceContentId =
-              event.initEditor?.["memex-reference"]?.contentId;
-            const dashboardEvents: ExtUIEvent[] = [];
-            if (nextSidebarTab != null) {
-              this.setState({
-                tab: nextSidebarTab,
-                queryMode,
-                visitedTabs: new Set([
-                  ...this.state.visitedTabs,
-                  nextSidebarTab,
-                ]),
-              });
-            }
-
-            if (route === "notes") {
-              if (referenceContentId) {
-                dashboardEvents.push({
-                  type: "dashboardMentionRequested",
-                  target: "notes",
-                  contentEntityId: referenceContentId,
-                  contentEntity: getCachedContentEntity(referenceContentId),
-                  routing: event.selectorReferenceRouting,
-                  editorId: event.initEditor?.editorId,
-                  initialEditNoteId: event.initialEditNoteId,
-                  sourceContext: event.sourceContext,
-                } as ExtUIEvent);
-              } else {
-                dashboardEvents.push({
-                  type: "showNotes",
-                  contentEntityId: event.notesContentEntityId,
-                  initialEditNoteId: event.initialEditNoteId,
-                  sourceContext: event.sourceContext,
-                } as ExtUIEvent);
-              }
-            } else if (route === "agent-chat") {
-              if (referenceContentId) {
-                const instantExecutePrompt =
-                  event.instantExecute === true
-                    ? event.instantExecutePrompt?.trim() ||
-                      (await this.resolveDefaultInstantExecutePrompt())
-                    : event.instantExecutePrompt;
-
-                dashboardEvents.push({
-                  type: "dashboardMentionRequested",
-                  target: "agent-chat",
-                  contentEntityId: referenceContentId,
-                  contentEntity: getCachedContentEntity(referenceContentId),
-                  editorId: event.initEditor?.editorId,
-                  routing: event.selectorReferenceRouting,
-                  threadId: event.threadId,
-                  messageId: event.messageId,
-                  instantExecute: event.instantExecute,
-                  instantExecutePrompt,
-                  skipIfAgentThreadExists: event.skipIfAgentThreadExists,
-                } as ExtUIEvent);
-              } else {
-                dashboardEvents.push({
-                  type: "dashboardRouteRequested",
-                  route: "agent-chat",
-                  queryMode: "ask",
-                  agentSessionId: event.agentSessionId,
-                  threadId: event.threadId,
-                  messageId: event.messageId,
-                } as ExtUIEvent);
-              }
-            } else if (route === "search") {
-              dashboardEvents.push({
-                type: "dashboardRouteRequested",
-                route: "search",
-                queryMode: "search",
-                searchQuery: event.searchQuery,
-              } as ExtUIEvent);
-            } else if (route === "transcript") {
-              dashboardEvents.push({
-                type: "dashboardRouteRequested",
-                route: "transcript",
-                transcriptContent: event.readerContent,
-              } as ExtUIEvent);
-            }
-
-            this.floatNextOpen =
-              event.floating === true &&
-              canSidebarFloat({
-                ...this.deps,
-                ...this.currentInputs,
-              });
-            try {
-              await emitDashboardEvents(dashboardEvents, event.forceOpen);
-            } finally {
-              this.floatNextOpen = false;
-            }
-          } else if (event.type === "sidebarClose") {
-            agentChatProviderGate.cancel();
-            if (this.state.mode === "sidebar") {
-              await this.setMode("default");
-            }
-          } else if (event.type === "scrollToHighlight") {
-            if (
-              isMobileActionSidebarRuntime({
-                ...this.deps,
-                ...this.currentInputs,
-              }) &&
-              this.state.mode === "sidebar"
-            ) {
-              await this.setMode("default");
-            }
-          }
-        } catch (error) {
-          // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed sidebar action is reported also when the page has closed.
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: `sidebar-event-${event.type}`,
-              errorClass: "red",
-            },
-          });
-          if (!signal.aborted) {
-            this.currentInputs.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: "The sidebar could not complete the action.",
-            });
-          }
-        }
-      }),
+      this.currentInputs.events.listen((event) =>
+        handleSidebarUIEvent(deps, event),
+      ),
     );
   };
 }

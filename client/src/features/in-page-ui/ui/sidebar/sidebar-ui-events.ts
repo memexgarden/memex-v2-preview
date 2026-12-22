@@ -1,0 +1,223 @@
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
+import type { ExtUIEvent } from "@/ui-scripts/types";
+import { hasShortcutSelection } from "../highlighting-tooltip/shortcut-consumers";
+import type { Mode } from "./sidebar-logic";
+import {
+  emitSidebarDashboardEvents,
+  markSidebarDashboardReady,
+} from "./sidebar-dashboard-events";
+import {
+  openSidebarForRequest,
+  type SidebarOpenEventDeps,
+} from "./sidebar-open-event";
+import {
+  addSelectorReference,
+  type SidebarSelectorNoteDeps,
+} from "./sidebar-selector-notes";
+
+/** What the sidebar UI events ask the sidebar Logic to do. */
+export type SidebarUIEventDeps = SidebarOpenEventDeps &
+  SidebarSelectorNoteDeps & {
+    openTagPicker: (options?: { targetElement?: HTMLElement }) => Promise<void>;
+    setDisplayMode: (mode: "sideBySide" | "overlay") => Promise<void>;
+    savePage: () => Promise<boolean>;
+    revealShortcutSaveRibbon: (previousMode: Mode) => Promise<void>;
+    openDashboard: () => Promise<void>;
+    openAskAI: (options?: { shiftKey?: boolean }) => void;
+    /** Whether the sidebar runs as the action sidebar of a phone. */
+    isMobileActionSidebarRuntime: () => boolean;
+  };
+
+function askAIShortcut(deps: SidebarUIEventDeps, shiftKey?: boolean) {
+  if (hasShortcutSelection(deps.getInputs().events)) return;
+
+  const { mode, isFloating, tab } = deps.getState();
+  if (mode === "sidebar" && isFloating && tab === "agent-chat") {
+    return deps.setMode("default");
+  }
+  deps.openAskAI({ shiftKey });
+}
+
+async function runSidebarShortcut(
+  deps: SidebarUIEventDeps,
+  event: Extract<ExtUIEvent, { type: "shortcutTriggered" }>,
+) {
+  const { signal } = deps;
+  switch (event.shortcutId) {
+    case "savePage":
+      if (event.shiftKey) {
+        deps.globalLogic.showCurrentWindowTabImportOverlay();
+        break;
+      }
+
+      {
+        const previousMode = deps.getState().mode;
+        const didSave = await deps.savePage();
+        if (didSave && !signal.aborted) {
+          await deps.revealShortcutSaveRibbon(previousMode);
+        }
+      }
+      break;
+    case "addTag":
+      if (signal.aborted) return;
+      if (!deps.globalLogic.openSaveNotificationTagPicker()) {
+        await deps.openTagPicker();
+      }
+      break;
+    case "askAi":
+      await askAIShortcut(deps, event.shiftKey);
+      break;
+    case "search":
+      if (event.shiftKey) {
+        await deps.openDashboard();
+        break;
+      }
+      await emitSidebarDashboardEvents(deps, {
+        dashboardEvents: [
+          {
+            type: "dashboardRouteRequested",
+            route: "search",
+            queryMode: "search",
+          } as ExtUIEvent,
+        ],
+        forceOpen: true,
+      });
+      if (signal.aborted) return;
+      {
+        const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
+          action: "open-search",
+          url: window.location.href,
+        });
+        if (onboardingSubstepId) {
+          deps.getInputs().events.emitDetached({
+            type: "onboarding_completeSubsteps",
+            substepIds: [onboardingSubstepId],
+          });
+        }
+      }
+      break;
+    case "showNotes": {
+      await emitSidebarDashboardEvents(deps, {
+        dashboardEvents: [
+          {
+            type: "showNotes",
+          } as ExtUIEvent,
+        ],
+        forceOpen: true,
+      });
+      break;
+    }
+    case "showTranscript": {
+      if (signal.aborted) return;
+      await deps.getInputs().events.emit({
+        type: "sidebarOpen",
+        route: "transcript",
+        mode: "sidebar",
+        forceOpen: true,
+      });
+      break;
+    }
+  }
+}
+
+/** Handles one UI event for the sidebar; a failure is reported and shown. */
+export async function handleSidebarUIEvent(
+  deps: SidebarUIEventDeps,
+  event: ExtUIEvent,
+) {
+  const { signal } = deps;
+  try {
+    if (event.type === "dashboardReady" && event.context === "sidebar") {
+      markSidebarDashboardReady(deps);
+      return;
+    }
+
+    if (event.type === "autoHighlightModeChanged") {
+      deps.setState({
+        isAutoHighlightActive: event.isActive,
+      });
+      if (event.isActive && deps.getState().mode !== "ribbon") {
+        await deps.setMode("ribbon");
+      }
+      if (
+        !event.isActive &&
+        deps.getState().mode === "ribbon" &&
+        !deps.globalLogic.state.isMobile
+      ) {
+        await deps.setMode("default");
+      }
+      return;
+    }
+
+    if (event.type === "dashboardPageTagRequested") {
+      await deps.openTagPicker({
+        targetElement: event.targetElement,
+      });
+      return;
+    }
+
+    if (event.type === "dashboardSidebarCloseRequested") {
+      await deps.setMode(
+        (deps.globalLogic.state.isMobile &&
+          deps.getInputs().renderMode === "mobile-browser") ||
+          deps.getInputs().hideMobileActionSidebarOnClose === true
+          ? "hidden"
+          : "default",
+      );
+      return;
+    }
+
+    if (event.type === "dashboardSidebarDisplayModeToggleRequested") {
+      await deps.setDisplayMode(
+        deps.getState().displayMode === "overlay" ? "sideBySide" : "overlay",
+      );
+      return;
+    }
+
+    if (event.type === "shortcutTriggered") {
+      await runSidebarShortcut(deps, event);
+    } else if (event.type === "selectorReferenceAddRequested") {
+      await addSelectorReference(deps, event);
+      return;
+    } else if (event.type === "editorCommandRequested") {
+      if (deps.getState().mode !== "sidebar" || !deps.queue.isReady) {
+        await emitSidebarDashboardEvents(deps, {
+          dashboardEvents: [event],
+          forceOpen: true,
+        });
+      }
+      return;
+    } else if (event.type === "sidebarOpen") {
+      await openSidebarForRequest(deps, event);
+    } else if (event.type === "sidebarClose") {
+      deps.agentChatProviderGate.cancel();
+      if (deps.getState().mode === "sidebar") {
+        await deps.setMode("default");
+      }
+    } else if (event.type === "scrollToHighlight") {
+      if (
+        deps.isMobileActionSidebarRuntime() &&
+        deps.getState().mode === "sidebar"
+      ) {
+        await deps.setMode("default");
+      }
+    }
+  } catch (error) {
+    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed sidebar action is reported also when the page has closed.
+    deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: `sidebar-event-${event.type}`,
+        errorClass: "red",
+      },
+    });
+    if (!signal.aborted) {
+      deps.getInputs().events.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message: "The sidebar could not complete the action.",
+      });
+    }
+  }
+}
