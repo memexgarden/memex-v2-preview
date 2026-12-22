@@ -256,6 +256,7 @@ export class ResourcePickerListLogic extends Logic<
       try {
         await this.currentInputs.onSelectRow?.(row, event);
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the selection is a write of the user that can close this list, so its failure is reported after cleanup.
         this.deps.errorHandling.events.emitDetached({
           type: "captureError",
           error,
