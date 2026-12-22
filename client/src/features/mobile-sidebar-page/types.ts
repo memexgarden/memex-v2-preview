@@ -7,7 +7,7 @@ import type { WebContentType } from "@app/common/features/page-interactions/type
 /** `overlay` on a phone, `side` next to the page on tablets and desktops. */
 export type MobileSidebarLayout = "overlay" | "side";
 
-export interface MobileSidebarPageBridgeTransport extends RpcTransport {
+interface MobileSidebarPageBridgeTransport extends RpcTransport {
   rejectPendingCalls(error: Error): void;
 }
 
@@ -83,7 +83,7 @@ export interface PageHelperScopeAccess {
   onPageSaveSettled(scope: ResolvedMobileSidebarPageScope): void;
 }
 
-export interface MobileSidebarPageBridgeScope extends PageHelperScopeAccess {
+interface MobileSidebarPageBridgeScope extends PageHelperScopeAccess {
   /** The resolved scope of the current page, or null while it resolves. */
   getScope(): ResolvedMobileSidebarPageScope | null;
   /** Title the app reported for the current page, even before its scope resolves. */
