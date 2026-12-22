@@ -28,7 +28,6 @@ import {
   isAuthorizedNewImageLink,
   reserveCreationId,
   canCreateWithId,
-  type ResolvedMobileSidebarPageScope,
 } from "./page-scope";
 import { saveScopedAnnotation } from "../utils/page-bridge/scoped-annotation-save";
 import { createScopedSettingsModule } from "./scoped-settings-module";
@@ -48,6 +47,10 @@ import {
   toModule,
   withoutFields,
 } from "./scoped-module-sanitizers";
+import type {
+  PageHelperScopeAccess,
+  ResolvedMobileSidebarPageScope,
+} from "../types";
 
 type GlobalLogic = OptionsContextType["globalLogic"];
 
@@ -57,19 +60,6 @@ export const MAX_PAGE_HTML_LENGTH = MOBILE_PAGE_CONTENT_MAX_LENGTH;
 const MAX_IMAGE_BASE64_LENGTH = 7_000_000;
 /** Most unused ids `generateContentId` keeps per document. */
 const MAX_MINTED_IDS = 500;
-
-export interface PageHelperScopeAccess {
-  /**
-   * The resolved scope of the document current when the call came in.
-   * Waits a bounded time while it resolves; rejects when the document
-   * changes or the time runs out, never with a later document's scope.
-   */
-  requireScope(): Promise<ResolvedMobileSidebarPageScope>;
-  /** False once the app reported another document or URL. */
-  isCurrentScope(scope: ResolvedMobileSidebarPageScope): boolean;
-  /** The page reports a save that may have saved the page itself. */
-  onPageSaveSettled(scope: ResolvedMobileSidebarPageScope): void;
-}
 
 export function readPageContent(value: unknown): {
   text: string;

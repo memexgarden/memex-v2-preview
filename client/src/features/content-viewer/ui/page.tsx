@@ -23,6 +23,7 @@ import type {
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
 
+import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ViewerYoutubeToolMode } from "../types";
 import {
@@ -49,8 +50,9 @@ import {
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
-type ViewerPageProps = {
+export type ViewerPageProps = {
   context: OptionsContextType;
+  pageBridgeRuntime: PageBridgeRuntime;
   onLastBack?: () => void;
   routeContentId?: string;
   routeUrl?: string;
@@ -73,6 +75,7 @@ function isSelectorEntity(
 
 export const ContentViewerPage: FC<ViewerPageProps> = ({
   context,
+  pageBridgeRuntime,
   onLastBack,
   routeContentId,
   routeUrl,
@@ -400,6 +403,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
             <DocumentRenderer
               key={getDocumentRendererKey(resolution)}
               context={context}
+              pageBridgeRuntime={pageBridgeRuntime}
               resolvedDocument={resolution.resolvedDocument}
               mobileYoutubeReader={mobileYoutubeReader}
               toolMode={toolMode ?? undefined}

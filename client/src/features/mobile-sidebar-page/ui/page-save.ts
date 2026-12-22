@@ -2,8 +2,8 @@ import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-
 import type { OptionsContextType } from "@/options-script/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ResolvedMobileSidebarPageScope } from "../page-bridge/page-scope";
 import { buildSavePageEntity } from "./page-entity-helpers";
+import type { ResolvedMobileSidebarPageScope } from "../types";
 
 /**
  * Saves the page with the page helper's save request. The page's fields

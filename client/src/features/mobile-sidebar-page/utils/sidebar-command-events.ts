@@ -2,8 +2,10 @@ import type { MobileSidebarDrawerAction } from "@/features/mobile-browser/types"
 import type { OptionsContextType } from "@/options-script/types";
 import { resolveUserLibraryIdByAnyId } from "@/ui-scripts/content-entity-cache";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { ResolvedMobileSidebarPageScope } from "../page-bridge/page-scope";
-import type { MobileSidebarLayout } from "../types";
+import type {
+  MobileSidebarLayout,
+  ResolvedMobileSidebarPageScope,
+} from "../types";
 
 type GlobalLogic = OptionsContextType["globalLogic"];
 

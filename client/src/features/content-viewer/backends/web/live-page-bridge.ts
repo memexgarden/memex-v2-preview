@@ -1,11 +1,3 @@
-import { MobileSidebarPageBridge } from "@/features/mobile-sidebar-page/page-bridge";
-import {
-  addLoadedPageItems,
-  createPageScope,
-  getPageIdentity,
-  isEntityOfPage,
-  type ResolvedMobileSidebarPageScope,
-} from "@/features/mobile-sidebar-page/page-bridge/page-scope";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -16,6 +8,11 @@ import {
   type ViewerContentParentBridge,
 } from "../../live-web-bridge";
 import { VIEWER_CONTENT_BRIDGE_SYNC_MODULE } from "../../types";
+import type {
+  MobileSidebarPageBridgeInterface,
+  PageBridgeRuntime,
+  ResolvedMobileSidebarPageScope,
+} from "@/features/mobile-sidebar-page/types";
 
 type LivePageBridgeContext = Pick<
   OptionsContextType,
@@ -40,7 +37,7 @@ const FRAME_ERROR_CONTEXT_MAX_LENGTH = 200;
  */
 export class ViewerLivePageBridge {
   private readonly parentBridge: ViewerContentParentBridge;
-  private readonly pageBridge: MobileSidebarPageBridge;
+  private readonly pageBridge: MobileSidebarPageBridgeInterface;
   private readonly scope: ResolvedMobileSidebarPageScope;
   private pageEntityId: string;
   private isFrameReady = false;
@@ -59,6 +56,7 @@ export class ViewerLivePageBridge {
       iframe: HTMLIFrameElement;
       frameId: string;
       context: LivePageBridgeContext;
+      pageBridgeRuntime: PageBridgeRuntime;
       page: { entity: ContentEntity; sourceUrl: string; title: string };
     },
   ) {
@@ -68,14 +66,14 @@ export class ViewerLivePageBridge {
     });
     this.pageEntityId = deps.page.entity.id;
     this.scope = {
-      ...createPageScope({
+      ...deps.pageBridgeRuntime.createPageScope({
         documentKey: deps.frameId,
         pageUrl: deps.page.sourceUrl,
         title: deps.page.title,
       }),
       pageId: deps.page.entity.id,
     };
-    this.pageBridge = new MobileSidebarPageBridge({
+    this.pageBridge = deps.pageBridgeRuntime.createBridge({
       transport: this.parentBridge.transport,
       context: deps.context,
       scope: {
@@ -171,7 +169,7 @@ export class ViewerLivePageBridge {
         contentEntities: state.contentEntities,
         referencesByContentEntityId: state.referencesByContentEntityId,
       };
-      addLoadedPageItems(state, this.scope);
+      this.deps.pageBridgeRuntime.addLoadedPageItems(state, this.scope);
     }
     return this.scope;
   }
@@ -191,6 +189,7 @@ export class ViewerLivePageBridge {
     scope: ResolvedMobileSidebarPageScope,
   ): void => {
     const { globalLogic, bgModules } = this.deps.context;
+    const { getPageIdentity, isEntityOfPage } = this.deps.pageBridgeRuntime;
     if (
       scope !== this.scope ||
       globalLogic.state.contentEntities[scope.pageId]?.unsaved !== true

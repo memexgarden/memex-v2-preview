@@ -1,6 +1,6 @@
 import { SearchComponent } from "@/features/search/ui/search-container";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
-import { ContentViewerPage } from "@/features/content-viewer/ui/page";
+import { AppContentViewerPage } from "@/features/app-runtime/ui/content-viewer-page";
 import { SharedViewWelcome } from "@/features/views/shared-view-welcome";
 import {
   SharedResourcePage,
@@ -29,7 +29,7 @@ export default function SharedResourcePageRoute(
     <SharedResourcePage
       {...props}
       SearchComponent={SearchComponent}
-      ContentViewerPage={ContentViewerPage}
+      ContentViewerPage={AppContentViewerPage}
       SharedViewWelcome={SharedViewWelcome}
       SharedResultSurface={SharedResultSurface}
     />

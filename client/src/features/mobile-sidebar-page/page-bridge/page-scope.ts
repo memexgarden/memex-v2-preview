@@ -13,49 +13,12 @@ import {
   detectContentType,
   getContentIdForUrl,
 } from "@app/common/features/page-interactions/utils";
-
-/**
- * The page the sidebar view works on, as the app reported it in
- * `MOBILE_SIDEBAR_PAGE_CONTEXT`, and what the page may change. Nothing the
- * page sends adds to it: page state only feeds the rendering cache.
- */
-export interface MobileSidebarPageScope {
-  documentKey: string;
-  pageUrl: string;
-  title: string;
-  /** The page's content entity id, once the sidebar view resolved it. */
-  pageId: string | null;
-  /** Highlights of the page the sidebar view loaded from the backend. */
-  loadedSelectorIds: Set<string>;
-  /** The person's own notes on the page, loaded from the backend. */
-  loadedAnnotationIds: Set<string>;
-  /** Highlights whose id is derived from this page's external id. */
-  verifiedSelectorIds: Set<string>;
-  /** Highlights and notes saved through the bridge in this document. */
-  createdSelectorIds: Set<string>;
-  createdAnnotationIds: Set<string>;
-  /**
-   * Ids `generateContentId` handed out in this document. Each creates one
-   * note or one image, then it is used up.
-   */
-  mintedIds: Set<string>;
-  /** Images uploaded through the bridge in this document. */
-  uploadedImageIds: Set<string>;
-  /**
-   * Handed-out ids a note or image creation used: the same creation may
-   * retry with it until it succeeds, nothing else may use it.
-   */
-  pendingCreationIds: Map<string, "annotation" | "image">;
-}
-
-export type ResolvedMobileSidebarPageScope = MobileSidebarPageScope & {
-  pageId: string;
-};
-
-export type PageScopeState = Pick<
-  ExtGlobalUIState,
-  "contentEntities" | "referencesByContentEntityId" | "user"
->;
+import type {
+  MobileSidebarPageScope,
+  PageIdentity,
+  PageScopeState,
+  ResolvedMobileSidebarPageScope,
+} from "../types";
 
 export function createPageScope(params: {
   documentKey: string;
@@ -351,11 +314,6 @@ export function isSameSiteUrl(url: unknown, pageUrl: string): url is string {
   }
   const pageSite = getSiteButtonSiteOfHost(pageHost);
   return pageSite != null && getSiteButtonSiteOfHost(targetHost) === pageSite;
-}
-
-export interface PageIdentity {
-  type: WebContentType;
-  externalId: string;
 }
 
 /**

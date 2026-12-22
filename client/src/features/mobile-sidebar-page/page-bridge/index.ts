@@ -12,17 +12,17 @@ import {
   type PageHelperAllowedModule,
 } from "@/features/mobile-browser/types";
 import { createRpcClientForModule } from "@/features/web-extension-rpc";
-import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { MobileSidebarPageBridgeTransport } from "../types";
-import {
-  isInPageScope,
-  type ResolvedMobileSidebarPageScope,
-} from "./page-scope";
+import type {
+  MobileSidebarPageBridgeDependencies,
+  MobileSidebarPageBridgeInterface,
+  ResolvedMobileSidebarPageScope,
+  PageHelperScopeAccess,
+} from "../types";
+import { isInPageScope } from "./page-scope";
 import {
   createPageHelperScopedModules,
   readPageContent,
-  type PageHelperScopeAccess,
 } from "./scoped-modules";
 import {
   buildPageStateUpdate,
@@ -39,22 +39,6 @@ const SIDEBAR_TO_PAGE_EVENT_TYPES = new Set<ExtUIEvent["type"]>([
   "annotationVisibilityModeChanged",
 ]);
 
-export interface MobileSidebarPageBridgeScope extends PageHelperScopeAccess {
-  /** The resolved scope of the current page, or null while it resolves. */
-  getScope(): ResolvedMobileSidebarPageScope | null;
-  /** Title the app reported for the current page, even before its scope resolves. */
-  getPageTitle?(): string | null;
-  /** The page helper of the current document said it listens. */
-  isPageHelperReady(): boolean;
-  /** The page says its page is saved; the sidebar view checks that. */
-  onPageReportsSaved(scope: ResolvedMobileSidebarPageScope): void;
-  /**
-   * A page UI event the page helper also sends as a sidebar command:
-   * `event` is the checked event, or null when it was dropped.
-   */
-  onPageSidebarIntent(event: ExtUIEvent | null): void;
-}
-
 /**
  * The sidebar view's side of the bridge to the page helper in the website
  * view, over the app's relay. It serves the page only the scoped modules of
@@ -62,7 +46,9 @@ export interface MobileSidebarPageBridgeScope extends PageHelperScopeAccess {
  * only the page's highlights and notes, and passes only the listed UI events
  * in either direction. No background-module event reaches the page.
  */
-export class MobileSidebarPageBridge implements ReaderDocumentPagePart {
+export class MobileSidebarPageBridge
+  implements ReaderDocumentPagePart, MobileSidebarPageBridgeInterface
+{
   /** The page helper's content-script module. Its answers are untrusted. */
   readonly pageHelper: MobilePageHelperContentScriptInterface;
   private readonly cleanups: Array<() => void> = [];
@@ -72,18 +58,7 @@ export class MobileSidebarPageBridge implements ReaderDocumentPagePart {
   /** Page messages run one after another, in the order they came. */
   private pageMessages: Promise<void> = Promise.resolve();
 
-  constructor(
-    private readonly deps: {
-      /**
-       * The app's relay here; the desktop viewer passes its iframe's
-       * postMessage transport.
-       */
-      transport: MobileSidebarPageBridgeTransport;
-      context: Pick<OptionsContextType, "bgModules" | "globalLogic" | "events">;
-      scope: MobileSidebarPageBridgeScope;
-      reportError(error: unknown, context: string): void;
-    },
-  ) {
+  constructor(private readonly deps: MobileSidebarPageBridgeDependencies) {
     // An unanswered call fails after the timeout and is forgotten.
     this.pageHelper = createRpcClientForModule<
       Record<

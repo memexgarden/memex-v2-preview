@@ -28,6 +28,11 @@ export type WebDocumentRendererLogicDependencies = Pick<
   "context" | "resolvedDocument" | "onDocumentRendered"
 >;
 
+type WebDocumentRendererLogicStaticDependencies = Pick<
+  WebDocumentRendererProps,
+  "pageBridgeRuntime"
+>;
+
 type WebResolvedDocument = WebDocumentRendererProps["resolvedDocument"];
 
 export interface WebDocumentRendererLogicState {
@@ -87,7 +92,9 @@ function buildLiveProxyFrameUrl(params: {
 }
 
 export class WebDocumentRendererLogic extends Logic<
-  {} & { initialInputs: WebDocumentRendererLogicDependencies },
+  WebDocumentRendererLogicStaticDependencies & {
+    initialInputs: WebDocumentRendererLogicDependencies;
+  },
   WebDocumentRendererLogicState
 > {
   readonly inlineDocumentRef: { current: HTMLDivElement | null } = {
@@ -118,7 +125,9 @@ export class WebDocumentRendererLogic extends Logic<
   > | null = null;
 
   constructor(
-    deps: {} & { initialInputs: WebDocumentRendererLogicDependencies },
+    deps: WebDocumentRendererLogicStaticDependencies & {
+      initialInputs: WebDocumentRendererLogicDependencies;
+    },
   ) {
     super({
       deps,
@@ -429,6 +438,7 @@ export class WebDocumentRendererLogic extends Logic<
       iframe,
       frameId,
       context: this.getBridgeContext(),
+      pageBridgeRuntime: this.deps.pageBridgeRuntime,
       page: {
         entity: resolvedDocument.entity,
         sourceUrl: resolvedDocument.sourceUrl,
