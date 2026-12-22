@@ -11,7 +11,7 @@ export interface ResultCardHoverControlsState {
  * controls have mounted. It lives apart from the card's state, so a hover
  * renders only the parts that read it, not the card.
  */
-export class ResultCardHoverControlsLogic extends LogicPlugin<
+export class ResultCardHoverControlsPlugin extends LogicPlugin<
   Record<string, never>,
   ResultCardHoverControlsState
 > {

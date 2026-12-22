@@ -5,7 +5,7 @@ import type {
   ResultCardLogicState,
 } from "./logic-state";
 import { createResultCardMountState } from "./mount-state";
-import { ResultCardHoverControlsLogic } from "./result-card-hover-controls-logic";
+import { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-logic";
 import { MenuCreateHandle } from "@/features/core/ui/components/responsive-menu";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { createResultCardParts } from "./result-card-parts";
@@ -15,7 +15,7 @@ export class ResultCardShellLogic extends Logic<
   ResultCardLogicState,
   never,
   {
-    hoverControls: ResultCardHoverControlsLogic;
+    hoverControls: ResultCardHoverControlsPlugin;
   }
 > {
   /** Ties the card's detached `MenuTrigger` to its action menu root. */
@@ -147,7 +147,7 @@ export class ResultCardShellLogic extends Logic<
       deps,
       initialState: createResultCardMountState(deps.initialInputs),
       plugins: {
-        hoverControls: () => new ResultCardHoverControlsLogic({}),
+        hoverControls: () => new ResultCardHoverControlsPlugin({}),
       },
     });
   }

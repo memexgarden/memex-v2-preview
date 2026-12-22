@@ -18,7 +18,7 @@ export interface SearchFilterFoldingDependencies {
  * Which filter sidebar groups and sections are folded. It lives apart from the
  * search state so that a fold toggle rerenders only the fold-dependent UI.
  */
-export class SearchFilterFoldingLogic extends LogicPlugin<
+export class SearchFilterFoldingPlugin extends LogicPlugin<
   SearchFilterFoldingDependencies,
   SearchFilterFoldingState
 > {

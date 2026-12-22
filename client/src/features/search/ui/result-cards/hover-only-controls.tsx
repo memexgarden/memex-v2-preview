@@ -3,7 +3,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useMediaQuery } from "@/features/core/ui/coss/use-media-query";
-import type { ResultCardHoverControlsLogic } from "./result-card-hover-controls-logic";
+import type { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-logic";
 
 /** Where the cluster shows without hover, as its last two classes say. */
 const SHOWS_WITHOUT_HOVER_QUERY = "(hover: none), (pointer: coarse)";
@@ -19,7 +19,7 @@ export function ResultCardHoverOnlyControls({
   mountsAtOnce,
   children,
 }: {
-  hoverControls: ResultCardHoverControlsLogic;
+  hoverControls: ResultCardHoverControlsPlugin;
   /** The card is keyboard-focused, its menu is open, or it uses the touch action sheet. */
   mountsAtOnce: boolean;
   children: ReactNode;

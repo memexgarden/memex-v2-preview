@@ -1,5 +1,5 @@
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
-import { SearchFilterFoldingLogic } from "./filter-folding-logic";
+import { SearchFilterFoldingPlugin } from "./filter-folding-logic";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
@@ -118,7 +118,7 @@ export class SearchLogic extends Logic<
         // Start with My Library, Filters, and Search Terms open.
         // The other sections start collapsed.
         filterFolding: () =>
-          new SearchFilterFoldingLogic({
+          new SearchFilterFoldingPlugin({
             initialCollapsedGroups: DEFAULT_COLLAPSED_FILTER_GROUPS,
             initialCollapsedSections: DEFAULT_COLLAPSED_FILTER_SECTIONS,
           }),

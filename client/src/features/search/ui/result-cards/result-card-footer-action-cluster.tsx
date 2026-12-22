@@ -1,6 +1,6 @@
 import type { ResultCardNotesAction } from "./result-card-types";
 import type { ResultCardLogicState } from "./logic-state";
-import type { ResultCardHoverControlsLogic } from "./result-card-hover-controls-logic";
+import type { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-logic";
 import type { ResultCardViewMode } from "./logic-state";
 import { type ListMenuItem } from "./action-menu-overlays";
 import { LazyResultCardActionMenu } from "./lazy-overlays";
@@ -28,7 +28,7 @@ export const ResultCardFooterActionCluster = ({
   bgModules,
 }: {
   viewMode: ResultCardViewMode | undefined;
-  hoverControls: ResultCardHoverControlsLogic;
+  hoverControls: ResultCardHoverControlsPlugin;
   isSelected: boolean | undefined;
   state: ResultCardLogicState;
   hasDashboardActionSheet: boolean;
