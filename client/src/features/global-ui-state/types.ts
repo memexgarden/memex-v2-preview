@@ -234,3 +234,5 @@ export interface FullScreenOverlayStoreContract {
   getSnapshot(): FullScreenOverlayState;
   subscribe(listener: () => void): () => void;
 }
+
+export type { ContentScriptGlobalUILogic } from "./ui/content-script-logic";
