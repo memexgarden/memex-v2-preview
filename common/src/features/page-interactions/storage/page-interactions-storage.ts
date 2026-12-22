@@ -45,6 +45,8 @@ export interface DeletePageForUserResult {
 
 type PageInteractionsStorageDeps = CommonStorageModuleDeps & {
   searchRetrievalExecutor?: SearchRetrievalExecutor;
+  /** The backend moves page bodies out of the metadata before each write. */
+  metadataWrites?: entityWrites.ContentEntityMetadataWrites;
 };
 
 export class PageInteractionsStorage {
@@ -52,6 +54,10 @@ export class PageInteractionsStorage {
 
   private get client() {
     return this.deps.storage;
+  }
+
+  private get writes() {
+    return this.deps.metadataWrites ?? entityWrites;
   }
 
   private withDb<Rest extends unknown[], Result>(
@@ -132,7 +138,7 @@ export class PageInteractionsStorage {
   }
 
   createContentEntity(...args: Args<typeof entityWrites.createContentEntity>) {
-    return entityWrites.createContentEntity(this.client, ...args);
+    return this.writes.createContentEntity(this.client, ...args);
   }
 
   getContentEntityOwnershipForSave(
@@ -150,7 +156,7 @@ export class PageInteractionsStorage {
   updateContentEntityMetadataRecord(
     ...args: Args<typeof entityWrites.updateContentEntityMetadataRecord>
   ) {
-    return entityWrites.updateContentEntityMetadataRecord(this.client, ...args);
+    return this.writes.updateContentEntityMetadataRecord(this.client, ...args);
   }
 
   createUserLibraryEntry(
@@ -183,7 +189,9 @@ export class PageInteractionsStorage {
     return selectors.writeSelectorTargetRelationship(this.client, ...args);
   }
 
-  updateContentEntity = this.withDb(entityWrites.updateContentEntity);
+  updateContentEntity = (
+    ...args: Args<typeof entityWrites.updateContentEntity>
+  ) => this.writes.updateContentEntity(this.client, ...args);
 
   getContentEntityMetadataForPatch(
     ...args: Args<typeof entityWrites.getContentEntityMetadataForPatch>
@@ -194,13 +202,13 @@ export class PageInteractionsStorage {
   updateContentEntityMetadataPatch(
     ...args: Args<typeof entityWrites.updateContentEntityMetadataPatch>
   ) {
-    return entityWrites.updateContentEntityMetadataPatch(this.client, ...args);
+    return this.writes.updateContentEntityMetadataPatch(this.client, ...args);
   }
 
   patchContentEntityMediaEntry(
     ...args: Args<typeof entityWrites.patchContentEntityMediaEntry>
   ) {
-    return entityWrites.patchContentEntityMediaEntry(this.client, ...args);
+    return this.writes.patchContentEntityMediaEntry(this.client, ...args);
   }
 
   setContentEntityMetadataStatus = this.withDb(

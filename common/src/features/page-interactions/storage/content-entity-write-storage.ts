@@ -16,6 +16,15 @@ import {
 } from "../utils/content-entity-row-normalization";
 import { SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID } from "./content-entity-query-storage";
 
+/** Each write of `content_entities.metadata` that a caller gives as a whole. */
+export interface ContentEntityMetadataWrites {
+  createContentEntity: typeof createContentEntity;
+  updateContentEntity: typeof updateContentEntity;
+  updateContentEntityMetadataRecord: typeof updateContentEntityMetadataRecord;
+  updateContentEntityMetadataPatch: typeof updateContentEntityMetadataPatch;
+  patchContentEntityMediaEntry: typeof patchContentEntityMediaEntry;
+}
+
 function toSerializableJsonObject<T extends Record<string, unknown>>(
   value: T,
   context: string,
