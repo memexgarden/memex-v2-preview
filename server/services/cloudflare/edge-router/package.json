@@ -1,0 +1,13 @@
+{
+  "license": "MIT",
+  "name": "memex-edge-router",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./worker": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@app/common": "workspace:*"
+  }
+}

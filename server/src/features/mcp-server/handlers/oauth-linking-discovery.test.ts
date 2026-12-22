@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchPublicGatewayRequest } from "../../../../services/cloudflare/edge-router/src/index";
+import { fetchPublicGatewayRequest } from "memex-edge-router/worker";
 import { extractResourceMetadataUrl } from "./oauth-linking-test-helpers";
 import {
   clearMcpOAuthEnvForEachTest,

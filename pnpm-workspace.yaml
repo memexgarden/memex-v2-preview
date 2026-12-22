@@ -1,5 +1,7 @@
 packages:
   - server/services/railway/provider-runtime
+  - server/services/cloudflare/edge-router
+  - server/services/cloudflare/web-static-assets
   - client
   - common
   - server

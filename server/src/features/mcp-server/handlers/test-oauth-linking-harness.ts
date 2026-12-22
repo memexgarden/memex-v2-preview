@@ -6,9 +6,9 @@ import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { SelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
 import { createPublicGatewayRuntime } from "~/features/self-hosting/runtime/public-gateway-runtime";
 import { McpServerLogic } from "../utils/mcp-server";
-import { fetchPublicGatewayRequest } from "../../../../services/cloudflare/edge-router/src/index";
+import { fetchPublicGatewayRequest } from "memex-edge-router/worker";
 // @ts-expect-error Cloudflare worker entrypoint is plain ESM JS without declaration files.
-import webStaticAssetsWorker from "../../../../services/cloudflare/web-static-assets/src/index.js";
+import webStaticAssetsWorker from "memex-web-static-assets/worker";
 import { InMemoryMcpOAuthStorage } from "./test-oauth-linking-storage";
 
 export const HOSTED_ORIGIN = "https://memex.garden";
