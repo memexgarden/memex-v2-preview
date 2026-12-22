@@ -4,7 +4,14 @@ import {
   createNativeAuthSessionStorageScope,
 } from ".";
 
-const session = { accessToken: "access", refreshToken: "refresh" };
+const session = {
+  accessToken: "access",
+  refreshToken: "refresh",
+  expiresAt: null,
+  tokenType: null,
+  providerToken: null,
+  providerRefreshToken: null,
+};
 
 function setup() {
   const items = new Map<string, string>();
