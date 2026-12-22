@@ -418,10 +418,10 @@ export class PerformanceCardLogic extends Logic<
       values: { ...draftValues },
     };
 
-    // User write: let the PUT finish even if the view unmounts (Rule W).
     await this.executeTask("apply", async () => {
       try {
         const session = await this.currentInputs.auth.refreshIdToken();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user applied these settings, so the save finishes after the view closes.
         const response = await this.deps.adminUpdate.savePerformance({
           publicOrigin,
           accessToken: session.accessToken,

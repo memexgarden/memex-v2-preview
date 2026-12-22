@@ -138,6 +138,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
     });
     await this.executeTask("update", async () => {
       const accessToken = await this.getAccessToken();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user made this choice, so the save finishes after the overlay closes.
       await this.deps.adminUpdate.saveChoice({
         publicOrigin: this.getPublicOrigin(),
         accessToken,
@@ -146,6 +147,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
           dismissedVersion: null,
         },
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this update, so the request is sent after the overlay closes.
       await this.deps.adminUpdate.requestUpdate({
         publicOrigin: this.getPublicOrigin(),
         accessToken,
@@ -168,6 +170,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
     });
     await this.executeTask("continue", async () => {
       const accessToken = await this.getAccessToken();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user made this choice, so the save finishes after the overlay closes.
       await this.deps.adminUpdate.saveChoice({
         publicOrigin: this.getPublicOrigin(),
         accessToken,
