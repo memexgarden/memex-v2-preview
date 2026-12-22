@@ -410,7 +410,7 @@ export class GlobalUIBootController {
           (options.requireFullTags !== true ||
             bootResources.tagsIncluded !== false)
             ? bootResources
-            : // oxlint-disable-next-line architecture/logic-signal -- Rule W: a restarted Logic waits for this shared load through loadLibraryResourcesPromise, so the read must finish after cleanup.
+            : // oxlint-disable-next-line architecture/logic-signal -- This read is not cancelled because a restarted Logic that loads again without `force` waits for it through loadLibraryResourcesPromise.
               await this.deps.bgModules.libraryResources.listResources({
                 scope: { type: "currentUser" },
               });
