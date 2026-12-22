@@ -256,6 +256,7 @@ import { createSearchDashboardPersistence } from "./search-dashboard-persistence
 import { createSearchContainerWidth } from "./search-container-width";
 import { createSearchViewSettings } from "./search-view-settings";
 import { createSearchRelatedContent } from "./search-related-content";
+import { createSearchResultProcessing } from "./search-result-processing";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -346,8 +347,13 @@ export class SearchLogic extends Logic<
     ...this.core,
     runtime: this.runtime,
     hydrateMissingTagEntities: (...args) =>
-      this.hydrateMissingTagEntities(...args),
+      this.results.hydrateMissingTagEntities(...args),
     streams: () => this.streams,
+  });
+  private readonly results = createSearchResultProcessing({
+    ...this.core,
+    runtime: this.runtime,
+    related: () => this.related,
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -3686,7 +3692,7 @@ export class SearchLogic extends Logic<
               event.meta?.returnedCount ?? event.results.length;
             const hasMore =
               event.meta?.hasMore ?? returnedCount >= requestParams.limit;
-            const processed = this.processSearchResults(
+            const processed = this.results.processSearchResults(
               event.results,
               options.query,
               options.searchId,
@@ -3827,7 +3833,7 @@ export class SearchLogic extends Logic<
             hasProcessedInitialResults = true;
             resolveInitialResults();
             if (!event.browseDetailsFollow) {
-              this.hydrateSearchResultOptionalData({
+              this.results.hydrateSearchResultOptionalData({
                 results: processed.results,
                 referencedEntities: event.referencedEntities,
                 searchId: options.searchId,
@@ -3891,7 +3897,7 @@ export class SearchLogic extends Logic<
             event.type === "chunk_contexts" &&
             options.searchId === this.runtime.latestSearchId
           ) {
-            const updatedResultIds = this.applyStreamedChunkContexts({
+            const updatedResultIds = this.results.applyStreamedChunkContexts({
               chunkContextsByResultId: event.chunkContextsByResultId,
               chunkMatchContextsByResultId: event.chunkMatchContextsByResultId,
               query: options.query,
@@ -4332,7 +4338,11 @@ export class SearchLogic extends Logic<
       params.offset,
       params.offset + DEFAULT_SEARCH_LIMIT,
     );
-    const processed = this.processSearchResults(page, "", params.searchId);
+    const processed = this.results.processSearchResults(
+      page,
+      "",
+      params.searchId,
+    );
     if (!processed || params.searchId !== this.runtime.latestSearchId) {
       return;
     }
@@ -4356,7 +4366,7 @@ export class SearchLogic extends Logic<
           scopedReferences.referencesByContentEntityId,
         errorMessage: null,
       });
-      this.hydrateSearchResultOptionalData({
+      this.results.hydrateSearchResultOptionalData({
         results: processed.results,
         searchId: params.searchId,
       });
@@ -4379,7 +4389,7 @@ export class SearchLogic extends Logic<
         ...scopedReferences.referencesByContentEntityId,
       },
     });
-    this.hydrateSearchResultOptionalData({
+    this.results.hydrateSearchResultOptionalData({
       results: processed.results,
       searchId: params.searchId,
     });
@@ -5810,297 +5820,6 @@ export class SearchLogic extends Logic<
       throw e;
     }
   };
-
-  private async hydrateMissingTagEntities(
-    entities: ContentEntity[],
-    searchId: number,
-  ): Promise<void> {
-    const signal = this.signal;
-    if (signal.aborted) {
-      return;
-    }
-
-    const existingTagEntities =
-      this.deps.globalLogic.plugins.tags.state.tagEntities ?? {};
-    const missingTagIds = Array.from(
-      new Set(entities.flatMap((entity) => entity.tag_ids ?? [])),
-    ).filter((tagId) => existingTagEntities[tagId] == null);
-
-    if (missingTagIds.length === 0) {
-      return;
-    }
-
-    const fetchedTags =
-      await this.deps.bgModules.pageInteractions.getTagEntities({
-        tag_ids: missingTagIds,
-      });
-    if (
-      signal.aborted ||
-      fetchedTags.length === 0 ||
-      searchId !== this.runtime.latestSearchId
-    ) {
-      return;
-    }
-
-    const nextTagEntities = {
-      ...(this.deps.globalLogic.plugins.tags.state.tagEntities ?? {}),
-    };
-    for (const tag of fetchedTags) {
-      nextTagEntities[tag.id] = tag;
-    }
-
-    this.deps.globalLogic.plugins.tags.cacheTagEntities(
-      Object.values(nextTagEntities),
-    );
-  }
-
-  private hydrateSearchResultOptionalData(params: {
-    results: SearchResultEntity[];
-    extraEntities?: ContentEntity[];
-    referencedEntities?: ContentEntity[];
-    searchId: number;
-  }): void {
-    if (
-      this.signal.aborted ||
-      params.searchId !== this.runtime.latestSearchId
-    ) {
-      return;
-    }
-
-    const nestedTargetEntities = collectNestedTargetEntities(
-      params.results,
-      params.extraEntities,
-      params.referencedEntities,
-    );
-    void this.hydrateMissingTagEntities(
-      [
-        ...params.results,
-        ...(params.extraEntities ?? []),
-        ...(params.referencedEntities ?? []),
-        ...nestedTargetEntities,
-      ],
-      params.searchId,
-    ).catch((error) => {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-result-tag-hydration-failed",
-          errorClass: "yellow",
-        },
-      });
-      this.deps.services.logger.error(
-        "Failed to hydrate tag entities for search results",
-        { error },
-      );
-    });
-    this.related.hydrateSearchResultRelationships({
-      results: params.results,
-      searchId: params.searchId,
-    });
-  }
-
-  private processSearchResults(
-    results: ContentEntity[],
-    query: string,
-    searchId: number,
-    extraEntities?: ContentEntity[],
-    referencedEntities?: ContentEntity[],
-    referencesByResultId?: ReferencesByResultId,
-    // This method leaves referenced tags uncached. The browse stream
-    // adds tags to the global cache separately.
-    referencedTags?: TagEntity[],
-    chunkContextsByResultId?: SearchChunkContextsByResultId,
-    chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId,
-  ): {
-    results: SearchResultEntity[];
-    snippets: Record<string, SearchSnippet[]>;
-  } | null {
-    results = results.filter((result) => {
-      if (!isRenderableSearchResultEntity(result)) {
-        return false;
-      }
-
-      if (result.type === "transcribedMedia") {
-        return (
-          (result as TranscribedMediaContentEntity).metadata
-            .host_content_type !== "twitter-tweet"
-        );
-      }
-      return true;
-    });
-
-    if (searchId !== this.runtime.latestSearchId) {
-      return null;
-    }
-
-    if (
-      referencesByResultId != null &&
-      Object.keys(referencesByResultId).length > 0
-    ) {
-      const nextReferencesByResultId = Object.fromEntries(
-        Object.entries(referencesByResultId).map(
-          ([contentEntityId, referenceMap]) => [
-            contentEntityId,
-            {
-              contentEntityIds: toContentEntityReferences(
-                getContentEntityReferenceIds(referenceMap?.contentEntityIds),
-              ),
-              tagIds: referenceMap?.tagIds ?? [],
-            },
-          ],
-        ),
-      );
-      this.setState({
-        searchResultReferencesByContentEntityId: {
-          ...this.state.searchResultReferencesByContentEntityId,
-          ...nextReferencesByResultId,
-        },
-      });
-    }
-
-    const nestedTargetEntities = collectNestedTargetEntities(
-      results,
-      extraEntities,
-    );
-
-    const resultsWithChunkContext = results.map((result) => {
-      const typedResult = result as SearchResultEntity;
-      return {
-        ...result,
-        searchChunkContext:
-          chunkContextsByResultId?.[result.id] ??
-          typedResult.searchChunkContext ??
-          chunkMatchContextsByResultId?.[result.id]?.[0] ??
-          typedResult.searchChunkMatches?.[0],
-        searchChunkMatches:
-          chunkMatchContextsByResultId?.[result.id] ??
-          typedResult.searchChunkMatches,
-      };
-    }) as SearchResultEntity[];
-
-    this.deps.globalLogic.addContentEntitiesToCache(resultsWithChunkContext);
-    if (extraEntities && extraEntities.length > 0) {
-      this.deps.globalLogic.addContentEntitiesToCache(extraEntities);
-    }
-    if (
-      referencedEntities?.length ||
-      (referencesByResultId && Object.keys(referencesByResultId).length > 0)
-    ) {
-      const normalizedReferencesByResultId = Object.fromEntries(
-        Object.entries(referencesByResultId ?? {}).map(
-          ([contentEntityId, referenceMap]) => [
-            contentEntityId,
-            {
-              contentEntityIds: toContentEntityReferences(
-                getContentEntityReferenceIds(referenceMap?.contentEntityIds),
-              ),
-              tagIds: referenceMap?.tagIds ?? [],
-            },
-          ],
-        ),
-      );
-      this.deps.globalLogic.addContentEntitiesAndReferencesToCache({
-        entities: referencedEntities ?? [],
-        referencesByContentEntityId: normalizedReferencesByResultId,
-      });
-    }
-    if (nestedTargetEntities.length > 0) {
-      this.deps.globalLogic.addContentEntitiesToCache(nestedTargetEntities);
-    }
-
-    const snippets: Record<string, SearchSnippet[]> = {};
-
-    if (query) {
-      for (const result of resultsWithChunkContext) {
-        const resultSnippets = computeSearchResultSnippets(result, query);
-        if (resultSnippets !== undefined) {
-          snippets[result.id] = resultSnippets;
-        }
-      }
-    }
-
-    if (searchId !== this.runtime.latestSearchId) {
-      return null;
-    }
-
-    return { results: resultsWithChunkContext, snippets };
-  }
-
-  private applyStreamedChunkContexts(params: {
-    chunkContextsByResultId?: SearchChunkContextsByResultId;
-    chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId;
-    query: string;
-    searchId: number;
-  }): string[] {
-    if (
-      this.signal.aborted ||
-      params.searchId !== this.runtime.latestSearchId
-    ) {
-      return [];
-    }
-
-    const hasChunkContexts =
-      params.chunkContextsByResultId != null &&
-      Object.keys(params.chunkContextsByResultId).length > 0;
-    const hasChunkMatchContexts =
-      params.chunkMatchContextsByResultId != null &&
-      Object.keys(params.chunkMatchContextsByResultId).length > 0;
-    if (!hasChunkContexts && !hasChunkMatchContexts) {
-      return [];
-    }
-
-    const updatedResultIds: string[] = [];
-    let nextSnippets: Record<string, SearchSnippet[]> | undefined;
-
-    const nextFilteredResults = this.state.filteredResults.map((result) => {
-      const incomingChunkMatches =
-        params.chunkMatchContextsByResultId?.[result.id];
-      const incomingChunkContext =
-        params.chunkContextsByResultId?.[result.id] ??
-        incomingChunkMatches?.[0];
-      if (incomingChunkMatches == null && incomingChunkContext == null) {
-        return result;
-      }
-
-      const nextSearchChunkMatches =
-        incomingChunkMatches ?? result.searchChunkMatches;
-      const nextSearchChunkContext =
-        incomingChunkContext ??
-        result.searchChunkContext ??
-        nextSearchChunkMatches?.[0];
-      const updatedResult: SearchResultEntity = {
-        ...result,
-        searchChunkContext: nextSearchChunkContext,
-        searchChunkMatches: nextSearchChunkMatches,
-      };
-      updatedResultIds.push(result.id);
-
-      if (params.query) {
-        const resultSnippets = computeSearchResultSnippets(
-          updatedResult,
-          params.query,
-        );
-        if (resultSnippets !== undefined) {
-          nextSnippets ??= { ...this.state.snippets };
-          nextSnippets[result.id] = resultSnippets;
-        }
-      }
-
-      return updatedResult;
-    });
-
-    if (updatedResultIds.length === 0) {
-      return [];
-    }
-
-    this.setState({
-      filteredResults: nextFilteredResults,
-      ...(nextSnippets != null ? { snippets: nextSnippets } : {}),
-    });
-
-    return updatedResultIds;
-  }
 
   deleteEntity = async (
     entityId: string,
