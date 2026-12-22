@@ -361,15 +361,16 @@ async function findPostJob(
           },
         );
     } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed job lookup is reported also when the page has closed.
-      deps.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "reader-sidebar:find-post-transcription-job",
-          errorClass: "red",
-        },
-      });
+      if (!deps.signal.aborted) {
+        deps.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "reader-sidebar:find-post-transcription-job",
+            errorClass: "red",
+          },
+        });
+      }
       throw error;
     }
     if (jobId != null) {

@@ -442,4 +442,38 @@ describe("ReaderSidebarLogic post video transcript", () => {
     expect(sidebar.logic.state.showTranscript).toBe("running");
     expect(sidebar.logic.state.error).toBeNull();
   });
+
+  it("reports a failed job lookup, but not after the sidebar disconnects", async () => {
+    const lookUpJob = async (options: { disconnect: boolean }) => {
+      const sidebar = createReaderSidebar({
+        readerContent: {
+          type: "twitter-video-transcript",
+          sourceUrl: TWEET_URL,
+        },
+      });
+      const lookup = Promise.withResolvers<string | null>();
+      sidebar.pageInteractions.getActiveContentProcessingJobIdForContentEntity.mockReturnValue(
+        lookup.promise,
+      );
+      const initialized = sidebar.logic.initialize();
+      await waitUntil(
+        () =>
+          sidebar.pageInteractions
+            .getActiveContentProcessingJobIdForContentEntity.mock.calls
+            .length === 1,
+      );
+      if (options.disconnect) sidebar.logic.disconnect();
+      lookup.reject(new Error("Failed to fetch"));
+      await initialized;
+      return sidebar.capturedErrors;
+    };
+
+    expect(await lookUpJob({ disconnect: false })).toMatchObject([
+      {
+        type: "captureError",
+        options: { context: "reader-sidebar:find-post-transcription-job" },
+      },
+    ]);
+    expect(await lookUpJob({ disconnect: true })).toEqual([]);
+  });
 });

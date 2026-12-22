@@ -472,7 +472,7 @@ export class ReaderSidebarLogic extends Logic<
           );
         }
       } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed copy is reported also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, so its failure is reported also when the reader closed meanwhile.
         this.deps.api.background.errorHandling.events.emitDetached({
           type: "captureError",
           error,
