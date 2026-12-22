@@ -9,7 +9,7 @@ import type {
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { ReaderSidebarContent } from "../types";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
+import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/current-tweet-video";
 import {
   findCurrentSocialPostVideoElement,
   isTranscribedSocialVideoPostType,

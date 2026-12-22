@@ -52,9 +52,9 @@ import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/ext
 import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/content-script/command-bridge";
 import {
   extractVideoMetadata,
-  findCurrentTweetVideoElement,
   getVideoTranscriptionLookupKeys,
 } from "@/features/media-transcription/utils/video-metadata";
+import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/current-tweet-video";
 import { ContentPageSiteToolsLogic } from "@/features/webmcp/content-script";
 import { bindScrollbarPreference } from "@/features/ui-scrollbars/preference";
 

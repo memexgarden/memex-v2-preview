@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
+import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/current-tweet-video";
 import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const useCurrentPostVideoPresence = ({
