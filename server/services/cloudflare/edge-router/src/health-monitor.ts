@@ -1,7 +1,7 @@
 import {
   HEALTH_PROBE_TIMEOUT_MS,
   type HealthMonitorHttpServiceInterface,
-} from "./health-monitor-http-service";
+} from "./features/edge-router/types";
 
 export interface HealthMonitorEnv {
   AUTH_ORIGIN: string;

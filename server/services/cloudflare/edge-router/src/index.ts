@@ -1,10 +1,10 @@
 import releaseVersion from "../../../../../config/release-version.json";
 import alwaysOnFunctionNames from "../../../railway/functions/always-on.json";
-import { buildMemexInstanceDiscovery } from "../../../../../common/src/features/self-hosting/discovery";
+import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/discovery";
 import {
   MEMEX_PUBLIC_ENDPOINT_PATHS,
   resolveMemexPublicEndpoints,
-} from "../../../../../common/src/features/self-hosting/endpoints";
+} from "@app/common/features/self-hosting/endpoints";
 import {
   hasPublicGatewayImageTransformQuery,
   isPublicGatewayPathAtOrBelow,
@@ -13,10 +13,10 @@ import {
   resolveParakeetModelArtifactPath,
   resolvePublicGatewayOAuthWellKnownRoute,
   resolvePublicGatewayRoute,
-} from "../../../../../common/src/features/self-hosting/public-gateway-routes";
-import { renderMemexRuntimeConfigScript } from "../../../../../common/src/features/self-hosting/runtime-config";
+} from "@app/common/features/self-hosting/public-gateway-routes";
+import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/runtime-config";
 import { checkCoreServicesHealth } from "./health-monitor";
-import { HealthMonitorHttpService } from "./health-monitor-http-service";
+import { createHealthMonitorHttpService } from "./features/core/live/create-health-monitor-http-service";
 import { answerLegacyApiRequest, upgradeLegacyApiRequest } from "./legacy-api";
 import { handleViewerProxyRequest, VIEWER_PROXY_PATH } from "./viewer-proxy";
 
@@ -648,7 +648,7 @@ export default {
   scheduled: async (_controller: unknown, env: Env): Promise<void> => {
     const [warmUpResult, healthResult] = await Promise.allSettled([
       warmUpSearchFunction(env),
-      checkCoreServicesHealth(env, new HealthMonitorHttpService()),
+      checkCoreServicesHealth(env, createHealthMonitorHttpService()),
     ]);
 
     if (warmUpResult.status === "rejected") {
