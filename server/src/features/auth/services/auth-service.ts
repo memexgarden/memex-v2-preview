@@ -47,36 +47,38 @@ function normalizeImageContentType(contentType: string | null): string | null {
 
 export class AuthService implements AuthServiceInterface {
   constructor(
-    private readonly fetchFn: typeof fetch,
-    private readonly googleOAuthConfig: {
-      clientId: string;
-      clientSecret: string;
-    } = { clientId: "", clientSecret: "" },
+    private readonly deps: {
+      fetch: typeof globalThis.fetch;
+      googleOAuth: { clientId: string; clientSecret: string };
+    },
   ) {}
 
   async refreshGoogleProviderToken(
     refreshToken: string,
   ): Promise<GoogleProviderTokenRefresh> {
-    const clientId = this.googleOAuthConfig.clientId.trim();
-    const clientSecret = this.googleOAuthConfig.clientSecret.trim();
+    const clientId = this.deps.googleOAuth.clientId.trim();
+    const clientSecret = this.deps.googleOAuth.clientSecret.trim();
     if (!clientId || !clientSecret) {
       throw new Error(
         "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required for YouTube subscription sync",
       );
     }
 
-    const response = await this.fetchFn("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
+    const response = await this.deps.fetch(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+        }),
       },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
-      }),
-    });
+    );
     const body = (await response.json().catch(() => null)) as {
       access_token?: unknown;
       refresh_token?: unknown;
@@ -102,7 +104,7 @@ export class AuthService implements AuthServiceInterface {
   }
 
   async fetchSignupAvatar(sourceUrl: string): Promise<SignupAvatarAsset> {
-    const response = await this.fetchFn(sourceUrl, {
+    const response = await this.deps.fetch(sourceUrl, {
       headers: SIGNUP_AVATAR_REQUEST_HEADERS,
     });
 

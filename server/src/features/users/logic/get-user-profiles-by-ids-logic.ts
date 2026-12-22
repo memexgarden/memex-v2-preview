@@ -2,16 +2,22 @@ import type {
   GetUserProfilesByIdsInput,
   GetUserProfilesByIdsOutput,
 } from "@app/common/features/users/cloud-functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "~/features/core/storage/types";
 
 const MAX_USER_PROFILES_PER_REQUEST = 100;
 
-export class GetUserProfilesByIdsLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "user">;
-    },
-  ) {}
+type GetUserProfilesByIdsDeps = {
+  storage: Pick<BackendStorageModules, "user">;
+};
+
+export class GetUserProfilesByIdsLogic extends Logic<
+  GetUserProfilesByIdsDeps,
+  Record<string, never>
+> {
+  constructor(deps: GetUserProfilesByIdsDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(
     input: GetUserProfilesByIdsInput,

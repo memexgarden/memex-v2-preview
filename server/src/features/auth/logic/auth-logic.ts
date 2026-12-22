@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { resolvePublicSharedInvite } from "../../sharing/utils/sharing-utils";
@@ -96,8 +97,13 @@ function getSignupIpAddress(request: Request): {
   return { ipAddress: null, source: null };
 }
 
-export class AuthLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class AuthLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async initializeUser(
     payload: InitializeUserPayload | undefined,

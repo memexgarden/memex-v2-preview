@@ -142,12 +142,19 @@ export function createBackendStorage(
     ),
     social: new SocialStorage(deps),
     images: new ImagesStorage(deps.db, deps.objectStorage),
-    auth: new AuthStorage(deps.db, deps.objectStorage),
+    auth: new AuthStorage({
+      db: deps.db,
+      uploadObject: (params) => deps.objectStorage.upload(params),
+    }),
     contentEnrichment: new ContentEnrichmentStorage({
       db: deps.db,
       objectStorage: deps.objectStorage,
     }),
-    users: new FeatureUsersStorage(deps.objectStorage),
+    users: new FeatureUsersStorage({
+      downloadObject: (params) => deps.objectStorage.download(params),
+      moveObject: (params) => deps.objectStorage.move(params),
+      uploadObject: (params) => deps.objectStorage.upload(params),
+    }),
     twitter: new TwitterStorage(deps),
     twitterCredentials: new XDeveloperCredentialStorage({
       db: deps.db,

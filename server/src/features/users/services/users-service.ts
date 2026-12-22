@@ -2,7 +2,7 @@ import { normalizeBannerMimeType } from "../utils/user-image-mime-type";
 import type { UsersServiceInterface, UsersRemoteImage } from "./types";
 
 export class UsersService implements UsersServiceInterface {
-  constructor(private readonly fetchFn: typeof fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async unlinkAuthIdentity(params: {
     apiUrl: string;
@@ -10,7 +10,7 @@ export class UsersService implements UsersServiceInterface {
     accessToken: string;
     apiKey: string;
   }): Promise<void> {
-    const response = await this.fetchFn(
+    const response = await this.deps.fetch(
       `${params.apiUrl}/api/v1/auth/user/identities/${encodeURIComponent(
         params.identityId,
       )}`,
@@ -34,7 +34,7 @@ export class UsersService implements UsersServiceInterface {
   async fetchRemoteXAvatarImage(
     profileImageUrl: string,
   ): Promise<UsersRemoteImage> {
-    const response = await this.fetchFn(profileImageUrl);
+    const response = await this.deps.fetch(profileImageUrl);
     if (!response.ok) {
       throw new Error(`Failed to fetch X avatar image: ${response.status}`);
     }
@@ -48,7 +48,7 @@ export class UsersService implements UsersServiceInterface {
   }
 
   async fetchRemoteXBannerImage(bannerUrl: string): Promise<UsersRemoteImage> {
-    const response = await this.fetchFn(bannerUrl, {
+    const response = await this.deps.fetch(bannerUrl, {
       headers: {
         Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
       },

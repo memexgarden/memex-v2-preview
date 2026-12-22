@@ -1,13 +1,16 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "~/features/core/storage/types";
 
 type UserStorage = BackendStorageModules["user"];
 
-export class UsersLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "user">;
-    },
-  ) {}
+type UsersDeps = {
+  storage: Pick<BackendStorageModules, "user">;
+};
+
+export class UsersLogic extends Logic<UsersDeps, Record<string, never>> {
+  constructor(deps: UsersDeps) {
+    super({ deps, initialState: {} });
+  }
 
   getUser(
     ...args: Parameters<UserStorage["getUser"]>

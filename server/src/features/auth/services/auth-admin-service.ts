@@ -53,8 +53,8 @@ export interface AuthAdminServiceInterface {
 export class AuthAdminService implements AuthAdminServiceInterface {
   private readonly request: ReturnType<typeof createInstanceAuthRequest>;
 
-  constructor(fetch?: typeof globalThis.fetch) {
-    this.request = createInstanceAuthRequest({ fetch });
+  constructor(private readonly deps: { fetch?: typeof globalThis.fetch }) {
+    this.request = createInstanceAuthRequest({ fetch: this.deps.fetch });
   }
 
   private async requestUser(

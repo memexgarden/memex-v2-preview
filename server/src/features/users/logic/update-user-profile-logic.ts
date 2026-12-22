@@ -8,6 +8,7 @@ import {
   type UserProfileSocialLinks,
 } from "@app/common/features/users/types";
 import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "~/features/core/storage/types";
 
 function normalizeDisplayName(displayName: unknown): string | null {
@@ -82,12 +83,17 @@ function normalizeSocialLinks(
   };
 }
 
-export class UpdateUserProfileLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "user">;
-    },
-  ) {}
+type UpdateUserProfileDeps = {
+  storage: Pick<BackendStorageModules, "user">;
+};
+
+export class UpdateUserProfileLogic extends Logic<
+  UpdateUserProfileDeps,
+  Record<string, never>
+> {
+  constructor(deps: UpdateUserProfileDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     input,

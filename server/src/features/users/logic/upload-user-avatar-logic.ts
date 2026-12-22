@@ -3,6 +3,7 @@ import type {
   UploadUserAvatarInput,
   UploadUserAvatarOutput,
 } from "@app/common/features/users/cloud-functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "~/features/core/storage/types";
 
 const ALLOWED_AVATAR_MIME_TYPES = new Set([
@@ -26,12 +27,17 @@ function normalizeAvatarMimeType(candidate: string | null | undefined): string {
   throw new Error("Unsupported avatar image type");
 }
 
-export class UploadUserAvatarLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "users">;
-    },
-  ) {}
+type UploadUserAvatarDeps = {
+  storage: Pick<BackendStorageModules, "users">;
+};
+
+export class UploadUserAvatarLogic extends Logic<
+  UploadUserAvatarDeps,
+  Record<string, never>
+> {
+  constructor(deps: UploadUserAvatarDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     input,

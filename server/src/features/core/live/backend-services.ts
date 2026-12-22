@@ -304,11 +304,14 @@ export function createBackendServices(options?: {
       globalThis.fetch.bind(globalThis),
       functionsUrl,
     ),
-    auth: new AuthService(globalThis.fetch.bind(globalThis), {
-      clientId: getEnv("GOOGLE_CLIENT_ID"),
-      clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
+    auth: new AuthService({
+      fetch: globalThis.fetch.bind(globalThis),
+      googleOAuth: {
+        clientId: getEnv("GOOGLE_CLIENT_ID"),
+        clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
+      },
     }),
-    authAdmin: new AuthAdminService(options?.authFetch),
+    authAdmin: new AuthAdminService({ fetch: options?.authFetch }),
     contentEnrichment: new ContentEnrichmentService({
       fetch: contentEnrichmentFetch,
       fetchRasterImage: (sourceUrl, options) =>
@@ -323,7 +326,7 @@ export function createBackendServices(options?: {
         token: getEnv("MEDIA_TRANSCRIPTION_SERVICE_TOKEN"),
       },
     }),
-    users: new UsersService(globalThis.fetch.bind(globalThis)),
+    users: new UsersService({ fetch: globalThis.fetch.bind(globalThis) }),
     pageInteractions,
     edgeRuntime: new EdgeRuntimeService(),
     get memexV1Source() {
