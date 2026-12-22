@@ -1,8 +1,5 @@
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import {
-  attachMemexAuthClient,
-  MemexAuthClient,
-} from "@/features/auth/services/memex-auth-client";
+import { MemexAuthClient } from "@/features/auth/services/memex-auth-client";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { createDatabaseClient } from "@/setup/modular-database-client";
 import {
@@ -104,7 +101,6 @@ export function setUpCloudFunctionsService({
     auth,
     realtime: {},
   });
-  attachMemexAuthClient(db, auth);
 
   const reports: Array<{ error: unknown; context?: string }> = [];
   const errorHandling: ErrorHandlingServiceInterface = {
@@ -115,6 +111,7 @@ export function setUpCloudFunctionsService({
   };
   const service = new CloudFunctionsService({
     db,
+    getAuthClient: () => auth,
     getApiUrl: () => url,
     getFunctionsUrl: () => url,
     getPublishableKey: () => PUBLISHABLE_KEY,

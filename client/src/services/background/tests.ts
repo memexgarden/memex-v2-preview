@@ -3,6 +3,7 @@ import { TestPageInteractionsServices } from "@/features/page-interactions/servi
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
 import { CloudFunctionsService } from "@/features/cloud-functions/services";
 import { AuthService } from "@/features/auth/services";
+import { authForDataClient } from "@/features/auth/services/memex-auth-client";
 import { setupSharedTestServices } from "../shared/tests";
 import { TestTwitterService } from "@/features/twitter/services/test-service";
 import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
@@ -35,7 +36,10 @@ export function setupBackgroundTestServices(
     runtimeConfig,
   });
   const cloudFunctions = options.useRealCloudFunctions
-    ? new CloudFunctionsService(deps)
+    ? new CloudFunctionsService({
+        ...deps,
+        getAuthClient: () => authForDataClient(deps.db),
+      })
     : new TestCloudFunctionsService();
 
   if (cloudFunctions instanceof TestCloudFunctionsService) {

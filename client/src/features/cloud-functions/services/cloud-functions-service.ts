@@ -1,4 +1,4 @@
-import { authForDataClient } from "@/features/auth/services/memex-auth-client";
+import type { MemexAuthSession } from "@/features/auth/types";
 import { getFaviconAssetPathForHost } from "@app/common/features/favicons/asset-path";
 import type { CommonClientServiceDeps } from "@/services/types";
 import type {
@@ -43,6 +43,11 @@ export interface Deps extends CommonClientServiceDeps {
   getPublishableKey: () => string;
   fetch?: typeof fetch;
   getAccessToken?: () => Promise<string | undefined>;
+  /** Read on each use: the session store of `db` exists only after its setup. */
+  getAuthClient: () => {
+    getSession(): Promise<MemexAuthSession | null>;
+    refreshSession(): Promise<MemexAuthSession>;
+  };
   getFunctionRequestHeaders?: CloudFunctionRequestHeadersProvider;
   onCompatibilityError?: (
     envelope: MemexCompatibilityErrorEnvelope,
@@ -166,7 +171,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const configured = await this.deps.getAccessToken?.();
     if (configured) return configured;
 
-    const auth = authForDataClient(this.deps.db);
+    const auth = this.deps.getAuthClient();
     if (!(await auth.getSession())) return undefined;
     return (await auth.refreshSession()).access_token;
   }
@@ -178,7 +183,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       options?.accessToken ?? (await this.deps.getAccessToken?.());
     if (configured) return configured;
 
-    const auth = authForDataClient(this.deps.db);
+    const auth = this.deps.getAuthClient();
     return (await auth.getSession())?.access_token;
   }
 

@@ -1,6 +1,7 @@
 import { PageInteractionsService } from "@/features/page-interactions/services";
 import { CloudFunctionsService } from "@/features/cloud-functions/services";
 import { AuthService } from "@/features/auth/services";
+import { authForDataClient } from "@/features/auth/services/memex-auth-client";
 import { TwitterService } from "@/features/twitter/services";
 import type { BackgroundServices, BackgroundServicesDeps } from "./types";
 import { setupSharedServices } from "../shared";
@@ -43,7 +44,10 @@ export function setupBackgroundServicesCore({
     contentProcessingRealtime: new ContentProcessingRealtimeService(deps),
     contentChangesRealtime: new ContentChangesRealtimeService(deps),
     errorHandling,
-    cloudFunctions: new CloudFunctionsService(deps),
+    cloudFunctions: new CloudFunctionsService({
+      ...deps,
+      getAuthClient: () => authForDataClient(deps.db),
+    }),
     auth,
     twitter: new TwitterService(deps),
     permissions: new PermissionsService(deps),
