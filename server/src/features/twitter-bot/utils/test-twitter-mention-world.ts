@@ -90,7 +90,13 @@ export function createTestMentionWorld() {
   const metadataPatches: Array<{ contentEntityId: string; patch: unknown }> =
     [];
   const contentSaves: Array<{ input: SaveInput; userId: string | null }> = [];
-  const sentry: Array<{ context: string; error: unknown }> = [];
+  const sentry: Array<{
+    context: string;
+    error: unknown;
+    extras?: Record<string, unknown>;
+  }> = [];
+  const resolveExistingUserInputs: unknown[] = [];
+  let libraryAttempts = 0;
   const logs: Array<{ level: string; message: string }> = [];
   const backgroundTasks: Array<Promise<unknown>> = [];
   const writes: string[] = [];
@@ -108,7 +114,10 @@ export function createTestMentionWorld() {
     shareAccessMode: "public_link_view",
     failPostNumber: null as number | null,
     libraryFailures: 0,
+    libraryFailuresAfterWrite: 0,
     failPatches: false,
+    failMentionStatus: null as string | null,
+    failSearchSync: false,
   };
   let nextId = 1;
 
@@ -131,6 +140,12 @@ export function createTestMentionWorld() {
       return row ? structuredClone(row) : null;
     },
     updateMention: async (mentionId, updates) => {
+      if (
+        options.failMentionStatus !== null &&
+        updates.status === options.failMentionStatus
+      ) {
+        throw new Error(`mention ${options.failMentionStatus} write failed`);
+      }
       const row = [...mentions.values()].find((item) => item.id === mentionId);
       if (row) {
         Object.assign(row, updates);
@@ -237,9 +252,15 @@ export function createTestMentionWorld() {
       userId: string;
       contentEntityId: string;
     }) => {
+      libraryAttempts += 1;
       if (options.libraryFailures > 0) {
         options.libraryFailures -= 1;
         throw new Error("library save failed");
+      }
+      if (options.libraryFailuresAfterWrite > 0) {
+        options.libraryFailuresAfterWrite -= 1;
+        ensureLibraryEntry(params.userId, params.contentEntityId);
+        throw new Error("library save failed after the row was written");
       }
       return {
         libraryId: ensureLibraryEntry(params.userId, params.contentEntityId),
@@ -363,7 +384,10 @@ export function createTestMentionWorld() {
       writes.push(`user:${id}`);
       return user;
     },
-    resolveExistingUser: async () => options.existingUser,
+    resolveExistingUser: async (params) => {
+      resolveExistingUserInputs.push(params);
+      return options.existingUser;
+    },
   };
 
   const deps: TwitterBotMentionLogicDeps = {
@@ -395,8 +419,15 @@ export function createTestMentionWorld() {
         },
       } as never,
       backendSentry: {
-        captureException: (error: unknown, context: { context: string }) => {
-          sentry.push({ context: context.context, error });
+        captureException: (
+          error: unknown,
+          context: { context: string; extras?: Record<string, unknown> },
+        ) => {
+          sentry.push({
+            context: context.context,
+            error,
+            extras: context.extras,
+          });
         },
       } as never,
       logger: {
@@ -414,6 +445,9 @@ export function createTestMentionWorld() {
     mentionWorkflows,
     bindContentWorkflows: () => contentWorkflows,
     syncSearchContentUserIds: async (contentId) => {
+      if (options.failSearchSync) {
+        throw new Error("search sync failed");
+      }
       writes.push(`search-sync:${contentId}`);
     },
     mentionConfig: {
@@ -435,6 +469,10 @@ export function createTestMentionWorld() {
     metadataPatches,
     contentSaves,
     sentry,
+    resolveExistingUserInputs,
+    get libraryAttempts() {
+      return libraryAttempts;
+    },
     logs,
     writes,
     users,

@@ -143,6 +143,9 @@ it("links an existing user to the mention before it continues", async () => {
     "mention:ignored",
   ]);
   expect(world.mentions.get("106")?.user_id).toBe("user-existing");
+  expect(world.resolveExistingUserInputs).toEqual([
+    { twitterUserId: "author-1", twitterHandle: "author" },
+  ]);
 });
 
 it("answers a bare mention without a parent post with annotate guidance", async () => {
