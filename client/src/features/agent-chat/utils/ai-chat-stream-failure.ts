@@ -101,3 +101,21 @@ export function applyStreamFailureReply(params: {
 
   return { partialAssistantContent, trailingDraftMessage };
 }
+
+/** The error code of a stream error, when it has one. */
+export function readStreamErrorCode(err: unknown): unknown {
+  return err instanceof Error
+    ? ((
+        err as Error & {
+          errorCode?: unknown;
+          code?: unknown;
+        }
+      ).errorCode ??
+        (
+          err as Error & {
+            errorCode?: unknown;
+            code?: unknown;
+          }
+        ).code)
+    : undefined;
+}

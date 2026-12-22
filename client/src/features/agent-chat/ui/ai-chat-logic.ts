@@ -28,7 +28,11 @@ import type {
   OpenRouterModelSummary,
 } from "@app/common/features/ai-chat/types";
 import { MarkdownStreamBuffer } from "../utils/markdown-stream-buffer";
-import { applyStreamFailureReply } from "../utils/ai-chat-stream-failure";
+import {
+  applyStreamFailureReply,
+  readStreamErrorCode,
+} from "../utils/ai-chat-stream-failure";
+import { rewriteHydratedReferenceIds } from "../utils/hydrated-reference-ids";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type {
   ChatThreadEntity,
@@ -163,8 +167,6 @@ import {
   hasStoredMarkdownSyntax,
   isPlainTextEditorDocument,
   removeThreadWideFallbackReferenceBlock,
-  rewriteContentIdsInEditorContent,
-  rewriteStoredReferenceIdsInOpenRouterContent,
 } from "./chat-content-helpers";
 import {
   convertPromptTextToHtml,
@@ -6332,31 +6334,7 @@ export class AIChatLogic extends Logic<
 
       const hydratedReferenceIdMap =
         completionEventRef.current?.hydratedReferenceIdMap ?? {};
-      if (Object.keys(hydratedReferenceIdMap).length > 0) {
-        for (let index = 0; index < currentMessages.length; index += 1) {
-          const message = currentMessages[index];
-          if (!message || isEmptyJsonDoc(message.content)) {
-            continue;
-          }
-
-          currentMessages[index] = {
-            ...message,
-            content: rewriteContentIdsInEditorContent(
-              message.content,
-              hydratedReferenceIdMap,
-            ),
-            llmMessage: message.llmMessage
-              ? {
-                  ...message.llmMessage,
-                  content: rewriteStoredReferenceIdsInOpenRouterContent(
-                    message.llmMessage.content,
-                    hydratedReferenceIdMap,
-                  ),
-                }
-              : message.llmMessage,
-          };
-        }
-      }
+      rewriteHydratedReferenceIds(currentMessages, hydratedReferenceIdMap);
 
       const activityCompletedAtMs = Date.now();
       const completedAgentChat = this.completeAgentActivity(
@@ -6435,21 +6413,7 @@ export class AIChatLogic extends Logic<
         : err instanceof Error
           ? err.message
           : "Unexpected error while streaming response";
-      const errorCode =
-        err instanceof Error
-          ? ((
-              err as Error & {
-                errorCode?: unknown;
-                code?: unknown;
-              }
-            ).errorCode ??
-            (
-              err as Error & {
-                errorCode?: unknown;
-                code?: unknown;
-              }
-            ).code)
-          : undefined;
+      const errorCode = readStreamErrorCode(err);
       const isMemexCreditError = matchesMemexCreditError(
         rawErrorText,
         errorCode,
