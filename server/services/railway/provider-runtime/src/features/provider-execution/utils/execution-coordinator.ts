@@ -4,10 +4,7 @@ import { combineSignals } from "@app/common/features/cancellation/combine-signal
 import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
 import {
   AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-  AiRuntimeCitationCanonicalizer,
   AiRuntimeCitationValidationError,
-  canonicalizeAiRuntimeReferenceHandlesInValue,
-  getAiRuntimeSourceReferenceId,
   parseAiExecutionSourceEffectsProtocolVersion,
 } from "../../core/utils/common-runtime-values";
 import type {
@@ -16,14 +13,21 @@ import type {
   AiExecutionRequest,
   AiExecutionResult,
   AiExecutionSessionBinding,
-  AiRuntimeCitation,
   AiRuntimeConnection,
 } from "../../core/types";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
+import { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
-  parseProviderFrame,
-  type ProviderProtocolSession,
-} from "../../provider-adapters/adapters/provider-runtime-adapter";
+  ExecutionEventWriter,
+  type ExecutionEventSink,
+} from "./execution-event-writer";
+import { ExecutionLatencyRecorder } from "./execution-latency";
+import { createProviderTurn } from "./provider-events";
+import {
+  assertProviderCompleted,
+  readProviderOutput,
+  type ActiveExecution,
+} from "./provider-output";
 import type { RuntimeProcessHandle } from "./process-executor";
 import type { ProviderProcessRunner } from "./provider-process-runner";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
@@ -34,7 +38,6 @@ import type {
   SubscriptionCredentialLease,
 } from "../../subscription-auth/logic/subscription-credential-logic";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { AppendOnlyEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { ExecutionMcpProxy } from "./mcp-proxy";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 import { assertRestartRequestMatches } from "./conversation-restart";
@@ -47,25 +50,13 @@ import {
   getPreparedSourceEffects,
   mergeExecutionStateChanges,
 } from "./execution-coordinator-helpers";
-import {
-  buildCitationRepairPrompt,
-  canonicalizeAnswer,
-  validateFinalAnswer,
-} from "./execution-citations";
+import { validateFinalAnswer } from "./execution-citations";
 import {
   ConnectionRevokedError,
-  ProviderToolExecutionError,
   resolveExecutionFailure,
   RetryProviderRateLimitError,
   RetrySummaryAuthenticationError,
 } from "./execution-failure";
-
-interface ActiveExecution {
-  execution: AiExecution;
-  protocol: ProviderProtocolSession;
-  process: RuntimeProcessHandle;
-  session: AiExecutionSessionBinding;
-}
 
 interface AdmittedExecution {
   execution: AiExecution;
@@ -94,7 +85,7 @@ export class ExecutionCoordinator {
     private readonly processes: ProviderProcessRunner,
     private readonly stateHomes: NativeStateHomeManager,
     private readonly workspaces: ExecutionWorkspaceManager,
-    private readonly events: AppendOnlyEventPublisher,
+    private readonly events: ExecutionEventSink,
     private readonly memexMcpUrl: string,
     private readonly credentials: SubscriptionCredentialOwner,
     private readonly capacity = new ExecutionCapacity(),
@@ -587,29 +578,7 @@ export class ExecutionCoordinator {
   ): Promise<void> {
     let { execution } = admission;
     const { session, authority } = admission;
-    const latencyStartedAt = performance.now();
-    const recordAudioLatency = (phase: string, durationMs?: number) => {
-      if (
-        execution.request.taskKind !== "voice_rewrite" &&
-        execution.request.taskKind !== "chat"
-      )
-        return;
-      // oxlint-disable-next-line no-console -- Structured, content-free production latency telemetry.
-      console.info(
-        execution.request.taskKind === "chat"
-          ? "[provider-runtime] chat_execution_latency"
-          : "[provider-runtime] audio_execution_latency",
-        {
-          executionId: execution.id,
-          provider: execution.provider,
-          phase,
-          elapsedMs: Math.round(performance.now() - latencyStartedAt),
-          ...(durationMs == null ? {} : { durationMs: Math.round(durationMs) }),
-        },
-      );
-    };
-    let sawNativeFrame = false;
-    let sawNativeDelta = false;
+    const latency = new ExecutionLatencyRecorder(execution);
     const leaseToken = randomUUID();
     let leaseAcquired = false;
     let subscriptionLease: SubscriptionCredentialLease | undefined;
@@ -619,22 +588,10 @@ export class ExecutionCoordinator {
     let workspace:
       Awaited<ReturnType<ExecutionWorkspaceManager["acquire"]>> | undefined;
     let providerProcess: RuntimeProcessHandle | undefined;
-    let nativeSessionId = session.nativeSessionId;
-    let lastSequence = 0;
+    let events = new ExecutionEventWriter(this.events, execution);
+    const turn = createProviderTurn(session.nativeSessionId);
+    let answer: ExecutionAnswerStream | undefined;
     let assistantText = "";
-    let rawAssistantDeltas = "";
-    let rawCompletedMessage = "";
-    let reasoningText = "";
-    let reasoningMessageId: string | undefined;
-    let assistantMessageId = `${execution.id}:assistant`;
-    let emittedAssistantDelta = false;
-    // Set when streamed text fails the citation check mid-answer. The whole
-    // answer is checked, and repaired where the provider can, at turn end.
-    let assistantStreamPaused = false;
-    // The checked answer text clients have received so far. A stopped run
-    // keeps it as its reply.
-    let streamedAssistantText = "";
-    let normalizedCitations: AiRuntimeCitation[] = [];
     let sourceRegistry: ProviderExecutionSourceRegistry | undefined;
     let chatPersistenceExecution = execution;
     let chatPersistenceResult: AiExecutionResult | undefined;
@@ -643,10 +600,6 @@ export class ExecutionCoordinator {
     let responseCompleted = false;
     let issuedMcpToken = false;
     let mcpProxy: ExecutionMcpProxy | undefined;
-    const unresolvedToolCalls = new Set<string>();
-    const toolNamesById = new Map<string, string>();
-    let stderrTail = "";
-    let providerErrorMessage = "";
     let retryingAttempt = false;
     const preparedSourceEffects = getPreparedSourceEffects(execution);
     const persistSubscriptionCredential = async (): Promise<void> => {
@@ -670,21 +623,16 @@ export class ExecutionCoordinator {
       leaseAcquired = true;
       authority.signal.throwIfAborted();
       execution = { ...execution, status: "running" };
-      lastSequence = this.events.appendLive({
-        execution,
-        payload: { type: "status", status: "running" },
-      }).sequence;
+      events = new ExecutionEventWriter(this.events, execution);
+      events.appendLive({ type: "status", status: "running" });
 
       sourceRegistry = new ProviderExecutionSourceRegistry(
         execution.request.sourcePackets,
       );
-      const streamCitationCanonicalizer = new AiRuntimeCitationCanonicalizer(
-        sourceRegistry.packets,
-        {
-          getSourceReferenceId: (_source, index) =>
-            getAiRuntimeSourceReferenceId(index),
-        },
-      );
+      answer = new ExecutionAnswerStream(events, {
+        messageId: `${execution.id}:assistant`,
+        sources: sourceRegistry.packets,
+      });
       // Only decrypt after the lease is registered for cleanup. Each
       // attempt gets its own fresh credential, including after a retry.
       if (!session.workspaceId) {
@@ -787,19 +735,15 @@ export class ExecutionCoordinator {
           grantedScopes,
           registry: sourceRegistry,
           onSourceEffect: async (effect) => {
-            lastSequence = this.events.appendLive({
-              execution,
-              payload: {
-                type: "source_effect",
-                effect: {
-                  protocolVersion: AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-                  contentEntityIds: effect.contentEntityIds,
-                  contentProcessingRequestIds:
-                    effect.contentProcessingRequestIds,
-                },
+            events.appendLive({
+              type: "source_effect",
+              effect: {
+                protocolVersion: AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+                contentEntityIds: effect.contentEntityIds,
+                contentProcessingRequestIds: effect.contentProcessingRequestIds,
               },
-            }).sequence;
-            streamCitationCanonicalizer.replaceSources(sourceRegistry!.packets);
+            });
+            answer!.replaceSources(sourceRegistry!.packets);
           },
         });
         launchExecution = {
@@ -845,7 +789,7 @@ export class ExecutionCoordinator {
         throw new Error("Execution cancelled");
       }
       const providerStartedAt = performance.now();
-      recordAudioLatency("provider_start");
+      latency.record("provider_start");
       const process = await this.processes.start({
         executionId: execution.id,
         userId: execution.userId,
@@ -860,389 +804,67 @@ export class ExecutionCoordinator {
         timeoutMs: processTimeoutMs,
       });
       providerProcess = process;
-      this.active.set(execution.id, {
-        execution,
-        protocol,
-        process,
-        session,
-      });
+      const active: ActiveExecution = { execution, protocol, process };
+      this.active.set(execution.id, active);
       if (this.pendingCancellations.has(execution.id)) {
         const command = protocol.encodeCancel(execution);
         if (command) process.write(command);
         process.cancel();
       }
 
-      // Starts the answer again, and tells clients to clear text that
-      // already streamed but was not the final answer.
-      const resetAssistantAnswer = () => {
-        if (emittedAssistantDelta) {
-          lastSequence = this.events.appendLive({
-            execution,
-            payload: {
-              type: "message_reset",
-              messageId: assistantMessageId,
-            },
-          }).sequence;
-        }
-        rawAssistantDeltas = "";
-        rawCompletedMessage = "";
-        emittedAssistantDelta = false;
-        assistantStreamPaused = false;
-        streamedAssistantText = "";
-        streamCitationCanonicalizer.reset();
-      };
-      const registeredSources = sourceRegistry;
-      // Request at most one citation repair turn if the provider supports it.
-      // The final check can keep an answer with incomplete citation coverage.
-      let citationRepairRequested = false;
-      let terminalStatus:
-        "completed" | "failed" | "cancelled" | "interrupted" | undefined;
-      for await (const output of process.output) {
-        authority.signal.throwIfAborted();
-        if (output.channel !== "stdout") {
-          stderrTail = `${stderrTail}\n${output.line}`.slice(-4_000);
-          continue;
-        }
-        const frame = parseProviderFrame(output.line);
-        if (frame === undefined) continue;
-        if (!sawNativeFrame) {
-          sawNativeFrame = true;
-          recordAudioLatency("first_native_frame_observed");
-        }
-        const normalized = protocol.handleFrame(frame);
-        for (const outbound of normalized.outboundMessages ?? []) {
-          process.write(outbound);
-        }
-        if (normalized.nativeSessionId) {
-          nativeSessionId = normalized.nativeSessionId;
-        }
-        if (normalized.terminalStatus) {
-          terminalStatus = normalized.terminalStatus;
-        }
-        for (const payload of normalized.events) {
-          if (payload.type === "error") {
-            providerErrorMessage = payload.error.message;
-            // Publish the error after credential capture and failure
-            // classification so clients receive the durable outcome.
-            continue;
-          }
-          if (payload.type === "reasoning_delta") {
-            if (!payload.text) continue;
-            // Separate reasoning segments the same way live and
-            // after reload.
-            const text =
-              reasoningText && payload.messageId !== reasoningMessageId
-                ? `\n\n${payload.text}`
-                : payload.text;
-            reasoningMessageId = payload.messageId;
-            reasoningText += text;
-            this.events.bufferMessageDelta({
-              execution,
-              payload: { ...payload, text },
-            });
-            continue;
-          }
-          let toolFailure: ProviderToolExecutionError | undefined;
-          if (payload.type === "approval_requested") {
-            await this.storage.updateExecution({
-              userId: execution.userId,
-              executionId: execution.id,
-              status: "waiting_for_approval",
-            });
-            lastSequence = (
-              await this.events.append({
-                execution,
-                payload: {
-                  type: "status",
-                  status: "waiting_for_approval",
-                },
-              })
-            ).sequence;
-          }
-          if (payload.type === "tool_call_started") {
-            unresolvedToolCalls.add(payload.toolCall.id);
-            toolNamesById.set(payload.toolCall.id, payload.toolCall.name);
-            resetAssistantAnswer();
-          } else if (payload.type === "tool_call_completed") {
-            unresolvedToolCalls.delete(payload.result.toolCallId);
-            // A failed tool result goes back to the model, which
-            // can correct its call. Only a failure of the MCP
-            // transport itself ends the run.
-            const transportFailure =
-              payload.result.status !== "completed"
-                ? mcpProxy?.takeTransportFailure()
-                : undefined;
-            if (transportFailure) {
-              const failureMessage =
-                payload.result.error?.message ??
-                `Provider tool ${payload.result.toolCallId} ended with status ${payload.result.status}`;
-              const toolName =
-                toolNamesById.get(payload.result.toolCallId) ?? "";
-              toolFailure = new ProviderToolExecutionError(
-                /mcp/i.test(`${toolName} ${failureMessage}`)
-                  ? "mcp_failed"
-                  : "tool_failed",
-                `${failureMessage} (${transportFailure})`,
-              );
-            }
-          }
-          if (
-            payload.type === "message_delta" ||
-            payload.type === "message_completed"
-          ) {
-            if (payload.phase === "commentary") {
-              if (payload.type === "message_completed" && payload.text.trim()) {
-                lastSequence = this.events.appendLive({
-                  execution,
-                  payload: {
-                    type: "activity",
-                    title: "Thinking",
-                    detail: payload.text,
-                  },
-                }).sequence;
-              }
-              continue;
-            }
-            if (payload.messageId !== assistantMessageId) {
-              resetAssistantAnswer();
-            }
-            assistantMessageId = payload.messageId;
-          }
-          if (payload.type === "message_delta") {
-            if (!sawNativeDelta) {
-              sawNativeDelta = true;
-              recordAudioLatency("first_native_delta_observed");
-            }
-            rawAssistantDeltas += payload.text;
-            // A provider that classifies its text streams only its
-            // declared final answer. Unclassified text from other
-            // providers streams now and is reset if a tool call or
-            // another message follows.
-            const streamsNow = protocol.classifiesMessagePhases
-              ? payload.phase === "final_answer"
-              : payload.phase === undefined;
-            if (!streamsNow || assistantStreamPaused) continue;
-            let text: string;
-            try {
-              text = streamCitationCanonicalizer.append(payload.text);
-            } catch (error) {
-              if (!(error instanceof AiRuntimeCitationValidationError)) {
-                throw error;
-              }
-              // Clear what streamed and send the checked answer
-              // when the turn ends.
-              if (emittedAssistantDelta) {
-                lastSequence = this.events.appendLive({
-                  execution,
-                  payload: {
-                    type: "message_reset",
-                    messageId: assistantMessageId,
-                  },
-                }).sequence;
-              }
-              emittedAssistantDelta = false;
-              assistantStreamPaused = true;
-              streamedAssistantText = "";
-              streamCitationCanonicalizer.reset();
-              continue;
-            }
-            if (text) {
-              this.events.bufferMessageDelta({
-                execution,
-                payload: { ...payload, text },
-              });
-              emittedAssistantDelta = true;
-              streamedAssistantText += text;
-            }
-            continue;
-          }
-          if (payload.type === "message_completed") {
-            rawCompletedMessage = payload.text;
-            continue;
-          }
-          let sourceAwarePayload = payload;
-          if (
-            payload.type === "tool_call_completed" &&
-            payload.result.status === "completed"
-          ) {
-            streamCitationCanonicalizer.replaceSources(sourceRegistry.packets);
-            sourceAwarePayload = {
-              ...payload,
-              result: {
-                ...payload.result,
-                stateChanges: mergeExecutionStateChanges(
-                  payload.result.stateChanges,
-                  mergeExecutionStateChanges(
-                    preparedSourceEffects,
-                    sourceRegistry.getCumulativeStateChanges(),
-                  ),
-                ),
-              },
-            };
-          }
-          const clientPayload =
-            sourceAwarePayload.type === "tool_call_started"
-              ? {
-                  ...sourceAwarePayload,
-                  toolCall: canonicalizeAiRuntimeReferenceHandlesInValue(
-                    sourceAwarePayload.toolCall,
-                    sourceRegistry.packets,
-                  ),
-                }
-              : sourceAwarePayload.type === "tool_call_completed"
-                ? {
-                    ...sourceAwarePayload,
-                    result: canonicalizeAiRuntimeReferenceHandlesInValue(
-                      sourceAwarePayload.result,
-                      sourceRegistry.packets,
-                    ),
-                  }
-                : sourceAwarePayload;
-          const eventInput = {
-            execution,
-            payload: clientPayload,
-          };
-          // Approval and artifact records must exist before clients
-          // can act on them. Other events can be saved after delivery.
-          lastSequence = (
-            clientPayload.type === "approval_requested" ||
-            clientPayload.type === "artifact_created"
-              ? await this.events.append(eventInput)
-              : this.events.appendLive(eventInput)
-          ).sequence;
-          if (toolFailure) {
-            throw toolFailure;
-          }
-        }
-        if (
-          terminalStatus === "completed" &&
-          !citationRepairRequested &&
-          !providerErrorMessage &&
-          unresolvedToolCalls.size === 0
-        ) {
-          const rawText = rawCompletedMessage.trim()
-            ? rawCompletedMessage
-            : rawAssistantDeltas;
-          let rejection:
-            InstanceType<typeof AiRuntimeCitationValidationError> | undefined;
-          if (rawText.trim()) {
-            try {
-              canonicalizeAnswer({
-                rawText,
-                request: execution.request,
-                sources: registeredSources.packets,
-              });
-            } catch (error) {
-              if (!(error instanceof AiRuntimeCitationValidationError)) {
-                throw error;
-              }
-              rejection = error;
-            }
-          }
-          const repairCommand = rejection
-            ? protocol.prepareFollowUpTurn?.(
-                buildCitationRepairPrompt(
-                  rejection.message,
-                  registeredSources.packets.length,
-                ),
-              )
-            : undefined;
-          if (rejection && repairCommand) {
-            citationRepairRequested = true;
-            console.warn("[provider-runtime] citation_repair_requested", {
-              executionId: execution.id,
-              reason: rejection.reason,
-              message: rejection.message,
-            });
-            terminalStatus = undefined;
-            resetAssistantAnswer();
-            process.write(repairCommand);
-            continue;
-          }
-        }
-        if (terminalStatus) {
-          process.cancel();
-          break;
-        }
-      }
-      recordAudioLatency(
-        "provider_output_finished",
-        performance.now() - providerStartedAt,
-      );
-      const exit = terminalStatus ? undefined : await process.wait();
-      authority.signal.throwIfAborted();
-      if (exit?.timedOut) {
-        throw new Error(
-          `Provider runtime timed out after ${processTimeoutMs} ms`,
-        );
-      }
-      if (!terminalStatus) {
-        terminalStatus = exit?.code === 0 ? "completed" : "failed";
-      }
-      if (unresolvedToolCalls.size > 0) {
-        throw new Error(
-          `Provider runtime ended with unresolved tool calls: ${[
-            ...unresolvedToolCalls,
-          ].join(", ")}`,
-        );
-      }
-      if (terminalStatus !== "completed" || providerErrorMessage) {
-        throw new Error(
-          terminalStatus === "cancelled"
-            ? "Execution cancelled"
-            : providerErrorMessage ||
-                stderrTail.trim() ||
-                `Provider runtime exited with code ${String(exit?.code)}`,
-        );
-      }
+      const { terminalStatus, citationRepairRequested } =
+        await readProviderOutput(active, {
+          turn,
+          answer,
+          events,
+          latency,
+          sources: sourceRegistry,
+          preparedSourceEffects,
+          takeTransportFailure: () => mcpProxy?.takeTransportFailure(),
+          storage: this.storage,
+          signal: authority.signal,
+        });
+      await assertProviderCompleted({
+        process,
+        terminalStatus,
+        turn,
+        latency,
+        startedAt: providerStartedAt,
+        timeoutMs: processTimeoutMs,
+        signal: authority.signal,
+      });
 
-      const rawAssistantText = rawCompletedMessage.trim()
-        ? rawCompletedMessage
-        : rawAssistantDeltas;
-      const answer = validateFinalAnswer({
+      const finalAnswer = validateFinalAnswer({
         execution,
-        rawText: rawAssistantText,
+        rawText: answer.rawText,
         sources: sourceRegistry.packets,
         repairRequested: citationRepairRequested,
       });
-      assistantText = answer.text;
-      normalizedCitations = answer.citations;
+      assistantText = finalAnswer.text;
 
-      for (const citation of normalizedCitations) {
-        this.events.appendLive({
-          execution,
-          payload: { type: "citation", citation },
-        });
+      for (const citation of finalAnswer.citations) {
+        events.appendLive({ type: "citation", citation });
       }
-      if (!emittedAssistantDelta) {
-        this.events.appendLive({
-          execution,
-          payload: {
-            type: "message_delta",
-            messageId: assistantMessageId,
-            text: assistantText,
-          },
+      if (!answer.hasStreamedText) {
+        events.appendLive({
+          type: "message_delta",
+          messageId: answer.messageId,
+          text: assistantText,
         });
       }
       // This ends the user's response. Durable execution completion still
       // waits for storage so other consumers can rely on the checkpoint.
-      lastSequence = this.events.appendLive({
-        execution,
-        payload: {
-          type: "message_completed",
-          messageId: assistantMessageId,
-          text: assistantText,
-        },
-      }).sequence;
+      events.appendLive({
+        type: "message_completed",
+        messageId: answer.messageId,
+        text: assistantText,
+      });
       responseCompleted = true;
 
       await process.wait();
       const flushStartedAt = performance.now();
-      lastSequence = (await this.events.flush(execution.id)) ?? lastSequence;
-      recordAudioLatency(
-        "event_queue_drained",
-        performance.now() - flushStartedAt,
-      );
+      await events.flush();
+      latency.record("event_queue_drained", performance.now() - flushStartedAt);
 
       const checkpointStartedAt = performance.now();
       authority.signal.throwIfAborted();
@@ -1253,6 +875,7 @@ export class ExecutionCoordinator {
       });
       await persistSubscriptionCredential();
       if (authenticationRetry) await subscriptionLease?.confirmValidation();
+      const { nativeSessionId } = turn;
       if (session.capabilities.supportsSessionResume && !nativeSessionId) {
         throw new Error("Provider checkpoint is missing its native session ID");
       }
@@ -1276,22 +899,17 @@ export class ExecutionCoordinator {
         nativeSessionId,
         stateBundlePath: checkpoint.objectPath,
         stateBundleChecksum: checkpoint.checksum,
-        lastSequence,
+        lastSequence: events.lastSequence,
       });
       leaseAcquired = false;
       markSessionReady();
-      lastSequence = (
-        await this.events.append({
-          execution,
-          payload: {
-            type: "checkpoint_created",
-            stateGeneration: checkpoint.generation,
-            stateBundleId: checkpoint.objectPath,
-            nativeSessionId,
-          },
-        })
-      ).sequence;
-      recordAudioLatency(
+      await events.append({
+        type: "checkpoint_created",
+        stateGeneration: checkpoint.generation,
+        stateBundleId: checkpoint.objectPath,
+        nativeSessionId,
+      });
+      latency.record(
         "checkpoint_saved",
         performance.now() - checkpointStartedAt,
       );
@@ -1299,8 +917,8 @@ export class ExecutionCoordinator {
         version: 1,
         executionId: execution.id,
         status: "completed",
-        output: answer.output,
-        citations: normalizedCitations,
+        output: finalAnswer.output,
+        citations: finalAnswer.citations,
         artifacts: [],
         stateChanges: mergeExecutionStateChanges(
           preparedSourceEffects,
@@ -1315,7 +933,7 @@ export class ExecutionCoordinator {
         execution,
         session,
         assistantText,
-        reasoningText,
+        reasoningText: answer.reasoningText,
         result,
         committedStateGeneration: checkpoint.generation,
         nativeSessionId,
@@ -1325,7 +943,7 @@ export class ExecutionCoordinator {
           sourceRegistry.getCumulativeStateChanges(),
         ),
       });
-      recordAudioLatency(
+      latency.record(
         "rewrite_saved",
         performance.now() - finalPersistenceStartedAt,
       );
@@ -1333,22 +951,17 @@ export class ExecutionCoordinator {
       chatPersistenceResult = result;
       committedStateGeneration = checkpoint.generation;
       authority.signal.throwIfAborted();
-      lastSequence = (
-        await this.events.append({
-          execution,
-          payload: { type: "completed", result },
-        })
-      ).sequence;
-      await this.events.flush(execution.id);
+      await events.append({ type: "completed", result });
+      await events.flush();
       await this.storage.updateExecution({
         userId: execution.userId,
         executionId: execution.id,
         status: "completed",
         result,
       });
-      recordAudioLatency("completed");
+      latency.record("completed");
     } catch (error) {
-      recordAudioLatency("failed");
+      latency.record("failed");
       providerProcess?.cancel();
       await providerProcess?.wait().catch(() => undefined);
       let effectiveError = error;
@@ -1367,10 +980,10 @@ export class ExecutionCoordinator {
         executionError,
       } = resolveExecutionFailure({
         error: effectiveError,
-        stderrTail,
-        providerErrorMessage,
+        stderrTail: turn.stderrTail,
+        providerErrorMessage: turn.providerErrorMessage,
         cancellationPending: this.pendingCancellations.has(execution.id),
-        hasUnresolvedToolCalls: unresolvedToolCalls.size > 0,
+        hasUnresolvedToolCalls: turn.unresolvedToolCalls.size > 0,
       });
       if (
         retryRateLimit &&
@@ -1421,8 +1034,7 @@ export class ExecutionCoordinator {
         });
       } else {
         // A stopped run keeps the answer text that already streamed.
-        assistantText = cancelled ? streamedAssistantText : "";
-        normalizedCitations = [];
+        assistantText = cancelled ? (answer?.streamedText ?? "") : "";
       }
       chatPersistenceExecution = failedExecution;
       chatPersistenceResult = undefined;
@@ -1436,19 +1048,10 @@ export class ExecutionCoordinator {
         status === "waiting_for_authentication" ||
         status === "waiting_for_quota"
       ) {
-        await this.events.append({
-          execution,
-          payload: { type: "status", status },
-        });
+        await events.append({ type: "status", status });
       }
-      await this.events.append({
-        execution,
-        payload: {
-          type: "error",
-          error: executionError,
-        },
-      });
-      await this.events.flush(execution.id);
+      await events.append({ type: "error", error: executionError });
+      await events.flush();
       if (subscriptionLease && status === "waiting_for_authentication") {
         await subscriptionLease.requireReauthentication();
       }
@@ -1460,10 +1063,10 @@ export class ExecutionCoordinator {
             execution: chatPersistenceExecution,
             session,
             assistantText,
-            reasoningText,
+            reasoningText: answer?.reasoningText ?? "",
             result: chatPersistenceResult,
             committedStateGeneration,
-            nativeSessionId,
+            nativeSessionId: turn.nativeSessionId,
             persistencePhase: "final",
             sourceEffects: mergeExecutionStateChanges(
               preparedSourceEffects,
