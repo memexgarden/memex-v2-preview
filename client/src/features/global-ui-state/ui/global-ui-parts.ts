@@ -14,6 +14,7 @@ import { GlobalUIEntitlementsController } from "./global-ui-entitlements-control
 import { GlobalUIEditorsController } from "./global-ui-editors-controller";
 import { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
 import { GlobalUINoteReferencesController } from "./global-ui-note-references-controller";
+import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -32,6 +33,7 @@ export type GlobalUIParts = {
   editors: GlobalUIEditorsController;
   notesLoad: GlobalUINotesLoadController;
   noteReferences: GlobalUINoteReferencesController;
+  optimisticNotes: GlobalUIOptimisticNotesController;
 };
 
 /**
@@ -112,6 +114,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     editors: new GlobalUIEditorsController(deps),
     notesLoad: new GlobalUINotesLoadController(deps),
     noteReferences: new GlobalUINoteReferencesController(deps),
+    optimisticNotes: new GlobalUIOptimisticNotesController(deps),
   };
   return parts;
 }
