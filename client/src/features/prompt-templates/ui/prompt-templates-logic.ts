@@ -7,7 +7,7 @@ import type {
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import {
   assignStoredTemplateIds,
   buildDefaultTemplates,

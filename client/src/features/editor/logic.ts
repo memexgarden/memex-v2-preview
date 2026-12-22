@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
+import { LatestRequest } from "@/features/cancellation";
 import type { Content, Editor } from "@tiptap/react";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
 import { observeComposerSoftwareKeyboard } from "./t3-composer-keyboard";

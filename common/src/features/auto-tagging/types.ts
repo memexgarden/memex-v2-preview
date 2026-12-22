@@ -1,5 +1,7 @@
-import type { PersistedContentEntityType } from "../page-interactions/types";
-import { isPersistedContentEntityType } from "../page-interactions/content-entity-types";
+import {
+  isPersistedContentEntityType,
+  type PersistedContentEntityType,
+} from "../content-entity-types/types";
 
 export type AutoTaggingConditionOperator = "AND" | "OR";
 

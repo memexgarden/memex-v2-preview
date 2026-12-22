@@ -15,6 +15,7 @@ export type ResourcePickerRowType =
   | "create-folder"
   /** A plain choice, such as a domain or a named entity. */
   | "option";
+export type ResourcePickerVariant = "default" | "filterSidebar";
 export interface ResourcePickerRow {
   id: string;
   rowId: string;

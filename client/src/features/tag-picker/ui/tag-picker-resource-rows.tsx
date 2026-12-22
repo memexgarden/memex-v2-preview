@@ -1,5 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { ResourcePickerRow } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import { TagPickerEditRow } from "./edit-row";
 import { buildTagNodeResourceRow } from "./resource-row-mapper";
 import { buildTagNodeRowDetails } from "./tag-picker-row-details";

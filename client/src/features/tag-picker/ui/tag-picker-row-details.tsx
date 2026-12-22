@@ -1,7 +1,7 @@
 import { X_BOOKMARK_FOLDER_TAG_TYPE } from "@app/common/features/page-interactions/types";
 import Icon from "@/features/icons/icon";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
-import type { ResourcePickerRow } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import {
   BotIcon,
   ListPlusIcon,

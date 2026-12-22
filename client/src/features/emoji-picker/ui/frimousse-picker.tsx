@@ -12,7 +12,7 @@ import {
 } from "@/features/core/ui/components/emoji-picker";
 
 import { getEmojiDataBaseUrl } from "./emojibase-url";
-import type { EmojiClickData, EmojiPickerProps } from "./types";
+import type { EmojiClickData, EmojiPickerProps } from "../types";
 
 export default function FrimoussePicker(props: EmojiPickerProps) {
   const handleEmojiSelect = (emojiData: EmojiClickData) => {

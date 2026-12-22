@@ -1,5 +1,5 @@
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ResourcePickerListProps } from "@/features/resource-picker/ui";
+import type { ResourcePickerVariant } from "@/features/resource-picker/types";
 import type { TagPickerLogicProps } from "./tag-picker-logic-types";
 
 export interface TagPickerProps extends Omit<
@@ -28,7 +28,7 @@ export interface TagPickerProps extends Omit<
   /** The container's background, which the sticky search field repeats so it matches the surface around it. Defaults to the sidebar's. */
   stickySearchSurface?: "sidebar" | "popover" | "card";
   /** Row look of the list; `filterSidebar` indents the rows' content in the dashboard filter sidebar. */
-  listVariant?: ResourcePickerListProps["variant"];
+  listVariant?: ResourcePickerVariant;
   searchPlaceholder?: string;
   includeBottomSafeArea?: boolean;
   allowAutoTagRuleActions?: boolean;

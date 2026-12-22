@@ -1,4 +1,4 @@
-import type { ResourcePickerRow } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import type { TagPickerLogicState } from "./tag-picker-logic-types";
 
 export interface TagNodeRowSource {

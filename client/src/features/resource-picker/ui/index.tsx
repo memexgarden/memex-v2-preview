@@ -28,7 +28,7 @@ import type { ExtDependencies } from "@/types";
 import { ResourcePickerListLogic } from "./resource-picker-list-logic";
 import type { ResourcePickerRowIdentity } from "./row-identity";
 import type { ResourcePickerRowListProps } from "./row-list-props";
-import type { ResourcePickerRow } from "../types";
+import type { ResourcePickerRow, ResourcePickerVariant } from "../types";
 export type { ResourcePickerRow, ResourcePickerRowType } from "../types";
 import {
   measureShownRow,
@@ -65,7 +65,7 @@ export interface ResourcePickerListProps {
   filterRows?: boolean;
   visibleRowLimit?: number;
   rowsHidden?: boolean;
-  variant?: "default" | "filterSidebar";
+  variant?: ResourcePickerVariant;
   /** Every row keeps a 16 px icon slot, so titles start in one line. Set it for a list whose rows have icons. A view's emoji then moves into the slot. */
   reserveIconSlot?: boolean;
   touchMode?: boolean;

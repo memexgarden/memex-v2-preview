@@ -12,7 +12,8 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { PromptTemplateComposerLogic } from "./prompt-template-composer-logic";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { MemexEditor, type MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
+import { MemexEditor } from "@/features/editor/ui";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import {

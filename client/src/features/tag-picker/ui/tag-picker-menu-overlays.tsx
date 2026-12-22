@@ -11,7 +11,7 @@ import {
   MenuPopup,
   MenuItem,
 } from "@/features/core/ui/components/responsive-menu";
-import type { ResourcePickerRow } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import type { IconSource } from "@/features/icons/types";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import type { ViewListItem } from "@app/common/features/views/types";

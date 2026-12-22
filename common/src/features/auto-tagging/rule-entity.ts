@@ -1,5 +1,5 @@
 import type { DBDocument } from "@app/common/storage/types";
-import type { PersistedContentEntityType } from "../page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "../content-entity-types/types";
 import {
   isAutoTaggingConditionExpression,
   type AutoTaggingConditionExpression,

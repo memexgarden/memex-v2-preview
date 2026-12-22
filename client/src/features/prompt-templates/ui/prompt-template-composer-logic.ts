@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 
 export interface PromptTemplateComposerDependencies {
   editorId: string;

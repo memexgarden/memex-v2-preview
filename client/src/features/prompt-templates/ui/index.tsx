@@ -13,7 +13,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Toolbar } from "@/features/core/ui/coss/toolbar";
 import { Input as TextField } from "@/features/core/ui/coss/input";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import type { EmojiClickData } from "@/features/emoji-picker/ui";
+import type { EmojiClickData } from "@/features/emoji-picker/types";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";

@@ -9,10 +9,8 @@ import { Empty } from "@/features/core/ui/coss/empty";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import {
-  ResourcePickerList,
-  type ResourcePickerRow,
-} from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import { ResourcePickerList } from "@/features/resource-picker/ui";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { TagPickerFavoriteAddPanel } from "./tag-picker-favorite-add-panel";
