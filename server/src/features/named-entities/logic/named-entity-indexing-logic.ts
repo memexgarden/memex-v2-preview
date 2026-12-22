@@ -6,7 +6,6 @@ import type {
   ExtractedMention,
   ExtractionUnit,
   NamedEntityBatchLimits,
-  NamedEntityExtractionChunk,
   NamedEntityResolutionWorkflow,
 } from "../types";
 import {
@@ -24,13 +23,29 @@ import {
 
 import {
   calculateRetryDelayMs,
-  isObjectRecord,
   type ContentEntityRow,
   type ExtractionBatchJobRow,
   type NamedEntityIndexingJobRow,
-  type SearchChunkRow,
   type StagedMentionRow,
 } from "../utils/named-entity-indexing-types";
+import {
+  parseBatchUnits,
+  serializeUnit,
+} from "../utils/extraction-batch-units";
+import {
+  buildContentRow,
+  isCurrentGeneration,
+  loadContentEntity,
+  patchContentEntityMetadata,
+} from "../utils/indexed-content-entity";
+import {
+  getBatchStatusCounts,
+  loadClaimedExtractionJobs,
+  loadClaimedResolutionJob,
+  loadPendingExtractionBatches,
+  loadSearchChunks,
+  loadUnitsById,
+} from "../utils/indexing-job-records";
 
 const DEFAULT_EXTRACTION_JOB_LIMIT = 10;
 const DEFAULT_EXTRACTION_BATCH_CONCURRENCY = 20;
@@ -44,153 +59,6 @@ type NamedEntityIndexingLogicProps = BackendLogicProps<
   batchLogging: { isVitest: boolean; verbose: boolean };
   resolution: NamedEntityResolutionWorkflow;
 };
-
-async function patchContentEntityMetadata(params: {
-  deps: NamedEntityIndexingLogicProps;
-  entityId: string;
-  indexingGenerationId: string;
-  metadataPatch: Record<string, unknown>;
-}): Promise<void> {
-  const row = await loadContentEntity({
-    deps: params.deps,
-    entityId: params.entityId,
-  });
-  if (!row) {
-    return;
-  }
-
-  const currentMetadata = isObjectRecord(row.metadata) ? row.metadata : {};
-  if (
-    currentMetadata.named_entity_generation_id !== params.indexingGenerationId
-  ) {
-    return;
-  }
-
-  // The whole metadata is rewritten, so offload any inline bodies first.
-  const metadata = await params.deps.contentBodies.offloadMetadataBodies(
-    params.entityId,
-    {
-      ...currentMetadata,
-      ...params.metadataPatch,
-    },
-  );
-  await params.deps.storage.namedEntitiesIndexing.updateContentEntityMetadata({
-    entityId: params.entityId,
-    indexingGenerationId: params.indexingGenerationId,
-    metadata,
-  });
-}
-
-async function loadContentEntity(params: {
-  deps: NamedEntityIndexingLogicProps;
-  entityId: string;
-}): Promise<ContentEntityRow | null> {
-  return params.deps.storage.namedEntitiesIndexing.loadContentEntity(
-    params.entityId,
-  );
-}
-
-function getCurrentNamedEntityGeneration(
-  row: ContentEntityRow | null,
-): string | null {
-  const metadata = isObjectRecord(row?.metadata) ? row.metadata : {};
-  return typeof metadata.named_entity_generation_id === "string"
-    ? metadata.named_entity_generation_id
-    : null;
-}
-
-async function isCurrentGeneration(params: {
-  deps: NamedEntityIndexingLogicProps;
-  job: NamedEntityIndexingJobRow;
-}): Promise<boolean> {
-  const row = await loadContentEntity({
-    deps: params.deps,
-    entityId: params.job.entity_id,
-  });
-  return (
-    getCurrentNamedEntityGeneration(row) === params.job.indexing_generation_id
-  );
-}
-
-function getChunkRole(chunk: SearchChunkRow): string {
-  const metadata = isObjectRecord(chunk.metadata) ? chunk.metadata : {};
-  return typeof metadata.chunk_role === "string"
-    ? metadata.chunk_role
-    : "chunk";
-}
-
-function getSelectorContentEntityId(chunk: SearchChunkRow): string | undefined {
-  const metadata = isObjectRecord(chunk.metadata) ? chunk.metadata : {};
-  return typeof metadata.anchor_selector_content_id === "string"
-    ? metadata.anchor_selector_content_id
-    : undefined;
-}
-
-async function loadSearchChunks(params: {
-  deps: NamedEntityIndexingLogicProps;
-  entityId: string;
-}): Promise<NamedEntityExtractionChunk[]> {
-  const rows = await params.deps.storage.namedEntitiesIndexing.loadSearchChunks(
-    params.entityId,
-  );
-  return rows.map((row) => {
-    const chunk: SearchChunkRow = {
-      id: row.id,
-      chunk_type: row.chunkType,
-      ordinal: row.ordinal,
-      text: row.text,
-      metadata: row.metadata,
-    };
-    return {
-      type: getChunkRole(chunk),
-      text: chunk.text,
-      metadata: isObjectRecord(chunk.metadata) ? chunk.metadata : undefined,
-      searchChunkId: chunk.id,
-      sourceContentEntityId: getSelectorContentEntityId(chunk),
-    };
-  });
-}
-
-function serializeUnit(unit: ExtractionUnit): Record<string, unknown> {
-  return {
-    unitId: unit.unitId,
-    text: unit.text,
-    searchChunkId: unit.searchChunkId ?? null,
-    selectorContentEntityId: unit.selectorContentEntityId ?? null,
-    metadata: unit.metadata ?? null,
-  };
-}
-
-function parseExtractionUnit(value: unknown): ExtractionUnit | null {
-  if (
-    !isObjectRecord(value) ||
-    typeof value.unitId !== "string" ||
-    typeof value.text !== "string"
-  ) {
-    return null;
-  }
-  return {
-    unitId: value.unitId,
-    text: value.text,
-    searchChunkId:
-      typeof value.searchChunkId === "string" ? value.searchChunkId : undefined,
-    selectorContentEntityId:
-      typeof value.selectorContentEntityId === "string"
-        ? value.selectorContentEntityId
-        : undefined,
-    metadata: isObjectRecord(value.metadata) ? value.metadata : undefined,
-  };
-}
-
-function parseBatchUnits(value: unknown): ExtractionUnit[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.flatMap((item) => {
-    const unit = parseExtractionUnit(item);
-    return unit ? [unit] : [];
-  });
-}
 
 function summarizeExtractionUnitForTimeoutLog(
   unit: ExtractionUnit,
@@ -266,79 +134,6 @@ function logExtractionBatchTiming(params: {
   });
 }
 
-async function loadPendingExtractionBatches(params: {
-  deps: NamedEntityIndexingLogicProps;
-  job: NamedEntityIndexingJobRow;
-}): Promise<ExtractionBatchJobRow[]> {
-  const rows =
-    await params.deps.storage.namedEntitiesIndexing.loadPendingExtractionBatches(
-      params.job.id,
-    );
-  return rows.map((row) => ({
-    id: row.id,
-    batch_index: row.batchIndex,
-    units: row.units,
-    attempts: row.attempts,
-    max_attempts: row.maxAttempts,
-  }));
-}
-
-async function getBatchStatusCounts(params: {
-  deps: NamedEntityIndexingLogicProps;
-  job: NamedEntityIndexingJobRow;
-}): Promise<Map<string, number>> {
-  return params.deps.storage.namedEntitiesIndexing.loadExtractionBatchStatusCounts(
-    params.job.id,
-  );
-}
-
-function buildContentRow(
-  contentEntity: ContentEntityRow,
-): Record<string, unknown> {
-  return {
-    id: contentEntity.id,
-    type: contentEntity.type,
-    ...(isObjectRecord(contentEntity.metadata) ? contentEntity.metadata : {}),
-  };
-}
-
-async function loadClaimedExtractionJobs(params: {
-  deps: NamedEntityIndexingLogicProps;
-  limit: number;
-}): Promise<NamedEntityIndexingJobRow[]> {
-  const rows =
-    await params.deps.storage.namedEntitiesIndexing.claimExtractionJobs(
-      params.limit,
-    );
-  return rows.map((row) => ({
-    id: row.id,
-    entity_id: row.entityId,
-    user_id: row.userId,
-    indexing_generation_id: row.indexingGenerationId,
-    status: row.status,
-    attempts: row.attempts,
-    max_attempts: row.maxAttempts,
-  }));
-}
-
-async function loadClaimedResolutionJob(params: {
-  deps: NamedEntityIndexingLogicProps;
-}): Promise<NamedEntityIndexingJobRow | null> {
-  const row =
-    await params.deps.storage.namedEntitiesIndexing.claimResolutionJob();
-  return row
-    ? {
-        id: row.id,
-        entity_id: row.entityId,
-        user_id: row.userId,
-        indexing_generation_id: row.indexingGenerationId,
-        status: row.status,
-        attempts: row.attempts,
-        max_attempts: row.maxAttempts,
-      }
-    : null;
-}
-
 function mapStagedMention(row: StagedMentionRow): ExtractedMention | null {
   if (
     typeof row.unit_id !== "string" ||
@@ -380,18 +175,6 @@ async function loadStagedMentions(params: {
   });
 }
 
-async function loadUnitsById(params: {
-  deps: NamedEntityIndexingLogicProps;
-  job: NamedEntityIndexingJobRow;
-}): Promise<Map<string, ExtractionUnit>> {
-  const unitGroups =
-    await params.deps.storage.namedEntitiesIndexing.loadExtractionBatchUnits(
-      params.job.id,
-    );
-  const units = unitGroups.flatMap(parseBatchUnits);
-  return new Map(units.map((unit) => [unit.unitId, unit]));
-}
-
 function calculateNamedEntityExtractionBatchConcurrency(params: {
   claimedJobCount: number;
   jobLimit: number;
@@ -430,7 +213,7 @@ export class NamedEntityIndexingLogic extends Logic<
     const deps = this.deps;
     const limit = params.limit ?? DEFAULT_EXTRACTION_JOB_LIMIT;
     const jobs = await loadClaimedExtractionJobs({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
       limit,
     });
     const batchConcurrency =
@@ -463,7 +246,9 @@ export class NamedEntityIndexingLogic extends Logic<
     failed: number;
   }> {
     const deps = this.deps;
-    const job = await loadClaimedResolutionJob({ deps });
+    const job = await loadClaimedResolutionJob({
+      storage: deps.storage.namedEntitiesIndexing,
+    });
     if (!job) {
       return {
         claimed: 0,
@@ -527,7 +312,7 @@ export class NamedEntityIndexingLogic extends Logic<
   }): Promise<boolean> {
     const deps = this.deps;
     const contentEntity = await loadContentEntity({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
       entityId: params.job.entity_id,
     });
     if (!contentEntity) {
@@ -538,7 +323,12 @@ export class NamedEntityIndexingLogic extends Logic<
       return false;
     }
 
-    if (!(await isCurrentGeneration({ deps, job: params.job }))) {
+    if (
+      !(await isCurrentGeneration({
+        storage: deps.storage.namedEntitiesIndexing,
+        job: params.job,
+      }))
+    ) {
       await this.cancelStaleJob({
         job: params.job,
         reason: "Named entity indexing generation is stale",
@@ -547,7 +337,8 @@ export class NamedEntityIndexingLogic extends Logic<
     }
 
     await patchContentEntityMetadata({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
+      contentBodies: deps.contentBodies,
       entityId: params.job.entity_id,
       indexingGenerationId: params.job.indexing_generation_id,
       metadataPatch: {
@@ -565,7 +356,7 @@ export class NamedEntityIndexingLogic extends Logic<
     );
 
     const pendingBatches = await loadPendingExtractionBatches({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
       job: params.job,
     });
     for (
@@ -642,7 +433,7 @@ export class NamedEntityIndexingLogic extends Logic<
     }
 
     const counts = await getBatchStatusCounts({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
       job: params.job,
     });
     if ((counts.get("failed") ?? 0) > 0) {
@@ -676,7 +467,7 @@ export class NamedEntityIndexingLogic extends Logic<
   }): Promise<boolean> {
     const deps = this.deps;
     const contentEntity = await loadContentEntity({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
       entityId: params.job.entity_id,
     });
     if (!contentEntity) {
@@ -687,7 +478,12 @@ export class NamedEntityIndexingLogic extends Logic<
       return false;
     }
 
-    if (!(await isCurrentGeneration({ deps, job: params.job }))) {
+    if (
+      !(await isCurrentGeneration({
+        storage: deps.storage.namedEntitiesIndexing,
+        job: params.job,
+      }))
+    ) {
       await this.cancelStaleJob({
         job: params.job,
         reason: "Named entity indexing generation is stale",
@@ -696,7 +492,8 @@ export class NamedEntityIndexingLogic extends Logic<
     }
 
     await patchContentEntityMetadata({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
+      contentBodies: deps.contentBodies,
       entityId: params.job.entity_id,
       indexingGenerationId: params.job.indexing_generation_id,
       metadataPatch: {
@@ -707,7 +504,7 @@ export class NamedEntityIndexingLogic extends Logic<
 
     const contentRow = buildContentRow(contentEntity);
     const unitsById = await loadUnitsById({
-      deps,
+      storage: deps.storage.namedEntitiesIndexing,
       job: params.job,
     });
     const mentions = dedupeNamedEntityMentions(
@@ -719,7 +516,12 @@ export class NamedEntityIndexingLogic extends Logic<
       mentions,
       unitsById,
     });
-    if (!(await isCurrentGeneration({ deps, job: params.job }))) {
+    if (
+      !(await isCurrentGeneration({
+        storage: deps.storage.namedEntitiesIndexing,
+        job: params.job,
+      }))
+    ) {
       await this.cancelStaleJob({
         job: params.job,
         reason: "Named entity indexing generation became stale",
@@ -758,7 +560,7 @@ export class NamedEntityIndexingLogic extends Logic<
     }
 
     const chunks = await loadSearchChunks({
-      deps: this.deps,
+      storage,
       entityId: job.entity_id,
     });
     const contentRow = buildContentRow(contentEntity);
@@ -809,7 +611,8 @@ export class NamedEntityIndexingLogic extends Logic<
     });
 
     await patchContentEntityMetadata({
-      deps: this.deps,
+      storage: this.deps.storage.namedEntitiesIndexing,
+      contentBodies: this.deps.contentBodies,
       entityId: job.entity_id,
       indexingGenerationId: job.indexing_generation_id,
       metadataPatch: {
@@ -830,7 +633,8 @@ export class NamedEntityIndexingLogic extends Logic<
     });
 
     await patchContentEntityMetadata({
-      deps: this.deps,
+      storage: this.deps.storage.namedEntitiesIndexing,
+      contentBodies: this.deps.contentBodies,
       entityId: job.entity_id,
       indexingGenerationId: job.indexing_generation_id,
       metadataPatch: {
@@ -878,7 +682,8 @@ export class NamedEntityIndexingLogic extends Logic<
     });
 
     await patchContentEntityMetadata({
-      deps: this.deps,
+      storage: this.deps.storage.namedEntitiesIndexing,
+      contentBodies: this.deps.contentBodies,
       entityId: job.entity_id,
       indexingGenerationId: job.indexing_generation_id,
       metadataPatch: {
