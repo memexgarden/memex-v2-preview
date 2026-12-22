@@ -14,20 +14,16 @@ import { getNewUserLandingUrl } from "./new-user-onboarding-url";
 import type { AuthOperationContext } from "./operation-context";
 import { redirectNewUser } from "./redirect-new-user";
 
-type ExtensionOAuthContext = Pick<
+type OAuthSignInContext = Pick<
   AuthOperationContext,
   | "auth"
   | "logger"
   | "userStorage"
-  | "webExtension"
   | "optionsScriptRpcClient"
   | "extensionBrowser"
   | "isWebApp"
   | "userInitialization"
   | "extensionOAuth"
-  | "callingTabId"
-  | "getPendingOAuth"
-  | "setPendingOAuth"
 >;
 
 /**
@@ -35,7 +31,15 @@ type ExtensionOAuthContext = Pick<
  * promise ends when that page sends its result.
  */
 export async function requestExtensionOAuth(
-  context: ExtensionOAuthContext,
+  context: Pick<
+    AuthOperationContext,
+    | "logger"
+    | "webExtension"
+    | "extensionBrowser"
+    | "extensionOAuth"
+    | "callingTabId"
+    | "setPendingOAuth"
+  >,
   provider: OAuthProviderId,
   options?: OAuthRequestOptions,
 ): Promise<{
@@ -89,7 +93,11 @@ export async function requestExtensionOAuth(
 
 /** Takes the results of the offscreen document; returns the unsubscribe. */
 export function listenForExtensionOAuthResults(
-  context: ExtensionOAuthContext,
+  context: OAuthSignInContext &
+    Pick<
+      AuthOperationContext,
+      "webExtension" | "getPendingOAuth" | "setPendingOAuth"
+    >,
 ): () => void {
   const { webExtension, logger, extensionOAuth, getPendingOAuth } = context;
   return webExtension.addRuntimeMessageListener(
@@ -151,7 +159,7 @@ export function listenForExtensionOAuthResults(
 }
 
 async function loginWithOAuth(
-  context: ExtensionOAuthContext,
+  context: OAuthSignInContext,
   requestingTabId: number,
   providerId: OAuthProviderId,
   payload: AuthSessionPayload,
@@ -198,7 +206,7 @@ async function createOffscreenDocument(
   {
     extensionBrowser,
     webExtension,
-  }: Pick<ExtensionOAuthContext, "extensionBrowser" | "webExtension">,
+  }: Pick<AuthOperationContext, "extensionBrowser" | "webExtension">,
   provider: OAuthProviderId,
   options?: OAuthRequestOptions,
 ): Promise<void> {

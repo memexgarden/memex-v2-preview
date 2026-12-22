@@ -15,14 +15,21 @@ import { finishProviderSignIn } from "./provider-sign-in";
 import { readUserDoc, waitForUserDoc } from "./read-user-doc";
 import { redirectNewUser } from "./redirect-new-user";
 
-type EmailPasswordSignInContext = HydrationContext &
-  Pick<AuthOperationContext, "authSession">;
-
-type SecondFactorSignInContext = EmailPasswordSignInContext &
-  Pick<AuthOperationContext, "cloudFunctions" | "errorHandling">;
+type FinishSignInContext = Pick<
+  AuthOperationContext,
+  | "logger"
+  | "userStorage"
+  | "extensionBrowser"
+  | "isWebApp"
+  | "authSession"
+  | "currentUser"
+  | "userInitialization"
+  | "events"
+  | "callingTabId"
+>;
 
 export async function authWithEmailAndPassword(
-  context: EmailPasswordSignInContext,
+  context: FinishSignInContext & Pick<AuthOperationContext, "auth">,
   email: string,
   password: string,
   method: "login" | "signup",
@@ -40,7 +47,8 @@ export async function authWithEmailAndPassword(
 }
 
 export function signInWithPasswordOrChallenge(
-  context: SecondFactorSignInContext,
+  context: FinishSignInContext &
+    Pick<AuthOperationContext, "auth" | "errorHandling">,
   email: string,
   password: string,
 ) {
@@ -55,7 +63,9 @@ export function signInWithPasswordOrChallenge(
 }
 
 export function signInWithSecondFactor(
-  context: SecondFactorSignInContext,
+  context: FinishSignInContext &
+    HydrationContext &
+    Pick<AuthOperationContext, "cloudFunctions" | "errorHandling">,
   verification: AuthSecondFactorVerification,
 ) {
   const { auth } = context;
@@ -71,9 +81,14 @@ export function signInWithSecondFactor(
 }
 
 export async function convertAnonymousUserWithEmailAndPassword(
-  context: Omit<
-    EmailPasswordSignInContext,
-    "extensionBrowser" | "isWebApp" | "logger" | "callingTabId"
+  context: Pick<
+    AuthOperationContext,
+    | "auth"
+    | "userStorage"
+    | "authSession"
+    | "currentUser"
+    | "userInitialization"
+    | "events"
   >,
   email: string,
   password: string,
@@ -132,7 +147,7 @@ export async function convertAnonymousUserWithEmailAndPassword(
 }
 
 async function finishEmailPasswordSignIn(
-  context: EmailPasswordSignInContext,
+  context: FinishSignInContext,
   authUser: AuthUser & { accessToken?: string },
   method: "login" | "signup",
   clientTimeZone = getClientTimeZone(),

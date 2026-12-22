@@ -17,7 +17,10 @@ type ProviderSignInContext = HydrationContext &
   Pick<AuthOperationContext, "cloudFunctions">;
 
 export async function loginWithToken(
-  context: ProviderSignInContext,
+  context: Pick<
+    AuthOperationContext,
+    "auth" | "cloudFunctions" | "logger" | "userInitialization"
+  >,
   session: AuthSessionPayload,
   options?: { skipUserInitialization?: boolean },
 ) {

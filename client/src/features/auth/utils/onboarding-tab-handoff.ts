@@ -6,17 +6,16 @@ import {
 } from "./onboarding-handoff-target";
 import type { AuthOperationContext } from "./operation-context";
 
-type OnboardingTabsContext = HydrationContext &
-  Pick<AuthOperationContext, "errorHandling"> & {
-    sessionLink: Pick<
-      AuthOperationContext["sessionLink"],
-      "isOnboardingHandoffInProgress"
-    >;
-  };
+type OnboardingTabsContext = HydrationContext & {
+  sessionLink: Pick<
+    AuthOperationContext["sessionLink"],
+    "isOnboardingHandoffInProgress"
+  >;
+};
 
 /** After a sign-in in the extension, the open onboarding tabs continue. */
 export async function handoffOnboardingTabsAfterSignIn(
-  context: OnboardingTabsContext,
+  context: OnboardingTabsContext & Pick<AuthOperationContext, "errorHandling">,
 ): Promise<void> {
   const { extensionBrowser, errorHandling, sessionLink } = context;
   if (
