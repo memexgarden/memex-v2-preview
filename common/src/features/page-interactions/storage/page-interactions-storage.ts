@@ -210,6 +210,16 @@ import {
   setContentEntityMetadataStatus,
   upsertContentEntityRelationshipRow,
 } from "./content-entity-write-storage";
+import {
+  upsertSelectorRecord,
+  updateSelectorRecord,
+  setUserSelectorColor,
+  deleteSelectorOutgoingRelationships,
+  writeSelectorTargetRelationship,
+  selectorToMetadata,
+  getGlobalSelectorsForExternalId,
+  getSelectorsByEntityIds,
+} from "./selector-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -1234,82 +1244,28 @@ export class PageInteractionsStorage {
     return createUserLibraryEntry(this.deps.storage, ...args);
   }
 
-  async upsertSelectorRecord(params: {
-    selectorId: string;
-    userId: string | null;
-    metadata: Record<string, unknown>;
-  }): Promise<void> {
-    const { error } = await this.deps.storage.from("content_entities").upsert({
-      id: params.selectorId,
-      type: "selector",
-      metadata: toCommonJson(params.metadata),
-      user_id: params.userId,
-      updated_at: getNowIso(),
-    });
-    if (error) throw error;
+  upsertSelectorRecord(...args: OperationArgs<typeof upsertSelectorRecord>) {
+    return upsertSelectorRecord(this.deps.storage, ...args);
   }
 
-  async updateSelectorRecord(params: {
-    selectorId: string;
-    metadata: Record<string, unknown>;
-  }): Promise<void> {
-    const { error } = await this.deps.storage
-      .from("content_entities")
-      .update({
-        metadata: toCommonJson(params.metadata),
-        updated_at: getNowIso(),
-      })
-      .eq("id", params.selectorId);
-    if (error) throw error;
+  updateSelectorRecord(...args: OperationArgs<typeof updateSelectorRecord>) {
+    return updateSelectorRecord(this.deps.storage, ...args);
   }
 
-  /** Stores the colour a user gave a shared selector on their own library row. */
-  async setUserSelectorColor(params: {
-    userId: string;
-    selectorId: string;
-    color: number;
-  }): Promise<void> {
-    const { data, error } = await this.deps.storage
-      .from("user_content_entities")
-      .update({ highlight_color: params.color })
-      .eq("user_id", params.userId)
-      .eq("content_id", params.selectorId)
-      .select("id");
-    if (error) throw error;
-    if (!data?.length) {
-      throw new Error(
-        `Selector ${params.selectorId} is not in the library of user ${params.userId}`,
-      );
-    }
+  setUserSelectorColor(...args: OperationArgs<typeof setUserSelectorColor>) {
+    return setUserSelectorColor(this.deps.storage, ...args);
   }
 
-  async deleteSelectorOutgoingRelationships(selectorId: string): Promise<void> {
-    const { error } = await this.deps.storage
-      .from("content_entities_relationships")
-      .delete()
-      .eq("source_id", selectorId);
-    if (error) throw error;
+  deleteSelectorOutgoingRelationships(
+    ...args: OperationArgs<typeof deleteSelectorOutgoingRelationships>
+  ) {
+    return deleteSelectorOutgoingRelationships(this.deps.storage, ...args);
   }
 
-  async writeSelectorTargetRelationship(params: {
-    selectorId: string;
-    targetContentId: string;
-    relationshipType: "chunks" | "selector";
-    mode: "upsert" | "insert";
-  }): Promise<void> {
-    const query = this.deps.storage.from("content_entities_relationships");
-    const row = {
-      source_id: params.selectorId,
-      target_id: params.targetContentId,
-      relationship_type: params.relationshipType,
-    };
-    const { error } =
-      params.mode === "upsert"
-        ? await query.upsert(row, {
-            onConflict: "source_id,target_id,relationship_type",
-          })
-        : await query.insert(row);
-    if (error) throw error;
+  writeSelectorTargetRelationship(
+    ...args: OperationArgs<typeof writeSelectorTargetRelationship>
+  ) {
+    return writeSelectorTargetRelationship(this.deps.storage, ...args);
   }
 
   updateContentEntity = this.withDb(updateContentEntity);
@@ -1334,211 +1290,20 @@ export class PageInteractionsStorage {
 
   setContentEntityMetadataStatus = this.withDb(setContentEntityMetadataStatus);
 
-  selectorToMetadata(selector: SelectorEntity): Record<string, unknown> {
-    const {
-      id,
-      type,
-      target_id,
-      user_id,
-      created_at,
-      updated_at,
-      external_id,
-      tag_ids,
-      reference_content_ids,
-      ...rest
-    } = selector as SelectorEntity & {
-      id: string;
-      type: string;
-      target_id: string;
-      user_id?: string;
-      created_at?: number;
-      updated_at?: number;
-      external_id?: string;
-      tag_ids?: string[];
-      reference_content_ids?: string[];
-    };
-    const metadata = { ...rest } as Record<string, unknown>;
-
-    if (typeof metadata.selector_type === "string") {
-      metadata.selector_type = this.normalizeSelectorTypeForStorage(
-        metadata.selector_type,
-      );
-    }
-
-    if (
-      metadata.media_index == null &&
-      typeof metadata.video_index === "number" &&
-      Number.isFinite(metadata.video_index)
-    ) {
-      metadata.media_index = metadata.video_index;
-    }
-
-    delete metadata.chunk_role;
-    delete metadata.field_key;
-    delete metadata.item_key;
-    delete metadata.identity_index;
-    delete metadata.video_index;
-    delete metadata.auto_generated_chunk;
-    delete metadata.parent_content_entity_id;
-    delete metadata.parent_content_type;
-
-    return metadata;
+  selectorToMetadata(...args: Parameters<typeof selectorToMetadata>) {
+    return selectorToMetadata(...args);
   }
 
-  private normalizeSelectorTypeForStorage(
-    selectorType: string,
-  ): SelectorEntity["selector_type"] | string {
-    switch (selectorType) {
-      case "text-selector":
-        return "text_selector";
-      case "youtube-range-selector":
-        return "media_range";
-      case "youtube-screenshot":
-        return "video_screenshot";
-      case "video_transcript":
-      case "transcript-segment":
-      case "youtube-segment":
-        return "transcript_chunk";
-      case "page-segment":
-        return "text_chunk";
-      case "imageDescription":
-        return "image_description";
-      default:
-        return selectorType;
-    }
+  getGlobalSelectorsForExternalId(
+    ...args: OperationArgs<typeof getGlobalSelectorsForExternalId>
+  ) {
+    return getGlobalSelectorsForExternalId(this.deps.storage, ...args);
   }
 
-  /**
-   * Get selectors for a given external ID, including global canonical selectors and
-   * any user-owned selectors for the current user.
-   */
-  async getGlobalSelectorsForExternalId(
-    externalId: string,
-    userId: string,
-  ): Promise<SelectorEntity[]> {
-    assertAuthenticatedUserId(userId);
-    const { data: selectorRows, error: selectorError } = await this.deps.storage
-      .from("content_entities")
-      .select("id, user_id, external_id, metadata, created_at, updated_at")
-      .eq("type", "selector")
-      .eq("external_id", externalId)
-      .or(`user_id.is.null,user_id.eq.${userId}`);
-
-    if (selectorError) throw selectorError;
-
-    const selectorIds = (selectorRows ?? []).map((selector) => selector.id);
-    if (selectorIds.length === 0) {
-      return [];
-    }
-
-    const { data: relationRows, error: relationError } = await this.deps.storage
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("source_id", selectorIds);
-
-    if (relationError) throw relationError;
-
-    const selectorToTarget = new Map(
-      (relationRows ?? []).flatMap((row) =>
-        typeof row.source_id === "string" && typeof row.target_id === "string"
-          ? [[row.source_id, row.target_id] as const]
-          : [],
-      ),
-    );
-
-    return (selectorRows ?? [])
-      .map((contentEntity) => {
-        if (!selectorToTarget.has(contentEntity.id)) {
-          return null;
-        }
-        const metadata =
-          (contentEntity.metadata as Record<string, unknown>) || {};
-        return {
-          id: contentEntity.id,
-          type: "selector",
-          selector_type: metadata.selector_type,
-          target_id: selectorToTarget.get(contentEntity.id),
-          user_id: contentEntity.user_id ?? undefined,
-          created_at: mapTimestamps(contentEntity).created_at,
-          updated_at: mapTimestamps(contentEntity).updated_at,
-          ...metadata,
-        } as SelectorEntity;
-      })
-      .filter(
-        (selector): selector is SelectorEntity =>
-          selector != null && typeof selector.target_id === "string",
-      );
-  }
-
-  async getSelectorsByEntityIds(
-    entityIds: string[],
-    userId: string,
-    options?: { includeGlobalSelectors?: boolean },
-  ): Promise<Record<string, Record<string, SelectorEntity>>> {
-    if (entityIds.length === 0) return {};
-
-    const uid = assertAuthenticatedUserId(userId);
-    const includeGlobalSelectors = options?.includeGlobalSelectors ?? true;
-
-    const { data: refRows, error: refError } = await this.deps.storage
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("target_id", entityIds);
-
-    if (refError) throw refError;
-    if (!refRows?.length) return {};
-
-    const selectorLibraryIds = [...new Set(refRows.map((r) => r.source_id))];
-    const selectorQuery = this.deps.storage
-      .from("content_entities")
-      .select("id, user_id, external_id, metadata, created_at, updated_at")
-      .in("id", selectorLibraryIds)
-      .eq("type", "selector");
-
-    if (includeGlobalSelectors) {
-      selectorQuery.or(`user_id.is.null,user_id.eq.${uid}`);
-    } else {
-      selectorQuery.eq("user_id", uid);
-    }
-
-    const { data: selectorData, error: selectorError } = await selectorQuery;
-
-    if (selectorError) throw selectorError;
-
-    const selectorToTarget = new Map<string, string>();
-    for (const ref of refRows) {
-      selectorToTarget.set(ref.source_id, ref.target_id);
-    }
-
-    const selectorsByEntity: Record<
-      string,
-      Record<string, SelectorEntity>
-    > = {};
-
-    for (const contentEntity of selectorData ?? []) {
-      const targetEntityId = selectorToTarget.get(contentEntity.id);
-      if (!targetEntityId) continue;
-
-      const metadata =
-        (contentEntity.metadata as Record<string, unknown>) || {};
-      const entity: SelectorEntity = {
-        id: contentEntity.id,
-        type: "selector",
-        selector_type: metadata.selector_type,
-        target_id: targetEntityId,
-        user_id: contentEntity.user_id ?? undefined,
-        created_at: mapTimestamps(contentEntity).created_at,
-        updated_at: mapTimestamps(contentEntity).updated_at,
-        ...metadata,
-      } as SelectorEntity;
-
-      if (!selectorsByEntity[targetEntityId]) {
-        selectorsByEntity[targetEntityId] = {};
-      }
-      selectorsByEntity[targetEntityId][contentEntity.id] = entity;
-    }
-
-    return selectorsByEntity;
+  getSelectorsByEntityIds(
+    ...args: OperationArgs<typeof getSelectorsByEntityIds>
+  ) {
+    return getSelectorsByEntityIds(this.deps.storage, ...args);
   }
 
   async getAIChatContextReferencesForEntityIds(
