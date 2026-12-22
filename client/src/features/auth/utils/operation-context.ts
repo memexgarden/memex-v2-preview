@@ -1,5 +1,6 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { CurrentUserPlugin } from "../logic/current-user-plugin";
+import type { ExtensionOAuthPlugin } from "../logic/extension-oauth-plugin";
 import type { ExtensionSessionLinkPlugin } from "../logic/extension-session-link-plugin";
 import type {
   AuthBackgroundEvent,
@@ -7,6 +8,12 @@ import type {
   Deps,
 } from "../logic/types";
 import type { UserInitializationPlugin } from "../logic/user-initialization-plugin";
+
+/** The request that the offscreen document works on; null for none. */
+interface PendingOAuthRequest {
+  tabId: AuthBackgroundState["pendingOAuthTabId"];
+  provider: AuthBackgroundState["pendingOAuthProvider"];
+}
 
 /**
  * What the auth Background Logic can give an operation. Each operation picks
@@ -18,12 +25,15 @@ export interface AuthOperationContext {
   logger: Deps["services"]["logger"];
   userStorage: Deps["storage"]["user"];
   errorHandling: Deps["services"]["errorHandling"];
+  webExtension: Deps["services"]["webExtension"];
+  optionsScriptRpcClient: Deps["optionsScriptRpcClient"];
   extensionSessionLinkStorage: Deps["extensionSessionLinkStorage"];
   extensionBrowser: Deps["extensionBrowser"];
   isWebApp: Deps["isWebApp"];
   isObsidian: Deps["isObsidian"];
   disableExtensionAuthSync: Deps["disableExtensionAuthSync"];
   currentUser: CurrentUserPlugin;
+  extensionOAuth: ExtensionOAuthPlugin;
   sessionLink: ExtensionSessionLinkPlugin;
   userInitialization: UserInitializationPlugin;
   events: { emitDetached(event: AuthBackgroundEvent): void };
@@ -32,5 +42,7 @@ export interface AuthOperationContext {
   /** The auth user since the start of the Logic. */
   getCurrentAuthUser(): Promise<AuthUser | null>;
   setCurrentAuthUser(authUser: AuthUser): void;
+  getPendingOAuth(): PendingOAuthRequest;
+  setPendingOAuth(request: PendingOAuthRequest): void;
   setSyncState(syncState: AuthBackgroundState["syncState"]): void;
 }

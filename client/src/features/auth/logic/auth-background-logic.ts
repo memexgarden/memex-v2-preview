@@ -3,9 +3,7 @@ import type {
   CurrentUserBootResult,
   Deps,
   InitializeUserFunctionOutput,
-  OffscreenAuthResponseMessage,
 } from "./types";
-import { type Resolvable } from "@/utils/resolvable";
 import type {
   OAuthProviderId,
   AuthSessionPayload,
@@ -29,19 +27,12 @@ import type {
   AuthBackgroundState,
 } from "./types";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import { resolvablePromise } from "@/utils/resolvable";
 import type { UserDoc } from "@app/common/features/users/types";
-import {
-  MEMEX_OFFSCREEN_AUTH_START,
-  type OffscreenAuthStartResponse,
-} from "../offscreen-messages";
-import { getNewUserLandingUrl } from "../utils/new-user-onboarding-url";
 import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
 import {
   LANDING_DEMO_DEFAULT_SLUG,
   isDemoUserId,
 } from "@app/common/features/demo-mode/types";
-import type { AuthBrowserWindow } from "../services/types";
 import {
   getClientTimeZone,
   isRecentlyCreatedAuthUser,
@@ -70,6 +61,11 @@ import {
   updateStoredUserSettings,
 } from "../utils/update-stored-user";
 import { withUserHydrationTimeout } from "../utils/user-hydration-timeout";
+import { ExtensionOAuthPlugin } from "./extension-oauth-plugin";
+import {
+  listenForExtensionOAuthResults,
+  requestExtensionOAuth,
+} from "../utils/extension-oauth";
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
 import {
   setupExtensionSessionLink,
@@ -80,6 +76,7 @@ import { UserInitializationPlugin } from "./user-initialization-plugin";
 declare const self: ServiceWorkerGlobalScope;
 type AuthBackgroundPlugins = {
   currentUser: CurrentUserPlugin;
+  extensionOAuth: ExtensionOAuthPlugin;
   sessionLink: ExtensionSessionLinkPlugin;
   userInitialization: UserInitializationPlugin;
 };
@@ -90,10 +87,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   AuthBackgroundRemoteInterface,
   AuthBackgroundPlugins
 > {
-  private pendingOAuthResolvable: Resolvable<{
-    isNewUser?: boolean;
-  } | void> | null = null;
-  private pendingOAuthOptions: OAuthRequestOptions | null = null;
   private isSyncSetup = false;
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private hasCompletedInitialAuthRead = false;
@@ -303,8 +296,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async confirmAuth() {
-    this.pendingOAuthResolvable?.resolve();
-    this.pendingOAuthResolvable = null;
+    this.plugins.extensionOAuth.resolve();
   }
   markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> => {
     const authUser = await this.deps.services.auth.getCurrentUser();
@@ -407,6 +399,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       },
       plugins: {
         currentUser: () => new CurrentUserPlugin({ currentUserCacheStorage }),
+        extensionOAuth: () => new ExtensionOAuthPlugin(),
         sessionLink: () => new ExtensionSessionLinkPlugin(),
         userInitialization: (pluginDeps) =>
           new UserInitializationPlugin(pluginDeps),
@@ -425,6 +418,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       logger: services.logger,
       userStorage: storage.user,
       errorHandling: services.errorHandling,
+      webExtension: services.webExtension,
+      optionsScriptRpcClient: this.deps.optionsScriptRpcClient,
       extensionSessionLinkStorage: this.deps.extensionSessionLinkStorage,
       extensionBrowser: this.deps.extensionBrowser,
       isWebApp: this.deps.isWebApp,
@@ -436,6 +431,16 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       getCurrentAuthUser: () => this.getCurrentAuthUser(),
       setCurrentAuthUser: (authUser) => {
         this.currentAuthUser = authUser;
+      },
+      getPendingOAuth: () => ({
+        tabId: this.state.pendingOAuthTabId,
+        provider: this.state.pendingOAuthProvider,
+      }),
+      setPendingOAuth: ({ tabId, provider }) => {
+        this.setState({
+          pendingOAuthTabId: tabId,
+          pendingOAuthProvider: provider,
+        });
       },
       setSyncState: (syncState) => {
         this.setState({ syncState });
@@ -474,7 +479,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   protected async onInitialize() {
     // Client startup leaves migration runs to the server.
     void this.migrationBackground;
-    this.setupOffscreenOAuthListener();
+    this.registerCleanup(
+      listenForExtensionOAuthResults(this.operationContext()),
+    );
     if (!this.isSyncSetup) {
       this.isSyncSetup = true;
       if (this.deps.disableExtensionAuthSync) {
@@ -1079,54 +1086,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.services.cloudFunctions.call("delete-user-account", {});
     await this.plugins.currentUser.clear();
   }
-  private async loginWithOAuth(
-    requestingTabId: number,
-    providerId: OAuthProviderId,
-    payload: AuthSessionPayload,
-    _options?: Pick<OAuthRequestOptions, "skipGoogleYoutubeAutoImport">,
-  ) {
-    const { services } = this.deps;
-    try {
-      const authUser = await services.auth.loginWithOAuth(providerId, payload);
-      const isNewUser = isRecentlyCreatedAuthUser(authUser);
-      await this.plugins.userInitialization.initializeOnce({
-        userId: authUser.uid,
-        accessToken: authUser.accessToken ?? undefined,
-        providerId,
-        providerToken: payload.providerToken,
-      });
-      const user = await this.deps.storage.user.getUser(authUser.uid);
-      if (!user) {
-        throw new Error("Failed to get user");
-      }
-      await redirectNewUser(this.operationContext(), {
-        isNewUser,
-        tabId: requestingTabId,
-        user,
-      });
-      await this.deps
-        .optionsScriptRpcClient({
-          tabId: requestingTabId,
-        })
-        .auth.handleOAuthSuccess({
-          newUserLandingUrl: isNewUser
-            ? getNewUserLandingUrl({
-                onboardingPath: user.onboardingPath,
-              })
-            : null,
-        });
-      this.pendingOAuthResolvable?.resolve({
-        isNewUser,
-      });
-    } catch (e) {
-      this.pendingOAuthResolvable?.reject(
-        e instanceof Error ? e : new Error(String(e)),
-      );
-    } finally {
-      this.pendingOAuthResolvable = null;
-      this.pendingOAuthOptions = null;
-    }
-  }
   async requestOAuth(
     provider: OAuthProviderId,
     options?: OAuthRequestOptions,
@@ -1140,59 +1099,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       // Auth completion and user initialization happen on the callback round-trip
       // through setupAuthChangeListener().
     }
-    if (this.pendingOAuthResolvable) {
-      this.pendingOAuthResolvable.reject(new Error("OAuth request cancelled"));
-    }
-    this.pendingOAuthResolvable = resolvablePromise();
-    this.pendingOAuthOptions = options ?? null;
-    this.setState({
-      pendingOAuthTabId: this.rpcContext?.callingTabId ?? null,
-      pendingOAuthProvider: provider,
-    });
-    const focusPopup = (win: AuthBrowserWindow) => {
-      if (win.type === "popup") {
-        this.deps.extensionBrowser
-          .updateWindow(win.id!, {
-            focused: true,
-            drawAttention: true,
-          })
-          .catch(() => {});
-        this.deps.extensionBrowser.removeWindowOpenedListener(focusPopup);
-      }
-    };
-
-    if (this.deps.extensionBrowser.hasWindowOpenedEvent()) {
-      this.deps.extensionBrowser.addWindowOpenedListener(focusPopup);
-    }
-
-    // Remove listener after 30 seconds if no popup appeared (safety cleanup)
-    const timeoutId = setTimeout(() => {
-      if (this.deps.extensionBrowser.hasWindowOpenedEvent()) {
-        this.deps.extensionBrowser.removeWindowOpenedListener(focusPopup);
-      }
-    }, 30000);
-    try {
-      await this.createOffscreenDocument(provider, options);
-    } catch (error) {
-      this.deps.services.logger.error(
-        "BACKGROUND: Error creating offscreen document",
-        { error },
-      );
-      clearTimeout(timeoutId);
-      if (this.deps.extensionBrowser.hasWindowOpenedEvent()) {
-        this.deps.extensionBrowser.removeWindowOpenedListener(focusPopup);
-      }
-      this.deps.services.logger.error("Error creating offscreen document", {
-        error,
-      });
-      this.setState({
-        pendingOAuthTabId: null,
-        pendingOAuthProvider: null,
-      });
-      this.pendingOAuthOptions = null;
-      throw error;
-    }
-    return this.pendingOAuthResolvable;
+    return requestExtensionOAuth(this.operationContext(), provider, options);
   }
   async linkOAuthIdentity(
     provider: OAuthProviderId,
@@ -1205,106 +1112,5 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       return this.requestOAuth(provider, options);
     }
     return this.deps.services.auth.linkOAuthIdentity(provider, options);
-  }
-  private setupOffscreenOAuthListener(): void {
-    const unsubscribe =
-      this.deps.services.webExtension.addRuntimeMessageListener(
-        (message: OffscreenAuthResponseMessage) => {
-          if (
-            message?.type === "MEMEX_OFFSCREEN_AUTH_RESULT" ||
-            message?.type === "MEMEX_OFFSCREEN_AUTH_ERROR"
-          ) {
-            const oauthMessage = message;
-            if (this.state.pendingOAuthProvider === null) {
-              this.deps.services.logger.error(
-                "Received OAuth result but no pending request",
-              );
-              return false;
-            }
-            if (
-              this.state.pendingOAuthProvider &&
-              oauthMessage.provider !== this.state.pendingOAuthProvider
-            ) {
-              this.deps.services.logger.warn(
-                "Received offscreen auth message for unexpected provider",
-                {
-                  provider: oauthMessage.provider,
-                  expectedProvider: this.state.pendingOAuthProvider,
-                },
-              );
-            }
-            const tabId = this.state.pendingOAuthTabId ?? undefined;
-            if (tabId == null) {
-              return false;
-            }
-            const expectedProvider = this.state.pendingOAuthProvider;
-            this.setState({
-              pendingOAuthTabId: null,
-              pendingOAuthProvider: null,
-            });
-            const provider =
-              oauthMessage.provider ?? expectedProvider ?? "google";
-            if (
-              oauthMessage.type === "MEMEX_OFFSCREEN_AUTH_RESULT" &&
-              oauthMessage.credential
-            ) {
-              this.loginWithOAuth(
-                tabId,
-                provider,
-                oauthMessage.credential,
-                this.pendingOAuthOptions ?? undefined,
-              );
-            } else {
-              const error =
-                "error" in oauthMessage
-                  ? oauthMessage.error
-                  : {
-                      message: "Unknown error occurred",
-                    };
-              if (oauthMessage.type === "MEMEX_OFFSCREEN_AUTH_ERROR") {
-                error.message = "Invalid response message structure";
-              }
-              this.deps
-                .optionsScriptRpcClient({
-                  tabId,
-                })
-                .auth.handleOAuthError(provider, error);
-              this.pendingOAuthResolvable?.reject(
-                new Error(error.message || "OAuth error"),
-              );
-              this.pendingOAuthResolvable = null;
-              this.pendingOAuthOptions = null;
-            }
-            return false;
-          }
-        },
-      );
-    this.registerCleanup(unsubscribe);
-  }
-  private async createOffscreenDocument(
-    provider: OAuthProviderId,
-    options?: OAuthRequestOptions,
-  ): Promise<void> {
-    await this.deps.extensionBrowser.ensureOffscreenRuntime();
-    const response =
-      await this.deps.services.webExtension.sendRuntimeMessage<OffscreenAuthStartResponse>(
-        {
-          message: {
-            type: MEMEX_OFFSCREEN_AUTH_START,
-            provider,
-            ...(options?.scopes
-              ? {
-                  scopes: options.scopes,
-                }
-              : {}),
-          },
-        },
-      );
-    if (response?.ok !== true) {
-      throw new Error(
-        response?.error ??
-          "The extension authentication runtime did not respond.",
-      );
-    }
   }
 }
