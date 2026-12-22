@@ -111,6 +111,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     try {
       await ctx.hydrateMissingTagEntities(entities, params.searchId);
     } catch (error) {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.services.logger.error(
         "Failed to hydrate tag entities for streamed annotation context",
         { error },
@@ -143,6 +144,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
         params.searchId,
       );
     } catch (error) {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.services.logger.error(
         "Failed to hydrate tag entities for search annotations",
         { error },
