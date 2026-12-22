@@ -18,20 +18,15 @@ import type {
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
 import { NodeSelection, TextSelection } from "prosemirror-state";
-import {
-  Fragment,
-  Slice,
-  type Node as ProseMirrorNode,
-} from "prosemirror-model";
+import type { Node as ProseMirrorNode, Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { getPublicImageUrl } from "@/utils/image-url";
 import { emitErrorToContentScript } from "@/content-script/events";
+import { buildReferenceRuntime } from "./reference-utils";
 import {
-  buildReferenceRuntime,
   normalizeDocForStorage,
-  toStorageReference,
   type MemexReferenceStorageAttrs,
-} from "./reference-utils";
+} from "./utils/reference-storage";
 import type { MemexContentEntityResolver } from "./content-entity-resolver";
 import { generateHTML } from "@tiptap/html";
 import { scrollElementIntoLocalContainers } from "@/utils/focus-element-without-scroll";
@@ -110,6 +105,7 @@ import {
   createTagPickerSuggestionExtension,
 } from "./suggestion-extensions";
 import { trimEditorContent } from "./trim-editor-content";
+import { hydratePastedReferences } from "./utils/pasted-reference-hydration";
 
 export type MemexEditorDependencies = Pick<
   ExtUIContextType,
@@ -1499,48 +1495,13 @@ export class MemexEditorLogic extends Logic<
   }
 
   private hydratePastedReferences(slice: Slice): Slice {
-    const editor = this.getCurrentLiveEditor();
-    if (!editor || !clipboardContainsReferences(slice)) return slice;
-    const hydrateFragment = (fragment: Fragment): Fragment => {
-      const nodes: ProseMirrorNode[] = [];
-      fragment.forEach((node) => {
-        if (
-          node.type.name === "memex-inline-reference" ||
-          node.type.name === "memex-block-reference"
-        ) {
-          const runtime = buildReferenceRuntime(
-            toStorageReference(node.attrs),
-            this.currentInputs.type ?? "user",
-            this.deps.globalLogic,
-            this.deps.services.runtimeConfig,
-            this.currentInputs.referenceResolutionState,
-            this.currentInputs.assetUserId,
-            this.getContentEntityResolver(),
-          );
-          nodes.push(
-            node.type.create(
-              {
-                ...node.attrs,
-                ...runtime.attrs,
-                renderType: node.isInline ? "small" : "big",
-              },
-              node.content,
-              node.marks,
-            ),
-          );
-          return;
-        }
-        nodes.push(
-          node.isLeaf ? node : node.copy(hydrateFragment(node.content)),
-        );
-      });
-      return Fragment.fromArray(nodes);
-    };
-    return new Slice(
-      hydrateFragment(slice.content),
-      slice.openStart,
-      slice.openEnd,
-    );
+    if (!this.getCurrentLiveEditor()) return slice;
+    return hydratePastedReferences({
+      slice,
+      inputs: this.currentInputs,
+      deps: this.deps,
+      getContentEntityResolver: () => this.getContentEntityResolver(),
+    });
   }
 
   private handlePaste(

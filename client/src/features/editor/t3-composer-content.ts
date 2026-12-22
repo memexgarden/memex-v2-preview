@@ -7,7 +7,7 @@
 import type { Content, JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode, Slice } from "prosemirror-model";
 import { INLINE_CHIP_NODE_NAMES } from "./t3-composer-keyboard";
-import { convertStorageContentToRuntime } from "./reference-utils";
+import { convertStorageContentToRuntime } from "./utils/storage-content-conversion";
 
 export function convertEditorContentToRuntime(
   context: "notes" | "agent-chat" | undefined,

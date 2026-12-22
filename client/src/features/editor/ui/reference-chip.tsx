@@ -28,10 +28,8 @@ import {
   createReferenceMediaNavigation,
   createReferenceNavigation,
 } from "./reference-navigation";
-import {
-  buildReferenceRuntimeFromDisplayData,
-  toStorageReference,
-} from "../reference-utils";
+import { buildReferenceRuntimeFromDisplayData } from "../reference-utils";
+import { toStorageReference } from "../utils/reference-storage";
 import {
   resolveReferencePillEntity,
   useMemexContentEntityResolver,

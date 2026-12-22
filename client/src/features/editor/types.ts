@@ -6,7 +6,7 @@ import type {
 } from "@/features/dashboard/types";
 import type { MemexReferenceActivation } from "./ui/contexts";
 import type { AddMentionOptions, MemexEditorLogicProps } from "./logic";
-import type { MemexReferenceStorageAttrs } from "./reference-utils";
+import type { MemexReferenceStorageAttrs } from "./utils/reference-storage";
 
 export interface MemexEditorProps extends Omit<
   MemexEditorLogicProps,

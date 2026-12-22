@@ -12,11 +12,11 @@ import {
   getPublicPdfImageSelectorImageUrl,
 } from "@/utils/image-url";
 import { resolveContentEntityByAnyIdFromCache } from "../content-entity-resolver";
+import { buildReferenceRuntimeFromDisplayData } from "../reference-utils";
 import {
-  buildReferenceRuntimeFromDisplayData,
   normalizeDocForStorage,
   toStorageReference,
-} from "../reference-utils";
+} from "./reference-storage";
 
 const TIMES = { created_at: 0, updated_at: 0 };
 const USER_ID = "c64e6a9b-8fec-4bdb-ad0a-a3cdc6aa9895";
