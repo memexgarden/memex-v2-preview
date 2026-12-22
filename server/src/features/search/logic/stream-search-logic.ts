@@ -10,11 +10,8 @@ import type {
 import type { SearchFlowInput } from "../utils/search-request-types";
 import { compactSearchResultEntity } from "../utils/search-result-entities";
 import type { DeferredSearchChunkContexts } from "../utils/search-session-types";
-import {
-  MAX_STREAM_RESULT_CHUNK_MATCHES,
-  normalizeSearchError,
-  runSearchFlow,
-} from "../utils/search-workflow";
+import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "../utils/search-session-pages";
+import { normalizeSearchError, runSearchFlow } from "../utils/search-workflow";
 import {
   isReadOnlyDemoSearch,
   resolveEffectiveSearchUser,

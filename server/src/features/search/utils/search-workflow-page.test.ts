@@ -2,7 +2,8 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchFlowInput } from "./search-request-types";
 import { compactSearchResultEntity } from "./search-result-entities";
-import { hydrateRankedSearchPage, runSearchFlow } from "./search-workflow";
+import { hydrateRankedSearchPage } from "./hydrate-search-page";
+import { runSearchFlow } from "./search-workflow";
 import {
   contentIdOf,
   createSearchWorld,

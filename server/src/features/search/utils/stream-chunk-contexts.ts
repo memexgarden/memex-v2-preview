@@ -2,7 +2,7 @@ import type {
   SearchChunkContextsByResultId,
   SearchChunkMatchContextsByResultId,
 } from "@app/common/features/cloud-functions/services/types";
-import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "./search-workflow";
+import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "./search-session-pages";
 
 export const compactStreamChunkMatchContextsByResultId = (
   chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId,
