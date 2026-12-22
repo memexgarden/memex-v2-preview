@@ -47,7 +47,12 @@ import {
 } from "@/features/annotations/utils/color-utils";
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
-import { lazyMemexEditor, lazySearchContainer } from "./lazy-ui-modules";
+import {
+  lazyContentEntityOverlays,
+  lazyMemexEditor,
+  lazyNotesList,
+  lazySearchContainer,
+} from "./lazy-ui-modules";
 import { editorUICapabilities } from "./editor-ui-capabilities";
 
 const ReferenceSearchOverlaySurface = lazySurface(
@@ -156,7 +161,18 @@ const SettingsComponent = lazySurface(
   { fallback: createElement(DashboardSettingsOverlayLoadingFallback) },
 );
 const NotesSidebarSurface = lazySurface(
-  async () => (await import("@/features/notes-list/ui")).NotesSidebarSurface,
+  async () => (await lazyNotesList.load()).NotesSidebarSurface,
+);
+const NotesList = lazy(() =>
+  lazyNotesList.load().then((module) => ({ default: module.NotesList })),
+);
+const ContentEntityNotesOverlay = lazySurface(
+  async () =>
+    (await lazyContentEntityOverlays.load()).ContentEntityNotesOverlay,
+);
+const ContentEntityOverlayFrame = lazySurface(
+  async () =>
+    (await lazyContentEntityOverlays.load()).ContentEntityOverlayFrame,
 );
 const ReaderSidebar = lazy(() =>
   import("@/features/reader-sidebar/ui").then((module) => ({
@@ -205,6 +221,9 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
   dashboard: {
     DashboardInitialEmptyStateContent,
     NotesSidebarSurface,
+    NotesList,
+    ContentEntityNotesOverlay,
+    ContentEntityOverlayFrame,
     ReaderSidebar,
     SettingsComponent,
     ViewsRoute,

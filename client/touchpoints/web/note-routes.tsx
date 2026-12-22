@@ -2,6 +2,7 @@ import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-
 import { lazy, type FC } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Navigate, useLocation, useParams } from "react-router-dom";
+import { lazyNotesList } from "@/ui-scripts/lazy-ui-modules";
 import type { OptionsContextType } from "@/options-script/types";
 import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
@@ -10,7 +11,7 @@ import { NoteCardRouteLogic } from "./website-entry-logic";
 import { AppSurfaceRoute } from "./app-surface-route";
 
 const NotesList = lazy(() =>
-  import("@/features/notes-list/ui").then((m) => ({
+  lazyNotesList.load().then((m) => ({
     default: m.NotesList,
   })),
 );

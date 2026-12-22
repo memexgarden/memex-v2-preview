@@ -31,6 +31,14 @@ import type { ReferenceSearchOverlaySurfaceProps } from "@/features/search/ui/re
 import type { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import type { ViewsRouteProps } from "@/features/views/types";
 import type { PageLocalStorageInterface } from "@/features/dashboard/storage/types";
+import type {
+  NotesListProps,
+  NotesSidebarSurfaceProps,
+} from "@/features/notes-list/types";
+import type {
+  ContentEntityNotesOverlayProps,
+  ContentEntityOverlayFrameProps,
+} from "@/features/content-entity-actions/types";
 import type { DashboardServices } from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
@@ -176,7 +184,10 @@ export type ExtUICapabilities = {
   };
   dashboard: {
     DashboardInitialEmptyStateContent: typeof import("@/features/dashboard/ui/dashboard-initial-empty-state").DashboardInitialEmptyStateContent;
-    NotesSidebarSurface: typeof import("@/features/notes-list/ui").NotesSidebarSurface;
+    NotesSidebarSurface: ComponentType<NotesSidebarSurfaceProps>;
+    NotesList: ComponentType<NotesListProps>;
+    ContentEntityNotesOverlay: ComponentType<ContentEntityNotesOverlayProps>;
+    ContentEntityOverlayFrame: ComponentType<ContentEntityOverlayFrameProps>;
     ReaderSidebar: ComponentType<
       ComponentProps<
         typeof import("@/features/reader-sidebar/ui").ReaderSidebar

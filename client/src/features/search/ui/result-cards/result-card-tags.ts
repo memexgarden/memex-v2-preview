@@ -3,7 +3,7 @@ import type { CardMouseEvent as MouseEvent } from "./shell-event-types";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
 import {
-  lazyContentEntityTagPickerOverlay,
+  lazyContentEntityOverlays,
   lazyTagPicker,
 } from "@/ui-scripts/lazy-ui-modules";
 import { resolveEntityFromCache } from "@/utils/content-entity";
@@ -160,7 +160,7 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
 
   const startTagPickerModuleLoad = () => {
     const target = ctx.getInputs().usesTouchOverlays
-      ? lazyContentEntityTagPickerOverlay
+      ? lazyContentEntityOverlays
       : lazyTagPicker;
     if (target.getLoaded() == null) {
       void target.load().catch((error) => {

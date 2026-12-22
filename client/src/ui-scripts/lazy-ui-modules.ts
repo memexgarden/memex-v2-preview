@@ -10,7 +10,8 @@ type SearchResultCardsModule =
 type SearchContainerModule =
   typeof import("@/features/search/ui/search-container");
 type TagPickerModule = typeof import("@/features/tag-picker/ui");
-type ContentEntityTagPickerOverlayModule =
+type NotesListModule = typeof import("@/features/notes-list/ui");
+type ContentEntityOverlaysModule =
   typeof import("@/features/content-entity-actions/overlays");
 type ResultCardActionMenuModule =
   typeof import("@/features/search/ui/result-cards/action-menu-overlays");
@@ -100,9 +101,20 @@ export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
   () => import("@/features/tag-picker/ui"),
 );
 
-/** The touch/fullscreen tag picker overlay opened from a result card. */
-export const lazyContentEntityTagPickerOverlay =
-  createLazyUIModule<ContentEntityTagPickerOverlayModule>(
+/** The notes of a content entity. */
+export const lazyNotesList = createLazyUIModule<NotesListModule>(
+  "notes-list/ui/index.tsx",
+  () =>
+    // The composer opens the tag picker, so both load together.
+    Promise.all([
+      import("@/features/notes-list/ui"),
+      lazyTagPicker.load(),
+    ]).then(([module]) => module),
+);
+
+/** The touch and fullscreen overlays with the tags or notes of a content entity. */
+export const lazyContentEntityOverlays =
+  createLazyUIModule<ContentEntityOverlaysModule>(
     "content-entity-actions/overlays.tsx",
     () =>
       // The overlay shows the tag picker at once, so both load together.
@@ -159,7 +171,7 @@ function getResultCardPreloads(options?: ResultCardPreloadOptions) {
   ];
   if (options?.usesTouchOverlays) {
     modules.push(
-      [lazyContentEntityTagPickerOverlay, "tag-picker-overlay"],
+      [lazyContentEntityOverlays, "tag-picker-overlay"],
       [lazyResultCardMobileActionSheet, "mobile-action-sheet"],
     );
   } else {
