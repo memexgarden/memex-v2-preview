@@ -3,8 +3,6 @@ import type { ReactNode } from "react";
 
 import type { IconKeys } from "@/features/icons/types";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { Field, FieldLabel } from "@/features/core/ui/coss/field";
-import { Input } from "@/features/core/ui/coss/input";
 import { Alert } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import Icon from "@/features/icons/icon";
@@ -12,8 +10,11 @@ import { Button } from "@/features/core/ui/coss/button";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 import { AuthPanel } from "./auth-panel";
+import { EmailForm } from "./email-form";
 import { AuthPageLogic } from "./logic";
 import { AuthPageLogicDependencies } from "./logic-types";
+import { LoginSignupText } from "./login-signup-text";
+import { PairingPanel } from "./pairing-panel";
 import { CircleHelpIcon, MailIcon } from "@/features/icons";
 import {
   DEFAULT_OAUTH_PROVIDERS,
@@ -60,8 +61,6 @@ export function AuthPage(props: AuthPageProps) {
   const isCreateAdminMode = state.mode === "create-admin";
   const isSignupOnlyMode = state.isConvertingAnonymousUser;
   const hasCustomTitle = Boolean(props.title?.trim());
-  const shouldShowPasswordConfirmation =
-    isSignupMode || isRecoveryMode || isCreateAdminMode;
   const visibleOAuthProviders = [
     ...oauthProviders.filter(
       (providerId) => providerId === "google" || providerId === "twitter",
@@ -83,18 +82,6 @@ export function AuthPage(props: AuthPageProps) {
     state.mode === "forgot-password" ||
     isSignupOnlyMode ||
     visibleOAuthProviders.length === 0;
-  const passwordsDoNotMatch =
-    shouldShowPasswordConfirmation &&
-    state.passwordConfirm.length > 0 &&
-    state.password !== state.passwordConfirm;
-  const isLoginOrSignupText = (text: string) =>
-    /\b(login|logging in|log in|signup|sign up)\b/i.test(text);
-  const renderLoginSignupText = (text: string) => {
-    if (!isLoginOrSignupText(text)) {
-      return text;
-    }
-    return <span>{text}</span>;
-  };
   const renderOAuthProviderButton = (
     providerId: AuthPageOAuthProvider,
     delay: number,
@@ -178,7 +165,9 @@ export function AuthPage(props: AuthPageProps) {
           <Spinner role="status" aria-label="Loading" />
           {loadingTitle && (
             <div className="">
-              <h1>{renderLoginSignupText(loadingTitle)}</h1>
+              <h1>
+                <LoginSignupText text={loadingTitle} />
+              </h1>
             </div>
           )}
           {loadingSubtitle && (
@@ -258,132 +247,8 @@ export function AuthPage(props: AuthPageProps) {
           </div>
         )}
 
-        {state.chatgptPairing ? (
-          <>
-            {state.chatgptPairing.userCode ? (
-              <>
-                <strong className="py-4 text-center font-mono text-3xl tracking-widest">
-                  {state.chatgptPairing.userCode}
-                </strong>
-                <Button
-                  onClick={logic.copyChatgptCodeAndOpen}
-                  disabled={
-                    !state.chatgptPairing.verificationUrl ||
-                    state.chatgptPairing.status === "completed"
-                  }
-                  variant="default"
-                >
-                  {"Copy code & open ChatGPT"}
-                </Button>
-              </>
-            ) : ["pending", "waiting_for_user", "completed"].includes(
-                state.chatgptPairing.status,
-              ) ? (
-              <>
-                <div role="status" className="flex w-full justify-center">
-                  <Spinner role="status" aria-label="Loading" />
-                </div>
-              </>
-            ) : null}
-            <Button onClick={logic.cancelChatgptLogin} variant="outline">
-              {"Back to sign-in"}
-            </Button>
-          </>
-        ) : state.claudePairing ? (
-          <>
-            {state.claudePairing.verificationUrl &&
-            !state.claudePairing.codeSubmitted &&
-            state.submitCodeState !== "success" ? (
-              <>
-                <div className="text-base font-semibold">Step 1</div>
-                <Button onClick={logic.openClaudeLogin} variant="default">
-                  {"Open Claude"}
-                </Button>
-                <div className="mt-4 text-base font-semibold">Step 2</div>
-                <Input
-                  type="text"
-                  placeholder="Paste code from Claude"
-                  className="mb-4"
-                  aria-label="Claude authorization code"
-                  value={state.claudeAuthorizationCode}
-                  disabled={state.submitCodeState === "running"}
-                  onChange={(event) =>
-                    logic.setClaudeAuthorizationCode(event.target.value)
-                  }
-                  onKeyDown={(event) => {
-                    event.stopPropagation();
-                    event.nativeEvent.stopImmediatePropagation();
-                  }}
-                  onKeyUp={(event) => {
-                    event.stopPropagation();
-                    event.nativeEvent.stopImmediatePropagation();
-                  }}
-                  onKeyPress={(event) => {
-                    event.stopPropagation();
-                    event.nativeEvent.stopImmediatePropagation();
-                  }}
-                  onClick={(event) => event.stopPropagation()}
-                />
-                {state.claudeAuthorizationCode.trim() && (
-                  <Button
-                    onClick={logic.submitClaudeAuthorizationCode}
-                    loading={state.submitCodeState === "running"}
-                    disabled={
-                      !state.claudeAuthorizationCode.trim() ||
-                      state.submitCodeState === "running"
-                    }
-                    variant="default"
-                  >
-                    {state.submitCodeState === "running"
-                      ? "Confirming…"
-                      : "Continue"}
-                  </Button>
-                )}
-              </>
-            ) : ["pending", "waiting_for_user", "completed"].includes(
-                state.claudePairing.status,
-              ) ? (
-              <>
-                <div role="status" className="flex w-full justify-center">
-                  <Spinner role="status" aria-label="Loading" />
-                </div>
-              </>
-            ) : null}
-            <Button onClick={logic.cancelClaudeLogin} variant="outline">
-              {"Back to sign-in"}
-            </Button>
-          </>
-        ) : state.grokPairing ? (
-          <>
-            {state.grokPairing.userCode ? (
-              <>
-                <strong className="py-4 text-center font-mono text-3xl tracking-widest">
-                  {state.grokPairing.userCode}
-                </strong>
-                <Button
-                  onClick={logic.copyGrokCodeAndOpen}
-                  disabled={
-                    !state.grokPairing.verificationUrl ||
-                    state.grokPairing.status === "completed"
-                  }
-                  variant="default"
-                >
-                  {"Copy code & open Grok"}
-                </Button>
-              </>
-            ) : ["pending", "waiting_for_user", "completed"].includes(
-                state.grokPairing.status,
-              ) ? (
-              <>
-                <div role="status" className="flex w-full justify-center">
-                  <Spinner role="status" aria-label="Loading" />
-                </div>
-              </>
-            ) : null}
-            <Button onClick={logic.cancelGrokLogin} variant="outline">
-              {"Back to sign-in"}
-            </Button>
-          </>
+        {hasPairing ? (
+          <PairingPanel logic={logic} />
         ) : state.success ? (
           <div className="">
             <span></span>
@@ -401,7 +266,7 @@ export function AuthPage(props: AuthPageProps) {
                 aria-label="Back to Login"
                 variant="outline"
               >
-                {renderLoginSignupText("Back to Login")}
+                <LoginSignupText text="Back to Login" />
               </Button>
             </div>
           </>
@@ -442,152 +307,7 @@ export function AuthPage(props: AuthPageProps) {
               )}
 
             {isEmailFormVisible && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  logic.submitEmailForm();
-                }}
-                className="flex w-full flex-col gap-4"
-              >
-                {!isRecoveryMode && (
-                  <Field name="email">
-                    <FieldLabel>Email</FieldLabel>
-                    <Input
-                      type="email"
-                      placeholder="Email"
-                      aria-label="Email"
-                      value={state.email}
-                      onChange={(event) => logic.setEmail(event.target.value)}
-                      onKeyDown={(event) => {
-                        event.stopPropagation();
-                        event.nativeEvent.stopImmediatePropagation();
-                      }}
-                      onKeyUp={(event) => {
-                        event.stopPropagation();
-                        event.nativeEvent.stopImmediatePropagation();
-                      }}
-                      onKeyPress={(event) => {
-                        event.stopPropagation();
-                        event.nativeEvent.stopImmediatePropagation();
-                      }}
-                      onClick={(event) => event.stopPropagation()}
-                    />
-                  </Field>
-                )}
-                {state.mode !== "forgot-password" && (
-                  <>
-                    <Field name="password">
-                      <div className="flex w-full items-center justify-between">
-                        <FieldLabel>Password</FieldLabel>
-                        {state.mode === "login" && (
-                          <Button
-                            type="button"
-                            onClick={() => logic.setMode("forgot-password")}
-                            variant="ghost"
-                            size="xs"
-                          >
-                            Forgot password?
-                          </Button>
-                        )}
-                      </div>
-                      <Input
-                        type="password"
-                        placeholder="Password"
-                        aria-label="Password"
-                        value={state.password}
-                        onChange={(event) =>
-                          logic.setPassword(event.target.value)
-                        }
-                        onKeyDown={(event) => {
-                          event.stopPropagation();
-                          event.nativeEvent.stopImmediatePropagation();
-                        }}
-                        onKeyUp={(event) => {
-                          event.stopPropagation();
-                          event.nativeEvent.stopImmediatePropagation();
-                        }}
-                        onKeyPress={(event) => {
-                          event.stopPropagation();
-                          event.nativeEvent.stopImmediatePropagation();
-                        }}
-                        onClick={(event) => event.stopPropagation()}
-                      />
-                    </Field>
-                    {shouldShowPasswordConfirmation && (
-                      <>
-                        <Field name="passwordConfirm">
-                          <FieldLabel>Confirm Password</FieldLabel>
-                          <Input
-                            type="password"
-                            placeholder="Confirm Password"
-                            aria-label="Confirm password"
-                            value={state.passwordConfirm}
-                            onChange={(event) =>
-                              logic.setPasswordConfirm(event.target.value)
-                            }
-                            onKeyDown={(event) => {
-                              event.stopPropagation();
-                              event.nativeEvent.stopImmediatePropagation();
-                            }}
-                            onKeyUp={(event) => {
-                              event.stopPropagation();
-                              event.nativeEvent.stopImmediatePropagation();
-                            }}
-                            onKeyPress={(event) => {
-                              event.stopPropagation();
-                              event.nativeEvent.stopImmediatePropagation();
-                            }}
-                            onClick={(event) => event.stopPropagation()}
-                          />
-                        </Field>
-                        {passwordsDoNotMatch && (
-                          <div className="">
-                            <div>Passwords must match.</div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </>
-                )}
-                <div className="">
-                  <Button
-                    type="submit"
-                    aria-label={
-                      isRecoveryMode
-                        ? "Update password"
-                        : isCreateAdminMode
-                          ? "Create admin account"
-                          : state.mode === "signup"
-                            ? "Sign up with email"
-                            : state.mode === "login"
-                              ? "Log in with email"
-                              : "Send reset link"
-                    }
-                    disabled={
-                      isLoading ||
-                      (state.mode === "forgot-password" && !state.email) ||
-                      (shouldShowPasswordConfirmation &&
-                        (!state.passwordConfirm ||
-                          !state.password ||
-                          passwordsDoNotMatch))
-                    }
-                    loading={isLoading}
-                    variant="default"
-                    size="xl"
-                    className="w-full"
-                  >
-                    {isRecoveryMode
-                      ? "Update password"
-                      : isCreateAdminMode
-                        ? "Create admin account"
-                        : state.mode === "signup"
-                          ? renderLoginSignupText("Sign up with email")
-                          : state.mode === "login"
-                            ? renderLoginSignupText("Log in with email")
-                            : "Send reset link"}
-                  </Button>
-                </div>
-              </form>
+              <EmailForm logic={logic} isLoading={isLoading} />
             )}
 
             {!isSignupOnlyMode && !isCreateAdminMode && isEmailFormVisible && (
@@ -610,11 +330,13 @@ export function AuthPage(props: AuthPageProps) {
                   size="sm"
                   className="w-full"
                 >
-                  {state.mode === "forgot-password" || isRecoveryMode
-                    ? renderLoginSignupText("Back to Login")
-                    : state.mode === "signup"
-                      ? renderLoginSignupText("Already have an account? Log in")
-                      : renderLoginSignupText("Don't have an account? Sign up")}
+                  {state.mode === "forgot-password" || isRecoveryMode ? (
+                    <LoginSignupText text="Back to Login" />
+                  ) : state.mode === "signup" ? (
+                    <LoginSignupText text="Already have an account? Log in" />
+                  ) : (
+                    <LoginSignupText text="Don't have an account? Sign up" />
+                  )}
                 </Button>
               </div>
             )}
