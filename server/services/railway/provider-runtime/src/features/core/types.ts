@@ -12,7 +12,6 @@ import type {
 export type {
   AiExecution,
   AiExecutionApprovalDecision,
-  AiExecutionConversationTurn,
   AiExecutionEvent,
   AiExecutionEventPayload,
   AiExecutionRequest,
