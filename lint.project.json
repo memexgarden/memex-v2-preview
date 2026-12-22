@@ -1,12 +1,18 @@
 {
   "compositionFiles": [
+    "features/app-runtime/",
     "features/background-workers/workers/dependencies.ts",
+    "features/background-workers/workers/pdf-document-renderer.ts",
     "features/background-workers/workers/runners/",
+    "features/background-workers/workers/runtime-dependencies.ts",
     "features/core/live/",
     "features/core/tests/setup.ts",
     "features/core/tests/test-function-services.ts",
     "features/core/tests/test-services.ts",
-    "features/core/tests/test-workflows.ts"
+    "features/core/tests/test-workflows.ts",
+    "features/in-page-ui/ui/root.tsx",
+    "features/in-page-ui/ui/sidebar/dashboard-surface.tsx",
+    "features/in-page-ui/ui/sidebar/sidebar-surfaces.tsx"
   ],
   "rolesByFeature": {
     "auto-tagging": ["testing"],
@@ -20,10 +26,24 @@
     "twitter": ["testing"],
     "youtube": ["testing"]
   },
+  "sharedFeatures": [
+    "cancellation",
+    "checkout-routing",
+    "icons",
+    "image-support",
+    "kindle-import-routing",
+    "mobile-bottom-sheet",
+    "social-media",
+    "ui-environment",
+    "ui-theme",
+    "web-extension-api",
+    "web-extension-rpc"
+  ],
   "srcRootFiles": [
     "runtime/background-workers/index.ts",
     "runtime/self-hosted/index.ts",
     "runtime/user-data-migration/index.ts",
     "server.ts"
-  ]
+  ],
+  "storageContracts": true
 }
