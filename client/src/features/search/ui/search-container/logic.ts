@@ -190,6 +190,7 @@ import { createSearchScopedContentSet } from "./search-scoped-content-set";
 import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
 import { createSearchMobileShare } from "./search-mobile-share";
 import { createSearchExternalAgent } from "./search-external-agent";
+import { createSearchResultSelection } from "./search-result-selection";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -308,7 +309,16 @@ export class SearchLogic extends Logic<
     ...this.core,
     runtime: this.runtime,
     source: () => this.source,
-    getSelectionState: (...args) => this.getSelectionState(...args),
+    getSelectionState: (...args) => this.selection.getSelectionState(...args),
+  });
+  private readonly selection = createSearchResultSelection({
+    ...this.core,
+    runtime: this.runtime,
+    getNavigableResults: (...args) => this.getNavigableResults(...args),
+    removeEntitiesFromLocalCache: (...args) =>
+      this.removeEntitiesFromLocalCache(...args),
+    deleteEntity: (...args) => this.deleteEntity(...args),
+    addTag: (...args) => this.addTag(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -354,49 +364,8 @@ export class SearchLogic extends Logic<
   private hasUserChangedContentScope = false;
   removePendingMobileSharePayload =
     this.mobileShare.removePendingMobileSharePayload;
-
-  private getSelectionState(state = this.state, props = this.currentInputs) {
-    if (props.selectionController != null) {
-      return props.selectionController.getStateSnapshot();
-    }
-
-    return {
-      selectedContentIds: state.selectedContentIds,
-      selectedContentIdSet: new Set(state.selectedContentIds),
-      lastClickedIndex: state.lastClickedIndex,
-      isSelectionViewActive: state.isSelectionViewActive,
-    };
-  }
   reportResultCardsPreloadFailure =
     this.persist.reportResultCardsPreloadFailure;
-
-  private resetSelectionState(options?: { persist?: boolean }) {
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.clearSelection(options);
-      return;
-    }
-
-    this.setState({
-      selectedContentIds: [],
-      lastClickedIndex: undefined,
-      isSelectionViewActive: false,
-    });
-
-    if (options?.persist !== false) {
-      void this.deps.bgModules.searchPersistence.setSelectedContentIds([]);
-    }
-  }
-
-  private setSelectionViewActive(isSelectionViewActive: boolean) {
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.setSelectionViewActive(
-        isSelectionViewActive,
-      );
-      return;
-    }
-
-    this.setState({ isSelectionViewActive });
-  }
 
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
     if (shouldRefreshSearchInputs(previous, this.currentInputs)) {
@@ -1015,7 +984,7 @@ export class SearchLogic extends Logic<
       ...this.deps,
       ...this.currentInputs,
     });
-    this.resetSelectionState({ persist: false });
+    this.selection.resetSelectionState({ persist: false });
 
     if (!sharedState) {
       return;
@@ -2066,217 +2035,27 @@ export class SearchLogic extends Logic<
     benchmark?.mark("search-logic:initialize:done");
     await composerConnection;
   }
-
-  async toggleSelectionView() {
-    const selectionState =
-      this.currentInputs.selectionController?.toggleSelectionView() ??
-      (() => {
-        const isNowActive = !this.state.isSelectionViewActive;
-        this.setState({
-          isSelectionViewActive: isNowActive,
-        });
-        return {
-          ...this.getSelectionState(),
-          isSelectionViewActive: isNowActive,
-        };
-      })();
-
-    if (
-      selectionState.isSelectionViewActive &&
-      selectionState.selectedContentIds.length > 0
-    ) {
-      const cachedEntities = this.deps.globalLogic.state.contentEntities;
-      const missingIds = selectionState.selectedContentIds.filter(
-        (id) => !cachedEntities[id],
-      );
-
-      if (missingIds.length > 0) {
-        const signal = this.signal;
-        const searchIdBefore = this.runtime.latestSearchId;
-        this.setState({ loadState: "running" });
-        try {
-          const entities =
-            await this.deps.bgModules.pageInteractions.getContentEntities({
-              contentIds: missingIds,
-            });
-          if (signal.aborted) {
-            return;
-          }
-          this.deps.globalLogic.addContentEntitiesToCache(entities);
-
-          if (searchIdBefore === this.runtime.latestSearchId) {
-            this.setState({
-              loadState: "success",
-              errorMessage: null,
-            });
-          }
-        } catch (e) {
-          if (searchIdBefore === this.runtime.latestSearchId) {
-            this.setState({
-              loadState: "error",
-              errorMessage: normalizeErrorMessage(e, "Search failed"),
-            });
-          }
-          throw e;
-        }
-      }
-    }
+  toggleSelectionView() {
+    return this.selection.toggleSelectionView();
   }
-
-  async showSelectionView() {
-    if (this.getSelectionState().isSelectionViewActive) {
-      return;
-    }
-
-    await this.toggleSelectionView();
+  showSelectionView() {
+    return this.selection.showSelectionView();
   }
-
-  toggleSelection = (
-    contentId: string,
-    options?: { index?: number; mode?: "append" | "replace" | "remove" },
-  ) => {
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.toggleSelection(
-        contentId,
-        options,
-      );
-      return;
-    }
-
-    const currentSelectedIds = this.state.selectedContentIds;
-    let nextSelectedContentIds: string[];
-
-    if (options?.mode === "replace") {
-      nextSelectedContentIds = [contentId];
-    } else if (options?.mode === "remove") {
-      nextSelectedContentIds = currentSelectedIds.filter(
-        (id) => id !== contentId,
-      );
-    } else if (options?.mode === "append") {
-      nextSelectedContentIds = currentSelectedIds.includes(contentId)
-        ? currentSelectedIds
-        : [...currentSelectedIds, contentId];
-    } else {
-      const idIndex = currentSelectedIds.indexOf(contentId);
-      if (idIndex === -1) {
-        nextSelectedContentIds = [...currentSelectedIds, contentId];
-      } else {
-        nextSelectedContentIds = currentSelectedIds.filter(
-          (id) => id !== contentId,
-        );
-      }
-    }
-
-    const hasNoSelectionAnymore = nextSelectedContentIds.length === 0;
-
-    if (hasNoSelectionAnymore) {
-      this.setState({
-        isSelectionViewActive: false,
-      });
-    }
-
-    this.setState({
-      selectedContentIds: nextSelectedContentIds,
-      lastClickedIndex: options?.index ?? this.state.lastClickedIndex,
-    });
-    void this.deps.bgModules.searchPersistence.setSelectedContentIds(
-      nextSelectedContentIds,
-    );
-  };
-
-  selectRange = (index: number) => {
-    const navigableResults = this.getNavigableResults();
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.selectRange(
-        index,
-        navigableResults.map((result) => result.id),
-      );
-      return;
-    }
-
-    const lastIndex =
-      this.state.lastClickedIndex ??
-      this.getLastSelectedResultIndex(this.state.selectedContentIds);
-    if (lastIndex === undefined) {
-      const entity = navigableResults[index];
-      if (entity) {
-        this.toggleSelection(entity.id, { index });
-      }
-      return;
-    }
-
-    const start = Math.min(lastIndex, index);
-    const end = Math.max(lastIndex, index);
-    const idsToSelect = navigableResults.slice(start, end + 1).map((r) => r.id);
-
-    const nextSelectedContentIds = [
-      ...new Set([...this.state.selectedContentIds, ...idsToSelect]),
-    ];
-
-    this.setState({
-      selectedContentIds: nextSelectedContentIds,
-      lastClickedIndex: index,
-    });
-    void this.deps.bgModules.searchPersistence.setSelectedContentIds(
-      nextSelectedContentIds,
-    );
-  };
-
-  private getLastSelectedResultIndex(
-    selectedContentIds: string[],
-  ): number | undefined {
-    const lastSelectedContentId =
-      selectedContentIds[selectedContentIds.length - 1];
-    if (!lastSelectedContentId) {
-      return undefined;
-    }
-
-    const index = this.getNavigableResults().findIndex(
-      (result) => result.id === lastSelectedContentId,
-    );
-    return index === -1 ? undefined : index;
-  }
-
+  toggleSelection = this.selection.toggleSelection;
+  selectRange = this.selection.selectRange;
   clearSelection() {
-    this.resetSelectionState();
+    return this.selection.clearSelection();
   }
-
-  confirmClearSelection = async (): Promise<void> => {
-    const count = this.getSelectionState().selectedContentIds.length;
-    if (
-      !(await this.plugins.confirmation.request({
-        title: "Clear selection",
-        description: `Clear ${count} selected item${count === 1 ? "" : "s"}? This action can't be undone.`,
-        confirmLabel: "Clear",
-      }))
-    ) {
-      return;
-    }
-    this.clearSelection();
-  };
-
-  private findSelectedContentEntity(id: string): ContentEntity | undefined {
-    const resultEntity = this.state.filteredResults.find(
-      (entity) => entity.id === id,
-    );
-    if (resultEntity) {
-      return resultEntity;
-    }
-
-    const cachedEntity = this.deps.globalLogic.state.contentEntities[id];
-    if (cachedEntity) {
-      return cachedEntity as ContentEntity;
-    }
-
-    return undefined;
-  }
+  confirmClearSelection = this.selection.confirmClearSelection;
 
   copySelectedUrls() {
-    const urls = this.getSelectionState().selectedContentIds.flatMap((id) => {
-      const entity = this.findSelectedContentEntity(id);
-      const url = entity ? this.getEntityUrl(entity) : undefined;
-      return url ? [url] : [];
-    });
+    const urls = this.selection
+      .getSelectionState()
+      .selectedContentIds.flatMap((id) => {
+        const entity = this.selection.findSelectedContentEntity(id);
+        const url = entity ? this.getEntityUrl(entity) : undefined;
+        return url ? [url] : [];
+      });
 
     if (urls.length === 0) {
       return;
@@ -2286,9 +2065,10 @@ export class SearchLogic extends Logic<
   }
 
   async copySelectedResults() {
-    const selectedEntities =
-      this.getSelectionState().selectedContentIds.flatMap((id) => {
-        const entity = this.findSelectedContentEntity(id);
+    const selectedEntities = this.selection
+      .getSelectionState()
+      .selectedContentIds.flatMap((id) => {
+        const entity = this.selection.findSelectedContentEntity(id);
         return entity ? [entity] : [];
       });
     const copyPromise = this.pendingSelectedResultsCopy.then(async () => {
@@ -2413,39 +2193,11 @@ export class SearchLogic extends Logic<
       throw error;
     }
   }
-
-  async deleteSelectedEntities() {
-    const ids = [...this.getSelectionState().selectedContentIds];
-    if (ids.length === 0) {
-      return;
-    }
-
-    if (
-      !(await this.plugins.confirmation.request({
-        title: "Delete items",
-        description: `Do you really want to delete ${ids.length} items?`,
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-
-    this.removeEntitiesFromLocalCache(ids);
-    await Promise.all(
-      ids.map((id) =>
-        this.deleteEntity(id, {
-          skipConfirmation: true,
-          skipOptimisticCacheUpdate: true,
-        }),
-      ),
-    );
+  deleteSelectedEntities() {
+    return this.selection.deleteSelectedEntities();
   }
-
-  async addTagsToSelectedEntities(tagId: string, tagName: string) {
-    const ids = [...this.getSelectionState().selectedContentIds];
-    for (const id of ids) {
-      await this.addTag(id, tagId, tagName);
-    }
+  addTagsToSelectedEntities(tagId: string, tagName: string) {
+    return this.selection.addTagsToSelectedEntities(tagId, tagName);
   }
   shouldAskInCurrentChat = this.agent.shouldAskInCurrentChat;
   openConfiguredExternalAgentChat = this.agent.openConfiguredExternalAgentChat;
@@ -2457,14 +2209,13 @@ export class SearchLogic extends Logic<
     return this.agent.addSelectedToAi();
   }
   addSearchResultToAi = this.agent.addSearchResultToAi;
-
   setDragSelection(selection?: {
     start: { x: number; y: number };
     current: { x: number; y: number };
     mode: "append" | "replace" | "remove";
     initialSelectedIds: string[];
   }) {
-    this.setState({ dragSelection: selection });
+    return this.selection.setDragSelection(selection);
   }
   private libraryBrowseCursor?: string;
   private pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
@@ -2490,14 +2241,8 @@ export class SearchLogic extends Logic<
   private latestFilterSidebarSearchRequestId = 0;
   private hasPendingDraftQuerySubmit = false;
   dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
-
-  setMultiSelectActionMenuOpen = (isOpen: boolean) => {
-    this.setState({ isMultiSelectActionMenuOpen: isOpen });
-  };
-
-  setMultiSelectTagPickerOpen = (isOpen: boolean) => {
-    this.setState({ isMultiSelectTagPickerOpen: isOpen });
-  };
+  setMultiSelectActionMenuOpen = this.selection.setMultiSelectActionMenuOpen;
+  setMultiSelectTagPickerOpen = this.selection.setMultiSelectTagPickerOpen;
 
   setDraftQuery = (draftQuery: string) => {
     if (this.state.draftQuery === draftQuery) {
@@ -2755,7 +2500,7 @@ export class SearchLogic extends Logic<
     } = {},
   ): void {
     if (options.resetSelectionView === true) {
-      this.setSelectionViewActive(false);
+      this.selection.setSelectionViewActive(false);
     }
 
     if (updates.isFiltersOpen != null) {
@@ -3382,97 +3127,20 @@ export class SearchLogic extends Logic<
   ): Promise<void> {
     return this.mobileShare.importSharedUrl(url, tagIds, expectedUserId);
   }
-
   updateDragSelection(
     current: { x: number; y: number },
     selectedIdsUnderLasso: string[],
   ) {
-    if (!this.state.dragSelection) return;
-
-    const { mode, initialSelectedIds, start } = this.state.dragSelection;
-    let nextSelectedContentIds: string[];
-
-    if (mode === "replace") {
-      nextSelectedContentIds = selectedIdsUnderLasso;
-    } else if (mode === "remove") {
-      const selectedSet = new Set(initialSelectedIds);
-      selectedIdsUnderLasso.forEach((id) => selectedSet.delete(id));
-      nextSelectedContentIds = Array.from(selectedSet);
-    } else {
-      nextSelectedContentIds = [
-        ...new Set([...initialSelectedIds, ...selectedIdsUnderLasso]),
-      ];
-    }
-
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.setSelectedContentIds(
-        nextSelectedContentIds,
-        {
-          persist: false,
-        },
-      );
-      // The pointer position is not written to state here: nothing
-      // reads `dragSelection.current`, and a write per pointer update
-      // would re-render the whole search tree while dragging.
-      return;
-    }
-
-    this.setState({
-      dragSelection: {
-        start,
-        current,
-        mode,
-        initialSelectedIds,
-      },
-      selectedContentIds: nextSelectedContentIds,
-    });
+    return this.selection.updateDragSelection(current, selectedIdsUnderLasso);
   }
-
   cancelDragSelection() {
-    if (!this.state.dragSelection) return;
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.setSelectedContentIds(
-        this.state.dragSelection.initialSelectedIds,
-        {
-          persist: false,
-        },
-      );
-      this.setState({
-        dragSelection: undefined,
-      });
-      return;
-    }
-
-    this.setState({
-      selectedContentIds: this.state.dragSelection.initialSelectedIds,
-      dragSelection: undefined,
-    });
+    return this.selection.cancelDragSelection();
   }
-
   finishDragSelection(
     selectedIds: string[],
     options?: { mode: "append" | "replace" | "remove" },
   ) {
-    if (!this.state.dragSelection) {
-      return;
-    }
-
-    // Now selection is already updated in real-time, just clear the drag state
-    this.setState({
-      dragSelection: undefined,
-    });
-    if (this.currentInputs.selectionController != null) {
-      const selectionState =
-        this.currentInputs.selectionController.getStateSnapshot();
-      this.currentInputs.selectionController.setSelectedContentIds(
-        selectionState.selectedContentIds,
-      );
-      return;
-    }
-
-    void this.deps.bgModules.searchPersistence.setSelectedContentIds(
-      this.state.selectedContentIds,
-    );
+    return this.selection.finishDragSelection(selectedIds, options);
   }
   patchScopedContentEntitySetFromCache =
     this.scoped.patchScopedContentEntitySetFromCache;
@@ -3872,7 +3540,7 @@ export class SearchLogic extends Logic<
 
     const importableQueryUrls = getImportableWebUrls(this.state.query);
     if (importableQueryUrls.length > 0) {
-      this.setSelectionViewActive(false);
+      this.selection.setSelectionViewActive(false);
       void this.importSharedUrls(importableQueryUrls).catch((error) => {
         this.deps.services.logger.error("Failed to import shared URLs", {
           error,
@@ -3940,7 +3608,7 @@ export class SearchLogic extends Logic<
     const isVectorSearchRequired =
       this.state.searchMode === "hybrid" && trimmedQuery !== "";
 
-    this.setSelectionViewActive(false);
+    this.selection.setSelectionViewActive(false);
     this.setState({
       query,
       draftQuery: query,
@@ -3955,7 +3623,7 @@ export class SearchLogic extends Logic<
     const isVectorSearchRequired =
       this.state.searchMode === "hybrid" && mappedState.query.trim() !== "";
 
-    this.setSelectionViewActive(false);
+    this.selection.setSelectionViewActive(false);
     this.setState({
       query: mappedState.query,
       draftQuery: mappedState.draftQuery,
@@ -4827,7 +4495,7 @@ export class SearchLogic extends Logic<
     },
   ) => {
     if (!options?.skipConfirmation) {
-      const entity = this.findSelectedContentEntity(entityId);
+      const entity = this.selection.findSelectedContentEntity(entityId);
       const label =
         entity?.type === "annotation"
           ? getAnnotationTitle(entity).trim()
@@ -4891,7 +4559,7 @@ export class SearchLogic extends Logic<
     });
 
     if (this.currentInputs.selectionController != null) {
-      const selectionState = this.getSelectionState();
+      const selectionState = this.selection.getSelectionState();
       this.currentInputs.selectionController.setSelectedContentIds(
         selectionState.selectedContentIds.filter((id) => !entityIdSet.has(id)),
       );
@@ -5203,7 +4871,7 @@ export class SearchLogic extends Logic<
       shouldShowReferenceSearchSyntheticResults &&
       isAgentChat &&
       isQueryEmpty &&
-      !this.getSelectionState(state, props).isSelectionViewActive
+      !this.selection.getSelectionState(state, props).isSelectionViewActive
     ) {
       const fakeResults: SearchResultEntity[] = [];
 
@@ -5406,46 +5074,7 @@ export class SearchLogic extends Logic<
     }
 
     const anchorIndex = previousIndex === -1 ? nextIndex : previousIndex;
-    this.selectRangeBetween(anchorIndex, nextIndex);
-  }
-
-  private selectRangeBetween(startIndex: number, endIndex: number) {
-    const navigableResults = this.getNavigableResults();
-    const start = Math.min(startIndex, endIndex);
-    const end = Math.max(startIndex, endIndex);
-    const idsToSelect = navigableResults
-      .slice(start, end + 1)
-      .map((result) => result.id);
-
-    if (idsToSelect.length === 0) {
-      return;
-    }
-
-    if (this.currentInputs.selectionController != null) {
-      this.currentInputs.selectionController.setSelectedContentIds(
-        [
-          ...this.currentInputs.selectionController.getStateSnapshot()
-            .selectedContentIds,
-          ...idsToSelect,
-        ],
-        {
-          lastClickedIndex: endIndex,
-        },
-      );
-      return;
-    }
-
-    const nextSelectedContentIds = [
-      ...new Set([...this.state.selectedContentIds, ...idsToSelect]),
-    ];
-
-    this.setState({
-      selectedContentIds: nextSelectedContentIds,
-      lastClickedIndex: endIndex,
-    });
-    void this.deps.bgModules.searchPersistence.setSelectedContentIds(
-      nextSelectedContentIds,
-    );
+    this.selection.selectRangeBetween(anchorIndex, nextIndex);
   }
 
   private navigateGridByDirection(
@@ -5490,7 +5119,10 @@ export class SearchLogic extends Logic<
     this.maybeTriggerGridNavigationLoadMore(nextItem);
 
     if (options?.select === true) {
-      this.selectRangeBetween(previousIndex, nextItem.navigationIndex);
+      this.selection.selectRangeBetween(
+        previousIndex,
+        nextItem.navigationIndex,
+      );
     }
   }
 
