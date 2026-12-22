@@ -4,7 +4,7 @@ import {
 } from "./dashboard-route-layout";
 import { DashboardSecondaryColumnSidebarOverlay } from "../layout/dashboard-secondary-column-sidebar-overlay";
 import { type ControlledDashboardSidebarState } from "../dashboard-search-surface";
-import { ColumnType } from "../dashboard-logic";
+import { ColumnType } from "../../utils/dashboard-persisted-layout";
 import { type DashboardStackRoute } from "../../utils/dashboard-route-url";
 import type { DashboardInnerRouteState } from "../state/use-dashboard-inner-route-state";
 import type { DashboardInnerOverlayState } from "../state/use-dashboard-inner-overlay-state";

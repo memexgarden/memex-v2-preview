@@ -5,7 +5,7 @@ import {
   getDefaultDashboardActiveSidebarState,
   getDefaultDashboardSurfaceLayoutState,
   type PersistedDashboardSurfaceLayoutState,
-} from "../ui/dashboard-logic";
+} from "./dashboard-persisted-layout";
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
   type DashboardFilterSidebarStateCache,

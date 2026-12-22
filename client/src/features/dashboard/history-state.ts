@@ -1,5 +1,5 @@
 import type { DashboardRoute } from "./event-router";
-import type { ColumnType } from "./ui/dashboard-logic";
+import type { ColumnType } from "./utils/dashboard-persisted-layout";
 
 const DASHBOARD_HISTORY_STATE_KEY = "memexDashboardRoute";
 

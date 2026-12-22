@@ -10,7 +10,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   getDefaultDashboardActiveSidebarState,
   getDefaultDashboardSurfaceLayoutState,
-} from "./dashboard-logic";
+} from "../utils/dashboard-persisted-layout";
 import {
   DashboardBootstrapLogic,
   type DashboardBootstrapLogicProps,

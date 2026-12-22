@@ -15,7 +15,7 @@ import type {
 import type { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
 import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
 import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
-import type { ColumnType } from "./dashboard-logic";
+import type { ColumnType } from "../utils/dashboard-persisted-layout";
 import type { DashboardInnerProps } from "../types";
 import {
   ensureMemexInstalledMarker,

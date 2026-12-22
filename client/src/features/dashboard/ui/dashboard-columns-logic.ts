@@ -1,7 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { DashboardRoute } from "@/ui-scripts/types";
 import type { DashboardDisplayContext } from "../action-bar/layout";
-import type { ColumnType, DashboardLogic } from "./dashboard-logic";
+import type { DashboardLogic } from "./dashboard-logic";
+import type { ColumnType } from "../utils/dashboard-persisted-layout";
 import { withDashboardHistoryRouteState } from "../history-state";
 import {
   clampDashboardSideColumnWidth,

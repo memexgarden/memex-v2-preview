@@ -12,7 +12,7 @@ import {
 } from "../event-router";
 import type { DashboardInnerProps, DashboardNavigationActions } from "../types";
 import { prepareInitialEditorCommand } from "../utils/dashboard-initial-editor-command";
-import type { ColumnType } from "./dashboard-logic";
+import type { ColumnType } from "../utils/dashboard-persisted-layout";
 import {
   isAskAiDebugEnabled,
   normalizeDashboardEventWithDiagnostics,

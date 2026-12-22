@@ -1,6 +1,9 @@
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { DashboardRoute } from "@/ui-scripts/types";
-import type { ColumnType, DashboardSidebarMode } from "./ui/dashboard-logic";
+import type {
+  ColumnType,
+  DashboardSidebarMode,
+} from "./utils/dashboard-persisted-layout";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
 
 export const DASHBOARD_STATE_CACHE_STORAGE_KEY = "dashboard-state-cache-v1";

@@ -1,7 +1,8 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import type { DashboardDisplayContext } from "../../action-bar/layout";
-import type { ColumnType, DashboardLogic } from "../dashboard-logic";
+import type { DashboardLogic } from "../dashboard-logic";
+import type { ColumnType } from "../../utils/dashboard-persisted-layout";
 import type { DashboardInnerProps } from "../../types";
 import { DashboardColumnsLogic } from "../dashboard-columns-logic";
 import { DashboardRouteOpenersLogic } from "../dashboard-route-openers-logic";

@@ -8,7 +8,7 @@ import type {
 } from "@/ui-scripts/ui-capabilities";
 import type { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
 import type { DashboardInnerProps } from "../../types";
-import type { ColumnType } from "../dashboard-logic";
+import type { ColumnType } from "../../utils/dashboard-persisted-layout";
 import { DashboardBootLogic } from "../dashboard-boot-logic";
 
 export type DashboardBootEffectsParams = {

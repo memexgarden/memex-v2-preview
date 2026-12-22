@@ -12,7 +12,7 @@ import {
   resolvePersistedDashboardActiveSidebarMode,
   resolvePersistedDashboardActiveSidebarState,
   resolvePersistedDashboardSurfaceLayoutState,
-} from "../ui/dashboard-logic";
+} from "./dashboard-persisted-layout";
 import type { ExtUIContextType, DashboardRoute } from "@/ui-scripts/types";
 import {
   DASHBOARD_ACTION_BAR_WIDTH,

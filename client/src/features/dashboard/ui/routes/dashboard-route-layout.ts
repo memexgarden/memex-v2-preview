@@ -1,6 +1,7 @@
 import type { DashboardRoute } from "@/ui-scripts/types";
 import type { DashboardDisplayContext } from "../../action-bar/layout";
-import type { ColumnType, DashboardState } from "../dashboard-logic";
+import type { DashboardState } from "../dashboard-logic";
+import type { ColumnType } from "../../utils/dashboard-persisted-layout";
 import {
   getDashboardActionModeColumn,
   getDashboardSurfaceStackWidths,
