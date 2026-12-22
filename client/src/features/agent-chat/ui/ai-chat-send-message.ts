@@ -32,6 +32,11 @@ import {
 } from "./chat-unsaved-references";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
+import { setEditMode } from "./ai-chat-message-editing";
+import {
+  getCurrentPageContentId,
+  getCurrentPageThreadHistoryContentId,
+} from "./ai-chat-references";
 import { performStreamWithSession } from "./ai-chat-stream-response";
 import {
   createStreamSession,
@@ -42,13 +47,11 @@ import {
 export type AIChatSendMessageContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
-  | "cacheContentEntities"
   | "continueReadOnlyThreadInNewThread"
   | "deps"
-  | "ensureReferenceCounterForRenderedContentId"
+  | "executeTask"
   | "fields"
   | "generateThreadId"
-  | "getCurrentPageThreadHistoryContentId"
   | "getEditorCacheId"
   | "getInputs"
   | "getLiveGlobalState"
@@ -63,8 +66,8 @@ export type AIChatSendMessageContext = Pick<
   | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "normalizeRuntimeReferenceId"
   | "openRouterSelectedModels"
+  | "plugins"
   | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
@@ -72,7 +75,6 @@ export type AIChatSendMessageContext = Pick<
   | "selectedSpeed"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
-  | "setEditMode"
   | "setState"
   | "unavailableChatModelMessage"
   | "waitForInitialization"
@@ -333,7 +335,7 @@ async function executeSendMessage(
     id: newEditorId,
     content: carriedDraftContent ?? { type: "doc", content: [] },
   };
-  ctx.setEditMode(messageId.toString(), "edit");
+  setEditMode(ctx, messageId.toString(), "edit");
 
   const editorJsonContent =
     options?.queuedContent ?? activeEditor?.getEditorJSONState();
@@ -589,6 +591,6 @@ function prepareAgentReferenceContext(
     services: ctx.deps.services,
     signal: ctx.getSignal(),
     resolveContentEntityByAnyId: (id) => ctx.resolveContentEntityByAnyId(id),
-    getCurrentPageContentId: () => ctx.getCurrentPageThreadHistoryContentId(),
+    getCurrentPageContentId: () => getCurrentPageThreadHistoryContentId(ctx),
   });
 }

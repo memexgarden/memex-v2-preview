@@ -43,14 +43,16 @@ import {
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
+import {
+  cacheContentEntities,
+  ensureReferenceCounterForRenderedContentId,
+} from "./ai-chat-references";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 
 export type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
-  | "cacheContentEntities"
   | "deps"
-  | "ensureReferenceCounterForRenderedContentId"
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
@@ -63,8 +65,10 @@ export type AIChatThreadLoadingContext = Pick<
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "resetComposerInstantExecute"
+  | "resolveContentEntityByAnyId"
   | "setState"
   | "unavailableChatModelMessage"
+  | "waitForInitialization"
 >;
 
 export async function loadThread(
@@ -211,7 +215,7 @@ export async function applyLoadedThreadEntities(
     throw new Error("Shared chat thread payload did not include a thread");
   }
 
-  ctx.cacheContentEntities(params.entities);
+  cacheContentEntities(ctx, params.entities);
 
   const references = params.entities.filter((e) => e.id !== thread.id) ?? [];
   const messagesArray = createChatThreadViewMessages(thread.messages);
@@ -235,7 +239,7 @@ export async function applyLoadedThreadEntities(
       references,
     },
   );
-  ctx.cacheContentEntities([thread, ...allReferences]);
+  cacheContentEntities(ctx, [thread, ...allReferences]);
   const referenceMap = deriveReferenceMap({
     references: allReferences,
     messages,
@@ -373,7 +377,7 @@ export function buildAssistantContentFromMarkdown(
       node.type === "memex-inline-reference" &&
       typeof node.attrs?.contentId === "string"
     ) {
-      ctx.ensureReferenceCounterForRenderedContentId(node.attrs.contentId);
+      ensureReferenceCounterForRenderedContentId(ctx, node.attrs.contentId);
       const runtime = buildReferenceRuntime(
         { contentId: node.attrs.contentId },
         "assistant",

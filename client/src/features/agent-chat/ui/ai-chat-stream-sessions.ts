@@ -16,13 +16,15 @@ import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 
 export type AIChatStreamSessionContext = Pick<
   AIChatOperationContext,
-  | "cacheContentEntities"
   | "deps"
   | "fields"
   | "getInputs"
+  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
+  | "resolveContentEntityByAnyId"
   | "setState"
+  | "waitForInitialization"
 >;
 
 export const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";

@@ -40,6 +40,7 @@ import {
   applyAgentStreamMessage,
 } from "./ai-chat-agent-activity";
 import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
+import { normalizeRuntimeReferenceId } from "./ai-chat-references";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
   canStoppedSessionUpdateView,
@@ -54,7 +55,6 @@ import {
 export type AIChatProviderRuntimeChatContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
-  | "cacheContentEntities"
   | "deps"
   | "fields"
   | "getInputs"
@@ -67,10 +67,10 @@ export type AIChatProviderRuntimeChatContext = Pick<
   | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "normalizeRuntimeReferenceId"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "unavailableChatModelMessage"
+  | "waitForInitialization"
 >;
 
 export async function runAgentChat(
@@ -148,8 +148,8 @@ async function runProviderRuntimeChat(
       const targetId = (entity as { target_id?: unknown } | undefined)
         ?.target_id;
       return entity?.type === "selector" && typeof targetId === "string"
-        ? ctx.normalizeRuntimeReferenceId(targetId)
-        : ctx.normalizeRuntimeReferenceId(contentId);
+        ? normalizeRuntimeReferenceId(ctx, targetId)
+        : normalizeRuntimeReferenceId(ctx, contentId);
     },
   );
   const preparationId = request.userActionId;

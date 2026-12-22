@@ -1,0 +1,340 @@
+import { resolveCurrentContentEntityWithFallback } from "../utils/current-page-reference";
+import {
+  getEntityLookupIds,
+  getExternalReferenceCounters,
+} from "../utils/reference-counters";
+import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-logic";
+import { MemexEditorRef } from "@/features/editor/ui";
+import {
+  ContentEntity,
+  PageEntity,
+} from "@app/common/features/page-interactions/types";
+import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
+import { getReferencedContentEntityUrl } from "@/utils/page-interactions";
+import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
+import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
+import { getRuntimeReferenceIdForEntity } from "./chat-message-helpers";
+import type { AIChatReferenceRequest } from "./ai-chat-composer-types";
+import type { AIChatOperationContext } from "./ai-chat-operation-context";
+
+export type AIChatReferencesContext = Pick<
+  AIChatOperationContext,
+  | "deps"
+  | "getLiveGlobalState"
+  | "getState"
+  | "resolveContentEntityByAnyId"
+  | "setState"
+  | "waitForInitialization"
+>;
+
+export function getCurrentPageContentId(
+  ctx: AIChatReferencesContext,
+): string | undefined {
+  const rawCurrentContentEntity =
+    (ctx.deps.globalLogic.state.currentContentEntity as unknown) ??
+    (ctx.getLiveGlobalState().currentContentEntity as unknown);
+
+  return (
+    resolveCurrentContentEntity(ctx.deps.globalLogic.state)?.id ??
+    resolveCurrentContentEntity(ctx.getLiveGlobalState())?.id ??
+    (typeof rawCurrentContentEntity === "string"
+      ? rawCurrentContentEntity
+      : typeof rawCurrentContentEntity === "object" &&
+          rawCurrentContentEntity != null &&
+          "id" in rawCurrentContentEntity &&
+          typeof rawCurrentContentEntity.id === "string"
+        ? rawCurrentContentEntity.id
+        : undefined)
+  );
+}
+
+export function getCurrentPageThreadHistoryContentId(
+  ctx: AIChatReferencesContext,
+): string | undefined {
+  const candidateStates = [
+    ctx.deps.globalLogic.state,
+    ctx.getLiveGlobalState(),
+  ];
+
+  for (const state of candidateStates) {
+    const currentContentEntity = resolveCurrentContentEntityWithFallback(state);
+    if (currentContentEntity != null) {
+      return currentContentEntity.type === "selector"
+        ? undefined
+        : currentContentEntity.id;
+    }
+  }
+
+  return getCurrentPageContentId(ctx);
+}
+
+function getUsableEntityTitle(
+  ctx: AIChatReferencesContext,
+  entity: ContentEntity | undefined,
+): string | undefined {
+  const title = (
+    entity as (ContentEntity & { title?: string | null }) | undefined
+  )?.title;
+  if (typeof title !== "string") {
+    return undefined;
+  }
+  const trimmedTitle = title.trim();
+  return trimmedTitle.length > 0 ? trimmedTitle : undefined;
+}
+
+export function ensureCurrentPageReferenceTitleInCache(
+  ctx: AIChatReferencesContext,
+  contentId: string,
+): void {
+  // The mobile sidebar view is a Memex page next to the page it works on.
+  const externalPage = ctx.deps.globalLogic.getExternalCurrentPage();
+  const documentTitle = normalizeCurrentPageTitle(
+    externalPage?.title ?? document.title,
+  );
+  const pageUrl = externalPage?.url ?? window.location.href;
+  if (documentTitle.length === 0) {
+    return;
+  }
+
+  const sharedState = ctx.deps.globalLogic.state;
+  const cachedEntity = sharedState.contentEntities[contentId];
+  if (getUsableEntityTitle(ctx, cachedEntity)) {
+    return;
+  }
+
+  if (cachedEntity) {
+    ctx.deps.globalLogic.addContentEntitiesToCache([
+      {
+        ...cachedEntity,
+        title: documentTitle,
+      } as ContentEntity,
+    ]);
+    return;
+  }
+
+  const currentContentEntity =
+    resolveCurrentContentEntity(sharedState) ??
+    resolveCurrentContentEntity(ctx.getLiveGlobalState());
+  if (
+    currentContentEntity != null &&
+    getEntityLookupIds(currentContentEntity).includes(contentId)
+  ) {
+    ctx.deps.globalLogic.addContentEntitiesToCache([
+      {
+        ...currentContentEntity,
+        id: contentId,
+        title: documentTitle,
+      } as ContentEntity,
+    ]);
+    return;
+  }
+
+  ctx.deps.globalLogic.addContentEntitiesToCache([
+    {
+      id: contentId,
+      type: "web",
+      title: documentTitle,
+      url: pageUrl,
+      normalized_url: pageUrl,
+      created_at: Date.now(),
+      updated_at: Date.now(),
+    } satisfies PageEntity,
+  ]);
+}
+
+export function normalizeRuntimeReferenceId(
+  ctx: AIChatReferencesContext,
+  referenceId: ContentEntity["id"],
+): ContentEntity["id"] {
+  const resolved = ctx.resolveContentEntityByAnyId(referenceId);
+  return resolved ? getRuntimeReferenceIdForEntity(resolved) : referenceId;
+}
+
+export function cacheContentEntities(
+  ctx: AIChatReferencesContext,
+  entities: ContentEntity[],
+): void {
+  if (entities.length === 0) {
+    return;
+  }
+
+  ctx.deps.globalLogic.addContentEntitiesToCache(entities);
+  const contentEntities = { ...ctx.getLiveGlobalState().contentEntities };
+  for (const entity of entities) {
+    for (const lookupId of getEntityLookupIds(entity)) {
+      contentEntities[lookupId] = entity;
+    }
+  }
+  ctx.deps.globalLogic.replaceContentEntityCache(contentEntities);
+}
+
+function getReferenceCounterForAnyId(
+  ctx: AIChatReferencesContext,
+  referenceId: ContentEntity["id"],
+): number | undefined {
+  const runtimeReferenceId = normalizeRuntimeReferenceId(ctx, referenceId);
+  const directCounter = ctx.getState().referenceMap[runtimeReferenceId];
+  if (typeof directCounter === "number" && Number.isFinite(directCounter)) {
+    return directCounter;
+  }
+
+  const aliasedCounter = externalReferenceCounters(ctx)[referenceId];
+  return typeof aliasedCounter === "number" && Number.isFinite(aliasedCounter)
+    ? aliasedCounter
+    : undefined;
+}
+
+export function ensureReferenceCounterForRenderedContentId(
+  ctx: AIChatReferencesContext,
+  referenceId: ContentEntity["id"],
+): number {
+  const runtimeReferenceId = normalizeRuntimeReferenceId(ctx, referenceId);
+  const existingCounter = ctx.getState().referenceMap[runtimeReferenceId];
+
+  if (typeof existingCounter === "number" && Number.isFinite(existingCounter)) {
+    return existingCounter;
+  }
+
+  const nextCounter =
+    Object.values(ctx.getState().referenceMap).reduce(
+      (max, value) => (Number.isFinite(value) ? Math.max(max, value) : max),
+      0,
+    ) + 1;
+
+  ctx.setState({
+    referenceMap: {
+      ...ctx.getState().referenceMap,
+      [runtimeReferenceId]: nextCounter,
+    },
+    referenceCounter: Math.max(ctx.getState().referenceCounter, nextCounter),
+  });
+
+  return nextCounter;
+}
+
+function resolveContentUrl(
+  ctx: AIChatReferencesContext,
+  contentId: string,
+): string | null {
+  const entity = ctx.resolveContentEntityByAnyId(contentId);
+  if (!entity) {
+    return null;
+  }
+
+  return (
+    getReferencedContentEntityUrl(entity, ctx.deps.services.runtimeConfig, {
+      userId: ctx.getLiveGlobalState().user?.id,
+      getParentEntity: (id) => ctx.resolveContentEntityByAnyId(id),
+      getRelatedContentIds: (id) =>
+        getContentEntityReferenceIds(
+          ctx.getLiveGlobalState().referencesByContentEntityId[id]
+            ?.contentEntityIds,
+        ),
+    }) ?? null
+  );
+}
+
+export function resolveReference(
+  ctx: AIChatReferencesContext,
+  attrs: {
+    tagId?: string | null;
+    tag_id?: string | null;
+    contentId?: string | null;
+    content_id?: string | null;
+    label?: string | null;
+  },
+): { label: string; url: string; markdownLabel: string } {
+  const tagId = attrs.tagId ?? attrs.tag_id ?? null;
+  const contentId = attrs.contentId ?? attrs.content_id ?? null;
+  const originalLabel = attrs.label ?? "";
+  let label = originalLabel || "";
+  let markdownLabel = label;
+  const bracketedCounterMatch = label.match(/^\[(\d+)\]$/);
+  if (bracketedCounterMatch != null) {
+    markdownLabel = bracketedCounterMatch[1];
+  }
+  let url = "";
+
+  if (tagId) {
+    label = `#${
+      ctx.deps.globalLogic.plugins.tags.state.tagEntities[tagId]?.name || tagId
+    }`;
+    markdownLabel = label;
+  } else {
+    if (contentId) {
+      const refCounter = getReferenceCounterForAnyId(ctx, contentId);
+      if (refCounter != null) {
+        label = `[${refCounter}]`;
+        markdownLabel = String(refCounter);
+        url = resolveContentUrl(ctx, contentId) || "";
+      } else if (bracketedCounterMatch != null) {
+        url = resolveContentUrl(ctx, contentId) || "";
+      }
+    }
+  }
+  return { label, url, markdownLabel };
+}
+
+export async function insertReference(
+  ctx: AIChatReferencesContext,
+  params: Omit<AIChatReferenceRequest, "id">,
+) {
+  await ctx.waitForInitialization();
+
+  if (params.contentEntity) {
+    cacheContentEntities(ctx, [
+      withLocalReferenceDisplayTitleFallback(params.contentEntity),
+    ]);
+  }
+
+  const editor = await waitForEditorReady(ctx, params.editorId);
+  if (!editor) {
+    throw new Error(
+      `AI chat editor ${params.editorId} was not ready for reference insertion`,
+    );
+  }
+
+  ctx.deps.globalLogic.setActiveEditorId(params.editorId);
+  await editor.addMention({
+    contentId: params.contentEntityId,
+    searchChunkContext: params.searchChunkContext,
+  });
+  editor.focusWithoutHostScroll(true);
+}
+
+export function externalReferenceCounters(
+  ctx: AIChatReferencesContext,
+): Record<string, number> {
+  return getExternalReferenceCounters({
+    referenceMap: ctx.getState().referenceMap,
+    contentEntities: ctx.getLiveGlobalState().contentEntities,
+  });
+}
+
+export async function waitForEditorReady(
+  ctx: AIChatReferencesContext,
+  editorId: string,
+  options?: {
+    requireEmpty?: boolean;
+  },
+): Promise<MemexEditorRef | null> {
+  if (typeof ctx.deps.globalLogic.waitForEditor === "function") {
+    return ctx.deps.globalLogic.waitForEditor(editorId, {
+      requireReady: true,
+      requireEmpty: options?.requireEmpty,
+    });
+  }
+
+  const editor = ctx.deps.globalLogic.getEditor(editorId);
+  if (!editor) {
+    return null;
+  }
+  if (typeof editor.isReady === "function" && !editor.isReady()) {
+    return null;
+  }
+  if (options?.requireEmpty === true && !editor.isEmpty()) {
+    return null;
+  }
+
+  return editor;
+}

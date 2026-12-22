@@ -1,6 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
 import type {
@@ -72,24 +71,14 @@ export interface AIChatOperationContext {
     task: () => Promise<void>,
   ) => Promise<void>;
   aiChatSettings: () => AIChatSettings;
-  cacheContentEntities: (entities: ContentEntity[]) => void;
   continueReadOnlyThreadInNewThread: (
     messageId: number,
     options?: Parameters<typeof sendMessage>[2],
   ) => Promise<void>;
   defaultChatModel: () => PromptTemplateModel | null;
-  ensureCurrentPageReferenceTitleInCache: (contentId: string) => void;
-  ensureReferenceCounterForRenderedContentId: (
-    referenceId: ContentEntity["id"],
-  ) => number;
   generateThreadId: () => string;
-  getCurrentPageContentId: () => string | undefined;
-  getCurrentPageThreadHistoryContentId: () => string | undefined;
   getEditorCacheId: (id: string) => string;
   getLiveGlobalState: () => AIChatGlobalState;
-  getMessageContentForCopy: (
-    message: ChatMessageEntity,
-  ) => string | JSONContent;
   getSendableChatModelId: () => string;
   handleSendMessageError: (error: unknown, context?: string) => void;
   hasExplicitChatModelSelection: () => boolean;
@@ -99,9 +88,6 @@ export interface AIChatOperationContext {
   liveViewSource: () => AIChatViewSourceSnapshot;
   loadOpenRouterFavoriteModelDetails: () => Promise<void>;
   loadSelectedModelMetadata: (additionalModelIds?: string[]) => Promise<void>;
-  normalizeRuntimeReferenceId: (
-    referenceId: ContentEntity["id"],
-  ) => ContentEntity["id"];
   openRouterApiKey: () => string;
   openRouterSelectedModelIds: () => string[];
   openRouterSelectedModels: () => AIChatSelectedModel[];
@@ -115,7 +101,6 @@ export interface AIChatOperationContext {
   selectedSpeed: () => "fast" | "standard";
   selectedThinkingLevel: () => AIThinkingLevel;
   sendNextQueuedFollowUpMessage: () => Promise<void>;
-  setEditMode: (messageId: string, mode: "edit" | "view") => void;
   unavailableChatModelMessage: () => string;
   waitForInitialization: () => Promise<void>;
 }

@@ -1,11 +1,6 @@
-import { resolveCurrentContentEntityWithFallback } from "../utils/current-page-reference";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AIChatComposerEvent } from "../types";
-import {
-  getEntityLookupIds,
-  getExternalReferenceCounters,
-  resolveContentEntityByAnyId,
-} from "../utils/reference-counters";
+import { resolveContentEntityByAnyId } from "../utils/reference-counters";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { observeResize } from "@/features/core/logic/observe-resize";
@@ -19,17 +14,13 @@ import type {
 } from "@app/common/features/ai-chat/types";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
-import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-logic";
 
 import { MemexEditorRef } from "@/features/editor/ui";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import {
   ContentEntity,
-  PageEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { getReferencedContentEntityUrl } from "@/utils/page-interactions";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { AIChatModelSource } from "@app/common/features/users/types";
@@ -41,15 +32,9 @@ import type {
 import { getPromptTemplateContent } from "@app/common/features/prompt-templates/utils";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import { replaceStoredTokensWithPromptReferences } from "@app/common/features/ai-chat/utils/reference-tokens";
-import {
-  copyEditorContent,
-  type EditorCopyFormat,
-} from "@/features/editor-copy/serialization";
+import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
 import type { AIChatStreamRequest } from "../logic/types";
-import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
-import { getMessageMarkdown } from "./timeline/message-text";
-import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
@@ -66,16 +51,11 @@ import {
   createProviderRuntimeModelSelectionValue,
   parseModelSelectionValue,
 } from "./model-selection";
+import { appendPromptTemplateToDraftContent } from "./chat-content-helpers";
 import {
-  isEmptyJsonDoc,
-  appendPromptTemplateToDraftContent,
-} from "./chat-content-helpers";
-import {
-  convertPromptTextToHtml,
   estimateOpenRouterMessageTokens,
   getInitialReferenceCounter,
   getPromptTokenBudget,
-  getRuntimeReferenceIdForEntity,
   getTextContent,
 } from "./chat-message-helpers";
 import type {
@@ -128,6 +108,20 @@ import {
   toggleShowAllQueuedFollowUps,
 } from "./ai-chat-follow-up-queue";
 import {
+  appendPromptToActiveEditor,
+  cancelMessageEdit,
+  copyMessage,
+  handleMessageContentChanged,
+  handleSearchSelect,
+  handleTagSelect,
+  quoteAssistantMessage,
+  setActiveEditorId,
+  setCopyMenuOpen,
+  setEditMode,
+  setSearchOpen,
+  setTagPickerOpen,
+} from "./ai-chat-message-editing";
+import {
   AIChatModelConfigUpdates,
   connectModelAccess,
   selectFavoriteModel,
@@ -162,6 +156,11 @@ import {
   refreshProviderRuntimeConnection,
   updateAIChatConfig,
 } from "./ai-chat-provider-models";
+import {
+  externalReferenceCounters,
+  getCurrentPageThreadHistoryContentId,
+  insertReference,
+} from "./ai-chat-references";
 import {
   createNoteFromMessage,
   openOrCreateResponseNote,
@@ -272,22 +271,12 @@ export class AIChatLogic extends Logic<
     getSignal: () => this.signal,
     executeTask: (name, task) => this.executeTask(name, task),
     aiChatSettings: () => this.aiChatSettings,
-    cacheContentEntities: (...args) => this.cacheContentEntities(...args),
     continueReadOnlyThreadInNewThread: (...args) =>
       this.continueReadOnlyThreadInNewThread(...args),
     defaultChatModel: () => this.defaultChatModel,
-    ensureCurrentPageReferenceTitleInCache: (...args) =>
-      this.ensureCurrentPageReferenceTitleInCache(...args),
-    ensureReferenceCounterForRenderedContentId: (...args) =>
-      this.ensureReferenceCounterForRenderedContentId(...args),
     generateThreadId: (...args) => this.generateThreadId(...args),
-    getCurrentPageContentId: (...args) => this.getCurrentPageContentId(...args),
-    getCurrentPageThreadHistoryContentId: (...args) =>
-      this.getCurrentPageThreadHistoryContentId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
     getLiveGlobalState: (...args) => this.getLiveGlobalState(...args),
-    getMessageContentForCopy: (...args) =>
-      this.getMessageContentForCopy(...args),
     getSendableChatModelId: (...args) => this.getSendableChatModelId(...args),
     handleSendMessageError: (...args) =>
       handleSendMessageError(this.ctx, ...args),
@@ -301,8 +290,6 @@ export class AIChatLogic extends Logic<
       loadOpenRouterFavoriteModelDetails(this.ctx, ...args),
     loadSelectedModelMetadata: (...args) =>
       loadSelectedModelMetadata(this.ctx, ...args),
-    normalizeRuntimeReferenceId: (...args) =>
-      this.normalizeRuntimeReferenceId(...args),
     openRouterApiKey: () => this.openRouterApiKey,
     openRouterSelectedModelIds: () => this.openRouterSelectedModelIds,
     openRouterSelectedModels: () => this.openRouterSelectedModels,
@@ -316,7 +303,6 @@ export class AIChatLogic extends Logic<
     selectedThinkingLevel: () => this.selectedThinkingLevel,
     sendNextQueuedFollowUpMessage: (...args) =>
       sendNextQueuedFollowUpMessage(this.ctx, ...args),
-    setEditMode: (...args) => this.setEditMode(...args),
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
@@ -656,7 +642,7 @@ export class AIChatLogic extends Logic<
         authGateState: state.authGateState,
       });
     }
-    this.setActiveEditorId(msg.id.toString());
+    setActiveEditorId(this.ctx, msg.id.toString());
     if (
       state.editingQueuedFollowUpId != null &&
       isLastMessage &&
@@ -697,7 +683,7 @@ export class AIChatLogic extends Logic<
     );
 
     if (!((isFirstMessageInEmptyArray && isFirstMessage) || isLastMessage)) {
-      this.setEditMode(msg.id.toString(), "view");
+      setEditMode(this.ctx, msg.id.toString(), "view");
     }
   }
 
@@ -1366,114 +1352,6 @@ export class AIChatLogic extends Logic<
     });
   }
 
-  private getCurrentPageContentId(): string | undefined {
-    const rawCurrentContentEntity =
-      (this.deps.globalLogic.state.currentContentEntity as unknown) ??
-      (this.getLiveGlobalState().currentContentEntity as unknown);
-
-    return (
-      resolveCurrentContentEntity(this.deps.globalLogic.state)?.id ??
-      resolveCurrentContentEntity(this.getLiveGlobalState())?.id ??
-      (typeof rawCurrentContentEntity === "string"
-        ? rawCurrentContentEntity
-        : typeof rawCurrentContentEntity === "object" &&
-            rawCurrentContentEntity != null &&
-            "id" in rawCurrentContentEntity &&
-            typeof rawCurrentContentEntity.id === "string"
-          ? rawCurrentContentEntity.id
-          : undefined)
-    );
-  }
-
-  private getCurrentPageThreadHistoryContentId(): string | undefined {
-    const candidateStates = [
-      this.deps.globalLogic.state,
-      this.getLiveGlobalState(),
-    ];
-
-    for (const state of candidateStates) {
-      const currentContentEntity =
-        resolveCurrentContentEntityWithFallback(state);
-      if (currentContentEntity != null) {
-        return currentContentEntity.type === "selector"
-          ? undefined
-          : currentContentEntity.id;
-      }
-    }
-
-    return this.getCurrentPageContentId();
-  }
-
-  private getUsableEntityTitle(
-    entity: ContentEntity | undefined,
-  ): string | undefined {
-    const title = (
-      entity as (ContentEntity & { title?: string | null }) | undefined
-    )?.title;
-    if (typeof title !== "string") {
-      return undefined;
-    }
-    const trimmedTitle = title.trim();
-    return trimmedTitle.length > 0 ? trimmedTitle : undefined;
-  }
-
-  private ensureCurrentPageReferenceTitleInCache(contentId: string): void {
-    // The mobile sidebar view is a Memex page next to the page it works on.
-    const externalPage = this.deps.globalLogic.getExternalCurrentPage();
-    const documentTitle = normalizeCurrentPageTitle(
-      externalPage?.title ?? document.title,
-    );
-    const pageUrl = externalPage?.url ?? window.location.href;
-    if (documentTitle.length === 0) {
-      return;
-    }
-
-    const sharedState = this.deps.globalLogic.state;
-    const cachedEntity = sharedState.contentEntities[contentId];
-    if (this.getUsableEntityTitle(cachedEntity)) {
-      return;
-    }
-
-    if (cachedEntity) {
-      this.deps.globalLogic.addContentEntitiesToCache([
-        {
-          ...cachedEntity,
-          title: documentTitle,
-        } as ContentEntity,
-      ]);
-      return;
-    }
-
-    const currentContentEntity =
-      resolveCurrentContentEntity(sharedState) ??
-      resolveCurrentContentEntity(this.getLiveGlobalState());
-    if (
-      currentContentEntity != null &&
-      getEntityLookupIds(currentContentEntity).includes(contentId)
-    ) {
-      this.deps.globalLogic.addContentEntitiesToCache([
-        {
-          ...currentContentEntity,
-          id: contentId,
-          title: documentTitle,
-        } as ContentEntity,
-      ]);
-      return;
-    }
-
-    this.deps.globalLogic.addContentEntitiesToCache([
-      {
-        id: contentId,
-        type: "web",
-        title: documentTitle,
-        url: pageUrl,
-        normalized_url: pageUrl,
-        created_at: Date.now(),
-        updated_at: Date.now(),
-      } satisfies PageEntity,
-    ]);
-  }
-
   dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
 
   handleSendMessageError(
@@ -1481,73 +1359,6 @@ export class AIChatLogic extends Logic<
     context: string = "AI chat send message failure",
   ) {
     return handleSendMessageError(this.ctx, error, context);
-  }
-
-  private normalizeRuntimeReferenceId(
-    referenceId: ContentEntity["id"],
-  ): ContentEntity["id"] {
-    const resolved = this.resolveContentEntityByAnyId(referenceId);
-    return resolved ? getRuntimeReferenceIdForEntity(resolved) : referenceId;
-  }
-
-  private cacheContentEntities(entities: ContentEntity[]): void {
-    if (entities.length === 0) {
-      return;
-    }
-
-    this.deps.globalLogic.addContentEntitiesToCache(entities);
-    const contentEntities = { ...this.getLiveGlobalState().contentEntities };
-    for (const entity of entities) {
-      for (const lookupId of getEntityLookupIds(entity)) {
-        contentEntities[lookupId] = entity;
-      }
-    }
-    this.deps.globalLogic.replaceContentEntityCache(contentEntities);
-  }
-
-  private getReferenceCounterForAnyId(
-    referenceId: ContentEntity["id"],
-  ): number | undefined {
-    const runtimeReferenceId = this.normalizeRuntimeReferenceId(referenceId);
-    const directCounter = this.state.referenceMap[runtimeReferenceId];
-    if (typeof directCounter === "number" && Number.isFinite(directCounter)) {
-      return directCounter;
-    }
-
-    const aliasedCounter = this.externalReferenceCounters[referenceId];
-    return typeof aliasedCounter === "number" && Number.isFinite(aliasedCounter)
-      ? aliasedCounter
-      : undefined;
-  }
-
-  private ensureReferenceCounterForRenderedContentId(
-    referenceId: ContentEntity["id"],
-  ): number {
-    const runtimeReferenceId = this.normalizeRuntimeReferenceId(referenceId);
-    const existingCounter = this.state.referenceMap[runtimeReferenceId];
-
-    if (
-      typeof existingCounter === "number" &&
-      Number.isFinite(existingCounter)
-    ) {
-      return existingCounter;
-    }
-
-    const nextCounter =
-      Object.values(this.state.referenceMap).reduce(
-        (max, value) => (Number.isFinite(value) ? Math.max(max, value) : max),
-        0,
-      ) + 1;
-
-    this.setState({
-      referenceMap: {
-        ...this.state.referenceMap,
-        [runtimeReferenceId]: nextCounter,
-      },
-      referenceCounter: Math.max(this.state.referenceCounter, nextCounter),
-    });
-
-    return nextCounter;
   }
 
   private convertStoredMessageToPromptMessage(params: {
@@ -1610,7 +1421,7 @@ export class AIChatLogic extends Logic<
     this.plugins.threadHistory.reload({
       currentPageContentId:
         this.currentInputs.displayContext === "sidebar"
-          ? this.getCurrentPageThreadHistoryContentId()
+          ? getCurrentPageThreadHistoryContentId(this.ctx)
           : undefined,
     });
   }
@@ -2113,42 +1924,11 @@ export class AIChatLogic extends Logic<
   }
 
   setEditMode(messageId: string, mode: "edit" | "view") {
-    if (this.state.editModes[messageId] === mode) {
-      return;
-    }
-    const message = this.state.messages.find(
-      (entry) => String(entry.id) === messageId,
-    );
-    if (mode === "edit" && message?.llmMessage?.role === "user") {
-      this.fields.messageEditSnapshots.set(
-        messageId,
-        structuredClone(message.content),
-      );
-    } else if (mode === "view") {
-      this.fields.messageEditSnapshots.delete(messageId);
-    }
-    this.setState({
-      editModes: {
-        ...this.state.editModes,
-        [messageId]: mode,
-      },
-    });
+    return setEditMode(this.ctx, messageId, mode);
   }
 
   cancelMessageEdit(messageId: string): void {
-    const content = this.fields.messageEditSnapshots.get(messageId);
-    if (content == null) {
-      return;
-    }
-    this.setState({
-      messages: this.state.messages.map((message) =>
-        String(message.id) === messageId ? { ...message, content } : message,
-      ),
-    });
-    this.deps.globalLogic
-      .getEditor?.(this.getEditorCacheId(messageId))
-      ?.setContent(content);
-    this.setEditMode(messageId, "view");
+    return cancelMessageEdit(this.ctx, messageId);
   }
 
   enqueueFollowUpMessage(messageId: number): string | null {
@@ -2240,82 +2020,30 @@ export class AIChatLogic extends Logic<
   }
 
   setSearchOpen(messageId: string, isOpen: boolean) {
-    if (this.state.isSearchOpen[messageId] === isOpen) {
-      return;
-    }
-    this.setState({
-      isSearchOpen: {
-        ...this.state.isSearchOpen,
-        [messageId]: isOpen,
-      },
-    });
+    return setSearchOpen(this.ctx, messageId, isOpen);
   }
 
   setTagPickerOpen(messageId: string, isOpen: boolean) {
-    if (this.state.isTagPickerOpen[messageId] === isOpen) {
-      return;
-    }
-    this.setState({
-      isTagPickerOpen: {
-        ...this.state.isTagPickerOpen,
-        [messageId]: isOpen,
-      },
-    });
+    return setTagPickerOpen(this.ctx, messageId, isOpen);
   }
 
   setCopyMenuOpen(messageId: string, isOpen: boolean) {
-    if (this.state.isCopyMenuOpen[messageId] === isOpen) {
-      return;
-    }
-    this.setState({
-      isCopyMenuOpen: {
-        ...this.state.isCopyMenuOpen,
-        [messageId]: isOpen,
-      },
-    });
+    return setCopyMenuOpen(this.ctx, messageId, isOpen);
   }
 
-  async handleSearchSelect(
+  handleSearchSelect(
     messageId: string,
     entity: ContentEntity & { searchChunkContext?: SearchChunkContext },
   ) {
-    let contentId = entity.id;
-
-    const editor = this.deps.globalLogic.getEditor(
-      this.getEditorCacheId(messageId),
-    );
-    if (!editor) {
-      return;
-    }
-
-    this.setSearchOpen(messageId, false);
-    editor.focus?.(true);
-    await editor.addMention({
-      contentId,
-      searchChunkContext:
-        entity.searchChunkContext != null
-          ? JSON.stringify(entity.searchChunkContext)
-          : undefined,
-    });
+    return handleSearchSelect(this.ctx, messageId, entity);
   }
 
-  async handleTagSelect(messageId: string, tag: TagEntity) {
-    const editor = this.deps.globalLogic.getEditor(
-      this.getEditorCacheId(messageId),
-    );
-    if (!editor) {
-      return;
-    }
-    editor.focus?.(true);
-    await editor.addMention({
-      contentId: tag.id,
-      tagId: tag.id,
-    });
+  handleTagSelect(messageId: string, tag: TagEntity) {
+    return handleTagSelect(this.ctx, messageId, tag);
   }
 
   setActiveEditorId(id: string) {
-    const cacheId = this.getEditorCacheId(id);
-    this.deps.globalLogic.setActiveEditorId(cacheId);
+    return setActiveEditorId(this.ctx, id);
   }
 
   async applyPromptTemplate(template: PromptTemplate): Promise<void> {
@@ -2338,12 +2066,13 @@ export class AIChatLogic extends Logic<
       draftEditor.insertStructuredContentAtCursor(nextContent, {
         startOnNewLine: true,
       });
-      this.handleMessageContentChanged(
+      handleMessageContentChanged(
+        this.ctx,
         draftMessageId,
         draftEditor.getEditorJSONState(),
       );
     } else {
-      this.handleMessageContentChanged(draftMessageId, mergedContent);
+      handleMessageContentChanged(this.ctx, draftMessageId, mergedContent);
       draftEditor?.setContent(mergedContent);
     }
 
@@ -2391,110 +2120,19 @@ export class AIChatLogic extends Logic<
   }
 
   appendPromptToActiveEditor(promptText: string) {
-    const activeEditor = this.deps.globalLogic.getActiveEditor();
-    if (!activeEditor) {
-      return;
-    }
-
-    const html = convertPromptTextToHtml(promptText);
-    if (html) {
-      activeEditor.appendContent(html);
-    }
+    return appendPromptToActiveEditor(this.ctx, promptText);
   }
 
   handleMessageContentChanged(messageId: string, content: JSONContent) {
-    const hasChanged = this.state.messages.some(
-      (message) =>
-        String(message.id) === messageId &&
-        JSON.stringify(message.content) !== JSON.stringify(content),
-    );
-    if (this.isDebugAskAIEnabled) {
-      this.deps.services.logger.debug(
-        "[AskAI][ai-chat-logic] handleMessageContentChanged",
-        {
-          messageId,
-          hasChanged,
-          threadId: this.state.threadId,
-          draftEditorGeneration: this.state.draftEditorGeneration,
-        },
-      );
-    }
-    if (!hasChanged) {
-      return;
-    }
-
-    this.setState({
-      messages: this.state.messages.map((message) =>
-        String(message.id) === messageId
-          ? {
-              ...message,
-              content,
-            }
-          : message,
-      ),
-    });
+    return handleMessageContentChanged(this.ctx, messageId, content);
   }
 
-  async quoteAssistantMessage(messageId: number, text: string): Promise<void> {
-    const signal = this.signal;
-    const threadId = this.state.threadId;
-    const message = this.state.messages.find((entry) => entry.id === messageId);
-    const draft = getDraftInputMessage(this.ctx);
-    if (!threadId || !message || !draft) {
-      throw new Error("The chat is no longer available for quoting");
-    }
-    if (!message.persistedMessageId) {
-      throw new Error(
-        "The response must finish saving before it can be quoted",
-      );
-    }
-    this.setEditMode(String(draft.id), "edit");
-    const editorId = this.getEditorCacheId(String(draft.id));
-    const editor = await this.waitForEditorReady(editorId);
-    if (signal.aborted) return;
-    if (!editor) throw new Error("The reply editor is not ready");
-    this.deps.globalLogic.setActiveEditorId(editorId);
-    editor.focusEndWithoutHostScroll(true);
-    await editor.addMention({
-      contentId: threadId,
-      chatMessageId: message.persistedMessageId,
-    });
-    if (signal.aborted) return;
-    editor.appendStructuredContent([
-      {
-        type: "blockquote",
-        content: text.split("\n").map((line) => ({
-          type: "paragraph",
-          content: line ? [{ type: "text", text: line }] : [],
-        })),
-      },
-      { type: "paragraph" },
-    ]);
-    editor.focusEndWithoutHostScroll(true);
+  quoteAssistantMessage(messageId: number, text: string): Promise<void> {
+    return quoteAssistantMessage(this.ctx, messageId, text);
   }
 
-  async insertReference(params: Omit<AIChatReferenceRequest, "id">) {
-    await this.waitForInitialization();
-
-    if (params.contentEntity) {
-      this.cacheContentEntities([
-        withLocalReferenceDisplayTitleFallback(params.contentEntity),
-      ]);
-    }
-
-    const editor = await this.waitForEditorReady(params.editorId);
-    if (!editor) {
-      throw new Error(
-        `AI chat editor ${params.editorId} was not ready for reference insertion`,
-      );
-    }
-
-    this.deps.globalLogic.setActiveEditorId(params.editorId);
-    await editor.addMention({
-      contentId: params.contentEntityId,
-      searchChunkContext: params.searchChunkContext,
-    });
-    editor.focusWithoutHostScroll(true);
+  insertReference(params: Omit<AIChatReferenceRequest, "id">) {
+    return insertReference(this.ctx, params);
   }
 
   private async continueReadOnlyThreadInNewThread(
@@ -2552,33 +2190,6 @@ export class AIChatLogic extends Logic<
     return resolveContentEntityByAnyId({ id, contentEntities });
   }
 
-  private async waitForEditorReady(
-    editorId: string,
-    options?: {
-      requireEmpty?: boolean;
-    },
-  ): Promise<MemexEditorRef | null> {
-    if (typeof this.deps.globalLogic.waitForEditor === "function") {
-      return this.deps.globalLogic.waitForEditor(editorId, {
-        requireReady: true,
-        requireEmpty: options?.requireEmpty,
-      });
-    }
-
-    const editor = this.deps.globalLogic.getEditor(editorId);
-    if (!editor) {
-      return null;
-    }
-    if (typeof editor.isReady === "function" && !editor.isReady()) {
-      return null;
-    }
-    if (options?.requireEmpty === true && !editor.isEmpty()) {
-      return null;
-    }
-
-    return editor;
-  }
-
   performStream(
     requestOrMessages: AIChatStreamRequest | OpenRouterMessage[],
     _mode?: "fast" | "deep",
@@ -2587,101 +2198,12 @@ export class AIChatLogic extends Logic<
     return performStream(this.ctx, requestOrMessages, _mode, pendingMessages);
   }
 
-  private resolveContentUrl(contentId: string): string | null {
-    const entity = this.resolveContentEntityByAnyId(contentId);
-    if (!entity) {
-      return null;
-    }
-
-    return (
-      getReferencedContentEntityUrl(entity, this.deps.services.runtimeConfig, {
-        userId: this.getLiveGlobalState().user?.id,
-        getParentEntity: (id) => this.resolveContentEntityByAnyId(id),
-        getRelatedContentIds: (id) =>
-          getContentEntityReferenceIds(
-            this.getLiveGlobalState().referencesByContentEntityId[id]
-              ?.contentEntityIds,
-          ),
-      }) ?? null
-    );
-  }
-
-  async copyMessage(messageId: number, format: EditorCopyFormat) {
-    const message = this.state.messages.find((m) => m.id === messageId);
-    if (!message) {
-      return;
-    }
-
-    await copyEditorContent({
-      content: this.getMessageContentForCopy(message),
-      format,
-      resolveReference: (attrs) => this.resolveReference(attrs),
-      clipboardService: this.deps.services.clipboard,
-    });
-  }
-
-  private getMessageContentForCopy(
-    message: ChatMessageEntity,
-  ): string | JSONContent {
-    // An answer is shown from its Markdown source, so it is copied from it.
-    if (message.llmMessage?.role === "assistant") {
-      return getMessageMarkdown(message);
-    }
-    const liveEditor = this.deps.globalLogic.getEditor?.(
-      this.getEditorCacheId(message.id.toString()),
-    );
-    const liveContent = liveEditor?.getEditorJSONState();
-    if (liveContent != null && !isEmptyJsonDoc(liveContent)) {
-      return liveContent;
-    }
-
-    return message.content;
-  }
-
-  private resolveReference(attrs: {
-    tagId?: string | null;
-    tag_id?: string | null;
-    contentId?: string | null;
-    content_id?: string | null;
-    label?: string | null;
-  }): { label: string; url: string; markdownLabel: string } {
-    const tagId = attrs.tagId ?? attrs.tag_id ?? null;
-    const contentId = attrs.contentId ?? attrs.content_id ?? null;
-    const originalLabel = attrs.label ?? "";
-    let label = originalLabel || "";
-    let markdownLabel = label;
-    const bracketedCounterMatch = label.match(/^\[(\d+)\]$/);
-    if (bracketedCounterMatch != null) {
-      markdownLabel = bracketedCounterMatch[1];
-    }
-    let url = "";
-
-    if (tagId) {
-      label = `#${
-        this.deps.globalLogic.plugins.tags.state.tagEntities[tagId]?.name ||
-        tagId
-      }`;
-      markdownLabel = label;
-    } else {
-      if (contentId) {
-        const refCounter = this.getReferenceCounterForAnyId(contentId);
-        if (refCounter != null) {
-          label = `[${refCounter}]`;
-          markdownLabel = String(refCounter);
-          url = this.resolveContentUrl(contentId) || "";
-        } else if (bracketedCounterMatch != null) {
-          url = this.resolveContentUrl(contentId) || "";
-        }
-      }
-    }
-    return { label, url, markdownLabel };
+  copyMessage(messageId: number, format: EditorCopyFormat) {
+    return copyMessage(this.ctx, messageId, format);
   }
 
   get externalReferenceCounters(): Record<string, number> {
-    return getExternalReferenceCounters({
-      referenceMap: this.state.referenceMap,
-      contentEntities: this.getLiveGlobalState().contentEntities,
-    });
+    return externalReferenceCounters(this.ctx);
   }
 
   addContext() {}

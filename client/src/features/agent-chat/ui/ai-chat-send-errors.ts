@@ -6,14 +6,16 @@ import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 
 export type AIChatSendErrorsContext = Pick<
   AIChatOperationContext,
-  | "cacheContentEntities"
   | "deps"
   | "fields"
   | "getInputs"
+  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
   | "resetComposerInstantExecute"
+  | "resolveContentEntityByAnyId"
   | "setState"
+  | "waitForInitialization"
 >;
 
 export function handleSendMessageError(

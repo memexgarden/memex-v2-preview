@@ -12,15 +12,18 @@ import type {
   AgentRunStreamMessage,
 } from "@app/common/features/agent-runs/types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { cacheContentEntities } from "./ai-chat-references";
 
 export type AIChatAgentActivityContext = Pick<
   AIChatOperationContext,
-  | "cacheContentEntities"
   | "deps"
   | "fields"
+  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
+  | "resolveContentEntityByAnyId"
   | "setState"
+  | "waitForInitialization"
 >;
 
 export function toggleAgentActivityHistory(
@@ -181,7 +184,8 @@ export function applyAgentStreamMessage(
       : []),
   ];
   if (references.length) {
-    ctx.cacheContentEntities(
+    cacheContentEntities(
+      ctx,
       references.map(withLocalReferenceDisplayTitleFallback),
     );
   }

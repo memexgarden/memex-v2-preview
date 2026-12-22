@@ -5,18 +5,17 @@ import { EMPTY_DOC } from "./chat-content-helpers";
 import { extractPlainTextFromEditorNode } from "./chat-message-helpers";
 import type { QueuedFollowUpMessage } from "./ai-chat-logic-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { setEditMode } from "./ai-chat-message-editing";
 import { sendMessage } from "./ai-chat-send-message";
 
 export type AIChatFollowUpQueueContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
-  | "cacheContentEntities"
   | "continueReadOnlyThreadInNewThread"
   | "deps"
-  | "ensureReferenceCounterForRenderedContentId"
+  | "executeTask"
   | "fields"
   | "generateThreadId"
-  | "getCurrentPageThreadHistoryContentId"
   | "getEditorCacheId"
   | "getInputs"
   | "getLiveGlobalState"
@@ -31,8 +30,8 @@ export type AIChatFollowUpQueueContext = Pick<
   | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "normalizeRuntimeReferenceId"
   | "openRouterSelectedModels"
+  | "plugins"
   | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
@@ -40,7 +39,6 @@ export type AIChatFollowUpQueueContext = Pick<
   | "selectedSpeed"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
-  | "setEditMode"
   | "setState"
   | "unavailableChatModelMessage"
   | "waitForInitialization"
@@ -242,7 +240,7 @@ export function beginQueuedFollowUpEdit(
   }
   setFollowUpDraftContent(ctx, draftMessage.id, queuedMessage.content);
   ctx.setState({ editingQueuedFollowUpId: messageId });
-  ctx.setEditMode(draftMessage.id.toString(), "edit");
+  setEditMode(ctx, draftMessage.id.toString(), "edit");
   editor?.focusEndWithoutHostScroll(true);
 }
 

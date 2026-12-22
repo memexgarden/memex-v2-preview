@@ -5,24 +5,43 @@ import { ContentEntity } from "@app/common/features/page-interactions/types";
 import { convertMarkdownToEditorContent } from "../utils/markdown-to-editor-content";
 import { normalizeResponseNoteReferenceBlocks } from "./chat-content-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { getMessageContentForCopy } from "./ai-chat-message-editing";
+import {
+  ensureCurrentPageReferenceTitleInCache,
+  getCurrentPageContentId,
+} from "./ai-chat-references";
 
 export type AIChatResponseNotesContext = Pick<
   AIChatOperationContext,
+  | "aiChatSettings"
   | "deps"
-  | "ensureCurrentPageReferenceTitleInCache"
-  | "getCurrentPageContentId"
+  | "executeTask"
+  | "fields"
+  | "getEditorCacheId"
   | "getInputs"
-  | "getMessageContentForCopy"
+  | "getLiveGlobalState"
+  | "getSignal"
   | "getState"
+  | "hasExplicitChatModelSelection"
+  | "hasValidOpenRouterApiKey"
+  | "isDebugAskAIEnabled"
+  | "liveViewSource"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "loadSelectedModelMetadata"
+  | "plugins"
+  | "resetComposerInstantExecute"
+  | "resolveContentEntityByAnyId"
   | "setState"
+  | "unavailableChatModelMessage"
+  | "waitForInitialization"
 >;
 
 function getResponseNoteTargetContentId(
   ctx: AIChatResponseNotesContext,
 ): ContentEntity["id"] | null {
-  const currentContentId = ctx.getCurrentPageContentId();
+  const currentContentId = getCurrentPageContentId(ctx);
   if (currentContentId) {
-    ctx.ensureCurrentPageReferenceTitleInCache(currentContentId);
+    ensureCurrentPageReferenceTitleInCache(ctx, currentContentId);
     return currentContentId;
   }
 
@@ -33,7 +52,7 @@ function buildNoteContentFromMessage(
   ctx: AIChatResponseNotesContext,
   message: ChatMessageEntity,
 ): JSONContent {
-  const content = ctx.getMessageContentForCopy(message);
+  const content = getMessageContentForCopy(ctx, message);
   if (typeof content === "string") {
     return {
       type: "doc",

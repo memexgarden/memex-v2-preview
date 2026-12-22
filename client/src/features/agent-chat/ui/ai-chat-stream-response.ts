@@ -39,6 +39,11 @@ import {
 import { refreshProviderConnectionsAfterAuthFailure } from "./ai-chat-provider-access";
 import { runAgentChat } from "./ai-chat-provider-runtime-chat";
 import {
+  cacheContentEntities,
+  ensureReferenceCounterForRenderedContentId,
+  normalizeRuntimeReferenceId,
+} from "./ai-chat-references";
+import {
   USER_STOPPED_RESPONSE_MESSAGE,
   canStoppedSessionUpdateView,
   clearStreamSessionIfMatches,
@@ -52,9 +57,7 @@ import { buildAssistantContentFromMarkdown } from "./ai-chat-thread-loading";
 export type AIChatStreamResponseContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
-  | "cacheContentEntities"
   | "deps"
-  | "ensureReferenceCounterForRenderedContentId"
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
@@ -69,7 +72,6 @@ export type AIChatStreamResponseContext = Pick<
   | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "normalizeRuntimeReferenceId"
   | "openRouterSelectedModels"
   | "resetComposerInstantExecute"
   | "resolveContentEntityByAnyId"
@@ -77,6 +79,7 @@ export type AIChatStreamResponseContext = Pick<
   | "sendNextQueuedFollowUpMessage"
   | "setState"
   | "unavailableChatModelMessage"
+  | "waitForInitialization"
 >;
 
 export async function performStream(
@@ -206,7 +209,7 @@ export async function performStreamWithSession(
         },
       );
       for (const referenceId of extractStoredReferenceIds(streamingMarkdown)) {
-        ctx.ensureReferenceCounterForRenderedContentId(referenceId);
+        ensureReferenceCounterForRenderedContentId(ctx, referenceId);
       }
       if (!firstToken && streamingMarkdown.trim()) {
         firstToken = true;
@@ -222,7 +225,7 @@ export async function performStreamWithSession(
       }
 
       if (token?.type === "references") {
-        ctx.cacheContentEntities(token.references);
+        cacheContentEntities(ctx, token.references);
         for (const reference of token.references) {
           if (
             reference.url &&
@@ -252,7 +255,7 @@ export async function performStreamWithSession(
             (referenceId) =>
               !resolvedReferenceIds.has(referenceId) &&
               !resolvedReferenceIds.has(
-                ctx.normalizeRuntimeReferenceId(referenceId),
+                normalizeRuntimeReferenceId(ctx, referenceId),
               ),
           );
 
