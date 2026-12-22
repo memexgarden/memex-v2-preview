@@ -1,16 +1,10 @@
 import type {
-  CurrentUserBootResult,
-  Deps,
-  InitializeUserFunctionOutput,
-} from "./types";
-import type {
   OAuthProviderId,
   AuthSessionPayload,
   AuthSecondFactorVerification,
   AuthUser,
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
-import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
@@ -18,15 +12,20 @@ import type { CloudFunctionMap } from "@app/common/features/cloud-functions/serv
 import type { AuthCurrentUserCacheStorage } from "../storage/current-user-cache";
 import type { AuthMigrationBackgroundLogic } from "./auth-migration-background-logic";
 import type { AuthStorage } from "../storage/auth-storage";
-import { type TwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 import type {
+  CurrentUserBootResult,
+  Deps,
+  InitializeUserFunctionOutput,
   AuthBackgroundEvent,
   AuthBackgroundRemoteInterface,
   AuthBackgroundState,
 } from "./types";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
-import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
+import {
+  normalizeTwitterClaimDashboardNotice,
+  type TwitterClaimDashboardNotice,
+} from "../utils/twitter-claim-mismatch-notice";
 import {
   consumeXSyncConnectProviderToken,
   startXSyncConnect,
@@ -71,9 +70,14 @@ import {
 import { AuthSessionPlugin } from "./auth-session-plugin";
 import { getCurrentAuthUser, startAuthSession } from "../utils/auth-session";
 import { CurrentUserPlugin } from "./current-user-plugin";
-import { getCurrentUser, refreshCurrentUser } from "../utils/get-current-user";
+import {
+  getCachedCurrentUser,
+  getCurrentUser,
+  getCurrentUserMemexHandle,
+  hydrateCurrentUserProfile,
+  refreshCurrentUser,
+} from "../utils/get-current-user";
 import { hydrateCurrentUserBootBundle } from "../utils/hydrate-boot-bundle";
-import { hydrateCurrentUser } from "../utils/hydrate-current-user";
 import type { AuthOperationContext } from "../utils/operation-context";
 import {
   claimTwitterBotAccount,
@@ -84,7 +88,6 @@ import {
   updateStoredUserOnboardingPath,
   updateStoredUserSettings,
 } from "../utils/update-stored-user";
-import { withUserHydrationTimeout } from "../utils/user-hydration-timeout";
 import { ExtensionOAuthPlugin } from "./extension-oauth-plugin";
 import {
   listenForExtensionOAuthResults,
@@ -93,7 +96,6 @@ import {
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
 import { unlinkExtensionSessionForSignOut } from "../utils/extension-session-link";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
-declare const self: ServiceWorkerGlobalScope;
 type AuthBackgroundPlugins = {
   authSession: AuthSessionPlugin;
   currentUser: CurrentUserPlugin;
@@ -340,34 +342,13 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return getCurrentAuthUser(this.operationContext());
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
-    const authUser = await this.getCurrentAuthUser();
-    const user = await withUserHydrationTimeout(
-      hydrateCurrentUser(this.operationContext(), authUser),
-      "Auth current user profile hydration",
-    );
-    if (authUser && user?.id !== authUser.uid) {
-      return null;
-    }
-    return user;
+    return hydrateCurrentUserProfile(this.operationContext());
   }
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
     return hydrateCurrentUserBootBundle(this.operationContext());
   }
-  async getCurrentUserMemexHandle(): Promise<{
-    userId: string;
-    memexHandle: string | null;
-  } | null> {
-    const authUser = await this.getCurrentAuthUser();
-    if (!authUser) {
-      return null;
-    }
-    const result = await this.deps.storage.user.getCurrentUserMemexHandle(
-      authUser.uid,
-    );
-    if (result?.userId !== authUser.uid) {
-      return null;
-    }
-    return result;
+  async getCurrentUserMemexHandle() {
+    return getCurrentUserMemexHandle(this.operationContext());
   }
   /**
    * The profile stored at the last sign-in on this device, read without a
@@ -378,14 +359,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return this.plugins.currentUser.readStoredUser();
   }
   async getCachedCurrentUser(): Promise<UserDoc | null> {
-    const { pendingHydration, user } = this.plugins.currentUser;
-    if (pendingHydration != null) {
-      return withUserHydrationTimeout(
-        pendingHydration,
-        "Auth cached current user hydration",
-      );
-    }
-    return user;
+    return getCachedCurrentUser(this.plugins);
   }
   async updateCachedCurrentUserSettings(params: {
     userId: string;
@@ -428,10 +402,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       params,
     );
   }
-  async ensureAnonymousUserForSharedInvite(params: { key: string }): Promise<{
-    user: UserDoc | null;
-    sharedInvite: ResolveSharedInviteOutput;
-  }> {
+  async ensureAnonymousUserForSharedInvite(params: { key: string }) {
     return ensureAnonymousUserForSharedInvite(this.operationContext(), params);
   }
   async authWithEmailAndPassword(
@@ -486,11 +457,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
     password: string,
-  ): Promise<
-    UserDoc & {
-      isNewUser?: boolean;
-    }
-  > {
+  ) {
     return convertAnonymousUserWithEmailAndPassword(
       this.operationContext(),
       email,

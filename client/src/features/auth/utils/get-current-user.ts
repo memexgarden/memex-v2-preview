@@ -93,6 +93,53 @@ export async function refreshCurrentUser(
   return null;
 }
 
+/** Loads the profile of the session; null when it belongs to another user. */
+export async function hydrateCurrentUserProfile(
+  context: HydrationContext & Pick<AuthOperationContext, "getCurrentAuthUser">,
+): Promise<UserDoc | null> {
+  const authUser = await context.getCurrentAuthUser();
+  const user = await withUserHydrationTimeout(
+    hydrateCurrentUser(context, authUser),
+    "Auth current user profile hydration",
+  );
+  if (authUser && user?.id !== authUser.uid) {
+    return null;
+  }
+  return user;
+}
+
+export async function getCurrentUserMemexHandle({
+  userStorage,
+  getCurrentAuthUser,
+}: Pick<AuthOperationContext, "userStorage" | "getCurrentAuthUser">): Promise<{
+  userId: string;
+  memexHandle: string | null;
+} | null> {
+  const authUser = await getCurrentAuthUser();
+  if (!authUser) {
+    return null;
+  }
+  const result = await userStorage.getCurrentUserMemexHandle(authUser.uid);
+  if (result?.userId !== authUser.uid) {
+    return null;
+  }
+  return result;
+}
+
+/** The user in memory, after the profile read that runs now. */
+export async function getCachedCurrentUser({
+  currentUser,
+}: Pick<AuthOperationContext, "currentUser">): Promise<UserDoc | null> {
+  const { pendingHydration, user } = currentUser;
+  if (pendingHydration != null) {
+    return withUserHydrationTimeout(
+      pendingHydration,
+      "Auth cached current user hydration",
+    );
+  }
+  return user;
+}
+
 async function clearSignedOutUser(
   {
     currentUser,
