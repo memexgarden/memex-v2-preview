@@ -99,3 +99,14 @@ export interface StripeServiceInterface {
     idempotencyKey: string;
   }): Promise<StripeSavedCardChargeResult>;
 }
+
+export interface RevenueCatCustomerState {
+  originalAppUserId: string | null;
+  hasActiveAppStoreEntitlement: boolean;
+  hasActiveMobileEntitlement: boolean;
+  activeMobileProductIds: string[];
+}
+
+export interface RevenueCatServiceInterface {
+  getCustomerState(appUserId: string): Promise<RevenueCatCustomerState>;
+}

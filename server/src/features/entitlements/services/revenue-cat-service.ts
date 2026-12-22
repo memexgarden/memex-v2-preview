@@ -1,3 +1,8 @@
+import type {
+  RevenueCatCustomerState,
+  RevenueCatServiceInterface,
+} from "./types";
+
 interface RevenueCatCustomerInfoResponse {
   subscriber?: {
     original_app_user_id?: string | null;
@@ -23,17 +28,6 @@ interface RevenueCatCustomerInfoResponse {
       }>
     > | null;
   };
-}
-
-export interface RevenueCatCustomerState {
-  originalAppUserId: string | null;
-  hasActiveAppStoreEntitlement: boolean;
-  hasActiveMobileEntitlement: boolean;
-  activeMobileProductIds: string[];
-}
-
-export interface RevenueCatServiceInterface {
-  getCustomerState(appUserId: string): Promise<RevenueCatCustomerState>;
 }
 
 export class RevenueCatService implements RevenueCatServiceInterface {

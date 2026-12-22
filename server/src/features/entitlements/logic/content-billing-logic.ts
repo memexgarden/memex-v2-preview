@@ -11,7 +11,6 @@ import {
   normalizeUsageMicros,
 } from "@app/common/features/entitlements/utils/usage-balance";
 import type { BackendLogicProps } from "../../core/handlers/types";
-import type { XCredentialStatusLogic } from "../../twitter/logic/x-credential-status-logic";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   EntitlementsUnavailableError,
@@ -26,7 +25,11 @@ type ContentBillingLogicDeps = BackendLogicProps & {
     | "getEntitlementResolution"
     | "consumeUsageBalanceAtomically"
   >;
-  xCredentials: Pick<XCredentialStatusLogic, "getCredentialStatus">;
+  xCredentials: {
+    getCredentialStatus(
+      userId: string,
+    ): Promise<{ configured: boolean; valid: boolean }>;
+  };
   selfHosted: boolean;
 };
 

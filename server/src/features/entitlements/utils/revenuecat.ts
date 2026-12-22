@@ -1,4 +1,4 @@
 export type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
-} from "../services/revenue-cat-service";
+} from "../services/types";
