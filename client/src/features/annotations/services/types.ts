@@ -42,21 +42,21 @@ export type DrawingMoveHandler = (
   selector: DrawingSelectorEntity,
 ) => Promise<void> | void;
 
+export type HighlightRenderInput = SelectorEntity & {
+  colorValue: string;
+  hoverContext?: HighlightUserBubbleContext;
+  hoverUsers?: HighlightHoverUser[];
+  existingHighlights?: HighlightElement[];
+  isCurrent?: () => boolean;
+  onPostClick?: () => void;
+  onDrawingDragStart?: (selector: DrawingSelectorEntity) => void;
+  onDrawingMove?: DrawingMoveHandler;
+};
+
 /** The part that finds text and makes highlights. It loads on the first use. */
 export interface AnnotationHighlightingServiceInterface {
   renderHighlights(
-    selectors: Array<
-      SelectorEntity & {
-        colorValue: string;
-        hoverContext?: HighlightUserBubbleContext;
-        hoverUsers?: HighlightHoverUser[];
-        existingHighlights?: HighlightElement[];
-        isCurrent?: () => boolean;
-        onPostClick?: () => void;
-        onDrawingDragStart?: (selector: DrawingSelectorEntity) => void;
-        onDrawingMove?: DrawingMoveHandler;
-      }
-    >,
+    selectors: HighlightRenderInput[],
   ): Effect.Effect<Map<string, HighlightElement[]>, unknown>;
   renderOneHighlight(
     selector: TextSelectorEntity | TextChunkSelectorEntity,

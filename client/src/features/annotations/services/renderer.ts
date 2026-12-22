@@ -22,9 +22,8 @@ import { getCurrentViewerAnnotationIntegration } from "@/utils/viewer-annotation
 import { getHighlightRadius, isDOMRange } from "./geometry";
 import { bindDrawingDragHandlers } from "../utils/drawing-drag";
 import type {
-  AnnotationHighlightingServiceInterface,
-  AnnotationsServiceInterface,
   DrawingMoveHandler,
+  HighlightRenderInput,
   LoadHighlightUserBubbles,
 } from "./types";
 import { renderDrawingPath } from "./drawing-path";
@@ -42,7 +41,11 @@ export class AnnotationRenderer {
       logger: LoggerServiceInterface;
     },
     private readonly highlighter: Highlighter,
-    private readonly styleHighlights: AnnotationsServiceInterface["styleHighlights"],
+    private readonly styleHighlights: (
+      highlights: HighlightElement[],
+      selectorId: string,
+      colorValue: string,
+    ) => void,
     private readonly bindHighlightClickHandlers: (
       highlights: HighlightElement[],
       onPostClick?: () => void,
@@ -68,9 +71,7 @@ export class AnnotationRenderer {
   }
 
   renderHighlights(
-    selectors: Parameters<
-      AnnotationHighlightingServiceInterface["renderHighlights"]
-    >[0],
+    selectors: HighlightRenderInput[],
   ): Effect.Effect<Map<string, HighlightElement[]>, unknown> {
     return Effect.gen({ self: this }, function* () {
       const renderedHighlights = new Map<string, HighlightElement[]>();
