@@ -29,14 +29,8 @@ import {
   type SidebarRibbonCloseDeps,
 } from "./sidebar-ribbon-close";
 import { saveAskAiDisplayEffect } from "./ask-ai-display-save";
-import {
-  resolveCurrentContentEntity,
-  resolveUserLibraryIdByAnyId,
-} from "@/ui-scripts/content-entity-cache";
-import { buildAskAiOpenEvent, canCustomizeAskAI } from "./sidebar-open-request";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
-import { preloadSidebarDashboard } from "./dashboard-surface";
+import { changeSidebarMode } from "./sidebar-mode-change";
 import {
   isMobileActionSidebarRuntime,
   createSidebarInitialState,
@@ -63,6 +57,7 @@ import {
 } from "./sidebar-resize";
 import {
   handleSidebarUIEvent,
+  requestAskAI,
   type SidebarUIEventDeps,
 } from "./sidebar-ui-events";
 import {
@@ -100,15 +95,14 @@ type SidebarLogicInputs = Omit<
   loadState: TaskState;
 };
 
-export class SidebarLogic extends Logic<
-  Pick<
-    SidebarLogicDependencies,
-    "services" | "globalLogic" | "bgModules" | "storage"
-  > & {
-    initialInputs: SidebarLogicInputs;
-  },
-  SidebarLogicState
-> {
+type SidebarLogicDeps = Pick<
+  SidebarLogicDependencies,
+  "services" | "globalLogic" | "bgModules" | "storage"
+> & {
+  initialInputs: SidebarLogicInputs;
+};
+
+export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
   private eventUnsubscribes: (() => void)[] = [];
   private connected = false;
   private hasConnected = false;
@@ -153,14 +147,7 @@ export class SidebarLogic extends Logic<
     await enableAutoMode;
   }
 
-  constructor(
-    deps: Pick<
-      SidebarLogicDependencies,
-      "services" | "globalLogic" | "bgModules" | "storage"
-    > & {
-      initialInputs: SidebarLogicInputs;
-    },
-  ) {
+  constructor(deps: SidebarLogicDeps) {
     super({
       deps,
       initialState: {
@@ -176,7 +163,7 @@ export class SidebarLogic extends Logic<
   private reorderDeps(): ActionRibbonReorderDeps {
     return {
       reorder: this.actionRibbonReorder,
-      setState: (patch) => this.setState(patch),
+      setState: this.access.setState,
       cancelRibbonClose: this.cancelRibbonClose,
       bgModules: this.deps.bgModules,
       logger: this.deps.services.logger,
@@ -250,24 +237,9 @@ export class SidebarLogic extends Logic<
   };
 
   openAskAI = (options?: { shiftKey?: boolean }) => {
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    const currentContentEntityId =
-      resolveUserLibraryIdByAnyId(
-        this.deps.globalLogic.state,
-        currentContentEntity?.id,
-      ) ?? currentContentEntity?.id;
-    this.currentInputs.events.emitDetached(
-      buildAskAiOpenEvent({
-        currentContentEntityId,
-        customizeBeforeSending:
-          options?.shiftKey === true &&
-          canCustomizeAskAI(this.deps.globalLogic.state.user),
-        floating:
-          getSidebarModeConfig(this.deps.globalLogic)?.askAiDisplay !==
-          "sidebar",
-      }),
+    requestAskAI(
+      { globalLogic: this.deps.globalLogic, events: this.currentInputs.events },
+      options,
     );
   };
 
@@ -315,17 +287,6 @@ export class SidebarLogic extends Logic<
       this.currentInputs.onInitialized?.();
     }
   };
-
-  private blurActiveElement() {
-    const activeEditor = this.deps.globalLogic.getActiveEditor();
-    if (activeEditor) {
-      activeEditor.onBlur();
-    }
-
-    if (this.currentInputs.shadowRoot?.activeElement instanceof HTMLElement) {
-      this.currentInputs.shadowRoot.activeElement.blur();
-    }
-  }
 
   protected async onInitialize(): Promise<void> {
     this.setState({ initialDashboardEventBatch: undefined });
@@ -436,11 +397,9 @@ export class SidebarLogic extends Logic<
 
   private resizeDeps(): SidebarResizeDeps {
     return {
+      ...this.access,
       frame: this.resizeFrame,
       globalLogic: this.deps.globalLogic,
-      getState: () => this.state,
-      setState: (patch) => this.setState(patch),
-      getInputs: () => this.currentInputs,
       listeners: {
         resize: this.resize,
         resizeTouch: this.resizeTouch,
@@ -467,53 +426,31 @@ export class SidebarLogic extends Logic<
     startSidebarResize(this.resizeDeps());
   };
 
-  setMode = async (
+  setMode = (
     mode: Mode,
     options?: {
       force?: boolean;
       state?: Pick<SidebarLogicState, "initialDashboardEventBatch">;
     },
-  ) => {
-    const wasSidebar = this.state.mode === "sidebar";
-    this.cancelRibbonClose();
-
-    const isMobile = this.deps.globalLogic.state.isMobile;
-    const finalMode = mode === "default" && isMobile ? "ribbon" : mode;
-    if (finalMode === "ribbon") {
-      preloadSettingsUI(this.deps.bgModules.errorHandling);
-      preloadSidebarDashboard(this.deps.bgModules.errorHandling);
-    } else {
-      cancelShortcutSaveRibbonClose(this.ribbonClose);
-    }
-
-    this.setState({
-      mode: finalMode,
-      hasSidebarBeenOpened:
-        this.state.hasSidebarBeenOpened || finalMode === "sidebar",
-      ...(finalMode === "sidebar" && !wasSidebar
-        ? { isFloating: this.floatNextOpen }
-        : {}),
-      ...(finalMode !== "sidebar" && this.state.setForceOpen
-        ? { setForceOpen: false }
-        : {}),
-      ...options?.state,
-    });
-    this.deps.globalLogic.setSidebarOpen(finalMode === "sidebar");
-    if (finalMode !== "sidebar") {
-      this.blurActiveElement();
-      if (wasSidebar) {
-        this.currentInputs.events.emitDetached({ type: "sidebarClose" });
-      }
-    }
-  };
+  ) =>
+    changeSidebarMode(
+      {
+        ...this.access,
+        ribbonClose: this.ribbonClose,
+        globalLogic: this.deps.globalLogic,
+        bgModules: this.deps.bgModules,
+        floatNextOpen: () => this.floatNextOpen,
+      },
+      mode,
+      options,
+    );
 
   private ribbonCloseDeps(): SidebarRibbonCloseDeps & { signal: AbortSignal } {
     return {
+      ...this.access,
       signal: this.connectionSignal,
       ribbonClose: this.ribbonClose,
       globalLogic: this.deps.globalLogic,
-      getState: () => this.state,
-      getInputs: () => this.currentInputs,
       setMode: this.setMode,
       closeTagPicker: this.closeTagPicker,
     };
@@ -669,21 +606,18 @@ export class SidebarLogic extends Logic<
 
   private uiEventDeps(signal: AbortSignal): SidebarUIEventDeps {
     return {
+      ...this.access,
       signal,
       queue: this.dashboardQueue,
       agentChatProviderGate: new LatestRequest(signal),
       globalLogic: this.deps.globalLogic,
       bgModules: this.deps.bgModules,
-      getState: () => this.state,
-      setState: (patch) => this.setState(patch),
-      getInputs: () => this.currentInputs,
       setMode: this.setMode,
       openTagPicker: this.openTagPicker,
       setDisplayMode: this.setDisplayMode,
       savePage: this.savePage,
       revealShortcutSaveRibbon: this.revealShortcutSaveRibbon,
       openDashboard: this.openDashboard,
-      openAskAI: this.openAskAI,
       canFloat: () => canSidebarFloat({ ...this.deps, ...this.currentInputs }),
       setFloatNextOpen: (floatNextOpen) => {
         this.floatNextOpen = floatNextOpen;

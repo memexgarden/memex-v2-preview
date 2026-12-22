@@ -1,5 +1,12 @@
 import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
 import type { ExtUIEvent } from "@/ui-scripts/types";
+import {
+  resolveCurrentContentEntity,
+  resolveUserLibraryIdByAnyId,
+} from "@/ui-scripts/content-entity-cache";
+import type { SidebarLogicDependencies } from "./logic-state";
+import { getSidebarModeConfig } from "./sidebar-display-mode";
+import { buildAskAiOpenEvent, canCustomizeAskAI } from "./sidebar-open-request";
 import { hasShortcutSelection } from "../highlighting-tooltip/shortcut-consumers";
 import type { Mode } from "./sidebar-logic";
 import {
@@ -23,10 +30,35 @@ export type SidebarUIEventDeps = SidebarOpenEventDeps &
     savePage: () => Promise<boolean>;
     revealShortcutSaveRibbon: (previousMode: Mode) => Promise<void>;
     openDashboard: () => Promise<void>;
-    openAskAI: (options?: { shiftKey?: boolean }) => void;
     /** Whether the sidebar runs as the action sidebar of a phone. */
     isMobileActionSidebarRuntime: () => boolean;
   };
+
+/** Opens Ask AI about the current page, or an empty Ask without a page. */
+export function requestAskAI(
+  deps: {
+    globalLogic: Pick<
+      SidebarLogicDependencies["globalLogic"],
+      "state" | "plugins"
+    >;
+    events: Pick<SidebarLogicDependencies["events"], "emitDetached">;
+  },
+  options?: { shiftKey?: boolean },
+) {
+  const { globalLogic } = deps;
+  const currentContentEntity = resolveCurrentContentEntity(globalLogic.state);
+  const currentContentEntityId =
+    resolveUserLibraryIdByAnyId(globalLogic.state, currentContentEntity?.id) ??
+    currentContentEntity?.id;
+  deps.events.emitDetached(
+    buildAskAiOpenEvent({
+      currentContentEntityId,
+      customizeBeforeSending:
+        options?.shiftKey === true && canCustomizeAskAI(globalLogic.state.user),
+      floating: getSidebarModeConfig(globalLogic)?.askAiDisplay !== "sidebar",
+    }),
+  );
+}
 
 function askAIShortcut(deps: SidebarUIEventDeps, shiftKey?: boolean) {
   if (hasShortcutSelection(deps.getInputs().events)) return;
@@ -35,7 +67,10 @@ function askAIShortcut(deps: SidebarUIEventDeps, shiftKey?: boolean) {
   if (mode === "sidebar" && isFloating && tab === "agent-chat") {
     return deps.setMode("default");
   }
-  deps.openAskAI({ shiftKey });
+  requestAskAI(
+    { globalLogic: deps.globalLogic, events: deps.getInputs().events },
+    { shiftKey },
+  );
 }
 
 async function runSidebarShortcut(
