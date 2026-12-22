@@ -8,6 +8,9 @@ import {
 import { handleConnectionRequest } from "./features/subscription-auth/handlers/connection-routes";
 import { handleExecutionRequest } from "./features/provider-execution/handlers/execution-routes";
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
+import { answerWithActivity } from "./features/core/utils/request-activity";
+import { createLoginBridges } from "./features/subscription-auth/adapters/login-bridges";
+import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
 import { createClient } from "@supabase/supabase-js";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
 import {
@@ -35,20 +38,8 @@ import { NativeSubscriptionValidationService } from "./features/subscription-aut
 import { KimiSubscriptionValidationService } from "./features/subscription-auth/services/kimi-subscription-validation-service";
 import { SubscriptionCredentialFiles } from "./features/provider-state/utils/subscription-credential-files";
 import { ChatgptIdentityService } from "./features/subscription-auth/services/chatgpt-identity-service";
-import {
-  ChatgptLoginBridge,
-  CHATGPT_IDENTITY_PROVIDER,
-} from "./features/subscription-auth/adapters/chatgpt-login-bridge";
 import { ClaudeIdentityService } from "./features/subscription-auth/services/claude-identity-service";
-import {
-  ClaudeLoginBridge,
-  CLAUDE_IDENTITY_PROVIDER,
-} from "./features/subscription-auth/adapters/claude-login-bridge";
 import { GrokIdentityService } from "./features/subscription-auth/services/grok-identity-service";
-import {
-  GrokLoginBridge,
-  GROK_IDENTITY_PROVIDER,
-} from "./features/subscription-auth/adapters/grok-login-bridge";
 import { ProviderAdapterRegistry } from "./features/provider-adapters/adapters/adapter-registry";
 import { ClaudeCodeAdapter } from "./features/provider-adapters/adapters/claude-code-adapter";
 import { CodexAppServerAdapter } from "./features/provider-adapters/adapters/codex-app-server-adapter";
@@ -59,14 +50,10 @@ import { OpenRouterCodexAdapter } from "./features/provider-adapters/adapters/op
 import { MuseSessionAdapter } from "./features/provider-adapters/adapters/muse-session-adapter";
 import { DurableEventPublisher } from "./features/provider-state/utils/append-only-event-publisher";
 import { TaskSelectionLogic } from "./features/provider-execution/logic/task-selection-logic";
-import { AiConnectionUnavailableError } from "./features/provider-execution/utils/ai-connection-unavailable-error";
 import { ExecutionCoordinator } from "./features/provider-execution/utils/execution-coordinator";
 import { TaskPreferenceLogic } from "./features/provider-execution/logic/task-preference-logic";
 import { ExecutionRequestLogic } from "./features/provider-execution/logic/execution-request-logic";
-import {
-  ExecutionCapacity,
-  ExecutionCapacityError,
-} from "./features/provider-execution/utils/execution-capacity";
+import { ExecutionCapacity } from "./features/provider-execution/utils/execution-capacity";
 import { NodeProcessExecutor } from "./features/provider-execution/utils/process-executor";
 import { RailwayProviderProcessRunner } from "./features/provider-execution/utils/provider-process-runner";
 import { ExecutionWorkspaceManager } from "./features/provider-execution/utils/workspace-manager";
@@ -211,99 +198,6 @@ const connections = new ProviderConnectionsLogic({
   listModels: (params) => modelCatalog.list(params),
 });
 
-async function getLoginSubjects(userId: string, provider: string) {
-  const { data, error } = await authAdmin.getUserById(userId);
-  if (error) throw error;
-  const subjects = new Set<string>();
-  for (const entry of data.user.identities ?? []) {
-    const subject = entry.identity_data?.sub;
-    if (entry.provider === provider && typeof subject === "string" && subject)
-      subjects.add(subject);
-  }
-  return subjects;
-}
-
-const chatgptIdentity = new ChatgptIdentityService();
-const chatgptLogin = env.chatgptLogin
-  ? new ChatgptLoginBridge({
-      ...env.chatgptLogin,
-      callbackUrl: env.authCallbackUrl,
-      additionalCallbackUrls: env.additionalAuthCallbackUrls,
-      start: (params) => subscriptionAuth.start(params),
-      get: (userId, id) => subscriptionAuth.get(userId, id),
-      cancel: (userId, id) => subscriptionAuth.cancel(userId, id),
-      verify: (credential, startedAt) =>
-        chatgptIdentity.verifyFreshLogin(credential, startedAt),
-      encrypt: (credential) => encryption.encryptText(credential),
-      decrypt: (credential) => encryption.decryptText(credential),
-      getSubjects: (userId) =>
-        getLoginSubjects(userId, CHATGPT_IDENTITY_PROVIDER),
-      attach: async (userId, identity, credential) => {
-        const connection = await storage.connectCodexSubscription({
-          userId,
-          displayName: "ChatGPT",
-          credential,
-          capabilities: adapters.get("codex").capabilities,
-        });
-        initializeConnectionModels(connection);
-        const updated = await authAdmin.updateUserById(userId, {
-          user_metadata: {
-            contact_email: identity.email,
-            contact_email_verified: identity.emailVerified,
-          },
-        });
-        if (updated.error) throw updated.error;
-      },
-    })
-  : null;
-
-const claudeIdentity = new ClaudeIdentityService();
-const claudeLogin = env.claudeLogin
-  ? new ClaudeLoginBridge({
-      ...env.claudeLogin,
-      callbackUrl: env.authCallbackUrl,
-      additionalCallbackUrls: env.additionalAuthCallbackUrls,
-      start: (params) => subscriptionAuth.start(params),
-      get: (userId, id) => subscriptionAuth.get(userId, id),
-      cancel: (userId, id) => subscriptionAuth.cancel(userId, id),
-      submitCode: (userId, id, code) =>
-        subscriptionAuth.submitCode(userId, id, code),
-      verify: (credential) => claudeIdentity.verifyFreshLogin(credential),
-      encrypt: (credential) => encryption.encryptText(credential),
-      decrypt: (credential) => encryption.decryptText(credential),
-      getSubjects: (userId) =>
-        getLoginSubjects(userId, CLAUDE_IDENTITY_PROVIDER),
-      attach: async (userId, identity, credential) => {
-        const existing = await storage.listConnections(userId);
-        if (
-          !existing.some(
-            (entry) =>
-              entry.provider === "claude" &&
-              entry.authMode === "subscription" &&
-              entry.status === "connected",
-          )
-        ) {
-          const connection = await storage.createConnection({
-            userId,
-            provider: "claude",
-            authMode: "subscription",
-            displayName: "Claude",
-            credential,
-            capabilities: adapters.get("claude").capabilities,
-          });
-          initializeConnectionModels(connection);
-        }
-        const updated = await authAdmin.updateUserById(userId, {
-          user_metadata: {
-            contact_email: identity.email,
-            contact_email_verified: identity.emailVerified,
-          },
-        });
-        if (updated.error) throw updated.error;
-      },
-    })
-  : null;
-
 const grokIdentity = new GrokIdentityService();
 const nativeValidation = new NativeSubscriptionValidationService(processes, {
   codex: env.codexCommand,
@@ -327,48 +221,22 @@ const connectionValidation = new ConnectionValidationLogic(
   },
   validateApiKey,
 );
-const grokLogin = env.grokLogin
-  ? new GrokLoginBridge({
-      ...env.grokLogin,
-      callbackUrl: env.authCallbackUrl,
-      additionalCallbackUrls: env.additionalAuthCallbackUrls,
-      start: (params) => subscriptionAuth.start(params),
-      get: (userId, id) => subscriptionAuth.get(userId, id),
-      cancel: (userId, id) => subscriptionAuth.cancel(userId, id),
-      verify: (credential) => grokIdentity.verifyFreshLogin(credential),
-      encrypt: (credential) => encryption.encryptText(credential),
-      decrypt: (credential) => encryption.decryptText(credential),
-      getSubjects: (userId) => getLoginSubjects(userId, GROK_IDENTITY_PROVIDER),
-      attach: async (userId, identity, credential) => {
-        const existing = await storage.listConnections(userId);
-        if (
-          !existing.some(
-            (entry) =>
-              entry.provider === "grok" &&
-              entry.authMode === "subscription" &&
-              entry.status === "connected",
-          )
-        ) {
-          const connection = await storage.createConnection({
-            userId,
-            provider: "grok",
-            authMode: "subscription",
-            displayName: "Grok",
-            credential,
-            capabilities: adapters.get("grok").capabilities,
-          });
-          initializeConnectionModels(connection);
-        }
-        const updated = await authAdmin.updateUserById(userId, {
-          user_metadata: {
-            contact_email: identity.email,
-            contact_email_verified: identity.emailVerified,
-          },
-        });
-        if (updated.error) throw updated.error;
-      },
-    })
-  : null;
+const logins = createLoginBridges({
+  env,
+  subscriptionAuth,
+  encryption,
+  identities: {
+    chatgpt: new ChatgptIdentityService(),
+    claude: new ClaudeIdentityService(),
+    grok: grokIdentity,
+  },
+  accounts: {
+    storage,
+    authAdmin,
+    capabilities: (provider) => adapters.get(provider).capabilities,
+    onConnected: initializeConnectionModels,
+  },
+});
 
 function resolveAllowedOrigin(origin: string | undefined): string {
   if (env.allowedOrigins.length === 0) return "*";
@@ -441,9 +309,9 @@ async function handleRequest(
     return;
   }
   const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
-  if (chatgptLogin && (await chatgptLogin.handle(request, response))) return;
-  if (claudeLogin && (await claudeLogin.handle(request, response))) return;
-  if (grokLogin && (await grokLogin.handle(request, response))) return;
+  for (const login of logins) {
+    if (await login.handle(request, response)) return;
+  }
   if (request.method === "OPTIONS") {
     response.writeHead(204, corsHeaders());
     response.end();
@@ -477,9 +345,7 @@ async function handleRequest(
 
     if (request.method === "GET" && url.pathname === "/connections") {
       if (!isDemoUserId(auth.userId)) {
-        await chatgptLogin?.claimForUser(auth.userId);
-        await claudeLogin?.claimForUser(auth.userId);
-        await grokLogin?.claimForUser(auth.userId);
+        for (const login of logins) await login.claimForUser(auth.userId);
       }
       writeJson(
         response,
@@ -530,48 +396,10 @@ async function handleRequest(
       );
       return;
     }
-    if (error instanceof AiConnectionUnavailableError) {
-      writeJson(
-        response,
-        400,
-        {
-          error: error.message,
-          code: error.code,
-          provider: error.provider,
-          connectionId: error.connectionId,
-        },
-        corsHeaders(),
-      );
-      return;
-    }
-    if (error instanceof ExecutionCapacityError) {
-      writeJson(
-        response,
-        429,
-        { error: error.message, code: "execution_capacity_full" },
-        {
-          ...corsHeaders(),
-          "Retry-After": String(error.retryAfterSeconds),
-        },
-      );
-      return;
-    }
+    if (writeExecutionError(response, error)) return;
     const message = error instanceof Error ? error.message : String(error);
     const status = /bearer token|service token/i.test(message) ? 401 : 400;
     writeJson(response, status, { error: message }, corsHeaders());
-  }
-}
-
-function isHealthRequest(request: IncomingMessage): boolean {
-  if (request.method !== "GET") return false;
-  try {
-    const url = new URL(
-      request.url ?? "/",
-      `http://${request.headers.host ?? "127.0.0.1"}`,
-    );
-    return url.pathname === "/health";
-  } catch {
-    return false;
   }
 }
 
@@ -601,35 +429,12 @@ const idleSleep = createIdleSleepController({
 });
 
 const server = createServer((request, response) => {
-  let endActivity = isHealthRequest(request) ? null : idleSleep.beginActive();
-  let handlerSettled = false;
-  let responseEnded = false;
-  const releaseIfDone = () => {
-    if (handlerSettled && responseEnded) {
-      endActivity?.();
-      endActivity = null;
-    }
-  };
-  if (endActivity) {
-    const onResponseDone = () => {
-      responseEnded = true;
-      releaseIfDone();
-    };
-    response.once("finish", onResponseDone);
-    response.once("close", onResponseDone);
-  }
-
-  const pending = handleRequest(request, response)
-    .catch(() => {
-      response.destroy();
-    })
-    .finally(() => {
-      handlerSettled = true;
-      if (response.writableEnded || response.destroyed) {
-        responseEnded = true;
-      }
-      releaseIfDone();
-    });
+  const pending = answerWithActivity({
+    request,
+    response,
+    beginActive: () => idleSleep.beginActive(),
+    handle: handleRequest,
+  });
   pendingRequests.add(pending);
   void pending.finally(() => pendingRequests.delete(pending));
 });
