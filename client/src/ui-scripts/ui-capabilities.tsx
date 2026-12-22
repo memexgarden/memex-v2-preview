@@ -52,6 +52,10 @@ import type {
   AiSearchSetupProps,
   SelfHostingAdminPageProps,
 } from "@/features/self-hosting/types";
+import type {
+  AddCreditsViewProps,
+  SelfHostedCreditPricesProps,
+} from "@/features/entitlements/types";
 import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
 import type { SaveNotificationProps } from "@/features/in-page-ui/types";
 import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
@@ -164,6 +168,11 @@ export type ExtUICapabilities = {
     dispatchOptimisticNavigation: typeof dispatchOptimisticSharedNavigation;
   };
   externalAgents: { AgentPluginSetup: ComponentType<AgentPluginSetupProps> };
+  entitlements: {
+    AddCreditsView: ComponentType<AddCreditsViewProps>;
+    SelfHostedCreditPrices: ComponentType<SelfHostedCreditPricesProps>;
+    BillingCreditPrices: ComponentType;
+  };
   selfHosting: {
     AiSearchSetup: ComponentType<AiSearchSetupProps>;
     AdminPage: ComponentType<SelfHostingAdminPageProps>;

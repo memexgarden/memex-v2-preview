@@ -25,7 +25,10 @@ import {
   useImperativeHandle,
   useLayoutEffect,
 } from "react";
-import { lazySelfHostingAdminPage } from "@/ui-scripts/lazy-ui-modules";
+import {
+  lazyCreditPrices,
+  lazySelfHostingAdminPage,
+} from "@/ui-scripts/lazy-ui-modules";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { SettingsLogic, SettingsLogicDependencies } from "./logic";
 import { getVisibleSettingsNavGroups, type SettingsPageId } from "./navigation";
@@ -58,9 +61,10 @@ const loadAccountPage = () =>
     default: module.AccountPage,
   }));
 const loadBillingPage = () =>
-  import("./pages/billing").then((module) => ({
-    default: module.BillingPage,
-  }));
+  // The page shows the credit prices, so both load together.
+  Promise.all([import("./pages/billing"), lazyCreditPrices.load()]).then(
+    ([module]) => ({ default: module.BillingPage }),
+  );
 const loadActivityPage = () =>
   import("./pages/activity").then((module) => ({
     default: module.ActivityPage,

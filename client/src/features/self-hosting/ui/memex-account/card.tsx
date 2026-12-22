@@ -10,13 +10,14 @@ import {
   SegmentedControlItem,
 } from "@/features/core/ui/coss/segmented-control";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { CreditPrices } from "@/features/entitlements/ui/add-credits";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { AdminRow, AdminSection, UnloadedRow } from "../admin-section";
 import { MemexAccountConnectDialog } from "./connect-dialog";
 import type { MemexAccountLogic } from "./logic";
 
 /** The memex.garden account of this server, which pays for AI search credits and social content. */
 export function MemexAccountCard({ logic }: { logic: MemexAccountLogic }) {
+  const { entitlements } = useUICapabilities();
   const state = useLogicState(logic);
   const { account, savingKey, requesting, disconnecting } = state;
   const connected = account !== null && account.balanceMicros !== null;
@@ -170,7 +171,7 @@ export function MemexAccountCard({ logic }: { logic: MemexAccountLogic }) {
         <Separator />
         {state.prices ? (
           <AdminRow title="What the credits pay for, per item">
-            <CreditPrices items={state.prices.items} unfolded />
+            <entitlements.SelfHostedCreditPrices prices={state.prices.list} />
           </AdminRow>
         ) : (
           <UnloadedRow

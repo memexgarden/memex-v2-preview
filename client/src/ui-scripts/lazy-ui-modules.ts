@@ -15,6 +15,8 @@ type ContentEntityOverlaysModule =
   typeof import("@/features/content-entity-actions/overlays");
 type AgentPluginSetupModule =
   typeof import("@/features/app-runtime/ui/agent-plugin-setup");
+type CreditPricesModule =
+  typeof import("@/features/entitlements/ui/credit-price-table");
 type SelfHostingAdminPageModule =
   typeof import("@/features/self-hosting/web/admin-page");
 type ServerUpdateNoticeModule =
@@ -136,11 +138,22 @@ export const lazyAgentPluginSetup = createLazyUIModule<AgentPluginSetupModule>(
   () => import("@/features/app-runtime/ui/agent-plugin-setup"),
 );
 
+/** The credit price of each kind of item. */
+export const lazyCreditPrices = createLazyUIModule<CreditPricesModule>(
+  "entitlements/ui/credit-price-table.tsx",
+  () => import("@/features/entitlements/ui/credit-price-table"),
+);
+
 /** The admin page of a self-hosted server, shown in the settings. */
 export const lazySelfHostingAdminPage =
   createLazyUIModule<SelfHostingAdminPageModule>(
     "self-hosting/web/admin-page.tsx",
-    () => import("@/features/self-hosting/web/admin-page"),
+    () =>
+      // The page shows the credit prices, so both load together.
+      Promise.all([
+        import("@/features/self-hosting/web/admin-page"),
+        lazyCreditPrices.load(),
+      ]).then(([module]) => module),
   );
 
 /** The notice of the in-page sidebar about a server that is too old. */

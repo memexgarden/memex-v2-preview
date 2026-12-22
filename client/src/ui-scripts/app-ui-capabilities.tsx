@@ -51,6 +51,7 @@ import { openSearchResult } from "@/features/search/ui/search-container/open-sea
 import {
   lazyAgentPluginSetup,
   lazyContentEntityOverlays,
+  lazyCreditPrices,
   lazyMemexEditor,
   lazyNotesList,
   lazySearchContainer,
@@ -112,6 +113,17 @@ const ProviderConnectionOverlay = lazySurface(
   async () =>
     (await import("@/features/agent-chat/ui/provider-connection-gate"))
       .ProviderConnectionOverlay,
+);
+
+const AddCreditsView = lazySurface(
+  async () =>
+    (await import("@/features/entitlements/ui/add-credits")).AddCreditsView,
+);
+const SelfHostedCreditPrices = lazySurface(
+  async () => (await lazyCreditPrices.load()).SelfHostedCreditPrices,
+);
+const BillingCreditPrices = lazySurface(
+  async () => (await lazyCreditPrices.load()).BillingCreditPrices,
 );
 
 const ViewsRoute = lazy(() =>
@@ -255,6 +267,11 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     dispatchOptimisticNavigation: dispatchOptimisticSharedNavigation,
   },
   externalAgents: { AgentPluginSetup },
+  entitlements: {
+    AddCreditsView,
+    SelfHostedCreditPrices,
+    BillingCreditPrices,
+  },
   selfHosting: {
     AiSearchSetup,
     AdminPage: SelfHostingAdminPage,

@@ -29,10 +29,6 @@ import { CoinsIcon } from "@/features/icons";
 // nothing that only one of them renders belongs here.
 
 // The views behind a menu row load when they are opened, not with the menu.
-export const AddCreditsView = lazySurface(
-  async () =>
-    (await import("@/features/entitlements/ui/add-credits")).AddCreditsView,
-);
 export const MemexHelpView = lazySurface(
   async () => (await import("./memex-help-view")).MemexHelpView,
 );

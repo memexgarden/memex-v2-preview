@@ -6,6 +6,7 @@ import {
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazyCreditPrices } from "@/ui-scripts/lazy-ui-modules";
 import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
 
 const HighlightingTooltip = lazy(() =>
@@ -24,6 +25,11 @@ const AutoTaggingManagerOverlay = lazySurface(
     (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
 );
 
+// The credits overlay of a self-hosted server shows them.
+const SelfHostedCreditPrices = lazySurface(
+  async () => (await lazyCreditPrices.load()).SelfHostedCreditPrices,
+);
+
 /**
  * The app UI the mobile page helper renders on a third-party page: the
  * tooltip, the YouTube tools and the in-page overlays. The sidebar, search,
@@ -39,6 +45,10 @@ export function createPageHelperUICapabilities(
 ): ExtUICapabilities {
   const capabilities: Pick<ExtUICapabilities, "annotations" | "autoTagging"> & {
     editor: Pick<ExtUICapabilities["editor"], "MemexEditorContext">;
+    entitlements: Pick<
+      ExtUICapabilities["entitlements"],
+      "SelfHostedCreditPrices"
+    >;
     inPageUi: Omit<
       ExtUICapabilities["inPageUi"],
       "Sidebar" | "SaveNotification"
@@ -50,6 +60,7 @@ export function createPageHelperUICapabilities(
       YouTubeInjection,
       ...overlays,
     },
+    entitlements: { SelfHostedCreditPrices },
     autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
     annotations: { colorUtils: { hslToRgb, parseRgb, rgbToHsl } },
   };

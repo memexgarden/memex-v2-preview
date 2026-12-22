@@ -10,12 +10,12 @@ import {
 } from "@/features/help/utils/featurebase-url";
 import { getHostedMemexUrl } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import {
   MemexMenuOverlayLogic,
   type MemexMenuOverlayView,
 } from "./memex-menu-overlay-logic";
 import {
-  AddCreditsView,
   CreditsLine,
   DOWNLOAD_LINKS,
   MemexHelpView,
@@ -49,6 +49,7 @@ export const MemexMenuContent: FC<MemexMenuContentProps> = ({
   onLogout,
   onViewChange,
 }) => {
+  const { entitlements } = useUICapabilities();
   const { logic, state } = useLogic({
     LogicClass: MemexMenuOverlayLogic,
     deps: {
@@ -57,7 +58,9 @@ export const MemexMenuContent: FC<MemexMenuContentProps> = ({
     inputs: { openChatWithUsInHelpView: true, onClose, onViewChange },
   });
   if (state.view === "add-credits") {
-    return <AddCreditsView onBack={logic.showMenu} pinActionsToBottom />;
+    return (
+      <entitlements.AddCreditsView onBack={logic.showMenu} pinActionsToBottom />
+    );
   }
   if (state.view === "help" || state.view === "feedback") {
     return (
