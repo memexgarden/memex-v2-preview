@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 const ALLOWED_EMOJI_DATA_FILES = new Set(["data.json", "messages.json"]);
@@ -62,10 +63,18 @@ function getEmojiDataPathParts(requestUrl: string): {
   return { locale, fileName };
 }
 
-export class EmojiDataProxyLogic {
-  constructor(
-    private readonly deps: Pick<FunctionHandlerDeps["services"], "emojiData">,
-  ) {}
+type EmojiDataProxyLogicDeps = Pick<
+  FunctionHandlerDeps["services"],
+  "emojiData"
+>;
+
+export class EmojiDataProxyLogic extends Logic<
+  EmojiDataProxyLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: EmojiDataProxyLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async proxy(request: Request): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") {

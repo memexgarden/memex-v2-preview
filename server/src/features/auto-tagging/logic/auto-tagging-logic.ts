@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "../../core/storage/types";
 import type {
   AutoTagContentContext,
@@ -58,8 +59,13 @@ export type ApplyAutoTaggingResult = {
   aiEvaluations: AutoTaggingAiEvaluation[];
 };
 
-export class AutoTaggingLogic {
-  constructor(private readonly deps: AutoTaggingLogicDeps) {}
+export class AutoTaggingLogic extends Logic<
+  AutoTaggingLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AutoTaggingLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async applyAutoTagging(
     input: ApplyAutoTaggingInput,

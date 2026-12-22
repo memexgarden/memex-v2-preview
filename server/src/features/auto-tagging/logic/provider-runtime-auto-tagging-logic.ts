@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeJsonObject } from "@app/common/features/ai-runtime";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
 import {
@@ -11,14 +12,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
-export class ProviderRuntimeAutoTaggingLogic implements AutoTaggingAiServiceInterface {
-  constructor(
-    private readonly deps: {
-      aiRuntimeWorkflow: ProviderRuntimeTaskWorkflow;
-      userId: string;
-      metadata?: AiRuntimeJsonObject;
-    },
-  ) {}
+type ProviderRuntimeAutoTaggingLogicDeps = {
+  aiRuntimeWorkflow: ProviderRuntimeTaskWorkflow;
+  userId: string;
+  metadata?: AiRuntimeJsonObject;
+};
+
+export class ProviderRuntimeAutoTaggingLogic
+  extends Logic<ProviderRuntimeAutoTaggingLogicDeps, Record<string, never>>
+  implements AutoTaggingAiServiceInterface
+{
+  constructor(deps: ProviderRuntimeAutoTaggingLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async classifyTags(
     input: AutoTagClassificationInput,

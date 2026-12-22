@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   CreateAutoTaggingRuleInput,
   CreateAutoTaggingRuleOutput,
@@ -5,13 +6,18 @@ import type {
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
-export class AutoTaggingRulesLogic {
-  constructor(
-    private readonly deps: Pick<
-      FunctionHandlerDeps,
-      "storage" | "getServerTimestamp"
-    >,
-  ) {}
+type AutoTaggingRulesLogicDeps = Pick<
+  FunctionHandlerDeps,
+  "storage" | "getServerTimestamp"
+>;
+
+export class AutoTaggingRulesLogic extends Logic<
+  AutoTaggingRulesLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AutoTaggingRulesLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async list(userId: string): Promise<ListAutoTaggingRulesOutput> {
     const rules = await this.deps.storage.pageInteractions.getAutoTaggingRules({

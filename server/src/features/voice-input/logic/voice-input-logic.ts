@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,
@@ -30,13 +31,18 @@ function extractTranscript(response: {
   return transcript;
 }
 
-export class VoiceInputLogic implements VoiceInputWorkflow {
-  constructor(
-    private readonly deps: {
-      services: Pick<FunctionHandlerDeps["services"], "mediaTranscription">;
-      executeProviderRuntimeTask: FunctionHandlerDeps["aiRuntimeWorkflow"]["executeProviderRuntimeTask"];
-    },
-  ) {}
+type VoiceInputLogicDeps = {
+  services: Pick<FunctionHandlerDeps["services"], "mediaTranscription">;
+  executeProviderRuntimeTask: FunctionHandlerDeps["aiRuntimeWorkflow"]["executeProviderRuntimeTask"];
+};
+
+export class VoiceInputLogic
+  extends Logic<VoiceInputLogicDeps, Record<string, never>>
+  implements VoiceInputWorkflow
+{
+  constructor(deps: VoiceInputLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async processVoiceInput(
     input: ProcessVoiceInputRequest,
