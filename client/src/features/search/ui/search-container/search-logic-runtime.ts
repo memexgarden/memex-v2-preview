@@ -3,6 +3,14 @@ import type { SearchStreamEvent } from "@app/common/features/cloud-functions/ser
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  pendingNamedEntityFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
+  latestNamedEntityFilterSearchRequestId: number;
+  hasLoadedNamedEntityFilterOptions: boolean;
+  hasStartedDomainFilterLoad: boolean;
+  pendingWebDomainFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
+  latestWebDomainFilterSearchRequestId: number;
+  initialSearchSettled: boolean;
+  userRequestedFilterDataEarly: boolean;
   warmUpSearchInFlight: boolean;
   pendingExternalAgentRequest: {
     prompt: string;
@@ -30,6 +38,14 @@ export function createSearchLogicRuntime(
   signal: AbortSignal,
 ): SearchLogicRuntime {
   return {
+    pendingNamedEntityFilterSearchTimeout: null,
+    latestNamedEntityFilterSearchRequestId: 0,
+    hasLoadedNamedEntityFilterOptions: false,
+    hasStartedDomainFilterLoad: false,
+    pendingWebDomainFilterSearchTimeout: null,
+    latestWebDomainFilterSearchRequestId: 0,
+    initialSearchSettled: false,
+    userRequestedFilterDataEarly: false,
     warmUpSearchInFlight: false,
     pendingExternalAgentRequest: null,
     summaryRequestOwner: signal,

@@ -16,12 +16,6 @@ import {
 } from "@app/common/features/search/logic/constants";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
-import type {
-  NamedEntityFeedbackType,
-  NamedEntityFilterCursor,
-  NamedEntityFilterOption,
-  NamedEntityFilterOptionsPage,
-} from "@app/common/features/named-entities/types";
 import {
   getSearchResultPageSize,
   shouldEnableSearchRerank,
@@ -98,8 +92,6 @@ import {
   PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS,
   TIME_RANGE_SEARCH_DEBOUNCE_MS,
   DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX,
-  NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS,
-  NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH,
 } from "./search-logic-constants";
 import {
   SHOULD_LOG_SEARCH_DEBUG,
@@ -152,6 +144,7 @@ import { createSearchResultMutations } from "./search-result-mutations";
 import { createSearchResultList } from "./search-result-list";
 import { createSearchResultNavigation } from "./search-result-navigation";
 import { createSearchResultKeyboard } from "./search-result-keyboard";
+import { createSearchFilterOptions } from "./search-filter-options";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -320,6 +313,12 @@ export class SearchLogic extends Logic<
     submitCurrentQuery: (...args) => this.submitCurrentQuery(...args),
     submitDraftQuery: (...args) => this.submitDraftQuery(...args),
   });
+  private readonly filterOptions = createSearchFilterOptions({
+    ...this.core,
+    runtime: this.runtime,
+    applySearchFilterUpdates: (...args) =>
+      this.applySearchFilterUpdates(...args),
+  });
   private inputsReady = false;
   private pendingScopeRefresh = false;
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
@@ -410,11 +409,13 @@ export class SearchLogic extends Logic<
     this.lastHideNotesKey = inputs.externalHideNotesKey;
     this.registerCleanup(this.subscribe(() => this.notifyStateObservers()));
     this.registerCleanup(
-      this.subscribe(this.loadNamedEntityFilterOptionsWhenVisible),
+      this.subscribe(
+        this.filterOptions.loadNamedEntityFilterOptionsWhenVisible,
+      ),
     );
     this.registerCleanup(
       this.plugins.filterFolding.subscribe(
-        this.loadNamedEntityFilterOptionsWhenVisible,
+        this.filterOptions.loadNamedEntityFilterOptionsWhenVisible,
       ),
     );
     // Initial session hydration does not replace an established account.
@@ -837,7 +838,7 @@ export class SearchLogic extends Logic<
     } else {
       void this.loadContent({ performance: "page-load" });
     }
-    if (this.initialSearchSettled) {
+    if (this.runtime.initialSearchSettled) {
       this.runPostSearchSecondaryLoads({
         includeDashboardViews: pendingDashboardViewId == null,
         forceDomainsReload: true,
@@ -852,7 +853,7 @@ export class SearchLogic extends Logic<
   private schedulePostInitialSearchLoads(options: {
     includeDashboardViews: boolean;
   }): void {
-    if (this.initialSearchSettled) {
+    if (this.runtime.initialSearchSettled) {
       this.runPostSearchSecondaryLoads(options);
       return;
     }
@@ -870,9 +871,12 @@ export class SearchLogic extends Logic<
     if (this.signal.aborted) {
       return;
     }
-    this.requestNamedEntityFilterOptions();
-    if (options.forceDomainsReload || !this.hasStartedDomainFilterLoad) {
-      void this.loadWebDomainFilterOptions("");
+    this.filterOptions.requestNamedEntityFilterOptions();
+    if (
+      options.forceDomainsReload ||
+      !this.runtime.hasStartedDomainFilterLoad
+    ) {
+      void this.filterOptions.loadWebDomainFilterOptions("");
     }
     if (this.inbox.shouldLoadFailedUrlInboxEntries()) {
       void this.inbox.loadFailedUrlInboxEntries();
@@ -888,10 +892,10 @@ export class SearchLogic extends Logic<
    * `complete` event or failure has settled. Safe to call multiple times.
    */
   private markInitialSearchSettled(): void {
-    if (this.initialSearchSettled) {
+    if (this.runtime.initialSearchSettled) {
       return;
     }
-    this.initialSearchSettled = true;
+    this.runtime.initialSearchSettled = true;
     this.deps.globalLogic.releaseDeferredBootBundle?.();
     if (!this.pendingPostInitialSearchLoads || this.signal.aborted) {
       return;
@@ -906,18 +910,18 @@ export class SearchLogic extends Logic<
    * interacts with a filter section before the initial search settles.
    */
   private releaseDeferredFilterSidebarData(): void {
-    this.userRequestedFilterDataEarly = true;
+    this.runtime.userRequestedFilterDataEarly = true;
     this.deps.globalLogic.releaseDeferredBootBundle?.();
     if (
-      !this.hasStartedDomainFilterLoad &&
+      !this.runtime.hasStartedDomainFilterLoad &&
       !this.currentInputs.sharedSearchScope
     ) {
-      void this.loadWebDomainFilterOptions("");
+      void this.filterOptions.loadWebDomainFilterOptions("");
     }
-    if (!this.hasLoadedNamedEntityFilterOptions) {
-      this.requestNamedEntityFilterOptions();
+    if (!this.runtime.hasLoadedNamedEntityFilterOptions) {
+      this.filterOptions.requestNamedEntityFilterOptions();
     } else {
-      this.loadNamedEntityFilterOptionsWhenVisible();
+      this.filterOptions.loadNamedEntityFilterOptionsWhenVisible();
     }
     if (this.currentInputs.displayContext === "dashboard") {
       void this.loadDashboardViews({ searchMode: "none" });
@@ -930,7 +934,7 @@ export class SearchLogic extends Logic<
     }
 
     const hadEmptyViewsScope =
-      this.initialSearchSettled &&
+      this.runtime.initialSearchSettled &&
       this.currentInputs.displayContext === "dashboard" &&
       this.state.selectedContentScope === "views" &&
       this.source.hasExplicitEmptyDashboardSourceFilter();
@@ -1011,253 +1015,9 @@ export class SearchLogic extends Logic<
       }),
     });
   }
-
-  private getSelectedNamedEntityFilterOptions(): NamedEntityFilterOption[] {
-    if (this.state.selectedNamedEntityIds.length === 0) {
-      return [];
-    }
-
-    const selectedIds = new Set(this.state.selectedNamedEntityIds);
-    return this.state.namedEntityFilterOptions.filter((option) =>
-      selectedIds.has(option.id),
-    );
-  }
-
-  private mergeSelectedNamedEntityFilterOptions(
-    options: NamedEntityFilterOption[],
-  ): NamedEntityFilterOption[] {
-    const optionMap = new Map(
-      options.map((option) => [option.id, option] as const),
-    );
-    for (const selectedOption of this.getSelectedNamedEntityFilterOptions()) {
-      if (!optionMap.has(selectedOption.id)) {
-        optionMap.set(selectedOption.id, selectedOption);
-      }
-    }
-    return [...optionMap.values()];
-  }
-
-  /**
-   * Marks the named entity options stale and loads them only if their
-   * filter section is visible; otherwise they load when it opens.
-   */
-  private requestNamedEntityFilterOptions(): void {
-    this.namedEntityFilterOptionsStale = true;
-    this.loadNamedEntityFilterOptionsWhenVisible();
-  }
-
-  private loadNamedEntityFilterOptionsWhenVisible = (): void => {
-    const { collapsedGroups, collapsedSections } =
-      this.plugins.filterFolding.state;
-    const isFiltersOpen =
-      this.currentInputs.controlledFilterSidebarState?.isOpen ??
-      this.state.isFiltersOpen;
-    if (
-      !this.namedEntityFilterOptionsStale ||
-      (!this.initialSearchSettled && !this.userRequestedFilterDataEarly) ||
-      !isFiltersOpen ||
-      collapsedGroups.filters ||
-      collapsedSections.namedEntities
-    ) {
-      return;
-    }
-    this.namedEntityFilterOptionsStale = false;
-    void this.loadNamedEntityFilterOptions({ query: "" });
-  };
-
-  private loadNamedEntityFilterOptions = async (params: {
-    query: string;
-    cursor?: NamedEntityFilterCursor;
-    append?: boolean;
-  }): Promise<void> => {
-    const signal = this.signal;
-    if (signal.aborted || this.currentInputs.sharedSearchScope) {
-      return;
-    }
-    const getNamedEntityFilterOptions =
-      this.deps.bgModules.search.getNamedEntityFilterOptions;
-    if (typeof getNamedEntityFilterOptions !== "function") {
-      return;
-    }
-
-    const requestId = ++this.latestNamedEntityFilterSearchRequestId;
-    let page: NamedEntityFilterOptionsPage;
-    try {
-      page = await getNamedEntityFilterOptions({
-        query: params.query,
-        limit: 50,
-        cursor: params.cursor,
-      });
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-named-entity-filter-options-load-failed",
-          errorClass: "yellow",
-        },
-      });
-      if (requestId !== this.latestNamedEntityFilterSearchRequestId) {
-        return;
-      }
-      if (params.append) {
-        throw error;
-      }
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load named entities",
-      });
-      return;
-    }
-    if (
-      signal.aborted ||
-      requestId !== this.latestNamedEntityFilterSearchRequestId
-    ) {
-      return;
-    }
-    this.hasLoadedNamedEntityFilterOptions = true;
-
-    const nextOptions = params.append
-      ? this.mergeNamedEntityFilterOptions([
-          ...this.state.namedEntityFilterOptions,
-          ...page.options,
-        ])
-      : this.mergeSelectedNamedEntityFilterOptions(page.options);
-
-    this.setState({
-      namedEntityFilterOptions: nextOptions,
-      namedEntityFilterHasMore: page.hasMore,
-      namedEntityFilterCursor: page.nextCursor,
-    });
-  };
-
-  private mergeNamedEntityFilterOptions(
-    options: NamedEntityFilterOption[],
-  ): NamedEntityFilterOption[] {
-    return [...new Map(options.map((option) => [option.id, option])).values()];
-  }
-
-  private scheduleNamedEntityFilterSearch(query: string): void {
-    if (this.pendingNamedEntityFilterSearchTimeout != null) {
-      clearTimeout(this.pendingNamedEntityFilterSearchTimeout);
-    }
-
-    this.pendingNamedEntityFilterSearchTimeout = setTimeout(() => {
-      this.pendingNamedEntityFilterSearchTimeout = null;
-      void this.loadNamedEntityFilterOptions({ query });
-    }, NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS);
-  }
-
-  private loadWebDomainFilterOptions = async (
-    query: string,
-    append = false,
-  ): Promise<void> => {
-    const signal = this.signal;
-    if (signal.aborted || this.currentInputs.sharedSearchScope) {
-      return;
-    }
-    this.hasStartedDomainFilterLoad = true;
-    const requestId = ++this.latestWebDomainFilterSearchRequestId;
-    const offset = append ? this.state.domainFilterOptions.length : 0;
-    const pageSize = 50;
-    this.setState({
-      domainFiltersLoadState: "running",
-      domainFiltersLoadError: null,
-    });
-    let options: string[];
-    try {
-      options = await this.deps.bgModules.search.getWebDomainFilterOptions({
-        query,
-        limit: pageSize + 1,
-        offset,
-      });
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-domain-filter-options-load-failed",
-          errorClass: "yellow",
-        },
-      });
-      if (requestId === this.latestWebDomainFilterSearchRequestId) {
-        this.setState({
-          domainFiltersLoadState: "error",
-          domainFiltersLoadError: "Could not load domains",
-        });
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Could not load domains",
-        });
-      }
-      return;
-    }
-    if (
-      signal.aborted ||
-      requestId !== this.latestWebDomainFilterSearchRequestId
-    ) {
-      return;
-    }
-    this.setState({
-      domainFilterOptions: append
-        ? [...this.state.domainFilterOptions, ...options.slice(0, pageSize)]
-        : options.slice(0, pageSize),
-      domainFilterHasMore: options.length > pageSize,
-      domainFiltersLoadState: "success",
-    });
-  };
-
-  loadMoreDomainFilters = async (): Promise<void> => {
-    if (
-      !this.state.domainFilterHasMore ||
-      this.state.domainFiltersLoadState === "running" ||
-      this.state.domainFiltersLoadState === "pristine"
-    ) {
-      return;
-    }
-    await this.loadWebDomainFilterOptions(
-      this.state.domainFilterQuery.trim(),
-      true,
-    );
-  };
-
-  setDomainFilterQuery = (query: string) => {
-    this.hasStartedDomainFilterLoad = true;
-    this.latestWebDomainFilterSearchRequestId += 1;
-    const normalizedQuery = query.trim().toLowerCase();
-    this.setState({
-      domainFilterQuery: query,
-      domainFilterHasMore: false,
-      domainFiltersLoadState: "running",
-      domainFiltersLoadError: null,
-      domainFilterOptions: this.state.domainFilterOptions.filter((domain) =>
-        domain.includes(normalizedQuery),
-      ),
-    });
-    if (this.pendingWebDomainFilterSearchTimeout != null) {
-      clearTimeout(this.pendingWebDomainFilterSearchTimeout);
-    }
-    this.pendingWebDomainFilterSearchTimeout = setTimeout(() => {
-      this.pendingWebDomainFilterSearchTimeout = null;
-      void this.loadWebDomainFilterOptions(query.trim());
-    }, 200);
-  };
-
-  toggleDomainFilter = async (domain: string) => {
-    await this.applySearchFilterUpdates({
-      selectedDomains: this.state.selectedDomains.includes(domain)
-        ? this.state.selectedDomains.filter((selected) => selected !== domain)
-        : [...this.state.selectedDomains, domain],
-    });
-  };
+  loadMoreDomainFilters = this.filterOptions.loadMoreDomainFilters;
+  setDomainFilterQuery = this.filterOptions.setDomainFilterQuery;
+  toggleDomainFilter = this.filterOptions.toggleDomainFilter;
 
   private getPendingDashboardViewDeepLinkId(): string | undefined {
     if (
@@ -2078,23 +1838,9 @@ export class SearchLogic extends Logic<
   private libraryBrowseCursor?: string;
   private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
     null;
-  private pendingNamedEntityFilterSearchTimeout: ReturnType<
-    typeof setTimeout
-  > | null = null;
-  private latestNamedEntityFilterSearchRequestId = 0;
-  /** The search scope changed since the named entity options last loaded. */
-  private namedEntityFilterOptionsStale = false;
-  private hasLoadedNamedEntityFilterOptions = false;
-  private hasStartedDomainFilterLoad = false;
-  private initialSearchSettled = false;
-  private userRequestedFilterDataEarly = false;
   private pendingPostInitialSearchLoads: {
     includeDashboardViews: boolean;
   } | null = null;
-  private pendingWebDomainFilterSearchTimeout: ReturnType<
-    typeof setTimeout
-  > | null = null;
-  private latestWebDomainFilterSearchRequestId = 0;
   private latestFilterSidebarSearchRequestId = 0;
   private hasPendingDraftQuerySubmit = false;
   dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
@@ -2292,19 +2038,19 @@ export class SearchLogic extends Logic<
     // Invalidate callbacks that are waiting for a paint or a background
     // response before disposing this logic instance.
     this.latestFilterSidebarSearchRequestId += 1;
-    this.latestNamedEntityFilterSearchRequestId += 1;
-    this.latestWebDomainFilterSearchRequestId += 1;
+    this.runtime.latestNamedEntityFilterSearchRequestId += 1;
+    this.runtime.latestWebDomainFilterSearchRequestId += 1;
     if (this.pendingTimeRangeSearchTimeout != null) {
       window.clearTimeout(this.pendingTimeRangeSearchTimeout);
       this.pendingTimeRangeSearchTimeout = null;
     }
-    if (this.pendingNamedEntityFilterSearchTimeout != null) {
-      window.clearTimeout(this.pendingNamedEntityFilterSearchTimeout);
-      this.pendingNamedEntityFilterSearchTimeout = null;
+    if (this.runtime.pendingNamedEntityFilterSearchTimeout != null) {
+      window.clearTimeout(this.runtime.pendingNamedEntityFilterSearchTimeout);
+      this.runtime.pendingNamedEntityFilterSearchTimeout = null;
     }
-    if (this.pendingWebDomainFilterSearchTimeout != null) {
-      window.clearTimeout(this.pendingWebDomainFilterSearchTimeout);
-      this.pendingWebDomainFilterSearchTimeout = null;
+    if (this.runtime.pendingWebDomainFilterSearchTimeout != null) {
+      window.clearTimeout(this.runtime.pendingWebDomainFilterSearchTimeout);
+      this.runtime.pendingWebDomainFilterSearchTimeout = null;
     }
     this.container.clearPendingContainerWidthUpdate();
     this.runtime.unobserveContainerResize?.();
@@ -3798,16 +3544,16 @@ export class SearchLogic extends Logic<
       clearTimeout(this.pendingTimeRangeSearchTimeout);
       this.pendingTimeRangeSearchTimeout = null;
     }
-    if (this.pendingNamedEntityFilterSearchTimeout != null) {
-      clearTimeout(this.pendingNamedEntityFilterSearchTimeout);
-      this.pendingNamedEntityFilterSearchTimeout = null;
+    if (this.runtime.pendingNamedEntityFilterSearchTimeout != null) {
+      clearTimeout(this.runtime.pendingNamedEntityFilterSearchTimeout);
+      this.runtime.pendingNamedEntityFilterSearchTimeout = null;
     }
-    if (this.pendingWebDomainFilterSearchTimeout != null) {
-      clearTimeout(this.pendingWebDomainFilterSearchTimeout);
-      this.pendingWebDomainFilterSearchTimeout = null;
+    if (this.runtime.pendingWebDomainFilterSearchTimeout != null) {
+      clearTimeout(this.runtime.pendingWebDomainFilterSearchTimeout);
+      this.runtime.pendingWebDomainFilterSearchTimeout = null;
     }
-    this.latestNamedEntityFilterSearchRequestId += 1;
-    this.latestWebDomainFilterSearchRequestId += 1;
+    this.runtime.latestNamedEntityFilterSearchRequestId += 1;
+    this.runtime.latestWebDomainFilterSearchRequestId += 1;
 
     const sharedState = getInitialSharedSearchState({
       ...this.deps,
@@ -3855,7 +3601,7 @@ export class SearchLogic extends Logic<
       },
       { resetSelectionView: true },
     );
-    void this.loadWebDomainFilterOptions("");
+    void this.filterOptions.loadWebDomainFilterOptions("");
   };
 
   clearFilterSelections = async () => {
@@ -4070,73 +3816,10 @@ export class SearchLogic extends Logic<
       viewTimeRangeErrorMessage: null,
     });
   };
-
-  setNamedEntityFilterQuery = (query: string) => {
-    this.userRequestedFilterDataEarly = true;
-    this.namedEntityFilterOptionsStale = false;
-    this.latestNamedEntityFilterSearchRequestId += 1;
-    this.setState({
-      namedEntityFilterQuery: query,
-      loadMoreNamedEntityFiltersError: null,
-    });
-
-    const trimmedQuery = query.trim();
-    if (trimmedQuery.length < NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH) {
-      if (this.pendingNamedEntityFilterSearchTimeout != null) {
-        clearTimeout(this.pendingNamedEntityFilterSearchTimeout);
-        this.pendingNamedEntityFilterSearchTimeout = null;
-      }
-      this.setState({
-        namedEntityFilterOptions: this.getSelectedNamedEntityFilterOptions(),
-        namedEntityFilterHasMore: false,
-        namedEntityFilterCursor: undefined,
-      });
-      if (trimmedQuery.length === 0) {
-        void this.loadNamedEntityFilterOptions({ query: "" });
-      }
-      return;
-    }
-
-    this.scheduleNamedEntityFilterSearch(trimmedQuery);
-  };
-
-  toggleNamedEntityId = async (namedEntityId: string) => {
-    const selectedNamedEntityIds = [...this.state.selectedNamedEntityIds];
-    const index = selectedNamedEntityIds.indexOf(namedEntityId);
-    if (index === -1) {
-      selectedNamedEntityIds.push(namedEntityId);
-    } else {
-      selectedNamedEntityIds.splice(index, 1);
-    }
-    await this.applySearchFilterUpdates({ selectedNamedEntityIds });
-  };
-
-  loadMoreNamedEntityFilters = async (): Promise<void> => {
-    if (
-      !this.state.namedEntityFilterHasMore ||
-      !this.state.namedEntityFilterCursor ||
-      this.state.loadMoreNamedEntityFiltersState === "running"
-    ) {
-      return;
-    }
-
-    await this.executeTask("loadMoreNamedEntityFilters", () =>
-      this.loadNamedEntityFilterOptions({
-        query: this.state.namedEntityFilterQuery.trim(),
-        cursor: this.state.namedEntityFilterCursor,
-        append: true,
-      }),
-    );
-  };
-
-  submitNamedEntityFeedback = async (params: {
-    contentEntityId: string;
-    namedEntityId: string;
-    feedbackType: NamedEntityFeedbackType;
-    details?: string;
-  }) => {
-    await this.deps.bgModules.search.submitNamedEntityFeedback(params);
-  };
+  setNamedEntityFilterQuery = this.filterOptions.setNamedEntityFilterQuery;
+  toggleNamedEntityId = this.filterOptions.toggleNamedEntityId;
+  loadMoreNamedEntityFilters = this.filterOptions.loadMoreNamedEntityFilters;
+  submitNamedEntityFeedback = this.filterOptions.submitNamedEntityFeedback;
 
   cycleTagFilterMode = async () => {
     if (this.state.isSharedTagsLocked) {
