@@ -32,7 +32,7 @@ import {
   type SearchPerformanceSpeedPeriod,
   type SearchPerformanceSpeedTrends,
 } from "@app/common/features/search/performance-types";
-import type { SearchActivityLogicState } from "../activity-logic";
+import type { SearchActivityLogicState } from "../search-activity-logic";
 import { getSpeedShares, hasWeeklySpeedTrend } from "../activity-helpers";
 import {
   ActivitySection,

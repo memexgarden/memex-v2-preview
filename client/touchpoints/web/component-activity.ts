@@ -1,4 +1,4 @@
-import type { SearchActivityLogicState } from "@/features/settings/ui/activity-logic";
+import type { SearchActivityLogicState } from "@/features/settings/ui/search-activity-logic";
 import {
   SEARCH_PERFORMANCE_HISTOGRAM_BOUNDS_MS,
   type SearchPerformanceSpeedTrends,

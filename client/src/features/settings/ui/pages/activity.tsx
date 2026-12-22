@@ -16,7 +16,7 @@ import {
   SearchActivityLogic,
   SEARCH_ACTIVITY_WINDOW_DAYS,
   type SearchActivityLogicState,
-} from "../activity-logic";
+} from "../search-activity-logic";
 import {
   SEARCH_PERFORMANCE_MODE_LABELS,
   SEARCH_PERFORMANCE_TRIGGER_LABELS,

@@ -14,7 +14,7 @@ import {
   formatSearchPerformanceDuration,
   SEARCH_PERFORMANCE_MODE_LABELS,
 } from "@app/common/features/search/performance-format";
-import type { SearchActivityLogicState } from "../activity-logic";
+import type { SearchActivityLogicState } from "../search-activity-logic";
 import { formatDateTime } from "../activity-helpers";
 import {
   ActivitySection,
