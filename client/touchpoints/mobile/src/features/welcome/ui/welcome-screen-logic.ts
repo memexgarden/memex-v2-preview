@@ -30,17 +30,9 @@ import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
   MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
-  MOBILE_SIDEBAR_PAGE_PATH,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
-  type MobileSidebarCommandMessage,
-  type MobileSidebarPageContext,
-  type MobileSidebarPanelMessage,
 } from "@app/common/features/mobile-browser/page-bridge-protocol";
-import { getJwtSubject } from "~/utils/jwt";
-import type { SavedPageContext } from "../logic/saved-page-background-logic";
 import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
 import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
 import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
@@ -66,18 +58,15 @@ import {
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
-  MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
   MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
   MOBILE_WEBVIEW_READY_MESSAGE_TYPE,
   createMobileSelectorScrollRequestMessage,
   isMobileShellColorThemeChangedEvent,
   type MobileBrowserNavigationStateMessage,
   type MobileImageFullscreenRequestMessage,
-  getMobilePageBridgeDocumentKey,
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
-  buildMobileWebViewUrl,
   getSupportedMobileOAuthProviderForUrl,
   MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE,
   parseMobileWebViewBridgeMessage,
@@ -104,11 +93,8 @@ import {
   updateMobileDashboardReturnState,
 } from "./mobile-navigation-stack";
 import {
-  applySaveUrlResultToChildWebViewState,
   createInitialSharedUrlChildWebViewState,
-  createSavedChildWebViewState,
   isSaveContentInsufficientCreditsErrorCode,
-  keepSaveUrlRequestPending,
   resolvePendingSaveUrlForNavigation,
   shouldSkipMobileSharePageTools,
 } from "./mobile-save-url-state";
@@ -116,12 +102,8 @@ import {
   buildChildInjectedJavaScriptBeforeContentLoaded,
   buildFeaturebaseHelpUrl,
   buildInjectedJavaScriptBeforeContentLoaded,
-  buildMobileNativeBridgeDispatchScript,
   buildNativeSafeAreaInsetScript,
   buildMobileOAuthResultDispatchScript,
-  buildMobileSharedPayload,
-  buildMobileSavedUrlInjectionScript,
-  buildDocumentGuardedScript,
   buildOriginGuardedScript,
   buildWebOAuthCompletionUrl,
   ChildWebViewState,
@@ -154,15 +136,12 @@ import { createWelcomeScreenInitialState } from "./welcome-screen-launch";
 import type {
   WelcomeScreenLogicDeps,
   WelcomeScreenLogicProps,
-  StateUpdate,
   WelcomeScreenState,
   WelcomeScreenOperationBase,
   WelcomeScreenReactionSnapshot,
-  MobileSidebarRelayMessage,
   ForwardedImageShare,
 } from "./welcome-screen-state";
 import {
-  resolveStateUpdate,
   setChildRuntimeErrorMessage,
   setChildWebViewState,
   setCurrentWebViewUrl,
@@ -178,8 +157,6 @@ import {
   setSaveUrlSentPillState,
 } from "./welcome-screen-state-updates";
 import {
-  doesNativeAuthSessionMatchApiUrl,
-  getEffectiveNativeAuthSession,
   getHostEnvironment,
   getMainHostEnvironment,
   getMobileAuthUrl,
@@ -187,9 +164,6 @@ import {
   getMobileDashboardUrl,
   getMobileOAuthCallbackUrl,
   getNativeApiUrl,
-  getNativeAuthSession,
-  getNativeFunctionsUrl,
-  getNativePublishableKey,
   getRawOAuthCallbackUrl,
   isIosPlatform,
   isNativeDesktop,
@@ -211,22 +185,70 @@ import {
 } from "./native-bridge-requests";
 import { createWelcomeScreenSessions } from "./welcome-screen-sessions";
 import {
+  completeSharedImageUrl,
+  saveSharedImageUrlForDashboard,
+} from "./image-share";
+import {
+  forwardSharedItems,
+  getForwardedSharePayload,
+  getImageShareAccountId,
+  injectForwardedSharePayload,
+} from "./forwarded-share-payload";
+import {
+  applySidebarPanelRequest,
+  clearPendingSidebarMessages,
+  closeSidebarPanel,
+  handleSidebarViewReady,
+  isTrustedSidebarViewMessage,
+  openUrlFromSidebarView,
+  relaySidebarMessageToChild,
+  releaseSidebarViewWithoutChild,
+  resetSidebarView,
+  runSidebarSaveUrlRequest,
+  sendPageHelperReadyToSidebarView,
+  sendToSidebarView,
+  sidebarViewUrl,
+  syncSidebarPageContext,
+} from "./sidebar-view";
+import {
+  canAnnotateSharedPage,
+  finishNativeShareSaveRequest,
+  getSavedPageContext,
+  handleSavePageReturnToSourceApp,
+  openSavedPageReader,
+  scheduleNativeShareSaveReturn,
+  startNativeShareSaveRequest,
+  startPendingSharedSaveRequest,
+} from "./native-share-save";
+import {
+  closeAuthWebView,
+  completeAuthWebViewSignIn,
+  handleInitialNativeAuthRouting,
+  handleMissingChildAuthSession,
+  handleNativeAuthSessionBackendMismatch,
+  handlePendingAuthRequired,
+  hasRecentlyAcceptedAuthSession,
+  isTrustedAuthWebViewMessage,
+  openAuthWebView,
+  requestAuthFromWebViewSurface,
+  shouldIgnoreStaleEmptyAuthSessionSync,
+  shouldKeepNativeSessionDuringAuthSettle,
+  shouldSuppressAuthPromptForNativeSession,
+} from "./auth-prompt";
+import {
   hasDashboardFileShareIntent,
   initialNativeShareSaveUrl,
   initialNativeShareShouldSkipPageTools,
-  initialSharedUrl,
   initialWebViewUrl,
   logInitialLaunchDiagnostic,
   shareLaunchState,
   shouldLoadInitialMainWebView,
-  shouldWaitForInitialShareIntent,
 } from "./share-launch-values";
 import {
   armSaveUrlRequestTimeout,
   failQueuedNativeShareSaveRequest,
   handleSaveUrlRequestFailure,
   markSaveUrlRequestSent,
-  refreshNativeSaveSession,
   registerSaveUrlRequest,
   requestFeaturebaseJwtToken,
   resumeSaveQueue,
@@ -290,14 +312,9 @@ import {
 } from "./web-view-error-reports";
 import {
   createMobileDocumentKey,
-  INVALID_NATIVE_AUTH_SESSION_REASONS,
   isAllowedPageHelperMessage,
   MAIN_WEBVIEW_READY_FALLBACK_TIMEOUT_MS,
-  MOBILE_SIDEBAR_QUEUE_MAX_LENGTH,
-  MOBILE_SIDEBAR_QUEUE_MAX_MESSAGES,
   nativeOAuthFailure,
-  POST_AUTH_SESSION_SETTLE_MS,
-  shouldRefreshNativeAuthSessionBeforeSave,
 } from "./welcome-screen-helpers";
 // A test imports this type from here.
 export type { WelcomeScreenLogicDependencies } from "./welcome-screen-state";
@@ -322,6 +339,50 @@ export class WelcomeScreenLogic extends Logic<
     base: this.base,
     ...createWelcomeScreenSessions(this.signal),
   };
+  saveSharedImageUrlForDashboard = (
+    url: string,
+    placeholderId: string,
+    share?: ForwardedImageShare,
+  ) => saveSharedImageUrlForDashboard(this.ctx, url, placeholderId, share);
+  forwardSharedItems = (
+    sharedItems: MobileSharedPayloadItem[],
+    imageShare: ForwardedImageShare | null = null,
+  ) => forwardSharedItems(this.ctx, sharedItems, imageShare);
+  scheduleNativeShareSaveReturn = () => scheduleNativeShareSaveReturn(this.ctx);
+  finishNativeShareSaveRequest = (params: {
+    requestId: string;
+    errorMessage?: string;
+    errorCode?: string;
+    lifecycle?: { request: SaveUrlRequestState; signal: AbortSignal };
+  }) => finishNativeShareSaveRequest(this.ctx, params);
+  startNativeShareSaveRequest = (url: string) =>
+    startNativeShareSaveRequest(this.ctx, url);
+  getSavedPageContext = () => getSavedPageContext(this.ctx);
+  openSavedPageReader = () => openSavedPageReader(this.ctx);
+  canAnnotateSharedPage(state: Readonly<WelcomeScreenState>) {
+    return canAnnotateSharedPage(this.ctx, state);
+  }
+  handleSavePageReturnToSourceApp = () =>
+    handleSavePageReturnToSourceApp(this.ctx);
+  completeAuthWebViewSignIn = (session: AuthSessionPayload) =>
+    completeAuthWebViewSignIn(this.ctx, session);
+  hasRecentlyAcceptedAuthSession = () =>
+    hasRecentlyAcceptedAuthSession(this.ctx);
+  shouldKeepNativeSessionDuringAuthSettle = () =>
+    shouldKeepNativeSessionDuringAuthSettle(this.ctx);
+  shouldSuppressAuthPromptForNativeSession = (reason?: string) =>
+    shouldSuppressAuthPromptForNativeSession(this.ctx, reason);
+  shouldIgnoreStaleEmptyAuthSessionSync = (reason?: string) =>
+    shouldIgnoreStaleEmptyAuthSessionSync(this.ctx, reason);
+  openAuthWebView = (
+    reason?: string,
+    openerSurface: MobileBrowserWebViewSurface = "main",
+  ) => openAuthWebView(this.ctx, reason, openerSurface);
+  requestAuthFromWebViewSurface = (
+    reason: string | undefined,
+    openerSurface: MobileBrowserWebViewSurface,
+  ) => requestAuthFromWebViewSurface(this.ctx, reason, openerSurface);
+  closeAuthWebView = () => closeAuthWebView(this.ctx);
   scheduleSaveUrlSentPillDismiss = (
     id: string,
     delayMs = MOBILE_SAVE_URL_SENT_PILL_MS,
@@ -443,48 +504,23 @@ export class WelcomeScreenLogic extends Logic<
   private get authWebViewRef() {
     return this.currentInputs.authWebViewRef;
   }
-  /** The sidebar view's top-level URL, from native events only. */
-  private sidebarViewNavigationUrl: string | null = null;
-  private isSidebarViewReady = false;
-  private sidebarViewHasOpenOverlay = false;
-  private pendingSidebarMessages: (
-    MobileSidebarRelayMessage | MobileSidebarCommandMessage
-  )[] = [];
-  private pendingSidebarMessagesLength = 0;
-  private lastSentSidebarPageContext: string | null = null;
-  /** The document whose page helper posted its bridge ready. */
-  private childPageHelperReadyDocumentKey: string | null = null;
   private latestMainNavigationState: MobileBrowserNavigationStateMessage | null =
     null;
-  private nativeShareSaveStartedAt: number = 0;
   private featurebaseJwtRequests: Record<string, FeaturebaseJwtRequestState> =
     {};
   private nativeSignInInFlight: boolean = false;
-  /** The auth web view's top-level page, as its navigation reports it. */
-  private authWebViewNavigationUrl: string | null = null;
   private pendingExternalOAuth: PendingExternalOAuthState | null = null;
-  private pendingAuthRequired: {
-    reason?: string;
-    openerSurface: MobileBrowserWebViewSurface;
-  } | null = null;
   private lastHandledShareSignature: string | null = null;
   private inFlightFileShare: {
     signature: string;
     signal: AbortSignal;
   } | null = null;
-  private nativeShareSaveCompletedForCurrentChild: boolean = false;
   private lastHandledRouteParamUrl: string | null = null;
   private lastHandledOAuthCallbackUrl: string | null = null;
   private pendingOAuthFallbackCallback: Promise<string | null> | null = null;
   private pendingNativeOAuthResume: string | null = null;
   private resumedNativeOAuthUrl: string | null = null;
-  private lastInjectedShareNonce: string | null = null;
-  private shareAccountGeneration = 0;
   private shareAccountId: string | null = null;
-  private forwardedImageShare: ForwardedImageShare | null = null;
-  private readonly cancelledImageShareIds = new Set<string>();
-  private lastAuthSessionAcceptedAt: number = 0;
-  private lastCompletedAuthWebViewSessionKey: string | null = null;
   private didNotifyInitialPresentationReady = false;
   constructor(
     deps: WelcomeScreenLogicDeps & {
@@ -507,13 +543,13 @@ export class WelcomeScreenLogic extends Logic<
     this.registerCleanup(loadMobileActionSidebarVisibility(this.ctx));
     this.registerCleanup(() => cancelChildWebViewMountFrame(this.ctx));
     this.registerCleanup(this.subscribe(this.scheduleStateReactions));
-    this.shareAccountId = this.getImageShareAccountId();
+    this.shareAccountId = getImageShareAccountId(this.ctx);
     this.registerCleanup(
       this.globalLogic.plugins.auth.subscribe(() => {
-        const accountId = this.getImageShareAccountId();
+        const accountId = getImageShareAccountId(this.ctx);
         if (accountId !== this.shareAccountId) {
           this.shareAccountId = accountId;
-          this.shareAccountGeneration++;
+          this.ctx.share.shareAccountGeneration++;
         }
         this.scheduleStateReactions();
       }),
@@ -590,7 +626,7 @@ export class WelcomeScreenLogic extends Logic<
         s.state.pendingSharedSaveUrl,
       ])
     ) {
-      this.startPendingSharedSaveRequest();
+      startPendingSharedSaveRequest(this.ctx);
       syncSaveQueueSession(this.ctx);
     }
     if (
@@ -621,7 +657,7 @@ export class WelcomeScreenLogic extends Logic<
         s.inputs.currentAppUrl,
       ])
     ) {
-      this.injectForwardedSharePayload();
+      injectForwardedSharePayload(this.ctx);
     }
     if (
       changed((s) => [
@@ -667,10 +703,10 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (changed((s) => [s.state.childWebViewState == null])) {
       releaseMobileContentScriptSource(this.ctx);
-      this.releaseSidebarViewWithoutChild();
+      releaseSidebarViewWithoutChild(this.ctx);
     }
     if (changed((s) => [s.state.childWebViewState])) {
-      this.syncSidebarPageContext();
+      syncSidebarPageContext(this.ctx);
     }
     if (
       changed((s) => [
@@ -684,7 +720,7 @@ export class WelcomeScreenLogic extends Logic<
       refreshChildContentScriptSourceIfMissing(this.ctx);
     }
     if (changed((s) => [s.currentAuthSession, s.hasAuthSession])) {
-      this.handlePendingAuthRequired();
+      handlePendingAuthRequired(this.ctx);
     }
     if (
       changed((s) => [
@@ -694,10 +730,10 @@ export class WelcomeScreenLogic extends Logic<
         s.state.currentWebViewUrl,
       ])
     ) {
-      this.handleInitialNativeAuthRouting();
+      handleInitialNativeAuthRouting(this.ctx);
     }
     if (changed((s) => [s.currentAuthSession])) {
-      this.handleNativeAuthSessionBackendMismatch();
+      handleNativeAuthSessionBackendMismatch(this.ctx);
     }
     if (
       changed((s) => [
@@ -706,7 +742,7 @@ export class WelcomeScreenLogic extends Logic<
         s.state.childWebViewState,
       ])
     ) {
-      this.handleMissingChildAuthSession();
+      handleMissingChildAuthSession(this.ctx);
     }
     if (
       changed((s) => [
@@ -729,19 +765,6 @@ export class WelcomeScreenLogic extends Logic<
     }
   }
 
-  private setAuthWebViewState = (
-    value: StateUpdate<WelcomeScreenState["authWebViewState"]>,
-  ) => {
-    const authWebViewState = resolveStateUpdate(
-      this.state.authWebViewState,
-      value,
-    );
-    // A new auth web view starts on its own page.
-    if (authWebViewState !== this.state.authWebViewState) {
-      this.authWebViewNavigationUrl = null;
-    }
-    this.setState({ authWebViewState });
-  };
   cleanupTransientRequests = () => {
     clearMainWebViewReadyFallbackTimeout(this.ctx);
     for (const timeoutId of Object.values(
@@ -958,15 +981,16 @@ export class WelcomeScreenLogic extends Logic<
         const share = {
           id: placeholderId,
           apiUrl: getNativeApiUrl(this.base),
-          accountGeneration: this.shareAccountGeneration,
+          accountGeneration: this.ctx.share.shareAccountGeneration,
           cancelled: false,
         };
-        this.forwardSharedItems(
+        forwardSharedItems(
+          this.ctx,
           [{ kind: "image-placeholder", id: placeholderId }],
           share,
         );
         this.resetShareIntent();
-        void this.completeSharedImageUrl(sharedIntentUrl, share);
+        void completeSharedImageUrl(this.ctx, sharedIntentUrl, share);
         return;
       }
       if (
@@ -988,7 +1012,7 @@ export class WelcomeScreenLogic extends Logic<
           openDashboardInMainWebView(this.ctx);
         }
         if (sharedDashboardFileItems.length > 0) {
-          this.forwardSharedItems(sharedDashboardFileItems);
+          forwardSharedItems(this.ctx, sharedDashboardFileItems);
           this.resetShareIntent();
         }
         return;
@@ -1022,7 +1046,7 @@ export class WelcomeScreenLogic extends Logic<
         if (!this.state.currentWebViewUrl) {
           openDashboardInMainWebView(this.ctx);
         }
-        this.forwardSharedItems(sharedItems);
+        forwardSharedItems(this.ctx, sharedItems);
         this.resetShareIntent();
         return;
       }
@@ -1052,47 +1076,6 @@ export class WelcomeScreenLogic extends Logic<
       this.shareIntentRequest.cancel();
     };
   };
-  private injectForwardedSharePayload = () => {
-    const forwardedImageShare = this.forwardedImageShare;
-    if (forwardedImageShare && !this.isCurrentImageShare(forwardedImageShare)) {
-      if (
-        this.state.forwardedShareItems.some(
-          (item) => item.kind === "image-placeholder",
-        ) ||
-        this.lastInjectedShareNonce !== this.state.forwardedShareNonce
-      ) {
-        this.cancelSharedImage(forwardedImageShare);
-      } else {
-        this.forwardSharedItems([]);
-      }
-    }
-    const webView = this.webViewRef.current;
-    if (!this.state.isWebViewLoaded || !webView) {
-      return;
-    }
-    const nonce = this.state.forwardedShareNonce;
-    const items: MobileSharedPayloadItem[] = [
-      ...this.cancelledImageShareIds,
-    ].map((id) => ({ kind: "image-cancelled", id }));
-    if (nonce && this.lastInjectedShareNonce !== nonce) {
-      items.push(...this.state.forwardedShareItems);
-    }
-    const payload = buildMobileSharedPayload({ items, shareNonce: nonce });
-    if (!payload) {
-      return;
-    }
-    // Only a Memex page gets the shared items, never another site.
-    webView.injectJavaScript(
-      buildOriginGuardedScript(
-        new URL(getMobileDashboardUrl(this.base)).origin,
-        this.background.welcome.buildWebViewSharePayloadStorageScript({
-          sharedPayload: payload,
-        }),
-      ),
-    );
-    this.lastInjectedShareNonce = nonce ?? null;
-    this.cancelledImageShareIds.clear();
-  };
   private subscribeIncomingOAuthCallbacks = (): (() => void) => {
     return this.services.nativeLinking.subscribeToUrls((url) => {
       this.handleIncomingOAuthCallbackUrl(url);
@@ -1109,80 +1092,6 @@ export class WelcomeScreenLogic extends Logic<
     }
     this.handleIncomingOAuthCallbackUrl(callbackUrl);
   };
-  private startPendingSharedSaveRequest = () => {
-    if (!this.state.pendingSharedSaveUrl) {
-      return;
-    }
-    if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
-      return;
-    }
-    if (!getEffectiveNativeAuthSession(this.base)) {
-      setNativeShareSavePageLoadingState(this.base, null);
-      this.openAuthWebView("native-share-save-missing-shell-session", "child");
-      return;
-    }
-    const sharedSaveUrl = this.state.pendingSharedSaveUrl;
-    setPendingSharedSaveUrl(this.base, null);
-    void this.startNativeShareSaveRequest(sharedSaveUrl);
-  };
-  private handlePendingAuthRequired = () => {
-    if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
-      return;
-    }
-    const pendingAuthRequired = this.pendingAuthRequired;
-    this.pendingAuthRequired = null;
-    if (
-      !pendingAuthRequired ||
-      this.globalLogic.plugins.auth.state.currentAuthSession ||
-      this.globalLogic.plugins.auth.state.hasAuthSession
-    ) {
-      return;
-    }
-    this.openAuthWebView(
-      pendingAuthRequired.reason,
-      pendingAuthRequired.openerSurface,
-    );
-  };
-  private handleNativeAuthSessionBackendMismatch = () => {
-    if (
-      !getNativeAuthSession(this.base) ||
-      doesNativeAuthSessionMatchApiUrl(this.base)
-    ) {
-      return;
-    }
-    this.openAuthWebView("native-auth-session-backend-mismatch", "child");
-  };
-  private handleMissingChildAuthSession = () => {
-    if (
-      !this.state.childWebViewState ||
-      this.state.childWebViewState.error ||
-      this.globalLogic.plugins.auth.state.hasAuthSession == null ||
-      getEffectiveNativeAuthSession(this.base)
-    ) {
-      return;
-    }
-    this.openAuthWebView("child-webview-missing-shell-session", "child");
-  };
-  private handleInitialNativeAuthRouting = () => {
-    if (
-      shouldWaitForInitialShareIntent(this.ctx) ||
-      this.state.childWebViewState ||
-      this.state.pendingSharedSaveUrl ||
-      this.state.nativeShareSavePageLoadingState ||
-      this.state.saveUrlRequestFailureState
-    ) {
-      return;
-    }
-    if (initialSharedUrl(this.ctx) || getRawOAuthCallbackUrl(this.base)) {
-      return;
-    }
-    if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
-      return;
-    }
-    if (!this.state.currentWebViewUrl) {
-      openDashboardInMainWebView(this.ctx);
-    }
-  };
   private subscribeMobileBackHandler = (): (() => void) => {
     return this.services.nativeInteraction.subscribeToHardwareBackPress(
       this.handleHardwareBackPress,
@@ -1191,12 +1100,15 @@ export class WelcomeScreenLogic extends Logic<
   /** Closes the visible page's topmost overlay first, then navigates back. */
   private handleHardwareBackPress = (): boolean => {
     if (this.state.childWebViewState && this.state.sidebarPanel.isOpen) {
-      if (this.isSidebarViewReady && this.sidebarViewHasOpenOverlay) {
+      if (
+        this.ctx.sidebar.isSidebarViewReady &&
+        this.ctx.sidebar.sidebarViewHasOpenOverlay
+      ) {
         dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
           type: MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
         });
       } else {
-        this.closeSidebarPanel();
+        closeSidebarPanel(this.ctx);
       }
       return true;
     }
@@ -1214,163 +1126,6 @@ export class WelcomeScreenLogic extends Logic<
     return this.handleMobileBackNavigationRequest({
       consumeUnhandled: false,
     });
-  };
-  private getForwardedSharePayload(state: Readonly<WelcomeScreenState>) {
-    if (
-      this.forwardedImageShare &&
-      !this.isCurrentImageShare(this.forwardedImageShare)
-    ) {
-      return null;
-    }
-    return buildMobileSharedPayload({
-      items: state.forwardedShareItems,
-      shareNonce: state.forwardedShareNonce,
-    });
-  }
-  private getAuthSessionCompletionKey = (session: AuthSessionPayload): string =>
-    `${session.accessToken}:${session.refreshToken}:${session.expiresAt ?? ""}`;
-  completeAuthWebViewSignIn = (session: AuthSessionPayload) => {
-    const sessionKey = this.getAuthSessionCompletionKey(session);
-    this.lastAuthSessionAcceptedAt = Date.now();
-    this.setAuthWebViewState(null);
-    if (this.lastCompletedAuthWebViewSessionKey !== sessionKey) {
-      this.lastCompletedAuthWebViewSessionKey = sessionKey;
-    }
-  };
-  hasRecentlyAcceptedAuthSession = () => {
-    return (
-      this.lastAuthSessionAcceptedAt > 0 &&
-      Date.now() - this.lastAuthSessionAcceptedAt < POST_AUTH_SESSION_SETTLE_MS
-    );
-  };
-  shouldKeepNativeSessionDuringAuthSettle = () => {
-    return (
-      getNativeAuthSession(this.base) != null &&
-      (this.hasRecentlyAcceptedAuthSession() ||
-        this.globalLogic.plugins.auth.state.currentUserId != null)
-    );
-  };
-  shouldSuppressAuthPromptForNativeSession = (reason?: string) => {
-    return (
-      (reason == null || INVALID_NATIVE_AUTH_SESSION_REASONS.has(reason)) &&
-      this.shouldKeepNativeSessionDuringAuthSettle()
-    );
-  };
-  shouldIgnoreStaleEmptyAuthSessionSync = (reason?: string) => {
-    return this.shouldSuppressAuthPromptForNativeSession(reason);
-  };
-  forwardSharedItems = (
-    sharedItems: MobileSharedPayloadItem[],
-    imageShare: ForwardedImageShare | null = null,
-  ) => {
-    this.forwardedImageShare = imageShare;
-    this.setState({
-      forwardedShareItems: sharedItems,
-      forwardedShareNonce: createMobileSaveUrlRequestId(),
-    });
-  };
-  private getImageShareAccountId(): string | null {
-    const session = getEffectiveNativeAuthSession(this.base);
-    return session ? getJwtSubject(session.accessToken) : null;
-  }
-  private isCurrentImageShare(share: ForwardedImageShare): boolean {
-    return (
-      !share.cancelled &&
-      share.apiUrl === getNativeApiUrl(this.base) &&
-      share.accountGeneration === this.shareAccountGeneration
-    );
-  }
-  private cancelSharedImage(share: ForwardedImageShare): void {
-    if (share.cancelled) return;
-    share.cancelled = true;
-    this.cancelledImageShareIds.add(share.id);
-    if (this.forwardedImageShare === share) {
-      this.forwardSharedItems([]);
-    }
-  }
-  private async completeSharedImageUrl(
-    url: string,
-    share: ForwardedImageShare,
-  ): Promise<void> {
-    // Resetting the share intent cancels its read. The upload still owns
-    // the placeholder until it finishes or the destination changes.
-    const signal = this.signal;
-    if (!this.isCurrentImageShare(share)) {
-      this.cancelSharedImage(share);
-      this.injectForwardedSharePayload();
-      return;
-    }
-    const userId = this.getImageShareAccountId();
-    let item: Extract<MobileSharedPayloadItem, { kind: "image" | "url" }>;
-    try {
-      item = await this.saveSharedImageUrlForDashboard(url, share.id, share);
-    } catch (error) {
-      this.services.errorHandling.captureError(error, {
-        context: "mobile-share:image-url-save",
-        errorClass: "yellow",
-      });
-      item = { kind: "url", value: url, placeholderId: share.id };
-    }
-    if (signal.aborted) return;
-    if (!this.isCurrentImageShare(share)) {
-      this.cancelSharedImage(share);
-      this.injectForwardedSharePayload();
-      return;
-    }
-    this.forwardSharedItems(
-      [{ ...item, recipientUserId: userId ?? undefined }],
-      share,
-    );
-  }
-  saveSharedImageUrlForDashboard = async (
-    url: string,
-    placeholderId: string,
-    share?: ForwardedImageShare,
-  ): Promise<Extract<MobileSharedPayloadItem, { kind: "image" | "url" }>> => {
-    const authSession = getEffectiveNativeAuthSession(this.base);
-    if (!authSession) {
-      return { kind: "url", value: url, placeholderId };
-    }
-
-    const apiUrl = getNativeApiUrl(this.base);
-    const userId = getJwtSubject(authSession.accessToken);
-    const saveAuthSession = shouldRefreshNativeAuthSessionBeforeSave(
-      authSession,
-    )
-      ? await refreshNativeSaveSession(this.ctx, authSession)
-      : authSession;
-    if (
-      getEffectiveNativeAuthSession(this.base) !== saveAuthSession ||
-      getNativeApiUrl(this.base) !== apiUrl ||
-      (share && !this.isCurrentImageShare(share))
-    ) {
-      throw new Error("Your sign-in changed. Share the image again.");
-    }
-
-    const imageItem = await this.services.welcomeCloud.saveSharedImageUrl({
-      url,
-      functionsUrl: getNativeFunctionsUrl(this.base),
-      publishableKey: getNativePublishableKey(this.base),
-      authSession: saveAuthSession,
-    });
-
-    const currentAuth = getEffectiveNativeAuthSession(this.base);
-    if (
-      !currentAuth ||
-      getJwtSubject(currentAuth.accessToken) !== userId ||
-      getNativeApiUrl(this.base) !== apiUrl
-    ) {
-      throw new Error("Your sign-in changed. Share the image again.");
-    }
-
-    if (!imageItem) {
-      return { kind: "url", value: url, placeholderId };
-    }
-
-    return {
-      ...imageItem,
-      placeholderId,
-    };
   };
   showSharedFilePreparationLoader = () => {
     this.ctx.child.pendingChildWebViewOpen = null;
@@ -1409,8 +1164,8 @@ export class WelcomeScreenLogic extends Logic<
           : { id: createMobileSaveUrlRequestId(), url },
       pendingSharedSaveUrl: url,
     });
-    this.startPendingSharedSaveRequest();
-    this.nativeShareSaveCompletedForCurrentChild = false;
+    startPendingSharedSaveRequest(this.ctx);
+    this.ctx.save.nativeShareSaveCompletedForCurrentChild = false;
     this.ctx.child.pendingChildWebViewOpen = null;
     if (shouldSkipMobileSharePageTools(url)) {
       this.ctx.main.dashboardReturnState = null;
@@ -1444,34 +1199,6 @@ export class WelcomeScreenLogic extends Logic<
     });
     prepareChildRuntimeForUrl(this.ctx, url);
     setMainWebViewError(this.base, null);
-  };
-  scheduleNativeShareSaveReturn = () => {
-    if (this.state.sharedSavePage) return;
-    if (this.ctx.save.nativeShareSaveReturnTimeout) {
-      clearTimeout(this.ctx.save.nativeShareSaveReturnTimeout);
-    }
-    logMobileShareStartup("scheduling saved overlay hide", {
-      delayMs: MOBILE_SAVE_URL_SENT_PILL_MS,
-      savePageState: this.state.nativeShareSavePageLoadingState,
-      globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
-      hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(this.base) != null,
-    });
-    this.ctx.save.nativeShareSaveReturnTimeout = setTimeout(() => {
-      logMobileShareStartup("saved overlay hide fired", {
-        savePageState: this.state.nativeShareSavePageLoadingState,
-        hasChildWebViewState: this.state.childWebViewState != null,
-        savedUrlSource: this.state.childWebViewState?.savedUrlSource,
-        globalHasAuthSession:
-          this.globalLogic.plugins.auth.state.hasAuthSession,
-        hasNativeAuthSession: getNativeAuthSession(this.base) != null,
-        hasEffectiveNativeAuthSession:
-          getEffectiveNativeAuthSession(this.base) != null,
-      });
-      this.ctx.save.nativeShareSaveReturnTimeout = null;
-      setNativeShareSavePageLoadingState(this.base, null);
-    }, MOBILE_SAVE_URL_SENT_PILL_MS);
   };
   dispatchOAuthResult = (
     result: MobileOAuthBridgeResult,
@@ -1899,125 +1626,6 @@ export class WelcomeScreenLogic extends Logic<
       }
     }
   }
-  private finishSavedOnlyNativeShareSave = () => {
-    this.nativeShareSaveCompletedForCurrentChild = true;
-    resetChildContentScriptInjectionState(this.ctx);
-    if (this.ctx.save.nativeShareSaveReturnTimeout) {
-      clearTimeout(this.ctx.save.nativeShareSaveReturnTimeout);
-      this.ctx.save.nativeShareSaveReturnTimeout = null;
-    }
-    setChildRuntimeErrorMessage(this.base, null);
-    setNativeShareSavePageLoadingState(this.base, "saved");
-    setChildWebViewState(this.base, null);
-  };
-  finishNativeShareSaveRequest = (params: {
-    requestId: string;
-    errorMessage?: string;
-    errorCode?: string;
-    lifecycle?: { request: SaveUrlRequestState; signal: AbortSignal };
-  }) => {
-    const saveRequest = this.ctx.save.saveUrlRequests[params.requestId];
-    if (
-      !saveRequest ||
-      (params.lifecycle && params.lifecycle.request !== saveRequest)
-    ) {
-      return;
-    }
-    delete this.ctx.save.saveUrlRequests[params.requestId];
-    const timeoutId = this.ctx.save.saveUrlRequestTimeouts[params.requestId];
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-      delete this.ctx.save.saveUrlRequestTimeouts[params.requestId];
-    }
-    if (params.lifecycle?.signal.aborted) return;
-    const savedUrl = saveRequest.url;
-    if (
-      saveRequest.source === "native-share" &&
-      this.state.sharedSavePage?.requestId !== params.requestId
-    ) {
-      return;
-    }
-    const saveSucceeded = !params.errorMessage;
-    const childWebViewState = this.state.childWebViewState;
-    const shouldDriveSavePageLoadingState =
-      saveRequest.source === "native-share" ||
-      this.state.nativeShareSavePageLoadingState === "saving";
-    logMobileShareStartup("native share save finished", {
-      saveSucceeded,
-      source: saveRequest.source,
-      shouldDriveSavePageLoadingState,
-      hasChildWebViewState: childWebViewState != null,
-      childIsLoading: childWebViewState?.isLoading,
-      childIsRuntimeReady: childWebViewState?.isRuntimeReady,
-      savePageState: this.state.nativeShareSavePageLoadingState,
-      globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
-      hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(this.base) != null,
-      errorCode: params.errorCode,
-      errorMessage: params.errorMessage,
-    });
-    dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
-      type: MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
-      requestId: params.requestId,
-      url: savedUrl,
-      ok: saveSucceeded,
-      error: params.errorMessage,
-    });
-    if (!saveSucceeded) {
-      const finishFailure = () => {
-        if (shouldDriveSavePageLoadingState) {
-          setNativeShareSavePageLoadingState(this.base, null);
-        }
-        setChildWebViewState(this.base, (state) =>
-          applySaveUrlResultToChildWebViewState(state, {
-            url: savedUrl,
-            ok: false,
-            source: saveRequest.source,
-          }),
-        );
-        handleSaveUrlRequestFailure(this.ctx, {
-          requestId: params.requestId,
-          url: savedUrl,
-          errorMessage: params.errorMessage ?? "Saving this shared URL failed.",
-          errorCode: params.errorCode,
-        });
-      };
-      finishFailure();
-      return;
-    }
-    const finishSuccess = () => {
-      if (
-        saveRequest.source === "native-share" &&
-        shouldSkipMobileSharePageTools(savedUrl)
-      ) {
-        this.finishSavedOnlyNativeShareSave();
-        return;
-      }
-      if (saveRequest.source === "native-share") {
-        this.nativeShareSaveCompletedForCurrentChild = true;
-      }
-      if (shouldDriveSavePageLoadingState) {
-        setNativeShareSavePageLoadingState(this.base, "saved");
-        if (this.state.childWebViewState?.isRuntimeReady === true) {
-          this.scheduleNativeShareSaveReturn();
-        }
-      }
-      setChildWebViewState(this.base, (state) =>
-        state
-          ? applySaveUrlResultToChildWebViewState(state, {
-              url: savedUrl,
-              ok: true,
-              source: saveRequest.source,
-            })
-          : createSavedChildWebViewState(savedUrl),
-      );
-      this.childWebViewRef.current?.injectJavaScript(
-        buildMobileSavedUrlInjectionScript(savedUrl),
-      );
-    };
-    finishSuccess();
-  };
   connectSaveQueue = () => {
     const queue = this.background.linkSaveQueue;
     queue.configureAuth({
@@ -2043,7 +1651,7 @@ export class WelcomeScreenLogic extends Logic<
             processingRequestId: event.processingRequestId,
           },
         });
-        this.finishNativeShareSaveRequest({ requestId: event.id });
+        finishNativeShareSaveRequest(this.ctx, { requestId: event.id });
       } else if (event.type === "sent") {
         delete this.ctx.save.saveUrlRequests[event.id];
       }
@@ -2060,65 +1668,12 @@ export class WelcomeScreenLogic extends Logic<
   retryQueuedSave = async (id: string) => {
     await this.background.linkSaveQueue.retry(id);
   };
-  startNativeShareSaveRequest = async (url: string) => {
-    if (!getEffectiveNativeAuthSession(this.base)) return;
-    const activeSave = this.state.sharedSavePage;
-    if (
-      activeSave?.url === url &&
-      (activeSave.queued ||
-        (activeSave.requestId &&
-          this.ctx.save.saveUrlRequests[activeSave.requestId]))
-    )
-      return;
-    const requestId = createMobileSaveUrlRequestId();
-    const screenId = this.state.sharedSavePage?.id;
-    if (this.state.sharedSavePage?.url === url) {
-      this.setState({
-        sharedSavePage: { ...this.state.sharedSavePage, requestId },
-      });
-    }
-    setNativeShareSavePageLoadingState(this.base, "saving");
-    setSaveUrlRequestFailureState(this.base, null);
-    setChildRuntimeErrorMessage(this.base, null);
-    registerSaveUrlRequest(this.ctx, {
-      requestId,
-      url,
-      source: "native-share",
-      phase: "queued",
-    });
-    this.nativeShareSaveStartedAt = Date.now();
-    if (!shouldSkipMobileSharePageTools(url)) {
-      startMobileContentScriptCache(this.ctx);
-      setChildWebViewState(
-        this.base,
-        (state) => state ?? createInitialSharedUrlChildWebViewState(url),
-      );
-    }
-    const signal = this.signal;
-    try {
-      await this.background.linkSaveQueue.enqueue({ id: requestId, url });
-      if (signal.aborted || this.state.sharedSavePage?.id !== screenId) return;
-      this.setState({
-        sharedSavePage: this.state.sharedSavePage
-          ? { ...this.state.sharedSavePage, queued: true }
-          : null,
-        nativeShareSavePageLoadingState: "saved",
-      });
-    } catch (error) {
-      delete this.ctx.save.saveUrlRequests[requestId];
-      if (signal.aborted || this.state.sharedSavePage?.id !== screenId) return;
-      handleSaveUrlRequestFailure(this.ctx, {
-        requestId,
-        url,
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
   retryFailedSaveUrlRequest = () => {
     if (!this.state.saveUrlRequestFailureState) {
       return;
     }
-    void this.startNativeShareSaveRequest(
+    void startNativeShareSaveRequest(
+      this.ctx,
       this.state.saveUrlRequestFailureState.url,
     );
   };
@@ -2141,7 +1696,7 @@ export class WelcomeScreenLogic extends Logic<
           source: MOBILE_SAVE_URL_TOP_UP_SOURCE,
         });
         if (result.status === "purchased" || result.status === "restored") {
-          await this.startNativeShareSaveRequest(url);
+          await startNativeShareSaveRequest(this.ctx, url);
         } else if (result.status === "error") {
           throw new Error(
             result.error ?? "RevenueCat offer could not be opened",
@@ -2221,125 +1776,6 @@ export class WelcomeScreenLogic extends Logic<
     }
     refreshDashboardAfterLinkSave(this.ctx);
   };
-  openAuthWebView = (
-    reason?: string,
-    openerSurface: MobileBrowserWebViewSurface = "main",
-  ) => {
-    if (this.state.authWebViewState) {
-      return;
-    }
-    if (this.shouldSuppressAuthPromptForNativeSession(reason)) {
-      return;
-    }
-    const msSinceAcceptedSession = Date.now() - this.lastAuthSessionAcceptedAt;
-    const shouldBypassStaleAuthRequiredGuard =
-      reason != null && INVALID_NATIVE_AUTH_SESSION_REASONS.has(reason);
-    if (msSinceAcceptedSession < 4000 && !shouldBypassStaleAuthRequiredGuard) {
-      return;
-    }
-    if (
-      this.globalLogic.plugins.auth.state.currentAuthSession &&
-      !shouldBypassStaleAuthRequiredGuard
-    ) {
-      return;
-    }
-    if (shouldBypassStaleAuthRequiredGuard) {
-      this.lastAuthSessionAcceptedAt = 0;
-      this.lastCompletedAuthWebViewSessionKey = null;
-      this.globalLogic.plugins.auth.setNativeAuthSession(null);
-    }
-    if (this.globalLogic.plugins.auth.state.hasAuthSession == null) {
-      this.pendingAuthRequired = {
-        reason,
-        openerSurface,
-      };
-      return;
-    }
-    this.lastCompletedAuthWebViewSessionKey = null;
-    this.setAuthWebViewState({
-      url: getMobileAuthUrl(this.base),
-      openerSurface,
-      reason,
-    });
-  };
-  requestAuthFromWebViewSurface = (
-    reason: string | undefined,
-    openerSurface: MobileBrowserWebViewSurface,
-  ) => {
-    // No web view gets the native session: a Memex page signs in with
-    // its own origin's session, so a known session only closes the prompt.
-    if (this.shouldSuppressAuthPromptForNativeSession(reason)) {
-      if (getNativeAuthSession(this.base)) {
-        this.lastAuthSessionAcceptedAt = Date.now();
-        this.setAuthWebViewState(null);
-      }
-      return;
-    }
-    const isInvalidRuntimeAuthSession =
-      reason != null && INVALID_NATIVE_AUTH_SESSION_REASONS.has(reason);
-    if (
-      !isInvalidRuntimeAuthSession &&
-      getEffectiveNativeAuthSession(this.base)
-    ) {
-      this.lastAuthSessionAcceptedAt = Date.now();
-      this.setAuthWebViewState(null);
-      return;
-    }
-    this.openAuthWebView(reason, openerSurface);
-  };
-  getSavedPageContext = async (): Promise<SavedPageContext> => {
-    let authSession = getEffectiveNativeAuthSession(this.base);
-    const userId = this.globalLogic.plugins.auth.state.currentUserId;
-    if (!authSession || !userId)
-      throw new Error("Sign in to edit your saved link.");
-    if (shouldRefreshNativeAuthSessionBeforeSave(authSession)) {
-      authSession = await refreshNativeSaveSession(this.ctx, authSession);
-    }
-    return {
-      authSession,
-      userId,
-      apiUrl: getNativeApiUrl(this.base),
-      functionsUrl: getNativeFunctionsUrl(this.base),
-      publishableKey: getNativePublishableKey(this.base),
-    };
-  };
-  openSavedPageReader = () => {
-    if (
-      !this.state.sharedSavePage ||
-      !this.state.sharedSavePage.processingRequestId ||
-      this.state.childWebViewState?.isRuntimeReady !== true ||
-      this.state.nativeShareSavePageLoadingState !== "saved" ||
-      this.state.childRuntimeErrorMessage
-    )
-      return;
-    this.setState({
-      sharedSavePage: null,
-      nativeShareSavePageLoadingState: null,
-    });
-  };
-  canAnnotateSharedPage(state: Readonly<WelcomeScreenState>) {
-    return (
-      state.sharedSavePage != null &&
-      !shouldSkipMobileSharePageTools(state.sharedSavePage.url)
-    );
-  }
-  handleSavePageReturnToSourceApp = () => {
-    logMobileShareStartup("returning from native share save", {
-      platform: this.services.nativeRuntime.platform,
-      savePageState: this.state.nativeShareSavePageLoadingState,
-      hasChildWebViewState: this.state.childWebViewState != null,
-      currentWebViewUrl: this.state.currentWebViewUrl,
-      globalHasAuthSession: this.globalLogic.plugins.auth.state.hasAuthSession,
-      hasNativeAuthSession: getNativeAuthSession(this.base) != null,
-      hasEffectiveNativeAuthSession:
-        getEffectiveNativeAuthSession(this.base) != null,
-    });
-    if (this.ctx.save.nativeShareSaveReturnTimeout) {
-      clearTimeout(this.ctx.save.nativeShareSaveReturnTimeout);
-      this.ctx.save.nativeShareSaveReturnTimeout = null;
-    }
-    returnToDashboardFromSaveOverlay(this.ctx);
-  };
   handleMobileBackNavigationRequest = (
     options: { consumeUnhandled?: boolean } = {},
   ): boolean => {
@@ -2368,19 +1804,6 @@ export class WelcomeScreenLogic extends Logic<
     }
     return options.consumeUnhandled !== false;
   };
-  /** Like the main view: the auth modal's frame and top-level page on the instance origin. */
-  private isTrustedAuthWebViewMessage(event: WebViewMessageEvent): boolean {
-    const topLevelUrl =
-      this.authWebViewNavigationUrl ?? this.state.authWebViewState?.url;
-    return (
-      topLevelUrl != null &&
-      isSameOriginAsDashboard(
-        event.nativeEvent.url,
-        getMobileAuthUrl(this.base),
-      ) &&
-      isSameOriginAsDashboard(topLevelUrl, getMobileAuthUrl(this.base))
-    );
-  }
   /** A session report from a Memex page in the main or sidebar view. */
   private handleTrustedAuthSessionSync(
     message: Extract<
@@ -2391,13 +1814,13 @@ export class WelcomeScreenLogic extends Logic<
     setHasResolvedInitialAuthState(this.base, true);
     if (
       !message.session &&
-      this.shouldIgnoreStaleEmptyAuthSessionSync(message.reason)
+      shouldIgnoreStaleEmptyAuthSessionSync(this.ctx, message.reason)
     ) {
       return;
     }
     this.globalLogic.plugins.auth.setNativeAuthSession(message.session);
     if (message.session) {
-      this.completeAuthWebViewSignIn(message.session);
+      completeAuthWebViewSignIn(this.ctx, message.session);
       openPendingChildWebViewWithNativeSession(this.ctx, message.session);
     }
   }
@@ -2463,7 +1886,7 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_AUTH_REQUIRED_MESSAGE_TYPE) {
-      this.requestAuthFromWebViewSurface(message.reason, "main");
+      requestAuthFromWebViewSurface(this.ctx, message.reason, "main");
       return;
     }
     if (message.type === MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE) {
@@ -2635,7 +2058,7 @@ export class WelcomeScreenLogic extends Logic<
     }
   };
   handleAuthWebViewMessage = (event: WebViewMessageEvent) => {
-    if (!this.isTrustedAuthWebViewMessage(event)) {
+    if (!isTrustedAuthWebViewMessage(this.ctx, event)) {
       return;
     }
     const message = parseMobileWebViewBridgeMessage(event.nativeEvent.data);
@@ -2655,7 +2078,8 @@ export class WelcomeScreenLogic extends Logic<
         isInstanceSelectionRequestAllowed(
           this.ctx,
           event.nativeEvent.url,
-          this.authWebViewNavigationUrl ?? this.state.authWebViewState?.url,
+          this.ctx.auth.authWebViewNavigationUrl ??
+            this.state.authWebViewState?.url,
         )
       ) {
         void runInstanceSelection(this.ctx, message, "auth");
@@ -2674,7 +2098,7 @@ export class WelcomeScreenLogic extends Logic<
     if (message.type === MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE) {
       this.globalLogic.plugins.auth.setNativeAuthSession(message.session);
       if (message.session) {
-        this.completeAuthWebViewSignIn(message.session);
+        completeAuthWebViewSignIn(this.ctx, message.session);
         openPendingChildWebViewWithNativeSession(this.ctx, message.session);
       }
       return;
@@ -2809,7 +2233,7 @@ export class WelcomeScreenLogic extends Logic<
   handleAuthWebViewNavigationStateChange = (
     navigationState: WebViewNavigation,
   ) => {
-    this.authWebViewNavigationUrl = navigationState.url;
+    this.ctx.auth.authWebViewNavigationUrl = navigationState.url;
   };
   /**
    * Android delivers messages from every frame, ad iframes included, and
@@ -2901,7 +2325,8 @@ export class WelcomeScreenLogic extends Logic<
       case MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE:
       case MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE:
         // Bound to the document that sent it, whatever the page says.
-        this.sendToSidebarView(
+        sendToSidebarView(
+          this.ctx,
           {
             ...message,
             [MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD]:
@@ -2911,7 +2336,8 @@ export class WelcomeScreenLogic extends Logic<
         );
         return;
       case MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE:
-        this.sendToSidebarView(
+        sendToSidebarView(
+          this.ctx,
           {
             type: MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE,
             action: message.action,
@@ -2922,7 +2348,10 @@ export class WelcomeScreenLogic extends Logic<
         );
         // A sidebar view that is still loading opens its panel itself
         // once it runs the command; until then the page stays usable.
-        if (this.isSidebarViewReady && this.state.sidebarPanel.layout != null) {
+        if (
+          this.ctx.sidebar.isSidebarViewReady &&
+          this.state.sidebarPanel.layout != null
+        ) {
           this.setState({
             sidebarPanel: {
               ...this.state.sidebarPanel,
@@ -2983,12 +2412,13 @@ export class WelcomeScreenLogic extends Logic<
         : state,
     );
     if (this.state.nativeShareSavePageLoadingState === "saved") {
-      this.scheduleNativeShareSaveReturn();
+      scheduleNativeShareSaveReturn(this.ctx);
     }
   }
   private handleChildRuntimeBridgeReady() {
-    this.childPageHelperReadyDocumentKey = this.ctx.child.childDocumentKey;
-    this.sendPageHelperReadyToSidebarView();
+    this.ctx.child.childPageHelperReadyDocumentKey =
+      this.ctx.child.childDocumentKey;
+    sendPageHelperReadyToSidebarView(this.ctx);
     logMobileShareStartup("child runtime bridge ready", {
       childUrl: this.state.childWebViewState?.url,
       childNavigationUrl: this.state.childWebViewState?.navigationState?.url,
@@ -3164,8 +2594,8 @@ export class WelcomeScreenLogic extends Logic<
     this.ctx.child.childMainFrameUrl = event.nativeEvent.url;
     this.ctx.child.childMainFrameTitle = null;
     this.ctx.child.childDocumentKey = createMobileDocumentKey();
-    this.childPageHelperReadyDocumentKey = null;
-    this.clearPendingSidebarMessages();
+    this.ctx.child.childPageHelperReadyDocumentKey = null;
+    clearPendingSidebarMessages(this.ctx);
     // Keeps `childDocumentReadyState`: on Android the new document can
     // announce itself before this event, and its runtime injection must
     // still happen. The injection key skips a document that got it.
@@ -3369,7 +2799,8 @@ export class WelcomeScreenLogic extends Logic<
         ? getSupportedMobileOAuthProviderForUrl(request.url)
         : null;
     if (oauthProvider) {
-      this.requestAuthFromWebViewSurface(
+      requestAuthFromWebViewSurface(
+        this.ctx,
         `${surface}-webview-oauth-navigation`,
         surface,
       );
@@ -3492,10 +2923,6 @@ export class WelcomeScreenLogic extends Logic<
   handleSaveFeedbackOpenSupport = () => {
     void this.openSaveUrlFailureSupport();
   };
-  closeAuthWebView = () => {
-    this.ctx.child.pendingChildWebViewOpen = null;
-    this.setAuthWebViewState(null);
-  };
   closeImageFullscreen = () => {
     setImageFullscreenState(this.base, null);
   };
@@ -3512,279 +2939,6 @@ export class WelcomeScreenLogic extends Logic<
         : currentState,
     );
   };
-  /** The sidebar view's page on the instance origin, hosted or self-hosted. */
-  private get sidebarViewUrl() {
-    return buildMobileWebViewUrl(
-      this.services.nativeRuntime.getMobileWebAppUrl(MOBILE_SIDEBAR_PAGE_PATH),
-      { mobilePlatform: this.services.nativeRuntime.platform },
-    );
-  }
-  /**
-   * The sidebar view is trusted while the sending frame is on the instance
-   * origin and its top-level page, as native events report it, is the
-   * sidebar page. Android reports only the sender's origin.
-   */
-  private isTrustedSidebarViewMessage(event: WebViewMessageEvent): boolean {
-    return (
-      isSameOriginAsDashboard(
-        event.nativeEvent.url,
-        getMobileDashboardUrl(this.base),
-      ) &&
-      isMobileSidebarPageUrl(
-        this.sidebarViewNavigationUrl,
-        getMobileDashboardUrl(this.base),
-      )
-    );
-  }
-  /**
-   * Sends a page helper message to the sidebar view, or holds it until the
-   * sidebar view is ready. The queue is bounded; a full queue drops it.
-   */
-  private sendToSidebarView(
-    message: MobileSidebarRelayMessage | MobileSidebarCommandMessage,
-    length: number,
-  ) {
-    if (this.isSidebarViewReady) {
-      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", message);
-      return;
-    }
-    if (
-      this.pendingSidebarMessages.length >= MOBILE_SIDEBAR_QUEUE_MAX_MESSAGES ||
-      this.pendingSidebarMessagesLength + length >
-        MOBILE_SIDEBAR_QUEUE_MAX_LENGTH
-    ) {
-      return;
-    }
-    this.pendingSidebarMessages.push(message);
-    this.pendingSidebarMessagesLength += length;
-  }
-  private clearPendingSidebarMessages() {
-    this.pendingSidebarMessages = [];
-    this.pendingSidebarMessagesLength = 0;
-  }
-  /**
-   * Tells the sidebar view which page the website view shows, from native
-   * navigation state only. Sent when it changed since the last one.
-   */
-  private syncSidebarPageContext() {
-    const childWebViewState = this.state.childWebViewState;
-    if (!this.isSidebarViewReady || !childWebViewState) {
-      return;
-    }
-    const context: MobileSidebarPageContext = {
-      url: childPageUrl(this.ctx),
-      title: this.ctx.child.childMainFrameTitle,
-      documentKey: this.ctx.child.childDocumentKey,
-      canGoBack:
-        (childWebViewState.navigationState?.canGoBack ?? false) ||
-        this.ctx.main.dashboardReturnState != null,
-      canGoForward: childWebViewState.navigationState?.canGoForward ?? false,
-      isLoading: childWebViewState.isLoading,
-      savedUrl: childWebViewState.savedUrl ?? null,
-    };
-    const serializedContext = JSON.stringify(context);
-    if (serializedContext === this.lastSentSidebarPageContext) {
-      return;
-    }
-    this.lastSentSidebarPageContext = serializedContext;
-    dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
-      type: MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
-      context,
-    });
-  }
-  /**
-   * Tells a ready sidebar view that the current document's page helper is
-   * listening, after the page context of that document. A sidebar view that
-   * gets ready later hears it in `handleSidebarViewReady`.
-   */
-  private sendPageHelperReadyToSidebarView() {
-    if (
-      !this.isSidebarViewReady ||
-      this.childPageHelperReadyDocumentKey !== this.ctx.child.childDocumentKey
-    ) {
-      return;
-    }
-    this.syncSidebarPageContext();
-    dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
-      type: MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
-      documentKey: this.ctx.child.childDocumentKey,
-    });
-  }
-  private handleSidebarViewReady() {
-    this.isSidebarViewReady = true;
-    this.lastSentSidebarPageContext = null;
-    this.syncSidebarPageContext();
-    this.sendPageHelperReadyToSidebarView();
-    const pendingMessages = this.pendingSidebarMessages;
-    this.clearPendingSidebarMessages();
-    for (const message of pendingMessages) {
-      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", message);
-    }
-  }
-  /** A sidebar view that is not loaded or not open, and its queue. */
-  private resetSidebarView() {
-    this.isSidebarViewReady = false;
-    this.sidebarViewHasOpenOverlay = false;
-    this.sidebarViewNavigationUrl = null;
-    this.lastSentSidebarPageContext = null;
-    this.clearPendingSidebarMessages();
-    if (this.state.sidebarPanel.isOpen) {
-      this.setState({
-        sidebarPanel: { ...this.state.sidebarPanel, isOpen: false },
-      });
-    }
-  }
-  /** Without a website view there is no sidebar view and no page. */
-  private releaseSidebarViewWithoutChild = () => {
-    if (this.state.childWebViewState) {
-      return;
-    }
-    this.ctx.child.childMainFrameUrl = null;
-    this.ctx.child.childMainFrameTitle = null;
-    this.childPageHelperReadyDocumentKey = null;
-    this.resetSidebarView();
-  };
-  private applySidebarPanelRequest(message: MobileSidebarPanelMessage) {
-    if (message.layout === "side" && message.sideWidthPx == null) {
-      this.services.errorHandling.captureMessage(
-        "The sidebar view asked for a side panel without a width",
-        { context: "sidebar-view:panel" },
-      );
-      return;
-    }
-    this.setState({
-      sidebarPanel: {
-        isOpen: message.request === "open",
-        layout: message.layout,
-        sideWidthPx:
-          message.layout === "side" ? (message.sideWidthPx ?? null) : null,
-      },
-    });
-  }
-  /** Closes the panel and tells the sidebar view, which owns its own UI. */
-  private closeSidebarPanel() {
-    const panel = this.state.sidebarPanel;
-    this.setState({ sidebarPanel: { ...panel, isOpen: false } });
-    if (this.isSidebarViewReady && panel.layout) {
-      dispatchBrowserBridgeMessageToWebView(this.base, "sidebar", {
-        type: MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
-        request: "close",
-        layout: panel.layout,
-        sideWidthPx: panel.sideWidthPx ?? undefined,
-      });
-    }
-  }
-  /**
-   * Sends a sidebar view message to the website view only for the document
-   * it names, and only into the page at that document's native URL: a
-   * script injected during a navigation can run in the next document. A
-   * message dropped in an in-page URL change is sent again by the sidebar
-   * view on the new page context.
-   */
-  private relaySidebarMessageToChild(message: MobileSidebarRelayMessage) {
-    const pageUrl = childPageUrl(this.ctx);
-    if (
-      !pageUrl ||
-      getMobilePageBridgeDocumentKey(message) !==
-        this.ctx.child.childDocumentKey
-    ) {
-      return;
-    }
-    let script: string;
-    try {
-      if (new URL(pageUrl).origin === "null") {
-        return;
-      }
-      script = buildDocumentGuardedScript(
-        pageUrl,
-        buildMobileNativeBridgeDispatchScript(message),
-      );
-    } catch {
-      return;
-    }
-    injectJavaScriptIntoWebViewSurface(this.base, "child", script);
-  }
-  /** Links from the sidebar view open in the website view, or Memex viewer links in the main view. */
-  private openUrlFromSidebarView(params: {
-    url: string;
-    savedUrl?: string;
-    selectorId?: string;
-  }) {
-    if (!shouldOpenUrlInMobileWebViewBrowser(params.url)) {
-      return;
-    }
-    const viewerDestinationUrl = resolveMobileViewerDestinationUrl({
-      url: params.url,
-      dashboardUrl: getMobileDashboardUrl(this.base),
-    });
-    if (viewerDestinationUrl) {
-      closeChildWebView(this.ctx);
-      openUrlInMainWebView(this.ctx, viewerDestinationUrl, {
-        returnToDashboard: true,
-      });
-      return;
-    }
-    if (isYouTubeUrl(params.url)) {
-      updateMobileActionSidebarVisibility(this.ctx, true);
-    }
-    openUrlInChildWebView(this.ctx, params.url, {
-      savedUrl: params.savedUrl,
-      selectorId: params.selectorId,
-    });
-  }
-  /** Saves a web page the sidebar view asked for, with the native session. */
-  private runSidebarSaveUrlRequest(params: { requestId: string; url: string }) {
-    if (!isHttpUrl(params.url)) {
-      return;
-    }
-    registerSaveUrlRequest(this.ctx, {
-      requestId: params.requestId,
-      url: params.url,
-      source: "child-runtime",
-      phase: "sent",
-    });
-    setChildWebViewState(this.base, (state) =>
-      keepSaveUrlRequestPending(state, params.url, "child-runtime"),
-    );
-    void (async () => {
-      const authSession = getEffectiveNativeAuthSession(this.base);
-      if (!authSession) {
-        this.finishNativeShareSaveRequest({
-          requestId: params.requestId,
-          errorMessage: "Sign in required to save this URL.",
-        });
-        return;
-      }
-
-      const lifecycle = {
-        request: this.ctx.save.saveUrlRequests[params.requestId],
-        signal: this.signal,
-      };
-      try {
-        await this.background.welcome.saveSidebarPage({
-          url: params.url,
-          authSession,
-        });
-        this.finishNativeShareSaveRequest({
-          requestId: params.requestId,
-          lifecycle,
-        });
-      } catch (error) {
-        const errorCode =
-          error instanceof Error &&
-          typeof (error as Error & { errorCode?: unknown }).errorCode ===
-            "string"
-            ? (error as Error & { errorCode?: string }).errorCode
-            : undefined;
-        this.finishNativeShareSaveRequest({
-          requestId: params.requestId,
-          errorMessage: error instanceof Error ? error.message : String(error),
-          errorCode,
-          lifecycle,
-        });
-      }
-    })();
-  }
   /**
    * Messages from the sidebar view: the page relay, its panel, and the
    * trusted requests the in-page sidebar used to send. Taken only from the
@@ -3795,7 +2949,7 @@ export class WelcomeScreenLogic extends Logic<
     if (
       !this.state.childWebViewState ||
       data.length > MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH ||
-      !this.isTrustedSidebarViewMessage(event)
+      !isTrustedSidebarViewMessage(this.ctx, event)
     ) {
       return;
     }
@@ -3805,10 +2959,10 @@ export class WelcomeScreenLogic extends Logic<
     }
     switch (message.type) {
       case MOBILE_SIDEBAR_READY_MESSAGE_TYPE:
-        this.handleSidebarViewReady();
+        handleSidebarViewReady(this.ctx);
         return;
       case MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE:
-        this.applySidebarPanelRequest(message);
+        applySidebarPanelRequest(this.ctx, message);
         return;
       case MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE:
         if (isMobileShellColorThemeChangedEvent(message.event)) {
@@ -3818,11 +2972,11 @@ export class WelcomeScreenLogic extends Logic<
           );
           return;
         }
-        this.relaySidebarMessageToChild(message);
+        relaySidebarMessageToChild(this.ctx, message);
         return;
       case MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE:
       case MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE:
-        this.relaySidebarMessageToChild(message);
+        relaySidebarMessageToChild(this.ctx, message);
         return;
       case MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE:
         void this.globalLogic.plugins.auth.setWebAuthState({
@@ -3836,16 +2990,16 @@ export class WelcomeScreenLogic extends Logic<
         this.handleTrustedAuthSessionSync(message);
         return;
       case MOBILE_AUTH_REQUIRED_MESSAGE_TYPE:
-        this.requestAuthFromWebViewSurface(message.reason, "sidebar");
+        requestAuthFromWebViewSurface(this.ctx, message.reason, "sidebar");
         return;
       case MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE:
-        this.openUrlFromSidebarView(message);
+        openUrlFromSidebarView(this.ctx, message);
         return;
       case MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE:
         openExternalHttpUrl(this.ctx, message.url);
         return;
       case MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE:
-        this.runSidebarSaveUrlRequest(message);
+        runSidebarSaveUrlRequest(this.ctx, message);
         return;
       case MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE:
         void runNativeUpgrade(
@@ -3881,7 +3035,7 @@ export class WelcomeScreenLogic extends Logic<
         this.services.nativeInteraction.vibrate(message.pattern);
         return;
       case MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE:
-        this.sidebarViewHasOpenOverlay = message.hasOpenOverlay;
+        this.ctx.sidebar.sidebarViewHasOpenOverlay = message.hasOpenOverlay;
         return;
       case MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE:
         if (message.command === "back") {
@@ -3911,11 +3065,11 @@ export class WelcomeScreenLogic extends Logic<
   };
   /** A new sidebar document: it is not ready until it says so. */
   handleSidebarWebViewLoadStart = (event: WebViewNavigationEvent) => {
-    this.resetSidebarView();
-    this.sidebarViewNavigationUrl = event.nativeEvent.url;
+    resetSidebarView(this.ctx);
+    this.ctx.sidebar.sidebarViewNavigationUrl = event.nativeEvent.url;
   };
   handleSidebarNavigationStateChange = (navigationState: WebViewNavigation) => {
-    this.sidebarViewNavigationUrl = navigationState.url;
+    this.ctx.sidebar.sidebarViewNavigationUrl = navigationState.url;
   };
   /**
    * The sidebar view stays on its own page. Other web links open in the
@@ -3932,7 +3086,7 @@ export class WelcomeScreenLogic extends Logic<
       return true;
     }
     if (shouldOpenUrlInMobileWebViewBrowser(request.url)) {
-      this.openUrlFromSidebarView({ url: request.url });
+      openUrlFromSidebarView(this.ctx, { url: request.url });
     }
     return false;
   };
@@ -3940,7 +3094,7 @@ export class WelcomeScreenLogic extends Logic<
   handleSidebarOpenWindow = (event: WebViewOpenWindowEvent) => {
     const targetUrl = event.nativeEvent.targetUrl;
     if (targetUrl && shouldOpenUrlInMobileWebViewBrowser(targetUrl)) {
-      this.openUrlFromSidebarView({ url: targetUrl });
+      openUrlFromSidebarView(this.ctx, { url: targetUrl });
     }
   };
   handleSidebarWebViewRenderProcessGone = (
@@ -3951,7 +3105,7 @@ export class WelcomeScreenLogic extends Logic<
       `sidebar-view:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
       new Error("Sidebar WebView render process gone"),
     );
-    this.resetSidebarView();
+    resetSidebarView(this.ctx);
     this.setState({
       sidebarViewReloadKey: this.state.sidebarViewReloadKey + 1,
     });
@@ -3983,7 +3137,9 @@ export class WelcomeScreenLogic extends Logic<
             colorThemePreference: deps.globalState.colorThemePreference,
           }),
       });
-    const preloadScript = buildPreload(this.getForwardedSharePayload(state));
+    const preloadScript = buildPreload(
+      getForwardedSharePayload(this.ctx, state),
+    );
     const getWebViewUserAgent = (url: string | null | undefined) =>
       isNativeDesktop
         ? undefined
@@ -4129,8 +3285,8 @@ export class WelcomeScreenLogic extends Logic<
       saveUrlRequestFailureState: state.saveUrlRequestFailureState,
       saveUrlSentPillState: state.saveUrlSentPillState,
       sidebarInjectedJavaScriptBeforeContentLoaded,
-      sidebarViewUrl: this.sidebarViewUrl,
-      sidebarWebViewUserAgent: getWebViewUserAgent(this.sidebarViewUrl),
+      sidebarViewUrl: sidebarViewUrl(this.ctx),
+      sidebarWebViewUserAgent: getWebViewUserAgent(sidebarViewUrl(this.ctx)),
       syncShellThemeToWebViews: this.syncShellThemeToWebViews,
       webViewInjectedJavaScriptBeforeContentLoaded,
     };

@@ -1,12 +1,16 @@
+import type {
+  ForwardedImageShare,
+  MobileSidebarRelayMessage,
+  PendingChildWebViewOpen,
+  WelcomeScreenOperationBase,
+} from "./welcome-screen-state";
+import { type MobileSidebarCommandMessage } from "@app/common/features/mobile-browser/page-bridge-protocol";
 import {
+  MobileBrowserWebViewSurface,
   SaveUrlRequestState,
   ChildContentScriptInjectionAttempt,
 } from "../utils/screen-helpers";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import type {
-  PendingChildWebViewOpen,
-  WelcomeScreenOperationBase,
-} from "./welcome-screen-state";
 import { type MobileDashboardReturnState } from "./mobile-navigation-stack";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";
 
@@ -30,6 +34,8 @@ export interface WelcomeScreenSessions {
     childMainFrameTitle: string | null;
     childWebViewMountFrame: number | null;
     pendingChildWebViewOpen: PendingChildWebViewOpen | null;
+    /** The document whose page helper posted its bridge ready. */
+    childPageHelperReadyDocumentKey: string | null;
   };
   /** The main web view: its native URL, navigation, back state and ready state. */
   main: {
@@ -65,14 +71,40 @@ export interface WelcomeScreenSessions {
     saveUrlRequests: Record<string, SaveUrlRequestState>;
     saveUrlRequestTimeouts: Record<string, ReturnType<typeof setTimeout>>;
     saveUrlSentPillTimeout: ReturnType<typeof setTimeout> | null;
+    nativeShareSaveStartedAt: number;
+    nativeShareSaveCompletedForCurrentChild: boolean;
   };
   /** The sidebar view: its page, readiness and held messages. */
   sidebar: {
     sidebarVisibilityRequest: LatestRequest;
+    /** The sidebar view's top-level URL, from native events only. */
+    sidebarViewNavigationUrl: string | null;
+    isSidebarViewReady: boolean;
+    sidebarViewHasOpenOverlay: boolean;
+    pendingSidebarMessages: (
+      MobileSidebarRelayMessage | MobileSidebarCommandMessage
+    )[];
+    pendingSidebarMessagesLength: number;
+    lastSentSidebarPageContext: string | null;
   };
   /** Share intents, forwarded share items and image shares. */
   share: {
     hasResolvedInitialShareIntent: boolean;
+    lastInjectedShareNonce: string | null;
+    shareAccountGeneration: number;
+    forwardedImageShare: ForwardedImageShare | null;
+    cancelledImageShareIds: Set<string>;
+  };
+  /** The sign-in view and the auth prompt. */
+  auth: {
+    /** The auth web view's top-level page, as its navigation reports it. */
+    authWebViewNavigationUrl: string | null;
+    pendingAuthRequired: {
+      reason?: string;
+      openerSurface: MobileBrowserWebViewSurface;
+    } | null;
+    lastAuthSessionAcceptedAt: number;
+    lastCompletedAuthWebViewSessionKey: string | null;
   };
 }
 
@@ -101,6 +133,7 @@ export const createWelcomeScreenSessions = (
     childMainFrameTitle: null,
     childWebViewMountFrame: null,
     pendingChildWebViewOpen: null,
+    childPageHelperReadyDocumentKey: null,
   },
   main: {
     dashboardReturnState: null,
@@ -128,11 +161,29 @@ export const createWelcomeScreenSessions = (
     saveUrlRequests: {},
     saveUrlRequestTimeouts: {},
     saveUrlSentPillTimeout: null,
+    nativeShareSaveStartedAt: 0,
+    nativeShareSaveCompletedForCurrentChild: false,
   },
   sidebar: {
     sidebarVisibilityRequest: new LatestRequest(signal),
+    sidebarViewNavigationUrl: null,
+    isSidebarViewReady: false,
+    sidebarViewHasOpenOverlay: false,
+    pendingSidebarMessages: [],
+    pendingSidebarMessagesLength: 0,
+    lastSentSidebarPageContext: null,
   },
   share: {
     hasResolvedInitialShareIntent: false,
+    lastInjectedShareNonce: null,
+    shareAccountGeneration: 0,
+    forwardedImageShare: null,
+    cancelledImageShareIds: new Set<string>(),
+  },
+  auth: {
+    authWebViewNavigationUrl: null,
+    pendingAuthRequired: null,
+    lastAuthSessionAcceptedAt: 0,
+    lastCompletedAuthWebViewSessionKey: null,
   },
 });
