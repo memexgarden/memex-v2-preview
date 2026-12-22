@@ -21,10 +21,14 @@ import type {
   NotesListSourceContext,
   NotesSourceSelection,
 } from "./types";
+import { getSourceSelectionFromContext } from "./source-selection";
 import {
-  getSourceSelectionFromContext,
-  hasSourceContextChanged,
-} from "./source-selection";
+  getContentScopedNotesListState,
+  getInitialNotesListState,
+  getSharedNoteSourceContextOf,
+  getSharedNoteSourcesWithTitle,
+  shouldReloadNotesForInputs,
+} from "./utils/notes-list-state";
 import type {
   NotesListOperationCore,
   NotesListRequests,
@@ -169,76 +173,19 @@ export class NotesListLogic extends Logic<
   };
 
   protected onInputsChange(previous: NotesListProps): void {
-    if (!this.ready) {
-      return;
-    }
-    const shouldRefresh = (): boolean => {
-      if (previous.contentEntityId !== this.currentInputs.contentEntityId) {
-        return true;
-      }
-
-      if (
-        previous.forceLoadRequestKey !== this.currentInputs.forceLoadRequestKey
-      ) {
-        return true;
-      }
-
-      const oldSharedResourceId = previous.sourceContext?.sharedResourceId;
-      const newSharedResourceId =
-        this.currentInputs.sourceContext?.sharedResourceId;
-      const didDropSharedContext =
-        oldSharedResourceId != null &&
-        oldSharedResourceId.length > 0 &&
-        !newSharedResourceId;
-
-      if (didDropSharedContext) {
-        return false;
-      }
-
-      return hasSourceContextChanged(
-        previous.sourceContext,
-        this.currentInputs.sourceContext,
-      );
-    };
-    if (shouldRefresh()) {
+    if (
+      this.ready &&
+      shouldReloadNotesForInputs(previous, this.currentInputs)
+    ) {
       void this.reloadNotesForCurrentProps();
     }
   }
-  constructor(deps: NotesListDependencies & { initialInputs: NotesListProps }) {
-    const props = deps.initialInputs;
 
+  constructor(deps: NotesListDependencies & { initialInputs: NotesListProps }) {
     super({
       deps,
       plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
-      initialState: {
-        lastFocusedId: null,
-        shouldResetNewNoteEditor: false,
-        editModes: {},
-        isSearchOpen: {},
-        isTagPickerOpen: {},
-        editingEnabled: {},
-        isSourceDropdownOpen: false,
-        isExportDropdownOpen: false,
-        isExportCopied: false,
-        selectedSource: getSourceSelectionFromContext(props.sourceContext),
-        annotationRelatedAnnotationsFilter: "replies",
-        sharedNoteSources: [],
-        sharedNoteSourcesByContentEntityId: {},
-        sharedNoteSourcesContentEntityId: null,
-        sharedNoteSourcesLoadState: "pristine",
-        sharedNoteSourcesLoadError: null,
-        selectedSharedSourceNotesLoadState: "pristine",
-        selectedSharedSourceNotesLoadError: null,
-        unsavedNotesRetryState: "pristine",
-        unsavedNotesRetryError: null,
-        notesLoadState: "pristine",
-        notesLoadError: null,
-        restoreUnsavedNotesState: "pristine",
-        restoreUnsavedNotesError: null,
-        exportNotesState: "pristine",
-        exportNotesError: null,
-        succeededUnsavedNoteRetryIds: {},
-      },
+      initialState: getInitialNotesListState(deps.initialInputs),
     });
   }
 
@@ -305,44 +252,17 @@ export class NotesListLogic extends Logic<
     selectedSource?: NotesSourceSelection;
     preserveLoadState?: boolean;
   }) => {
-    const selectedSource =
-      params?.selectedSource ??
-      getSourceSelectionFromContext(this.currentInputs.sourceContext);
-    const contentEntityId = this.getResolvedContentEntityId();
-    const isAnnotationTarget = this.isCurrentContentEntityAnnotation();
-    const cachedSharedNoteSources =
-      this.state.sharedNoteSourcesByContentEntityId[contentEntityId] ?? [];
-    const sharedNoteSources = isAnnotationTarget
-      ? this.state.sharedNoteSources
-      : cachedSharedNoteSources;
-    const sharedNoteSourcesContentEntityId = isAnnotationTarget
-      ? this.state.sharedNoteSourcesContentEntityId
-      : sharedNoteSources.length > 0
-        ? contentEntityId
-        : null;
-    clearNotesExportCopiedFeedback(this.exportFeedback);
-    this.setState({
-      isSourceDropdownOpen: false,
-      isExportDropdownOpen: false,
-      isExportCopied: false,
-      selectedSource,
-      sharedNoteSources,
-      sharedNoteSourcesContentEntityId,
-      sharedNoteSourcesLoadState:
-        params?.preserveLoadState === true && sharedNoteSources.length > 0
-          ? "success"
-          : "pristine",
-      selectedSharedSourceNotesLoadState:
-        params?.preserveLoadState === true &&
-        selectedSource.type === "sharedResource"
-          ? "success"
-          : "pristine",
-      unsavedNotesRetryState: "pristine",
-      unsavedNotesRetryError: null,
-      sharedNoteSourcesLoadError: null,
-      selectedSharedSourceNotesLoadError: null,
-      succeededUnsavedNoteRetryIds: {},
+    const nextState = getContentScopedNotesListState({
+      state: this.state,
+      selectedSource:
+        params?.selectedSource ??
+        getSourceSelectionFromContext(this.currentInputs.sourceContext),
+      contentEntityId: this.getResolvedContentEntityId(),
+      isAnnotationTarget: this.isCurrentContentEntityAnnotation(),
+      preserveLoadState: params?.preserveLoadState === true,
     });
+    clearNotesExportCopiedFeedback(this.exportFeedback);
+    this.setState(nextState);
   };
 
   private canRestoreCurrentContentFromCache = (
@@ -425,51 +345,20 @@ export class NotesListLogic extends Logic<
     sharedResourceId: string,
     title?: string | null,
   ) => {
-    const nextTitle = title?.trim() || null;
-    const updateSources = (sources: SharedNoteSourceListItem[]) =>
-      sources.map((source) =>
-        source.sharedResourceId === sharedResourceId
-          ? { ...source, title: nextTitle }
-          : source,
-      );
-
-    this.setState({
-      sharedNoteSources: updateSources(this.state.sharedNoteSources),
-      sharedNoteSourcesByContentEntityId: Object.fromEntries(
-        Object.entries(this.state.sharedNoteSourcesByContentEntityId).map(
-          ([contentEntityId, sources]) => [
-            contentEntityId,
-            updateSources(sources),
-          ],
-        ),
-      ),
-    });
+    this.setState(
+      getSharedNoteSourcesWithTitle({
+        state: this.state,
+        sharedResourceId,
+        title,
+      }),
+    );
   };
 
   getSharedNoteSourceContext = (
     sharedResourceId: string,
     state = this.state,
-  ): NotesListSourceContext => {
-    const selectedSharedSource = state.sharedNoteSources.find(
-      (source) => source.sharedResourceId === sharedResourceId,
-    );
-
-    if (selectedSharedSource == null) {
-      return { sharedResourceId };
-    }
-
-    return {
-      sharedResourceId: selectedSharedSource.sharedResourceId,
-      authorUserIds: [
-        ...new Set([
-          selectedSharedSource.ownerUserId,
-          ...selectedSharedSource.participants
-            .filter((participant) => participant.role !== "viewer")
-            .map((participant) => participant.userId),
-        ]),
-      ],
-    };
-  };
+  ): NotesListSourceContext =>
+    getSharedNoteSourceContextOf(state.sharedNoteSources, sharedResourceId);
 
   getSelectedSharedResourceId = (): string | undefined => {
     return this.state.selectedSource.type === "sharedResource"
