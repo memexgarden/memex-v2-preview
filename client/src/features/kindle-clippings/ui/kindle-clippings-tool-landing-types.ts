@@ -20,7 +20,7 @@ import type {
   KindleClippingsDateFilterToPreset,
 } from "@/features/kindle-clippings/storage/import-state";
 
-export type ProcessStatus =
+type ProcessStatus =
   "pristine" | "restoring" | "parsing" | "enriching" | "success" | "error";
 
 export interface KindleClippingsDatePresetOption {
