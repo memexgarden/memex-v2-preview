@@ -3,20 +3,31 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { sleep } from "@/utils/sleep";
 import {
-  ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS,
-  DEFAULT_RIBBON_CLOSE_DELAY_MS,
-  DEFAULT_SHORTCUT_SAVE_RIBBON_VISIBLE_MS,
   SIDEBAR_MIN_WIDTH,
   type ActionRibbonPointerEvent,
 } from "./sidebar-constants";
 import {
-  completeActionRibbonDrag,
-  createActionRibbonDrag,
-  mergeVisibleActionRibbonOrder,
-  resetActionRibbonDragElement,
-  updateActionRibbonDrag,
-  type ActionRibbonDrag,
-} from "./action-ribbon-drag";
+  consumeActionRibbonClickSuppression,
+  createActionRibbonReorder,
+  endActionRibbonItemPointer,
+  finishActionRibbonReorder,
+  pointerDownActionRibbonItem,
+  pointerMoveActionRibbonItem,
+  previewActionRibbonOrder,
+  resetActionRibbonReorder,
+  startActionRibbonReorder,
+  type ActionRibbonReorderDeps,
+} from "./action-ribbon-reorder";
+import {
+  cancelShortcutSaveRibbonClose,
+  cancelSidebarRibbonClose,
+  closeSidebarRibbonNow,
+  createSidebarRibbonClose,
+  getRibbonRestoreMode,
+  revealShortcutSaveRibbon,
+  scheduleSidebarRibbonClose,
+  type SidebarRibbonCloseDeps,
+} from "./sidebar-ribbon-close";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { saveAskAiDisplayEffect } from "./ask-ai-display-save";
 import {
@@ -96,21 +107,10 @@ export class SidebarLogic extends Logic<
     targetElement?: HTMLElement;
     signal: AbortSignal;
   } | null = null;
-  private ribbonCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  private shortcutSaveRibbonCloseTimer: ReturnType<typeof setTimeout> | null =
-    null;
-  private shortcutSaveRibbonRestoreMode: Extract<
-    Mode,
-    "default" | "hidden"
-  > | null = null;
+  private ribbonClose = createSidebarRibbonClose();
   private resizeFrame = createSidebarResizeFrame();
   private dashboardQueue = createSidebarDashboardQueue();
-  private pendingActionRibbonOrder: ActionRibbonItemId[] | null = null;
-  private actionRibbonDrag: ActionRibbonDrag | null = null;
-  private suppressNextActionRibbonClick = false;
-  private actionRibbonClickSuppressionTimer: ReturnType<
-    typeof setTimeout
-  > | null = null;
+  private actionRibbonReorder = createActionRibbonReorder();
   private shouldReinitializeAfterLoad = false;
   private lastNotifiedMobileActionSidebarHidden: boolean | null = null;
   private lastConfiguredSidebarMode: "sideBySide" | "overlay" | undefined =
@@ -180,14 +180,18 @@ export class SidebarLogic extends Logic<
     });
   }
 
+  private reorderDeps(): ActionRibbonReorderDeps {
+    return {
+      reorder: this.actionRibbonReorder,
+      setState: (patch) => this.setState(patch),
+      cancelRibbonClose: this.cancelRibbonClose,
+      bgModules: this.deps.bgModules,
+      logger: this.deps.services.logger,
+    };
+  }
+
   startActionRibbonReorder = () => {
-    this.cancelRibbonClose();
-    if (this.actionRibbonClickSuppressionTimer != null) {
-      clearTimeout(this.actionRibbonClickSuppressionTimer);
-      this.actionRibbonClickSuppressionTimer = null;
-    }
-    this.suppressNextActionRibbonClick = true;
-    this.setState({ isActionRibbonDragging: true });
+    startActionRibbonReorder(this.reorderDeps());
   };
 
   clickActionRibbonButton = <
@@ -209,27 +213,14 @@ export class SidebarLogic extends Logic<
     onClick(event);
   };
 
-  consumeActionRibbonClickSuppression = () => {
-    if (!this.suppressNextActionRibbonClick) {
-      return false;
-    }
-
-    this.suppressNextActionRibbonClick = false;
-    if (this.actionRibbonClickSuppressionTimer != null) {
-      clearTimeout(this.actionRibbonClickSuppressionTimer);
-      this.actionRibbonClickSuppressionTimer = null;
-    }
-    return true;
-  };
+  consumeActionRibbonClickSuppression = () =>
+    consumeActionRibbonClickSuppression(this.actionRibbonReorder);
 
   previewActionRibbonOrder = (
     currentOrder: ActionRibbonItemId[],
     visibleOrder: ActionRibbonItemId[],
   ) => {
-    const nextOrder = mergeVisibleActionRibbonOrder(currentOrder, visibleOrder);
-
-    this.pendingActionRibbonOrder = nextOrder;
-    this.setState({ actionRibbonOrder: nextOrder });
+    previewActionRibbonOrder(this.reorderDeps(), currentOrder, visibleOrder);
   };
 
   pointerDownActionRibbonItem = (
@@ -238,68 +229,24 @@ export class SidebarLogic extends Logic<
     fullOrder: ActionRibbonItemId[],
     visibleOrder: ActionRibbonItemId[],
   ) => {
-    if (event.button !== 0 || this.actionRibbonDrag != null) {
-      return;
-    }
-    this.actionRibbonDrag = createActionRibbonDrag(
+    pointerDownActionRibbonItem(this.actionRibbonReorder, {
       event,
       itemId,
       fullOrder,
       visibleOrder,
-    );
-  };
-
-  pointerMoveActionRibbonItem = (event: ActionRibbonPointerEvent) => {
-    const drag = this.actionRibbonDrag;
-    if (drag == null || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    updateActionRibbonDrag(drag, event, {
-      onStartReorder: this.startActionRibbonReorder,
-      onPreviewOrder: (fullOrder, visibleOrder) => {
-        this.previewActionRibbonOrder(fullOrder, visibleOrder);
-        return this.pendingActionRibbonOrder ?? fullOrder;
-      },
     });
   };
 
+  pointerMoveActionRibbonItem = (event: ActionRibbonPointerEvent) => {
+    pointerMoveActionRibbonItem(this.reorderDeps(), event);
+  };
+
   endActionRibbonItemPointer = (event: ActionRibbonPointerEvent) => {
-    const drag = this.actionRibbonDrag;
-    if (drag == null || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    this.actionRibbonDrag = null;
-    if (!completeActionRibbonDrag(drag, event)) {
-      return;
-    }
-    void this.finishActionRibbonReorder();
+    endActionRibbonItemPointer(this.reorderDeps(), event);
   };
 
-  finishActionRibbonReorder = async () => {
-    this.actionRibbonClickSuppressionTimer = setTimeout(() => {
-      this.suppressNextActionRibbonClick = false;
-      this.actionRibbonClickSuppressionTimer = null;
-    }, ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS);
-    this.setState({ isActionRibbonDragging: false });
-    const order = this.pendingActionRibbonOrder;
-    if (order == null) {
-      return;
-    }
-
-    try {
-      await this.deps.bgModules.settings.updateActionRibbonOrder(order);
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed save of the ribbon order is logged also when the page has closed.
-      this.deps.services.logger.error("Failed to persist action ribbon order", {
-        error,
-      });
-    } finally {
-      if (this.pendingActionRibbonOrder === order) {
-        this.pendingActionRibbonOrder = null;
-        this.setState({ actionRibbonOrder: undefined });
-      }
-    }
-  };
+  finishActionRibbonReorder = () =>
+    finishActionRibbonReorder(this.reorderDeps());
 
   openDashboard = async () => {
     const openDashboard = (async () => {
@@ -488,20 +435,11 @@ export class SidebarLogic extends Logic<
     this.connectionRequest = null;
     this.pendingTagPickerRequest = null;
     this.cancelRibbonClose();
-    this.cancelShortcutSaveRibbonClose();
+    cancelShortcutSaveRibbonClose(this.ribbonClose);
     cleanupSidebarResize(this.resizeDeps());
     resetSidebarDashboardQueue(this.dashboardQueue);
     this.setState({ initialDashboardEventBatch: undefined });
-    this.pendingActionRibbonOrder = null;
-    if (this.actionRibbonDrag != null) {
-      resetActionRibbonDragElement(this.actionRibbonDrag);
-      this.actionRibbonDrag = null;
-    }
-    this.suppressNextActionRibbonClick = false;
-    if (this.actionRibbonClickSuppressionTimer != null) {
-      clearTimeout(this.actionRibbonClickSuppressionTimer);
-      this.actionRibbonClickSuppressionTimer = null;
-    }
+    resetActionRibbonReorder(this.actionRibbonReorder);
     this.deps.globalLogic.setSidebarOpen(false);
     this.updateHostLayout("overlay", SIDEBAR_MIN_WIDTH);
     for (const unsubscribe of this.eventUnsubscribes) {
@@ -605,7 +543,7 @@ export class SidebarLogic extends Logic<
       preloadSettingsUI(this.deps.bgModules.errorHandling);
       preloadSidebarDashboard(this.deps.bgModules.errorHandling);
     } else {
-      this.cancelShortcutSaveRibbonClose();
+      cancelShortcutSaveRibbonClose(this.ribbonClose);
     }
 
     this.setState({
@@ -629,83 +567,31 @@ export class SidebarLogic extends Logic<
     }
   };
 
-  scheduleRibbonClose = () => {
-    if (this.state.isAutoHighlightActive) {
-      return;
-    }
-    if (this.deps.globalLogic.state.isMobile) {
-      return;
-    }
-    this.cancelRibbonClose();
+  private ribbonCloseDeps(): SidebarRibbonCloseDeps & { signal: AbortSignal } {
+    return {
+      signal: this.connectionSignal,
+      ribbonClose: this.ribbonClose,
+      globalLogic: this.deps.globalLogic,
+      getState: () => this.state,
+      getInputs: () => this.currentInputs,
+      setMode: this.setMode,
+      closeTagPicker: this.closeTagPicker,
+    };
+  }
 
-    this.ribbonCloseTimer = setTimeout(() => {
-      const modeToRestore = this.shortcutSaveRibbonRestoreMode ?? "default";
-      if (!this.state.isTagPickerOpen && this.state.mode !== "hidden") {
-        this.setMode(modeToRestore);
-      }
-      this.ribbonCloseTimer = null;
-    }, this.currentInputs.ribbonCloseDelayMs ?? DEFAULT_RIBBON_CLOSE_DELAY_MS);
+  scheduleRibbonClose = () => {
+    scheduleSidebarRibbonClose(this.ribbonCloseDeps());
   };
 
   cancelRibbonClose = () => {
-    if (!this.ribbonCloseTimer) {
-      return;
-    }
-    clearTimeout(this.ribbonCloseTimer);
-    this.ribbonCloseTimer = null;
+    cancelSidebarRibbonClose(this.ribbonClose);
   };
 
-  private cancelShortcutSaveRibbonClose = () => {
-    if (this.shortcutSaveRibbonCloseTimer) {
-      clearTimeout(this.shortcutSaveRibbonCloseTimer);
-      this.shortcutSaveRibbonCloseTimer = null;
-    }
-    this.shortcutSaveRibbonRestoreMode = null;
-  };
-
-  private revealShortcutSaveRibbon = async (previousMode: Mode) => {
-    const signal = this.connectionSignal;
-    if (previousMode === "sidebar" || previousMode === "ribbon") {
-      return;
-    }
-
-    const restoreMode = previousMode === "hidden" ? "hidden" : "default";
-    this.cancelShortcutSaveRibbonClose();
-    await this.setMode("ribbon");
-    if (signal.aborted) {
-      return;
-    }
-    this.shortcutSaveRibbonRestoreMode = restoreMode;
-    this.shortcutSaveRibbonCloseTimer = setTimeout(() => {
-      this.shortcutSaveRibbonCloseTimer = null;
-
-      if (this.state.mode !== "ribbon" || this.state.isTagPickerOpen) {
-        if (this.state.mode !== "ribbon") {
-          this.shortcutSaveRibbonRestoreMode = null;
-        }
-        return;
-      }
-
-      const modeToRestore = this.shortcutSaveRibbonRestoreMode ?? "default";
-      this.shortcutSaveRibbonRestoreMode = null;
-      void this.setMode(modeToRestore);
-    }, this.currentInputs.shortcutSaveRibbonVisibleMs ?? DEFAULT_SHORTCUT_SAVE_RIBBON_VISIBLE_MS);
-  };
+  private revealShortcutSaveRibbon = (previousMode: Mode) =>
+    revealShortcutSaveRibbon(this.ribbonCloseDeps(), previousMode);
 
   closeRibbonImmediately = () => {
-    if (this.state.isAutoHighlightActive) {
-      return;
-    }
-    this.cancelRibbonClose();
-
-    if (this.state.isTagPickerOpen) {
-      this.closeTagPicker();
-      return;
-    }
-
-    if (this.state.mode === "ribbon" && !this.deps.globalLogic.state.isMobile) {
-      this.setMode(this.shortcutSaveRibbonRestoreMode ?? "default");
-    }
+    closeSidebarRibbonNow(this.ribbonCloseDeps());
   };
 
   setDisplayMode = async (mode: "sideBySide" | "overlay") => {
@@ -831,7 +717,7 @@ export class SidebarLogic extends Logic<
       this.state.mode === "ribbon" &&
       !this.deps.globalLogic.state.isMobile
     ) {
-      this.setMode(this.shortcutSaveRibbonRestoreMode ?? "default");
+      this.setMode(getRibbonRestoreMode(this.ribbonClose));
     }
   };
 
