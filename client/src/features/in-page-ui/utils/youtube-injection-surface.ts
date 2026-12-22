@@ -100,7 +100,7 @@ export function hasViewerYoutubeEmbedSurfaceMarker(doc: Document): boolean {
   );
 }
 
-export function getYoutubeInjectionLocation(viewerSourceUrl?: string) {
+function getYoutubeInjectionLocation(viewerSourceUrl?: string) {
   const sourceUrl =
     getCurrentViewerYoutubeInjectionIntegration()?.sourceUrl ?? viewerSourceUrl;
   if (!sourceUrl) return window.location;

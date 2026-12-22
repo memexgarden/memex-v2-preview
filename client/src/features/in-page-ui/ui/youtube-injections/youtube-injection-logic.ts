@@ -30,13 +30,13 @@ import { createYoutubePlayerButtonMount } from "./youtube-player-button-mount";
 import { createYoutubeInjectionPage } from "./youtube-injection-page";
 import type {
   YouTubeInjectionCore,
-  YouTubeInjectionLogicDeps,
+  YouTubeInjectionDeps,
   YouTubeInjectionLogicProps,
   YouTubeInjectionLogicState,
 } from "./youtube-injection-types";
 
 export class YouTubeInjectionLogic extends Logic<
-  YouTubeInjectionLogicDeps & { initialInputs: YouTubeInjectionLogicProps },
+  YouTubeInjectionDeps,
   YouTubeInjectionLogicState
 > {
   readonly viewIdentity = Symbol();
@@ -143,11 +143,7 @@ export class YouTubeInjectionLogic extends Logic<
     return true;
   }
 
-  constructor(
-    deps: YouTubeInjectionLogicDeps & {
-      initialInputs: YouTubeInjectionLogicProps;
-    },
-  ) {
+  constructor(deps: YouTubeInjectionDeps) {
     const props = deps.initialInputs;
 
     super({

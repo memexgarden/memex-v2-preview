@@ -1,10 +1,7 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { HighlightingTooltipLogicState } from "./floating-style-types";
-export type {
-  HighlightHistoryItem,
-  HighlightingTooltipLogicState,
-} from "./floating-style-types";
+export type { HighlightingTooltipLogicState } from "./floating-style-types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
   createMobileHotkeyDiagnosticRuntimeId,

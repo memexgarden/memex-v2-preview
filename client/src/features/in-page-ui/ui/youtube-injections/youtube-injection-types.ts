@@ -42,7 +42,7 @@ export interface YouTubeInjectionLogicState {
   playbackSpeed: number;
 }
 
-export interface YouTubeInjectionLogicDependencies extends ExtUIContextType<ContentScriptGlobalUILogic> {
+interface YouTubeInjectionLogicDependencies extends ExtUIContextType<ContentScriptGlobalUILogic> {
   viewerActionBarMountPoint?: HTMLElement | null;
   viewerSourceUrl?: string;
 }
