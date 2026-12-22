@@ -19,9 +19,9 @@ function pngFile(name: string, type = "image/png") {
   return new File([new Uint8Array([137, 80, 78, 71])], name, { type });
 }
 
-function pdfFile(name: string) {
+function pdfFile(name: string, type = "application/pdf") {
   return new File([new TextEncoder().encode("%PDF-1.4\n%%EOF")], name, {
-    type: "application/pdf",
+    type,
   });
 }
 
@@ -308,7 +308,7 @@ describe("DashboardLogic dropped files", () => {
       remote: drop.remote,
     });
 
-    await logic.uploadDroppedFiles([pdfFile("a.pdf"), pdfFile("b.PDF")]);
+    await logic.uploadDroppedFiles([pdfFile("a.pdf"), pdfFile("b.PDF", "")]);
 
     expect(emitted.at(-1)).toEqual({
       type: "showError",
