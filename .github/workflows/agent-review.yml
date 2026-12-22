@@ -112,7 +112,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
         with:
-          version: 12.29.0
+          version: 12.30.1
 
       # The install script of the package puts the program in its place, and
       # pnpm runs an install script only when a command allows it.
@@ -169,7 +169,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
         with:
-          version: 12.29.0
+          version: 12.30.1
 
       - name: Install Codex
         working-directory: ${{ runner.temp }}
