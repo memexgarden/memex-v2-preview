@@ -27,6 +27,7 @@ export interface AuthOperationContext {
   userStorage: Deps["storage"]["user"];
   errorHandling: Deps["services"]["errorHandling"];
   webExtension: Deps["services"]["webExtension"];
+  contentScriptRpcClient: Deps["contentScriptRpcClient"];
   optionsScriptRpcClient: Deps["optionsScriptRpcClient"];
   extensionSessionLinkStorage: Deps["extensionSessionLinkStorage"];
   extensionBrowser: Deps["extensionBrowser"];
@@ -38,7 +39,10 @@ export interface AuthOperationContext {
   extensionOAuth: ExtensionOAuthPlugin;
   sessionLink: ExtensionSessionLinkPlugin;
   userInitialization: UserInitializationPlugin;
-  events: { emitDetached(event: AuthBackgroundEvent): void };
+  events: {
+    emit(event: AuthBackgroundEvent): Promise<void>;
+    emitDetached(event: AuthBackgroundEvent): void;
+  };
   /** The tab of the current RPC call, read when the call starts. */
   callingTabId: number | undefined;
   /** The auth user since the start of the Logic. */

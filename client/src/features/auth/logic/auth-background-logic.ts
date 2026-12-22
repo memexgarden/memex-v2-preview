@@ -46,13 +46,28 @@ import {
   ensureLandingDemoUser,
   startLandingDemoConversionOnboarding,
 } from "../utils/landing-demo-sign-in";
-import { authenticationAction } from "../utils/authentication-action";
 import {
   authWithEmailAndPassword,
   convertAnonymousUserWithEmailAndPassword,
   signInWithPasswordOrChallenge,
   signInWithSecondFactor,
 } from "../utils/email-password-sign-in";
+import {
+  disableTwoFactor,
+  enableTwoFactor,
+  getTwoFactorStatus,
+  resetPasswordWithToken,
+  updateAnonymousEmail,
+  verifyTwoFactorEnrollment,
+} from "../utils/account-security";
+import { setCurrentUserEntitlementsInMemory } from "../utils/current-user-entitlements";
+import { markCurrentUserFeaturebaseSignedUp } from "../utils/mark-featurebase-signed-up";
+import {
+  dismissSelfServeMigration,
+  getSelfServeMigrationStatus,
+  preflightSelfServeMigration,
+  startSelfServeMigration,
+} from "../utils/self-serve-migration";
 import { AuthSessionPlugin } from "./auth-session-plugin";
 import { getCurrentAuthUser, startAuthSession } from "../utils/auth-session";
 import { CurrentUserPlugin } from "./current-user-plugin";
@@ -60,7 +75,6 @@ import { getCurrentUser, refreshCurrentUser } from "../utils/get-current-user";
 import { hydrateCurrentUserBootBundle } from "../utils/hydrate-boot-bundle";
 import { hydrateCurrentUser } from "../utils/hydrate-current-user";
 import type { AuthOperationContext } from "../utils/operation-context";
-import { readUserDoc } from "../utils/read-user-doc";
 import {
   claimTwitterBotAccount,
   completeOAuthFromCallbackUrl,
@@ -137,66 +151,22 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async preflightSelfServeMigration(params: { firebaseIdToken: string }) {
-    return this.deps.services.cloudFunctions.callFunction(
-      "self-serve-user-data-migration",
-      {
-        action: "preflight",
-        firebaseIdToken: params.firebaseIdToken,
-      },
-      {
-        skipJwtCheck: true,
-      },
-    );
+    return preflightSelfServeMigration(this.deps.services, params);
   }
   async startSelfServeMigration(params: { firebaseIdToken: string }) {
-    return this.deps.services.cloudFunctions.callFunction(
-      "self-serve-user-data-migration",
-      {
-        action: "start",
-        firebaseIdToken: params.firebaseIdToken,
-      },
-    );
+    return startSelfServeMigration(this.deps.services, params);
   }
   async getSelfServeMigrationStatus() {
-    return this.deps.services.cloudFunctions.callFunction(
-      "self-serve-user-data-migration",
-      {
-        action: "status",
-      },
-    );
+    return getSelfServeMigrationStatus(this.deps.services);
   }
   async dismissSelfServeMigration() {
-    return this.deps.services.cloudFunctions.callFunction(
-      "self-serve-user-data-migration",
-      {
-        action: "dismiss",
-      },
-    );
+    return dismissSelfServeMigration(this.deps.services);
   }
   async confirmAuth() {
     this.plugins.extensionOAuth.resolve();
   }
-  markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> => {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser) {
-      throw new Error("Unauthorized");
-    }
-    await this.deps.storage.user.updateUser(authUser.uid, {
-      featurebaseSignedUp: true,
-    });
-    const user = await readUserDoc(this.operationContext(), authUser);
-    if (!user) {
-      return null;
-    }
-    this.plugins.currentUser.setUser(user);
-    await this.plugins.currentUser.persist().catch(() => undefined);
-    this.events.emitDetached({
-      type: "authStateChanged",
-      user,
-      hasAuthSession: true,
-    });
-    return user;
-  };
+  markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> =>
+    markCurrentUserFeaturebaseSignedUp(this.operationContext());
   remoteInterface: AuthBackgroundRemoteInterface = {
     getCurrentAuthUser: this.getCurrentAuthUser,
     hydrateCurrentUserProfile: this.hydrateCurrentUserProfile,
@@ -298,6 +268,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       userStorage: storage.user,
       errorHandling: services.errorHandling,
       webExtension: services.webExtension,
+      contentScriptRpcClient: this.deps.contentScriptRpcClient,
       optionsScriptRpcClient: this.deps.optionsScriptRpcClient,
       extensionSessionLinkStorage: this.deps.extensionSessionLinkStorage,
       extensionBrowser: this.deps.extensionBrowser,
@@ -486,39 +457,19 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return signInWithSecondFactor(this.operationContext(), verification);
   }
   getTwoFactorStatus() {
-    return authenticationAction(
-      this.deps.services,
-      "Read two-factor settings",
-      () => this.deps.services.auth.getTwoFactorStatus(),
-    );
+    return getTwoFactorStatus(this.deps.services);
   }
   enableTwoFactor(password?: string) {
-    return authenticationAction(
-      this.deps.services,
-      "Enable two-factor authentication",
-      () => this.deps.services.auth.enableTwoFactor(password),
-    );
+    return enableTwoFactor(this.deps.services, password);
   }
   verifyTwoFactorEnrollment(code: string) {
-    return authenticationAction(
-      this.deps.services,
-      "Verify two-factor enrollment",
-      () => this.deps.services.auth.verifyTwoFactorEnrollment(code),
-    );
+    return verifyTwoFactorEnrollment(this.deps.services, code);
   }
   disableTwoFactor(password?: string) {
-    return authenticationAction(
-      this.deps.services,
-      "Disable two-factor authentication",
-      () => this.deps.services.auth.disableTwoFactor(password),
-    );
+    return disableTwoFactor(this.deps.services, password);
   }
   resetPasswordWithToken(token: string, password: string) {
-    return authenticationAction(
-      this.deps.services,
-      "Reset account password",
-      () => this.deps.services.auth.resetPasswordWithToken(token, password),
-    );
+    return resetPasswordWithToken(this.deps.services, token, password);
   }
   async fetchSignInMethodsForEmail(email: string) {
     return this.deps.services.auth.fetchSignInMethodsForEmail(email);
@@ -530,11 +481,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.services.auth.updatePassword(password);
   }
   async updateAnonymousEmail(email: string) {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser?.isAnonymous) {
-      throw new Error("Current user is not anonymous");
-    }
-    await this.deps.services.auth.updateEmail(email);
+    await updateAnonymousEmail(this.deps.services, email);
   }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
@@ -561,38 +508,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async setCurrentUserEntitlementsInMemory(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    if (!this.plugins.currentUser.user) {
-      return;
-    }
-    this.plugins.currentUser.setUser({
-      ...this.plugins.currentUser.user,
-      entitlements: entitlements ?? undefined,
-    });
-    await this.plugins.currentUser.persist();
-    await this.events.emit({
-      type: "authStateChanged",
-      user: this.plugins.currentUser.user,
-      hasAuthSession: true,
-    });
-    await this.broadcastCurrentUserEntitlementsToContentScripts(entitlements);
-  }
-  private async broadcastCurrentUserEntitlementsToContentScripts(
-    entitlements: UsageEntitlement | null,
-  ): Promise<void> {
-    const tabs = await this.deps.extensionBrowser.queryTabs().catch(() => []);
-    await Promise.allSettled(
-      tabs.flatMap((tab) => {
-        if (tab.id == null) {
-          return [];
-        }
-        return (async () => {
-          await this.deps
-            .contentScriptRpcClient({
-              tabId: tab.id,
-            })
-            .auth.setCurrentUserEntitlements(entitlements);
-        })();
-      }),
+    return setCurrentUserEntitlementsInMemory(
+      this.operationContext(),
+      entitlements,
     );
   }
   async signOut() {
