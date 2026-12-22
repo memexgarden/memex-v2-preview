@@ -218,5 +218,3 @@ export function createResultCardClicks(ctx: ResultCardClicksContext) {
     handleCardClickCapture,
   };
 }
-
-export type ResultCardClicks = ReturnType<typeof createResultCardClicks>;

@@ -7,7 +7,7 @@ import { CalendarIcon } from "@/features/icons";
 import { getNativeTitle } from "@/utils/native-title";
 import { formatDateTime } from "./utils/format-search-result-date";
 
-export interface ResultCardUploadState {
+interface ResultCardUploadState {
   status: "uploading" | "processing" | "failed" | "complete";
   progress: number;
   errorMessage?: string;

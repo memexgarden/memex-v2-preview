@@ -39,8 +39,6 @@ import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { getSocialPostDisplayText, SocialContent } from "./social-content";
 import { describeSocialPostTextBody } from "./social-text-body";
 import { GlobeIcon } from "@/features/icons";
-
-export { SocialContent } from "./social-content";
 const tweetRow = "flex box-border w-full min-w-0 min-h-21 items-stretch gap-3";
 
 export const renderSocialPostResultCardContent = (

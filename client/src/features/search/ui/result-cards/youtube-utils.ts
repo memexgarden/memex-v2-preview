@@ -243,15 +243,6 @@ export function getYoutubeChannelDirectBannerUrl(
   );
 }
 
-export function getYoutubeChannelCardAvatarUrl(
-  entity: YoutubeChannelContentEntity,
-): string | undefined {
-  return (
-    entity.media?.find((media) => media.type === "avatar")?.original_url ??
-    getYoutubeChannelLargestImageUrl(entity.avatar)
-  );
-}
-
 export function getYoutubeChannelCardBannerUrl(
   entity: YoutubeChannelContentEntity,
 ): string | undefined {

@@ -40,7 +40,7 @@ type SearchFilterSidebarLogicDependencies = FrontendLogicProps & {
   tagsStore: LogicStateStore<{ tagEntities: Record<string, TagEntity> }>;
 };
 
-export interface SearchFilterSidebarLogicProps {
+interface SearchFilterSidebarLogicProps {
   props: SearchFilterSidebarContentProps;
 }
 

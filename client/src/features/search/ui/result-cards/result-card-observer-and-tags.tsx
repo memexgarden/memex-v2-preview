@@ -188,7 +188,7 @@ export type ResultCardObservedState = {
   isSavingEntity?: boolean;
 };
 
-export type ResultCardObservedGlobalFields = {
+type ResultCardObservedGlobalFields = {
   contentEntities?: boolean;
   referencesByContentEntityId?: boolean;
   currentUserId?: boolean;

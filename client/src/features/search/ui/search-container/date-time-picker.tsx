@@ -37,17 +37,6 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
 } from "@/features/icons";
-
-export {
-  areSearchFilterDatesOnSameDay,
-  buildSearchFilterCalendarGrid,
-  formatSearchFilterDateValue,
-  formatSearchFilterDateTimeValue,
-  getCurrentSearchFilterDate,
-  parseSearchFilterDateValue,
-  parseSearchFilterDateTimeValue,
-  padDateTimeSegment,
-} from "./date-time-picker-utils";
 const selectOverlayDeps = {};
 
 const DATE_PICKER_WEEKDAY_LABELS = [

@@ -71,12 +71,6 @@ export type InitialSharedSearchState = Pick<
 
 export type SearchSnippet = string | { text: string; offset: number };
 
-export interface ResultUIState {
-  hoveringTagId?: string | null;
-  isTagPickerOpen?: boolean;
-  isImageLoading?: boolean;
-}
-
 export interface SearchLogicEvents {
   type: "stateChanged";
   state: SearchLogicState;
@@ -288,7 +282,7 @@ export interface SearchNotesViewState {
 }
 
 /** Requests, seeds and change callbacks a parent passes to the search component. */
-export interface SearchLogicRequestInputs {
+interface SearchLogicRequestInputs {
   initialSearchDefinition?: SharedSearchScopeDefinition;
   externalSearchDefinitionSeed?: {
     id: number;
@@ -320,7 +314,7 @@ export interface SearchLogicRequestInputs {
 }
 
 /** Values the search component derives during render for the Logic. */
-export interface SearchLogicRenderInputs {
+interface SearchLogicRenderInputs {
   availableViews?: ViewListItem[];
   contentEntities?: Record<string, ContentEntity>;
 }

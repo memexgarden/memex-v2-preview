@@ -29,7 +29,7 @@ import {
   WebMetadataLine,
 } from "./web-metadata-line";
 
-export const WebPreviewPlaceholder = ({
+const WebPreviewPlaceholder = ({
   entity,
   bgModules,
   runtimeConfig,

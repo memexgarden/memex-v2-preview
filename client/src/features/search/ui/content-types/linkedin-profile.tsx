@@ -48,7 +48,7 @@ const getLinkedInProfileAvatarUrl = (
     runtimeConfig,
   );
 
-export const LinkedInProfileContent = ({
+const LinkedInProfileContent = ({
   entity,
   query = "",
   snippets = [],

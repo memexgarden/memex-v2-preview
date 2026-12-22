@@ -1,4 +1,3 @@
-import { extractTextFromHtml } from "@app/common/utils/html-utils";
 import {
   ContentEntity,
   PageEntity,
@@ -18,8 +17,6 @@ import {
 } from "@app/common/features/search/utils";
 import type { SearchChunkMatchContext } from "@app/common/features/cloud-functions/services/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-
-export { extractTextFromHtml };
 
 export const FAVICON_IMAGE_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 183;
 const YOUTUBE_LOGO_URL = "/public/files/icons/youtube-logo.svg";
@@ -362,7 +359,5 @@ export function getFaviconCandidateSources(
     retryUnavailableFallbackSrcs: cloudFaviconUrl ? [cloudFaviconUrl] : [],
   };
 }
-export const getFaviconByUrl = (
-  url: string,
-  runtimeConfig: ImageUrlRuntimeConfig,
-) => getSharedFaviconByUrl(url, runtimeConfig);
+const getFaviconByUrl = (url: string, runtimeConfig: ImageUrlRuntimeConfig) =>
+  getSharedFaviconByUrl(url, runtimeConfig);

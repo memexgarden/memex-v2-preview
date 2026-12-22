@@ -9,7 +9,7 @@ export const getAnnotationJsonChildren = (node: JSONContent): JSONContent[] =>
 const getTrimmedTextValue = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
 
-export const isAnnotationReferenceNode = (node: JSONContent): boolean =>
+const isAnnotationReferenceNode = (node: JSONContent): boolean =>
   node.type === "memex-reference" || node.type === "memex-block-reference";
 
 const isMeaningfulAnnotationJsonNode = (node: JSONContent): boolean => {

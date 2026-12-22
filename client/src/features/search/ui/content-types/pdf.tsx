@@ -128,7 +128,7 @@ type ShrinkableTextBodyRenderProps = {
   isPreviewCollapsed?: boolean;
   collapsedTextLines?: number;
 };
-export const PDFContent = ({
+const PDFContent = ({
   entity,
   snippets = [],
   chunkMatches,

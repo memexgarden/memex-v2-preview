@@ -176,7 +176,7 @@ const normalizeBookCoverUrl = (
   }
   return trimmedCoverUrl;
 };
-export const BookContent = ({
+const BookContent = ({
   entity,
   snippets = [],
   chunkMatches,

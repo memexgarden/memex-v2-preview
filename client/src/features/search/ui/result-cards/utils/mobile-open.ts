@@ -133,7 +133,7 @@ export function openUrlViaNativeOptions(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export function getMobileWebViewBrowserUrl(url: string): string {
+function getMobileWebViewBrowserUrl(url: string): string {
   try {
     const parsed = new URL(url);
     const hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");

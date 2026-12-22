@@ -5,7 +5,7 @@ import { getFaviconUrl } from "../../utils";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 
 /** Marks the link that covers a result card; it stands for the card itself. */
-export const RESULT_CARD_LINK_ATTRIBUTE = "data-result-card-link";
+const RESULT_CARD_LINK_ATTRIBUTE = "data-result-card-link";
 
 export const isResultCardLinkTarget = (target: EventTarget | null): boolean =>
   target instanceof Element &&

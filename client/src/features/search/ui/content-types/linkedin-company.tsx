@@ -67,7 +67,7 @@ const getCompanyHandle = (
   return undefined;
 };
 
-export const LinkedInCompanyContent = ({
+const LinkedInCompanyContent = ({
   entity,
   query = "",
   snippets = [],

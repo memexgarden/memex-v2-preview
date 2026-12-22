@@ -22,10 +22,10 @@ export type SearchResultsGridLayout = {
 export const SEARCH_RESULTS_GRID_GAP_PX = 24;
 export const SEARCH_RESULTS_GRID_HORIZONTAL_PADDING_PX = 24;
 export const SEARCH_RESULTS_GRID_MIN_CARD_WIDTH_PX = 350;
-export const SEARCH_RESULTS_GRID_MAX_CARD_WIDTH_PX = 400;
+const SEARCH_RESULTS_GRID_MAX_CARD_WIDTH_PX = 400;
 const SEARCH_RESULTS_LIST_CARD_MAX_WIDTH_PX = 580;
 export const SEARCH_RESULTS_GRID_MIN_COLUMNS = 1;
-export const SEARCH_RESULTS_GRID_MAX_COLUMNS = 8;
+const SEARCH_RESULTS_GRID_MAX_COLUMNS = 8;
 export const SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX = 100;
 
 export const clampSearchResultsGridColumnCount = (value: number): number => {

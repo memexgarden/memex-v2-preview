@@ -149,5 +149,3 @@ export function createResultCardLongPress(ctx: ResultCardLongPressContext) {
     clearCardLongPressActionMenuTimeout,
   };
 }
-
-export type ResultCardLongPress = ReturnType<typeof createResultCardLongPress>;

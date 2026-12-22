@@ -21,15 +21,6 @@ export type LoadingRowSkeletonMediaSlotProps = {
   "data-result-card-media-slot"?: string;
 };
 
-export type SearchResultsLoadingSkeletonMediaProps = {
-  children?: ReactNode;
-  className?: string;
-  anchorToBottom: boolean;
-  hasCollapsedGap: boolean;
-  hasTopSpacing: boolean;
-  "data-result-card-media-slot"?: string;
-};
-
 // Module-level frames keep one component type across renders, so a skeleton
 // render with new layout props updates the shimmer nodes instead of
 // remounting them, which would restart their animation.
@@ -59,7 +50,7 @@ export const SearchResultsLoadingSkeletonGridCardFrame = ({
   />
 );
 
-export const SearchResultsLoadingSkeletonListCardFrame = ({
+const SearchResultsLoadingSkeletonListCardFrame = ({
   $viewMode: _viewMode,
   className,
   ...props

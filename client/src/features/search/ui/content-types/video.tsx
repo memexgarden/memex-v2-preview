@@ -38,7 +38,7 @@ type ShrinkableTextBodyRenderProps = {
   isPreviewCollapsed?: boolean;
   collapsedTextLines?: number;
 };
-export const VideoContent = ({
+const VideoContent = ({
   entity,
   showAuthorImageLoading = false,
   snippets = [],

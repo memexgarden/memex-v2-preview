@@ -153,5 +153,3 @@ export function createResultCardShortcuts(ctx: ResultCardShortcutsContext) {
     handleNotesShortcutClick,
   };
 }
-
-export type ResultCardShortcuts = ReturnType<typeof createResultCardShortcuts>;

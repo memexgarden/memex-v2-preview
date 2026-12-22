@@ -378,5 +378,3 @@ export function createResultCardCopy(ctx: ResultCardCopyContext) {
     clearCopyFeedbackTimeout,
   };
 }
-
-export type ResultCardCopy = ReturnType<typeof createResultCardCopy>;

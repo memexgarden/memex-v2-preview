@@ -88,9 +88,7 @@ const ReferenceHeaderIcon = ({
 };
 const selectorReferenceContentCache = new Map<string, JSONContent>();
 
-export const useStableSelectorReferenceContent = (
-  selectorId: string,
-): JSONContent => {
+const useStableSelectorReferenceContent = (selectorId: string): JSONContent => {
   const cached = selectorReferenceContentCache.get(selectorId);
   if (cached != null) {
     return cached;
@@ -115,7 +113,7 @@ export const useStableSelectorReferenceContent = (
   selectorReferenceContentCache.set(selectorId, content);
   return content;
 };
-export const SelectorContent = ({
+const SelectorContent = ({
   entity,
   query = "",
   contentEntitiesById,

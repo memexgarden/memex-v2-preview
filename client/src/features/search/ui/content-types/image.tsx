@@ -49,7 +49,7 @@ export const ImageWithLoading = (props: ImageWithLoadingProps) => {
   }
   return <ImageWithLoadingWithHook {...props} />;
 };
-export const ImageWithLoadingWithHook = (props: ImageWithLoadingProps) => {
+const ImageWithLoadingWithHook = (props: ImageWithLoadingProps) => {
   const { bgModules, services } = useUIContext();
   return (
     <ImageWithLoadingWithBgModules
@@ -59,7 +59,7 @@ export const ImageWithLoadingWithHook = (props: ImageWithLoadingProps) => {
     />
   );
 };
-export const ImageWithLoadingWithBgModules = ({
+const ImageWithLoadingWithBgModules = ({
   src,
   fallbackSrc,
   fallbackSrcs,
@@ -182,18 +182,18 @@ export type CachedImageProps = {
   sourceMode?: CachedImageSourceMode;
   bgModules?: ExtUIContextType["bgModules"];
 };
-export const DIRECT_IMAGE_RESOLVER_FALLBACK_DELAY_MS = 2500;
+const DIRECT_IMAGE_RESOLVER_FALLBACK_DELAY_MS = 2500;
 export const CachedImage = (props: CachedImageProps) => {
   if (props.bgModules != null) {
     return <CachedImageWithBgModules {...props} bgModules={props.bgModules} />;
   }
   return <CachedImageWithHook {...props} />;
 };
-export const CachedImageWithHook = (props: CachedImageProps) => {
+const CachedImageWithHook = (props: CachedImageProps) => {
   const { bgModules } = useUIContext();
   return <CachedImageWithBgModules {...props} bgModules={bgModules} />;
 };
-export const CachedImageWithBgModules = ({
+const CachedImageWithBgModules = ({
   src,
   fallbackSrc,
   fallbackSrcs,

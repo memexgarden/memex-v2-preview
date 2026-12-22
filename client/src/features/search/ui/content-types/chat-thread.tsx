@@ -13,7 +13,7 @@ import { ChatThreadReferencePreview } from "./chat-thread-reference-preview";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { MessagesSquareIcon } from "@/features/icons";
 
-export const ChatThreadContent = ({
+const ChatThreadContent = ({
   entity,
   query = "",
   isCompact = false,

@@ -17,7 +17,7 @@ const URL_PATTERN = /https?:\/\/[^\s<>"]*[^\s<>".,:;!?'")\]]/g;
 const MENTION_PATTERN = /(^|[^/\w])@([A-Za-z0-9_]{1,15})(?![A-Za-z0-9_])/g;
 
 /** Saved text sometimes holds escaped line breaks (`\n` as two characters). */
-export const normalizePlainText = (text: string): string =>
+const normalizePlainText = (text: string): string =>
   text.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n");
 
 const splitMentions = (

@@ -46,7 +46,7 @@ type ShrinkableTextBodyRenderProps = {
   collapsedTextLines?: number;
 };
 
-export const SubredditProfileContent = ({
+const SubredditProfileContent = ({
   entity,
   showAuthorImageLoading = false,
   query = "",

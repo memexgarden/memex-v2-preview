@@ -29,10 +29,7 @@ import {
   LinkedInContent,
   QuotedLinkedInPostCard,
 } from "./linkedin-post-content";
-export {
-  LinkedInProfileContent,
-  renderLinkedInProfileResultCardContent,
-} from "./linkedin-profile";
+export { renderLinkedInProfileResultCardContent } from "./linkedin-profile";
 const getLinkedInMediaUrl = (
   assetId: string,
   runtimeConfig: ContentTypeRenderParams["runtimeConfig"],

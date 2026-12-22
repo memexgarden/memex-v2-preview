@@ -74,9 +74,7 @@ export const SearchFilterSidebar = (props: SearchFilterSidebarProps) => {
     </ContextSidebarShell>
   );
 };
-export const SearchFilterSidebarContent = (
-  props: SearchFilterSidebarContentProps,
-) => {
+const SearchFilterSidebarContent = (props: SearchFilterSidebarContentProps) => {
   const context = useUIContext();
   const tagsStore = context.globalLogic.plugins.tags;
   const tagsState = useLogicState(tagsStore);

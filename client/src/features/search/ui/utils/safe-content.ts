@@ -131,11 +131,3 @@ const toDebugSnapshot = (
   }
   return objectResult;
 };
-
-export const getEntityDebugString = (entity: unknown): string => {
-  try {
-    return JSON.stringify(toDebugSnapshot(entity)) ?? "";
-  } catch {
-    return "[Debug serialization failed]";
-  }
-};

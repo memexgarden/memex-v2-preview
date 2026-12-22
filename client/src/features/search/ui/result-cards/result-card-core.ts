@@ -7,7 +7,7 @@ import type {
   ResultCardLogicState,
 } from "./logic-state";
 
-export type ResultCardDeps = { initialInputs: ResultCardLogicDependencies };
+type ResultCardDeps = { initialInputs: ResultCardLogicDependencies };
 
 /**
  * The parts of the ResultCardShellLogic that its modules use. The Logic owns

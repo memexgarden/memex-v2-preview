@@ -272,5 +272,3 @@ export function createResultCardDrag(ctx: ResultCardDragContext) {
     cancelGestures,
   };
 }
-
-export type ResultCardDrag = ReturnType<typeof createResultCardDrag>;

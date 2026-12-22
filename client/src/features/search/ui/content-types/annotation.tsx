@@ -47,7 +47,7 @@ export {
 } from "./row-media-placeholders";
 
 const STABLE_NOOP = () => {};
-export type ResultCardAnnotationHydrationState =
+type ResultCardAnnotationHydrationState =
   "idle" | "running" | "success" | "partial-error";
 type ShrinkableTextBodyRenderProps = {
   textBodyRef?: React.Ref<HTMLDivElement>;
@@ -55,7 +55,7 @@ type ShrinkableTextBodyRenderProps = {
   isPreviewCollapsed?: boolean;
   collapsedTextLines?: number;
 };
-export const AnnotationContent = ({
+const AnnotationContent = ({
   entity,
   query = "",
   contentEntitiesById: scopedContentEntities,

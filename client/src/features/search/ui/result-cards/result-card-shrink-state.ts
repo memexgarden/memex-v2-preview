@@ -461,7 +461,3 @@ export function createResultCardShrinkState(ctx: ResultCardShrinkStateContext) {
     clearCardHeightAnimationFrame,
   };
 }
-
-export type ResultCardShrinkState = ReturnType<
-  typeof createResultCardShrinkState
->;

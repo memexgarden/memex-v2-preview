@@ -1,7 +1,7 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 
-export interface AnnotationAuthorProfileLookup {
+interface AnnotationAuthorProfileLookup {
   loadPublicUserProfileById(userId: string): Promise<PublicUserProfile | null>;
 }
 

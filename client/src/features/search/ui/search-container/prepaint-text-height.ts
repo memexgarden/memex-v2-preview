@@ -83,7 +83,7 @@ export const computeLoadedGridResultCardHeight = (
   loadedGridCardHeightModel?.computeGridResultCardHeight(entity, context) ??
   null;
 
-export const warmLoadedGridCardHeights = (
+const warmLoadedGridCardHeights = (
   entities: ReadonlyArray<SearchResultEntity>,
   getContext: (entity: SearchResultEntity) => GridCardHeightModelContext,
 ): void => {

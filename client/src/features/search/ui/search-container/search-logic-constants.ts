@@ -3,9 +3,6 @@ export const PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS = new Set([
   "sidebar",
 ]);
 
-export const DASHBOARD_FILTER_SIDEBAR_FOLDING_STATE_STORAGE_KEY =
-  "dashboard-search-filter-sidebar-folding-state";
-
 export const TIME_RANGE_SEARCH_DEBOUNCE_MS = 1000;
 
 export const DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX = 550;

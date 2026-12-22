@@ -2,11 +2,9 @@ import type { BrowserStorageArea } from "@/features/local-storage/storage/types"
 
 export const DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY =
   "dashboard-search-view-mode";
-export const SEARCH_GRID_MAX_COLUMN_COUNT_STORAGE_KEY =
-  "search-grid-max-column-count";
-export const SEARCH_SELECTION_STORAGE_KEY = "selected-search-content-ids";
-export const MOBILE_PENDING_SHARE_STORAGE_KEY =
-  "memex-mobile-pending-share-url";
+const SEARCH_GRID_MAX_COLUMN_COUNT_STORAGE_KEY = "search-grid-max-column-count";
+const SEARCH_SELECTION_STORAGE_KEY = "selected-search-content-ids";
+const MOBILE_PENDING_SHARE_STORAGE_KEY = "memex-mobile-pending-share-url";
 
 export interface BrowserLocalStorageInterface {
   getItem(key: string): string | null;

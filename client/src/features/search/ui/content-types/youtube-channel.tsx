@@ -35,7 +35,7 @@ type YoutubeChannelProfileImageUrls = {
   bannerFallbackUrl?: string;
   bannerFallbackUrls?: string[];
 };
-export const getYoutubeChannelProfileImageUrls = (
+const getYoutubeChannelProfileImageUrls = (
   entity: YoutubeChannelContentEntity,
   runtimeConfig: ContentTypeRenderParams["runtimeConfig"],
 ): YoutubeChannelProfileImageUrls => {
@@ -70,7 +70,7 @@ export const getYoutubeChannelProfileImageUrls = (
       bannerFallbackUrls.length > 0 ? bannerFallbackUrls : undefined,
   };
 };
-export const YoutubeChannelBannerMedia = ({
+const YoutubeChannelBannerMedia = ({
   imageUrls,
   shouldResolveImages,
   bgModules,
@@ -100,7 +100,7 @@ export const YoutubeChannelBannerMedia = ({
     </div>
   );
 };
-export const YoutubeChannelContent = ({
+const YoutubeChannelContent = ({
   entity,
   runtimeConfig,
   showAuthorImageLoading = false,

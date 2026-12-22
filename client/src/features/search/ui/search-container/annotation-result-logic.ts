@@ -133,7 +133,7 @@ export interface SearchAnnotationResultLogicState {
   saveAnnotationError: string | null;
 }
 
-export interface SearchAnnotationResultLogicDependencies {
+interface SearchAnnotationResultLogicDependencies {
   globalLogic: ExtUIContextType["globalLogic"];
   globalState?: Pick<
     ExtUIContextType["globalState"],

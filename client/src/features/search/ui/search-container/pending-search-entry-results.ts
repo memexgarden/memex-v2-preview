@@ -37,7 +37,7 @@ const safeNormalizePendingUrl = (url: string): string => {
   }
 };
 
-export type BuildPendingSearchEntryParams = {
+type BuildPendingSearchEntryParams = {
   id: string;
   url: string;
   loadState: TaskState;
@@ -48,7 +48,7 @@ export type BuildPendingSearchEntryParams = {
   failedUrlInboxEntryId?: string;
 };
 
-export const buildPendingSearchEntryResult = (
+const buildPendingSearchEntryResult = (
   params: BuildPendingSearchEntryParams,
 ): SearchResultEntity => {
   const normalizedErrorMessage =
@@ -84,7 +84,7 @@ export const buildPendingSearchEntryResult = (
   } as SearchResultEntity;
 };
 
-export const matchesPendingSearchEntryResult = (params: {
+const matchesPendingSearchEntryResult = (params: {
   result: SearchResultEntity;
   ids: Set<string>;
   normalizedUrl?: string;
@@ -104,30 +104,7 @@ export const matchesPendingSearchEntryResult = (params: {
   );
 };
 
-export const upsertPendingSearchEntryResults = (
-  results: SearchResultEntity[],
-  params: BuildPendingSearchEntryParams & { previousId?: string },
-): SearchResultEntity[] => {
-  const pendingResult = buildPendingSearchEntryResult(params);
-  const idsToReplace = new Set(
-    [params.id, params.previousId].filter(
-      (id): id is string => typeof id === "string",
-    ),
-  );
-  const existingIndex = results.findIndex((result) =>
-    idsToReplace.has(result.id),
-  );
-
-  if (existingIndex === -1) {
-    return [pendingResult, ...results];
-  }
-
-  return results.map((result, index) =>
-    index === existingIndex ? pendingResult : result,
-  );
-};
-
-export const prependPendingSearchEntryResults = (
+const prependPendingSearchEntryResults = (
   results: SearchResultEntity[],
   entries: BuildPendingSearchEntryParams[],
 ): SearchResultEntity[] => {
@@ -151,7 +128,7 @@ export const prependPendingSearchEntryResults = (
   return [...built, ...remaining];
 };
 
-export const markPendingSearchEntryFailedInResults = (
+const markPendingSearchEntryFailedInResults = (
   results: SearchResultEntity[],
   params: {
     pendingId: string;
@@ -231,7 +208,7 @@ export const removePendingSearchEntryResults = (
   );
 };
 
-export const replacePendingSearchEntryResults = (
+const replacePendingSearchEntryResults = (
   results: SearchResultEntity[],
   params: {
     pendingId: string;

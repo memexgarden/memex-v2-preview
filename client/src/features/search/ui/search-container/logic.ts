@@ -10,12 +10,9 @@ export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
   SEARCH_RESULTS_GRID_GAP_PX,
   SEARCH_RESULTS_GRID_HORIZONTAL_PADDING_PX,
-  SEARCH_RESULTS_GRID_MAX_CARD_WIDTH_PX,
-  SEARCH_RESULTS_GRID_MAX_COLUMNS,
   SEARCH_RESULTS_GRID_MIN_CARD_WIDTH_PX,
   SEARCH_RESULTS_GRID_MIN_COLUMNS,
   calculateSearchResultsGridLayout,
-  clampSearchResultsGridColumnCount,
   type SearchResultsGridLayout,
 } from "./grid-layout";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
@@ -41,13 +38,6 @@ import type {
 } from "./search-logic-core";
 import { createSearchLogicRuntime } from "./search-logic-runtime";
 import { createSearchLogicParts } from "./search-logic-parts";
-// Tests import these from this module.
-export { SearchAnnotationResultLogic } from "./annotation-result-logic";
-export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
-export {
-  DEFAULT_COLLAPSED_FILTER_GROUPS,
-  DEFAULT_COLLAPSED_FILTER_SECTIONS,
-} from "./filter-sidebar-model";
 export { DEFAULT_SEARCH_RELEVANCE_THRESHOLD };
 export { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY };
 

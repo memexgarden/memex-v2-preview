@@ -60,7 +60,7 @@ export const describeListRowLineTextBody = (
  * own (profiles, videos, PDF abstracts): that element clips its overflow, so
  * the text body never overflows.
  */
-export const describeListRowClippedTextBody = (
+const describeListRowClippedTextBody = (
   params: SnippetParams,
 ): ResultCardTextBodyLayout | null =>
   hasSnippets(params) ? null : { kind: "never-clamped" };

@@ -3,12 +3,6 @@ import { buildAuthRedirectPath } from "@/features/auth/utils/post-auth-path";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 
-export const BROWSER_EXTENSION_DOWNLOAD_URL =
-  "https://chromewebstore.google.com/detail/memex/jafcdndekgfbdajgmkiogbjackacckdp";
-const IOS_APP_STORE_URL = "https://apps.apple.com/us/app/memex-go/id6759632078";
-const ANDROID_PLAY_STORE_URL =
-  "https://play.google.com/store/apps/details?id=garden.memex.mobile";
-
 export type SearchPreviewPromoId =
   "claim-twitter-account" | "install-capture-apps";
 
@@ -44,8 +38,4 @@ export function buildTwitterClaimOAuthRedirectUrl(search: string): string {
       search,
     }),
   );
-}
-
-export function buildMobileAppPromoUrl(platform: "ios" | "android"): string {
-  return platform === "ios" ? IOS_APP_STORE_URL : ANDROID_PLAY_STORE_URL;
 }

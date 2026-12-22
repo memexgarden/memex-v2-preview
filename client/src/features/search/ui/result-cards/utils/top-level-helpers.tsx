@@ -6,12 +6,9 @@ import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config"
 import {
   ChatThreadEntity,
   ContentEntity,
-  ImageContentEntity,
   PageEntity,
   SubstackPostEntity,
-  YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
 import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
 import {
   getChatMessageEditorContent,
@@ -25,15 +22,12 @@ import { detectContentType } from "@/utils/page-interactions";
 import { type ShortcutActionId } from "@app/common/features/users/types";
 import { decodeHTML } from "@app/common/utils/html-utils";
 import { createContext } from "react";
-import { buildLoadedContentEntityCacheEntries } from "@/ui-scripts/content-entity-cache";
 import {
   FAVICON_IMAGE_CACHE_TTL_MS,
   getFaviconCandidateSources,
 } from "../../../utils";
 import { SearchResultEntity } from "../../search-container/logic";
 import { SearchSnippet } from "../../search-container/search-logic-types";
-import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../constants";
-import { resolveEntityFromCache } from "../logic";
 import { CachedImage } from "../../content-types/image";
 import { isCollectionReferenceId } from "./annotation-reference-helpers";
 import {
@@ -50,11 +44,9 @@ export {
   getAnnotationEditorReferenceIds,
   getAnnotationReferencedContentMeasurementKey,
   getAnnotationResultContentReadinessKey,
-  isCollectionReferenceId,
   mergeReferenceIds,
 } from "./annotation-reference-helpers";
-export const STABLE_NOOP = () => {};
-export const SOCIAL_OR_VIDEO_PENDING_IMPORT_TYPES = new Set([
+const SOCIAL_OR_VIDEO_PENDING_IMPORT_TYPES = new Set([
   "youtube",
   "youtubeChannel",
   "twitter",
@@ -91,9 +83,6 @@ export {
   buildPublicProfileFallbackFromUserRecord,
 } from "./annotation-author-identity";
 export type SearchResultPreviewMode = "chunks" | "original-content";
-export const getUserAvatarFallbackColor = (userId: string): string => {
-  return getAnonymousUserColor(userId);
-};
 export const getPendingImportSkeletonVariant = (
   url: string,
 ): "web" | "social-video" =>
@@ -177,11 +166,6 @@ export const ReferenceHeaderIcon = ({
     />
   );
 };
-export const getCanonicalImageId = (
-  entity: ImageContentEntity & {
-    contentEntityId?: string;
-  },
-): string => entity.contentEntityId ?? entity.id;
 export const getStoredWebPreviewAssetContentId = (
   entity: (PageEntity | SubstackPostEntity) & {
     content_id?: string;
@@ -207,29 +191,6 @@ export const getTweetDisplayText = (entity: TweetContentEntity): string =>
   decodeHTML(entity.text)
     ?.replace(/https:\/\/t\.co\/\w+/g, "")
     .trim() ?? "";
-export const getMissingTwitterQuoteTweetContentId = (params: {
-  entity: ContentEntity;
-  contentEntitiesById: Record<string, ContentEntity>;
-}): string | null => {
-  if (!hasTwitterQuoteReference(params.entity)) {
-    return null;
-  }
-  const quoteTweetContentId = (params.entity as TweetContentEntity).quote_tweet;
-  if (!quoteTweetContentId) {
-    return null;
-  }
-  const quotedTweetEntity = resolveEntityFromCache(
-    params.contentEntitiesById,
-    quoteTweetContentId,
-  );
-  return quotedTweetEntity?.type === "twitter" ? null : quoteTweetContentId;
-};
-export const buildContentEntityCacheMap = (
-  entities: ContentEntity[],
-): Record<string, ContentEntity> =>
-  Object.fromEntries(buildLoadedContentEntityCacheEntries(entities));
-export const YOUTUBE_VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
-export const QUOTE_TWEET_ROOT_TEXT_LINE_CLAMP = SHRUNK_TEXT_LINES_WITH_MEDIA;
 export const shouldShowResultCardUnsortedPill = (params: {
   hasTags: boolean;
   disableActions?: boolean;
@@ -241,25 +202,6 @@ export const shouldShowResultCardUnsortedPill = (params: {
   !params.hasTags &&
   params.uploadStatusPill == null &&
   (!params.isFakeEntity || params.isCompletedPendingImage);
-export const PLACEHOLDER_YOUTUBE_PUBLISHED_AT_WINDOW_MS = 300000;
-export const isLikelyPlaceholderYoutubePublishedAt = (
-  entity: YoutubeContentEntity,
-): boolean => {
-  if (
-    typeof entity.published_at !== "number" ||
-    !Number.isFinite(entity.published_at)
-  ) {
-    return true;
-  }
-  const createdAt = entity.created_at;
-  if (typeof createdAt !== "number" || !Number.isFinite(createdAt)) {
-    return false;
-  }
-  return (
-    Math.abs(entity.published_at - createdAt) <=
-    PLACEHOLDER_YOUTUBE_PUBLISHED_AT_WINDOW_MS
-  );
-};
 export const trimNonEmptyString = (
   value?: string | null,
 ): string | undefined => {
@@ -283,7 +225,7 @@ export const getDisplayHost = (url: string | undefined): string | undefined => {
     return undefined;
   }
 };
-export const getMatchedSearchChunks = (
+const getMatchedSearchChunks = (
   chunkMatches?: SearchResultEntity["searchChunkMatches"],
 ) => {
   if (!chunkMatches?.length) {

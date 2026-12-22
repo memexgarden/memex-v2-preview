@@ -164,7 +164,7 @@ type ShrinkableTextBodyRenderProps = {
   isPreviewCollapsed?: boolean;
   collapsedTextLines?: number;
 };
-export const SubstackPublicationContent = ({
+const SubstackPublicationContent = ({
   entity,
   snippets = [],
   chunkMatches,

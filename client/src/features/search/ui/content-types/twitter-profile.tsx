@@ -93,7 +93,7 @@ const getTwitterProfileBannerUrls = (
     bannerFallbackUrls: remoteBannerUrl ? [remoteBannerUrl] : [],
   };
 };
-export const TwitterProfileBannerMedia = ({
+const TwitterProfileBannerMedia = ({
   entity,
   shouldResolveImages,
   bgModules,
@@ -126,7 +126,7 @@ export const TwitterProfileBannerMedia = ({
     </div>
   );
 };
-export const TwitterProfileContent = ({
+const TwitterProfileContent = ({
   entity,
   showAuthorImageLoading = false,
   query = "",

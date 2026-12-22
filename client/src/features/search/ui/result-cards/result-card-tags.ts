@@ -326,5 +326,3 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
     handleTagRemoveClick,
   };
 }
-
-export type ResultCardTags = ReturnType<typeof createResultCardTags>;
