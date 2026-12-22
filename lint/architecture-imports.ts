@@ -178,7 +178,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
         DOC +
         " (Class roles).",
       coreService:
-        "'{{feature}}' has a Core Service, so its {{from}}/ may depend on a Service of another feature only when that feature is {{allowed}}. " +
+        "'{{feature}}' and '{{target}}' both have a Core Service, and Core Services must not depend on each other. Coordinate them in a Logic class. " +
         DOC +
         " (Core Services).",
       ownService:
@@ -207,8 +207,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
     const allCore = [...templateCore, ...projectOptions.coreServiceFeatures];
     // Two Core Services that use each other start a cycle. This also keeps the
     // boundaries when a project lists each feature.
-    const hasCoreService = allCore.includes(file.feature);
-    const allowedCore = hasCoreService ? templateCore : allCore;
+    const allowedCore = allCore.includes(file.feature) ? templateCore : allCore;
     const ownFeatureServices: { node: Node; name: string }[] = [];
     const implemented = new Set<string | undefined>();
     const imports = importVisitors((node, source, names) => {
@@ -244,11 +243,13 @@ export const layerImports: Rule<ArchitectureOptions> = {
       ) {
         context.report({
           node,
-          messageId: hasCoreService ? "coreService" : "service",
+          messageId: allCore.includes(target.feature)
+            ? "coreService"
+            : "service",
           data: {
             from: file.role,
             feature: file.feature,
-            allowed: templateCore.join(", "),
+            target: target.feature,
           },
         });
         return;
