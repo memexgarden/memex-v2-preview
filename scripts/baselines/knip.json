@@ -246,11 +246,6 @@
         "useCSContext": {}
       }
     },
-    "client/src/features/core/live/ui/lazy-ui-modules.ts": {
-      "exports": {
-        "createLazyUIModule": {}
-      }
-    },
     "client/src/features/core/live/ui/options-script-context-provider.tsx": {
       "exports": {
         "OptionsContext": {}
