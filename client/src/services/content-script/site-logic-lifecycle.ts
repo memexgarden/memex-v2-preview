@@ -34,6 +34,7 @@ export function getSiteLogics(
     services.twitter,
     services.reddit,
     services.instagram,
+    services.xVideoSummary,
     services.arxiv,
     services.tiktok,
     services.linkedin,

@@ -1,6 +1,7 @@
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { getContentIdForUrl } from "@/utils/page-interactions";
 import { buildVideoTimestampSelector } from "@/features/media-transcription/utils/video-timestamp-note";
@@ -34,32 +35,43 @@ let previewPlayAnchorCount = 0;
 
 type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
-export class XVideoSummaryContentScriptLogic {
-  private observer: MutationObserver | null = null;
+type XVideoSummaryContentScriptLogicDeps = ContentScriptServicesDeps & {
+  assetService: TwitterVideoSummaryAssetServiceInterface;
+};
+
+export class XVideoSummaryContentScriptLogic extends Logic<
+  XVideoSummaryContentScriptLogicDeps,
+  Record<string, never>
+> {
   private memexLogoUrl: string;
-  private events?: EventEmitter<ExtUIEvent>;
+  private uiEvents?: EventEmitter<ExtUIEvent>;
   private globalReader?: VideoSummaryGlobalReader;
   private memexLogoSvgPromise: Promise<SVGSVGElement | null> | null = null;
   private unsubscribeEvents: (() => void) | null = null;
 
-  constructor(
-    private deps: ContentScriptServicesDeps,
-    private readonly assetService: TwitterVideoSummaryAssetServiceInterface,
-  ) {
+  constructor(deps: XVideoSummaryContentScriptLogicDeps) {
+    super({ deps, initialState: {} });
     this.memexLogoUrl = this.deps.webExtAPIs.runtime.getURL(
       ICON_EXT_PATH_REGISTRY.memexLogoSolid ?? "",
     );
-    this.setup();
   }
 
   attachEvents(
     events: EventEmitter<ExtUIEvent>,
     globalReader: VideoSummaryGlobalReader,
   ): void {
-    this.events = events;
+    this.uiEvents = events;
     this.globalReader = globalReader;
+    this.listenToUiEvents();
+  }
+
+  private listenToUiEvents(): void {
     this.unsubscribeEvents?.();
-    this.unsubscribeEvents = events.listen((event) => {
+    if (!this.uiEvents) {
+      return;
+    }
+
+    this.unsubscribeEvents = this.listen(this.uiEvents, (event) => {
       if (event.type === "videoActionRequested") {
         if (
           !(event.targetElement instanceof HTMLButtonElement) ||
@@ -95,30 +107,25 @@ export class XVideoSummaryContentScriptLogic {
     });
   }
 
-  dispose(): void {
-    this.deps.document.removeEventListener("DOMContentLoaded", this.initialize);
-    this.observer?.disconnect();
-    this.observer = null;
-    this.unsubscribeEvents?.();
-    this.unsubscribeEvents = null;
-  }
-
-  private setup(): void {
+  protected override async onInitialize(): Promise<void> {
+    this.listenToUiEvents();
     if (!this.shouldRun()) {
       return;
     }
 
     if (this.deps.document.body) {
-      this.initialize();
+      this.startButtonInjection();
       return;
     }
 
-    this.deps.document.addEventListener("DOMContentLoaded", this.initialize, {
-      once: true,
-    });
+    this.deps.document.addEventListener(
+      "DOMContentLoaded",
+      this.startButtonInjection,
+      { once: true, signal: this.signal },
+    );
   }
 
-  private initialize = (): void => {
+  private startButtonInjection = (): void => {
     this.injectIntoPlayButtons(this.deps.document);
     this.setupMutationObserver();
   };
@@ -128,11 +135,11 @@ export class XVideoSummaryContentScriptLogic {
   }
 
   private setupMutationObserver(): void {
-    if (this.observer || !this.deps.document.body) {
+    if (!this.deps.document.body) {
       return;
     }
 
-    this.observer = new MutationObserver((mutations) => {
+    const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (
           mutation.type === "attributes" &&
@@ -148,11 +155,15 @@ export class XVideoSummaryContentScriptLogic {
       }
     });
 
-    this.observer.observe(this.deps.document.body, {
+    observer.observe(this.deps.document.body, {
       attributes: true,
       attributeFilter: ["aria-label"],
       childList: true,
       subtree: true,
+    });
+    // The abort disconnects at once, before later changes of the page.
+    this.signal.addEventListener("abort", () => observer.disconnect(), {
+      once: true,
     });
   }
 
@@ -233,7 +244,7 @@ export class XVideoSummaryContentScriptLogic {
   private openActionMenu(button: HTMLButtonElement): void {
     const video = findVideoForButton(button);
     const currentTime = video?.currentTime;
-    this.events?.emit({
+    this.uiEvents?.emit({
       type: "videoActionMenuRequested",
       targetElement: button,
       video,
@@ -250,14 +261,14 @@ export class XVideoSummaryContentScriptLogic {
       ? resolveTweetUrlForButton({ article, button })
       : null;
     if (!tweetUrl) {
-      this.events?.emit({
+      this.uiEvents?.emit({
         type: "showError",
         errorCategory: "yellow",
         message: "Could not find the X post for this video.",
       });
       return;
     }
-    this.events?.emit({
+    this.uiEvents?.emit({
       type: "sidebarOpen",
       route: "transcript",
       mode: "sidebar",
@@ -280,7 +291,7 @@ export class XVideoSummaryContentScriptLogic {
       )?.video ?? null;
     const button = video ? findButtonForVideo(video) : null;
     if (!video || !button || !Number.isFinite(video.currentTime)) {
-      this.events?.emit({
+      this.uiEvents?.emit({
         type: "showError",
         errorCategory: "yellow",
         message: "Could not find an X video on this page.",
@@ -300,7 +311,7 @@ export class XVideoSummaryContentScriptLogic {
     startTime: number;
     routing: SelectorReferenceRouting;
   }): Promise<void> {
-    if (!this.events) {
+    if (!this.uiEvents) {
       return;
     }
 
@@ -313,7 +324,7 @@ export class XVideoSummaryContentScriptLogic {
           })
         : null;
       if (!article || !tweetUrl) {
-        this.events.emit({
+        this.uiEvents.emit({
           type: "showError",
           errorCategory: "yellow",
           message: "Could not find the X post for this video.",
@@ -339,8 +350,8 @@ export class XVideoSummaryContentScriptLogic {
       });
 
       this.globalReader.cacheEntities([tweetEntity, selector]);
-      this.events.emit({ type: "entityCreated", entity: tweetEntity });
-      this.events.emit({
+      this.uiEvents.emit({ type: "entityCreated", entity: tweetEntity });
+      this.uiEvents.emit({
         type: "sidebarOpen",
         tab: "notes",
         selectorReferenceRouting: params.routing,
@@ -351,7 +362,7 @@ export class XVideoSummaryContentScriptLogic {
         },
       });
     } catch (error) {
-      this.events.emit({
+      this.uiEvents.emit({
         type: "showError",
         errorCategory: "red",
         message: "Failed to add video timestamp: " + (error as Error).message,
@@ -363,7 +374,7 @@ export class XVideoSummaryContentScriptLogic {
     button: HTMLButtonElement,
     options?: { shiftKey?: boolean },
   ): Promise<void> {
-    if (!this.events) {
+    if (!this.uiEvents) {
       return;
     }
 
@@ -373,7 +384,7 @@ export class XVideoSummaryContentScriptLogic {
       : null;
 
     if (!article || !tweetUrl) {
-      this.events.emitDetached({
+      this.uiEvents.emitDetached({
         type: "showError",
         errorCategory: "yellow",
         message: "Could not find the X post for this video.",
@@ -381,10 +392,12 @@ export class XVideoSummaryContentScriptLogic {
       return;
     }
 
+    const { signal } = this;
     let entity: Awaited<ReturnType<typeof resolveTweetEntity>>;
     try {
       entity = await resolveTweetEntity(this.deps, { article, tweetUrl });
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of a summary that the user asked for is reported also after a stop.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -393,20 +406,23 @@ export class XVideoSummaryContentScriptLogic {
           errorClass: "red",
         },
       });
-      this.events.emitDetached({
+      this.uiEvents.emitDetached({
         type: "showError",
         errorCategory: "red",
         message: "Could not load the X post for this video.",
       });
       return;
     }
+    if (signal.aborted) {
+      return;
+    }
     this.globalReader?.cacheEntities([entity]);
-    this.events.emitDetached({
+    this.uiEvents.emitDetached({
       type: "entityCreated",
       entity,
     });
 
-    this.events.emitDetached({
+    this.uiEvents.emitDetached({
       type: "sidebarOpen",
       tab: "summarize",
       selectorReferenceRouting:
@@ -423,6 +439,7 @@ export class XVideoSummaryContentScriptLogic {
       void this.deps.bgModules.onboarding
         .trackSummarizeStart({ url: tweetUrl })
         .catch((error) => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the onboarding progress is still written after a stop, so its failure is still reported.
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -460,7 +477,7 @@ export class XVideoSummaryContentScriptLogic {
 
   private async loadMemexLogoSvg(): Promise<SVGSVGElement | null> {
     try {
-      const svgText = await this.assetService.fetchSvg(this.memexLogoUrl);
+      const svgText = await this.deps.assetService.fetchSvg(this.memexLogoUrl);
       const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml");
       const svg = parsed.documentElement;
       if (!(svg instanceof SVGSVGElement)) {

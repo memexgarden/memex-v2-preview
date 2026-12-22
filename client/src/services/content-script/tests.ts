@@ -49,10 +49,10 @@ export function setupContentScriptTestServices(
     icons: new TestIconsService(),
     video: new VideoService(),
     twitter: new TwitterContentScriptLogic(deps),
-    xVideoSummary: new XVideoSummaryContentScriptLogic(
-      deps,
-      new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
-    ),
+    xVideoSummary: new XVideoSummaryContentScriptLogic({
+      ...deps,
+      assetService: new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
+    }),
     reddit: new RedditContentScriptLogic({
       document: deps.document,
       bgModules: deps.bgModules,

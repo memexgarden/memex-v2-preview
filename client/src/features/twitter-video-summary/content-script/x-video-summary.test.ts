@@ -6,13 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XVideoSummaryContentScriptLogic } from "./index";
 
 const NOW = 1_700_000_000_000;
-let stop: (() => void) | undefined;
+let stop: (() => Promise<void>) | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   vi.stubGlobal("CSS", { supports: () => true });
 });
-afterEach(() => {
-  stop?.();
+afterEach(async () => {
+  await stop?.();
   stop = undefined;
   document.body.innerHTML = "";
   vi.useRealTimers();
@@ -27,7 +27,7 @@ const settle = async () => {
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#123" fill-opacity="0.5" stroke="red"/></svg>`;
 const page = { id: "row-1", type: "twitter", external_id: "11" };
 
-function start({
+async function start({
   loadLogo = () => Promise.resolve(LOGO),
   storedPage,
   userId = "reader",
@@ -47,32 +47,32 @@ function start({
   const cached: unknown[] = [];
   const tracked: unknown[] = [];
   const logoLoads: string[] = [];
-  const logic = new XVideoSummaryContentScriptLogic(
-    {
-      document,
-      webExtAPIs: {
-        runtime: { getURL: (path: string) => `extension:/${path}` },
-      },
-      bgModules: {
-        pageInteractions: { getContentInfoByExternalId: findPage },
-        onboarding: {
-          trackSummarizeStart: (input: unknown) => {
-            tracked.push(input);
-            return trackStart();
-          },
-        },
-        errorHandling: {
-          events: { emitDetached: (event: unknown) => reported.push(event) },
+  const logic = new XVideoSummaryContentScriptLogic({
+    document,
+    webExtAPIs: {
+      runtime: { getURL: (path: string) => `extension:/${path}` },
+    },
+    bgModules: {
+      pageInteractions: { getContentInfoByExternalId: findPage },
+      onboarding: {
+        trackSummarizeStart: (input: unknown) => {
+          tracked.push(input);
+          return trackStart();
         },
       },
-    } as never,
-    {
-      fetchSvg: (url) => {
+      errorHandling: {
+        events: { emitDetached: (event: unknown) => reported.push(event) },
+      },
+    },
+    assetService: {
+      fetchSvg: (url: string) => {
         logoLoads.push(url);
         return loadLogo();
       },
     },
-  );
+  } as unknown as ConstructorParameters<
+    typeof XVideoSummaryContentScriptLogic
+  >[0]);
   const events = new EventEmitter<ExtUIEvent>();
   events.listen((event) => {
     emitted.push(event as unknown as Record<string, unknown>);
@@ -82,7 +82,8 @@ function start({
     getHighlightColor: () => color,
     cacheEntities: (entities) => cached.push(...entities),
   });
-  stop = () => logic.dispose();
+  stop = () => logic.cleanup();
+  await logic.initialize();
   return { logic, events, emitted, reported, cached, tracked, logoLoads };
 }
 
@@ -119,7 +120,7 @@ const types = (events: Record<string, unknown>[]) =>
 
 it("adds one button with the logo next to each play button", async () => {
   const first = post(1);
-  const { logoLoads } = start();
+  const { logoLoads } = await start();
   const second = post(2);
   await settle();
 
@@ -154,7 +155,7 @@ it("adds one button with the logo next to each play button", async () => {
 });
 
 it("waits for the icon of a button and skips other buttons", async () => {
-  start();
+  await start();
   const root = show(
     `<button aria-label="Play"></button><p><button aria-label="Mute">${icon}</button></p>`,
   );
@@ -174,20 +175,20 @@ it("keeps the image when the logo cannot be used", async () => {
     () => Promise.reject(new Error("offline")),
     () => Promise.resolve("<p>not a logo</p>"),
   ]) {
-    const { logic } = start({ loadLogo });
+    const { logic } = await start({ loadLogo });
     const root = post(1);
     await settle();
     const image = buttons(root)[0].querySelector("img")!;
     expect(image.getAttribute("src")).toMatch(/^extension:/);
     expect([image.width, image.height]).toEqual([18, 18]);
-    logic.dispose();
+    void logic.cleanup();
     root.remove();
   }
 });
 
 it("places the button beside the large play button of a preview", async () => {
   const preview = `<div><button data-testid="playButton" aria-label="Play this video">${icon}</button></div>`;
-  start();
+  await start();
   const first = show(preview);
   const second = show(preview);
   await settle();
@@ -213,7 +214,7 @@ it("places the button beside the large play button of a preview", async () => {
 });
 
 it("opens the action menu with the video and its time", async () => {
-  const { emitted } = start();
+  const { emitted } = await start();
   const root = post(1);
   await settle();
   const [button] = buttons();
@@ -243,7 +244,7 @@ const request = (action: "ask" | "transcript" | "timestamp", more = {}) =>
   }) as unknown as ExtUIEvent;
 
 it("asks for a summary of a new post", async () => {
-  const { events, emitted, cached, tracked } = start();
+  const { events, emitted, cached, tracked } = await start();
   post(11);
   await settle();
 
@@ -279,7 +280,7 @@ it("asks for a summary of a new post", async () => {
 });
 
 it("adds a stored post to the editor with the shift key", async () => {
-  const { emitted, cached, tracked } = start({ storedPage: page });
+  const { emitted, cached, tracked } = await start({ storedPage: page });
   post(11);
   await settle();
 
@@ -297,13 +298,13 @@ it("adds a stored post to the editor with the shift key", async () => {
 
 it("reports each failure of a summary", async () => {
   const error = new Error("offline");
-  const broken = start({ findPage: () => Promise.reject(error) });
+  const broken = await start({ findPage: () => Promise.reject(error) });
   post(11);
   await settle();
   broken.events.emit(request("ask"));
   await settle();
-  broken.logic.dispose();
-  const untracked = start({ trackStart: () => Promise.reject(error) });
+  void broken.logic.cleanup();
+  const untracked = await start({ trackStart: () => Promise.reject(error) });
   untracked.events.emit(request("ask"));
   await settle();
   document.querySelector("article a")!.remove();
@@ -335,7 +336,7 @@ it("reports each failure of a summary", async () => {
 });
 
 it("opens the transcript of the post", async () => {
-  const { events, emitted } = start();
+  const { events, emitted } = await start();
   const root = post(11);
   await settle();
 
@@ -365,7 +366,10 @@ it("opens the transcript of the post", async () => {
 });
 
 it("adds a note at a time of the video", async () => {
-  const { events, emitted, cached } = start({ storedPage: page, color: 3 });
+  const { events, emitted, cached } = await start({
+    storedPage: page,
+    color: 3,
+  });
   const root = post(11);
   await settle();
 
@@ -397,7 +401,7 @@ it("adds a note at a time of the video", async () => {
 });
 
 it("shows why a note was not added", async () => {
-  const { events, emitted } = start({ userId: null });
+  const { events, emitted } = await start({ userId: null });
   const root = post(11);
   await settle();
 
@@ -422,7 +426,7 @@ it("shows why a note was not added", async () => {
 });
 
 it("adds the time of the active video for a shortcut", async () => {
-  const { events, emitted, cached } = start({ storedPage: page });
+  const { events, emitted, cached } = await start({ storedPage: page });
   const shortcut = {
     type: "videoTimestampReferenceRequested",
     routing: "last-active-editor",
@@ -463,11 +467,11 @@ it("adds the time of the active video for a shortcut", async () => {
 
 it("finds the post of each video in a quoted post", async () => {
   const urlOf = async (html: string, index = 0) => {
-    const { events, emitted, logic } = start();
+    const { events, emitted, logic } = await start();
     const root = show(html);
     await settle();
     events.emit(request("transcript", { targetElement: buttons(root)[index] }));
-    logic.dispose();
+    void logic.cleanup();
     root.remove();
     return (emitted.at(-1)?.readerContent as { sourceUrl: string } | undefined)
       ?.sourceUrl;
@@ -487,8 +491,8 @@ it("finds the post of each video in a quoted post", async () => {
 });
 
 it("stops its work when it goes away", async () => {
-  const { logic, events, emitted } = start();
-  logic.dispose();
+  const { logic, events, emitted } = await start();
+  void logic.cleanup();
   const root = post(1);
   await settle();
   expect(buttons(root)).toHaveLength(0);
@@ -499,4 +503,39 @@ it("stops its work when it goes away", async () => {
   await settle();
 
   expect(types(emitted)).toEqual(["videoTimestampReferenceRequested"]);
+});
+
+it("opens no summary when it stops during the page lookup", async () => {
+  let answer!: (value: unknown) => void;
+  const { logic, events, emitted, cached, tracked } = await start({
+    findPage: () => new Promise((resolve) => (answer = resolve)),
+  });
+  post(11);
+  await settle();
+  events.emit(request("ask"));
+  await settle();
+  void logic.cleanup();
+  answer({ page });
+  await settle();
+
+  expect(types(emitted)).toEqual(["videoActionRequested"]);
+  expect(cached).toEqual([]);
+  expect(tracked).toEqual([]);
+});
+
+it("works again after a restart, one time for each request", async () => {
+  const { logic, events, emitted } = await start({ storedPage: page });
+  await logic.cleanup();
+  await logic.initialize();
+  const root = post(11);
+  await settle();
+  expect(buttons(root)).toHaveLength(1);
+
+  events.emit(request("ask"));
+  await settle();
+  expect(types(emitted)).toEqual([
+    "videoActionRequested",
+    "entityCreated",
+    "sidebarOpen",
+  ]);
 });

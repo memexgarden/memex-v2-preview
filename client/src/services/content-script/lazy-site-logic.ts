@@ -35,12 +35,13 @@ export function setupContentScriptServicesWithLazySiteLogic(
         import("@/features/twitter-video-summary/content-script"),
         import("@/features/twitter-video-summary/services/assets"),
       ]);
-      services.xVideoSummary ??= new XVideoSummaryContentScriptLogic(
-        siteDeps,
-        new TwitterVideoSummaryAssetService({
+      services.xVideoSummary ??= new XVideoSummaryContentScriptLogic({
+        ...siteDeps,
+        assetService: new TwitterVideoSummaryAssetService({
           fetch: globalThis.fetch.bind(globalThis),
         }),
-      );
+      });
+      return services.xVideoSummary;
     } else if (isTikTokHost(location)) {
       const { TikTokContentScriptLogic } =
         await import("@/features/tiktok/content-script");

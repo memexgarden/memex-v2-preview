@@ -29,12 +29,12 @@ export function setupContentScriptServices(
     ...deps,
     getServices: () => services,
   };
-  services.xVideoSummary = new XVideoSummaryContentScriptLogic(
-    siteDeps,
-    new TwitterVideoSummaryAssetService({
+  services.xVideoSummary = new XVideoSummaryContentScriptLogic({
+    ...siteDeps,
+    assetService: new TwitterVideoSummaryAssetService({
       fetch: globalThis.fetch.bind(globalThis),
     }),
-  );
+  });
   services.tiktok = new TikTokContentScriptLogic(siteDeps);
   services.arxiv = new ArxivContentScriptLogic(siteDeps);
   services.linkedin = new LinkedInContentScriptLogic({
