@@ -19,6 +19,7 @@ import type {
   AIChatSelectedModel,
   OpenRouterApiKeyStatus,
 } from "@app/common/features/ai-chat/types";
+import { FAVORITE_MODEL_HOTKEY_COUNT } from "../utils/favorite-model-hotkey";
 import { formatAIChatModelNameWithoutProviderPrefix } from "../utils/model-provider-display";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
@@ -28,7 +29,6 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AIChatModelSelectorDropdownLogic,
-  FAVORITE_MODEL_HOTKEY_COUNT,
   OPENROUTER_RAIL_ID,
   formatPricePerMillion,
   getModelPickerView,

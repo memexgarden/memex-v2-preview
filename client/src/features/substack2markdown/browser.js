@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { XMLParser } from "fast-xml-parser";
 import { marked } from "marked";
-import TurndownService from "turndown";
+import Turndown from "turndown";
 import {
   normalizeArtifactUrl,
   normalizeFeedUrl,
@@ -138,7 +138,7 @@ export function htmlToMarkdown(htmlContent) {
     throw new TypeError("htmlContent must be a string");
   }
 
-  const turndown = new TurndownService({
+  const turndown = new Turndown({
     headingStyle: "atx",
     codeBlockStyle: "fenced",
     bulletListMarker: "-",

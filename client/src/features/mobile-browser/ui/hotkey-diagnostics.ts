@@ -1,7 +1,7 @@
 import {
   MOBILE_HOTKEY_DIAGNOSTIC_MESSAGE_TYPE,
   type MobileHotkeyDiagnosticMessage,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
+} from "@app/common/features/mobile-browser/services/types";
 
 type NativeWebViewBridge = {
   postMessage(message: string): void;

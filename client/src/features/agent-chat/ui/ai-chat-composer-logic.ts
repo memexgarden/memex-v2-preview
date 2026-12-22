@@ -7,7 +7,7 @@ import type { AIChatComposerEvent } from "../types";
 import type { AIChatComposerProps } from "./ai-chat-composer-types";
 import type { QueuedFollowUpMessage } from "./ai-chat-logic-types";
 import { preloadThreadTimeline } from "./timeline/thread-timeline-loader";
-import { getFavoriteModelHotkeyIndex } from "./ai-chat-model-selector-dropdown-logic";
+import { getFavoriteModelHotkeyIndex } from "../utils/favorite-model-hotkey";
 
 export type AIChatComposerActionProps = {
   onReferenceSearchStateChange?: (
