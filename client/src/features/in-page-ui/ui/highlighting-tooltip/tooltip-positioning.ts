@@ -319,7 +319,6 @@ export function createTooltipPositioning(ctx: TooltipPositioningContext) {
       restartTooltipPositioning();
       restartUndoTooltipPositioning();
     },
-    restartTooltipPositioning,
     requestPdfTooltipReposition: () => {
       const selectionRange = ctx.getState().selectionRange;
       if (selectionRange) {
