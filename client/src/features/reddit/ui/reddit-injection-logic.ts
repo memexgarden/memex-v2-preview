@@ -66,6 +66,7 @@ export class RedditInjectionLogic extends Logic<
       return;
     }
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("connect", async () => {
       try {
         this.setupMutationObserver();
@@ -79,15 +80,15 @@ export class RedditInjectionLogic extends Logic<
           );
         }
       } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reddit:connect-injection",
-            errorClass: "yellow",
-          },
-        });
         if (!signal.aborted) {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "reddit:connect-injection",
+              errorClass: "yellow",
+            },
+          });
           toastManager.add({
             type: "error",
             title: "Could not connect Memex to Reddit",

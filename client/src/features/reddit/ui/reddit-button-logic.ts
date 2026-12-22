@@ -57,6 +57,8 @@ export class RedditButtonLogic extends Logic<
       this.currentInputs.permalink,
     );
     const saveRequest = { id: generateUUID(), url: permalink };
+    const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("load", async () => {
       try {
         this.currentInputs.events.emitDetached({
@@ -87,6 +89,7 @@ export class RedditButtonLogic extends Logic<
           }
           entity = await services.reddit.getPostDataByPermalink(permalink);
           entity =
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post, so the save finishes after the button leaves the page.
             await this.deps.bgModules.pageInteractions.createPageFromData({
               data: {
                 ...entity,
@@ -96,6 +99,7 @@ export class RedditButtonLogic extends Logic<
         } else if (result.page) {
           const externalId = getContentIdForUrl(permalink);
           const result =
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save notification stays at "saving" until this read of the user's save ends.
             await this.deps.bgModules.pageInteractions.getContentInfoByExternalId(
               { externalId },
             );
@@ -105,6 +109,7 @@ export class RedditButtonLogic extends Logic<
           entity = result.page;
         } else {
           entity =
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post, so the save finishes after the button leaves the page.
             await this.deps.bgModules.pageInteractions.createPageFromData({
               data: {
                 ...entity,
@@ -113,7 +118,9 @@ export class RedditButtonLogic extends Logic<
             });
         }
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finished, so the other parts of the page show the post as saved without this button.
         this.deps.globalLogic.addContentEntitiesToCache([entity]);
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save notification stays at "saving" until this event ends it.
         this.currentInputs.events.emitDetached({
           type: "showSaveNotification",
           notificationType: "reddit",
@@ -122,6 +129,7 @@ export class RedditButtonLogic extends Logic<
         });
 
         if (isOnboardingRedditUrl(permalink)) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the finished save completes the onboarding step of the user.
           this.currentInputs.events.emitDetached({
             type: "onboarding_completeSubsteps",
             substepIds: ["save-reddit-feed-post"],
@@ -129,6 +137,7 @@ export class RedditButtonLogic extends Logic<
         }
 
         if (
+          !signal.aborted &&
           typeof window !== "undefined" &&
           (window.location.hostname.includes("memex.garden") ||
             window.location.pathname.includes("/dashboard") ||
@@ -141,6 +150,7 @@ export class RedditButtonLogic extends Logic<
           });
         }
       } catch (err) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the user runs after cleanup, so its failure is still reported.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error: err,
@@ -149,6 +159,7 @@ export class RedditButtonLogic extends Logic<
             errorClass: "yellow",
           },
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save notification stays at "saving" until this event shows the failure.
         this.currentInputs.events.emitDetached({
           type: "showSaveNotification",
           notificationType: "reddit",
