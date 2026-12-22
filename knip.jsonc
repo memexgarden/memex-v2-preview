@@ -35,6 +35,7 @@
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
         // Other scripts start these by path.
+        "lint/run-oxlint.ts",
         "scripts/build-tools/sign-self-hosted-document.mjs",
         "scripts/checks/tsc-watch-reporter.mjs",
         "scripts/dev/lint-on-save.mjs",

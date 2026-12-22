@@ -5,7 +5,7 @@ import {
   type SettingsLogicDeps,
 } from "@/features/settings/ui/logic";
 
-export interface RetainReaderNotesProfileLogicDependencies extends SettingsLogicDependencies {
+interface RetainReaderNotesProfileLogicDependencies extends SettingsLogicDependencies {
   user: UserDoc | null;
   browserWindow: Window;
   returnPath: string;
