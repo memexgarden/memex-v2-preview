@@ -29,6 +29,16 @@ import {
 } from "./contracts";
 import { createDatabaseWriteLimitedFetch } from "./database-write-limited-fetch";
 import {
+  type MemexV1FailedContentRetryOptions,
+  type MemexV1FailedContentRetryResult,
+  retryFailedContentItems,
+} from "./failed-content-retry";
+import {
+  type MemexV1FocusedContentOptions,
+  type MemexV1FocusedContentResult,
+  runFocusedPendingContentItems,
+} from "./focused-content-processing";
+import {
   chunks,
   earliestContentItems,
 } from "./memex-v1-migration-worker-helpers";
@@ -61,6 +71,11 @@ import {
   MemexV1FirestoreSource,
   parseMemexV1ServiceAccount,
 } from "./source";
+import {
+  type MemexV1StoredPdfMigrationOptions,
+  type MemexV1StoredPdfMigrationResult,
+  migrateStoredPdfContent,
+} from "./stored-pdf-migration";
 import { persistContentTagRelationships, persistTags } from "./tag-import";
 import { loadUserOwnedContentIds } from "./user-owned-content-ids";
 
@@ -99,57 +114,6 @@ export type MemexV1MissingAnnotationParentRepairResult = {
   annotationsBlockedByParent: number;
   contentTypes: Record<string, number>;
   planHash: string;
-};
-
-export type MemexV1FailedContentRetryResult = {
-  runId: string;
-  dryRun: boolean;
-  recordedFailures: number;
-  retryableContent: number;
-  skippedNonContentFailures: number;
-  succeeded: number;
-  failed: number;
-  verifiedLibraryRows: number;
-  contentTypes: Record<string, number>;
-  remainingFailureMessages: Record<string, number>;
-  items?: Array<{
-    contentId: string;
-    sourceContentType: string;
-    contentType: string;
-    url: string;
-    previousFailure: string;
-  }>;
-};
-
-export type MemexV1FocusedContentResult = {
-  runId: string;
-  requestedLimit: number;
-  excludedPreviouslyAttempted: number;
-  selected: number;
-  selectedPreviouslyFailed: number;
-  succeeded: number;
-  failed: number;
-  elapsedMilliseconds: number;
-  contentTypes: Record<string, number>;
-  failures: Array<{
-    contentId: string;
-    url: string;
-    message: string;
-  }>;
-};
-
-export type MemexV1StoredPdfMigrationResult = {
-  runId: string;
-  dryRun: boolean;
-  projected: number;
-  selected: number;
-  succeeded: number;
-  failed: number;
-  failures: Array<{
-    contentId: string;
-    uploadId: string;
-    message: string;
-  }>;
 };
 
 export type MemexV1SampleMigrationResult = {
@@ -339,416 +303,24 @@ export class MemexV1MigrationWorkerService {
 
   async retryFailedContentItems(
     runId: string,
-    options: {
-      dryRun?: boolean;
-      includeItems?: boolean;
-      contentTypes?: string[];
-    } = {},
+    options?: MemexV1FailedContentRetryOptions,
   ): Promise<MemexV1FailedContentRetryResult> {
-    const { data: runData, error: runError } = await this.context.db
-      .from("user_data_migration_runs")
-      .select(
-        "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at, failure_metadata",
-      )
-      .eq("id", runId)
-      .single();
-    if (runError) throw runError;
-    if (runData.stage !== "paused") {
-      throw new Error(
-        `Failed-content retry requires a paused migration; ${runId} is at ${runData.stage}`,
-      );
-    }
-    if (
-      runData.lease_owner &&
-      runData.lease_expires_at &&
-      Date.parse(runData.lease_expires_at) > Date.now()
-    ) {
-      throw new Error(
-        "Failed-content retry requires an unleased migration run",
-      );
-    }
-
-    const run = runData as MigrationRun;
-    await loadProgress(this.context, runId);
-    const recordedFailureIds = new Set(
-      this.context.progress.itemFailures.keys(),
-    );
-    const snapshot = await this.context.source.readSnapshot(
-      run.legacy_firebase_uid,
-    );
-    const projection = await projectMemexV1Snapshot({
-      snapshot,
-      destinationUserId: run.destination_user_id,
-    });
-    const allRetryContent = earliestContentItems(projection.content).filter(
-      (item) => recordedFailureIds.has(item.contentId),
-    );
-    const requestedContentTypes = new Set(
-      (options.contentTypes ?? [])
-        .map((contentType) => contentType.trim())
-        .filter(Boolean),
-    );
-    const retryContent = allRetryContent.filter(
-      (item) =>
-        requestedContentTypes.size === 0 ||
-        requestedContentTypes.has(item.contentType),
-    );
-    const allRetryContentIds = new Set(
-      allRetryContent.map((item) => item.contentId),
-    );
-    const retryContentIds = new Set(retryContent.map((item) => item.contentId));
-    const contentTypes = retryContent.reduce<Record<string, number>>(
-      (counts, item) => {
-        counts[item.contentType] = (counts[item.contentType] ?? 0) + 1;
-        return counts;
-      },
-      {},
-    );
-    const baseResult = {
-      runId,
-      dryRun: options.dryRun ?? false,
-      recordedFailures: recordedFailureIds.size,
-      retryableContent: retryContent.length,
-      skippedNonContentFailures:
-        recordedFailureIds.size - allRetryContentIds.size,
-      contentTypes,
-      ...(options.includeItems
-        ? {
-            items: retryContent.map((item) => ({
-              contentId: item.contentId,
-              sourceContentType: item.sourceContentType,
-              contentType: item.contentType,
-              url: item.url,
-              previousFailure:
-                this.context.progress.itemFailures.get(item.contentId) ?? "",
-            })),
-          }
-        : {}),
-    };
-    if (options.dryRun) {
-      return {
-        ...baseResult,
-        succeeded: 0,
-        failed: 0,
-        verifiedLibraryRows: 0,
-        remainingFailureMessages: {},
-      };
-    }
-
-    await runBoundaryEffect(
-      persistContent(this.context, {
-        run,
-        projection: {
-          ...projection,
-          content: retryContent,
-          contentTagRelationships: projection.contentTagRelationships.filter(
-            (relationship) => retryContentIds.has(relationship.contentId),
-          ),
-          annotations: [],
-          annotationTagRelationships: [],
-        },
-        workerId: null,
-        options: {
-          continueOnError: true,
-          concurrency: 2,
-          persistProgress: true,
-        },
-      }),
-    );
-    const resolvedTagIds = await persistTags(this.context, {
-      run,
-      projection,
-      workerId: null,
-    });
-    await persistContentTagRelationships(this.context, {
-      run,
-      projection: {
-        ...projection,
-        content: retryContent,
-        contentTagRelationships: projection.contentTagRelationships.filter(
-          (relationship) => retryContentIds.has(relationship.contentId),
-        ),
-      },
-      resolvedTagIds,
-      resolvedContentIds: this.context.progress.completedContent,
-      workerId: null,
-    });
-
-    const succeededIds = new Set(
-      [...retryContentIds].filter(
-        (id) => !this.context.progress.itemFailures.has(id),
-      ),
-    );
-    const canonicalIds = [...succeededIds]
-      .map((id) => this.context.progress.completedContent.get(id))
-      .filter((id): id is string => Boolean(id));
-    const libraryResult =
-      canonicalIds.length === 0
-        ? { data: [], error: null }
-        : await this.context.db
-            .from("user_content_entities")
-            .select("content_id")
-            .eq("user_id", run.destination_user_id)
-            .in("content_id", canonicalIds);
-    if (libraryResult.error) throw libraryResult.error;
-
-    await persistProgress(this.context, runId);
-
-    const remainingFailureMessages = [
-      ...this.context.progress.itemFailures.values(),
-    ].reduce<Record<string, number>>((counts, message) => {
-      counts[message] = (counts[message] ?? 0) + 1;
-      return counts;
-    }, {});
-    return {
-      ...baseResult,
-      succeeded: succeededIds.size,
-      failed: retryContent.length - succeededIds.size,
-      verifiedLibraryRows: libraryResult.data.length,
-      remainingFailureMessages,
-    };
+    return retryFailedContentItems(this.context, runId, options);
   }
 
   async migrateStoredPdfContent(
     runId: string,
-    options: { dryRun?: boolean } = {},
+    options?: MemexV1StoredPdfMigrationOptions,
   ): Promise<MemexV1StoredPdfMigrationResult> {
-    const { data: runData, error: runError } = await this.context.db
-      .from("user_data_migration_runs")
-      .select(
-        "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at",
-      )
-      .eq("id", runId)
-      .single();
-    if (runError) throw runError;
-    if (!["paused", "items_failed", "completed"].includes(runData.stage)) {
-      throw new Error(
-        `Stored-PDF migration requires a paused, item-failed, or completed migration; ${runId} is at ${runData.stage}`,
-      );
-    }
-    if (
-      runData.lease_owner &&
-      runData.lease_expires_at &&
-      Date.parse(runData.lease_expires_at) > Date.now()
-    ) {
-      throw new Error("Stored-PDF migration requires an unleased run");
-    }
-
-    const run = runData as MigrationRun;
-    await loadProgress(this.context, runId);
-    const snapshot = await this.context.source.readSnapshot(
-      run.legacy_firebase_uid,
-    );
-    const projection = await projectMemexV1Snapshot({
-      snapshot,
-      destinationUserId: run.destination_user_id,
-    });
-    const storedPdfs = earliestContentItems(projection.content).filter(
-      (item) => item.pdfSourceUploadId != null,
-    );
-    const selected = storedPdfs.filter(
-      (item) => !this.context.progress.completedContent.has(item.contentId),
-    );
-    const baseResult = {
-      runId,
-      dryRun: options.dryRun ?? false,
-      projected: storedPdfs.length,
-      selected: selected.length,
-    };
-    if (options.dryRun) {
-      return { ...baseResult, succeeded: 0, failed: 0, failures: [] };
-    }
-
-    const selectedIds = new Set(selected.map((item) => item.contentId));
-    await runBoundaryEffect(
-      persistContent(this.context, {
-        run,
-        projection: {
-          ...projection,
-          content: selected,
-          contentTagRelationships: [],
-          annotations: [],
-          annotationTagRelationships: [],
-        },
-        workerId: null,
-        options: {
-          continueOnError: true,
-          concurrency: 2,
-          persistProgress: true,
-        },
-      }),
-    );
-    const resolvedTagIds = await persistTags(this.context, {
-      run,
-      projection,
-      workerId: null,
-    });
-    await persistContentTagRelationships(this.context, {
-      run,
-      projection: {
-        ...projection,
-        content: selected,
-        contentTagRelationships: projection.contentTagRelationships.filter(
-          (relationship) => selectedIds.has(relationship.contentId),
-        ),
-      },
-      resolvedTagIds,
-      resolvedContentIds: this.context.progress.completedContent,
-      workerId: null,
-    });
-
-    const failures = selected.flatMap((item) => {
-      const message = this.context.progress.itemFailures.get(item.contentId);
-      return message && item.pdfSourceUploadId
-        ? [
-            {
-              contentId: item.contentId,
-              uploadId: item.pdfSourceUploadId,
-              message,
-            },
-          ]
-        : [];
-    });
-    return {
-      ...baseResult,
-      succeeded: selected.length - failures.length,
-      failed: failures.length,
-      failures,
-    };
+    return migrateStoredPdfContent(this.context, runId, options);
   }
 
   async runFocusedPendingContentItems(
     runId: string,
     limit = 300,
-    options: {
-      excludeAttemptedSince?: string;
-      includePreviouslyFailed?: boolean;
-    } = {},
+    options?: MemexV1FocusedContentOptions,
   ): Promise<MemexV1FocusedContentResult> {
-    const normalizedLimit = Math.max(1, Math.min(Math.trunc(limit), 300));
-    const { data: runData, error: runError } = await this.context.db
-      .from("user_data_migration_runs")
-      .select(
-        "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at",
-      )
-      .eq("id", runId)
-      .single();
-    if (runError) throw runError;
-    if (!["paused", "items_failed"].includes(runData.stage)) {
-      throw new Error(
-        `Focused content processing requires a paused or item-failed migration; ${runId} is at ${runData.stage}`,
-      );
-    }
-    if (
-      runData.lease_owner &&
-      runData.lease_expires_at &&
-      Date.parse(runData.lease_expires_at) > Date.now()
-    ) {
-      throw new Error(
-        "Focused content processing requires an unleased migration run",
-      );
-    }
-
-    const run = runData as MigrationRun;
-    await loadProgress(this.context, runId);
-    let excludedContentIds = new Set<string>();
-    if (options.excludeAttemptedSince) {
-      const parsedTimestamp = Date.parse(options.excludeAttemptedSince);
-      if (Number.isNaN(parsedTimestamp)) {
-        throw new Error("excludeAttemptedSince must be an ISO timestamp");
-      }
-      excludedContentIds =
-        await this.context.progressStorage.listAttemptedItemIds({
-          runId,
-          since: new Date(parsedTimestamp).toISOString(),
-        });
-    }
-    const snapshot = await this.context.source.readSnapshot(
-      run.legacy_firebase_uid,
-    );
-    const projection = await projectMemexV1Snapshot({
-      snapshot,
-      destinationUserId: run.destination_user_id,
-    });
-    const unresolvedContent = earliestContentItems(projection.content).filter(
-      (item) =>
-        !this.context.progress.completedContent.has(item.contentId) &&
-        !excludedContentIds.has(item.contentId),
-    );
-    const untouchedContent = unresolvedContent.filter(
-      (item) => !this.context.progress.itemFailures.has(item.contentId),
-    );
-    const previouslyFailedContent = unresolvedContent.filter((item) =>
-      this.context.progress.itemFailures.has(item.contentId),
-    );
-    const selectedContent = [
-      ...untouchedContent,
-      ...(options.includePreviouslyFailed === false
-        ? []
-        : previouslyFailedContent),
-    ].slice(0, normalizedLimit);
-    const selectedPreviouslyFailed = selectedContent.filter((item) =>
-      this.context.progress.itemFailures.has(item.contentId),
-    ).length;
-    const selectedIds = new Set(selectedContent.map((item) => item.contentId));
-    for (const contentId of selectedIds) {
-      this.context.progress.itemFailures.delete(contentId);
-    }
-    const contentTypes = selectedContent.reduce<Record<string, number>>(
-      (counts, item) => {
-        counts[item.contentType] = (counts[item.contentType] ?? 0) + 1;
-        return counts;
-      },
-      {},
-    );
-    const startedAt = Date.now();
-
-    try {
-      await runBoundaryEffect(
-        persistContent(this.context, {
-          run,
-          projection: {
-            ...projection,
-            content: selectedContent,
-            contentTagRelationships: [],
-            annotations: [],
-            annotationTagRelationships: [],
-          },
-          workerId: null,
-          options: {
-            continueOnError: true,
-            concurrency: MIGRATION_SAVE_CONCURRENCY,
-            persistProgress: true,
-          },
-        }),
-      );
-    } catch (error) {
-      if (!isContentProcessingPending(error)) {
-        throw error;
-      }
-    }
-
-    const failures = selectedContent.flatMap((item) => {
-      const message = this.context.progress.itemFailures.get(item.contentId);
-      return message
-        ? [{ contentId: item.contentId, url: item.url, message }]
-        : [];
-    });
-    const succeeded = [...selectedIds].filter((contentId) =>
-      this.context.progress.completedContent.has(contentId),
-    ).length;
-    return {
-      runId,
-      requestedLimit: normalizedLimit,
-      excludedPreviouslyAttempted: excludedContentIds.size,
-      selected: selectedContent.length,
-      selectedPreviouslyFailed,
-      succeeded,
-      failed: failures.length,
-      elapsedMilliseconds: Date.now() - startedAt,
-      contentTypes,
-      failures,
-    };
+    return runFocusedPendingContentItems(this.context, runId, limit, options);
   }
 
   async runRepresentativeContentSample(
