@@ -260,18 +260,16 @@ export class ContentPageSiteToolsLogic extends Logic<
         video,
         metadata,
       );
-    const audioBase64 =
-      audioUrl == null
-        ? await blobToBase64(
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the agent that called the tool still waits for this transcription after the tools unmount.
-            (
-              await this.deps.services.audioExtraction.extractAudioFromVideo(
-                video,
-              )
-            ).audioBlob,
-            this.deps.services.browserFile,
-          )
-        : null;
+    let audioBase64: string | null = null;
+    if (audioUrl == null) {
+      const audio =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the agent that called the tool still waits for this transcription after the tools unmount.
+        await this.deps.services.audioExtraction.extractAudioFromVideo(video);
+      audioBase64 = await blobToBase64(
+        audio.audioBlob,
+        this.deps.services.browserFile,
+      );
+    }
     // oxlint-disable-next-line architecture/logic-signal -- Rule W: the transcription that the agent asked for runs to its result also after the tools unmount.
     return this.deps.bgModules.mediaTranscription.transcribeMedia(
       audioBase64,
