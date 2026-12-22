@@ -37,10 +37,11 @@ import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storag
 import type { AppendOnlyEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { ExecutionMcpProxy } from "./mcp-proxy";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
+import { assertRestartRequestMatches } from "./conversation-restart";
 import {
-  assertRestartRequestMatches,
-  validateRestartCheckpoint,
-} from "./conversation-restart";
+  admitConversationRestart,
+  admitExecution,
+} from "./execution-admission";
 import { ExecutionCapacity } from "./execution-capacity";
 import {
   getPreparedSourceEffects,
@@ -221,131 +222,28 @@ export class ExecutionCoordinator {
     if (connection.status !== "connected") {
       throw new Error("Runtime connection requires authentication");
     }
-    const threadId = executionRequest.metadata?.memexThreadId;
-    let session: AiExecutionSessionBinding;
-    let execution: AiExecution;
-    let previousRun: Promise<void> | undefined;
-    let releaseCapacity: () => void;
-    if (executionRequest.conversationRestart) {
-      if (
-        typeof threadId !== "string" ||
-        !threadId ||
-        executionRequest.taskKind !== "chat" ||
-        executionRequest.sessionBindingId ||
-        executionRequest.metadata?.restartProviderSession === true
-      ) {
-        throw new Error(
-          "Conversation restart requires a chat thread and a message target",
-        );
-      }
-      const target = await this.storage.resolveConversationRestart({
-        userId,
-        connectionId: connection.id,
-        threadId,
-        messageId: executionRequest.conversationRestart.messageId,
-        expectedRevision: executionRequest.conversationRestart.expectedRevision,
-      });
-      await validateRestartCheckpoint({
-        target,
-        connection,
-        stateHomes: this.stateHomes,
-      });
-      // Without a checkpoint of the earlier turns, as after a move to
-      // another provider, the new session gets them as text.
-      if (!target.checkpoint) {
-        const conversationHistory = await this.storage.listConversationTurns({
-          userId,
-          memexThreadId: threadId,
-          beforeMessageId: executionRequest.conversationRestart.messageId,
-        });
-        if (conversationHistory.length) {
-          executionRequest.conversationHistory = conversationHistory;
-        }
-      }
-      await this.cancelActiveExecutionsForRestart(userId, threadId);
-      if (this.stopping) throw new Error("Provider runtime is shutting down");
-      releaseCapacity = acquireCapacity();
-      const restarted = await this.storage.restartConversation({
-        userId,
-        connection,
-        request: executionRequest,
-        currentSessionId: target.currentSessionId,
-      });
-      if (!restarted.created) {
-        assertRestartRequestMatches(restarted.execution, executionRequest);
-        releaseCapacity();
-        return restarted.execution;
-      }
-      session = restarted.session;
-      execution = restarted.execution;
-    } else {
-      if (executionRequest.metadata?.restartProviderSession === true) {
-        if (typeof threadId !== "string" || !threadId) {
-          throw new Error(
-            "Provider session restart requires a Memex thread ID",
-          );
-        }
-        await this.cancelActiveExecutionsForRestart(userId, threadId);
-      } else if (
-        typeof threadId === "string" &&
-        threadId &&
-        !executionRequest.sessionBindingId
-      ) {
-        // A chat that moves to another provider replaces its session
-        // there, so the old provider's runs stop first.
-        const threadConnectionId =
-          await this.storage.getThreadSessionConnectionId(userId, threadId);
-        if (threadConnectionId && threadConnectionId !== connection.id) {
-          await this.cancelActiveExecutionsForRestart(userId, threadId);
-        }
-      }
-      releaseCapacity = acquireCapacity();
-      session = await this.storage.resolveSession({
-        userId,
-        connection,
-        request: executionRequest,
-      });
-      previousRun = this.sessionRuns.get(session.id);
-      if (previousRun) {
-        // The native state and stable workspace must finish saving and
-        // cleaning up before another execution reuses this binding.
-        await previousRun;
-        session = await this.storage.resolveSession({
-          userId,
-          connection,
-          request: executionRequest,
-        });
-      }
-      if (this.stopping) throw new Error("Provider runtime is shutting down");
-      // A new provider session has not seen the chat's earlier turns.
-      if (
-        executionRequest.taskKind === "chat" &&
-        typeof threadId === "string" &&
-        threadId &&
-        !session.nativeSessionId &&
-        executionRequest.metadata?.restartProviderSession !== true
-      ) {
-        const conversationHistory = await this.storage.listConversationTurns({
-          userId,
-          memexThreadId: threadId,
-        });
-        if (conversationHistory.length) {
-          executionRequest.conversationHistory = conversationHistory;
-        }
-      }
-      execution = await this.storage.createExecution({
-        request: {
-          ...executionRequest,
-          sessionBindingId: session.id,
-          metadata: {
-            ...executionRequest.metadata,
-            conversationRevision: session.conversationRevision ?? 0,
+    const control = {
+      isStopping: () => this.stopping,
+      cancelActiveExecutions: (owner: string, threadId: string) =>
+        this.cancelActiveExecutionsForRestart(owner, threadId),
+      acquireCapacity,
+    };
+    const restart = executionRequest.conversationRestart;
+    const admitted = restart
+      ? await admitConversationRestart(
+          { ...control, storage: this.storage, stateHomes: this.stateHomes },
+          { userId, connection, request: executionRequest, restart },
+        )
+      : await admitExecution(
+          {
+            ...control,
+            storage: this.storage,
+            getSessionRun: (sessionId) => this.sessionRuns.get(sessionId),
           },
-        },
-        connection,
-        session,
-      });
-    }
+          { userId, connection, request: executionRequest },
+        );
+    if ("existing" in admitted) return admitted.existing;
+    const { execution, session, previousRun, releaseCapacity } = admitted;
     let markSessionReady: () => void = () => undefined;
     const sessionReady = new Promise<void>((resolve) => {
       markSessionReady = resolve;
