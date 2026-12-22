@@ -15,10 +15,7 @@ import {
 } from "@app/common/features/page-interactions/utils/video-summary-data";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
 import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
-import {
-  extractTwitterVideoMediaEntries,
-  extractTwitterYoutubeMediaEntries,
-} from "@app/common/features/twitter/utils/media";
+import { extractTwitterYoutubeMediaEntries } from "@app/common/features/twitter/utils/media";
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
 import {
   normalizeLocalizedTranscriptMap,
@@ -57,22 +54,28 @@ import type {
 } from "../types";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import { hasReadyYoutubeMediaReference } from "../utils/process-twitter-mention-helpers";
+import { normalizeString } from "../utils/normalize-string";
+import { normalizeErrorMessage } from "../utils/twitter-mention-error-message";
+import {
+  getMissingTranscriptFailureReason,
+  hasTranscribableMediaCandidate,
+  isEnrichmentDoneStatus,
+} from "../utils/twitter-mention-media-status";
+import {
+  buildDashboardFooter,
+  buildYoutubeChaptersHeader,
+  buildYoutubeSummaryHeader,
+  buildYoutubeTranscriptHeader,
+  CHAPTERS_HEADER,
+  getIgnoredIntentUsageReply,
+  getStandaloneAnnotateGuidanceReply,
+  SUMMARY_HEADER,
+  SUMMARY_REPLY_CHARACTER_LIMIT,
+  TRANSCRIPT_HEADER,
+} from "../utils/twitter-mention-reply-text";
 
-const LAST_REPLY_FOOTER =
-  "Save, search & summarize what you read/watch online :\nmemex.garden/dashboard";
 const MEMEX_WEB_ORIGIN = "https://memex.garden";
-const TRANSCRIPT_HEADER_SUFFIX =
-  "with Memex, the bookmarking tool for humans and agents";
-const TRANSCRIPT_HEADER = `Transcribed ${TRANSCRIPT_HEADER_SUFFIX}`;
-const SUMMARY_SOURCE_LABEL_PREFIX = "Summary of the video";
-const SUMMARY_HEADER =
-  "Summary by Memex, the bookmarking tool for humans and agents:";
-const CHAPTERS_HEADER =
-  "Chapters by Memex, the bookmarking tool for humans and agents:";
-const SUMMARY_SOURCE_LABEL_SUFFIX =
-  "by Memex, the bookmarking tool for humans and agents";
-const CHAPTERS_SOURCE_LABEL_PREFIX = "Chapters of the video";
-const SUMMARY_REPLY_CHARACTER_LIMIT = 20_000;
+
 type SavedTwitterLibraryEntry = {
   libraryId: string;
   contentEntityId: string;
@@ -134,12 +137,6 @@ function getDurationMs(
   return Math.max(0, endedAt - startedAt);
 }
 
-function normalizeString(value: unknown): string | null {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : null;
-}
-
 function toFiniteOffset(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
@@ -153,160 +150,8 @@ function toFiniteOffset(value: unknown): number {
   return 0;
 }
 
-function hasTranscribableMediaCandidate(
-  media: TweetContentEntity["media"],
-): boolean {
-  return (
-    extractTwitterVideoMediaEntries(media).length > 0 ||
-    extractTwitterYoutubeMediaEntries(media).length > 0
-  );
-}
-
-function getMissingTranscriptFailureReason(
-  media: TweetContentEntity["media"],
-): string {
-  const videoEntries = extractTwitterVideoMediaEntries(media);
-  const youtubeEntries = extractTwitterYoutubeMediaEntries(media);
-
-  const failedVideo = videoEntries.find(
-    (entry) => entry.transcript_status === "failed",
-  );
-  if (failedVideo) {
-    return failedVideo.transcript_error
-      ? `Tweet video transcription failed: ${failedVideo.transcript_error}`
-      : "Tweet video transcription failed";
-  }
-
-  if (videoEntries.some((entry) => entry.transcript_status === "unavailable")) {
-    return "Tweet video transcription unavailable: no audio stream found";
-  }
-
-  if (videoEntries.some((entry) => entry.transcript_status === "empty")) {
-    return "Tweet video transcription returned no usable transcript";
-  }
-
-  if (videoEntries.length > 0 || youtubeEntries.length > 0) {
-    return "Tweet media found, but no transcript is available yet";
-  }
-
-  return "No video or YouTube media found on target tweet";
-}
-
-function isEnrichmentDoneStatus(entity: TweetContentEntity): boolean {
-  return (
-    normalizeString((entity as { status?: unknown }).status) ===
-    "enrichment-done"
-  );
-}
-
-function buildDashboardFooter(
-  twitterHandle: string | null | undefined,
-): string {
-  const normalizedHandle = normalizeString(twitterHandle)?.replace(/^@+/, "");
-  if (!normalizedHandle) {
-    return LAST_REPLY_FOOTER;
-  }
-
-  return `${LAST_REPLY_FOOTER}?tid=${encodeURIComponent(normalizedHandle)}`;
-}
-
 function canSaveReplyContentEntity(tweetId: string): boolean {
   return /^\d+$/.test(tweetId);
-}
-
-function getIgnoredIntentUsageReply(handle: string): string {
-  const botHandle = handle.replace(/^@+/, "");
-  return `Try replying with "@${botHandle} transcript" to get a transcript, "@${botHandle} summarize" to get a summary, or "@${botHandle} chapters" to get chapters.`;
-}
-
-function getStandaloneAnnotateGuidanceReply(handle: string): string {
-  const botHandle = handle.replace(/^@+/, "");
-  return `Reply with "@${botHandle}" beneath the post you want to annotate.`;
-}
-
-function truncateErrorMessage(value: string, maxLength = 500): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (!normalized) {
-    return normalized;
-  }
-
-  return normalized.length > maxLength
-    ? `${normalized.slice(0, maxLength)}...`
-    : normalized;
-}
-
-function serializeUnknownError(error: unknown): string | null {
-  if (error == null) {
-    return null;
-  }
-
-  if (typeof error === "string" && error.trim().length > 0) {
-    return truncateErrorMessage(error);
-  }
-
-  if (
-    typeof error === "number" ||
-    typeof error === "boolean" ||
-    typeof error === "bigint"
-  ) {
-    return String(error);
-  }
-
-  if (typeof error === "object") {
-    try {
-      const serialized = JSON.stringify(error);
-      return serialized && serialized !== "{}"
-        ? truncateErrorMessage(serialized)
-        : null;
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
-}
-
-function normalizeErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    const baseMessage = truncateErrorMessage(error.message);
-    const causeMessage = serializeUnknownError(
-      (error as Error & { cause?: unknown }).cause,
-    );
-    return causeMessage
-      ? `${baseMessage} (cause: ${causeMessage})`
-      : baseMessage;
-  }
-
-  if (error && typeof error === "object") {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === "string" && message.trim().length > 0) {
-      return truncateErrorMessage(message);
-    }
-
-    const code = (error as { code?: unknown }).code;
-    const status = (error as { status?: unknown }).status;
-    const details = [code, status]
-      .filter(
-        (value): value is string | number =>
-          typeof value === "string" || typeof value === "number",
-      )
-      .map((value) => String(value));
-    if (details.length > 0) {
-      return `Twitter bot processing error (${details.join(", ")})`;
-    }
-
-    const serialized = serializeUnknownError(error);
-    if (serialized) {
-      return `Twitter bot processing error (${serialized})`;
-    }
-  }
-
-  const serializedPrimitive = serializeUnknownError(error);
-  if (serializedPrimitive) {
-    return `Twitter bot processing error (${serializedPrimitive})`;
-  }
-
-  return "Unknown Twitter bot processing error";
 }
 
 async function loadMentionRow(
@@ -1061,22 +906,6 @@ async function createReplyThread(params: {
   }
 
   return replyIds;
-}
-
-function buildYoutubeTranscriptHeader(params: {
-  titleOrVideoId: string;
-}): string {
-  return `Transcribed "${params.titleOrVideoId}" ${TRANSCRIPT_HEADER_SUFFIX}`;
-}
-
-function buildYoutubeSummaryHeader(params: { titleOrVideoId: string }): string {
-  return `${SUMMARY_SOURCE_LABEL_PREFIX} "${params.titleOrVideoId}" ${SUMMARY_SOURCE_LABEL_SUFFIX}`;
-}
-
-function buildYoutubeChaptersHeader(params: {
-  titleOrVideoId: string;
-}): string {
-  return `${CHAPTERS_SOURCE_LABEL_PREFIX} "${params.titleOrVideoId}" ${SUMMARY_SOURCE_LABEL_SUFFIX}`;
 }
 
 // Transcript replies for a referenced YouTube video read its stored
