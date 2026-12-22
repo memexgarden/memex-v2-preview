@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
+import type {
+  OpenLibraryAuthorDoc,
+  OpenLibraryDoc,
+} from "../services/google-books-service";
 import { BooksLogic } from "./books-logic";
 
 type Book = Partial<BookContentEntity>;
@@ -275,4 +279,66 @@ test("maps the whole metadata of an exact match", async () => {
       "title": "Kill It with Fire",
     }
   `);
+});
+
+/** Answers every book search with the same docs. */
+async function enrichFrom(params: {
+  book: Book;
+  docs: OpenLibraryDoc[];
+  authors?: OpenLibraryAuthorDoc[];
+}) {
+  const authorKeys: string[] = [];
+  const patch = await new BooksLogic({
+    searchOpenLibrary: async ({ query }) => {
+      if ("q" in query && query.authorKey) authorKeys.push(query.authorKey);
+      return params.docs;
+    },
+    searchOpenLibraryAuthors: async () => params.authors ?? [],
+  }).enrichBook(params.book);
+  return { patch, authorKeys };
+}
+
+test.each([
+  ["the same name and many works", "Jane Doe", 1_000, ["OL1A"]],
+  ["the same name and one work", "Jane Doe", 1, []],
+  ["matching initials and many works", "J. Doe", 1_000, ["OL1A"]],
+])(
+  "searches by author key only for a likely author: %s",
+  async (_name, name, work_count, expected) => {
+    const { authorKeys } = await enrichFrom({
+      book: { title: "Quiet Rivers", authors: ["Jane Doe"] },
+      docs: [],
+      authors: [{ key: "/authors/OL1A", name, work_count }],
+    });
+    expect(authorKeys).toEqual(expected);
+  },
+);
+
+test("prefers the work whose edition has the title", async () => {
+  const { patch } = await enrichFrom({
+    book: { title: "Quiet Rivers", authors: ["Jane Doe"] },
+    docs: [
+      { key: "/works/OL1W", title: "Quiet Rivers", author_name: ["Jane Doe"] },
+      {
+        key: "/works/OL2W",
+        title: "Stille Wasser",
+        author_name: ["Jane Doe"],
+        editions: { docs: [{ key: "/books/OL2M", title: "Quiet Rivers" }] },
+      },
+    ],
+  });
+  expect(patch).toMatchObject({
+    open_library: { work_key: "/works/OL2W", edition_key: "OL2M" },
+  });
+});
+
+test.each([
+  ["two more words", "Quiet Rivers of Spain", "high"],
+  ["one more word", "Quiet Rivers Spain", "low"],
+])("trusts a longer title with %s", async (_name, title, confidence) => {
+  const { patch } = await enrichFrom({
+    book: { title: "Quiet Rivers", authors: ["Jane Doe"] },
+    docs: [{ key: "/works/OL1W", title, author_name: ["Jane Doe"] }],
+  });
+  expect(patch.open_library?.match_confidence).toBe(confidence);
 });
