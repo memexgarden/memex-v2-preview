@@ -1,5 +1,3 @@
-import { getLinkedInPostSaveData } from "../../linkedIn/handlers/get-linkedin-post-data";
-import { fetchPublicWebPageContent } from "../../page-interactions/utils/fetch-public-url-content";
 import type { MemexV1Projection } from "./contracts";
 import {
   chunks,
@@ -80,11 +78,13 @@ export async function selectRepresentativeContent(
     const fetched = await Promise.all(
       batch.map(async (item) => ({
         item,
-        metadata: await fetchPublicWebPageContent({
-          url: item.url,
-          service: context.backendContext.services.pageInteractions,
-          logger: context.backendContext.services.logger,
-        }).catch(() => null),
+        metadata: await context.backendContext.pageInteractionsRuntimeWorkflow
+          .fetchPublicWebPageContent({
+            url: item.url,
+            service: context.backendContext.services.pageInteractions,
+            logger: context.backendContext.services.logger,
+          })
+          .catch(() => null),
       })),
     );
     const match = fetched.find((result) => result.metadata?.image_url);
@@ -169,7 +169,7 @@ export async function selectRepresentativeContent(
       findReachableRepresentative(
         "linkedin",
         (url) =>
-          getLinkedInPostSaveData(
+          context.backendContext.socialSaveWorkflow.getLinkedInPostSaveData(
             url,
             context.backendContext.services.linkedIn,
           ),

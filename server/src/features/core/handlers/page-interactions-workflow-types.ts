@@ -18,6 +18,7 @@ import type {
   SaveContentBatchLogicInterface,
   SaveContentWorkflowPorts,
   AnnotationSaveLogicInterface,
+  FetchPublicWebPageContentOperation,
   UrlSaveLogicInterface,
   SavedContentMediaLogicInterface,
   SaveContentOperations,
@@ -145,6 +146,7 @@ export type PageInteractionsRuntimeWorkflow = {
       "runtime"
     > & { deps: FunctionHandlerDeps },
   ) => void;
+  fetchPublicWebPageContent: FetchPublicWebPageContentOperation;
   resolveUnsavedReferencesForSave: ReferencedContentSaveLogicInterface["resolveUnsavedReferencesForSave"];
   saveQuotedLinkedInPostViaSaveFlow: ReferencedContentSaveLogicInterface["saveQuotedLinkedInPostViaSaveFlow"];
   saveQuotedTweetViaSaveFlow: ReferencedContentSaveLogicInterface["saveQuotedTweetViaSaveFlow"];

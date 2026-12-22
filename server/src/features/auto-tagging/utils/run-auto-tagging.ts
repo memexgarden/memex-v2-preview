@@ -2,14 +2,6 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
-import {
-  markContentProcessingStageCompleted,
-  markContentProcessingStageFailed,
-  markContentProcessingStageRunning,
-  markContentProcessingStageSkipped,
-  reconcileContentProcessingRequest,
-  recordAiConnectionUnavailable,
-} from "../../content-processing/utils/processing-requests";
 import type { AutoTaggingStorageInterface } from "../storage/types";
 import type { AutoTaggingAiEvaluation } from "../types";
 
@@ -41,18 +33,20 @@ async function markAutoTaggingSkippedForSelector(params: {
   deps: FunctionHandlerDeps;
   requestId?: string;
 }): Promise<void> {
-  await markContentProcessingStageSkipped({
-    deps: params.deps,
-    requestId: params.requestId,
-    stage: "auto_tagging",
-    completeOverall: true,
-    resultPatch: {
-      autoTagging: {
-        skipped: true,
-        reason: "selector-content",
+  await params.deps.contentProcessingWorkflow.markContentProcessingStageSkipped(
+    {
+      deps: params.deps,
+      requestId: params.requestId,
+      stage: "auto_tagging",
+      completeOverall: true,
+      resultPatch: {
+        autoTagging: {
+          skipped: true,
+          reason: "selector-content",
+        },
       },
     },
-  });
+  );
 }
 
 async function claimAutoTaggingRequest(params: {
@@ -83,10 +77,12 @@ async function claimAutoTaggingRequest(params: {
         },
       });
     if (claimed) {
-      await reconcileContentProcessingRequest({
-        deps: params.deps,
-        requestId: params.requestId,
-      });
+      await params.deps.contentProcessingWorkflow.reconcileContentProcessingRequest(
+        {
+          deps: params.deps,
+          requestId: params.requestId,
+        },
+      );
       return true;
     }
   }
@@ -125,17 +121,19 @@ export async function runAutoTaggingForContentEntity(params: {
     }
 
     if (!userId) {
-      await markContentProcessingStageSkipped({
-        deps: params.deps,
-        requestId: params.processingRequestId,
-        stage: "auto_tagging",
-        resultPatch: {
-          autoTagging: {
-            skipped: true,
-            reason: "missing-user",
+      await params.deps.contentProcessingWorkflow.markContentProcessingStageSkipped(
+        {
+          deps: params.deps,
+          requestId: params.processingRequestId,
+          stage: "auto_tagging",
+          resultPatch: {
+            autoTagging: {
+              skipped: true,
+              reason: "missing-user",
+            },
           },
         },
-      });
+      );
       return { appliedTagIds: [], skippedReason: "missing-user" };
     }
 
@@ -181,11 +179,13 @@ export async function runAutoTaggingForContentEntity(params: {
         };
       }
     } else if (!params.stageAlreadyRunning) {
-      await markContentProcessingStageRunning({
-        deps: params.deps,
-        requestId: params.processingRequestId,
-        stage: "auto_tagging",
-      });
+      await params.deps.contentProcessingWorkflow.markContentProcessingStageRunning(
+        {
+          deps: params.deps,
+          requestId: params.processingRequestId,
+          stage: "auto_tagging",
+        },
+      );
     }
 
     const autoTagging = await params.deps.autoTaggingWorkflow.createLogic(
@@ -197,20 +197,22 @@ export async function runAutoTaggingForContentEntity(params: {
       ruleIds: params.ruleIds,
     });
 
-    await markContentProcessingStageCompleted({
-      deps: params.deps,
-      requestId: params.processingRequestId,
-      stage: "auto_tagging",
-      contentEntityId: params.contentEntityId,
-      contentType,
-      resultPatch: {
-        autoTagging: {
-          appliedTagIds: result.appliedTagIds,
-          aiEvaluations: result.aiEvaluations,
-          skippedAiReason: result.skippedAiReason,
+    await params.deps.contentProcessingWorkflow.markContentProcessingStageCompleted(
+      {
+        deps: params.deps,
+        requestId: params.processingRequestId,
+        stage: "auto_tagging",
+        contentEntityId: params.contentEntityId,
+        contentType,
+        resultPatch: {
+          autoTagging: {
+            appliedTagIds: result.appliedTagIds,
+            aiEvaluations: result.aiEvaluations,
+            skippedAiReason: result.skippedAiReason,
+          },
         },
       },
-    });
+    );
 
     return result;
   } catch (error) {
@@ -233,12 +235,14 @@ export async function runAutoTaggingForContentEntity(params: {
     });
 
     try {
-      await recordAiConnectionUnavailable({
-        deps: params.deps,
-        requestId: params.processingRequestId,
-        stage: "auto_tagging",
-        error,
-      });
+      await params.deps.contentProcessingWorkflow.recordAiConnectionUnavailable(
+        {
+          deps: params.deps,
+          requestId: params.processingRequestId,
+          stage: "auto_tagging",
+          error,
+        },
+      );
     } catch (recordError) {
       params.deps.services.backendSentry?.captureException(recordError, {
         context: "auto-tagging:record-ai-connection-unavailable",
@@ -251,12 +255,14 @@ export async function runAutoTaggingForContentEntity(params: {
     }
 
     try {
-      await markContentProcessingStageFailed({
-        deps: params.deps,
-        requestId: params.processingRequestId,
-        stage: "auto_tagging",
-        error,
-      });
+      await params.deps.contentProcessingWorkflow.markContentProcessingStageFailed(
+        {
+          deps: params.deps,
+          requestId: params.processingRequestId,
+          stage: "auto_tagging",
+          error,
+        },
+      );
     } catch (markError) {
       await captureBackendSentryException(markError, {
         context: "auto-tagging:record-processing-failure",

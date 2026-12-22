@@ -60,6 +60,7 @@ import {
 } from "./create-user-initialization-workflows";
 import { createUsersWorkflow } from "./create-users-workflow";
 import { createContentEnrichmentWorkflow } from "./create-content-enrichment-workflow";
+import { createContentProcessingWorkflow } from "./create-content-processing-workflow";
 import { createInstagramContentDataLogic } from "./create-instagram-content-data";
 import {
   createYoutubeSaveEnrichmentWorkflow,
@@ -338,9 +339,7 @@ export function createBackendWorkflows(
       key: getEnv("OUTRANK_WEBHOOK_KEY"),
     },
     aiRuntimeWorkflow: { executeProviderRuntimeTask },
-    contentProcessingWorkflow: {
-      recordSummaryAiConnectionUnavailable,
-    },
+    contentProcessingWorkflow: createContentProcessingWorkflow(),
     contentApiWorkflow: createContentApiWorkflow(
       deps,
       selfHosted,

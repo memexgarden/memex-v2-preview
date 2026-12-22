@@ -48,7 +48,10 @@ import { MediaTranscriptionQueueLogic } from "~/features/page-interactions/logic
 import { SaveContentEnrichmentLogic } from "~/features/page-interactions/logic/save-content-enrichment-logic";
 import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
 import { PageContentRetrievalLogic } from "~/features/page-interactions/logic/page-content-retrieval-logic";
-import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
+import {
+  fetchPublicUrlContent,
+  fetchPublicWebPageContent,
+} from "~/features/page-interactions/utils/fetch-public-url-content";
 import type { BackendLogicProps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 import { createContentAccessWorkflow } from "./create-content-access-workflow";
@@ -145,6 +148,7 @@ export function createPageInteractionsWorkflow({
         contentBilling.resolveLibrarySaveChargeMicros.bind(contentBilling),
     },
     createJevEvaluator: (deps) => new JevEvaluationLogic(deps),
+    fetchPublicWebPageContent,
     transcribeMediaUrlCandidatesWithBilling,
     saveContentEntity,
     saveContentEntityFunction,

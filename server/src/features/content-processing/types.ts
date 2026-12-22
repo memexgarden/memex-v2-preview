@@ -22,8 +22,25 @@ export class ContentProcessingPendingError extends Error {
   }
 }
 
+export type AiConnectionUnavailableStage = "auto_tagging" | "summary";
+
 /** The operations on the processing requests of saved content. */
 export type ContentProcessingOperations = {
+  /**
+   * Keeps which AI connection a save's auto-tagging or summary could not use.
+   * Does nothing for any other error.
+   */
+  recordAiConnectionUnavailable: (params: {
+    deps: Pick<FunctionHandlerDeps, "storage">;
+    requestId?: string;
+    contentEntityId?: string;
+    stage: AiConnectionUnavailableStage;
+    error: unknown;
+  }) => Promise<void>;
+  reconcileContentProcessingRequest: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+  }) => Promise<void>;
   failCurrentContentProcessingStage: (params: {
     deps: ContentProcessingStorageDeps;
     requestId?: string;

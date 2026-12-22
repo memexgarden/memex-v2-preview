@@ -139,9 +139,17 @@ export type ContentSummaryWorkflow = {
   ) => Promise<string | undefined>;
 };
 
-export type ContentEnrichmentProcessingWorkflow = {
-  recordSummaryAiConnectionUnavailable: ContentProcessingOperations["recordSummaryAiConnectionUnavailable"];
-};
+/** The processing-request operations of the features that run after a save. */
+export type ContentEnrichmentProcessingWorkflow = Pick<
+  ContentProcessingOperations,
+  | "markContentProcessingStageCompleted"
+  | "markContentProcessingStageFailed"
+  | "markContentProcessingStageRunning"
+  | "markContentProcessingStageSkipped"
+  | "reconcileContentProcessingRequest"
+  | "recordAiConnectionUnavailable"
+  | "recordSummaryAiConnectionUnavailable"
+>;
 
 export type SocialProfileAssetsWorkflow = {
   buildUnavatarUrl: SocialProfileAssetOperations["buildUnavatarUrl"];

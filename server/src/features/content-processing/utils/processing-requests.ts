@@ -10,6 +10,7 @@ import type {
   ContentProcessingRequestRow,
 } from "../storage/types";
 import type {
+  AiConnectionUnavailableStage,
   ContentProcessingStorageDeps,
   ContentProcessingStage,
 } from "../types";
@@ -263,8 +264,6 @@ function withFailureErrorCode(
     errorCode: typeof errorCode === "string" ? errorCode : null,
   };
 }
-
-export type AiConnectionUnavailableStage = "auto_tagging" | "summary";
 
 type AiConnectionUnavailableDetails = {
   provider: string;
