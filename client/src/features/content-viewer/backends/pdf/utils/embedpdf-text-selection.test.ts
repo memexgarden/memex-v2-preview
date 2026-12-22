@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import {
   clearEmbedPdfTextSelectionForTooltipTransition,
   createEmbedPdfHighlightForCurrentSelection,
-} from "../ui/renderer";
+} from "./embedpdf-text-selection";
 import {
   createAnnotationScope,
   createRegistry,

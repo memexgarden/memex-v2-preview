@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import {
   doesEmbedPdfTextSelectionMatchAnnotation,
   getNativePdfTextSelectionFollowUp,
-} from "../ui/renderer";
+} from "./embedpdf-text-selection-match";
 import {
   DOCUMENT_ID,
   highlightAnnotation,

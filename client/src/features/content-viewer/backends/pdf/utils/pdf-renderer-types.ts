@@ -79,4 +79,4 @@ export type PersistedEmbedPdfSelector =
 export type PdfRendererContext = PdfDocumentRendererProps["context"];
 
 /** Renderer state that the Logic owns and an operation reads or writes later. */
-type PdfRendererRef<T> = { current: T };
+export type PdfRendererRef<T> = { current: T };

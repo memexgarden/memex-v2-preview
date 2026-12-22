@@ -8,7 +8,7 @@ import {
   updateEmbedPdfSelectorAnnotationsColor,
   updateSelectedEmbedPdfSelectorAnnotationsColor,
   updateSelectedEmbedPdfTextMarkupStyle,
-} from "../ui/renderer";
+} from "./embedpdf-annotation-updates";
 import {
   createAnnotationScope,
   createReaderContext,
