@@ -14,7 +14,7 @@ import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-
 import type { PageContent } from "@/features/page-interactions/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import type { BrowserDeviceInfo } from "@/features/core/ui/device-info";
-import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import type { PendingSearchEntry } from "./ui/global-ui-logic-types";
 

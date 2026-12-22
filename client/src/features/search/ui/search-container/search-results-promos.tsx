@@ -2,7 +2,7 @@ import type {
   SearchResultsListItem,
   SearchResultsPromoItem,
 } from "./search-result-types";
-import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import { Button } from "@/features/core/ui/coss/button";
 import {
   Card as SharedCard,

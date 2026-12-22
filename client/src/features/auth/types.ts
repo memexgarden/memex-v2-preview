@@ -21,6 +21,7 @@ export interface MemexAuthUser {
 }
 
 export type { MemexAuthTokens } from "@app/common/features/auth";
+export { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/mobile-oauth-bridge";
 
 export interface MemexAuthSession extends MemexAuthTokens {
   expires_at: number;
@@ -34,3 +35,14 @@ export interface MemexAuthSessionClient {
   getSession(): Promise<MemexAuthSession | null>;
   subscribe(listener: (session: MemexAuthSession | null) => void): () => void;
 }
+
+export type TwitterClaimDashboardNotice =
+  | {
+      kind: "claimed";
+      displayName: string | null;
+    }
+  | {
+      kind: "handle-mismatch";
+      expectedTwitterHandle: string;
+      authenticatedTwitterHandle: string | null;
+    };

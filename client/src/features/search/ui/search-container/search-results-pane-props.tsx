@@ -21,7 +21,7 @@ import type {
   SearchResultsNavigationScrollRequest,
 } from "./search-result-types";
 import { SearchSelectionController } from "./selection-controller";
-import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type { DashboardViewType } from "@/features/dashboard/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
