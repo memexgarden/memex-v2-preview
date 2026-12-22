@@ -12,35 +12,39 @@ import {
 } from "./create-open-router";
 import { TypeSafeService } from "../../typesafe/services/type-safe-service";
 import { createAdminDatabaseClient } from "../database/admin-database-client";
-import { AssemblyAIService } from "../../assembly-ai/services/assembly-ai-service";
 import { XTwitterBotService } from "../../twitter-bot/services/x-twitter-bot-service";
 import { InstanceAuthSharingInviteService } from "../../sharing/services/instance-auth-sharing-invite-service";
 import type { AirtableServiceInterface } from "../../airtable/types";
 import type { FeaturebaseServiceInterface } from "../../featurebase/services/featurebase-service";
-import type { MediaTranscriptionServiceInterface } from "../../media-transcription/services/media-transcription-service";
-import type { XaiSpeechToTextServiceInterface } from "../../xai/services/xai-speech-to-text-service";
 import { createLazyStripeService } from "./stripe-lazy-proxy";
 import type { RevenueCatServiceInterface } from "../../entitlements/utils/revenuecat";
-import type { RedditServiceInterface } from "../../reddit/types";
 import type { ScraperServiceInterface } from "../../scrapers/types";
 import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
-import type { TiktokServiceInterface } from "../../tiktok/types";
 import type { RumbleServiceInterface } from "../../rumble/types";
-import type { FacebookServiceInterface } from "../../facebook/services/facebook-service";
-import type { InstagramServiceInterface } from "../../instagram/types";
-import type { TwitterServiceInterface } from "../../twitter/services/types";
-import type {
-  YoutubeChannelServiceInterface,
-  YoutubeTranscriptServiceInterface,
-} from "../../youtube/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
 import type { BooksServiceInterface } from "../../books/services/google-books-service";
-import { PdfIngestionRunnerService } from "../../pdf-ingestion/services/pdf-ingestion-runner-service";
-import { AutoTaggingBackfillRunnerService } from "../../auto-tagging/services/auto-tagging-backfill-runner-service";
-import { HttpMediaTranscriptionRunnerService } from "../../page-interactions/services/http-media-transcription-runner-service";
-import { HttpSaveContentBulkImportRunnerService } from "../../page-interactions/services/http-save-content-bulk-import-runner-service";
 import { createProviderRuntimeService } from "./provider-runtime-service";
+import {
+  createFacebookService,
+  createInstagramService,
+  createRedditService,
+  createTiktokService,
+  createTwitterService,
+  createYoutubeChannelService,
+  createYoutubeTranscriptService,
+} from "./create-social-services";
+import {
+  createAssemblyAIService,
+  createMediaTranscriptionService,
+  createXaiSpeechToTextService,
+} from "./create-transcription-services";
+import {
+  createAutoTaggingBackfillRunnerService,
+  createMediaTranscriptionRunnerService,
+  createPdfIngestionRunnerService,
+  createSaveContentBulkImportRunnerService,
+} from "./create-worker-runner-services";
 import { EmojiDataService } from "../../emoji-data/services/emoji-data-service";
 import { BlogService } from "../../blog/services/blog-service";
 import { KindleClippingsService } from "../../kindle-clippings/services/kindle-clippings-service";
@@ -73,57 +77,20 @@ import {
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "../../memex-v1-migration/utils/contracts";
 import { resolveSocialContentProviderConfig } from "../../social-content/utils/provider-config";
 import { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
-import { wrapFacebookService } from "../../social-content/utils/facebook";
-import { wrapInstagramService } from "../../social-content/utils/instagram";
 import { wrapLinkedInService } from "../../social-content/utils/linkedin";
-import { wrapRedditService } from "../../social-content/utils/reddit";
-import { wrapTiktokService } from "../../social-content/utils/tiktok";
-import { wrapTwitterService } from "../../social-content/utils/x";
 import { getEnv, isEmulator, isTestMode, requireEnv } from "../utils/env";
 import { memoizeAsyncFactory, memoizeSyncFactory } from "../utils/lazy";
-import type {
-  AssemblyAIServiceInterface,
-  BackendServicesModules,
-} from "../services/types";
+import type { BackendServicesModules } from "../services/types";
 import type { BackendDatabaseClient } from "../database/database";
 import { CryptoService } from "@app/common/services/crypto";
 import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";
 import { createRuntimeConfig } from "@app/common/services/runtime-config";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
 import {
-  resolveMediaTranscriptionServiceUrl,
+  getFirstConfiguredEnvValue,
+  getPositiveIntegerEnvValue,
   readFirecrawlConfig,
 } from "./backend-services-helpers";
-const DEFAULT_LOCAL_BACKGROUND_WORKERS_URL = "http://127.0.0.1:8082";
-
-function getPositiveIntegerEnvValue(
-  envKey: string,
-  fallbackValue?: number,
-): number | undefined {
-  const rawValue = getEnv(envKey)?.trim();
-  if (!rawValue?.length) {
-    return fallbackValue;
-  }
-
-  const parsedValue = Number(rawValue);
-  if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
-    return fallbackValue;
-  }
-
-  return Math.trunc(parsedValue);
-}
-
-function getFirstConfiguredEnvValue(envKeys: string[]): string | undefined {
-  for (const envKey of envKeys) {
-    const value = getEnv(envKey).trim();
-    if (value.length > 0) {
-      return value;
-    }
-  }
-
-  return undefined;
-}
-
 export function resolveStripeConfig(): {
   secretKey: string;
 } {
@@ -144,20 +111,6 @@ async function createStripeService(config?: {
     webAppOrigin: getMemexWebAppOrigin(),
     logger: config?.logger ?? backendLogger,
   });
-}
-
-export function resolveXApiConfig(): {
-  bearerToken: string;
-} {
-  return {
-    bearerToken:
-      getFirstConfiguredEnvValue([
-        "X_API_BEARER_TOKEN",
-        "TWITTER_BOT_BEARER_TOKEN",
-        "X_BEARER_TOKEN",
-        "TWITTER_BEARER_TOKEN",
-      ]) ?? "",
-  };
 }
 
 const FAVICON_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
@@ -226,20 +179,8 @@ export function createBackendServices(options?: {
   const acquireSocialContent = socialContentProvider.acquire.bind(
     socialContentProvider,
   );
-  const twitterRequestTimeoutMs = getPositiveIntegerEnvValue(
-    "TWITTER_REQUEST_TIMEOUT_MS",
-  );
   const twitterBotRequestTimeoutMs = getPositiveIntegerEnvValue(
     "TWITTER_BOT_REQUEST_TIMEOUT_MS",
-  );
-  const mediaTranscriptionRequestTimeoutMs = getPositiveIntegerEnvValue(
-    "MEDIA_TRANSCRIPTION_REQUEST_TIMEOUT_MS",
-  );
-  const mediaTranscriptionMaxAttempts = getPositiveIntegerEnvValue(
-    "MEDIA_TRANSCRIPTION_REQUEST_MAX_ATTEMPTS",
-  );
-  const xaiSpeechToTextRequestTimeoutMs = getPositiveIntegerEnvValue(
-    "XAI_SPEECH_TO_TEXT_REQUEST_TIMEOUT_MS",
   );
 
   const openRouterRequestTimeoutMs = getPositiveIntegerEnvValue(
@@ -276,62 +217,6 @@ export function createBackendServices(options?: {
         requestTimeoutMs: twitterBotRequestTimeoutMs,
       }),
   );
-  const getYoutubeTranscripts =
-    memoizeAsyncFactory<YoutubeTranscriptServiceInterface>(
-      async () => socialContentProvider,
-    );
-  const getYoutubeChannels = memoizeAsyncFactory(
-    async () => socialContentProvider,
-  );
-  const getTwitter = memoizeAsyncFactory(async () => {
-    const { TwitterService } =
-      await import("../../twitter/services/twitter-service.js");
-    return wrapTwitterService({
-      provider: socialContentProvider,
-      legacy: new TwitterService({
-        rapidApiKey: getEnv("RAPIDAPI_KEY"),
-        requestTimeoutMs: twitterRequestTimeoutMs,
-      }),
-      xApiBearerToken: resolveXApiConfig().bearerToken,
-    });
-  });
-  const getFacebook = memoizeAsyncFactory(async () => {
-    const { FacebookService } =
-      await import("../../facebook/services/facebook-service.js");
-    return wrapFacebookService({
-      acquire: acquireSocialContent,
-      legacy: new FacebookService(),
-    });
-  });
-  const getInstagram = memoizeAsyncFactory(async () => {
-    const { InstagramService } =
-      await import("../../instagram/services/instagram-service.js");
-    return wrapInstagramService({
-      acquire: acquireSocialContent,
-      legacy: new InstagramService(),
-    });
-  });
-  const getTiktok = memoizeAsyncFactory(async () => {
-    const { TiktokService } =
-      await import("../../tiktok/services/tiktok-service.js");
-    return wrapTiktokService({
-      acquire: acquireSocialContent,
-      legacy: new TiktokService(
-        new SafeOutboundRequestService((input, init) => fetch(input, init)),
-      ),
-    });
-  });
-  const getReddit = memoizeAsyncFactory(async () => {
-    const { RedditService, mapReddit3PostToEntity, mapSubredditAboutToEntity } =
-      await import("../../reddit/services/reddit-service.js");
-    return wrapRedditService({
-      acquire: acquireSocialContent,
-      config: socialContentProviderConfig,
-      legacy: new RedditService(),
-      mapReddit3PostToEntity,
-      mapSubredditAboutToEntity,
-    });
-  });
   const stripeConfig = resolveStripeConfig();
   const getStripe = memoizeAsyncFactory(() =>
     createStripeService({ ...stripeConfig, logger: backendLogger }),
@@ -361,31 +246,6 @@ export function createBackendServices(options?: {
       apiKey: getEnv("FEATUREBASE_API_KEY"),
     });
   });
-  const getAssemblyAI = memoizeSyncFactory(
-    () =>
-      new AssemblyAIService({
-        apiKey: getEnv("ASSEMBLY_AI_API_KEY"),
-      }),
-  );
-  const getMediaTranscription = memoizeAsyncFactory(async () => {
-    const { MediaTranscriptionService } =
-      await import("../../media-transcription/services/media-transcription-service.js");
-    return new MediaTranscriptionService({
-      logger,
-      serviceUrl: resolveMediaTranscriptionServiceUrl(),
-      authToken: getEnv("MEDIA_TRANSCRIPTION_SERVICE_TOKEN"),
-      requestTimeoutMs: mediaTranscriptionRequestTimeoutMs,
-      maxAttempts: mediaTranscriptionMaxAttempts,
-    });
-  });
-  const getXaiSpeechToText = memoizeAsyncFactory(async () => {
-    const { XaiSpeechToTextService } =
-      await import("../../xai/services/xai-speech-to-text-service.js");
-    return new XaiSpeechToTextService({
-      apiKey: getEnv("XAI_API_KEY"),
-      requestTimeoutMs: xaiSpeechToTextRequestTimeoutMs,
-    });
-  });
   const getSharingInvites = memoizeSyncFactory(
     () =>
       new InstanceAuthSharingInviteService(
@@ -404,17 +264,6 @@ export function createBackendServices(options?: {
       fetch: globalThis.fetch.bind(globalThis),
     });
   });
-
-  const youtubeChannels: YoutubeChannelServiceInterface = {
-    searchChannels: async (query) =>
-      (await getYoutubeChannels()).searchChannels(query),
-    fetchChannelInfo: async (channelId) =>
-      (await getYoutubeChannels()).fetchChannelInfo(channelId),
-    fetchChannelVideoPage: async (channelId, options) =>
-      (await getYoutubeChannels()).fetchChannelVideoPage!(channelId, options),
-    fetchChannelVideos: async (channelId, options) =>
-      (await getYoutubeChannels()).fetchChannelVideos(channelId, options),
-  };
 
   const configuredPublicOrigin = getEnv("MEMEX_PUBLIC_ORIGIN");
   const publicOrigin = configuredPublicOrigin.trim().replace(/\/+$/, "");
@@ -521,82 +370,22 @@ export function createBackendServices(options?: {
     openRouterEmbeddings: createLazyOpenRouterEmbeddings(
       getOpenRouterEmbeddings,
     ),
-    youtubeTranscripts: {
-      fetchVideoInfo: async (videoId) =>
-        (await getYoutubeTranscripts()).fetchVideoInfo(videoId),
-      fetchTranscript: async (videoId, language) =>
-        (await getYoutubeTranscripts()).fetchTranscript(videoId, language),
-      fetchAudio: async (videoId) => {
-        const service = await getYoutubeTranscripts();
-        if (!service.fetchAudio) {
-          throw new Error(
-            "The configured social provider cannot fetch YouTube audio",
-          );
-        }
-        return service.fetchAudio(videoId);
-      },
-    } satisfies YoutubeTranscriptServiceInterface,
-    youtubeChannels,
+    youtubeTranscripts: createYoutubeTranscriptService(socialContentProvider),
+    youtubeChannels: createYoutubeChannelService(socialContentProvider),
     youtube: new YoutubeService(globalThis.fetch.bind(globalThis)),
     xOwnKeys: new XOwnKeysService(),
-    twitter: {
-      fetchBroadcast: async (broadcastId) =>
-        (await getTwitter()).fetchBroadcast(broadcastId),
-      fetchTweet: async (tweetId, params) =>
-        (await getTwitter()).fetchTweet(tweetId, params),
-      fetchUserProfileByUsername: async (username, params) =>
-        (await getTwitter()).fetchUserProfileByUsername(username, params),
-      resolveTcoUrl: async (url) => (await getTwitter()).resolveTcoUrl(url),
-      fetchPublicXUserProfileByUsername: async (username, params) =>
-        (await getTwitter()).fetchPublicXUserProfileByUsername(
-          username,
-          params,
-        ),
-      fetchPublicXUserProfileByUserId: async (userId, params) =>
-        (await getTwitter()).fetchPublicXUserProfileByUserId(userId, params),
-      fetchAuthenticatedUserProfile: async (params) =>
-        (await getTwitter()).fetchAuthenticatedUserProfile(params),
-      fetchRemoteImageAsset: async (sourceUrl) =>
-        (await getTwitter()).fetchRemoteImageAsset(sourceUrl),
-    } satisfies TwitterServiceInterface,
-    facebook: {
-      fetchPost: async (postUrl) => (await getFacebook()).fetchPost(postUrl),
-      fetchRemoteAsset: async (sourceUrl) =>
-        (await getFacebook()).fetchRemoteAsset(sourceUrl),
-    } satisfies FacebookServiceInterface,
-    instagram: {
-      fetchContent: async (contentUrl) =>
-        (await getInstagram()).fetchContent(contentUrl),
-      fetchProfile: async (username) =>
-        (await getInstagram()).fetchProfile(username),
-      fetchRemoteAsset: async (sourceUrl) =>
-        (await getInstagram()).fetchRemoteAsset(sourceUrl),
-    } satisfies InstagramServiceInterface,
-    tiktok: {
-      fetchPostDetail: async (videoId) =>
-        (await getTiktok()).fetchPostDetail(videoId),
-      fetchRemoteAsset: async (sourceUrl) =>
-        (await getTiktok()).fetchRemoteAsset(sourceUrl),
-      fetchSubtitle: async (subtitleUrl) =>
-        (await getTiktok()).fetchSubtitle(subtitleUrl),
-    } satisfies TiktokServiceInterface,
+    twitter: createTwitterService(socialContentProvider),
+    facebook: createFacebookService(acquireSocialContent),
+    instagram: createInstagramService(acquireSocialContent),
+    tiktok: createTiktokService(acquireSocialContent),
     rumble: {
       fetchVideo: socialContentProvider.fetchVideo,
       fetchChannel: socialContentProvider.fetchChannel,
     } satisfies RumbleServiceInterface,
-    reddit: {
-      fetchRedditPost: async (permalink) =>
-        (await getReddit()).fetchRedditPost(permalink),
-      fetchPostByUrl: async (postUrl) =>
-        (await getReddit()).fetchPostByUrl(postUrl),
-      fetchSubredditByName: async (name) =>
-        (await getReddit()).fetchSubredditByName(name),
-      resolveShareUrl: async (url) => (await getReddit()).resolveShareUrl(url),
-      fetchRemoteAsset: async (sourceUrl) =>
-        (await getReddit()).fetchRemoteAsset(sourceUrl),
-      resolveVideoAudioFileUrl: async (videoUrl) =>
-        (await getReddit()).resolveVideoAudioFileUrl(videoUrl),
-    } satisfies RedditServiceInterface,
+    reddit: createRedditService({
+      acquire: acquireSocialContent,
+      config: socialContentProviderConfig,
+    }),
     stripe: createLazyStripeService({
       secretKey: stripeConfig.secretKey,
       getStripe,
@@ -617,24 +406,9 @@ export function createBackendServices(options?: {
       upsertContact: async (contact) =>
         (await getFeaturebase()).upsertContact(contact),
     } satisfies FeaturebaseServiceInterface,
-    assemblyAI: {
-      transcribeAudioFile: async (audioUrl, options) =>
-        getAssemblyAI().transcribeAudioFile(audioUrl, options),
-      transcribeAudioBuffer: async (audioBuffer, options) =>
-        getAssemblyAI().transcribeAudioBuffer(audioBuffer, options),
-      getTranscriptStatus: async (transcriptId) =>
-        getAssemblyAI().getTranscriptStatus(transcriptId),
-    } satisfies AssemblyAIServiceInterface,
-    mediaTranscription: {
-      transcribeMediaUrl: async (url, options) =>
-        (await getMediaTranscription()).transcribeMediaUrl(url, options),
-      transcribeMediaBytes: async (media, options) =>
-        (await getMediaTranscription()).transcribeMediaBytes(media, options),
-    } satisfies MediaTranscriptionServiceInterface,
-    xaiSpeechToText: {
-      transcribeMediaUrl: async (url, options) =>
-        (await getXaiSpeechToText()).transcribeMediaUrl(url, options),
-    } satisfies XaiSpeechToTextServiceInterface,
+    assemblyAI: createAssemblyAIService(),
+    mediaTranscription: createMediaTranscriptionService(logger),
+    xaiSpeechToText: createXaiSpeechToTextService(),
     twitterBot: {
       getWebhookCrcResponseToken: (crcToken) =>
         getTwitterBot().getWebhookCrcResponseToken(crcToken),
@@ -646,37 +420,10 @@ export function createBackendServices(options?: {
       sendInviteSignInOtp: async (params) =>
         getSharingInvites().sendInviteSignInOtp(params),
     } satisfies SharingInviteServiceInterface,
-    pdfIngestionRunner: new PdfIngestionRunnerService({
-      serviceUrl: (
-        getEnv("PDF_INGESTION_WORKER_URL") ||
-        getEnv("BACKGROUND_WORKERS_URL") ||
-        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
-      ).trim(),
-      authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
-    }),
-    autoTaggingBackfillRunner: new AutoTaggingBackfillRunnerService({
-      serviceUrl:
-        getEnv("AUTO_TAGGING_BACKFILL_WORKER_URL") ||
-        getEnv("BACKGROUND_WORKERS_URL") ||
-        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : ""),
-      authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
-    }),
-    saveContentBulkImportRunner: new HttpSaveContentBulkImportRunnerService({
-      serviceUrl: (
-        getEnv("SAVE_CONTENT_BULK_IMPORT_WORKER_URL") ||
-        getEnv("BACKGROUND_WORKERS_URL") ||
-        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
-      ).trim(),
-      authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
-    }),
-    mediaTranscriptionRunner: new HttpMediaTranscriptionRunnerService({
-      serviceUrl: (
-        getEnv("MEDIA_TRANSCRIPTION_WORKER_URL") ||
-        getEnv("BACKGROUND_WORKERS_URL") ||
-        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
-      ).trim(),
-      authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
-    }),
+    pdfIngestionRunner: createPdfIngestionRunnerService(),
+    autoTaggingBackfillRunner: createAutoTaggingBackfillRunnerService(),
+    saveContentBulkImportRunner: createSaveContentBulkImportRunnerService(),
+    mediaTranscriptionRunner: createMediaTranscriptionRunnerService(),
     providerRuntime: createProviderRuntimeService(),
     books: {
       searchOpenLibrary: async (params) =>

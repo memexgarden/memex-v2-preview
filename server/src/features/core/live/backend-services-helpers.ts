@@ -39,3 +39,47 @@ export function readFirecrawlConfig() {
         : 2,
   };
 }
+
+export function getPositiveIntegerEnvValue(
+  envKey: string,
+  fallbackValue?: number,
+): number | undefined {
+  const rawValue = getEnv(envKey)?.trim();
+  if (!rawValue?.length) {
+    return fallbackValue;
+  }
+
+  const parsedValue = Number(rawValue);
+  if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
+    return fallbackValue;
+  }
+
+  return Math.trunc(parsedValue);
+}
+
+export function getFirstConfiguredEnvValue(
+  envKeys: string[],
+): string | undefined {
+  for (const envKey of envKeys) {
+    const value = getEnv(envKey).trim();
+    if (value.length > 0) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+export function resolveXApiConfig(): {
+  bearerToken: string;
+} {
+  return {
+    bearerToken:
+      getFirstConfiguredEnvValue([
+        "X_API_BEARER_TOKEN",
+        "TWITTER_BOT_BEARER_TOKEN",
+        "X_BEARER_TOKEN",
+        "TWITTER_BEARER_TOKEN",
+      ]) ?? "",
+  };
+}
