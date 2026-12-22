@@ -417,8 +417,8 @@ When it is promoted to public distribution, it will require:
 - generates or preserves the backup recovery key;
 - keeps existing secrets and admin choices when it runs again.
 
-The running instance then finishes setup on `/get-started`
-(`server/src/features/self-hosting/instance-setup-runtime.ts`):
+The instance then finishes setup on `/get-started`
+(`server/src/features/self-hosting/runtime/instance-setup-runtime.ts`):
 
 - `GET /api/setup/state` reports whether an admin exists and whether the
   instance settings step is still open;

@@ -24,7 +24,7 @@ import type { AiExecutionsBackgroundRemoteInterface } from "./types";
 
 const LOCAL_TEST_API_URL = "http://127.0.0.1:54321";
 
-// Real captured executionId from server/services/railway/provider-runtime/src/execution/__fixtures__/citation-repair-capture.json.
+// Real captured executionId from server/services/railway/provider-runtime/src/features/provider-execution/utils/__fixtures__/citation-repair-capture.json.
 const CAPTURED_EXECUTION_ID = "3bc0bac7-ff27-421b-8e87-7e9e81bcaa25";
 
 let dbClientSeq = 0;

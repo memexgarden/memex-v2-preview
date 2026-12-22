@@ -220,8 +220,8 @@ native mobile OAuth (`bec6e6f03`, recent churn) and the v1 migration screen.
 ### Workflow: native-mobile-sign-in
 
 - Intent: sign in from the mobile app with Google/Apple or email.
-- Entry point(s): mobile welcome screen (`client/touchpoints/mobile/src/features/welcome/ui/native-mobile-oauth.ts`).
-- Starting state: fresh app install in simulator.
+- Entry point: mobile welcome screen (`client/touchpoints/mobile/src/features/welcome/services/native-oauth-service.ts`).
+- Starting state: fresh install in simulator.
 - Steps: email path in the WebView; native provider path.
 - Acceptance: WebView dashboard shows the account; session synced into the WebView once.
 - Cases: cancel native sheet → no session; app restart keeps session.

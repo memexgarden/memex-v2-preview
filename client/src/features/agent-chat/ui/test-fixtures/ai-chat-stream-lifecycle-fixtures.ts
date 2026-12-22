@@ -93,7 +93,7 @@ export function createWebExtensionRpcStream<T>(
 }
 
 // Real captured provider IDs and commentary from
-// server/services/railway/provider-runtime/src/execution/__fixtures__/citation-repair-capture.json
+// server/services/railway/provider-runtime/src/features/provider-execution/utils/__fixtures__/citation-repair-capture.json
 // and codex-commentary-web-search-capture.json.
 export const PROVIDER_CONNECTION_ID = "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36";
 export const CAPTURED_SESSION_BINDING_ID =

@@ -11,7 +11,7 @@ Postgres `pgvector` (`content_search_chunks.embedding`), `pg_trgm`, `update_sear
 - **Type dispatch & worker:** `server/src/features/search/utils/index-content-worker.ts` (`loadHandler`)
 - **Per-type handlers:** `server/src/features/search/indexing/handlers/<type>.ts`
 - **Shared chunk/embedding helpers:** `server/src/features/search/indexing/shared/` (`handler-utils.ts`, `selector-chunks.ts`, `embeddings.ts`, `target.ts`)
-- **Qdrant indexing & sync:** `server/src/features/search/logic/qdrant-chunk-indexing-logic-plugin.ts`, `server/src/features/search/storage/qdrant.ts`, and background worker runner `server/src/features/background-workers/workers/runners/qdrant-search-sync.ts`
+- **Qdrant indexing & sync:** `server/src/features/search/logic/qdrant-chunk-indexing-logic-plugin.ts`, `server/src/features/search/storage/qdrant-search-storage.ts`, and background worker runner `server/src/features/background-workers/workers/runners/qdrant-search-sync.ts`
 
 ### How content gets indexed
 

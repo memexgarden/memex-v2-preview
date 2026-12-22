@@ -41,7 +41,7 @@ import { SidebarLogic } from "./sidebar-logic";
 const LOCAL_API_URL = "http://127.0.0.1:54321";
 
 // Captured provider connection shape from
-// server/services/railway/provider-runtime/src/execution/__fixtures__/citation-repair-capture.json
+// server/services/railway/provider-runtime/src/features/provider-execution/utils/__fixtures__/citation-repair-capture.json
 // paired with the seeded landing-demo account from @app/common/features/demo-mode/types.
 const CONNECTED_PROVIDER: AiRuntimeConnection = {
   id: "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",

@@ -36,7 +36,7 @@ test("MOBILE_APP_BUNDLE_PATHSPECS matches tracked mobile + common sources and ex
   assert.ok(files.includes("client/touchpoints/mobile/index.js"));
   assert.ok(files.includes("client/touchpoints/mobile/app.config.ts"));
   assert.ok(
-    files.includes("client/src/features/core/logic/use-logic-state.ts"),
+    files.includes("common/src/features/core/logic/use-logic-state.ts"),
   );
   assert.ok(
     files.includes("common/src/features/mobile-saved-page/bridge-protocol.ts"),

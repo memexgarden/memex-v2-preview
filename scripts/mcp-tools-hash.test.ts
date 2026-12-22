@@ -96,7 +96,7 @@ test("computeMcpToolsHash is deterministic and reacts only to MCP tool definitio
   assert.equal(base.files.length, MCP_TOOL_DEFINITION_PATHS.length);
 
   for (const file of [
-    "server/src/features/mcp-server/register-memex-app.ts",
+    "server/src/features/mcp-server/utils/register-memex-app.ts",
     "common/src/features/agent-actions/purposes.ts",
   ]) {
     const changed = await computeMcpToolsHash({

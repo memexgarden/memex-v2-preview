@@ -11,13 +11,13 @@ social-content}`.
 ## Facts that decide the test layer for this whole area
 
 1. **Server-side social acquisition is off on a local stack.** Every X, Reddit,
-   LinkedIn, Instagram, TikTok, Facebook (and YouTube) post/profile fetch goes
+   LinkedIn, Instagram, TikTok, Facebook and YouTube post/profile fetch goes
    through the social-provider adapter
-   (`server/src/features/social-content/services/index.ts`,
+   (`server/src/features/social-content/utils/provider-config.ts`,
    `resolveSocialContentProviderConfig`). The native launcher writes
    `MEMEX_SOCIAL_PROVIDER_MODE=disabled` (`server/launcher/config.mjs:404`). The
    per-platform services throw "must be supplied by the configured
-   social-provider adapter" (`server/src/features/{tiktok,instagram,facebook,reddit,linkedIn,twitter}/services/index.ts`).
+   social-provider adapter" (`server/src/features/{tiktok,instagram,facebook,reddit,twitter}/services/*-service.ts`).
    Enabling it needs `MEMEX_SOCIAL_API_KEY` (Memex Social API on Railway) or
    `SOCIALCRAWL_API_KEY` (paid). So on localhost a feed save creates the
    content row and its interaction tag, but title/body/media enrichment fails.
