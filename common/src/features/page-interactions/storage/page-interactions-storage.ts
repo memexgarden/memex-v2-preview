@@ -55,6 +55,7 @@ import type {
 } from "@app/common/storage/types";
 import type {
   CommonDatabase,
+  CommonDataClient,
   CommonJson,
 } from "@app/common/storage/database-client-types";
 import type {
@@ -167,6 +168,17 @@ import {
   parseHybridSearchContentEntityReferences,
   parseHybridSearchReferencedEntityPayloads,
 } from "../utils/hybrid-search-row-mapping";
+import { getUserId } from "../utils/get-user-id";
+import type { ContentEntityRelationshipRow } from "./types";
+import {
+  lookupUserLibraryRowByAnyId,
+  resolveContentEntityIdForUser,
+  findLibraryEntryId,
+  findContentEntityId,
+  getUserLibraryEntryIdForContentId,
+  getUserContentIdForLibraryEntryId,
+  getReferenceContentIdsByLibraryIds,
+} from "./library-entry-lookup-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -711,12 +723,6 @@ interface UserLibraryReferenceRow {
   target_library_id: string;
 }
 
-interface ContentEntityRelationshipRow {
-  source_id: string;
-  target_id: string;
-  relationship_type?: string | null;
-}
-
 interface SelectorTargetRelationshipRow {
   source_id: string;
   target_id: string;
@@ -986,11 +992,24 @@ export interface HybridSearchResult<T extends ContentEntity = ContentEntity> {
   content_entity_id: string | null;
 }
 
+type OperationArgs<Operation> = Operation extends (
+  db: never,
+  ...args: infer Args
+) => unknown
+  ? Args
+  : never;
+
 export class PageInteractionsStorage {
   constructor(
     private readonly deps: CommonStorageModuleDeps,
     private readonly searchRetrievalExecutor?: SearchRetrievalExecutor,
   ) {}
+
+  private withDb<Args extends unknown[], Result>(
+    operation: (db: CommonDataClient, ...args: Args) => Result,
+  ): (...args: Args) => Result {
+    return (...args) => operation(this.deps.storage, ...args);
+  }
 
   private async executeSearchRetrievalRpc(
     rpcName: "lexical_search_v2" | "hybrid_search_v2",
@@ -1307,8 +1326,7 @@ export class PageInteractionsStorage {
     return resolved;
   };
 
-  getUserId = (options: { user_id: string }): string =>
-    assertAuthenticatedUserId(options.user_id);
+  getUserId = getUserId;
 
   private filterContentIdsByTags = async (
     userIds: string[],
@@ -1424,41 +1442,13 @@ export class PageInteractionsStorage {
     return tagsByContentId.get(contentId)?.tagIds ?? [];
   };
 
-  getUserLibraryEntryIdForContentId = async (params: {
-    userId: string;
-    contentEntityId: string;
-  }): Promise<string | null> => {
-    const { data, error } = await this.deps.storage
-      .from("user_content_entities")
-      .select("id")
-      .eq("user_id", params.userId)
-      .eq("content_id", params.contentEntityId)
-      .maybeSingle();
+  getUserLibraryEntryIdForContentId = this.withDb(
+    getUserLibraryEntryIdForContentId,
+  );
 
-    if (error) {
-      throw error;
-    }
-
-    return data?.id ?? null;
-  };
-
-  getUserContentIdForLibraryEntryId = async (params: {
-    userId: string;
-    libraryEntryId: string;
-  }): Promise<string | null> => {
-    const { data, error } = await this.deps.storage
-      .from("user_content_entities")
-      .select("content_id")
-      .eq("user_id", params.userId)
-      .eq("id", params.libraryEntryId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data?.content_id ?? null;
-  };
+  getUserContentIdForLibraryEntryId = this.withDb(
+    getUserContentIdForLibraryEntryId,
+  );
 
   upsertContentEntityRelationshipRow = async (params: {
     sourceContentId: string;
@@ -1495,32 +1485,10 @@ export class PageInteractionsStorage {
     }
   };
 
-  async resolveContentEntityIdForUser(params: {
-    userId: string;
-    idOrContentId: string;
-  }): Promise<string | undefined> {
-    const libraryRow = await this.lookupUserLibraryRowByAnyId(params);
-
-    if (typeof libraryRow?.content_id === "string") {
-      return libraryRow.content_id;
-    }
-
-    if (!isUuidString(params.idOrContentId)) {
-      return undefined;
-    }
-
-    const { data: contentRow, error: contentLookupError } =
-      await this.deps.storage
-        .from("content_entities")
-        .select("id")
-        .eq("id", params.idOrContentId)
-        .maybeSingle();
-
-    if (contentLookupError) {
-      throw contentLookupError;
-    }
-
-    return contentRow?.id;
+  resolveContentEntityIdForUser(
+    ...args: OperationArgs<typeof resolveContentEntityIdForUser>
+  ) {
+    return resolveContentEntityIdForUser(this.deps.storage, ...args);
   }
 
   private async upsertTagRelationshipRow(params: {
@@ -2393,71 +2361,14 @@ export class PageInteractionsStorage {
     return result;
   }
 
-  findLibraryEntryId = async (
-    idOrContentId: string,
-    userId: string,
-  ): Promise<string | undefined> => {
-    try {
-      const row = await this.lookupUserLibraryRowByAnyId({
-        userId,
-        idOrContentId,
-      });
-      return row?.id;
-    } catch {
-      return undefined;
-    }
-  };
+  findLibraryEntryId = this.withDb(findLibraryEntryId);
 
-  findContentEntityId = async (
-    idOrContentId: string,
-    options: { user_id: string },
-  ): Promise<string | undefined> => {
-    const userId = await this.getUserId(options);
-    return this.resolveContentEntityIdForUser({
-      userId,
-      idOrContentId,
-    });
-  };
+  findContentEntityId = this.withDb(findContentEntityId);
 
-  async lookupUserLibraryRowByAnyId(params: {
-    userId: string;
-    idOrContentId: string;
-  }): Promise<{ id: string; content_id: string } | null> {
-    if (!isUuidString(params.idOrContentId)) {
-      return null;
-    }
-
-    // Query the primary key first, then fall back to content_id. A singular
-    // OR query can throw when one library row uses this UUID as its own id
-    // and a different row stores it as content_id.
-    const { data: exactIdRow, error: exactIdError } = await this.deps.storage
-      .from("user_content_entities")
-      .select("id, content_id")
-      .eq("user_id", params.userId)
-      .eq("id", params.idOrContentId)
-      .maybeSingle();
-
-    if (exactIdError) {
-      throw exactIdError;
-    }
-
-    if (exactIdRow) {
-      return exactIdRow;
-    }
-
-    const { data: contentIdRow, error: contentIdError } =
-      await this.deps.storage
-        .from("user_content_entities")
-        .select("id, content_id")
-        .eq("user_id", params.userId)
-        .eq("content_id", params.idOrContentId)
-        .maybeSingle();
-
-    if (contentIdError) {
-      throw contentIdError;
-    }
-
-    return contentIdRow;
+  lookupUserLibraryRowByAnyId(
+    ...args: OperationArgs<typeof lookupUserLibraryRowByAnyId>
+  ) {
+    return lookupUserLibraryRowByAnyId(this.deps.storage, ...args);
   }
 
   async getUserOwnedAnnotationIdsForPage(params: {
@@ -2889,81 +2800,6 @@ export class PageInteractionsStorage {
     }
 
     return (data ?? []) as SelectorTargetRelationshipRow[];
-  }
-
-  private async getReferenceContentIdsByLibraryIds(
-    libraryIds: string[],
-  ): Promise<Map<string, string[]>> {
-    if (libraryIds.length === 0) return new Map();
-
-    const { data: libraryRows, error: libraryRowsError } =
-      await this.deps.storage
-        .from("user_content_entities")
-        .select("id, content_id")
-        .or(
-          `id.in.(${libraryIds.join(",")}),content_id.in.(${libraryIds.join(",")})`,
-        );
-
-    if (libraryRowsError) {
-      throw libraryRowsError;
-    }
-
-    const sourceContentIds = [
-      ...new Set(
-        (libraryRows ?? [])
-          .map((row) => row.content_id)
-          .filter(
-            (contentId): contentId is string =>
-              typeof contentId === "string" && contentId.length > 0,
-          ),
-      ),
-    ];
-
-    if (sourceContentIds.length === 0) {
-      return new Map();
-    }
-
-    const sourceCandidateIds = [
-      ...new Set([...libraryIds, ...sourceContentIds]),
-    ];
-
-    const { data, error } = await this.deps.storage
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("source_id", sourceCandidateIds);
-
-    if (error) {
-      throw error;
-    }
-
-    const libraryIdByContentId = new Map(
-      (libraryRows ?? []).flatMap((row) =>
-        typeof row.id === "string" && typeof row.content_id === "string"
-          ? [[row.content_id, row.id] as const]
-          : [],
-      ),
-    );
-
-    const map = new Map<string, string[]>();
-    for (const row of (data ?? []) as ContentEntityRelationshipRow[]) {
-      if (!row || typeof row !== "object") {
-        continue;
-      }
-      if (typeof row.source_id !== "string") {
-        continue;
-      }
-      const sourceKeys = [
-        libraryIdByContentId.get(row.source_id),
-        libraryIds.includes(row.source_id) ? row.source_id : undefined,
-        row.source_id,
-      ].filter((key): key is string => typeof key === "string");
-      for (const sourceKey of new Set(sourceKeys)) {
-        const arr = map.get(sourceKey) ?? [];
-        arr.push(row.target_id);
-        map.set(sourceKey, arr);
-      }
-    }
-    return map;
   }
 
   private findContentEntityIdByExternalId = async (params: {
@@ -7149,7 +6985,8 @@ export class PageInteractionsStorage {
     }
 
     const annotationReferenceIdsByLibraryId =
-      await this.getReferenceContentIdsByLibraryIds(
+      await getReferenceContentIdsByLibraryIds(
+        this.deps.storage,
         annotationEntities.map((annotation) => annotation.id),
       );
     const referencedContentIds = Array.from(
@@ -7345,7 +7182,8 @@ export class PageInteractionsStorage {
     }
 
     const annotationReferenceIdsByLibraryId =
-      await this.getReferenceContentIdsByLibraryIds(
+      await getReferenceContentIdsByLibraryIds(
+        this.deps.storage,
         replyAnnotationEntities.map((annotation) => annotation.id),
       );
     const replyAnnotationIds = new Set(
@@ -7535,8 +7373,10 @@ export class PageInteractionsStorage {
     const libraryIds = threadEntities
       .map((e) => contentIdToLibraryId.get(e.id))
       .filter(Boolean) as string[];
-    const refsByLibrary =
-      await this.getReferenceContentIdsByLibraryIds(libraryIds);
+    const refsByLibrary = await getReferenceContentIdsByLibraryIds(
+      this.deps.storage,
+      libraryIds,
+    );
 
     const threads = threadEntities.map((entity) => {
       const libId = contentIdToLibraryId.get(entity.id);
@@ -9048,8 +8888,10 @@ export class PageInteractionsStorage {
       };
     }
 
-    const refsByLibraryId =
-      await this.getReferenceContentIdsByLibraryIds(resultLibraryIds);
+    const refsByLibraryId = await getReferenceContentIdsByLibraryIds(
+      this.deps.storage,
+      resultLibraryIds,
+    );
     const referencesByContentEntityId: NonNullable<
       ContentReferences["referencesByContentEntityId"]
     > = {};
