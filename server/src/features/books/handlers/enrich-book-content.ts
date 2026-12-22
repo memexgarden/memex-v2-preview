@@ -196,7 +196,9 @@ export async function enrichBookContent(
   let bookEnrichmentError: unknown;
   if (!hasFetchedKindleBookMetadata(metadata)) {
     try {
-      patch = await new BooksLogic(deps.services.books).enrichBook(metadata);
+      patch = await new BooksLogic({ books: deps.services.books }).enrichBook(
+        metadata,
+      );
     } catch (error) {
       bookEnrichmentError = error;
       if (!initialStoredCoverUrl) {

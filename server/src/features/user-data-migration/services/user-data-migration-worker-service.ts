@@ -10,7 +10,7 @@ type FetchLike = typeof fetch;
 
 export class UserDataMigrationWorkerService implements UserDataMigrationWorkerServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       apiUrl: string;
       functionsUrl?: string;
       workerToken: string;
@@ -35,17 +35,17 @@ export class UserDataMigrationWorkerService implements UserDataMigrationWorkerSe
         timeoutController.abort(
           new Error("Migration worker request timed out"),
         ),
-      this.config.requestTimeoutMs,
+      this.deps.requestTimeoutMs,
     );
 
     try {
-      const response = await (this.config.fetchImpl ?? fetch)(
-        `${resolveFunctionsEndpoint(this.config.apiUrl, this.config.functionsUrl)}/run-user-data-migration-worker`,
+      const response = await (this.deps.fetchImpl ?? fetch)(
+        `${resolveFunctionsEndpoint(this.deps.apiUrl, this.deps.functionsUrl)}/run-user-data-migration-worker`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-memex-migration-worker-token": this.config.workerToken,
+            "x-memex-migration-worker-token": this.deps.workerToken,
           },
           body: JSON.stringify(input),
           signal: timeoutController.signal,

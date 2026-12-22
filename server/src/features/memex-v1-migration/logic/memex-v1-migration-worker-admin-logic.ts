@@ -5,7 +5,7 @@ import type {
   MigrationAdminOperation,
   MigrationAdminRequest,
   MigrationAdminResponse,
-} from "../services/migration-worker-http-service";
+} from "../types";
 import type { MigrationAdminCredentialsStorageInterface } from "../storage/migration-admin-credentials-storage";
 import type { MemexV1MigrationWorkerService } from "../utils/memex-v1-migration-worker-service";
 
@@ -57,7 +57,7 @@ export class MemexV1MigrationWorkerAdminLogic {
   private adminOperationInProgress = false;
 
   constructor(
-    private readonly dependencies: {
+    private readonly deps: {
       runner: MigrationAdministrationRunner;
       credentialsStorage: MigrationAdminCredentialsStorageInterface;
       environment: Partial<
@@ -77,10 +77,7 @@ export class MemexV1MigrationWorkerAdminLogic {
     start: () => Promise<void>,
   ): Promise<MigrationAdminResponse> {
     if (
-      !tokensMatch(
-        this.dependencies.environment.MIGRATION_WORKER_TOKEN?.trim(),
-        token,
-      )
+      !tokensMatch(this.deps.environment.MIGRATION_WORKER_TOKEN?.trim(), token)
     )
       return { status: 401, body: { error: "unauthorized" } };
     await start();
@@ -120,7 +117,7 @@ export class MemexV1MigrationWorkerAdminLogic {
       }
       return { status: 200, body: result };
     } catch (error) {
-      this.dependencies.logger.error(
+      this.deps.logger.error(
         "[user-data-migration-worker] Admin operation failed",
         {
           operation: input.operation,
@@ -140,7 +137,7 @@ export class MemexV1MigrationWorkerAdminLogic {
   }
 
   private runOperation(input: MigrationAdminRequest): Promise<unknown> {
-    const { runner } = this.dependencies;
+    const { runner } = this.deps;
     switch (input.operation) {
       case "migrate-stored-pdfs":
         return runner.migrateStoredPdfs(input.payload);
@@ -159,20 +156,19 @@ export class MemexV1MigrationWorkerAdminLogic {
     credentials: MigrationAdminRequest["credentials"],
     runId: unknown,
   ): Promise<AuthenticationMode | null> {
-    const expectedToken =
-      this.dependencies.environment.MEMEX_SERVICE_ROLE_KEY?.trim();
+    const expectedToken = this.deps.environment.MEMEX_SERVICE_ROLE_KEY?.trim();
     const exactServiceRoleMatch = tokensMatch(
       expectedToken,
       credentials.bearerToken,
     );
     if (exactServiceRoleMatch) return "service-role";
     const verification =
-      await this.dependencies.credentialsStorage.verifyServiceRoleCredentials({
+      await this.deps.credentialsStorage.verifyServiceRoleCredentials({
         token: credentials.bearerToken,
         apiKey: credentials.apiKey,
         runId,
       });
-    this.dependencies.logger.info(
+    this.deps.logger.info(
       "[user-data-migration-worker] admin credential verification",
       {
         hasBearer: Boolean(credentials.bearerToken),
@@ -183,8 +179,7 @@ export class MemexV1MigrationWorkerAdminLogic {
     );
     if (verification.ok) return "service-role";
 
-    const retryToken =
-      this.dependencies.environment.MIGRATION_RETRY_TOKEN?.trim();
+    const retryToken = this.deps.environment.MIGRATION_RETRY_TOKEN?.trim();
     if (
       !this.retryTokenConsumed &&
       tokensMatch(retryToken, credentials.retryToken)

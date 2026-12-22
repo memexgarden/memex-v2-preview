@@ -18,13 +18,13 @@ export type FaviconFetch = (
 ) => Promise<Response>;
 
 export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface {
-  constructor(private readonly fetchFn: FaviconFetch) {}
+  constructor(private readonly deps: { fetchFn: FaviconFetch }) {}
 
   async fetchDuckDuckGoIconUrl(
     url: string,
     signal?: AbortSignal,
   ): Promise<string | null> {
-    const response = await this.fetchFn(url, {
+    const response = await this.deps.fetchFn(url, {
       headers: { "User-Agent": USER_AGENT },
       signal: signal || AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -40,7 +40,7 @@ export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface
   ): Promise<string | null> {
     const response = await this.retry(
       async (signal) =>
-        this.fetchFn(url, {
+        this.deps.fetchFn(url, {
           method: "GET",
           headers: { "User-Agent": USER_AGENT },
           signal,
@@ -62,7 +62,7 @@ export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface
   ): Promise<FaviconManifest | null> {
     const response = await this.retry(
       async (signal) =>
-        this.fetchFn(url, {
+        this.deps.fetchFn(url, {
           headers: { "User-Agent": USER_AGENT },
           signal,
         }),
@@ -82,7 +82,7 @@ export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface
     },
   ): Promise<string | null> {
     return this.retry(async (signal) => {
-      const response = await this.fetchFn(url, {
+      const response = await this.deps.fetchFn(url, {
         method: "GET",
         headers: { "User-Agent": USER_AGENT },
         signal,
@@ -104,7 +104,7 @@ export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface
     try {
       const response = await this.retry(
         async (signal) =>
-          this.fetchFn(url, {
+          this.deps.fetchFn(url, {
             method: "HEAD",
             headers: { "User-Agent": USER_AGENT },
             signal,

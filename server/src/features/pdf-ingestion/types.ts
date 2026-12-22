@@ -1,9 +1,6 @@
+import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import type { Database, Json } from "@app/common/storage/database.types";
-import type {
-  PdfIngestionInitializeInput,
-  PdfIngestionInitializeOutput,
-} from "./services/pdf-ingestion-runner-service";
-
 export type PdfMetadata = { [key: string]: Json | undefined };
 export type PdfLlmUsage = {
   prompt_tokens: number;
@@ -240,4 +237,63 @@ export interface PdfIngestionRunner {
   initializeSource(
     payload: PdfIngestionInitializeInput,
   ): Promise<PdfIngestionInitializeOutput>;
+}
+
+export type PdfIngestionInitializeInput = {
+  userId: string;
+  sourceUrl?: string;
+  sourceStorage?: PdfSourceStorageReference;
+  metadata?: Partial<PdfContentEntity>;
+  processingRequestId?: string;
+  // Largest new PDF the user's credits can pay for. A new PDF with more
+  // pages is rejected before any ingestion work starts.
+  maxBillablePages?: number;
+};
+
+export type PdfInitializedContentEntity = Partial<PdfContentEntity> & {
+  id: string;
+  contentEntityId: string;
+  type: "pdf";
+  external_id: string | undefined;
+  user_id: string | undefined;
+  created_at: number;
+  updated_at: number;
+  status?: string;
+};
+
+export type PdfIngestionInitializeOutput = {
+  entity: PdfInitializedContentEntity;
+  contentEntityId: string;
+  fingerprint: string;
+  isNew: boolean;
+  jobId?: string;
+  sourceStoragePath?: string;
+};
+
+export interface PdfIngestionRunnerServiceInterface {
+  initializePdfSource(
+    input: PdfIngestionInitializeInput,
+  ): Promise<PdfIngestionInitializeOutput>;
+}
+
+export type PdfAutoTagDispatchInput = {
+  contentEntityId: string;
+  userId: string;
+  processingRequestId?: string;
+};
+
+export interface PdfIngestionServiceInterface {
+  dispatchIndexContent(contentEntityId: string): Promise<void>;
+  dispatchAutoTagContent(input: PdfAutoTagDispatchInput): Promise<void>;
+  startNotifications(input: {
+    channel: string;
+    onNotification(payload: string): void;
+    onError(error: Error): void;
+    onEnd(): void;
+  }): Promise<() => Promise<void>>;
+  startInterval(
+    callback: () => void,
+    intervalMs: number,
+  ): ReturnType<typeof setInterval>;
+  stopInterval(handle: ReturnType<typeof setInterval>): void;
 }

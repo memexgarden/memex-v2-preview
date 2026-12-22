@@ -55,7 +55,7 @@ export function createBackgroundWorkersRuntimeDependencies() {
 
   function createImageRenderLogic() {
     return new ImageRenderLogic({
-      sourceService: new ImageRenderSourceService(fetch),
+      source: new ImageRenderSourceService({ fetch }),
     });
   }
 

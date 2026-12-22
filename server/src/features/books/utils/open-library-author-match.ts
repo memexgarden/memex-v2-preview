@@ -1,4 +1,4 @@
-import type { OpenLibraryAuthorDoc } from "../services/google-books-service";
+import type { OpenLibraryAuthorDoc } from "../types";
 import {
   getAuthorMatchingVariants,
   getAuthorNameMatchStrength,

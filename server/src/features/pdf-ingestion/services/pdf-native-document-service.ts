@@ -25,7 +25,7 @@ interface PdfNativeDocumentServiceInterface {
 }
 
 export class PdfNativeDocumentService implements PdfNativeDocumentServiceInterface {
-  constructor(private readonly logger: LoggerServiceInterface) {}
+  constructor(private readonly deps: { logger: LoggerServiceInterface }) {}
 
   private extractPdfPageImagePositionCandidates(
     page: import("mupdf").Page,
@@ -67,7 +67,7 @@ export class PdfNativeDocumentService implements PdfNativeDocumentServiceInterfa
         },
       });
     } catch (error) {
-      this.logger.warn(
+      this.deps.logger.warn(
         "[pdf-ingestion-runner] Failed to extract MuPDF image positions",
         { error },
       );

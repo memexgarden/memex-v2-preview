@@ -6,7 +6,7 @@ import { Client as PgClient } from "pg";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import { PdfIngestionLogic } from "../../../pdf-ingestion/logic/pdf-ingestion-logic";
 import { saveContentEntity } from "../../../page-interactions/handlers/save-content-entity";
-import type { PdfIngestionInitializeInput } from "../../../pdf-ingestion/services/pdf-ingestion-runner-service";
+import type { PdfIngestionInitializeInput } from "../../../pdf-ingestion/types";
 import { PdfDocumentRendererService } from "../../../pdf-ingestion/services/pdf-document-renderer-service";
 import { PdfIngestionService } from "../../../pdf-ingestion/services/pdf-ingestion-service";
 import { PdfIngestionStorage } from "../../../pdf-ingestion/storage/pdf-ingestion-storage";
@@ -123,7 +123,10 @@ function createLogic(
   const services = createBackendServices();
   return new PdfIngestionLogic({
     storage: {
-      pdfIngestion: new PdfIngestionStorage(db, createObjectStorageService()),
+      pdfIngestion: new PdfIngestionStorage({
+        db,
+        objectStorage: createObjectStorageService(),
+      }),
     },
     services: {
       pdfIngestion: service,

@@ -31,13 +31,13 @@ export function getKindleClippingsLogic({
 
   let logic = logicByBookService.get(books);
   if (!logic) {
-    const booksLogic = new BooksLogic(books);
+    const booksLogic = new BooksLogic({ books });
     logic = new KindleClippingsLogic({
       services: { kindleClippings },
       enrichBook: (entity) => booksLogic.enrichBook(entity),
-      edgeBackgroundTask: new EdgeBackgroundTaskService(() =>
-        edgeRuntime.getWaitUntil(),
-      ),
+      edgeBackgroundTask: new EdgeBackgroundTaskService({
+        getWaitUntil: () => edgeRuntime.getWaitUntil(),
+      }),
     });
     logicByBookService.set(books, logic);
   }

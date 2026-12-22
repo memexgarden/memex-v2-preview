@@ -26,8 +26,10 @@ function toCommonJson(value: unknown): CommonJson {
 
 export class BookStorage {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async findBookContentIdByAliasKeys(
@@ -44,7 +46,7 @@ export class BookStorage {
       return null;
     }
 
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("book_identity_aliases")
       .select("book_content_id, created_at")
       .in("alias_key", normalizedAliasKeys)
@@ -61,7 +63,7 @@ export class BookStorage {
   async getBookContentEntity(
     contentEntityId: string,
   ): Promise<BookContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, external_id, metadata")
       .eq("id", contentEntityId)
@@ -78,7 +80,7 @@ export class BookStorage {
     externalId: string;
     excludeContentEntityId: string;
   }): Promise<BookContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, external_id, metadata")
       .eq("type", "book")
@@ -99,7 +101,7 @@ export class BookStorage {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: params.storagePath,
       body: params.bytes,
@@ -116,7 +118,7 @@ export class BookStorage {
     contentEntityId: string;
     externalId: string;
   }): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_entities")
       .update({ external_id: params.externalId })
       .eq("id", params.contentEntityId);
@@ -143,7 +145,7 @@ export class BookStorage {
       return;
     }
 
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("book_identity_aliases")
       .upsert(rows, { onConflict: "alias_key" });
 

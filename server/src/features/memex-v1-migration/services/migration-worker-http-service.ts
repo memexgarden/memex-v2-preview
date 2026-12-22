@@ -3,28 +3,11 @@ import http, {
   type Server,
   type ServerResponse,
 } from "node:http";
-
-export type MigrationAdminOperation =
-  | "migrate-stored-pdfs"
-  | "retry-failed-content"
-  | "repair-annotation-images"
-  | "repair-missing-annotation-parents"
-  | "process-focused-pending-content";
-
-export interface MigrationAdminRequest {
-  operation: MigrationAdminOperation;
-  payload: unknown;
-  credentials: {
-    bearerToken: string;
-    apiKey: string;
-    retryToken?: string;
-  };
-}
-
-export interface MigrationAdminResponse {
-  status: number;
-  body: unknown;
-}
+import type {
+  MigrationAdminOperation,
+  MigrationAdminRequest,
+  MigrationAdminResponse,
+} from "../types";
 
 type MigrationAdminHandler = (
   input: MigrationAdminRequest,

@@ -315,7 +315,7 @@ export function createKindleImportBackgroundLogic(
           }
         : { settings: { featureFlags: { config: {} } } },
     ),
-    httpService: new KindleImportHttpService(http.fetch),
+    httpService: new KindleImportHttpService({ fetch: http.fetch }),
     browserService: browser.service,
   };
   const logic = new KindleImportBackgroundLogic(

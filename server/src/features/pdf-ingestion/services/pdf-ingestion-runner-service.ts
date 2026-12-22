@@ -1,47 +1,13 @@
-import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
-
-export type PdfIngestionInitializeInput = {
-  userId: string;
-  sourceUrl?: string;
-  sourceStorage?: PdfSourceStorageReference;
-  metadata?: Partial<PdfContentEntity>;
-  processingRequestId?: string;
-  // Largest new PDF the user's credits can pay for. A new PDF with more
-  // pages is rejected before any ingestion work starts.
-  maxBillablePages?: number;
-};
-
-export type PdfInitializedContentEntity = Partial<PdfContentEntity> & {
-  id: string;
-  contentEntityId: string;
-  type: "pdf";
-  external_id: string | undefined;
-  user_id: string | undefined;
-  created_at: number;
-  updated_at: number;
-  status?: string;
-};
-
-export type PdfIngestionInitializeOutput = {
-  entity: PdfInitializedContentEntity;
-  contentEntityId: string;
-  fingerprint: string;
-  isNew: boolean;
-  jobId?: string;
-  sourceStoragePath?: string;
-};
-
-export interface PdfIngestionRunnerServiceInterface {
-  initializePdfSource(
-    input: PdfIngestionInitializeInput,
-  ): Promise<PdfIngestionInitializeOutput>;
-}
+import type {
+  PdfIngestionInitializeInput,
+  PdfIngestionInitializeOutput,
+  PdfIngestionRunnerServiceInterface,
+} from "../types";
 
 export class PdfIngestionRunnerService implements PdfIngestionRunnerServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       serviceUrl?: string;
       authToken?: string;
     },
@@ -50,7 +16,7 @@ export class PdfIngestionRunnerService implements PdfIngestionRunnerServiceInter
   async initializePdfSource(
     input: PdfIngestionInitializeInput,
   ): Promise<PdfIngestionInitializeOutput> {
-    const serviceUrl = this.config.serviceUrl?.trim();
+    const serviceUrl = this.deps.serviceUrl?.trim();
     if (!serviceUrl) {
       throw new Error("PDF ingestion worker URL is not configured");
     }
@@ -58,7 +24,7 @@ export class PdfIngestionRunnerService implements PdfIngestionRunnerServiceInter
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    const authToken = this.config.authToken?.trim();
+    const authToken = this.deps.authToken?.trim();
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }

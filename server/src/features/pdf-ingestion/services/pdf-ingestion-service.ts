@@ -1,5 +1,9 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { Client } from "pg";
+import type {
+  PdfAutoTagDispatchInput,
+  PdfIngestionServiceInterface,
+} from "../types";
 import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
 import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
 
@@ -15,73 +19,33 @@ export type PdfIngestionServiceConfig = {
   fetchImpl?: typeof fetch;
   createPgClient?: () => Client;
 };
-export type PdfAutoTagDispatchInput = {
-  contentEntityId: string;
-  userId: string;
-  processingRequestId?: string;
-};
-
-export interface PdfIngestionServiceInterface {
-  dispatchIndexContent(
-    contentEntityId: string,
-  ): ReturnType<PdfIngestionService["dispatchIndexContent"]>;
-  dispatchAutoTagContent(
-    input: PdfAutoTagDispatchInput,
-  ): ReturnType<PdfIngestionService["dispatchAutoTagContent"]>;
-  startNotifications(input: {
-    channel: string;
-    onNotification(payload: string): void;
-    onError(error: Error): void;
-    onEnd(): void;
-  }): Promise<() => Promise<void>>;
-  startInterval(
-    callback: () => void,
-    intervalMs: number,
-  ): ReturnType<typeof setInterval>;
-  stopInterval(handle: ReturnType<typeof setInterval>): void;
-}
-
 export class PdfIngestionService implements PdfIngestionServiceInterface {
-  private readonly logger: LoggerServiceInterface;
   private readonly functionsUrl: string;
-  private readonly backgroundWorkerServiceToken: string;
   private readonly functionsApiKey: string;
   private readonly functionsApiKeySource: string;
   private readonly indexTimeoutMs: number;
   private readonly autoTagTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
-  private readonly createPgClient?: () => Client;
-  constructor({
-    logger,
-    functionsBaseUrl,
-    functionsUrl,
-    backgroundWorkerServiceToken,
-    functionsApiKey = "",
-    functionsApiKeySource = "none",
-    indexTimeoutMs = 15_000,
-    autoTagTimeoutMs = 15_000,
-    fetchImpl = globalThis.fetch,
-    createPgClient,
-  }: PdfIngestionServiceConfig) {
-    this.logger = logger;
+  constructor(private readonly deps: PdfIngestionServiceConfig) {
     this.functionsUrl = resolveFunctionsEndpoint(
-      functionsBaseUrl,
-      functionsUrl,
+      deps.functionsBaseUrl,
+      deps.functionsUrl,
     );
-    this.backgroundWorkerServiceToken = backgroundWorkerServiceToken;
-    this.functionsApiKey = functionsApiKey;
-    this.functionsApiKeySource = functionsApiKeySource;
-    this.indexTimeoutMs = indexTimeoutMs;
-    this.autoTagTimeoutMs = autoTagTimeoutMs;
-    this.fetchImpl = fetchImpl;
-    this.createPgClient = createPgClient;
+    this.functionsApiKey = deps.functionsApiKey ?? "";
+    this.functionsApiKeySource = deps.functionsApiKeySource ?? "none";
+    this.indexTimeoutMs = deps.indexTimeoutMs ?? 15_000;
+    this.autoTagTimeoutMs = deps.autoTagTimeoutMs ?? 15_000;
+    this.fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   }
 
   async dispatchIndexContent(contentEntityId: string) {
-    this.logger.info("[pdf-ingestion-runner] index-content dispatch start", {
-      contentEntityId,
-      apiKeySource: this.functionsApiKeySource,
-    });
+    this.deps.logger.info(
+      "[pdf-ingestion-runner] index-content dispatch start",
+      {
+        contentEntityId,
+        apiKeySource: this.functionsApiKeySource,
+      },
+    );
     const payload = {
       content_entity_id: contentEntityId,
       force: true,
@@ -94,13 +58,13 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
 
     if (!response.ok) {
       const body = await response.text().catch(() => "");
-      this.logger.error(
+      this.deps.logger.error(
         "[pdf-ingestion-runner] index-content dispatch failed",
         { status: response.status, contentEntityId, body },
       );
       return;
     }
-    this.logger.info(
+    this.deps.logger.info(
       "[pdf-ingestion-runner] index-content dispatch succeeded",
       { contentEntityId },
     );
@@ -111,12 +75,15 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
     userId,
     processingRequestId,
   }: PdfAutoTagDispatchInput) {
-    this.logger.info("[pdf-ingestion-runner] auto-tag-content dispatch start", {
-      contentEntityId,
-      userId,
-      processingRequestId,
-      apiKeySource: this.functionsApiKeySource,
-    });
+    this.deps.logger.info(
+      "[pdf-ingestion-runner] auto-tag-content dispatch start",
+      {
+        contentEntityId,
+        userId,
+        processingRequestId,
+        apiKeySource: this.functionsApiKeySource,
+      },
+    );
     const response = await this.#invokeFunction({
       functionName: "auto-tag-content",
       payload: {
@@ -131,7 +98,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
 
     if (!response.ok) {
       const body = await response.text().catch(() => "");
-      this.logger.error(
+      this.deps.logger.error(
         "[pdf-ingestion-runner] auto-tag-content dispatch failed",
         {
           status: response.status,
@@ -143,7 +110,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
       );
       return;
     }
-    this.logger.info(
+    this.deps.logger.info(
       "[pdf-ingestion-runner] auto-tag-content dispatch succeeded",
       { contentEntityId, userId, processingRequestId },
     );
@@ -160,10 +127,10 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
     onError(error: Error): void;
     onEnd(): void;
   }) {
-    if (!this.createPgClient) {
+    if (!this.deps.createPgClient) {
       throw new Error("PDF ingestion notification client is not configured");
     }
-    const client = this.createPgClient();
+    const client = this.deps.createPgClient();
     client.on("error", onError);
     client.on("end", onEnd);
     client.on("notification", (event) => {
@@ -201,7 +168,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
       headers: {
         "Content-Type": "application/json",
         [backgroundWorkerServiceAuth.headerName]:
-          this.backgroundWorkerServiceToken,
+          this.deps.backgroundWorkerServiceToken,
         ...(this.functionsApiKey
           ? { "x-memex-key": this.functionsApiKey }
           : {}),

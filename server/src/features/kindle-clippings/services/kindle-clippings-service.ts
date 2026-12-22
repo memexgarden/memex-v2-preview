@@ -1,11 +1,9 @@
+import type { KindleClippingsServiceInterface } from "../types";
+
 const COVER_REACHABILITY_TIMEOUT_MS = 4000;
 
-export interface KindleClippingsServiceInterface {
-  isReachableImageUrl(url: string): Promise<boolean>;
-}
-
 export class KindleClippingsService implements KindleClippingsServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async isReachableImageUrl(url: string): Promise<boolean> {
     const controller = new AbortController();
@@ -15,7 +13,7 @@ export class KindleClippingsService implements KindleClippingsServiceInterface {
     );
 
     try {
-      const headResponse = await this.fetch(url, {
+      const headResponse = await this.deps.fetch(url, {
         method: "HEAD",
         signal: controller.signal,
       });
@@ -26,7 +24,7 @@ export class KindleClippingsService implements KindleClippingsServiceInterface {
         return false;
       }
 
-      const getResponse = await this.fetch(url, {
+      const getResponse = await this.deps.fetch(url, {
         headers: { Range: "bytes=0-0" },
         signal: controller.signal,
       });

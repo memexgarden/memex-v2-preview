@@ -9,8 +9,8 @@ import type { SafeOutboundRequestServiceInterface } from "../../core/services/ty
 import type {
   PdfIngestionInitializeInput,
   PdfIngestionInitializeOutput,
-} from "../services/pdf-ingestion-runner-service";
-import type { PdfIngestionServiceInterface } from "../services/pdf-ingestion-service";
+} from "../types";
+import type { PdfIngestionServiceInterface } from "../types";
 import type { PdfIngestionStorageInterface } from "../storage/pdf-ingestion-storage";
 import type {
   PdfLlmUsage,

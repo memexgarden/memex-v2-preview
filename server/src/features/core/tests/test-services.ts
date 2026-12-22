@@ -8,6 +8,7 @@ import type { OpenRouterServiceInterface } from "../../open-router/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SocialServiceInterface } from "../../social/types";
 import { ImagesService } from "../../images/services/images-service";
+import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
@@ -24,7 +25,7 @@ import type { ScraperServiceInterface } from "../../scrapers/types";
 import type {
   BookMetadataPatch,
   BooksServiceInterface,
-} from "../../books/services/google-books-service";
+} from "../../books/types";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   AirtableServiceInterface,
@@ -369,7 +370,12 @@ export function createTestBackendServices(options?: {
         globalThis.fetch(input, init),
       ),
     }),
-    images: new ImagesService((input, init) => globalThis.fetch(input, init)),
+    images: new ImagesService({
+      fetch: (input, init) => globalThis.fetch(input, init),
+      outbound: new SafeOutboundRequestService((input, init) =>
+        globalThis.fetch(input, init),
+      ),
+    }),
     youtube: new YoutubeService({
       fetch: (input, init) => globalThis.fetch(input, init),
     }),

@@ -1,3 +1,5 @@
+import type { TranscriptionProvider } from "@app/common/features/transcription/types";
+
 export interface MediaTranscriptionSegment {
   start: number;
   end: number;
@@ -37,4 +39,50 @@ export interface MediaTranscriptionResponse {
       }>;
     };
   };
+}
+
+export interface MediaTranscriptionTestModeOptions {
+  enabled: true;
+  includeDebugReport?: boolean;
+  mockTranscript: MediaTranscriptionResponse;
+}
+
+export type MediaTranscriptionOptions = {
+  testMode?: MediaTranscriptionTestModeOptions;
+  transcriptionProvider?: TranscriptionProvider;
+  elevenLabsApiKey?: string;
+  speakerId?: boolean;
+  mediaMimeType?: string;
+  language?: string;
+  chunkDurationSeconds?: number;
+  chunkConcurrency?: number;
+  sampleSeconds?: number;
+  minSpeakerSeconds?: number;
+  minSpeakerRatio?: number;
+  reconciliationThreshold?: number;
+  requestTimeoutMs?: number;
+  mediaBytesPayload?: {
+    mediaBase64: string;
+    mimeType: string;
+    fileName?: string;
+  };
+  progress?: {
+    processingRequestId: string;
+    mediaKey: string;
+  };
+};
+
+export interface MediaTranscriptionServiceInterface {
+  transcribeMediaUrl(
+    url: string,
+    options?: MediaTranscriptionOptions,
+  ): Promise<MediaTranscriptionResponse>;
+  transcribeMediaBytes(
+    media: {
+      bytes: Uint8Array;
+      mimeType: string;
+      fileName?: string;
+    },
+    options?: MediaTranscriptionOptions,
+  ): Promise<MediaTranscriptionResponse>;
 }

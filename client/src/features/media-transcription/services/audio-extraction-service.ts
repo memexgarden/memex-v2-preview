@@ -7,7 +7,7 @@ import type { AudioExtractionServiceInterface } from "./types";
 
 export class AudioExtractionService implements AudioExtractionServiceInterface {
   constructor(
-    private deps: Pick<UIServicesDeps, "bgModules"> & {
+    private readonly deps: Pick<UIServicesDeps, "bgModules"> & {
       logger: LoggerServiceInterface;
     },
   ) {}

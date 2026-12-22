@@ -8,14 +8,14 @@ import { PdfRendererProcessHandle } from "../utils/pdf-renderer-process-handle";
 
 export class PdfDocumentRendererService implements PdfDocumentRendererServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       childProcessEntryPath: string;
       logger: LoggerServiceInterface;
     },
   ) {}
 
   createSession(): PdfRenderingSession {
-    return new PdfRendererProcessHandle(this.config);
+    return new PdfRendererProcessHandle(this.deps);
   }
 
   async openDocument(

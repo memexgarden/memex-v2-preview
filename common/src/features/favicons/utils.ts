@@ -1,4 +1,7 @@
-import { FaviconDiscoveryService, type FaviconFetch } from "./services";
+import {
+  FaviconDiscoveryService,
+  type FaviconFetch,
+} from "./services/favicon-discovery-service";
 
 export interface FaviconFetchResult {
   errorType: "not-found" | "cors-error" | null;
@@ -10,7 +13,7 @@ let faviconDiscoveryService: FaviconDiscoveryService | null = null;
 
 /** Favicon URLs come from fetched pages, so the caller supplies a fetch that vets destinations. */
 export function setFaviconFetch(fetchFn: FaviconFetch): void {
-  faviconDiscoveryService = new FaviconDiscoveryService(fetchFn);
+  faviconDiscoveryService = new FaviconDiscoveryService({ fetchFn });
 }
 
 function getFaviconDiscoveryService(): FaviconDiscoveryService {

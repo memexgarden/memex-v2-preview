@@ -37,12 +37,12 @@ import type { AuthAdminServiceInterface } from "../../auth/services/auth-admin-s
 import type { ContentEnrichmentServiceInterface } from "../../content-enrichment/services/content-enrichment-service";
 import type { UsersServiceInterface } from "../../users/services/types";
 import type { PageInteractionsServiceInterface } from "../../page-interactions/services/types";
-import type { MediaTranscriptionServiceInterface } from "../../media-transcription/services/media-transcription-service";
+import type { MediaTranscriptionServiceInterface } from "../../media-transcription/types";
 import type { XaiSpeechToTextServiceInterface } from "../../xai/services/xai-speech-to-text-service";
 import type { TwitterBotServiceInterface } from "../../twitter-bot/services/types";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
-import type { BooksServiceInterface } from "../../books/services/google-books-service";
-import type { PdfIngestionRunnerServiceInterface } from "../../pdf-ingestion/services/pdf-ingestion-runner-service";
+import type { BooksServiceInterface } from "../../books/types";
+import type { PdfIngestionRunnerServiceInterface } from "../../pdf-ingestion/types";
 import type { AutoTaggingBackfillRunnerServiceInterface } from "../../auto-tagging/types";
 import type {
   MediaTranscriptionRunnerServiceInterface,
@@ -51,7 +51,7 @@ import type {
 import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import type { EmojiDataServiceInterface } from "../../emoji-data/services/emoji-data-service";
 import type { BlogServiceInterface } from "../../blog/types";
-import type { KindleClippingsServiceInterface } from "../../kindle-clippings/services/kindle-clippings-service";
+import type { KindleClippingsServiceInterface } from "../../kindle-clippings/types";
 import type { LinkedInServiceInterface } from "../../linkedIn/types";
 import type { RemoteImageServiceInterface } from "../../images/services/remote-image-service";
 import type { CryptoServiceInterface } from "@app/common/services/crypto";

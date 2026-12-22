@@ -1,71 +1,17 @@
 import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
-import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
-export type { BookMetadataPatch } from "../types";
+import type {
+  BooksServiceInterface,
+  OpenLibraryAuthorDoc,
+  OpenLibraryDoc,
+  OpenLibrarySearchQuery,
+} from "../types";
 
-export type OpenLibraryEditionDoc = {
-  key?: string;
-  title?: string;
-  subtitle?: string;
-  full_title?: string;
-  publisher?: string[];
-  language?: string[];
-  isbn?: string[];
-  cover_i?: number;
-  number_of_pages?: number;
-};
-
-export type OpenLibraryDoc = {
-  key?: string;
-  title?: string;
-  author_name?: string[];
-  author_key?: string[];
-  first_publish_year?: number;
-  publisher?: string[];
-  language?: string[];
-  isbn?: string[];
-  cover_i?: number;
-  edition_key?: string[];
-  number_of_pages_median?: number;
-  subject?: string[];
-  editions?: {
-    docs?: OpenLibraryEditionDoc[];
-  };
-};
-
-export type OpenLibraryAuthorDoc = {
-  key?: string;
-  name?: string;
-  alternate_names?: string[];
-  work_count?: number;
-  top_work?: string;
-};
-
-export type OpenLibrarySearchQuery =
-  { q: string; authorKey?: string } | { title: string; author: string };
-
-export interface BookMetadataProviderServiceInterface {
-  searchOpenLibrary(params: {
-    query: OpenLibrarySearchQuery;
-    limit: number;
-  }): Promise<OpenLibraryDoc[]>;
-  searchOpenLibraryAuthors(params: {
-    author: string;
-    limit: number;
-  }): Promise<OpenLibraryAuthorDoc[]>;
-}
-
-export interface BooksServiceInterface extends BookMetadataProviderServiceInterface {
-  fetchBookCover(sourceUrl: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }>;
-}
-
-export interface GoogleBooksServiceConfig {
-  apiKey?: string;
+interface GoogleBooksServiceConfig {
   requestTimeoutMs?: number;
   fetch: typeof globalThis.fetch;
+  outbound: Pick<SafeOutboundRequestServiceInterface, "fetchResponse">;
 }
 
 type OpenLibraryResponse = {
@@ -106,11 +52,7 @@ const OPEN_LIBRARY_SEARCH_FIELDS = [
 ].join(",");
 
 export class GoogleBooksService implements BooksServiceInterface {
-  private readonly outbound: SafeOutboundRequestService;
-
-  constructor(private readonly config: GoogleBooksServiceConfig) {
-    this.outbound = new SafeOutboundRequestService(config.fetch);
-  }
+  constructor(private readonly deps: GoogleBooksServiceConfig) {}
 
   async searchOpenLibrary(params: {
     query: OpenLibrarySearchQuery;
@@ -157,7 +99,7 @@ export class GoogleBooksService implements BooksServiceInterface {
       : sourceUrl;
     const normalizedUrl =
       normalizeKindleCoverUrl(protocolNormalizedUrl) ?? protocolNormalizedUrl;
-    const response = await this.outbound.fetchResponse(normalizedUrl, {
+    const response = await this.deps.outbound.fetchResponse(normalizedUrl, {
       allowedProtocols: ["http:", "https:"],
       maxResponseBytes: MAX_BOOK_COVER_BYTES,
       timeoutMs: null,
@@ -189,11 +131,11 @@ export class GoogleBooksService implements BooksServiceInterface {
 
   private async fetchJson<T>(url: URL, requestName: string): Promise<T> {
     const controller = new AbortController();
-    const timeoutMs = this.config.requestTimeoutMs ?? 10_000;
+    const timeoutMs = this.deps.requestTimeoutMs ?? 10_000;
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await this.config.fetch(url, {
+      const response = await this.deps.fetch(url, {
         signal: controller.signal,
       });
       if (!response.ok) {

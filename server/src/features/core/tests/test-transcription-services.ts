@@ -1,8 +1,8 @@
 import type {
+  MediaTranscriptionResponse,
   MediaTranscriptionServiceInterface,
   MediaTranscriptionTestModeOptions,
-} from "../../media-transcription/services/media-transcription-service";
-import type { MediaTranscriptionResponse } from "../../media-transcription/types";
+} from "../../media-transcription/types";
 import type { XaiSpeechToTextServiceInterface } from "../../xai/services/xai-speech-to-text-service";
 import type { AssemblyAIServiceInterface } from "../../assembly-ai/types";
 import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";

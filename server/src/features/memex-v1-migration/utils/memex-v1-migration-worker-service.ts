@@ -159,7 +159,7 @@ export class MemexV1MigrationWorkerService {
     this.context = {
       db,
       source,
-      progressStorage: new MemexV1MigrationProgressStorage(db),
+      progressStorage: new MemexV1MigrationProgressStorage({ db }),
       backendContext,
       backendSentry,
       createFunctionDeps: (userId) => this.createFunctionDeps(userId),

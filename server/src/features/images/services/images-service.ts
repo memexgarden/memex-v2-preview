@@ -1,5 +1,5 @@
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import { isSvgDocument } from "../utils/raster-image";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 
@@ -27,17 +27,18 @@ function requireRasterImage(bytes: Uint8Array): string {
 }
 
 export class ImagesService implements ImagesServiceInterface {
-  private readonly outbound: SafeOutboundRequestService;
-
-  constructor(private readonly fetchFn: typeof fetch) {
-    this.outbound = new SafeOutboundRequestService(fetchFn);
-  }
+  constructor(
+    private readonly deps: {
+      fetch: typeof globalThis.fetch;
+      outbound: Pick<SafeOutboundRequestServiceInterface, "fetchResponse">;
+    },
+  ) {}
 
   private fetchPublicImageResponse(
     sourceUrl: string,
     options: { maxResponseBytes: number; signal?: AbortSignal },
   ): Promise<Response> {
-    return this.outbound.fetchResponse(sourceUrl, {
+    return this.deps.outbound.fetchResponse(sourceUrl, {
       ...options,
       allowedProtocols: ["http:", "https:"],
       headers: { Accept: IMAGE_ACCEPT_HEADER },
@@ -70,7 +71,7 @@ export class ImagesService implements ImagesServiceInterface {
     sourceUrl: string,
     signal: AbortSignal,
   ): Promise<ImagesFetchedBase64Asset> {
-    const response = await this.outbound.fetchResponse(sourceUrl, {
+    const response = await this.deps.outbound.fetchResponse(sourceUrl, {
       allowedProtocols: ["http:", "https:"],
       maxResponseBytes: IMAGE_PROXY_MAX_BYTES,
       signal,
@@ -94,7 +95,7 @@ export class ImagesService implements ImagesServiceInterface {
     sourceUrl: string;
     timeoutMs: number;
   }): Promise<ImagesFetchAttempt> {
-    const response = await this.fetchFn(params.sourceUrl, {
+    const response = await this.deps.fetch(params.sourceUrl, {
       headers: { Accept: IMAGE_ACCEPT_HEADER },
       signal: AbortSignal.timeout(params.timeoutMs),
     });

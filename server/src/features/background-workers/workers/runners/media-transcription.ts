@@ -132,7 +132,7 @@ async function runMediaTranscriptionDrain({
   db: BackendDatabaseClient;
 }): Promise<MediaTranscriptionDrainResult> {
   const logic = new MediaTranscriptionLogic({
-    storage: new MediaTranscriptionStorage(db),
+    storage: new MediaTranscriptionStorage({ db }),
     createFunctionDeps: (userId) =>
       createBackgroundFunctionDeps({ db, userId }),
   });

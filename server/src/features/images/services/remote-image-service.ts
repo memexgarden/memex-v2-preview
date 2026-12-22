@@ -1,7 +1,6 @@
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
-import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
 const REMOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
@@ -45,23 +44,19 @@ export interface RemoteImageServiceInterface {
 }
 
 export class RemoteImageService implements RemoteImageServiceInterface {
-  private readonly outbound: SafeOutboundRequestService;
-
   constructor(
     private readonly deps: {
-      fetch: typeof globalThis.fetch;
+      outbound: SafeOutboundRequestServiceInterface;
       logger: LoggerServiceInterface;
     },
-  ) {
-    this.outbound = new SafeOutboundRequestService(deps.fetch);
-  }
+  ) {}
 
   async downloadAsBase64(
     url: string,
   ): Promise<{ bytesBase64: string; mimeType: string } | undefined> {
     try {
       const { bytes, contentType } = await fetchRemoteRasterImage(
-        this.outbound,
+        this.deps.outbound,
         url,
         {
           failureMessage: "Failed to fetch remote image",

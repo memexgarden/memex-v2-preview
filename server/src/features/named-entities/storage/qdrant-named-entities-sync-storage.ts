@@ -48,12 +48,12 @@ function mapAliasWithKindRow(
 }
 
 export class QdrantNamedEntitiesSyncStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async listQueueBatch(
     limit: number,
   ): Promise<NamedEntityAliasSyncQueueItem[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("qdrant_named_entity_alias_sync_queue")
       .select("alias_id, revision")
       .order("updated_at", { ascending: true })
@@ -72,7 +72,7 @@ export class QdrantNamedEntitiesSyncStorage {
     if (items.length === 0) {
       return 0;
     }
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "ack_qdrant_named_entity_alias_sync",
       {
         p_items: items.map((item) => ({
@@ -88,7 +88,7 @@ export class QdrantNamedEntitiesSyncStorage {
   }
 
   async countQueue(): Promise<number> {
-    const { count, error } = await this.db
+    const { count, error } = await this.deps.db
       .from("qdrant_named_entity_alias_sync_queue")
       .select("alias_id", { count: "exact", head: true });
     if (error) {
@@ -103,7 +103,7 @@ export class QdrantNamedEntitiesSyncStorage {
     const uniqueIds = [...new Set(aliasIds.filter(Boolean))];
     const records: QdrantNamedEntityAliasRecord[] = [];
     for (const chunk of chunkValues(uniqueIds, MAX_IN_FILTER_VALUES)) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("named_entity_aliases")
         .select(
           "id, named_entity_id, alias, normalized_alias, extraction_certainty, is_primary, named_entities(kind)",
@@ -123,7 +123,7 @@ export class QdrantNamedEntitiesSyncStorage {
     const uniqueIds = [...new Set(aliasIds.filter(Boolean))];
     const existing = new Set<string>();
     for (const chunk of chunkValues(uniqueIds, MAX_IN_FILTER_VALUES)) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("named_entity_aliases")
         .select("id")
         .in("id", chunk);
@@ -145,7 +145,7 @@ export class QdrantNamedEntitiesSyncStorage {
     const uniqueIds = [...new Set(namedEntityIds.filter(Boolean))];
     const records: QdrantNamedEntityAliasRecord[] = [];
     for (const chunk of chunkValues(uniqueIds, MAX_IN_FILTER_VALUES)) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("named_entity_aliases")
         .select(
           "id, named_entity_id, alias, normalized_alias, extraction_certainty, is_primary, named_entities(kind)",
@@ -166,7 +166,7 @@ export class QdrantNamedEntitiesSyncStorage {
     afterId: string | null;
     limit: number;
   }): Promise<QdrantNamedEntityAliasRecord[]> {
-    let query = this.db
+    let query = this.deps.db
       .from("named_entity_aliases")
       .select(
         "id, named_entity_id, alias, normalized_alias, extraction_certainty, is_primary, named_entities(kind)",
@@ -186,7 +186,7 @@ export class QdrantNamedEntitiesSyncStorage {
   }
 
   async countAllAliases(): Promise<number> {
-    const { count, error } = await this.db
+    const { count, error } = await this.deps.db
       .from("named_entity_aliases")
       .select("id", { count: "exact", head: true });
     if (error) {
@@ -196,7 +196,7 @@ export class QdrantNamedEntitiesSyncStorage {
   }
 
   async getBackfillState(): Promise<NamedEntityAliasBackfillState> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("qdrant_named_entity_alias_sync_state")
       .select("backfill_cursor, backfill_completed_at")
       .eq("id", true)
@@ -225,7 +225,7 @@ export class QdrantNamedEntitiesSyncStorage {
     if (params.backfillCompletedAt !== undefined) {
       updatePayload.backfill_completed_at = params.backfillCompletedAt;
     }
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("qdrant_named_entity_alias_sync_state")
       .upsert({
         id: true,

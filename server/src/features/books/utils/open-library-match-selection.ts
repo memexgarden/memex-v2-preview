@@ -1,8 +1,5 @@
 import { normalizeBookIsbns } from "@app/common/features/books/identity";
-import type {
-  OpenLibraryDoc,
-  OpenLibraryEditionDoc,
-} from "../services/google-books-service";
+import type { OpenLibraryDoc, OpenLibraryEditionDoc } from "../types";
 import type { BookProviderMatchConfidence } from "../types";
 import {
   normalizeSearchText,

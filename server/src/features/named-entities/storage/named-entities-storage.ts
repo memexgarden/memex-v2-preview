@@ -102,13 +102,13 @@ function mapCandidateRow(row: {
 }
 
 export class NamedEntitiesStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async getUserNamedEntityIds(userId: string): Promise<string[]> {
     const ids: string[] = [];
     let from = 0;
     while (true) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("user_named_entities")
         .select("named_entity_id")
         .eq("user_id", userId)
@@ -150,7 +150,7 @@ export class NamedEntitiesStorage {
       p_named_entity_ids: params.namedEntityIds ?? null,
     };
     const { data, error } = await (
-      this.db as unknown as {
+      this.deps.db as unknown as {
         rpc: (
           fn: string,
           args: Record<string, unknown>,
@@ -182,7 +182,7 @@ export class NamedEntitiesStorage {
       normalizedAliases,
       MAX_IN_FILTER_VALUES,
     )) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("named_entity_aliases")
         .select("normalized_alias, named_entity_id")
         .in("normalized_alias", aliases);
@@ -195,7 +195,7 @@ export class NamedEntitiesStorage {
     const entityIds = [...new Set(aliasRows.map((row) => row.named_entity_id))];
     const candidatesById = new Map<string, NamedEntityCandidateRecord>();
     for (const ids of chunkValues(entityIds, MAX_IN_FILTER_VALUES)) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("named_entities")
         .select("id, canonical_name, kind, description, disambiguation_hint")
         .in("id", ids);
@@ -230,7 +230,7 @@ export class NamedEntitiesStorage {
     normalizedPrimaryAlias: string;
     extractionCertainty: NamedEntityExtractionCertainty;
   }): Promise<NamedEntityCandidateRecord[]> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "find_or_create_named_entity_by_primary_alias",
       {
         p_canonical_name: params.canonicalName,
@@ -256,7 +256,7 @@ export class NamedEntitiesStorage {
     const kindById = new Map(
       params.candidates.map((candidate) => [candidate.id, candidate.kind]),
     );
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_aliases")
       .select(
         "id, named_entity_id, alias, normalized_alias, extraction_certainty, is_primary",
@@ -294,7 +294,7 @@ export class NamedEntitiesStorage {
       extraction_certainty: params.extractionCertainty,
       is_primary: params.isPrimary,
     };
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_aliases")
       .upsert(row, { onConflict: "named_entity_id,normalized_alias" })
       .select(
@@ -324,7 +324,7 @@ export class NamedEntitiesStorage {
   }
 
   async clearSkippedMentions(contentEntityId: string): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_skipped_mentions")
       .delete()
       .eq("content_entity_id", contentEntityId);
@@ -349,7 +349,7 @@ export class NamedEntitiesStorage {
       extraction_certainty: record.extractionCertainty,
       indexing_generation_id: record.indexingGenerationId,
     }));
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_skipped_mentions")
       .insert(rows);
     if (error) {
@@ -358,7 +358,7 @@ export class NamedEntitiesStorage {
   }
 
   async clearContentAssociations(contentEntityId: string): Promise<string[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entity_named_entities")
       .select("named_entity_id")
       .eq("content_entity_id", contentEntityId);
@@ -369,14 +369,14 @@ export class NamedEntitiesStorage {
       ...new Set((data ?? []).map((row) => row.named_entity_id)),
     ];
 
-    const { error: evidenceError } = await this.db
+    const { error: evidenceError } = await this.deps.db
       .from("content_search_chunk_named_entities")
       .delete()
       .eq("content_entity_id", contentEntityId);
     if (evidenceError) {
       throw evidenceError;
     }
-    const { error: rollupError } = await this.db
+    const { error: rollupError } = await this.deps.db
       .from("content_entity_named_entities")
       .delete()
       .eq("content_entity_id", contentEntityId);
@@ -395,7 +395,7 @@ export class NamedEntitiesStorage {
       extraction_certainty: record.extractionCertainty,
       evidence_count: record.evidenceCount,
     }));
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_entity_named_entities")
       .upsert(rows, {
         onConflict: "content_entity_id,named_entity_id",
@@ -417,7 +417,7 @@ export class NamedEntitiesStorage {
         extraction_certainty: record.extractionCertainty,
       }),
     );
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_search_chunk_named_entities")
       .insert(rows);
     if (error) {
@@ -429,7 +429,7 @@ export class NamedEntitiesStorage {
     contentEntityId: string;
     namedEntityIds: string[];
   }): Promise<void> {
-    const { error } = await this.db.rpc(
+    const { error } = await this.deps.db.rpc(
       "refresh_user_named_entities_for_content",
       {
         p_content_entity_id: params.contentEntityId,

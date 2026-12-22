@@ -45,24 +45,22 @@ export class QdrantNamedEntitiesStorage {
   private readonly endpoint: string;
   private readonly apiKey: string | undefined;
   private readonly collection: string;
-  private readonly memoryMode: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
   private collectionEnsured = false;
 
-  constructor(config: QdrantNamedEntitiesConfig) {
-    if (!config.endpoint.trim()) {
+  constructor(private readonly deps: QdrantNamedEntitiesConfig) {
+    if (!deps.endpoint.trim()) {
       throw new Error("Qdrant endpoint is required");
     }
-    if (!config.collection.trim()) {
+    if (!deps.collection.trim()) {
       throw new Error("Qdrant named-entities collection is required");
     }
-    this.endpoint = config.endpoint.replace(/\/+$/, "");
-    this.apiKey = config.apiKey?.trim() || undefined;
-    this.collection = config.collection.trim();
-    this.memoryMode = config.memoryMode;
-    this.timeoutMs = config.timeoutMs ?? 30_000;
-    this.fetchImpl = config.fetchImpl ?? fetch;
+    this.endpoint = deps.endpoint.replace(/\/+$/, "");
+    this.apiKey = deps.apiKey?.trim() || undefined;
+    this.collection = deps.collection.trim();
+    this.timeoutMs = deps.timeoutMs ?? 30_000;
+    this.fetchImpl = deps.fetchImpl ?? fetch;
   }
 
   getCollectionName(): string {
@@ -73,7 +71,7 @@ export class QdrantNamedEntitiesStorage {
     if (this.collectionEnsured && !options?.force) {
       return;
     }
-    const rawMode = this.memoryMode.trim().toLowerCase();
+    const rawMode = this.deps.memoryMode.trim().toLowerCase();
     if (rawMode && !["disk", "tenant", "balanced", "ram"].includes(rawMode)) {
       throw new Error(
         `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, balanced, or ram`,

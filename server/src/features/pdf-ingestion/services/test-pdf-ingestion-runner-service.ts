@@ -2,7 +2,7 @@ import type {
   PdfIngestionInitializeInput,
   PdfIngestionInitializeOutput,
   PdfIngestionRunnerServiceInterface,
-} from "./pdf-ingestion-runner-service";
+} from "../types";
 
 export class TestPdfIngestionRunnerService implements PdfIngestionRunnerServiceInterface {
   readonly initializePdfSourceCalls: PdfIngestionInitializeInput[] = [];

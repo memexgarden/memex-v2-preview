@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  OpenLibraryAuthorDoc,
-  OpenLibraryDoc,
-} from "../services/google-books-service";
+import type { OpenLibraryAuthorDoc, OpenLibraryDoc } from "../types";
 import { BooksLogic } from "./books-logic";
 
 type Book = Partial<BookContentEntity>;
@@ -31,8 +28,11 @@ async function enrich(book: Book, fixtures: string[]) {
     return recorded(fixture);
   };
   const patch = await new BooksLogic({
-    searchOpenLibrary: ({ query }) => answer(query),
-    searchOpenLibraryAuthors: ({ author }) => answer({ searchAuthor: author }),
+    books: {
+      searchOpenLibrary: ({ query }) => answer(query),
+      searchOpenLibraryAuthors: ({ author }) =>
+        answer({ searchAuthor: author }),
+    },
   }).enrichBook(book);
   return {
     patch,
@@ -289,11 +289,13 @@ async function enrichFrom(params: {
 }) {
   const authorKeys: string[] = [];
   const patch = await new BooksLogic({
-    searchOpenLibrary: async ({ query }) => {
-      if ("q" in query && query.authorKey) authorKeys.push(query.authorKey);
-      return params.docs ?? [];
+    books: {
+      searchOpenLibrary: async ({ query }) => {
+        if ("q" in query && query.authorKey) authorKeys.push(query.authorKey);
+        return params.docs ?? [];
+      },
+      searchOpenLibraryAuthors: async () => params.authors ?? [],
     },
-    searchOpenLibraryAuthors: async () => params.authors ?? [],
   }).enrichBook(params.book);
   return { patch, authorKeys };
 }

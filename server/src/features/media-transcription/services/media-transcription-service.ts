@@ -1,15 +1,10 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { TranscriptionProvider } from "@app/common/features/transcription/types";
 
-import type { MediaTranscriptionResponse } from "../types";
-
-export type { MediaTranscriptionResponse } from "../types";
-
-export interface MediaTranscriptionTestModeOptions {
-  enabled: true;
-  includeDebugReport?: boolean;
-  mockTranscript: MediaTranscriptionResponse;
-}
+import type {
+  MediaTranscriptionOptions,
+  MediaTranscriptionResponse,
+  MediaTranscriptionServiceInterface,
+} from "../types";
 
 interface MediaTranscriptionServiceConfig {
   logger: LoggerServiceInterface;
@@ -32,31 +27,6 @@ const NO_AUDIO_STREAM_ERROR_SIGNATURES = [
   ["matches no streams", "0:a:0"],
   ["ffmpeg audio extraction failed", "matches no streams"],
 ];
-
-type MediaTranscriptionOptions = {
-  testMode?: MediaTranscriptionTestModeOptions;
-  transcriptionProvider?: TranscriptionProvider;
-  elevenLabsApiKey?: string;
-  speakerId?: boolean;
-  mediaMimeType?: string;
-  language?: string;
-  chunkDurationSeconds?: number;
-  chunkConcurrency?: number;
-  sampleSeconds?: number;
-  minSpeakerSeconds?: number;
-  minSpeakerRatio?: number;
-  reconciliationThreshold?: number;
-  requestTimeoutMs?: number;
-  mediaBytesPayload?: {
-    mediaBase64: string;
-    mimeType: string;
-    fileName?: string;
-  };
-  progress?: {
-    processingRequestId: string;
-    mediaKey: string;
-  };
-};
 
 function isMissingAudioStreamError(responseText: string): boolean {
   const normalized = responseText.trim().toLowerCase();
@@ -141,43 +111,28 @@ function encodeBytesBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export interface MediaTranscriptionServiceInterface {
-  transcribeMediaUrl(
-    url: string,
-    options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse>;
-  transcribeMediaBytes(
-    media: {
-      bytes: Uint8Array;
-      mimeType: string;
-      fileName?: string;
-    },
-    options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse>;
-}
-
 export class MediaTranscriptionService implements MediaTranscriptionServiceInterface {
-  constructor(private readonly config: MediaTranscriptionServiceConfig) {}
+  constructor(private readonly deps: MediaTranscriptionServiceConfig) {}
 
   async transcribeMediaUrl(
     url: string,
     options?: MediaTranscriptionOptions,
   ): Promise<MediaTranscriptionResponse> {
-    if (!this.config.serviceUrl) {
+    if (!this.deps.serviceUrl) {
       throw new Error("Missing MEDIA_TRANSCRIPTION_SERVICE_URL");
     }
 
-    if (!this.config.authToken) {
+    if (!this.deps.authToken) {
       throw new Error("Missing MEDIA_TRANSCRIPTION_SERVICE_TOKEN");
     }
 
     let lastError: unknown = null;
     const requestTimeoutMs =
       options?.requestTimeoutMs ??
-      this.config.requestTimeoutMs ??
+      this.deps.requestTimeoutMs ??
       MEDIA_TRANSCRIPTION_REQUEST_TIMEOUT_MS;
     const maxAttempts =
-      this.config.maxAttempts ?? MEDIA_TRANSCRIPTION_REQUEST_MAX_ATTEMPTS;
+      this.deps.maxAttempts ?? MEDIA_TRANSCRIPTION_REQUEST_MAX_ATTEMPTS;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const controller = new AbortController();
@@ -186,11 +141,11 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
       }, requestTimeoutMs);
 
       try {
-        const response = await fetch(this.config.serviceUrl, {
+        const response = await fetch(this.deps.serviceUrl, {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${this.config.authToken}`,
+            authorization: `Bearer ${this.deps.authToken}`,
           },
           signal: controller.signal,
           body: JSON.stringify({
@@ -298,7 +253,7 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
             MEDIA_TRANSCRIPTION_RETRYABLE_STATUSES.has(response.status) &&
             attempt < maxAttempts
           ) {
-            this.config.logger.warn(
+            this.deps.logger.warn(
               "[media-transcription] retrying upstream transcription request after retryable response",
               {
                 attempt,
@@ -319,7 +274,7 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
       } catch (error) {
         lastError = error;
         if (isRetryableFetchFailure(error) && attempt < maxAttempts) {
-          this.config.logger.warn(
+          this.deps.logger.warn(
             "[media-transcription] retrying upstream transcription request after transport failure",
             { attempt, maxAttempts, error, url },
           );

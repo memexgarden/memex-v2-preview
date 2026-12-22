@@ -70,7 +70,9 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
   const storage = new ContentProcessingStorage({
     db: backend.serviceClient,
   });
-  const progress = new MemexV1MigrationProgressStorage(backend.serviceClient);
+  const progress = new MemexV1MigrationProgressStorage({
+    db: backend.serviceClient,
+  });
   const html = readFileSync(
     new URL(
       "../../../../../client/touchpoints/web/index.html",

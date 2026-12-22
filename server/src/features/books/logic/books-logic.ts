@@ -1,6 +1,7 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeBookIsbns } from "@app/common/features/books/identity";
-import type { BookMetadataProviderServiceInterface } from "../services/google-books-service";
+import type { BookMetadataProviderServiceInterface } from "../types";
 import type { BookMetadataPatch } from "../types";
 import {
   getOpenLibrarySearchText,
@@ -27,8 +28,14 @@ import {
   selectTitleAuthorMatch,
 } from "../utils/open-library-match-selection";
 
-export class BooksLogic {
-  constructor(private readonly service: BookMetadataProviderServiceInterface) {}
+interface BooksLogicProps {
+  books: BookMetadataProviderServiceInterface;
+}
+
+export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
+  constructor(deps: BooksLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichBook(
     entity: Partial<BookContentEntity>,
@@ -53,7 +60,7 @@ export class BooksLogic {
     }
 
     for (const isbn of isbns) {
-      const docs = await this.service.searchOpenLibrary({
+      const docs = await this.deps.books.searchOpenLibrary({
         query: { q: `isbn:${isbn}` },
         limit: 10,
       });
@@ -96,7 +103,7 @@ export class BooksLogic {
       title,
       incomingAuthors,
       resolvedAuthorKeys: new Set(),
-      docs: await this.service.searchOpenLibrary({
+      docs: await this.deps.books.searchOpenLibrary({
         query: {
           title: getOpenLibrarySearchText(title),
           author: getOpenLibrarySearchText(author),
@@ -138,7 +145,7 @@ export class BooksLogic {
             title,
             incomingAuthors,
             resolvedAuthorKeys: resolvedAuthorKeySet,
-            docs: await this.service.searchOpenLibrary({
+            docs: await this.deps.books.searchOpenLibrary({
               query: {
                 q: titleSearchQuery,
                 authorKey: resolvedAuthorKey,
@@ -153,7 +160,7 @@ export class BooksLogic {
           title,
           incomingAuthors,
           resolvedAuthorKeys: resolvedAuthorKeySet,
-          docs: await this.service.searchOpenLibrary({
+          docs: await this.deps.books.searchOpenLibrary({
             query: { q: titleSearchQuery },
             limit: 10,
           }),
@@ -180,7 +187,7 @@ export class BooksLogic {
       return [];
     }
 
-    const docs = await this.service.searchOpenLibraryAuthors({
+    const docs = await this.deps.books.searchOpenLibraryAuthors({
       author: params.author,
       limit: 20,
     });

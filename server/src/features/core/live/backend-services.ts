@@ -23,7 +23,7 @@ import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
 import type { RumbleServiceInterface } from "../../rumble/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
-import type { BooksServiceInterface } from "../../books/services/google-books-service";
+import type { BooksServiceInterface } from "../../books/types";
 import { createProviderRuntimeService } from "./provider-runtime-service";
 import {
   createFacebookService,
@@ -248,20 +248,20 @@ export function createBackendServices(options?: {
   });
   const getSharingInvites = memoizeSyncFactory(
     () =>
-      new InstanceAuthSharingInviteService(
-        createInstanceAuthRequest({
+      new InstanceAuthSharingInviteService({
+        request: createInstanceAuthRequest({
           origin: resolveApiRouting(getEnv).authUrl,
           key: requireEnv("MEMEX_AUTH_KEY"),
           fetch: options?.authFetch,
         }),
-      ),
+      }),
   );
   const getBooks = memoizeAsyncFactory(async () => {
     const { GoogleBooksService } =
       await import("../../books/services/google-books-service.js");
     return new GoogleBooksService({
-      apiKey: getEnv("GOOGLE_BOOKS_API_KEY"),
       fetch: globalThis.fetch.bind(globalThis),
+      outbound: safeOutboundRequests,
     });
   });
 
@@ -299,7 +299,10 @@ export function createBackendServices(options?: {
       encryptionKey: getEnv("OPENROUTER_KEY_ENCRYPTION_KEY"),
     }),
     social: new SocialService({ outbound: safeOutboundRequests }),
-    images: new ImagesService(globalThis.fetch.bind(globalThis)),
+    images: new ImagesService({
+      fetch: globalThis.fetch.bind(globalThis),
+      outbound: safeOutboundRequests,
+    }),
     search: new PostgrestSearchService(
       globalThis.fetch.bind(globalThis),
       functionsUrl,
@@ -345,16 +348,16 @@ export function createBackendServices(options?: {
     }),
     safeOutboundRequests,
     remoteImages: new RemoteImageService({
-      fetch: globalThis.fetch.bind(globalThis),
-      logger: backendLogger,
+      outbound: safeOutboundRequests,
+      logger,
     }),
     blog: new BlogService({
       fetch: globalThis.fetch.bind(globalThis),
       deploymentHookUrl: getEnv("CLOUDFLARE_DEPLOY_HOOK"),
     }),
-    kindleClippings: new KindleClippingsService(
-      globalThis.fetch.bind(globalThis),
-    ),
+    kindleClippings: new KindleClippingsService({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
     emojiData: new EmojiDataService(globalThis.fetch.bind(globalThis)),
     typeSafe: new TypeSafeService({
       apiKey: getEnv("TYPESAFE_API_KEY"),

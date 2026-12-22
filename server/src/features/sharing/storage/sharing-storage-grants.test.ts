@@ -25,7 +25,7 @@ async function run<T>(
   operation: (storage: SharingStorage) => Promise<T>,
 ): Promise<{ requests: string[]; result: T }> {
   const { db, requests } = createScriptedDatabase(replies);
-  const result = await operation(new SharingStorage(db));
+  const result = await operation(new SharingStorage({ db }));
   return { requests, result };
 }
 

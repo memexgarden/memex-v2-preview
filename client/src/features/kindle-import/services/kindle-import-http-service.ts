@@ -34,7 +34,7 @@ export function isKindleMarketplaceDomain(domain: string): boolean {
 }
 
 export class KindleImportHttpService implements KindleImportHttpServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   getNotebookUrl(marketplaceDomain: string): string {
     return `https://read.${normalizeMarketplaceDomain(marketplaceDomain)}/notebook`;
@@ -84,7 +84,7 @@ export class KindleImportHttpService implements KindleImportHttpServiceInterface
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await this.fetch(url, {
+      const response = await this.deps.fetch(url, {
         credentials: "include",
         signal: controller.signal,
         headers: {

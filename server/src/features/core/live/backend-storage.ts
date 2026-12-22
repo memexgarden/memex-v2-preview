@@ -117,9 +117,12 @@ export function createBackendStorage(
     contentFetches: new ContentFetchStorage({
       uploadObject: (params) => deps.objectStorage.upload(params),
     }),
-    sharing: new SharingStorage(deps.db),
+    sharing: new SharingStorage({ db: deps.db }),
     views: new ViewsStorage(deps.db),
-    books: new BookStorage(deps.db, deps.objectStorage),
+    books: new BookStorage({
+      db: deps.db,
+      objectStorage: deps.objectStorage,
+    }),
     facebook: new FacebookStorage(deps),
     instagram: new InstagramStorage(deps),
     linkedIn: new LinkedInStorage(deps),
@@ -131,17 +134,20 @@ export function createBackendStorage(
     reddit: new RedditStorage(deps),
     tiktok: new TiktokStorage(deps),
     entitlements,
-    elevenLabsCredentials: new ElevenLabsCredentialStorage(
-      new EncryptedProviderCredentialStore({
+    elevenLabsCredentials: new ElevenLabsCredentialStorage({
+      store: new EncryptedProviderCredentialStore({
         db: deps.db,
         encryptionKey: openRouterKeyEncryptionKey,
         encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
         provider: "elevenlabs",
         createKeyHint: maskElevenLabsApiKey,
       }),
-    ),
+    }),
     social: new SocialStorage(deps),
-    images: new ImagesStorage(deps.db, deps.objectStorage),
+    images: new ImagesStorage({
+      db: deps.db,
+      objectStorage: deps.objectStorage,
+    }),
     auth: new AuthStorage({
       db: deps.db,
       uploadObject: (params) => deps.objectStorage.upload(params),
@@ -164,8 +170,8 @@ export function createBackendStorage(
     mcpServer: new McpServerStorage({ db: deps.db }),
     memexServices: new MemexServicesStorage({ db: deps.db }),
     settings: new SettingsStorage(deps.db),
-    namedEntities: new NamedEntitiesStorage(deps.db),
-    namedEntitiesIndexing: new NamedEntityIndexingStorage(deps.db),
+    namedEntities: new NamedEntitiesStorage({ db: deps.db }),
+    namedEntitiesIndexing: new NamedEntityIndexingStorage({ db: deps.db }),
     namedEntitiesQdrant: qdrantNamedEntities,
     twitterBot: new TwitterBotStorage(deps),
     autoTagging: new AutoTaggingStorage(deps.db),

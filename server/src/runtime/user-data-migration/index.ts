@@ -64,7 +64,10 @@ async function main(): Promise<void> {
   let stopping = false;
   const adminLogic = new MemexV1MigrationWorkerAdminLogic({
     runner,
-    credentialsStorage: new MigrationAdminCredentialsStorage(process.env),
+    credentialsStorage: new MigrationAdminCredentialsStorage({
+      environment: process.env,
+      fetchFn: fetch,
+    }),
     environment: process.env,
     logger: new ConsoleLoggerService({ minLevel: "info" }),
   });

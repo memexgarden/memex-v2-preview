@@ -79,10 +79,10 @@ export function createNamedEntityIndexingRunner({
   const listenConnectionString =
     getOptionalEnv("NAMED_ENTITY_INDEXING_LISTEN_DATABASE_URL") ||
     getWorkerDatabaseUrl();
-  const notificationService = new PostgresNamedEntityIndexingService(
-    (config) => new PgClient(config),
-    listenConnectionString,
-  );
+  const notificationService = new PostgresNamedEntityIndexingService({
+    createClient: (config) => new PgClient(config),
+    connectionString: listenConnectionString,
+  });
 
   const drainExtractionOnce = async () =>
     namedEntityIndexingLogic.drainExtractionJobs({

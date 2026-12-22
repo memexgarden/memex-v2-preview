@@ -64,19 +64,19 @@ export type MigrationProcessingCheckpoint = {
 };
 
 export class MemexV1MigrationProgressStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async markAnnotationImagesMapped(
     request: MigrationProcessingRequestProgress,
   ): Promise<void> {
-    const { data, error: readError } = await this.db
+    const { data, error: readError } = await this.deps.db
       .from("content_processing_requests")
       .select("result_payload")
       .eq("id", request.id)
       .single();
     if (readError) throw readError;
     const result = data.result_payload;
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_processing_requests")
       .update({
         result_payload: {
@@ -91,7 +91,7 @@ export class MemexV1MigrationProgressStorage {
   }
 
   async hasActiveLease(runId: string, workerId: string): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_data_migration_runs")
       .select("id")
       .eq("id", runId)
@@ -108,7 +108,7 @@ export class MemexV1MigrationProgressStorage {
     workerId?: string,
   ): Promise<void> {
     for (let offset = 0; offset < requests.length; offset += 250) {
-      const { error } = await this.db.rpc(
+      const { error } = await this.deps.db.rpc(
         "seed_migration_processing_requests",
         {
           p_requests: requests.slice(offset, offset + 250) as CommonJson,
@@ -126,7 +126,7 @@ export class MemexV1MigrationProgressStorage {
       const rows: MigrationProcessingRequestProgress[] = [];
       let afterId: string | undefined;
       for (;;) {
-        let query = this.db
+        let query = this.deps.db
           .from("content_processing_requests")
           .select(PROGRESS_COLUMNS)
           .eq("migration_run_id", runId)
@@ -156,7 +156,7 @@ export class MemexV1MigrationProgressStorage {
     const pageSize = 1_000;
     let afterId: string | undefined;
     for (;;) {
-      let query = this.db
+      let query = this.deps.db
         .from("content_processing_requests")
         .select("id,migration_item_id")
         .eq("migration_run_id", params.runId)
@@ -181,7 +181,7 @@ export class MemexV1MigrationProgressStorage {
     workerId?: string,
   ): Promise<void> {
     for (let offset = 0; offset < checkpoints.length; offset += 250) {
-      const { error } = await this.db.rpc(
+      const { error } = await this.deps.db.rpc(
         "checkpoint_migration_processing_requests",
         {
           p_run_id: runId,
@@ -194,7 +194,7 @@ export class MemexV1MigrationProgressStorage {
   }
 
   async getSummary(runId: string) {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "get_migration_processing_summary",
       { p_run_id: runId },
     );
@@ -203,7 +203,7 @@ export class MemexV1MigrationProgressStorage {
   }
 
   async loadLegacyProgress(runId: string): Promise<CommonJson> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_data_migration_runs")
       .select("failure_metadata")
       .eq("id", runId)

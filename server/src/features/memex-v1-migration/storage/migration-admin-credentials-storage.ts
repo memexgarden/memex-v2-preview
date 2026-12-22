@@ -13,10 +13,10 @@ export interface MigrationAdminCredentialsStorageInterface {
 
 export class MigrationAdminCredentialsStorage implements MigrationAdminCredentialsStorageInterface {
   constructor(
-    private readonly environment: Partial<
-      Pick<NodeJS.ProcessEnv, "MEMEX_API_URL">
-    >,
-    private readonly fetchFn: typeof fetch = fetch,
+    private readonly deps: {
+      environment: Partial<Pick<NodeJS.ProcessEnv, "MEMEX_API_URL">>;
+      fetchFn: typeof fetch;
+    },
   ) {}
 
   async verifyServiceRoleCredentials(input: {
@@ -34,17 +34,19 @@ export class MigrationAdminCredentialsStorage implements MigrationAdminCredentia
     if (input.token) {
       headers.authorization = `Bearer ${input.token}`;
     }
-    const response = await this.fetchFn(
-      new URL(
-        "/api/v1/rest/rpc/get_migration_processing_summary",
-        this.environment.MEMEX_API_URL,
-      ),
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ p_run_id: input.runId }),
-      },
-    ).catch(() => null);
+    const response = await this.deps
+      .fetchFn(
+        new URL(
+          "/api/v1/rest/rpc/get_migration_processing_summary",
+          this.deps.environment.MEMEX_API_URL,
+        ),
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ p_run_id: input.runId }),
+        },
+      )
+      .catch(() => null);
     if (!response) return { ok: false, status: null };
     await response.arrayBuffer();
     return { ok: response.ok, status: response.status };

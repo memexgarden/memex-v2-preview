@@ -12,9 +12,11 @@ export async function createKindleImportServices(webExtAPIs: typeof chrome) {
     import("@/features/local-storage/storage"),
     import("@/features/web-extension-api/utils/command-bridge"),
   ]);
-  const browserService = new KindleImportBrowserService(webExtAPIs);
+  const browserService = new KindleImportBrowserService({ webExtAPIs });
   return {
-    httpService: new KindleImportHttpService(globalThis.fetch.bind(globalThis)),
+    httpService: new KindleImportHttpService({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
     browserService,
     alarmStorage: new LocalStorageStorage(webExtAPIs.storage.local),
     isCommandBridgeSender: (sender: chrome.runtime.MessageSender) =>
@@ -31,11 +33,11 @@ export async function createKindleClippingsStorage({
 }) {
   const { KindleClippingsToolStorage } =
     await import("@/features/kindle-clippings/storage");
-  return new KindleClippingsToolStorage(
-    webExtAPIs.storage.local,
-    getKindleClippingsIndexedDB,
+  return new KindleClippingsToolStorage({
+    storage: webExtAPIs.storage.local,
+    getIndexedDB: getKindleClippingsIndexedDB,
     logger,
-  );
+  });
 }
 
 function getKindleClippingsIndexedDB(): IDBFactory | undefined {

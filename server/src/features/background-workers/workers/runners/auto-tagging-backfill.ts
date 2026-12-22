@@ -100,11 +100,12 @@ function buildConnectionRetryInput(payload: unknown) {
 }
 
 function createNotificationService() {
-  return new PostgresNamedEntityIndexingService(
-    (config) => new PgClient(config),
-    process.env.AUTO_TAGGING_BACKFILL_LISTEN_DATABASE_URL?.trim() ||
+  return new PostgresNamedEntityIndexingService({
+    createClient: (config) => new PgClient(config),
+    connectionString:
+      process.env.AUTO_TAGGING_BACKFILL_LISTEN_DATABASE_URL?.trim() ||
       getWorkerDatabaseUrl(),
-  );
+  });
 }
 
 function getSweepIntervalMs() {

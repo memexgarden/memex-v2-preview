@@ -9,9 +9,9 @@ import type {
 import { isWorkerPayload } from "../types";
 
 const documents = new Map<number, PdfNativeDocument>();
-const documentService = new PdfNativeDocumentService(
-  new ConsoleLoggerService({ minLevel: "info" }),
-);
+const documentService = new PdfNativeDocumentService({
+  logger: new ConsoleLoggerService({ minLevel: "info" }),
+});
 
 function parseRequest(value: unknown): PdfRendererRequest {
   if (

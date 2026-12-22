@@ -505,7 +505,7 @@ export class ImageRenderLogic {
 
   constructor(
     private readonly deps: {
-      sourceService: ImageRenderSourceServiceInterface;
+      source: ImageRenderSourceServiceInterface;
       maxSourceBytes?: number;
       sourceFetchTimeoutMs?: number;
       maxSrcResolutionPixels?: number;
@@ -548,7 +548,7 @@ export class ImageRenderLogic {
 
     let source;
     try {
-      source = await this.deps.sourceService.fetchSourceImage({
+      source = await this.deps.source.fetchSourceImage({
         sourceUrl: request.sourceUrl,
         maxBytes: this.maxSourceBytes,
         timeoutMs: this.sourceFetchTimeoutMs,

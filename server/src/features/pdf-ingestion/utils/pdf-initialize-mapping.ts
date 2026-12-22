@@ -3,7 +3,7 @@ import { mapTimestamps } from "@app/common/storage/database-helpers";
 import type {
   PdfIngestionInitializeInput,
   PdfInitializedContentEntity,
-} from "../services/pdf-ingestion-runner-service";
+} from "../types";
 import type { PdfMetadata, PdfStoredContentEntity } from "../types";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
 

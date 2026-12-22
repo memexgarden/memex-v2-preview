@@ -44,8 +44,10 @@ export interface ImagesStorageInterface {
 
 export class ImagesStorage implements ImagesStorageInterface {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async uploadImageAsset(params: {
@@ -53,7 +55,7 @@ export class ImagesStorage implements ImagesStorageInterface {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: params.storagePath,
       body: params.bytes,
@@ -69,11 +71,13 @@ export class ImagesStorage implements ImagesStorageInterface {
     signedUrl: string;
     token: string;
   }> {
-    const { data, error } = await this.objectStorage.createSignedUploadUrl({
-      bucket: "images",
-      path: storagePath,
-      upsert: true,
-    });
+    const { data, error } = await this.deps.objectStorage.createSignedUploadUrl(
+      {
+        bucket: "images",
+        path: storagePath,
+        upsert: true,
+      },
+    );
     if (error) {
       throw error;
     }
@@ -89,7 +93,7 @@ export class ImagesStorage implements ImagesStorageInterface {
     transform?: ImageRenderTransform;
     throwOnError?: boolean;
   }): Promise<Blob | null> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: params.bucket ?? "images",
       path: params.storagePath,
       transform: params.transform,
@@ -104,7 +108,7 @@ export class ImagesStorage implements ImagesStorageInterface {
     storagePath: string,
     transform: ImageRenderTransform,
   ): string {
-    return this.objectStorage.getPublicUrl({
+    return this.deps.objectStorage.getPublicUrl({
       bucket: "images",
       path: storagePath,
       transform,
@@ -114,7 +118,7 @@ export class ImagesStorage implements ImagesStorageInterface {
   async getContentEntity(
     entityId: string,
   ): Promise<ImageContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, user_id, metadata")
       .eq("id", entityId)
@@ -130,7 +134,7 @@ export class ImagesStorage implements ImagesStorageInterface {
     userId: string;
     metadata: Json;
   }): Promise<void> {
-    const { data: inserted, error: insertError } = await this.db
+    const { data: inserted, error: insertError } = await this.deps.db
       .from("content_entities")
       .upsert(
         {
@@ -150,7 +154,7 @@ export class ImagesStorage implements ImagesStorageInterface {
       return;
     }
 
-    const { data: updated, error: updateError } = await this.db
+    const { data: updated, error: updateError } = await this.deps.db
       .from("content_entities")
       .update({ metadata: params.metadata })
       .eq("id", params.id)
@@ -170,7 +174,7 @@ export class ImagesStorage implements ImagesStorageInterface {
     id: string;
     userId: string;
   }): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("user_content_entities")
       // A library id can belong to another user's entry, so an existing
       // row is never rewritten.

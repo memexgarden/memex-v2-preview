@@ -37,13 +37,13 @@ export interface MediaTranscriptionStorageInterface {
 }
 
 export class MediaTranscriptionStorage implements MediaTranscriptionStorageInterface {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async listProcessingRequestsByIds(params: {
     sources: string[];
     requestIds: string[];
   }): Promise<MediaTranscriptionProcessingRequest[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .select(MEDIA_TRANSCRIPTION_SELECT)
       .in("source", params.sources)
@@ -62,7 +62,7 @@ export class MediaTranscriptionStorage implements MediaTranscriptionStorageInter
     contentEntityId?: string;
     updatedBefore?: string;
   }): Promise<MediaTranscriptionProcessingRequest[]> {
-    let query = this.db
+    let query = this.deps.db
       .from("content_processing_requests")
       .select(MEDIA_TRANSCRIPTION_SELECT)
       .in("source", params.sources)

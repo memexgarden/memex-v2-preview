@@ -14,7 +14,7 @@ function setupPdfIngestionTest() {
   const test = createTestPdfIngestionDeps({
     storage: new TestPdfIngestionStorage(),
     logger,
-    nativeDocuments: new PdfNativeDocumentService(logger),
+    nativeDocuments: new PdfNativeDocumentService({ logger }),
   });
   return { ...test, logic: new PdfIngestionLogic(test.deps) };
 }

@@ -60,7 +60,7 @@ export function createQdrantSearchSyncRunner(
     },
   });
   const namedEntitiesSync = new QdrantNamedEntitiesSyncLogic({
-    storage: new QdrantNamedEntitiesSyncStorage(db),
+    storage: new QdrantNamedEntitiesSyncStorage({ db }),
     qdrant: createQdrantNamedEntitiesStorage({
       endpoint,
       apiKey,

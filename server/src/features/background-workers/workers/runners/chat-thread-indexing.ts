@@ -24,10 +24,10 @@ export function createChatThreadIndexingRunner(
     requestUrl: "http://localhost/background-workers/chat-thread-indexing",
   });
   const logic = createChatThreadIndexingQueueLogic(deps);
-  const notifications = new PostgresNamedEntityIndexingService(
-    (config) => new PgClient(config),
-    getWorkerDatabaseUrl(),
-  );
+  const notifications = new PostgresNamedEntityIndexingService({
+    createClient: (config) => new PgClient(config),
+    connectionString: getWorkerDatabaseUrl(),
+  });
   let fallbackTimer: ReturnType<typeof setInterval> | null = null;
   let activeDrain: Promise<void> | null = null;
   let drainRequested = false;
