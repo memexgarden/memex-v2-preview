@@ -402,4 +402,43 @@ describe("MemexEditorLogic images", () => {
     await done;
     expect(uploads).toEqual([expect.objectContaining({ id: IMAGE_ID })]);
   });
+
+  it("keeps the address of a page image that the user drops as a file", async () => {
+    const { logic, mount, uploads } = setupImages({
+      inputs: { content: doc(paragraph("Text")) },
+    });
+    await mount();
+    const { handleDrop } = logic.getEditorOptions().editorProps;
+    const view = { posAtCoords: () => ({ pos: 5 }) };
+    const pageImage = document.createElement("img");
+    pageImage.src = `https://i.ytimg.com/vi/${steveJobsVideo.videoId}/hqdefault.jpg`;
+    document.body.append(pageImage);
+    onTestFinished(() => pageImage.remove());
+    const drag = (type: "dragstart" | "dragend") =>
+      pageImage.dispatchEvent(new Event(type, { bubbles: true }));
+    const dropFile = async () => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(imageFile());
+      const event = new DragEvent("drop", { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        dataTransfer: { value: dataTransfer },
+        clientX: { value: 0 },
+        clientY: { value: 0 },
+      });
+      expect(handleDrop(view, event)).toBe(true);
+      await settle();
+    };
+
+    drag("dragstart");
+    await dropFile();
+    await dropFile();
+    drag("dragstart");
+    drag("dragend");
+    await dropFile();
+    expect(uploads.map((upload) => upload.originalUrl)).toEqual([
+      pageImage.src,
+      "",
+      "",
+    ]);
+  });
 });

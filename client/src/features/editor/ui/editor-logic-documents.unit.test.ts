@@ -485,6 +485,22 @@ describe("MemexEditorLogic document content", () => {
     expect(editor.getText()).toBe("Newest");
   });
 
+  it("marks the search words in the document", async () => {
+    const { mount, wrapper } = setupEditor({
+      inputs: {
+        content: doc(paragraph("As we may think")),
+        highlightQuery: "may",
+      },
+    });
+    await mount();
+    expect(
+      Array.from(
+        wrapper.querySelectorAll(".search-highlight"),
+        (element) => element.textContent,
+      ),
+    ).toEqual(["may"]);
+  });
+
   it("puts a voice transcript in place of its placeholder", async () => {
     const { logic, mount } = setupEditor({
       inputs: { content: doc(paragraph("Hello world")) },
