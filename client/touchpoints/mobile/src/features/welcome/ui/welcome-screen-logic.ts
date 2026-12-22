@@ -226,15 +226,14 @@ import {
   syncShellThemeToWebViews,
 } from "./web-view-surface-scripts";
 import {
-  createNativeBridgeRequestSession,
   isInstanceSelectionRequestAllowed,
-  type NativeBridgeRequestDeps,
   runInstanceSelection,
   runNativeRestorePurchase,
   runNativeShare,
   runNativeUpgrade,
   switchToDefaultInstance,
 } from "./native-bridge-requests";
+import { createWelcomeScreenSessions } from "./welcome-screen-sessions";
 import {
   CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX,
   CHILD_ERROR_REPORTS_PER_MINUTE,
@@ -267,15 +266,13 @@ export class WelcomeScreenLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
   };
-  private readonly nativeBridge: NativeBridgeRequestDeps = {
-    base: this.base,
-    session: createNativeBridgeRequestSession(),
-  };
+  /** The operation base and the private values of each part of the screen. */
+  private readonly ctx = { base: this.base, ...createWelcomeScreenSessions() };
   syncShellThemeToWebViews = () => syncShellThemeToWebViews(this.base);
   /** Return to the default deployment from the main web view failure screen. */
   returnToDefaultInstance = () =>
     this.executeTask("returnToDefaultInstance", () =>
-      switchToDefaultInstance(this.nativeBridge),
+      switchToDefaultInstance(this.ctx),
     );
   private get services() {
     return this.deps.services;
@@ -3463,12 +3460,12 @@ export class WelcomeScreenLogic extends Logic<
     if (message.type === MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE) {
       if (
         isInstanceSelectionRequestAllowed(
-          this.nativeBridge,
+          this.ctx,
           event.nativeEvent.url,
           this.latestMainNavigationState?.url ?? this.state.currentWebViewUrl,
         )
       ) {
-        void runInstanceSelection(this.nativeBridge, message, "main");
+        void runInstanceSelection(this.ctx, message, "main");
       }
       return;
     }
@@ -3491,21 +3488,21 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE) {
-      void runNativeUpgrade(this.nativeBridge, {
+      void runNativeUpgrade(this.ctx, {
         requestId: message.requestId,
         source: message.source,
       });
       return;
     }
     if (message.type === MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE) {
-      void runNativeRestorePurchase(this.nativeBridge, {
+      void runNativeRestorePurchase(this.ctx, {
         requestId: message.requestId,
         source: message.source,
       });
       return;
     }
     if (message.type === MOBILE_SHARE_REQUEST_MESSAGE_TYPE) {
-      void runNativeShare(this.nativeBridge, {
+      void runNativeShare(this.ctx, {
         requestId: message.requestId,
         source: message.source,
         title: message.title,
@@ -3677,12 +3674,12 @@ export class WelcomeScreenLogic extends Logic<
     if (message.type === MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE) {
       if (
         isInstanceSelectionRequestAllowed(
-          this.nativeBridge,
+          this.ctx,
           event.nativeEvent.url,
           this.authWebViewNavigationUrl ?? this.state.authWebViewState?.url,
         )
       ) {
-        void runInstanceSelection(this.nativeBridge, message, "auth");
+        void runInstanceSelection(this.ctx, message, "auth");
       }
       return;
     }
@@ -3705,7 +3702,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (message.type === MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE) {
       void runNativeUpgrade(
-        this.nativeBridge,
+        this.ctx,
         {
           requestId: message.requestId,
           source: message.source,
@@ -3716,7 +3713,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (message.type === MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE) {
       void runNativeRestorePurchase(
-        this.nativeBridge,
+        this.ctx,
         {
           requestId: message.requestId,
           source: message.source,
@@ -3727,7 +3724,7 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (message.type === MOBILE_SHARE_REQUEST_MESSAGE_TYPE) {
       void runNativeShare(
-        this.nativeBridge,
+        this.ctx,
         {
           requestId: message.requestId,
           source: message.source,
@@ -4915,21 +4912,21 @@ export class WelcomeScreenLogic extends Logic<
         return;
       case MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE:
         void runNativeUpgrade(
-          this.nativeBridge,
+          this.ctx,
           { requestId: message.requestId, source: message.source },
           "sidebar",
         );
         return;
       case MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE:
         void runNativeRestorePurchase(
-          this.nativeBridge,
+          this.ctx,
           { requestId: message.requestId, source: message.source },
           "sidebar",
         );
         return;
       case MOBILE_SHARE_REQUEST_MESSAGE_TYPE:
         void runNativeShare(
-          this.nativeBridge,
+          this.ctx,
           {
             requestId: message.requestId,
             source: message.source,

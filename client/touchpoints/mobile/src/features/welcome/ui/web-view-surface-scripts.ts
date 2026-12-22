@@ -1,4 +1,4 @@
-import type { WelcomeScreenOperationBase } from "./welcome-screen-state";
+import type { OperationBase } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
 import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
@@ -11,7 +11,7 @@ import {
   type MobileNativeDispatchMessage,
 } from "../utils/screen-helpers";
 export const removeChildWebViewLoadingOverlay = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"getInputs">,
 ) => {
   base
     .getInputs()
@@ -20,7 +20,7 @@ export const removeChildWebViewLoadingOverlay = (
     );
 };
 export const injectJavaScriptIntoWebViewSurface = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"getInputs">,
   target: MobileBrowserWebViewSurface,
   script: string,
 ) => {
@@ -38,7 +38,7 @@ export const injectJavaScriptIntoWebViewSurface = (
 };
 /** Memex pages in the main and sidebar web views lift their bottom bars above the Android navigation bar. */
 export const syncNativeSafeAreaInsetToWebViews = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"getInputs" | "services">,
 ) => {
   const script = buildOriginGuardedScript(
     new URL(getMobileDashboardUrl(base)).origin,
@@ -47,7 +47,7 @@ export const syncNativeSafeAreaInsetToWebViews = (
   base.getInputs().webViewRef.current?.injectJavaScript(script);
   base.getInputs().sidebarWebViewRef.current?.injectJavaScript(script);
 };
-export const syncShellThemeToWebViews = (base: WelcomeScreenOperationBase) => {
+export const syncShellThemeToWebViews = (base: OperationBase<"getInputs">) => {
   if (base.getInputs().globalState.colorThemePreference !== "system") {
     return;
   }
@@ -62,7 +62,7 @@ export const syncShellThemeToWebViews = (base: WelcomeScreenOperationBase) => {
   base.getInputs().sidebarWebViewRef.current?.injectJavaScript(script);
 };
 export const dispatchBrowserBridgeMessageToWebView = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"getInputs">,
   target: MobileBrowserWebViewSurface,
   message: MobileNativeDispatchMessage,
 ) => {

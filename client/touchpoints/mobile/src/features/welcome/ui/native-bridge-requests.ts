@@ -12,25 +12,18 @@ import {
   isSameOriginAsDashboard,
   MobileBrowserWebViewSurface,
 } from "../utils/screen-helpers";
-import type { WelcomeScreenOperationBase } from "./welcome-screen-state";
+import type { WelcomeScreenDeps } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
   getMobileDashboardUrl,
   isIosPlatform,
 } from "./native-session-values";
 import { injectJavaScriptIntoWebViewSurface } from "./web-view-surface-scripts";
-export interface NativeBridgeRequestSession {
-  isInstanceSelectionInFlight: boolean;
-}
-
 /** Purchases, sharing and server switches that Memex pages ask the app for. */
-export interface NativeBridgeRequestDeps {
-  base: WelcomeScreenOperationBase;
-  session: NativeBridgeRequestSession;
-}
-
-export const createNativeBridgeRequestSession =
-  (): NativeBridgeRequestSession => ({ isInstanceSelectionInFlight: false });
+export type NativeBridgeRequestDeps = WelcomeScreenDeps<
+  "services" | "globalLogic" | "getInputs" | "getSignal",
+  "nativeBridge"
+>;
 
 /** The purchase account is the native session's user, never one a page names. */
 export const runNativeUpgrade = async (
@@ -177,7 +170,7 @@ export const runInstanceSelection = async (
   request: MobileSelectInstanceBridgeRequest,
   target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
 ) => {
-  if (deps.session.isInstanceSelectionInFlight) {
+  if (deps.nativeBridge.isInstanceSelectionInFlight) {
     dispatchInstanceSelectionFailure(
       deps,
       request.requestId,
@@ -187,7 +180,7 @@ export const runInstanceSelection = async (
     return;
   }
   const signal = deps.base.getSignal();
-  deps.session.isInstanceSelectionInFlight = true;
+  deps.nativeBridge.isInstanceSelectionInFlight = true;
   try {
     const mobileInstance = deps.base.getInputs().background.mobileInstance;
     if (!mobileInstance) {
@@ -213,7 +206,7 @@ export const runInstanceSelection = async (
       target,
     );
   } finally {
-    deps.session.isInstanceSelectionInFlight = false;
+    deps.nativeBridge.isInstanceSelectionInFlight = false;
   }
 };
 /** Return to the default deployment from the main web view failure screen. */

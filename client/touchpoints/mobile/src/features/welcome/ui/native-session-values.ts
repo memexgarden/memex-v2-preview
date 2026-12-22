@@ -11,18 +11,18 @@ import {
 import { getWelcomeScreenWebViewUrl } from "./welcome-screen-launch";
 import type {
   WelcomeScreenLogicProps,
-  WelcomeScreenOperationBase,
   WelcomeScreenState,
 } from "./welcome-screen-state";
+import type { OperationBase } from "./welcome-screen-sessions";
 
-export const getMobileOAuthCallbackUrl = (base: WelcomeScreenOperationBase) =>
+export const getMobileOAuthCallbackUrl = (base: OperationBase<"services">) =>
   base.services.nativeRuntime.getMobileOAuthCallbackUrl();
-export const isIosPlatform = (base: WelcomeScreenOperationBase) =>
+export const isIosPlatform = (base: OperationBase<"services">) =>
   base.services.nativeRuntime.platform === "ios";
-export const isNativeDesktop = (base: WelcomeScreenOperationBase) =>
+export const isNativeDesktop = (base: OperationBase<"services">) =>
   base.services.nativeHostEnvironment.isNativeDesktopHost();
 const isNativeTablet = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"services">,
   windowDimensions: WelcomeScreenLogicProps["windowDimensions"],
 ) => {
   return isIosPlatform(base)
@@ -33,7 +33,7 @@ const isNativeTablet = (
       });
 };
 export function getHostEnvironment(
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"services">,
   windowDimensions: WelcomeScreenLogicProps["windowDimensions"],
 ): HostEnvironment {
   const deviceType: NativeMobileDeviceType = isNativeDesktop(base)
@@ -72,15 +72,15 @@ export function getMainHostEnvironment(
     instance,
   };
 }
-export const getMobileDashboardUrl = (base: WelcomeScreenOperationBase) =>
+export const getMobileDashboardUrl = (base: OperationBase<"services">) =>
   getWelcomeScreenWebViewUrl(base.services, "/dashboard");
-export const getMobileAuthUrl = (base: WelcomeScreenOperationBase) =>
+export const getMobileAuthUrl = (base: OperationBase<"services">) =>
   getWelcomeScreenWebViewUrl(base.services, "/auth");
-const getDirectOAuthCallbackUrl = (base: WelcomeScreenOperationBase) => {
+const getDirectOAuthCallbackUrl = (base: OperationBase<"getInputs">) => {
   const currentAppUrl = base.getInputs().currentAppUrl;
   return currentAppUrl ? extractOAuthCallbackUrl(currentAppUrl) : null;
 };
-export const getRawOAuthCallbackUrl = (base: WelcomeScreenOperationBase) => {
+export const getRawOAuthCallbackUrl = (base: OperationBase<"getInputs">) => {
   return (
     getFirstParamValue(base.getInputs().searchParams.oauthCallbackUrl) ??
     getDirectOAuthCallbackUrl(base) ??
@@ -88,7 +88,7 @@ export const getRawOAuthCallbackUrl = (base: WelcomeScreenOperationBase) => {
   );
 };
 export function getMobileContentScriptRuntimeVersion(
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"services">,
   state: Readonly<WelcomeScreenState>,
 ): string | undefined {
   return base.services.nativeRuntime.isDevelopment &&
@@ -96,16 +96,16 @@ export function getMobileContentScriptRuntimeVersion(
     ? `dev-source:${state.mobileContentScriptSourceKey}`
     : (state.mobileContentScriptManifestRuntimeVersion ?? undefined);
 }
-export const getNativeAuthSession = (base: WelcomeScreenOperationBase) =>
+export const getNativeAuthSession = (base: OperationBase<"globalLogic">) =>
   base.globalLogic.plugins.auth.state.currentAuthSession;
-export const getNativeApiUrl = (base: WelcomeScreenOperationBase) =>
+export const getNativeApiUrl = (base: OperationBase<"services">) =>
   base.services.nativeRuntime.getNativeMobileApiUrl();
-export const getNativeFunctionsUrl = (base: WelcomeScreenOperationBase) =>
+export const getNativeFunctionsUrl = (base: OperationBase<"services">) =>
   base.services.nativeRuntime.getNativeMobileFunctionsUrl();
-export const getNativePublishableKey = (base: WelcomeScreenOperationBase) =>
+export const getNativePublishableKey = (base: OperationBase<"services">) =>
   base.services.nativeRuntime.getNativeMobilePublishableKey();
 export const doesNativeAuthSessionMatchApiUrl = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"globalLogic" | "services">,
 ) => {
   return doesAuthSessionMatchApiUrl(
     getNativeAuthSession(base),
@@ -113,7 +113,7 @@ export const doesNativeAuthSessionMatchApiUrl = (
   );
 };
 export const getEffectiveNativeAuthSession = (
-  base: WelcomeScreenOperationBase,
+  base: OperationBase<"globalLogic" | "services">,
 ) => {
   return doesNativeAuthSessionMatchApiUrl(base)
     ? getNativeAuthSession(base)
