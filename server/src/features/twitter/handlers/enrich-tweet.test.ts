@@ -389,6 +389,31 @@ it("reads the tweet again when a stored video has no usable audio source", async
   `);
 });
 
+it("does not use the unusable audio source when the tweet has no id", async () => {
+  const world = createWorld({
+    "storage.twitter.getTweetContentEntity": {
+      ...row,
+      external_id: null,
+      metadata: {
+        ...row.metadata,
+        media: [
+          {
+            ...video,
+            audio_url:
+              "https://video.twimg.com/ext_tw_video/1/pl/avc1/one.m3u8",
+          },
+        ],
+      },
+    },
+  });
+
+  await enrich(world);
+
+  expect(
+    world.world.inputs("twitterWorkflow.enrichTweetVideosWithTranscripts"),
+  ).toMatchObject([{ transcriptSourceUrlsByVideoKey: undefined }]);
+});
+
 it("reports each failed step and still finishes the tweet", async () => {
   const refuse = (name: string) => () => {
     throw new Error(`${name} failed`);
