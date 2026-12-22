@@ -1,7 +1,7 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type {
-  EditorVoiceInputLogic,
+  EditorVoiceInputPlugin,
   EditorVoiceInputLogicDependencies,
   EditorVoiceInputLogicProps,
   EditorVoiceInputLogicState,
@@ -11,7 +11,7 @@ import type { EditorVoiceInputFooter } from "./editor-voice-input";
 interface VoiceRecordingState {
   startRecordingState: TaskState;
   startRecordingError: string | null;
-  controller: EditorVoiceInputLogic | null;
+  controller: EditorVoiceInputPlugin | null;
   recording: EditorVoiceInputLogicState | null;
   footer: typeof EditorVoiceInputFooter | null;
 }
@@ -53,7 +53,7 @@ export class LazyVoiceRecordingLogic extends Logic<
         if (!controller) {
           const module = await import("./editor-voice-input");
           if (signal.aborted) return;
-          const instance = new module.EditorVoiceInputLogic({
+          const instance = new module.EditorVoiceInputPlugin({
             globalReader: this.deps.globalReader,
             bgModules: this.deps.bgModules,
             initialInputs: this.currentInputs,

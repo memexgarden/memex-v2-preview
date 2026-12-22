@@ -3,7 +3,7 @@ import type { MemexEditorRef } from "@/features/editor/types";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import type {
-  EditorVoiceInputLogic,
+  EditorVoiceInputPlugin,
   EditorVoiceInputLogicProps,
 } from "@/features/voice-input/ui/editor-voice-input/logic";
 import type { AIChatComposerProps } from "./ai-chat-composer-types";
@@ -420,7 +420,7 @@ export function getComposerVoiceInputLogic(
   >,
   editorId: string,
   props: AIChatComposerProps,
-): EditorVoiceInputLogic {
+): EditorVoiceInputPlugin {
   return ctx.plugins.voiceInputs.get(
     editorId,
     getComposerVoiceInputProps(ctx, editorId, props),

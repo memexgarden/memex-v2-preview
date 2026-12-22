@@ -12,7 +12,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
 import {
   EditorVoiceInputControl,
-  EditorVoiceInputLogic,
+  EditorVoiceInputPlugin,
   type EditorVoiceInputLogicProps,
 } from "@/features/voice-input/ui/editor-voice-input";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
@@ -57,7 +57,7 @@ export const NoteEditorFooter = ({
     modelSelection: { kind: "auto" },
   };
   const { logic: voiceInputLogic, state: voiceInput } = useLogic({
-    LogicClass: EditorVoiceInputLogic,
+    LogicClass: EditorVoiceInputPlugin,
     deps: { globalReader: globalLogic.reader, bgModules },
     inputs: ownedLogicInputs4,
   });

@@ -25,7 +25,7 @@ import {
   XIcon,
 } from "@/features/icons";
 
-export { EditorVoiceInputLogic } from "./logic";
+export { EditorVoiceInputPlugin } from "./logic";
 export type {
   EditorVoiceInputController,
   EditorVoiceInputLogicProps,

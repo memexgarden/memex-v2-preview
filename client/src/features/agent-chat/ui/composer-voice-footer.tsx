@@ -1,6 +1,6 @@
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { EditorVoiceInputFooter } from "@/features/voice-input/ui/editor-voice-input";
-import type { EditorVoiceInputLogic } from "@/features/voice-input/ui/editor-voice-input/logic";
+import type { EditorVoiceInputPlugin } from "@/features/voice-input/ui/editor-voice-input/logic";
 
 /**
  * The recording footer of a chat composer. It observes the voice input
@@ -8,7 +8,7 @@ import type { EditorVoiceInputLogic } from "@/features/voice-input/ui/editor-voi
  * only this footer, not the whole composer.
  */
 export const AIChatComposerVoiceFooter = (props: {
-  voiceInputLogic: EditorVoiceInputLogic;
+  voiceInputLogic: EditorVoiceInputPlugin;
 }) => {
   const voiceInput = useLogicState(props.voiceInputLogic);
   return (

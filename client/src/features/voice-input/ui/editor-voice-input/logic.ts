@@ -4,7 +4,7 @@ import type { MemexEditorRef } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { VoiceCaptureServiceInterface } from "../../types";
 import { VoiceCaptureBusyError } from "../../utils/voice-capture-busy-error";
-import { Logic } from "@app/common/features/core/logic/logic";
+import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { convertMarkdownToEditorContent } from "@app/common/features/ai-chat/utils/markdown-to-editor-content";
 import { blobToBase64 } from "@/utils/blob-utils.browser";
 import { generateUUID } from "@app/common/utils/generate-uuid";
@@ -55,8 +55,8 @@ export type EditorVoiceInputLogicProps = Omit<
   EditorVoiceInputLogicInputs,
   keyof EditorVoiceInputLogicDependencies
 >;
-export class EditorVoiceInputLogic
-  extends Logic<
+export class EditorVoiceInputPlugin
+  extends LogicPlugin<
     EditorVoiceInputLogicDependencies & {
       initialInputs: EditorVoiceInputLogicProps;
     },
@@ -336,70 +336,5 @@ export class EditorVoiceInputLogic
     const resources = this.recordingResources;
     this.recordingResources = undefined;
     resources?.release();
-  }
-}
-export class EditorVoiceInputCollectionLogic extends Logic<
-  EditorVoiceInputLogicDependencies,
-  Record<never, never>
-> {
-  private readonly controllers = new Map<string, EditorVoiceInputLogic>();
-  private readonly initializationPromises = new Map<
-    EditorVoiceInputLogic,
-    Promise<void>
-  >();
-  constructor(deps: EditorVoiceInputLogicDependencies) {
-    super({
-      deps,
-      initialState: {},
-    });
-  }
-  get(
-    editorId: string,
-    props: EditorVoiceInputLogicProps,
-  ): EditorVoiceInputLogic {
-    let controller = this.controllers.get(editorId);
-    if (!controller) {
-      controller = new EditorVoiceInputLogic({
-        ...this.deps,
-        initialInputs: props,
-      });
-      this.controllers.set(editorId, controller);
-    }
-    return controller;
-  }
-  updateComposerInputs(
-    editorId: string,
-    props: EditorVoiceInputLogicProps,
-  ): void {
-    const controller = this.get(editorId, props);
-    controller.applyComposerInputs(props);
-    void this.initializeController(controller);
-  }
-  cancelRecordings(): void {
-    for (const controller of this.controllers.values()) {
-      void controller.cancelRecording();
-    }
-  }
-  protected async onInitialize(): Promise<void> {
-    for (const controller of this.controllers.values()) {
-      await this.initializeController(controller);
-    }
-  }
-  protected async onCleanup(): Promise<void> {
-    await Promise.all(
-      [...this.controllers.values()].map((controller) => controller.cleanup()),
-    );
-    this.controllers.clear();
-    this.initializationPromises.clear();
-  }
-  private initializeController(
-    controller: EditorVoiceInputLogic,
-  ): Promise<void> {
-    let initialization = this.initializationPromises.get(controller);
-    if (!initialization) {
-      initialization = controller.initialize();
-      this.initializationPromises.set(controller, initialization);
-    }
-    return initialization;
   }
 }

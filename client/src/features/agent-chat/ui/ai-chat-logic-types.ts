@@ -20,7 +20,7 @@ import type { ProviderRuntimeConnectionSummary } from "./model-selection";
 import type { ReferencePersistenceStats } from "./ai-chat-composer-types";
 import type { AIChatSettings } from "../utils/ai-chat-settings";
 import type { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
-import type { EditorVoiceInputCollectionLogic } from "@/features/voice-input/ui/editor-voice-input/logic";
+import type { EditorVoiceInputCollectionPlugin } from "@/features/voice-input/ui/editor-voice-input/editor-voice-input-collection-plugin";
 import type { ThreadHistoryLogic } from "./thread-history-logic";
 
 export interface AIChatState extends AgentChatState {
@@ -221,6 +221,6 @@ export type AIChatViewSourceSnapshot = {
 /** The plugins of the AI chat Logic. */
 export type AIChatPlugins = {
   confirmation: ConfirmationDialogPlugin;
-  voiceInputs: EditorVoiceInputCollectionLogic;
+  voiceInputs: EditorVoiceInputCollectionPlugin;
   threadHistory: ThreadHistoryLogic;
 };
