@@ -1,4 +1,10 @@
 import type { WorkerContext } from "../types";
+import {
+  getCacheApi,
+  getRetryAfterDelayMs,
+  VIEWER_PROXY_CACHE_TTL_SECONDS,
+  withViewerProxyCacheHeaders,
+} from "../utils/viewer-proxy-cache";
 import { getOriginQueue } from "../utils/origin-request-queue";
 import { SharedRequest } from "../utils/shared-request";
 
@@ -55,8 +61,6 @@ const VIEWER_PROXY_MAX_REDIRECTS = 5;
 const VIEWER_PROXY_MAX_HTML_BYTES = 10 * 1024 * 1024;
 const VIEWER_PROXY_MAX_CSS_BYTES = 10 * 1024 * 1024;
 const VIEWER_PROXY_MAX_ASSET_BYTES = 75 * 1024 * 1024;
-const VIEWER_PROXY_CACHE_TTL_SECONDS = 3600;
-const VIEWER_PROXY_CACHE_STALE_SECONDS = 86400;
 const VIEWER_PROXY_DEFAULT_USER_AGENT =
   "MemexViewerProxy/1.0 (+https://memex.garden)";
 
@@ -130,13 +134,6 @@ const STYLE_IMPORT_PATTERN =
   /@import\s+(?:url\(\s*)?(?:(['"])([^'")]+)\1|([^'"\s)]+))\s*\)?/gi;
 
 type ViewerProxyResponseKind = "html" | "css" | "asset";
-
-type CacheApi = {
-  default: {
-    match(request: Request): Promise<Response | undefined>;
-    put(request: Request, response: Response): Promise<void>;
-  };
-};
 
 type CloudflareFetchInit = RequestInit & {
   cf?: {
@@ -385,30 +382,6 @@ const buildForwardedHeaders = (
 const isCacheableViewerProxyRequest = (request: Request): boolean =>
   request.method === "GET" && !request.headers.has("range");
 
-const getRetryAfterDelayMs = (response: Response): number | null => {
-  const value = response.headers.get("retry-after")?.trim();
-  if (!value) {
-    return null;
-  }
-
-  const seconds = Number.parseInt(value, 10);
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return seconds * 1000;
-  }
-
-  const dateMs = Date.parse(value);
-  if (!Number.isFinite(dateMs)) {
-    return null;
-  }
-
-  return Math.max(0, dateMs - Date.now());
-};
-
-const getCacheApi = (): CacheApi["default"] | null => {
-  const cacheApi = (globalThis as unknown as { caches?: CacheApi }).caches;
-  return cacheApi?.default ?? null;
-};
-
 const buildUpstreamCacheKey = (params: {
   request: Request;
   targetUrl: URL;
@@ -428,19 +401,6 @@ const buildUpstreamCacheKey = (params: {
   );
 
   return new Request(cacheUrl.toString(), { method: "GET" });
-};
-
-const withViewerProxyCacheHeaders = (response: Response): Response => {
-  const headers = new Headers(response.headers);
-  headers.set(
-    "cache-control",
-    `public, max-age=${VIEWER_PROXY_CACHE_TTL_SECONDS}, stale-while-revalidate=${VIEWER_PROXY_CACHE_STALE_SECONDS}`,
-  );
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
 };
 
 const getCacheableUpstreamResponse = async (params: {
