@@ -199,6 +199,7 @@ export function saveNotesListNote(
           Effect.promise(() => core.selectSource(readerChoice.source)),
           { startImmediately: true },
         );
+        if (signal.aborted) return noteId;
       } else if (
         sharedResourceIdForSave != null &&
         readerChoice?.contentEntityId !== currentId
