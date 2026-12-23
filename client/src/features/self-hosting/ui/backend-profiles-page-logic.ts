@@ -273,27 +273,53 @@ export class BackendProfilesPageLogic extends Logic<
     );
   }
 
-  runProfileAction = async (key: string, action: () => Promise<void>) => {
-    this.stopServerUpdateRead();
-    this.setBusy(key);
-    this.setError(null);
-    try {
-      await action();
-      if (this.signal.aborted) return;
-      await this.refresh();
-    } catch (caught) {
-      if (!this.signal.aborted) {
-        this.setError(
-          caught instanceof Error ? caught.message : String(caught),
-        );
-      }
-    } finally {
-      if (!this.signal.aborted) {
-        this.setBusy(null);
-        void this.loadServerUpdate();
-      }
-    }
+  runProfileAction = (
+    key: string,
+    action: () => Promise<void>,
+  ): Promise<void> => {
+    const signal = this.signal;
+    return runTask({
+      task: () => this.runProfileActionEffect({ key, action, signal }),
+      signal,
+      deps: this.deps,
+      name: "profileAction",
+    }).then(() => undefined);
   };
+
+  private runProfileActionEffect({
+    key,
+    action,
+    signal,
+  }: {
+    key: string;
+    action: () => Promise<void>;
+    signal: AbortSignal;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.stopServerUpdateRead();
+      this.setBusy(key);
+      this.setError(null);
+      yield* Effect.tryPromise({ try: action, catch: (error) => error });
+      if (signal.aborted) return;
+      yield* this.refreshEffect(this.refreshRequest.start());
+    }).pipe(
+      Effect.tapError((caught) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.setError(
+            caught instanceof Error ? caught.message : String(caught),
+          );
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.setBusy(null);
+          void this.loadServerUpdate();
+        }),
+      ),
+    );
+  }
 
   refresh = async (): Promise<void> => {
     const signal = this.refreshRequest.start();

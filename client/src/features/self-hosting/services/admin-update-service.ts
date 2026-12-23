@@ -42,12 +42,12 @@ import type {
 } from "./types";
 
 export class AdminUpdateService implements AdminUpdateServiceInterface {
-  private async request<T>(
+  private send(
     pathname: string,
     { publicOrigin, accessToken }: AdminUpdateCredentials,
     init?: RequestInit,
-  ): Promise<T> {
-    const response = await fetch(`${publicOrigin}${pathname}`, {
+  ): Promise<Response> {
+    return fetch(`${publicOrigin}${pathname}`, {
       ...init,
       headers: {
         accept: "application/json",
@@ -56,6 +56,9 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
         ...init?.headers,
       },
     });
+  }
+
+  private async readResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       throw new AdminUpdateRequestError(
@@ -72,15 +75,33 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     return body as T;
   }
 
+  private async request<T>(
+    pathname: string,
+    auth: AdminUpdateCredentials,
+    init?: RequestInit,
+  ): Promise<T> {
+    return this.readResponse<T>(await this.send(pathname, auth, init));
+  }
+
   check({
     signal,
     ...auth
   }: AdminUpdateCredentials & {
-    signal?: AbortSignal;
-  }): Promise<AdminUpdatePrompt> {
-    return this.request("/api/admin/updates/check", auth, {
-      method: "POST",
-      ...(signal ? { signal } : {}),
+    signal: AbortSignal;
+  }): Effect.Effect<AdminUpdatePrompt, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: (effectSignal) =>
+          this.send("/api/admin/updates/check", auth, {
+            method: "POST",
+            signal: combineSignals(signal, effectSignal),
+          }),
+        catch: (error) => error,
+      });
+      return yield* Effect.tryPromise({
+        try: () => this.readResponse<AdminUpdatePrompt>(response),
+        catch: (error) => error,
+      });
     });
   }
 

@@ -89,14 +89,10 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
       });
       const accessToken = yield* this.accessTokenEffect();
       if (signal.aborted) return;
-      const prompt = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.check({
-            publicOrigin,
-            accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const prompt = yield* this.deps.adminUpdate.check({
+        publicOrigin,
+        accessToken,
+        signal,
       });
       if (signal.aborted) return;
       yield* Effect.try({

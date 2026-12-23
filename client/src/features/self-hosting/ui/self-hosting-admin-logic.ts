@@ -280,63 +280,55 @@ export class SelfHostingAdminLogic extends Logic<
     });
   }
 
-  request = async <T>(pathname: string, init?: RequestInit): Promise<T> => {
-    const ownerSignal = this.signal;
-    const method = init?.method?.toUpperCase() ?? "GET";
-    const signal =
-      method === "GET" || method === "HEAD"
-        ? init?.signal
-          ? combineSignals(ownerSignal, init.signal)
-          : ownerSignal
-        : undefined;
-    // Read before the wait, so an accepted write stays with its instance.
-    const { auth, runtime } = this.currentInputs;
-    const session = await auth.refreshIdToken();
-    signal?.throwIfAborted();
-    const response = await fetch(`${runtime.publicOrigin}${pathname}`, {
-      ...init,
-      signal,
-      headers: {
-        accept: "application/json",
-        Authorization: `Bearer ${session.accessToken}`,
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
-        ...init?.headers,
-      },
-    });
-    const body = (await response.json().catch((error: unknown) => {
-      if (signal?.aborted) throw error;
-      return null;
-    })) as {
-      message?: string;
-    } | null;
-    if (!response.ok) {
-      throw new Error(
-        body?.message ?? `The server returned HTTP ${response.status}`,
-      );
-    }
-    return body as T;
-  };
-
   private requestEffect<T>(
     pathname: string,
     init?: RequestInit,
   ): Effect.Effect<T, unknown> {
     const method = init?.method?.toUpperCase() ?? "GET";
     const isRead = method === "GET" || method === "HEAD";
-    const effect = Effect.tryPromise({
-      try: (requestSignal) =>
-        this.request<T>(
-          pathname,
-          isRead
-            ? {
-                ...init,
-                signal: init?.signal
-                  ? combineSignals(init.signal, requestSignal)
-                  : requestSignal,
-              }
-            : init,
+    const effect = Effect.gen({ self: this }, function* () {
+      const ownerSignal = this.signal;
+      const readSignal = !isRead
+        ? undefined
+        : init?.signal
+          ? combineSignals(ownerSignal, init.signal)
+          : ownerSignal;
+      // Read before the wait, so an accepted write stays with its instance.
+      const { auth, runtime } = this.currentInputs;
+      const session = yield* Effect.tryPromise({
+        try: () => auth.refreshIdToken(),
+        catch: (error) => error,
+      });
+      const response = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          fetch(`${runtime.publicOrigin}${pathname}`, {
+            ...init,
+            signal: readSignal && combineSignals(readSignal, requestSignal),
+            headers: {
+              accept: "application/json",
+              Authorization: `Bearer ${session.accessToken}`,
+              ...(init?.body ? { "Content-Type": "application/json" } : {}),
+              ...init?.headers,
+            },
+          }),
+        catch: (error) => error,
+      });
+      const body = (yield* Effect.tryPromise({
+        try: () => response.json() as Promise<unknown>,
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          readSignal?.aborted ? Effect.fail(error) : Effect.succeed(null),
         ),
-      catch: (error) => error,
+      )) as { message?: string } | null;
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(
+            body?.message ?? `The server returned HTTP ${response.status}`,
+          ),
+        );
+      }
+      return body as T;
     });
     return isRead ? effect : Effect.uninterruptible(effect);
   }
