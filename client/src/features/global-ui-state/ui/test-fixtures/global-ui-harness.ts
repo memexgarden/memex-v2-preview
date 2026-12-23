@@ -164,7 +164,14 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
     logicRpcTransport.destroy();
   });
 
-  return { globalLogic, capturedErrors, logger, services, logicRpcTransport };
+  return {
+    globalLogic,
+    capturedErrors,
+    logger,
+    services,
+    bgModules,
+    logicRpcTransport,
+  };
 }
 
 export function buildTestUser(overrides: Partial<UserDoc> = {}): UserDoc {

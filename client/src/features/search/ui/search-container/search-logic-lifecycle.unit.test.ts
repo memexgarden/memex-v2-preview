@@ -94,6 +94,53 @@ describe("SearchLogic writes that finish after cleanup", () => {
 });
 
 describe("SearchLogic cleanup and restart", () => {
+  it("releases a superseded first read and ignores its late results", async () => {
+    const first = deferred();
+    const { logic, closedStreams, settle, pages } = await startDashboard({
+      pages: [{ results: fixtureResults }],
+    });
+    pages.push(
+      {
+        results: fixtureResults.slice(0, 1),
+        hold: true,
+        firstRead: first.promise,
+      },
+      { results: fixtureResults.slice(1) },
+    );
+    const obsolete = logic.loadContent();
+    await settle();
+    await logic.runHybridSearch();
+    await obsolete;
+    expect(closedStreams()).toBe(1);
+    const latest = logic.state.filteredResults;
+    expect(latest).toHaveLength(2);
+    first.resolve();
+    await settle();
+    expect(logic.state.filteredResults).toBe(latest);
+    expect(closedStreams()).toBe(1);
+  });
+
+  it("settles a pending first read on cleanup and ignores its late error", async () => {
+    const first = deferred();
+    const { logic, closedStreams, settle, pages } = await startDashboard({
+      pages: [{ results: fixtureResults }],
+    });
+    pages.push({ results: [], hold: true, firstRead: first.promise });
+    const pending = logic.runHybridSearch();
+    await settle();
+    await logic.cleanup();
+    await pending;
+    expect(closedStreams()).toBe(1);
+    pages.push({ results: fixtureResults.slice(1) });
+    await logic.initialize();
+    await settle();
+    first.reject(new Error("obsolete read"));
+    await settle();
+    expect(logic.state.filteredResults).toHaveLength(2);
+    expect(logic.state.loadState).toBe("success");
+    expect(logic.state.errorMessage).toBeNull();
+  });
+
   it("closes the open search stream and waits until it has closed", async () => {
     const streamReturn = deferred();
     const { logic, closedStreams, settle } = await startDashboard({

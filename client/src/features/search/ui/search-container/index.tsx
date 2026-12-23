@@ -377,14 +377,13 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
                 "h-160",
                 "max-h-full",
                 "flex",
-                "min-w-lg",
+                "md:min-w-lg",
                 "flex-col",
                 "overflow-hidden",
                 "fade-in-0 slide-in-from-bottom-5 zoom-in-98",
                 "max-md:w-screen",
                 "max-md:max-w-screen",
                 "max-md:h-dvh",
-                "max-md:min-h-dvh",
                 undefined,
               )}
             >
