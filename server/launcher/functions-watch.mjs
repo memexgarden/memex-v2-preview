@@ -2,13 +2,13 @@ import { unwatchFile, watchFile } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { loadLauncherConfig } from "./config.mjs";
+import { shouldWatchLocalRuntime } from "./idle-sleep.mjs";
 import { applyRuntimeModeOverrides } from "./service-overrides.mjs";
 import { buildServiceRegistry } from "./services.mjs";
 import { startServices, stopServices, tailServiceLogs } from "./supervisor.mjs";
 
 export async function runFunctionsWatch({ config, flags }) {
-  const functionServices = ["core"];
-  const watchedPaths = [
+  const corePaths = [
     path.join(config.repoRoot, "server/functions/functions.json"),
     path.join(config.repoRoot, "server/services/local/.env"),
     path.join(config.repoRoot, "server/functions/.env"),
@@ -22,19 +22,38 @@ export async function runFunctionsWatch({ config, flags }) {
       "dist/server/self-hosted/functions/serverless/manifest.json",
     ),
   ];
+  const watchedServices = new Map(
+    corePaths.map((watchPath) => [watchPath, "core"]),
+  );
+  // Without idle sleep `node --watch` restarts these two on a new bundle.
+  if (!shouldWatchLocalRuntime(config)) {
+    for (const serviceName of ["workers", "provider-runtime"]) {
+      watchedServices.set(
+        path.join(
+          config.repoRoot,
+          `dist/server/self-hosted/runtime/${serviceName}.js`,
+        ),
+        serviceName,
+      );
+    }
+  }
+  const pendingServices = new Set();
   let debounceTimer = null;
   let reloadChain = Promise.resolve();
   let stopped = false;
 
-  const scheduleReload = () => {
+  const scheduleReload = (changedService) => {
     if (stopped) return;
+    pendingServices.add(changedService);
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       reloadChain = reloadChain
         .then(async () => {
-          if (stopped) return;
+          if (stopped || pendingServices.size === 0) return;
+          const targets = [...pendingServices];
+          pendingServices.clear();
           process.stdout.write(
-            "[launcher] Reloading local functions services after bundle/config change...\n",
+            `[launcher] Reloading ${targets.join(", ")} after bundle/config change...\n`,
           );
           const freshConfig = await loadLauncherConfig({
             repoRoot: config.repoRoot,
@@ -56,12 +75,12 @@ export async function runFunctionsWatch({ config, flags }) {
           await stopServices({
             config: freshConfig,
             registry: freshRegistry,
-            targets: functionServices,
+            targets,
           });
           await startServices({
             config: freshConfig,
             registry: freshRegistry,
-            targets: functionServices,
+            targets,
             foreground: false,
             noDeps: true,
           });
@@ -74,10 +93,10 @@ export async function runFunctionsWatch({ config, flags }) {
     }, 800);
   };
 
-  for (const watchPath of watchedPaths) {
+  for (const [watchPath, serviceName] of watchedServices) {
     watchFile(watchPath, { interval: 500 }, (curr, prev) => {
       if (curr.mtimeMs !== prev.mtimeMs || curr.size !== prev.size) {
-        scheduleReload();
+        scheduleReload(serviceName);
       }
     });
   }
@@ -85,7 +104,7 @@ export async function runFunctionsWatch({ config, flags }) {
   const cleanup = () => {
     stopped = true;
     if (debounceTimer) clearTimeout(debounceTimer);
-    for (const watchPath of watchedPaths) {
+    for (const watchPath of watchedServices.keys()) {
       unwatchFile(watchPath);
     }
   };
@@ -93,16 +112,12 @@ export async function runFunctionsWatch({ config, flags }) {
   process.once("SIGTERM", cleanup);
 
   try {
-    await Promise.all(
-      functionServices.map((serviceName) =>
-        tailServiceLogs({
-          config,
-          serviceName,
-          follow: true,
-          lines: 40,
-        }),
-      ),
-    );
+    await tailServiceLogs({
+      config,
+      serviceName: "core",
+      follow: true,
+      lines: 40,
+    });
   } finally {
     cleanup();
     await reloadChain;
