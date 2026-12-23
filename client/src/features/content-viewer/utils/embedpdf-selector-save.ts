@@ -289,7 +289,8 @@ function cacheOptimisticEntities(
 /**
  * Saves the selector of a painted annotation. The save finishes after the
  * viewer closes. Resolves `null` when there is nothing to save, or when the
- * account changed during the save.
+ * account changed during the update of a stored selector. The background
+ * refuses a new selector then, so its save rejects.
  */
 export function saveEmbedPdfPaintedAnnotationSelector(
   params: SelectorSaveParams,

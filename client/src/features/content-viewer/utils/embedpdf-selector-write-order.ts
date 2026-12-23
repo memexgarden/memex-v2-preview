@@ -1,4 +1,5 @@
-import { Effect, Semaphore } from "effect";
+import { Effect, Exit } from "effect";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
   PdfRendererContext,
@@ -6,7 +7,6 @@ import type {
 } from "./pdf-renderer-types";
 
 type SelectorWrites = {
-  lock: Semaphore.Semaphore;
   /** The number of writes that run or wait. */
   open: number;
   lastTurn: number;
@@ -23,8 +23,11 @@ type SelectorWriteTurn = {
   isNewest(): boolean;
 };
 
-// The app owns the order, because a write can run longer than its viewer.
-const writesByApp = new WeakMap<object, Map<string, SelectorWrites>>();
+// The app owns the queue, because a write can run longer than its viewer.
+const writesByApp = new WeakMap<
+  object,
+  { queue: KeyedSavesPlugin; bySelector: Map<string, SelectorWrites> }
+>();
 
 /**
  * Runs the writes of one selector in the order of the reader's actions. A
@@ -43,10 +46,13 @@ export function submitSelectorWrite<A>(params: {
 }): Effect.Effect<A, unknown> {
   const { globalLogic, selectorId, userId } = params;
   return Effect.suspend(() => {
-    const bySelector = writesByApp.get(globalLogic) ?? new Map();
-    writesByApp.set(globalLogic, bySelector);
+    const app = writesByApp.get(globalLogic) ?? {
+      queue: new KeyedSavesPlugin(),
+      bySelector: new Map<string, SelectorWrites>(),
+    };
+    writesByApp.set(globalLogic, app);
+    const { queue, bySelector } = app;
     const writes: SelectorWrites = bySelector.get(selectorId) ?? {
-      lock: Semaphore.makeUnsafe(1),
       open: 0,
       lastTurn: 0,
       stored: null,
@@ -60,25 +66,34 @@ export function submitSelectorWrite<A>(params: {
     // The user can still load when the write is submitted.
     const isSameAccount = () =>
       userId === undefined || globalLogic.state.user?.id === userId;
-    return writes.lock
-      .withPermit(
-        Effect.suspend(() =>
-          isSameAccount()
-            ? params.write({
-                writes,
-                isSameAccount,
-                isNewest: () => writes.lastTurn === turn,
-              })
-            : Effect.fail(new AccountChangedError()),
-        ),
-      )
-      .pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            writes.open -= 1;
-            if (writes.open === 0) bySelector.delete(selectorId);
+    const write = Effect.suspend(() =>
+      isSameAccount()
+        ? params.write({
+            writes,
+            isSameAccount,
+            isNewest: () => writes.lastTurn === turn,
+          })
+        : Effect.fail(new AccountChangedError()),
+    );
+    // The queue skips the saves after a failed one. A delete must run also
+    // after a failed color, so the queue gets no failure: the caller gets it.
+    let result: Exit.Exit<A, unknown> = Exit.interrupt();
+    return Effect.promise(() =>
+      queue.save(selectorId, () =>
+        Effect.exit(write).pipe(
+          Effect.map((exit) => {
+            result = exit;
           }),
         ),
-      );
+      ),
+    ).pipe(
+      Effect.flatMap(() => result),
+      Effect.ensuring(
+        Effect.sync(() => {
+          writes.open -= 1;
+          if (writes.open === 0) bySelector.delete(selectorId);
+        }),
+      ),
+    );
   });
 }
