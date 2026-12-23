@@ -70,18 +70,17 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  remoteInterface = {
-    saveThread: this.saveThread.bind(this),
-    getThreadEntity: this.getThreadEntity.bind(this),
-    getThreadReferences: this.getThreadReferences.bind(this),
-    getThread: this.getThread.bind(this),
+  remoteInterface = this.createRemoteInterface({
+    saveThread: this.saveThread,
+    getThreadEntity: this.getThreadEntity,
+    getThreadReferences: this.getThreadReferences,
+    getThread: this.getThread,
     getThreads: this.getThreads,
-    deleteThread: this.deleteThread.bind(this),
+    deleteThread: this.deleteThread,
     isDebugAskAIEnabled: this.isDebugAskAIEnabled,
-    prepareProviderRuntimeReferences:
-      this.prepareProviderRuntimeReferences.bind(this),
+    prepareProviderRuntimeReferences: this.prepareProviderRuntimeReferences,
     events: this.events,
-  };
+  });
 
   private async requireCurrentUserId(): Promise<string> {
     const user = await this.deps.services.auth.getCurrentUser();

@@ -34,12 +34,19 @@ import {
   runInherit,
   waitForApp,
 } from "./namespace-build.mjs";
+import {
+  primaryCheckoutProgramCache,
+  programCachePath,
+} from "./primary-checkout.mjs";
 import { namespaceSeedStatus, seedNamespace } from "./seed-namespace.mjs";
+import {
+  restoreSnapshot,
+  saveSnapshot,
+  seededPagesProcessed,
+  snapshotDirectory,
+  unbindSearchIndex,
+} from "./seed-snapshot.mjs";
 
-const defaultProgramCache = path.join(
-  repoRoot,
-  ".cache/native-backend/programs",
-);
 const overridesMarker = "# >>> e2e namespace overrides (backend-namespace.mjs)";
 const namespacePattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // The developer's stack uses offset 0 and some processes on +100.
@@ -83,7 +90,8 @@ Options:
   --no-seed           (up) Skip seeding reusable test accounts on startup
   --no-optional       (up) Do not download the optional programs (ffmpeg, muse)
   --reseed            (up, seed) Recreate seeded test accounts even if already seeded
-  --cache-dir <dir>   Program binaries (default: .cache/native-backend/programs)
+  --cache-dir <dir>   Program binaries (default: .cache/native-backend/programs of
+                      this checkout, or of the primary checkout when this one has none)
 `;
 }
 
@@ -133,26 +141,6 @@ async function readNamespace(home) {
   const file = namespaceFile(home);
   if (!existsSync(file)) return null;
   return JSON.parse(await readFile(file, "utf8"));
-}
-
-function parseEnvFile(text) {
-  const values = {};
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    let value = trimmed.slice(eq + 1);
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    }
-    values[trimmed.slice(0, eq)] = value;
-  }
-  return values;
 }
 
 async function refresh(namespace, flags) {
@@ -243,6 +231,7 @@ async function writeOverrides({ home, offset }) {
     // No repository env file (server/.env.local, server/functions/.env,
     // server/services/local/.env) reaches the namespace: only this file.
     "MEMEX_LAUNCHER_ISOLATED_ENV=true",
+    "MEMEX_LAUNCHER_SMALL_WAL=true",
     ...Object.entries(namespacePorts(offset)).map(([k, v]) => `${k}=${v}`),
     `MEMEX_PUBLIC_ORIGIN=${origin}`,
     `MEMEX_WEB_PORT=${serverPort}`,
@@ -321,7 +310,11 @@ async function up(namespace, flags) {
       );
     }
   }
-  const cacheDir = path.resolve(flags["cache-dir"] ?? defaultProgramCache);
+  const cacheDir = path.resolve(
+    flags["cache-dir"] ??
+      primaryCheckoutProgramCache(repoRoot) ??
+      path.join(repoRoot, programCachePath),
+  );
   if (!existsSync(cacheDir)) {
     throw new Error(
       `Program cache ${cacheDir} does not exist. Pass --cache-dir, or run the dev launcher install once.`,
@@ -335,7 +328,15 @@ async function up(namespace, flags) {
   }
 
   await mkdir(home, { recursive: true, mode: 0o700 });
-  // The first load writes the namespace's .env with fresh credentials.
+  const snapshot =
+    existsSync(path.join(home, "data")) || flags["no-seed"]
+      ? null
+      : await snapshotDirectory(home);
+  const restored =
+    Boolean(snapshot) &&
+    !flags.reseed &&
+    (await restoreSnapshot({ home, directory: snapshot }));
+  // Writes an .env with fresh credentials, unless the seeded data brought one.
   await loadConfig(home, cacheDir);
   await writeOverrides({ home, offset });
 
@@ -379,26 +380,41 @@ async function up(namespace, flags) {
   await writeFile(namespaceFile(home), `${JSON.stringify(info, null, 4)}\n`);
 
   const started = Date.now();
-  await runInherit(
-    process.execPath,
-    [
-      launcherCli,
-      "up",
-      "--home",
-      home,
-      "--cache-dir",
-      cacheDir,
-      "--port-offset",
-      String(offset),
-      ...(flags["no-optional"] ? ["--no-optional"] : []),
-    ],
-    { env: launcherEnv() },
-  );
-  await waitForApp(info.baseUrl);
+  const start = async () => {
+    await runInherit(
+      process.execPath,
+      [
+        launcherCli,
+        "up",
+        "--home",
+        home,
+        "--cache-dir",
+        cacheDir,
+        "--port-offset",
+        String(offset),
+        ...(flags["no-optional"] ? ["--no-optional"] : []),
+      ],
+      { env: launcherEnv() },
+    );
+    await waitForApp(info.baseUrl);
+  };
+  await start();
   if (!flags["no-seed"]) {
     const seedStatus = namespaceSeedStatus(home);
     if (seedStatus.ready) {
       await seedNamespace(namespace, { reseed: Boolean(flags.reseed) });
+      if (snapshot && !restored && (await seededPagesProcessed(info))) {
+        await launcher(namespace, ["stop", "workers"]);
+        await unbindSearchIndex(info);
+        await launcher(namespace, ["stop", "all"]);
+        const env = await readFile(info.envFile, "utf8");
+        await saveSnapshot({
+          home,
+          directory: snapshot,
+          envFile: env.split(overridesMarker)[0],
+        });
+        await start();
+      }
     } else {
       log(
         `Skipping seed (${seedStatus.missing.join(", ")} not set in provider-keys.env); run "pnpm run e2e:ns seed ${namespace}" after adding keys.`,
