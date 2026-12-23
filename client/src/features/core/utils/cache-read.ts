@@ -5,7 +5,6 @@ export function cacheRead<A>(read: (signal: AbortSignal) => Promise<A>) {
   return Effect.tryPromise({ try: read, catch: (error) => error });
 }
 
-/** Ends when the signal aborts. */
 export function waitForAbort(signal: AbortSignal): Effect.Effect<void> {
   return Effect.callback<void>((resume) => {
     const abort = () => resume(Effect.void);
