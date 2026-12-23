@@ -52,6 +52,7 @@ import type {
   SearchRewriteStatus,
   SearchRewriteWarning,
 } from "@app/common/features/search/types";
+import { cloudFunctionReads } from "../utils/cloud-function-reads";
 import type { AccountFunctionMap } from "../utils/account-function-map";
 import type { ContentFunctionMap } from "../utils/content-function-map";
 import type {
@@ -572,6 +573,22 @@ export interface CloudFunctionMap
   };
 }
 
+export { cloudFunctionReads };
+
+type CloudFunctionRead = (typeof cloudFunctionReads)[number];
+
+type CallOptions = {
+  captureError?: boolean;
+  accessToken?: string;
+  skipJwtCheck?: boolean;
+};
+
+export type CloudFunctionCallOptions<
+  Name extends CloudFunctionName = CloudFunctionRead,
+> = [Name] extends [CloudFunctionRead]
+  ? CallOptions & { signal?: AbortSignal }
+  : CallOptions & { signal?: never };
+
 export interface CloudFunctionsServiceInterface {
   /** @deprecated Use `callFunction` instead.  */
   call<T = unknown>(
@@ -612,21 +629,13 @@ export interface CloudFunctionsServiceInterface {
   callFunction<Input extends SaveContentFunctionInput>(
     name: "save-content-entity",
     input: Input,
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    options?: CloudFunctionCallOptions<"save-content-entity">,
   ): Promise<SaveContentFunctionOutput<Input>>;
 
   callFunction<Name extends Exclude<CloudFunctionName, "save-content-entity">>(
     name: Name,
     input: CloudFunctionMap[Name]["input"],
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    options?: CloudFunctionCallOptions<Name>,
   ): Promise<CloudFunctionMap[Name]["output"]>;
 
   warmUpFunction?<Name extends CloudFunctionName>(
