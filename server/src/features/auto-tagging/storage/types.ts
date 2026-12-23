@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AutoTaggingConditionExpression,
   RelevanceRubric,
@@ -147,14 +148,16 @@ export interface AutoTaggingStorageInterface {
     offset: number;
     includeCompleted: boolean;
   }): Promise<AutoTaggingBackfillQueueItem[]>;
-  listUnfinishedBackfills(params: { updatedSince: string }): Promise<string[]>;
+  listUnfinishedBackfills(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown>;
   listUnfinishedBackfillRequestIds(params: {
     batchId: string;
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
   failQueuedBackfillRows(params: {
     batchId: string;
     message: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   listSavedBackfillRows(params: {
     userId: string;
     contentEntityIds?: string[];

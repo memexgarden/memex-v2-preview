@@ -8,9 +8,10 @@ function setUp(trigger: () => Promise<void>) {
   const deps = {
     storage: {
       autoTagging: {
-        failQueuedBackfillRows: async (input: unknown) => {
-          failed.push(input);
-        },
+        failQueuedBackfillRows: (input: unknown) =>
+          Effect.sync(() => {
+            failed.push(input);
+          }),
       },
     },
     services: {

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   XSyncAuthMode,
   XSyncImportState,
@@ -31,7 +32,9 @@ export interface XSyncStorageInterface {
   claimDueConnections(batchSize: number): Promise<XSyncConnection[]>;
   claimConnection(userId: string): Promise<XSyncConnection | null>;
   /** Users whose import a stopped process left, changed since `since`. */
-  listUnfinishedImportUserIds(params: { since: string }): Promise<string[]>;
+  listUnfinishedImportUserIds(params: {
+    since: string;
+  }): Effect.Effect<string[], unknown>;
   saveRefreshToken(params: {
     userId: string;
     refreshToken: string;
@@ -47,7 +50,7 @@ export interface XSyncStorageInterface {
     userId: string;
     errorMessage: string;
     importState: XSyncImportState;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   touchActivity(params: { userId: string; memexUse: boolean }): Promise<void>;
   setLikeSubscriptionId(params: {
     userId: string;

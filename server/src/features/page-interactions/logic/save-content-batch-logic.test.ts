@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { SaveContentBatchLogic } from "./save-content-batch-logic";
 
@@ -12,9 +13,10 @@ function setUp(trigger: () => Promise<void>) {
   const logic = new SaveContentBatchLogic({
     storage: {
       pageInteractions: {
-        failQueuedBulkImportItems: async (input: unknown) => {
-          failedItems.push(input);
-        },
+        failQueuedBulkImportItems: (input: unknown) =>
+          Effect.sync(() => {
+            failedItems.push(input);
+          }),
       },
     },
     services: {

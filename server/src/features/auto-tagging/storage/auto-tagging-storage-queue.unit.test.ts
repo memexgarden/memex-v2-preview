@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
 import {
@@ -199,16 +200,20 @@ describe("AutoTaggingStorage backfill queue", () => {
     });
 
     expect(
-      await storage.listUnfinishedBackfills({ updatedSince: "2026-04-01" }),
+      await Effect.runPromise(
+        storage.listUnfinishedBackfills({ updatedSince: "2026-04-01" }),
+      ),
     ).toEqual(["b1", "b2"]);
     expect(takeQueries()).toEqual([
-      'content_processing_requests | select(id, created_at, batch_id:original_payload->>batch_id) | eq(source, auto-tagging-backfill) | in(overall_status, ["queued","running"]) | gte(updated_at, 2026-04-01) | order(id, {"ascending":true}) | limit(1000)',
-      'content_processing_requests | select(id, created_at, batch_id:original_payload->>batch_id) | eq(source, auto-tagging-backfill) | in(overall_status, ["queued","running"]) | gte(updated_at, 2026-04-01) | gt(id, q999) | order(id, {"ascending":true}) | limit(1000)',
+      'content_processing_requests | select(id, created_at, batch_id:original_payload->>batch_id) | eq(source, auto-tagging-backfill) | in(overall_status, ["queued","running"]) | gte(updated_at, 2026-04-01) | order(id, {"ascending":true}) | limit(1000) | abortSignal({})',
+      'content_processing_requests | select(id, created_at, batch_id:original_payload->>batch_id) | eq(source, auto-tagging-backfill) | in(overall_status, ["queued","running"]) | gte(updated_at, 2026-04-01) | gt(id, q999) | order(id, {"ascending":true}) | limit(1000) | abortSignal({})',
     ]);
 
-    const requestIds = await storage.listUnfinishedBackfillRequestIds({
-      batchId: "b1",
-    });
+    const requestIds = await Effect.runPromise(
+      storage.listUnfinishedBackfillRequestIds({
+        batchId: "b1",
+      }),
+    );
     expect(requestIds).toHaveLength(1001);
     expect(requestIds[0]).toBe("last");
     expect(takeQueries()[0]).toContain(
@@ -218,7 +223,9 @@ describe("AutoTaggingStorage backfill queue", () => {
 
   it("fails only the items of a backfill that no worker took", async () => {
     const { storage, takeQueries } = storageWith({});
-    await storage.failQueuedBackfillRows({ batchId: "b1", message: "away" });
+    await Effect.runPromise(
+      storage.failQueuedBackfillRows({ batchId: "b1", message: "away" }),
+    );
     const [query] = takeQueries();
     expect(query).toContain('"auto_tagging_error":"away"');
     expect(query).toContain(

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { invokeEnrichContentAndEnsureSuccess } from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SaveContentEnrichmentInput } from "../types";
@@ -16,7 +18,7 @@ export async function invokeEnrichContentFunction(
       },
     );
   if (result && !input.deferProcessingStageCompletion) {
-    await closePendingAutoTagging(params);
+    await runBoundaryEffect(closePendingAutoTagging(params));
   }
   return result;
 }
@@ -25,25 +27,36 @@ export async function invokeEnrichContentFunction(
  * The enrichment starts auto tagging only when all required media is ready.
  * After it ended, no later step does, so the stage would stay open.
  */
-async function closePendingAutoTagging(
+function closePendingAutoTagging(
   params: SaveContentEnrichmentInput & { deps: FunctionHandlerDeps },
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { deps, contentEntityId, contentType, processingRequestId } = params;
   if (!processingRequestId) {
-    return;
+    return Effect.void;
   }
-  const request =
-    await deps.pageInteractionsRuntimeWorkflow.contentProcessing.loadContentProcessingRequest(
-      { deps, requestId: processingRequestId },
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  return Effect.gen(function* () {
+    const request = yield* attempt(() =>
+      contentProcessing.loadContentProcessingRequest({
+        deps,
+        requestId: processingRequestId,
+      }),
     );
-  if (request?.auto_tagging_status !== "pending") {
-    return;
-  }
-  await autoTagSavedContent({
-    deps,
-    contentEntityId,
-    contentType,
-    processingRequestId,
-    authUserId: deps.userId ?? "",
+    if (request?.auto_tagging_status !== "pending") {
+      return;
+    }
+    yield* attempt(() =>
+      autoTagSavedContent({
+        deps,
+        contentEntityId,
+        contentType,
+        processingRequestId,
+        authUserId: deps.userId ?? "",
+      }),
+    );
   });
+}
+
+function attempt<A>(call: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: call, catch: (error) => error });
 }

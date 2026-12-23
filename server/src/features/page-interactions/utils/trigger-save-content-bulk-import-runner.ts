@@ -28,20 +28,21 @@ export function triggerSaveContentBulkImportRunner(params: {
     catch: (error) => error,
   }).pipe(
     Effect.catch((error) =>
-      Effect.tryPromise({
-        try: async () => {
-          deps.services.backendSentry.captureException(error, {
-            context: "save-content-bulk-import:trigger",
-            extras: { parentRequestId },
-          });
-          await deps.storage.pageInteractions.failQueuedBulkImportItems({
-            parentRequestId,
-            source: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
-            message: await getErrorMessage(error),
-          });
-          await params.failStage({ requestId: parentRequestId, error });
-        },
-        catch: (failure) => failure,
+      Effect.gen(function* () {
+        deps.services.backendSentry.captureException(error, {
+          context: "save-content-bulk-import:trigger",
+          extras: { parentRequestId },
+        });
+        const message = yield* Effect.promise(() => getErrorMessage(error));
+        yield* deps.storage.pageInteractions.failQueuedBulkImportItems({
+          parentRequestId,
+          source: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+          message,
+        });
+        yield* Effect.tryPromise({
+          try: () => params.failStage({ requestId: parentRequestId, error }),
+          catch: (failure) => failure,
+        });
       }),
     ),
   );

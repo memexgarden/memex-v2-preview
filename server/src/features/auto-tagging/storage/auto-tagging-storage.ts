@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   AutoTaggingBackfillQueueItem,
@@ -165,20 +166,22 @@ export class AutoTaggingStorage {
     return listBackfillQueue(this.deps.db, params);
   }
 
-  listUnfinishedBackfills(params: { updatedSince: string }): Promise<string[]> {
+  listUnfinishedBackfills(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown> {
     return listUnfinishedBackfills(this.deps.db, params);
   }
 
   listUnfinishedBackfillRequestIds(params: {
     batchId: string;
-  }): Promise<string[]> {
+  }): Effect.Effect<string[], unknown> {
     return listUnfinishedBackfillRequestIds(this.deps.db, params);
   }
 
   failQueuedBackfillRows(params: {
     batchId: string;
     message: string;
-  }): Promise<void> {
+  }): Effect.Effect<void, unknown> {
     return failQueuedBackfillRows(this.deps.db, params);
   }
 

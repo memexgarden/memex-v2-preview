@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   XSyncAuthMode,
   XSyncImportState,
@@ -231,21 +232,27 @@ export class XSyncStorage {
     return row ? this.mapRow(row) : null;
   }
 
-  async listUnfinishedImportUserIds(params: {
+  listUnfinishedImportUserIds(params: {
     since: string;
-  }): Promise<string[]> {
-    const { data, error } = await this.db
-      .from(TABLE)
-      .select("user_id, import_state")
-      .eq("enabled", true)
-      .neq("import_state", "{}")
-      .gte("updated_at", params.since);
-    assertNoError(error, "list unfinished X imports");
-    const rows =
-      (data as Pick<ConnectionRow, "user_id" | "import_state">[] | null) ?? [];
-    return rows
-      .filter((row) => findUnfinishedImportFeed(row.import_state))
-      .map((row) => row.user_id);
+  }): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: async () => {
+        const { data, error } = await this.db
+          .from(TABLE)
+          .select("user_id, import_state")
+          .eq("enabled", true)
+          .neq("import_state", "{}")
+          .gte("updated_at", params.since);
+        assertNoError(error, "list unfinished X imports");
+        const rows =
+          (data as Pick<ConnectionRow, "user_id" | "import_state">[] | null) ??
+          [];
+        return rows
+          .filter((row) => findUnfinishedImportFeed(row.import_state))
+          .map((row) => row.user_id);
+      },
+      catch: (error) => error,
+    });
   }
 
   async saveRefreshToken(params: {
@@ -309,22 +316,27 @@ export class XSyncStorage {
     assertNoError(error, "record X sync failure");
   }
 
-  async turnOff(params: {
+  turnOff(params: {
     userId: string;
     errorMessage: string;
     importState: XSyncImportState;
-  }): Promise<void> {
-    const { error } = await this.db
-      .from(TABLE)
-      .update({
-        enabled: false,
-        status: "failed",
-        last_error_message: params.errorMessage.slice(0, 500),
-        lease_expires_at: null,
-        import_state: params.importState,
-      })
-      .eq("user_id", params.userId);
-    assertNoError(error, "turn off X sync");
+  }): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: async () => {
+        const { error } = await this.db
+          .from(TABLE)
+          .update({
+            enabled: false,
+            status: "failed",
+            last_error_message: params.errorMessage.slice(0, 500),
+            lease_expires_at: null,
+            import_state: params.importState,
+          })
+          .eq("user_id", params.userId);
+        assertNoError(error, "turn off X sync");
+      },
+      catch: (error) => error,
+    });
   }
 
   async touchActivity(params: {

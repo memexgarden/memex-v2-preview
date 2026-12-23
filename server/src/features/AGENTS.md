@@ -94,11 +94,14 @@ this pipeline.
 
 The same rule holds for all background work: imports, PDFs, transcription,
 named entities, auto-tagging, chats and the v1 migration. The code that causes
-the work calls the worker with the exact item (`POST /run/<runner>`).
+the work names the exact item. It calls the worker (`POST /run/<runner>`), or
+for saves and chats it does the work in the functions process.
 
 While a process works on an item, it holds the item's key with the
-`workOwnership` service, which uses a Postgres session lock. Recovery runs once
-when a process starts. It continues unfinished items of the last 24 hours (v1
+`workOwnership` service, which uses a Postgres session lock. Recovery runs when
+a process starts, and never on a repeating timer. On Railway, the functions
+server runs it a second time after the old process of a deploy has drained.
+Recovery continues unfinished items of the last 24 hours (v1
 migration: 7 days) whose key is free, so it never touches live work. For saves,
 the functions process does this in
 `content-processing/logic/content-processing-recovery-logic.ts`. A failure that

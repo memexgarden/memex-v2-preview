@@ -56,7 +56,7 @@ export class AutoTaggingBackfillLogic extends Logic<
    */
   listUnfinishedBackfills(): Effect.Effect<string[], unknown> {
     const { autoTagging } = this.deps.functionDeps.storage;
-    return attempt(() =>
+    return Effect.suspend(() =>
       autoTagging.listUnfinishedBackfills({
         updatedSince: new Date(
           Date.now() - BACKFILL_RECOVERY_WINDOW_MS,
@@ -74,9 +74,9 @@ export class AutoTaggingBackfillLogic extends Logic<
   ): Effect.Effect<AutoTaggingBackfillResult, unknown> {
     const { autoTagging } = this.deps.functionDeps.storage;
     return Effect.gen({ self: this }, function* () {
-      const requestIds = yield* attempt(() =>
-        autoTagging.listUnfinishedBackfillRequestIds({ batchId: call.batchId }),
-      ).pipe(Effect.retry(DATABASE_RETRY));
+      const requestIds = yield* autoTagging
+        .listUnfinishedBackfillRequestIds({ batchId: call.batchId })
+        .pipe(Effect.retry(DATABASE_RETRY));
       const outcomes = yield* Effect.forEach(
         requestIds,
         (requestId) =>

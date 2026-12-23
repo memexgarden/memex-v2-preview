@@ -62,16 +62,11 @@ function turnOffSync(
       return;
     }
     const errorMessage = describeError(reason);
-    yield* fromPromise(() =>
-      deps.storage.xSync.turnOff({
-        userId,
-        errorMessage,
-        importState: failUnfinishedImports(
-          connection.importState,
-          errorMessage,
-        ),
-      }),
-    );
+    yield* deps.storage.xSync.turnOff({
+      userId,
+      errorMessage,
+      importState: failUnfinishedImports(connection.importState, errorMessage),
+    });
     // X bills each like event until the subscription is gone. X can refuse this
     // with the same credentials; a reconnect or disconnect then removes it.
     yield* fromPromise(() => deleteLikeSubscription(deps, connection)).pipe(

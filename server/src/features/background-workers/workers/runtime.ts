@@ -43,13 +43,6 @@ if (configuredImageRenderConcurrencyRaw) {
 
 const PORT = Number.parseInt(process.env.PORT ?? "8082", 10);
 
-// Installations keep these names in their saved settings after an update.
-const RETIRED_RUNNER_NAMES = new Set([
-  "chat-thread-indexing",
-  "content-indexing-resume",
-  "model-catalog-refresh",
-]);
-
 function parseEnabledRunnerNames() {
   const rawValue = process.env.ENABLED_BACKGROUND_RUNNERS?.trim() ?? "";
   if (!rawValue) {
@@ -117,17 +110,7 @@ export async function startBackgroundWorkersRuntime(
     captureException,
   });
   const availableRunnerNames = getAvailableBackgroundRunnerNames();
-  const configuredRunnerNames = parseEnabledRunnerNames();
-  const retiredRunnerNames = configuredRunnerNames.filter((name) =>
-    RETIRED_RUNNER_NAMES.has(name),
-  );
-  if (retiredRunnerNames.length > 0)
-    backendLogger.warn(
-      `[background-workers] ENABLED_BACKGROUND_RUNNERS names runners that no longer exist: ${retiredRunnerNames.join(", ")}`,
-    );
-  const enabledRunnerNames = configuredRunnerNames.filter(
-    (name) => !RETIRED_RUNNER_NAMES.has(name),
-  );
+  const enabledRunnerNames = parseEnabledRunnerNames();
   const unknownRunnerNames = enabledRunnerNames.filter(
     (name) => !backgroundRunnerFactories.has(name),
   );

@@ -26,6 +26,10 @@ const UNLOCK_SQL = {
 };
 const DEFAULT_IDLE_CLOSE_MS = 30_000;
 
+function driverCall<A>(call: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: call, catch: (error) => error });
+}
+
 /**
  * Marks work as live with advisory locks on one database session per process.
  * Postgres drops the locks when the process dies, so recovery can tell
@@ -87,21 +91,15 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
 
   waitUntilFree(key: string): Effect.Effect<void, unknown> {
     // The shared session cannot wait: it would block every other lock.
-    const session = Effect.tryPromise({
-      try: () => this.deps.createClient(),
-      catch: (error) => error,
-    });
+    const session = driverCall(() => this.deps.createClient());
     return this.waiting.withPermit(
       Effect.acquireUseRelease(
         session,
         (client) =>
-          Effect.tryPromise({
-            try: async () => {
-              client.on("error", this.deps.onError);
-              await client.connect();
-              await client.query(WAIT_SQL, [key]);
-            },
-            catch: (error) => error,
+          Effect.gen({ self: this }, function* () {
+            client.on("error", this.deps.onError);
+            yield* driverCall(() => client.connect());
+            yield* driverCall(() => client.query(WAIT_SQL, [key]));
           }),
         // Ending the session releases the lock and cancels a wait.
         (client) =>
@@ -125,13 +123,10 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
       const entry: HeldKey = { holders: 1, mode, locked: false };
       this.held.set(key, entry);
       return this.mutex.withPermit(
-        Effect.tryPromise({
-          try: async () => {
-            const client = await this.getClient();
-            entry.locked = await this.lock(client, key, mode);
-            return entry.locked;
-          },
-          catch: (error) => error,
+        Effect.gen({ self: this }, function* () {
+          const client = yield* this.getClient();
+          entry.locked = yield* this.lock(client, key, mode);
+          return entry.locked;
         }),
       );
     });
@@ -146,14 +141,14 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
       this.held.delete(key);
       return this.mutex
         .withPermit(
-          Effect.tryPromise({
-            try: async () => {
-              if (entry.locked && this.client) {
-                await this.client.query(UNLOCK_SQL[entry.mode], [key]);
-              }
-              this.scheduleIdleClose();
-            },
-            catch: (error) => error,
+          Effect.gen({ self: this }, function* () {
+            const { client } = this;
+            if (entry.locked && client) {
+              yield* driverCall(() =>
+                client.query(UNLOCK_SQL[entry.mode], [key]),
+              );
+            }
+            this.scheduleIdleClose();
           }),
         )
         .pipe(
@@ -166,31 +161,37 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
     });
   }
 
-  private async lock(
+  private lock(
     client: WorkOwnershipClient,
     key: string,
     mode: LockMode,
-  ): Promise<boolean> {
-    const { rows } = await client.query(LOCK_SQL[mode], [key]);
-    return rows[0]?.acquired === true;
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.map(
+      driverCall(() => client.query(LOCK_SQL[mode], [key])),
+      ({ rows }) => rows[0]?.acquired === true,
+    );
   }
 
-  private async getClient(): Promise<WorkOwnershipClient> {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = null;
-    if (this.client) return this.client;
-    const client = await this.deps.createClient();
-    client.on("error", (error) => {
-      if (this.client === client) this.dropClient(error);
-      else this.deps.onError(error);
+  private getClient(): Effect.Effect<WorkOwnershipClient, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.idleTimer) clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+      if (this.client) return this.client;
+      const client = yield* driverCall(() => this.deps.createClient());
+      client.on("error", (error) => {
+        if (this.client === client) this.dropClient(error);
+        else this.deps.onError(error);
+      });
+      yield* driverCall(() => client.connect());
+      this.client = client;
+      // A new session starts without the locks of the lost one.
+      for (const [key, entry] of this.held) {
+        if (entry.locked) {
+          entry.locked = yield* this.lock(client, key, entry.mode);
+        }
+      }
+      return client;
     });
-    await client.connect();
-    this.client = client;
-    // A new session starts without the locks of the lost one.
-    for (const [key, entry] of this.held) {
-      if (entry.locked) entry.locked = await this.lock(client, key, entry.mode);
-    }
-    return client;
   }
 
   private dropClient(error: unknown): void {

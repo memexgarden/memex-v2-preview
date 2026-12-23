@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { PageInteractionsStorage as CommonPageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type {
   ContentEntityRow,
@@ -147,7 +148,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     parentRequestId: string;
     source: string;
     message: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   listMediaTranscriptionRequests(params: {
     source: string;
     contentEntityId: string;

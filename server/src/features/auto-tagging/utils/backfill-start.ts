@@ -19,19 +19,14 @@ export function startAutoTaggingBackfill(params: {
   }).pipe(
     Effect.as(true),
     Effect.catch((error) =>
-      Effect.tryPromise({
-        try: async () => {
-          services.backendSentry.captureException(error, {
-            context: "auto-tagging-backfill:trigger",
-            extras: { batchId },
-          });
-          await storage.autoTagging.failQueuedBackfillRows({
-            batchId,
-            message: await getErrorMessage(error),
-          });
-          return false;
-        },
-        catch: (failure) => failure,
+      Effect.gen(function* () {
+        services.backendSentry.captureException(error, {
+          context: "auto-tagging-backfill:trigger",
+          extras: { batchId },
+        });
+        const message = yield* Effect.promise(() => getErrorMessage(error));
+        yield* storage.autoTagging.failQueuedBackfillRows({ batchId, message });
+        return false;
       }),
     ),
   );

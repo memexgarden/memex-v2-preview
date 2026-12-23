@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   ContentProcessingRequestRow,
@@ -22,24 +23,29 @@ export async function listBulkImportChildStatuses(
 }
 
 /** An item that a worker already took reports its own outcome. */
-export async function failQueuedBulkImportItems(
+export function failQueuedBulkImportItems(
   db: BackendDatabaseClient,
   params: { parentRequestId: string; source: string; message: string },
-): Promise<void> {
-  const { error } = await db
-    .from("content_processing_requests")
-    .update({
-      overall_status: "failed",
-      fetch_status: "failed",
-      fetch_error: params.message,
-      fetch_finished_at: new Date().toISOString(),
-      last_error_stage: "fetch",
-      last_error_message: params.message,
-    })
-    .eq("parent_request_id", params.parentRequestId)
-    .eq("source", params.source)
-    .eq("overall_status", "queued");
-  if (error) throw error;
+): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: async () => {
+      const { error } = await db
+        .from("content_processing_requests")
+        .update({
+          overall_status: "failed",
+          fetch_status: "failed",
+          fetch_error: params.message,
+          fetch_finished_at: new Date().toISOString(),
+          last_error_stage: "fetch",
+          last_error_message: params.message,
+        })
+        .eq("parent_request_id", params.parentRequestId)
+        .eq("source", params.source)
+        .eq("overall_status", "queued");
+      if (error) throw error;
+    },
+    catch: (error) => error,
+  });
 }
 
 export async function listMediaTranscriptionRequests(

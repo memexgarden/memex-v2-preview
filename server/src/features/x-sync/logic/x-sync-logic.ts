@@ -486,7 +486,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   }
 
   listUnfinishedImportUserIds(): Effect.Effect<string[], unknown> {
-    return fromPromise(() =>
+    return Effect.suspend(() =>
       this.deps.storage.xSync.listUnfinishedImportUserIds({
         since: new Date(Date.now() - IMPORT_RECOVERY_PERIOD_MS).toISOString(),
       }),

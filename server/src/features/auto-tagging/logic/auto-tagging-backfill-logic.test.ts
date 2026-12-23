@@ -33,7 +33,8 @@ function setUp(
   const functionDeps = {
     storage: {
       autoTagging: {
-        listUnfinishedBackfillRequestIds: async () => [...byId.keys()],
+        listUnfinishedBackfillRequestIds: () =>
+          Effect.sync(() => [...byId.keys()]),
       },
       contentProcessing: {
         loadRequest: async (id: string) => ({ ...byId.get(id) }),
