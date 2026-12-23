@@ -86,7 +86,9 @@ export function createAdminRuntime(params: {
 
       try {
         assertOrigin(input.request);
-        const admin = await authenticate(input.request);
+        const admin = await (
+          input.request.method === "GET" ? runRead : runWrite
+        )(authenticate(input.request));
 
         if (
           input.request.method === "GET" &&

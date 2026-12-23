@@ -15,6 +15,7 @@ import {
 import type { ProviderVerification } from "./provider-verification";
 import type { InstanceSetupStorage } from "../storage/instance-setup-storage";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 const SETUP_PREFIX = "/api/setup/";
 
@@ -68,7 +69,7 @@ export function createSetupRuntime(params: {
     }
     if (pathname === "/api/setup/provider-verification") {
       if (method === "POST") {
-        await guard.authenticate(request);
+        await runBoundaryEffect(guard.authenticate(request));
         writeJson(
           response,
           200,
@@ -81,7 +82,7 @@ export function createSetupRuntime(params: {
         return true;
       }
       if (method === "GET") {
-        await guard.authenticate(request);
+        await runBoundaryEffect(guard.authenticate(request));
         writeJson(
           response,
           200,
@@ -93,7 +94,7 @@ export function createSetupRuntime(params: {
       }
     }
     if (method === "POST" && pathname === "/api/setup/features") {
-      const admin = await guard.authenticate(request);
+      const admin = await runBoundaryEffect(guard.authenticate(request));
       writeJson(
         response,
         202,
