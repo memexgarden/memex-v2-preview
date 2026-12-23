@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import type { ContentIndexingStartupResumeResult } from "../../../search/logic/content-indexing-startup-resume-logic";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
@@ -14,6 +15,12 @@ import type {
   ExclusiveRunResult,
 } from "../../services/background-worker-lock-service";
 import type { BackgroundWorkerActivityReporter } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  runExclusiveLockEffect,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const LOCK_NAME = "memex-resume:content-indexing";
 const LOCK_APPLICATION_NAME = "memex-content-indexing-resume";
@@ -49,6 +56,8 @@ export function createContentIndexingResumeRunner({
   lock?: BackgroundWorkerLockServiceInterface;
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeResume: Promise<
     ExclusiveRunResult<ContentIndexingStartupResumeResult>
   > | null = null;
@@ -90,55 +99,62 @@ export function createContentIndexingResumeRunner({
     const finishCheck = activity?.beginWorkCheck("content-indexing-resume");
     let didWork = false;
     try {
-      const outcome = await lock.runExclusive({
-        lockName: LOCK_NAME,
-        onClientError: (error) => {
-          reportError(
-            error,
-            "background-workers.content-indexing-resume:lock-client-error",
-            { reason },
-          );
-        },
-        job: async () => {
-          logic ??= createContentIndexingStartupResumeLogic(await getDeps());
-          return logic.resume({
-            isStopping: () => stopping,
-            onWorkActivity: () => {
-              activity?.noteWorkActivity("content-indexing-resume");
+      return await activeJobs.run((job) =>
+        Effect.gen(function* () {
+          job.addFinalizer(() => {
+            finishCheck?.({ didWork, hasPendingWork: false });
+          });
+          const outcome = yield* runExclusiveLockEffect(lock, {
+            lockName: LOCK_NAME,
+            onClientError: (error) => {
+              reportError(
+                error,
+                "background-workers.content-indexing-resume:lock-client-error",
+                { reason },
+              );
+            },
+            job: async () => {
+              logic ??= createContentIndexingStartupResumeLogic(
+                await getDeps(),
+              );
+              return logic.resume({
+                isStopping: () => stopping,
+                onWorkActivity: () => {
+                  activity?.noteWorkActivity("content-indexing-resume");
+                },
+              });
             },
           });
-        },
-      });
-      if (outcome.acquired) {
-        const {
-          resumedRequestCount,
-          failedRequestCount,
-          embeddedEntityCount,
-          failedEmbeddingEntityCount,
-        } = outcome.result;
-        didWork =
-          resumedRequestCount > 0 ||
-          failedRequestCount > 0 ||
-          embeddedEntityCount > 0 ||
-          failedEmbeddingEntityCount > 0;
-        logger.info("[content-indexing-resume-runner] completed", {
-          reason,
-          ...outcome.result,
-        });
-      } else {
-        logger.info("[content-indexing-resume-runner] skipped", {
-          reason,
-          locked: true,
-        });
-      }
-      return outcome;
+          if (outcome.acquired) {
+            const {
+              resumedRequestCount,
+              failedRequestCount,
+              embeddedEntityCount,
+              failedEmbeddingEntityCount,
+            } = outcome.result;
+            didWork =
+              resumedRequestCount > 0 ||
+              failedRequestCount > 0 ||
+              embeddedEntityCount > 0 ||
+              failedEmbeddingEntityCount > 0;
+            logger.info("[content-indexing-resume-runner] completed", {
+              reason,
+              ...outcome.result,
+            });
+          } else {
+            logger.info("[content-indexing-resume-runner] skipped", {
+              reason,
+              locked: true,
+            });
+          }
+          return outcome;
+        }),
+      );
     } catch (error) {
       reportError(error, "background-workers.content-indexing-resume", {
         reason,
       });
       throw error;
-    } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
     }
   }
 
@@ -151,12 +167,22 @@ export function createContentIndexingResumeRunner({
 
   return {
     async start() {
+      if (runnerScope && !runnerScope.isStopping) return;
       stopping = false;
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
       void resume("startup").catch(() => {});
     },
     async stop() {
       stopping = true;
-      await Promise.allSettled([activeResume]);
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
+      }
     },
     async run() {
       // A pass that already runs may not see the chunks queued since.

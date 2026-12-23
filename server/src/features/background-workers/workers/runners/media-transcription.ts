@@ -18,6 +18,11 @@ import {
   parsePositiveInteger,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 type RunnerDrainInput = Omit<
   MediaTranscriptionDrainInput,
@@ -162,14 +167,15 @@ export function createMediaTranscriptionRunner({
   setTimeoutFn?: typeof setTimeout;
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeGlobalDrainPromise: Promise<MediaTranscriptionDrainResult> | null =
     null;
   let activeTargetedDrainPromise: Promise<MediaTranscriptionDrainResult> | null =
     null;
   const pendingTargetedInputs: RunnerDrainInput[] = [];
   const deferredAttempts = new Map<string, number>();
-  let targetedFollowUpTimer: ReturnType<typeof setTimeout> | null = null;
+  let cancelTargetedFollowUp: (() => void) | null = null;
   let stopped = false;
 
   function isTargetedInput(input: RunnerDrainInput) {
@@ -236,13 +242,13 @@ export function createMediaTranscriptionRunner({
     if (
       stopped ||
       activeTargetedDrainPromise ||
-      targetedFollowUpTimer != null ||
+      cancelTargetedFollowUp != null ||
       pendingTargetedInputs.length === 0
     ) {
       return;
     }
-    targetedFollowUpTimer = setTimeoutFn(() => {
-      targetedFollowUpTimer = null;
+    const runFollowUp = () => {
+      cancelTargetedFollowUp = null;
       if (stopped || activeTargetedDrainPromise) {
         return;
       }
@@ -252,7 +258,18 @@ export function createMediaTranscriptionRunner({
           () => {},
         );
       }
-    }, delayMs);
+    };
+    if (runnerScope && !runnerScope.isStopping) {
+      cancelTargetedFollowUp = runnerScope.registerTimeout({
+        delayMs,
+        callback: runFollowUp,
+        setTimeoutFn,
+        clearTimeoutFn,
+      });
+      return;
+    }
+    const timer = setTimeoutFn(runFollowUp, delayMs);
+    cancelTargetedFollowUp = () => clearTimeoutFn(timer);
   }
 
   function queueDeferredRequests(
@@ -303,7 +320,24 @@ export function createMediaTranscriptionRunner({
     const checkName = `media-transcription:${kind}`;
     const finishCheck = activity?.beginWorkCheck(checkName);
     let didWork = false;
-    const drainPromise = Promise.resolve().then(async () => {
+    const drainPromise = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        if (kind === "targeted") {
+          activeTargetedDrainPromise = null;
+        } else {
+          activeGlobalDrainPromise = null;
+        }
+        scheduleTargetedFollowUp();
+        finishCheck?.({
+          didWork,
+          hasPendingWork:
+            kind === "targeted"
+              ? !stopped &&
+                (pendingTargetedInputs.length > 0 ||
+                  cancelTargetedFollowUp != null)
+              : false,
+        });
+      });
       try {
         const result = await drainFn({
           input,
@@ -337,22 +371,6 @@ export function createMediaTranscriptionRunner({
           error,
         });
         throw error;
-      } finally {
-        if (kind === "targeted") {
-          activeTargetedDrainPromise = null;
-        } else {
-          activeGlobalDrainPromise = null;
-        }
-        scheduleTargetedFollowUp();
-        finishCheck?.({
-          didWork,
-          hasPendingWork:
-            kind === "targeted"
-              ? !stopped &&
-                (pendingTargetedInputs.length > 0 ||
-                  targetedFollowUpTimer != null)
-              : false,
-        });
       }
     });
 
@@ -366,17 +384,32 @@ export function createMediaTranscriptionRunner({
 
   return {
     async start() {
-      if (sweepTimer != null) {
+      if (runnerScope && !runnerScope.isStopping) {
         return;
       }
       stopped = false;
-      const intervalMs = getSweepIntervalMs();
-      sweepTimer = setIntervalFn(() => {
-        if (stopped || activeGlobalDrainPromise) {
-          return;
-        }
-        void startDrain("sweep", buildDrainInput(), "global").catch(() => {});
-      }, intervalMs);
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      scope.registerSyncFinalizer(() => {
+        pendingTargetedInputs.length = 0;
+        deferredAttempts.clear();
+        activity?.setPendingWork("media-transcription:targeted", false);
+        activity?.setPendingWork("media-transcription:global", false);
+        cancelTargetedFollowUp?.();
+        cancelTargetedFollowUp = null;
+      });
+      scope.registerInterval({
+        delayMs: getSweepIntervalMs(),
+        callback: () => {
+          if (stopped || activeGlobalDrainPromise) {
+            return;
+          }
+          void startDrain("sweep", buildDrainInput(), "global").catch(() => {});
+        },
+        setIntervalFn,
+        clearIntervalFn,
+      });
       void startDrain("startup", buildDrainInput(), "global").catch(() => {});
     },
     async stop() {
@@ -385,17 +418,15 @@ export function createMediaTranscriptionRunner({
       deferredAttempts.clear();
       activity?.setPendingWork("media-transcription:targeted", false);
       activity?.setPendingWork("media-transcription:global", false);
-      if (targetedFollowUpTimer != null) {
-        clearTimeoutFn(targetedFollowUpTimer);
-        targetedFollowUpTimer = null;
+      cancelTargetedFollowUp?.();
+      cancelTargetedFollowUp = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      if (sweepTimer) {
-        clearIntervalFn(sweepTimer);
-        sweepTimer = null;
-      }
-      await Promise.allSettled(
-        [activeGlobalDrainPromise, activeTargetedDrainPromise].filter(Boolean),
-      );
     },
     async run(payload: unknown = {}) {
       if (stopped) {
@@ -406,7 +437,7 @@ export function createMediaTranscriptionRunner({
         for (const id of input.requestIds) {
           deferredAttempts.delete(id);
         }
-        if (activeTargetedDrainPromise || targetedFollowUpTimer != null) {
+        if (activeTargetedDrainPromise || cancelTargetedFollowUp != null) {
           mergePendingTargetedInput(input);
           return {
             accepted: true,

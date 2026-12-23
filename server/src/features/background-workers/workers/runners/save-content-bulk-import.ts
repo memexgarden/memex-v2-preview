@@ -14,6 +14,11 @@ import {
   parsePositiveInteger,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
 const MIN_SWEEP_INTERVAL_MS = 5_000;
@@ -88,7 +93,8 @@ export function createSaveContentBulkImportRunner({
   setIntervalFn?: typeof setInterval;
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let stopping = false;
   let activeDrainPromise: Promise<
     { ok: true } & SaveContentBulkImportDrainResult
@@ -103,7 +109,11 @@ export function createSaveContentBulkImportRunner({
     const input = buildDrainInput(payload);
     const finishCheck = activity?.beginWorkCheck("save-content-bulk-import");
     let didWork = false;
-    activeDrainPromise = (async () => {
+    activeDrainPromise = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        activeDrainPromise = null;
+        finishCheck?.({ didWork, hasPendingWork: false });
+      });
       try {
         const result = await createLogicFn(createDatabaseClient()).drain(input);
         if (result.claimed > 0 || result.completed > 0 || result.failed > 0) {
@@ -122,38 +132,41 @@ export function createSaveContentBulkImportRunner({
           error,
         });
         throw error;
-      } finally {
-        activeDrainPromise = null;
-        finishCheck?.({ didWork, hasPendingWork: false });
       }
-    })();
+    });
     return activeDrainPromise;
   }
 
   return {
     async start() {
-      if (sweepTimer) return;
+      if (runnerScope && !runnerScope.isStopping) return;
       stopping = false;
-      sweepTimer = setIntervalFn(
-        () => {
-          void runDrain("interval").catch(() => {});
-        },
-        parsePositiveInteger(
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      scope.registerInterval({
+        delayMs: parsePositiveInteger(
           process.env.SAVE_CONTENT_BULK_IMPORT_SWEEP_INTERVAL_MS,
           DEFAULT_SWEEP_INTERVAL_MS,
           MIN_SWEEP_INTERVAL_MS,
         ),
-      );
-      sweepTimer.unref?.();
+        callback: () => {
+          void runDrain("interval").catch(() => {});
+        },
+        setIntervalFn,
+        clearIntervalFn,
+      });
       void runDrain("startup").catch(() => {});
     },
     async stop() {
       stopping = true;
-      if (sweepTimer) {
-        clearIntervalFn(sweepTimer);
-        sweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      await Promise.allSettled([activeDrainPromise]);
     },
     async run(payload: unknown = {}) {
       return runDrain("manual", payload);

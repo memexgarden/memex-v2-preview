@@ -1,6 +1,12 @@
 import http from "node:http";
+import { backendLogger } from "../../core/live/backend-logger";
 
 const MAX_REQUEST_BODY_BYTES = 1_000_000;
+const SEARCH_PG_DIRECT_POOL_GLOBAL_KEY = Symbol.for("memex.searchPgDirectPool");
+
+type ClosablePgPool = {
+  end?: () => Promise<void>;
+};
 
 export interface BackgroundWorkerRequest {
   request: http.IncomingMessage;
@@ -71,4 +77,25 @@ export async function readJsonBody(
 
 export function resolveBackgroundWorkerAuthToken() {
   return process.env.BACKGROUND_WORKER_SERVICE_TOKEN?.trim() ?? "";
+}
+
+export async function closeDirectSearchPgPool() {
+  const globalWithPool = globalThis as typeof globalThis & {
+    [SEARCH_PG_DIRECT_POOL_GLOBAL_KEY]?: ClosablePgPool;
+  };
+  const pool = globalWithPool[SEARCH_PG_DIRECT_POOL_GLOBAL_KEY];
+  if (!pool || typeof pool.end !== "function") {
+    return;
+  }
+  Reflect.deleteProperty(globalWithPool, SEARCH_PG_DIRECT_POOL_GLOBAL_KEY);
+  try {
+    await pool.end();
+  } catch (error) {
+    backendLogger.error(
+      "[background-workers] direct search pg pool close failed",
+      {
+        error,
+      },
+    );
+  }
 }

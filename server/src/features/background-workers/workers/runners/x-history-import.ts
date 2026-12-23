@@ -11,6 +11,11 @@ import {
   parsePositiveInteger,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const DEFAULT_SWEEP_INTERVAL_MS = 30_000;
 const MIN_SWEEP_INTERVAL_MS = 5_000;
@@ -46,69 +51,83 @@ export function createXSyncWorkerFunctionDeps(
 export function createXHistoryImportRunner({
   activity,
   consoleLike,
+  createLogic = () => {
+    const deps = createXSyncWorkerFunctionDeps();
+    return deps.xSyncWorkflow.createLogic(deps);
+  },
 }: {
   activity?: BackgroundWorkerActivityReporter;
   consoleLike?: Pick<Console, "error">;
+  createLogic?: () => {
+    runImportStep: () => Promise<{ claimed: boolean }>;
+  };
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeDrain: Promise<void> | null = null;
   let stopping = false;
 
   async function drain() {
     const finishCheck = activity?.beginWorkCheck("x-history-import");
     let didWork = false;
-    try {
-      const deps = createXSyncWorkerFunctionDeps();
-      const logic = deps.xSyncWorkflow.createLogic(deps);
+    await activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        finishCheck?.({ didWork, hasPendingWork: false });
+      });
+      const logic = createLogic();
       // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopping is mutated asynchronously by stop() while awaiting
       while (!stopping && (await logic.runImportStep()).claimed) {
         didWork = true;
         activity?.noteWorkActivity("x-history-import");
         // Each step holds one user's lease, so users take turns.
       }
-    } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
-    }
+    });
   }
 
   function runDrain() {
-    activeDrain ??= drain()
-      .catch((error: unknown) => {
-        logger.error("[x-history-import-runner] failed", { error });
-      })
-      .finally(() => {
-        activeDrain = null;
-      });
+    activeDrain ??= drain().finally(() => {
+      activeDrain = null;
+    });
     return activeDrain;
+  }
+
+  function runBackgroundDrain() {
+    void runDrain().catch((error: unknown) => {
+      logger.error("[x-history-import-runner] failed", { error });
+    });
   }
 
   return {
     async start() {
-      if (sweepTimer) return;
+      if (runnerScope && !runnerScope.isStopping) return;
       stopping = false;
-      sweepTimer = setInterval(
-        () => {
-          if (!stopping) {
-            void runDrain();
-          }
-        },
-        parsePositiveInteger(
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      scope.registerInterval({
+        delayMs: parsePositiveInteger(
           process.env.X_HISTORY_IMPORT_SWEEP_INTERVAL_MS,
           DEFAULT_SWEEP_INTERVAL_MS,
           MIN_SWEEP_INTERVAL_MS,
         ),
-      );
-      sweepTimer.unref?.();
-      void runDrain();
+        callback: () => {
+          if (!stopping) {
+            runBackgroundDrain();
+          }
+        },
+      });
+      runBackgroundDrain();
     },
     async stop() {
       stopping = true;
-      if (sweepTimer) {
-        clearInterval(sweepTimer);
-        sweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      await Promise.allSettled([activeDrain]);
     },
     async run() {
       await runDrain();

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import {
   createWorkerFunctionDeps,
@@ -5,6 +6,12 @@ import {
   createWorkerDatabaseClient,
 } from "../dependencies";
 import type { BackgroundWorkerActivityReporter } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  runExclusiveLockEffect,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const REFRESH_HOUR_UTC = 3;
 const LOCK_NAME = "memex-background-worker:model-catalog-refresh";
@@ -34,9 +41,9 @@ export function createModelCatalogRefreshRunner({
     requestUrl: "http://localhost/background-workers/model-catalog-refresh",
   });
   const lock = createWorkerLockService("memex-model-catalog-refresh-lock");
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeRefresh: ReturnType<typeof runRefresh> | null = null;
-  let stopping = false;
 
   function reportError(error: unknown) {
     logger.error("[model-catalog-refresh-runner] failed", { error });
@@ -48,25 +55,28 @@ export function createModelCatalogRefreshRunner({
   async function runRefresh() {
     const finishCheck = activity?.beginWorkCheck("model-catalog-refresh");
     let didWork = false;
-    try {
-      const outcome = await lock.runExclusive({
-        lockName: LOCK_NAME,
-        onClientError: reportError,
-        job: () =>
-          deps.aiModelCatalogWorkflow.refreshOpenRouterModelCatalog({
-            refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
-          }),
-      });
-      if (outcome.acquired) {
-        didWork = true;
-        logger.info("[model-catalog-refresh-runner] refreshed", {
-          ...outcome.result,
+    return activeJobs.run((job) =>
+      Effect.gen(function* () {
+        job.addFinalizer(() => {
+          finishCheck?.({ didWork, hasPendingWork: false });
         });
-      }
-      return outcome;
-    } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
-    }
+        const outcome = yield* runExclusiveLockEffect(lock, {
+          lockName: LOCK_NAME,
+          onClientError: reportError,
+          job: () =>
+            deps.aiModelCatalogWorkflow.refreshOpenRouterModelCatalog({
+              refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
+            }),
+        });
+        if (outcome.acquired) {
+          didWork = true;
+          logger.info("[model-catalog-refresh-runner] refreshed", {
+            ...outcome.result,
+          });
+        }
+        return outcome;
+      }),
+    );
   }
 
   function refresh() {
@@ -76,34 +86,42 @@ export function createModelCatalogRefreshRunner({
     return activeRefresh;
   }
 
-  function scheduleNextRefresh() {
-    if (stopping) return;
-    refreshTimer = setTimeout(() => {
-      if (stopping) return;
-      scheduleNextRefresh();
-      void refresh().catch(reportError);
-    }, msUntilNextRefresh(Date.now()));
-    refreshTimer.unref?.();
+  function scheduleNextRefresh(scope: WorkerScope) {
+    if (scope.isStopping) return;
+    scope.registerTimeout({
+      delayMs: msUntilNextRefresh(Date.now()),
+      callback: () => {
+        if (scope.isStopping) return;
+        scheduleNextRefresh(scope);
+        void refresh().catch(reportError);
+      },
+    });
   }
 
   return {
     async start() {
-      if (refreshTimer) return;
-      stopping = false;
-      scheduleNextRefresh();
+      if (runnerScope && !runnerScope.isStopping) return;
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      scheduleNextRefresh(scope);
       // A new installation has no catalog until the first refresh, and the
       // provider runtime needs one, so it does not wait for 03:00.
-      if (!(await deps.storage.aiModelCatalog.hasModelCatalogs())) {
+      if (
+        !(await deps.storage.aiModelCatalog.hasModelCatalogs()) &&
+        !scope.isStopping
+      ) {
         void refresh().catch(reportError);
       }
     },
     async stop() {
-      stopping = true;
-      if (refreshTimer) {
-        clearTimeout(refreshTimer);
-        refreshTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      await Promise.allSettled([activeRefresh]);
     },
     async run() {
       return refresh();

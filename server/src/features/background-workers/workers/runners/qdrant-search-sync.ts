@@ -17,6 +17,11 @@ import {
   getWorkerPayload,
   type BackgroundWorkerRunnerOptions,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 function parseOptionalNumber(value: unknown): number | undefined {
   if (typeof value === "number") return value;
@@ -97,7 +102,8 @@ export function createQdrantSearchSyncRunner(
   ) {
     throw new Error("Invalid Qdrant snapshot schedule");
   }
-  let snapshotTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let inFlight: ReturnType<QdrantSearchSyncLogic["drain"]> | null = null;
   let backfillInFlight: ReturnType<
     QdrantSearchSyncLogic["runBackfill"]
@@ -120,8 +126,12 @@ export function createQdrantSearchSyncRunner(
     if (inFlight) return inFlight;
     const finishCheck = activity?.beginWorkCheck("qdrant-search-sync");
     let didWork = false;
-    inFlight = logic
-      .drain({
+    inFlight = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        inFlight = null;
+        finishCheck?.({ didWork, hasPendingWork: false });
+      });
+      const result = await logic.drain({
         limit: batchSize,
         concurrency,
         refill: true,
@@ -144,18 +154,13 @@ export function createQdrantSearchSyncRunner(
             capacity: concurrency,
           });
         },
-      })
-      .then((result) => {
-        if (result.claimed) {
-          didWork = true;
-          backendLogger.info("[qdrant-search-sync]", { ...result });
-        }
-        return result;
-      })
-      .finally(() => {
-        inFlight = null;
-        finishCheck?.({ didWork, hasPendingWork: false });
       });
+      if (result.claimed) {
+        didWork = true;
+        backendLogger.info("[qdrant-search-sync]", { ...result });
+      }
+      return result;
+    });
     return inFlight;
   };
   const drainUntilSettled = async () => {
@@ -194,8 +199,12 @@ export function createQdrantSearchSyncRunner(
     };
     const finishCheck = activity?.beginWorkCheck("qdrant-search-sync:backfill");
     let didWork = false;
-    backfillInFlight = logic
-      .runBackfill(input, {
+    backfillInFlight = activeJobs.runPromise((job) => {
+      job.addFinalizer(() => {
+        backfillInFlight = null;
+        finishCheck?.({ didWork, hasPendingWork: false });
+      });
+      return logic.runBackfill(input, {
         shouldStop: () => stopping,
         drain: drainUntilSettled,
         onPage: (progress) => {
@@ -208,11 +217,8 @@ export function createQdrantSearchSyncRunner(
         onDrain: () => {
           didWork = true;
         },
-      })
-      .finally(() => {
-        backfillInFlight = null;
-        finishCheck?.({ didWork, hasPendingWork: false });
       });
+    });
     return backfillInFlight;
   };
   const drainNamedEntities = (reason: string) => {
@@ -224,21 +230,8 @@ export function createQdrantSearchSyncRunner(
       "qdrant-search-sync:named-entities",
     );
     let didWork = false;
-    namedEntitiesDrainInFlight = namedEntitiesSync
-      .drainQueue({
-        shouldStop: () => stopping,
-      })
-      .then((result) => {
-        if (result.processed > 0) {
-          didWork = true;
-          backendLogger.info("[qdrant-named-entities-sync]", {
-            reason,
-            ...result,
-          });
-        }
-        return result;
-      })
-      .finally(() => {
+    namedEntitiesDrainInFlight = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
         namedEntitiesDrainInFlight = null;
         const shouldReschedule = namedEntitiesDrainRequested && !stopping;
         finishCheck?.({
@@ -252,6 +245,18 @@ export function createQdrantSearchSyncRunner(
           );
         }
       });
+      const result = await namedEntitiesSync.drainQueue({
+        shouldStop: () => stopping,
+      });
+      if (result.processed > 0) {
+        didWork = true;
+        backendLogger.info("[qdrant-named-entities-sync]", {
+          reason,
+          ...result,
+        });
+      }
+      return result;
+    });
     return namedEntitiesDrainInFlight;
   };
   const backfillNamedEntities = (payload: Record<string, unknown>) => {
@@ -265,8 +270,12 @@ export function createQdrantSearchSyncRunner(
     const finishCheck = activity?.beginWorkCheck(
       "qdrant-search-sync:named-entities-backfill",
     );
-    namedEntitiesBackfillInFlight = namedEntitiesSync
-      .backfill({
+    namedEntitiesBackfillInFlight = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        namedEntitiesBackfillInFlight = null;
+        finishCheck?.({ didWork: true, hasPendingWork: false });
+      });
+      const result = await namedEntitiesSync.backfill({
         pageSize: parseOptionalNumber(payload.pageSize),
         cursor:
           payload.cursor === null
@@ -283,34 +292,28 @@ export function createQdrantSearchSyncRunner(
             : undefined,
         force: typeof payload.force === "boolean" ? payload.force : undefined,
         shouldStop: () => stopping,
-      })
-      .then((result) => {
-        backendLogger.info("[qdrant-named-entities-backfill]", {
-          ...result,
-        });
-        return result;
-      })
-      .finally(() => {
-        namedEntitiesBackfillInFlight = null;
-        finishCheck?.({ didWork: true, hasPendingWork: false });
       });
+      backendLogger.info("[qdrant-named-entities-backfill]", {
+        ...result,
+      });
+      return result;
+    });
     return namedEntitiesBackfillInFlight;
   };
   const monitor = () => {
     if (monitorInFlight) return monitorInFlight;
-    monitorInFlight = logic
-      .health()
-      .then((health) => {
-        if (health.ok) {
-          backendLogger.info("[qdrant-search-health]", { ...health });
-        } else {
-          backendLogger.error("[qdrant-search-health]", { ...health });
-        }
-        return health;
-      })
-      .finally(() => {
+    monitorInFlight = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
         monitorInFlight = null;
       });
+      const health = await logic.health();
+      if (health.ok) {
+        backendLogger.info("[qdrant-search-health]", { ...health });
+      } else {
+        backendLogger.error("[qdrant-search-health]", { ...health });
+      }
+      return health;
+    });
     return monitorInFlight;
   };
   const snapshot = () => {
@@ -319,46 +322,51 @@ export function createQdrantSearchSyncRunner(
       "qdrant-search-sync:snapshots",
     );
     let didWork = false;
-    snapshotInFlight = logic
-      .maintainSnapshots({
-        retention: snapshotRetention,
-        intervalMs: snapshotIntervalMs,
-      })
-      .then((result) => {
-        if (
-          Boolean(result.created) ||
-          (Array.isArray(result.deleted) && result.deleted.length > 0)
-        ) {
-          didWork = true;
-        }
-        backendLogger.info("[qdrant-search-snapshots]", { ...result });
-        return result;
-      })
-      .finally(() => {
+    snapshotInFlight = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
         snapshotInFlight = null;
         finishCheck?.({ didWork, hasPendingWork: false });
       });
+      const result = await logic.maintainSnapshots({
+        retention: snapshotRetention,
+        intervalMs: snapshotIntervalMs,
+      });
+      if (
+        Boolean(result.created) ||
+        (Array.isArray(result.deleted) && result.deleted.length > 0)
+      ) {
+        didWork = true;
+      }
+      backendLogger.info("[qdrant-search-snapshots]", { ...result });
+      return result;
+    });
     return snapshotInFlight;
   };
   return {
     async start() {
+      if (runnerScope && !runnerScope.isStopping) return;
       stopping = false;
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
       await logic.initializeTarget();
+      if (scope.isStopping) return;
       await namedEntitiesSync.initialize();
+      if (scope.isStopping) return;
       if (snapshotsEnabled) {
         void snapshot().catch((error) =>
           backendLogger.error("[qdrant-search-snapshots]", { error }),
         );
-        snapshotTimer = setInterval(
-          () => {
+        scope.registerInterval({
+          delayMs: Math.min(snapshotIntervalMs, 3_600_000),
+          callback: () => {
             void snapshot().catch((error) =>
               backendLogger.error("[qdrant-search-snapshots]", {
                 error,
               }),
             );
           },
-          Math.min(snapshotIntervalMs, 3_600_000),
-        );
+        });
       }
     },
     async run(rawPayload: unknown = {}) {
@@ -396,16 +404,14 @@ export function createQdrantSearchSyncRunner(
     },
     async stop() {
       stopping = true;
-      if (snapshotTimer) clearInterval(snapshotTimer);
-      snapshotTimer = null;
-      await Promise.allSettled([
-        inFlight,
-        backfillInFlight,
-        monitorInFlight,
-        snapshotInFlight,
-        namedEntitiesDrainInFlight,
-        namedEntitiesBackfillInFlight,
-      ]);
+      namedEntitiesDrainRequested = false;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
+      }
     },
   };
 }

@@ -26,6 +26,11 @@ import {
   isWorkerPayload,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 function parsePositiveInt(
   value: string | undefined,
@@ -291,15 +296,21 @@ export function createPdfIngestionRunner({
 
   if (!activity) {
     const runner = logic.createRunner(config);
+    const activeJobs = createClaimedJobTracker();
     return {
       start: () => runner.start(),
-      stop: () => runner.stop(),
+      async stop() {
+        await runner.stop();
+        await activeJobs.drain();
+      },
       async run(payload: unknown = {}) {
         const input = getWorkerPayload(payload);
         if (input.jobId !== undefined && typeof input.jobId !== "string")
           throw new Error("PDF ingestion jobId must be a string");
-        return runner.run(
-          typeof input.jobId === "string" ? { jobId: input.jobId } : {},
+        return activeJobs.runPromise(() =>
+          runner.run(
+            typeof input.jobId === "string" ? { jobId: input.jobId } : {},
+          ),
         );
       },
       initializeSource: (payload: unknown) =>
@@ -313,8 +324,8 @@ export function createPdfIngestionRunner({
     fallbackSweepMs: 0,
   });
 
-  let fallbackSweepTimer: ReturnType<typeof setInterval> | null = null;
-  let stopNotifications: (() => Promise<void>) | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeDrain: Promise<unknown> | null = null;
   let drainRequested = false;
   let stopping = false;
@@ -326,38 +337,43 @@ export function createPdfIngestionRunner({
     const finishCheck = activity.beginWorkCheck("pdf-ingestion");
     let didWork = false;
     let hasPendingWork = false;
-    try {
-      const result = await runner.run(payload);
-      const claimedJobs = result.mode === "single" ? 1 : result.claimed;
-      const claimedPages = result.pageResult?.claimedCount ?? 0;
-      if (claimedJobs > 0 || claimedPages > 0) {
-        didWork = true;
-      }
-      if (
-        (result.mode === "claim" && result.claimed >= config.claimBatchSize) ||
-        claimedPages >= config.pageClaimBatchSize
-      ) {
-        hasPendingWork = true;
-      }
-      return result;
-    } catch (error) {
-      backendLogger.error("[pdf-ingestion-runner] background drain failed", {
-        reason,
-        error,
+    return activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        activeDrain = null;
+        const shouldReschedule =
+          !stopping && (drainRequested || hasPendingWork);
+        finishCheck({
+          didWork,
+          hasPendingWork: shouldReschedule,
+        });
+        if (shouldReschedule) {
+          drainRequested = false;
+          scheduleDrain("follow-up", {});
+        }
       });
-      throw error;
-    } finally {
-      activeDrain = null;
-      const shouldReschedule = !stopping && (drainRequested || hasPendingWork);
-      finishCheck({
-        didWork,
-        hasPendingWork: shouldReschedule,
-      });
-      if (shouldReschedule) {
-        drainRequested = false;
-        scheduleDrain("follow-up", {});
+      try {
+        const result = await runner.run(payload);
+        const claimedJobs = result.mode === "single" ? 1 : result.claimed;
+        const claimedPages = result.pageResult?.claimedCount ?? 0;
+        if (claimedJobs > 0 || claimedPages > 0) {
+          didWork = true;
+        }
+        if (
+          (result.mode === "claim" &&
+            result.claimed >= config.claimBatchSize) ||
+          claimedPages >= config.pageClaimBatchSize
+        ) {
+          hasPendingWork = true;
+        }
+        return result;
+      } catch (error) {
+        backendLogger.error("[pdf-ingestion-runner] background drain failed", {
+          reason,
+          error,
+        });
+        throw error;
       }
-    }
+    });
   };
 
   const scheduleDrain = (reason: string, payload: { jobId?: string }) => {
@@ -375,20 +391,32 @@ export function createPdfIngestionRunner({
 
   return {
     async start() {
+      if (runnerScope && !runnerScope.isStopping) {
+        return;
+      }
       stopping = false;
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
       if (
         Number.isFinite(config.fallbackSweepMs) &&
         config.fallbackSweepMs > 0
       ) {
-        fallbackSweepTimer = service.startInterval(() => {
-          scheduleDrain("fallback-timer", {});
+        const fallbackSweepTimer = service.startInterval(() => {
+          if (!scope.isStopping) {
+            scheduleDrain("fallback-timer", {});
+          }
         }, config.fallbackSweepMs);
+        scope.registerSyncFinalizer(() => {
+          service.stopInterval(fallbackSweepTimer);
+        });
         backendLogger.info("[pdf-ingestion-runner] fallback sweep enabled", {
           intervalMs: config.fallbackSweepMs,
         });
       }
 
       if (config.listenEnabled) {
+        let stopNotifications: (() => Promise<void>) | null = null;
         try {
           stopNotifications = await service.startNotifications({
             channel: config.notifyChannel,
@@ -399,13 +427,16 @@ export function createPdfIngestionRunner({
               );
             },
             onEnd: () => {
-              if (!stopping) {
+              if (!scope.isStopping) {
                 backendLogger.warn(
                   "[pdf-ingestion-runner] listen client ended",
                 );
               }
             },
             onNotification: (payload) => {
+              if (scope.isStopping) {
+                return;
+              }
               backendLogger.info("[pdf-ingestion-runner] notify received", {
                 channel: config.notifyChannel,
                 jobId: payload,
@@ -413,21 +444,31 @@ export function createPdfIngestionRunner({
               scheduleDrain("notify", payload ? { jobId: payload } : {});
             },
           });
-          backendLogger.info("[pdf-ingestion-runner] LISTEN subscribed", {
-            channel: config.notifyChannel,
+          const closeNotifications = stopNotifications;
+          await scope.registerFinalizer(closeNotifications, (error) => {
+            backendLogger.error(
+              "[pdf-ingestion-runner] failed to close listen client",
+              { error },
+            );
           });
+          if (!scope.isStopping) {
+            backendLogger.info("[pdf-ingestion-runner] LISTEN subscribed", {
+              channel: config.notifyChannel,
+            });
+          }
         } catch (error) {
-          backendLogger.error(
-            "[pdf-ingestion-runner] failed to start LISTEN/NOTIFY; falling back to timer-only sweeps",
-            { error },
-          );
+          if (!scope.isStopping) {
+            backendLogger.error(
+              "[pdf-ingestion-runner] failed to start LISTEN/NOTIFY; falling back to timer-only sweeps",
+              { error },
+            );
+          }
           if (stopNotifications) {
             try {
               await stopNotifications();
             } catch {
               // Ignore cleanup failure here.
             }
-            stopNotifications = null;
           }
         }
       } else {
@@ -436,27 +477,20 @@ export function createPdfIngestionRunner({
         );
       }
 
-      scheduleDrain("startup", {});
+      if (!scope.isStopping) {
+        scheduleDrain("startup", {});
+      }
     },
     async stop() {
       stopping = true;
       drainRequested = false;
-      if (fallbackSweepTimer) {
-        service.stopInterval(fallbackSweepTimer);
-        fallbackSweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      if (stopNotifications) {
-        try {
-          await stopNotifications();
-        } catch (error) {
-          backendLogger.error(
-            "[pdf-ingestion-runner] failed to close listen client",
-            { error },
-          );
-        }
-        stopNotifications = null;
-      }
-      await Promise.allSettled([activeDrain]);
     },
     async run(payload: unknown = {}) {
       const input = getWorkerPayload(payload);

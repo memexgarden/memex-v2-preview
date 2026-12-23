@@ -20,8 +20,9 @@ import { handlePdfInitializeRequest } from "./pdf-initialize-route";
 import { installBackgroundWorkerProcessErrorHandlers } from "./process-error-handlers";
 import { handleRunRequest } from "./run-route";
 import { createBackgroundWorkersRuntimeDependencies } from "./runtime-dependencies";
-import { sendJson } from "./runtime-helpers";
+import { closeDirectSearchPgPool, sendJson } from "./runtime-helpers";
 import { handleStorageQuotaRequest } from "./storage-quota-route";
+import { createClaimedJobTracker, createWorkerScope } from "./worker-scopes";
 
 const configuredImageRenderConcurrencyRaw =
   process.env.MEMEX_PERF_JOBS_IMAGE_RENDER_CONCURRENCY?.trim();
@@ -58,34 +59,30 @@ function parseEnabledRunnerNames() {
   ];
 }
 
-const SEARCH_PG_DIRECT_POOL_GLOBAL_KEY = Symbol.for("memex.searchPgDirectPool");
-
-type ClosablePgPool = {
-  end?: () => Promise<void>;
+type SignalEmitterLike = {
+  once(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
+  off(event: "SIGINT" | "SIGTERM", listener: () => void): unknown;
 };
 
-async function closeDirectSearchPgPool() {
-  const globalWithPool = globalThis as typeof globalThis & {
-    [SEARCH_PG_DIRECT_POOL_GLOBAL_KEY]?: ClosablePgPool;
-  };
-  const pool = globalWithPool[SEARCH_PG_DIRECT_POOL_GLOBAL_KEY];
-  if (!pool || typeof pool.end !== "function") {
-    return;
-  }
-  Reflect.deleteProperty(globalWithPool, SEARCH_PG_DIRECT_POOL_GLOBAL_KEY);
-  try {
-    await pool.end();
-  } catch (error) {
-    backendLogger.error(
-      "[background-workers] direct search pg pool close failed",
-      {
-        error,
-      },
-    );
-  }
+export interface BackgroundWorkersRuntimeOptions {
+  port?: number;
+  processSignals?: SignalEmitterLike;
+  onExit?: (code: number) => void;
 }
 
-export async function startBackgroundWorkersRuntime(port = PORT) {
+export interface BackgroundWorkersRuntimeHandle {
+  readonly server: http.Server;
+  readonly shutdown: (signal?: string) => Promise<void>;
+  readonly isStopping: () => boolean;
+  readonly getActiveRunCount: () => number;
+}
+
+export async function createBackgroundWorkersRuntime(
+  options: BackgroundWorkersRuntimeOptions = {},
+): Promise<BackgroundWorkersRuntimeHandle> {
+  const port = options.port ?? PORT;
+  const processSignals = options.processSignals ?? process;
+  const onExit = options.onExit ?? ((code: number) => process.exit(code));
   const {
     captureException,
     loadTranscriptionHandler,
@@ -107,15 +104,16 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
     );
   }
 
+  const processScope = createWorkerScope();
+  const activeRuns = createClaimedJobTracker();
   const startedRunners: Array<{
     name: string;
     runner: BackgroundWorkerRunner;
   }> = [];
   const startedRunnersByName = new Map<string, BackgroundWorkerRunner>();
-  const activeRuns = new Set<Promise<unknown>>();
   const runnersWithPendingWork = new Set<string>();
-  let stopping = false;
   let shutdownPromise: Promise<void> | null = null;
+  let detachSignals = () => {};
 
   const idleSleepMinutes = parseIdleSleepMinutes(
     process.env.MEMEX_IDLE_SLEEP_MINUTES,
@@ -130,7 +128,7 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
         reason: "idle-timeout",
       });
       void shutdown("idle-sleep").finally(() => {
-        process.exit(0);
+        onExit(0);
       });
     },
   });
@@ -170,7 +168,7 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
     requestId: string | string[],
     url: URL,
   ) => {
-    if (stopping) {
+    if (processScope.isStopping) {
       sendJson(
         response,
         503,
@@ -308,50 +306,40 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
     }
   });
 
-  const shutdown = async (signal: string) => {
+  const shutdown = async (signal = "shutdown") => {
     if (shutdownPromise) {
       return shutdownPromise;
     }
-    stopping = true;
-    idleSleep.stop();
-
     shutdownPromise = (async () => {
       backendLogger.info("[background-workers] runtime stopping", {
         signal,
         startedRunnerCount: startedRunners.length,
       });
-
-      for (const { name, runner } of startedRunners.toReversed()) {
-        if (typeof runner.stop === "function") {
-          try {
-            await runner.stop();
-          } catch (error) {
-            backendLogger.error("[background-workers] runner stop failed", {
-              error,
-              name,
-            });
-          }
-        }
-      }
-
-      await closeDirectSearchPgPool();
-
-      if (server.listening) {
-        await new Promise<void>((resolve, reject) => {
-          server.close((error) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve(undefined);
-          });
-          server.closeIdleConnections?.();
-        });
-      }
+      await processScope.close();
     })();
-
     return shutdownPromise;
   };
+
+  // Register process-scope resources in startup order so LIFO teardown stops
+  // idle checks and signals, stops runners in reverse order, drains active
+  // job scopes, closes the direct PG pool, and closes the HTTP server last.
+  await processScope.registerFinalizer(async () => {
+    if (!server.listening) {
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve(undefined);
+      });
+      server.closeIdleConnections?.();
+    });
+  });
+  await processScope.registerFinalizer(closeDirectSearchPgPool);
+  await processScope.registerFinalizer(() => activeRuns.drain());
 
   await new Promise<void>((resolve, reject) => {
     const handleListenError = (error: Error) => {
@@ -391,6 +379,19 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
         activityReporter ? { activity: activityReporter } : undefined,
       );
       startedRunners.push({ name: runnerName, runner });
+      await processScope.registerFinalizer(
+        async () => {
+          if (typeof runner.stop === "function") {
+            await runner.stop();
+          }
+        },
+        (error) => {
+          backendLogger.error("[background-workers] runner stop failed", {
+            error,
+            name: runnerName,
+          });
+        },
+      );
       await runner.start();
       startedRunnersByName.set(runnerName, runner);
     }
@@ -401,14 +402,29 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
 
   const handleSignal = (signal: string) => {
     void shutdown(signal).finally(() => {
-      process.exit(0);
+      onExit(0);
     });
   };
-  process.once("SIGINT", () => {
+  const onSigint = () => {
     handleSignal("SIGINT");
-  });
-  process.once("SIGTERM", () => {
+  };
+  const onSigterm = () => {
     handleSignal("SIGTERM");
+  };
+  processSignals.once("SIGINT", onSigint);
+  processSignals.once("SIGTERM", onSigterm);
+  detachSignals = () => {
+    processSignals.off("SIGINT", onSigint);
+    processSignals.off("SIGTERM", onSigterm);
+  };
+  processScope.registerSyncFinalizer(detachSignals);
+
+  processScope.registerSyncFinalizer(() => {
+    idleSleep.stop();
+  });
+  server.once("close", () => {
+    idleSleep.stop();
+    detachSignals();
   });
 
   idleSleep.start();
@@ -420,5 +436,15 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
     ...(idleSleep.enabled ? { idleSleepMinutes: idleSleep.idleMinutes } : {}),
   });
 
-  return server;
+  return {
+    server,
+    shutdown,
+    isStopping: () => processScope.isStopping,
+    getActiveRunCount: () => activeRuns.size,
+  };
+}
+
+export async function startBackgroundWorkersRuntime(port = PORT) {
+  const runtime = await createBackgroundWorkersRuntime({ port });
+  return runtime.server;
 }

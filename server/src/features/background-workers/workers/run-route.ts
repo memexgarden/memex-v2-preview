@@ -7,14 +7,18 @@ import {
   sendJson,
   type BackgroundWorkerRequest,
 } from "./runtime-helpers";
+import {
+  isWorkerJobInterruptedError,
+  type ClaimedJobTracker,
+} from "./worker-scopes";
 
 export async function handleRunRequest(
   { request, response, requestId, url }: BackgroundWorkerRequest & { url: URL },
   deps: {
     enabledRunnerNames: string[];
     startedRunnersByName: ReadonlyMap<string, BackgroundWorkerRunner>;
-    /** The background jobs that keep the runtime awake. */
-    activeRuns: Set<Promise<unknown>>;
+    /** Tracks claimed background jobs in per-job Effect scopes. */
+    activeRuns: ClaimedJobTracker;
     beginActive: () => () => void;
   },
 ) {
@@ -81,41 +85,47 @@ export async function handleRunRequest(
     runnerName,
     waitForCompletion,
   });
-  const runPromise = runner.run(payload);
 
   if (waitForCompletion) {
     try {
-      const result = await runPromise;
+      // Client disconnects do not own the worker job; run it in its own scope.
+      const result = await deps.activeRuns.runPromise(() =>
+        runner.run(payload),
+      );
       backendLogger.info("[background-workers] run request completed", {
         requestId,
         runnerName,
       });
-      sendJson(
-        response,
-        200,
-        {
-          ok: true,
-          runnerName,
-          result,
-        },
-        { "x-request-id": requestId },
-      );
+      if (!response.writableEnded && !response.destroyed) {
+        sendJson(
+          response,
+          200,
+          {
+            ok: true,
+            runnerName,
+            result,
+          },
+          { "x-request-id": requestId },
+        );
+      }
     } catch (error) {
-      sendJson(
-        response,
-        500,
-        {
-          error: error instanceof Error ? error.message : String(error),
-          runnerName,
-        },
-        { "x-request-id": requestId },
-      );
+      if (!response.writableEnded && !response.destroyed) {
+        sendJson(
+          response,
+          isWorkerJobInterruptedError(error) ? 503 : 500,
+          {
+            error: error instanceof Error ? error.message : String(error),
+            runnerName,
+          },
+          { "x-request-id": requestId },
+        );
+      }
     }
     return;
   }
 
   const endAsyncRun = deps.beginActive();
-  deps.activeRuns.add(runPromise);
+  const runPromise = deps.activeRuns.runPromise(() => runner.run(payload));
   void runPromise
     .catch((error) => {
       backendLogger.error("[background-workers] runner execution failed", {
@@ -125,7 +135,6 @@ export async function handleRunRequest(
       });
     })
     .finally(() => {
-      deps.activeRuns.delete(runPromise);
       endAsyncRun();
     });
 

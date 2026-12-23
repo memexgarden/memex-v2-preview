@@ -15,6 +15,11 @@ import {
   parsePositiveInteger,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
 const MIN_SWEEP_INTERVAL_MS = 1_000;
@@ -80,14 +85,17 @@ export function createContentBodyCleanupRunner({
       context: "background-workers.content-body-cleanup",
     });
   }
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeSweep: Promise<ContentBodyCleanupPassResult> | null = null;
-  let stopping = false;
 
   async function runSweep(reason: string, payload: unknown) {
     const finishCheck = activity?.beginWorkCheck("content-body-cleanup");
     let didWork = false;
-    try {
+    return activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        finishCheck?.({ didWork, hasPendingWork: false });
+      });
       const result = await logic.runPass({
         batchSize: getBatchSize(payload),
       });
@@ -99,9 +107,7 @@ export function createContentBodyCleanupRunner({
         });
       }
       return result;
-    } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
-    }
+    });
   }
 
   function sweep(reason: string, payload: unknown = {}) {
@@ -122,23 +128,26 @@ export function createContentBodyCleanupRunner({
 
   return {
     async start() {
-      if (sweepTimer) return;
-      stopping = false;
-      sweepTimer = setInterval(() => {
-        if (!stopping) {
+      if (runnerScope && !runnerScope.isStopping) return;
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      scope.registerInterval({
+        delayMs: getSweepIntervalMs(),
+        callback: () => {
           void sweep("interval").catch(() => {});
-        }
-      }, getSweepIntervalMs());
-      sweepTimer.unref?.();
+        },
+      });
       void sweep("startup").catch(() => {});
     },
     async stop() {
-      stopping = true;
-      if (sweepTimer) {
-        clearInterval(sweepTimer);
-        sweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      await Promise.allSettled([activeSweep]);
     },
     async run(payload: unknown = {}) {
       return sweep("manual", payload);

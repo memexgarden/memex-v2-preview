@@ -2,6 +2,11 @@ import { Effect } from "effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import type { MemexV1MigrationWorkerService } from "../../../memex-v1-migration/utils/memex-v1-migration-worker-service";
 import { getWorkerPayload, parsePositiveInteger } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const DEFAULT_IDLE_INTERVAL_MS = 5_000;
 const MIN_IDLE_INTERVAL_MS = 1_000;
@@ -71,14 +76,10 @@ function createLogic() {
   return Effect.runPromise(createLogicEffect());
 }
 
-function wait(delayMs: number): Promise<void> {
-  return new Promise<void>((resolve) => setTimeout(resolve, delayMs));
-}
-
 export function createUserDataMigrationRunner({
   consoleLike,
   createMigrationLogic: suppliedFactory,
-  waitFn = wait,
+  waitFn,
   reportSweepError,
 }: {
   consoleLike?: Pick<Console, "log" | "error">;
@@ -96,6 +97,8 @@ export function createUserDataMigrationRunner({
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
   const createMigrationLogic = suppliedFactory ?? createLogic;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let stopping = false;
   let lastWakeAt = 0;
   let loopPromise: Promise<void> | null = null;
@@ -117,10 +120,21 @@ export function createUserDataMigrationRunner({
       };
     }
 
-    activeSweepPromise = (async () => {
-      try {
-        const logic = await createMigrationLogic();
-        const result = await logic.runBatch(buildRunInput(payload));
+    activeSweepPromise = activeJobs.run((job) =>
+      Effect.gen(function* () {
+        job.addFinalizer(() => {
+          activeSweepPromise = null;
+        });
+        const logic = suppliedFactory
+          ? yield* Effect.try({
+              try: () => suppliedFactory(),
+              catch: (error) => error,
+            })
+          : yield* createLogicEffect();
+        const result = yield* Effect.tryPromise({
+          try: () => logic.runBatch(buildRunInput(payload)),
+          catch: (error) => error,
+        });
         if (result.claimed > 0 || result.failed > 0) {
           logger.info("[user-data-migration-runner] sweep completed", {
             reason,
@@ -130,15 +144,22 @@ export function createUserDataMigrationRunner({
           });
         }
         return { ok: true as const, ...result };
-      } finally {
-        activeSweepPromise = null;
-      }
-    })();
+      }),
+    );
 
     return activeSweepPromise;
   }
 
-  async function runLoop(untilIdle: boolean) {
+  async function waitBeforeNextSweep(scope: WorkerScope): Promise<void> {
+    const delayMs = getIdleIntervalMs();
+    if (waitFn) {
+      await waitFn(delayMs);
+      return;
+    }
+    await scope.sleepInterruptible(delayMs);
+  }
+
+  async function runLoop(untilIdle: boolean, scope: WorkerScope) {
     let lastClaimAt = performance.now();
     let retryUntil = 0;
     let reportedSweepError = false;
@@ -150,20 +171,20 @@ export function createUserDataMigrationRunner({
           retryUntil,
         );
     // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopping is mutated asynchronously by stop() while awaiting
-    while (!stopping && isWithinWindow()) {
+    while (!stopping && !scope.isStopping && isWithinWindow()) {
       try {
         const result = await runSweep("continuous");
-        if (stopping) {
+        if (stopping || scope.isStopping) {
           break;
         }
         if (result.claimed > 0) lastClaimAt = performance.now();
         if (result.failed > 0)
           retryUntil = performance.now() + ON_DEMAND_RETRY_IDLE_MS;
         if (result.claimed === 0 || result.failed > 0) {
-          await waitFn(getIdleIntervalMs());
+          await waitBeforeNextSweep(scope);
         }
       } catch (error) {
-        if (!stopping) {
+        if (!stopping && !scope.isStopping) {
           if (!reportedSweepError) {
             reportSweepError?.(error);
             reportedSweepError = true;
@@ -171,7 +192,7 @@ export function createUserDataMigrationRunner({
           logger.error("[user-data-migration-runner] sweep failed", {
             error,
           });
-          await waitFn(getIdleIntervalMs());
+          await waitBeforeNextSweep(scope);
         }
       }
     }
@@ -184,13 +205,22 @@ export function createUserDataMigrationRunner({
         return;
       }
       stopping = false;
-      loopPromise = runLoop(untilIdle).finally(() => {
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      loopPromise = runLoop(untilIdle, scope).finally(() => {
         loopPromise = null;
       });
     },
     async stop() {
       stopping = true;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      }
       await loopPromise;
+      await activeJobs.drain();
     },
     async run(payload: unknown = {}) {
       return runSweep("manual", payload);

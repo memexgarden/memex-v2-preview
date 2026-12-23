@@ -18,6 +18,11 @@ import {
   parsePositiveInteger,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 const DEFAULT_SWEEP_INTERVAL_MS = 30_000;
 const MIN_SWEEP_INTERVAL_MS = 1_000;
@@ -141,8 +146,9 @@ export function createAutoTaggingBackfillRunner({
   >;
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
-  let listenReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
+  let cancelListenReconnect: (() => void) | null = null;
   let stopping = false;
   /** Users whose retry is running; `true` when another notification arrived meanwhile. */
   const userRetries = new Map<string, boolean>();
@@ -153,6 +159,15 @@ export function createAutoTaggingBackfillRunner({
         >;
       }
   > | null = null;
+
+  async function closeListenClients(): Promise<void> {
+    for (const error of await notificationService.closeAll()) {
+      logger.error(
+        "[auto-tagging-backfill-runner] failed to close listen client",
+        { error },
+      );
+    }
+  }
 
   /** Runs a manual `connectionRetry` request across users. */
   async function runManualConnectionRetry(
@@ -180,12 +195,18 @@ export function createAutoTaggingBackfillRunner({
    * notification during it runs it once more afterwards.
    */
   async function retryUserAfterReconnect(userId: string): Promise<void> {
+    if (stopping) {
+      return;
+    }
     if (userRetries.has(userId)) {
       userRetries.set(userId, true);
       return;
     }
     userRetries.set(userId, false);
-    try {
+    await activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        userRetries.delete(userId);
+      });
       do {
         userRetries.set(userId, false);
         try {
@@ -210,19 +231,25 @@ export function createAutoTaggingBackfillRunner({
         }
         // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopping is mutated asynchronously by stop() while awaiting
       } while (userRetries.get(userId) && !stopping);
-    } finally {
-      userRetries.delete(userId);
+    });
+    if (!stopping) {
+      // A running drain claims the new queue rows itself.
+      await runSweep("notify").catch(() => {});
     }
-    // A running drain claims the new queue rows itself.
-    await runSweep("notify").catch(() => {});
   }
 
-  async function startListen(): Promise<void> {
+  async function startListen(scope: WorkerScope): Promise<void> {
+    if (scope.isStopping) {
+      return;
+    }
     try {
       await notificationService.subscribe({
         channel: CONNECTION_CONNECTED_CHANNEL,
         applicationName: "memex-auto-tagging-connection-listener",
         onNotification: (notification) => {
+          if (scope.isStopping) {
+            return;
+          }
           const userId = notification.payload?.trim() ?? "";
           if (!USER_ID_PATTERN.test(userId)) {
             logger.error(
@@ -231,7 +258,7 @@ export function createAutoTaggingBackfillRunner({
             );
             return;
           }
-          void retryUserAfterReconnect(userId);
+          void retryUserAfterReconnect(userId).catch(() => {});
         },
         onError: (error) => {
           logger.error("[auto-tagging-backfill-runner] listen client error", {
@@ -240,19 +267,27 @@ export function createAutoTaggingBackfillRunner({
           });
         },
         onEnd: () => {
-          if (!stopping) {
+          if (!scope.isStopping) {
             logger.error(
               "[auto-tagging-backfill-runner] listen client ended; reconnecting",
               { channel: CONNECTION_CONNECTED_CHANNEL },
             );
-            scheduleListenReconnect();
+            scheduleListenReconnect(scope);
           }
         },
       });
+      if (scope.isStopping) {
+        await closeListenClients();
+        return;
+      }
       logger.info("[auto-tagging-backfill-runner] LISTEN subscribed", {
         channel: CONNECTION_CONNECTED_CHANNEL,
       });
     } catch (error) {
+      if (scope.isStopping) {
+        await closeListenClients();
+        return;
+      }
       logger.error(
         "[auto-tagging-backfill-runner] failed to start LISTEN; retrying",
         { channel: CONNECTION_CONNECTED_CHANNEL, error },
@@ -260,19 +295,21 @@ export function createAutoTaggingBackfillRunner({
       await captureBackendSentryException(error, {
         context: "auto-tagging:connection-retry-listen",
       });
-      scheduleListenReconnect();
+      scheduleListenReconnect(scope);
     }
   }
 
-  function scheduleListenReconnect(): void {
-    if (stopping || listenReconnectTimer) {
+  function scheduleListenReconnect(scope: WorkerScope): void {
+    if (scope.isStopping || cancelListenReconnect) {
       return;
     }
-    listenReconnectTimer = setTimeout(() => {
-      listenReconnectTimer = null;
-      void startListen();
-    }, LISTEN_RECONNECT_DELAY_MS);
-    listenReconnectTimer.unref?.();
+    cancelListenReconnect = scope.registerTimeout({
+      delayMs: LISTEN_RECONNECT_DELAY_MS,
+      callback: () => {
+        cancelListenReconnect = null;
+        void startListen(scope);
+      },
+    });
   }
 
   async function runSweep(reason: string, payload: unknown = {}) {
@@ -294,7 +331,11 @@ export function createAutoTaggingBackfillRunner({
     const input = buildSweepInput(payload);
     const finishCheck = activity?.beginWorkCheck("auto-tagging-backfill");
     let didWork = false;
-    activeSweepPromise = (async () => {
+    activeSweepPromise = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        activeSweepPromise = null;
+        finishCheck?.({ didWork, hasPendingWork: false });
+      });
       try {
         const deps = createDeps();
         const connectionRetryInput = buildConnectionRetryInput(payload);
@@ -334,47 +375,47 @@ export function createAutoTaggingBackfillRunner({
           error,
         });
         throw error;
-      } finally {
-        activeSweepPromise = null;
-        finishCheck?.({ didWork, hasPendingWork: false });
       }
-    })();
+    });
 
     return activeSweepPromise;
   }
 
   return {
     async start() {
-      if (sweepTimer) {
+      if (runnerScope && !runnerScope.isStopping) {
         return;
       }
       stopping = false;
-
-      sweepTimer = setIntervalFn(() => {
-        void runSweep("interval").catch(() => {});
-      }, getSweepIntervalMs());
-      sweepTimer.unref?.();
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      await scope.registerFinalizer(closeListenClients);
+      scope.registerSyncFinalizer(() => {
+        cancelListenReconnect = null;
+      });
+      scope.registerInterval({
+        delayMs: getSweepIntervalMs(),
+        callback: () => {
+          void runSweep("interval").catch(() => {});
+        },
+        setIntervalFn,
+        clearIntervalFn,
+      });
 
       void runSweep("startup").catch(() => {});
-      await startListen();
+      await startListen(scope);
     },
     async stop() {
       stopping = true;
-      if (sweepTimer) {
-        clearIntervalFn(sweepTimer);
-        sweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await closeListenClients();
+        await activeJobs.drain();
       }
-      if (listenReconnectTimer) {
-        clearTimeout(listenReconnectTimer);
-        listenReconnectTimer = null;
-      }
-      for (const error of await notificationService.closeAll()) {
-        logger.error(
-          "[auto-tagging-backfill-runner] failed to close listen client",
-          { error },
-        );
-      }
-      await Promise.allSettled([activeSweepPromise]);
     },
     async run(payload: unknown = {}) {
       return runSweep("manual", payload);

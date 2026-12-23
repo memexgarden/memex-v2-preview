@@ -11,6 +11,11 @@ import {
   getOptionalEnv,
 } from "../dependencies";
 import type { BackgroundWorkerActivityReporter } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 type QueueDrainState<Result> = {
   inFlight: Promise<Result> | null;
@@ -35,7 +40,8 @@ export function createNamedEntityIndexingRunner({
   activity?: BackgroundWorkerActivityReporter;
   db?: BackendDatabaseClient;
 } = {}) {
-  let fallbackSweepTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let stopping = false;
   type IndexingWorkflow = ReturnType<typeof createNamedEntityIndexingWorkflow>;
   const extractionDrainState: QueueDrainState<
@@ -122,30 +128,8 @@ export function createNamedEntityIndexingRunner({
       `named-entity-indexing:${queueName}`,
     );
     let didWork = false;
-    state.inFlight = (async () => {
-      try {
-        backendLogger.info("[named-entity-indexing-runner] drain started", {
-          queueName,
-          reason,
-        });
-        const result = await runOnce();
-        didWork = didWorkResult(result);
-        backendLogger.info("[named-entity-indexing-runner] drain completed", {
-          queueName,
-          reason,
-          durationMs: Date.now() - startedAt,
-          result,
-        });
-        return result;
-      } catch (error) {
-        backendLogger.error("[named-entity-indexing-runner] drain failed", {
-          queueName,
-          reason,
-          durationMs: Date.now() - startedAt,
-          error,
-        });
-        throw error;
-      } finally {
+    state.inFlight = activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
         const shouldDrainAgain = state.requestedWhileRunning && !stopping;
         state.requestedWhileRunning = false;
         state.inFlight = null;
@@ -171,8 +155,31 @@ export function createNamedEntityIndexingRunner({
             );
           });
         }
+      });
+      try {
+        backendLogger.info("[named-entity-indexing-runner] drain started", {
+          queueName,
+          reason,
+        });
+        const result = await runOnce();
+        didWork = didWorkResult(result);
+        backendLogger.info("[named-entity-indexing-runner] drain completed", {
+          queueName,
+          reason,
+          durationMs: Date.now() - startedAt,
+          result,
+        });
+        return result;
+      } catch (error) {
+        backendLogger.error("[named-entity-indexing-runner] drain failed", {
+          queueName,
+          reason,
+          durationMs: Date.now() - startedAt,
+          error,
+        });
+        throw error;
       }
-    })();
+    });
     state.inFlight.catch(() => {
       // Timer/listener drains should not crash the long-lived process.
     });
@@ -228,13 +235,16 @@ export function createNamedEntityIndexingRunner({
     scheduleResolutionDrain({ reason });
   };
 
-  const startFallbackSweep = () => {
+  const startFallbackSweep = (scope: WorkerScope) => {
     if (!Number.isFinite(fallbackSweepMs) || fallbackSweepMs <= 0) {
       return;
     }
-    fallbackSweepTimer = setInterval(() => {
-      scheduleAllDrains({ reason: "fallback-timer" });
-    }, fallbackSweepMs);
+    scope.registerInterval({
+      delayMs: fallbackSweepMs,
+      callback: () => {
+        scheduleAllDrains({ reason: "fallback-timer" });
+      },
+    });
     backendLogger.info(
       "[named-entity-indexing-runner] fallback sweep enabled",
       { intervalMs: fallbackSweepMs },
@@ -242,10 +252,12 @@ export function createNamedEntityIndexingRunner({
   };
 
   const startListenClient = async ({
+    scope,
     channel,
     applicationName,
     onNotification,
   }: {
+    scope: WorkerScope;
     channel: string;
     applicationName: string;
     onNotification: () => void;
@@ -260,7 +272,7 @@ export function createNamedEntityIndexingRunner({
         );
       },
       onEnd: () => {
-        if (!stopping) {
+        if (!scope.isStopping) {
           backendLogger.warn(
             "[named-entity-indexing-runner] listen client ended",
             { channel },
@@ -268,6 +280,9 @@ export function createNamedEntityIndexingRunner({
         }
       },
       onNotification: (event) => {
+        if (scope.isStopping) {
+          return;
+        }
         backendLogger.info("[named-entity-indexing-runner] notify received", {
           channel: event.channel,
           jobId: event.payload?.trim(),
@@ -280,7 +295,7 @@ export function createNamedEntityIndexingRunner({
     });
   };
 
-  const startListen = async () => {
+  const startListen = async (scope: WorkerScope) => {
     if (!listenEnabled) {
       backendLogger.info(
         "[named-entity-indexing-runner] LISTEN/NOTIFY disabled by env",
@@ -290,23 +305,31 @@ export function createNamedEntityIndexingRunner({
 
     try {
       await startListenClient({
+        scope,
         channel: extractionNotifyChannel,
         applicationName: "memex-named-entity-extraction-listener",
         onNotification: () => scheduleExtractionDrain({ reason: "notify" }),
       });
-      if (stopping) {
+      if (scope.isStopping) {
+        await closeListenClients();
         return;
       }
       await startListenClient({
+        scope,
         channel: resolutionNotifyChannel,
         applicationName: "memex-named-entity-resolution-listener",
         onNotification: () => scheduleResolutionDrain({ reason: "notify" }),
       });
+      if (scope.isStopping) {
+        await closeListenClients();
+      }
     } catch (error) {
-      backendLogger.error(
-        "[named-entity-indexing-runner] failed to start LISTEN/NOTIFY; falling back to timer-only sweeps",
-        { error },
-      );
+      if (!scope.isStopping) {
+        backendLogger.error(
+          "[named-entity-indexing-runner] failed to start LISTEN/NOTIFY; falling back to timer-only sweeps",
+          { error },
+        );
+      }
       await closeListenClients();
     }
   };
@@ -323,24 +346,32 @@ export function createNamedEntityIndexingRunner({
 
   return {
     async start() {
+      if (runnerScope && !runnerScope.isStopping) {
+        return;
+      }
       stopping = false;
-      startFallbackSweep();
-      await startListen();
-      scheduleAllDrains({ reason: "startup" });
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      await scope.registerFinalizer(closeListenClients);
+      startFallbackSweep(scope);
+      await startListen(scope);
+      if (!scope.isStopping) {
+        scheduleAllDrains({ reason: "startup" });
+      }
     },
     async stop() {
       stopping = true;
       extractionDrainState.requestedWhileRunning = false;
       resolutionDrainState.requestedWhileRunning = false;
-      if (fallbackSweepTimer) {
-        clearInterval(fallbackSweepTimer);
-        fallbackSweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await closeListenClients();
+        await activeJobs.drain();
       }
-      await closeListenClients();
-      await Promise.allSettled([
-        extractionDrainState.inFlight,
-        resolutionDrainState.inFlight,
-      ]);
     },
     async run() {
       const [extraction, resolution] = await Promise.all([

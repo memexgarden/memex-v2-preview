@@ -1,6 +1,13 @@
+import { Effect } from "effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import { createWorkerLockService } from "../dependencies";
 import type { BackgroundWorkerActivityReporter } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  runExclusiveLockEffect,
+  type WorkerScope,
+} from "../worker-scopes";
 import { createXSyncWorkerFunctionDeps } from "./x-history-import";
 
 const SWEEP_INTERVAL_MS = 15 * 60_000;
@@ -24,9 +31,9 @@ export function createXSyncSweepRunner({
     "http://localhost/background-workers/x-sync-sweep",
   );
   const lock = createWorkerLockService("memex-x-sync-sweep-lock");
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeSweep: ReturnType<typeof runSweep> | null = null;
-  let stopping = false;
 
   function reportError(error: unknown) {
     logger.error("[x-sync-sweep-runner] failed", { error });
@@ -38,35 +45,38 @@ export function createXSyncSweepRunner({
   async function runSweep() {
     const finishCheck = activity?.beginWorkCheck("x-sync-sweep");
     let didWork = false;
-    try {
-      const outcome = await lock.runExclusive({
-        lockName: LOCK_NAME,
-        onClientError: reportError,
-        job: () =>
-          deps.xSyncWorkflow.createLogic(deps).sweep({
-            batchSize: SWEEP_BATCH_SIZE,
-          }),
-      });
-      if (outcome.acquired) {
-        const {
-          processedUserCount,
-          failedUserCount,
-          pausedUserCount,
-          savedItemCount,
-        } = outcome.result;
-        didWork =
-          processedUserCount > 0 ||
-          failedUserCount > 0 ||
-          pausedUserCount > 0 ||
-          savedItemCount > 0;
-        logger.info("[x-sync-sweep-runner] swept", {
-          ...outcome.result,
+    return activeJobs.run((job) =>
+      Effect.gen(function* () {
+        job.addFinalizer(() => {
+          finishCheck?.({ didWork, hasPendingWork: false });
         });
-      }
-      return outcome;
-    } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
-    }
+        const outcome = yield* runExclusiveLockEffect(lock, {
+          lockName: LOCK_NAME,
+          onClientError: reportError,
+          job: () =>
+            deps.xSyncWorkflow.createLogic(deps).sweep({
+              batchSize: SWEEP_BATCH_SIZE,
+            }),
+        });
+        if (outcome.acquired) {
+          const {
+            processedUserCount,
+            failedUserCount,
+            pausedUserCount,
+            savedItemCount,
+          } = outcome.result;
+          didWork =
+            processedUserCount > 0 ||
+            failedUserCount > 0 ||
+            pausedUserCount > 0 ||
+            savedItemCount > 0;
+          logger.info("[x-sync-sweep-runner] swept", {
+            ...outcome.result,
+          });
+        }
+        return outcome;
+      }),
+    );
   }
 
   function sweep() {
@@ -78,23 +88,26 @@ export function createXSyncSweepRunner({
 
   return {
     async start() {
-      if (sweepTimer) return;
-      stopping = false;
-      sweepTimer = setInterval(() => {
-        if (!stopping) {
+      if (runnerScope && !runnerScope.isStopping) return;
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      scope.registerInterval({
+        delayMs: SWEEP_INTERVAL_MS,
+        callback: () => {
           void sweep().catch(reportError);
-        }
-      }, SWEEP_INTERVAL_MS);
-      sweepTimer.unref?.();
+        },
+      });
       void sweep().catch(reportError);
     },
     async stop() {
-      stopping = true;
-      if (sweepTimer) {
-        clearInterval(sweepTimer);
-        sweepTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await activeJobs.drain();
       }
-      await Promise.allSettled([activeSweep]);
     },
     async run() {
       return sweep();

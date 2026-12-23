@@ -7,6 +7,11 @@ import {
   getWorkerDatabaseUrl,
 } from "../dependencies";
 import type { BackgroundWorkerRunnerOptions } from "../../types";
+import {
+  createClaimedJobTracker,
+  createWorkerScope,
+  type WorkerScope,
+} from "../worker-scopes";
 
 // public.enqueue_chat_thread_indexing() notifies this channel when chat messages
 // or chatThread titles are durably written, updated, or deleted.
@@ -28,7 +33,8 @@ export function createChatThreadIndexingRunner(
     createClient: (config) => new PgClient(config),
     connectionString: getWorkerDatabaseUrl(),
   });
-  let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+  const activeJobs = createClaimedJobTracker();
+  let runnerScope: WorkerScope | null = null;
   let activeDrain: Promise<void> | null = null;
   let drainRequested = false;
   let stopping = false;
@@ -47,26 +53,29 @@ export function createChatThreadIndexingRunner(
   async function drain(reason: string) {
     const finishCheck = activity?.beginWorkCheck("chat-thread-indexing");
     let didWork = false;
-    try {
-      const result = await logic.drain({ batchSize: BATCH_SIZE });
-      if (result.claimed > 0) {
-        didWork = true;
-        deps.services.logger.info("[chat-thread-indexing-runner] drained", {
-          reason,
-          ...result,
-        });
+    await activeJobs.runPromise(async (job) => {
+      job.addFinalizer(() => {
+        activeDrain = null;
+        const shouldReschedule = drainRequested && !stopping;
+        finishCheck?.({ didWork, hasPendingWork: shouldReschedule });
+        if (shouldReschedule) {
+          drainRequested = false;
+          scheduleDrain("requested-while-running");
+        }
+      });
+      try {
+        const result = await logic.drain({ batchSize: BATCH_SIZE });
+        if (result.claimed > 0) {
+          didWork = true;
+          deps.services.logger.info("[chat-thread-indexing-runner] drained", {
+            reason,
+            ...result,
+          });
+        }
+      } catch (error) {
+        reportError(`drain failed reason=${reason}`, error);
       }
-    } catch (error) {
-      reportError(`drain failed reason=${reason}`, error);
-    } finally {
-      activeDrain = null;
-      const shouldReschedule = drainRequested && !stopping;
-      finishCheck?.({ didWork, hasPendingWork: shouldReschedule });
-      if (shouldReschedule) {
-        drainRequested = false;
-        scheduleDrain("requested-while-running");
-      }
-    }
+    });
   }
 
   function scheduleDrain(reason: string) {
@@ -86,15 +95,22 @@ export function createChatThreadIndexingRunner(
     }
   }
 
-  async function startListen() {
+  async function startListen(scope: WorkerScope) {
+    if (scope.isStopping) {
+      return;
+    }
     try {
       await notifications.subscribe({
         channel: NOTIFY_CHANNEL,
         applicationName: "memex-chat-thread-indexing-listener",
-        onNotification: () => scheduleDrain("notify"),
+        onNotification: () => {
+          if (!scope.isStopping) {
+            scheduleDrain("notify");
+          }
+        },
         onError: (error) => reportError("listen client error", error),
         onEnd: () => {
-          if (!stopping) {
+          if (!scope.isStopping) {
             deps.services.logger.warn(
               "[chat-thread-indexing-runner] listen client ended",
               { channel: NOTIFY_CHANNEL },
@@ -102,38 +118,53 @@ export function createChatThreadIndexingRunner(
           }
         },
       });
+      if (scope.isStopping) {
+        await closeListenClients();
+      }
     } catch (error) {
-      reportError(
-        "failed to start LISTEN; draining on the fallback timer only",
-        error,
-      );
+      if (!scope.isStopping) {
+        reportError(
+          "failed to start LISTEN; draining on the fallback timer only",
+          error,
+        );
+      }
       await closeListenClients();
     }
   }
 
   return {
     async start() {
-      if (fallbackTimer) return;
+      if (runnerScope && !runnerScope.isStopping) return;
       stopping = false;
-      fallbackTimer = setInterval(
-        () => scheduleDrain("fallback-timer"),
-        FALLBACK_SWEEP_MS,
-      );
-      await startListen();
-      scheduleDrain("startup");
+      const scope = createWorkerScope();
+      runnerScope = scope;
+      await scope.registerFinalizer(() => activeJobs.drain());
+      await scope.registerFinalizer(closeListenClients);
+      scope.registerInterval({
+        delayMs: FALLBACK_SWEEP_MS,
+        callback: () => scheduleDrain("fallback-timer"),
+      });
+      await startListen(scope);
+      if (!scope.isStopping) {
+        scheduleDrain("startup");
+      }
     },
     async stop() {
       stopping = true;
       drainRequested = false;
-      if (fallbackTimer) {
-        clearInterval(fallbackTimer);
-        fallbackTimer = null;
+      const scope = runnerScope;
+      runnerScope = null;
+      if (scope) {
+        await scope.close();
+      } else {
+        await closeListenClients();
+        await activeJobs.drain();
       }
-      await closeListenClients();
-      await Promise.allSettled([activeDrain]);
     },
     async run() {
-      return logic.drain({ batchSize: BATCH_SIZE });
+      return activeJobs.runPromise(() =>
+        logic.drain({ batchSize: BATCH_SIZE }),
+      );
     },
   };
 }
