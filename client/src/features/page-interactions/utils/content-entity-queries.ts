@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   ContentEntity,
@@ -22,19 +24,29 @@ export async function getContentInfoByExternalId(
 ): Promise<
   { page: ContentEntity; unsaved: false } | { page: null; unsaved: true }
 > {
-  const userId = await requireCurrentUserId(ctx.deps);
-  let existingEntity =
-    await ctx.deps.storage.pageInteractions.findContentInUserLibraryByExternalId(
-      externalId,
-      { user_id: userId, includeFullText: false },
-    );
-
-  if (!existingEntity && normalizedUrl) {
-    existingEntity =
-      (await ctx.deps.storage.pageInteractions.getPageInfo(normalizedUrl, {
-        user_id: userId,
-      })) ?? undefined;
-  }
+  const existingEntity = await ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        const { pageInteractions } = ctx.deps.storage;
+        const userId = yield* Effect.tryPromise({
+          try: () => requireCurrentUserId(ctx.deps),
+          catch: (error) => error,
+        });
+        const libraryEntity =
+          yield* pageInteractions.findContentInUserLibraryByExternalIdEffect(
+            externalId,
+            { user_id: userId, includeFullText: false },
+          );
+        if (libraryEntity || !normalizedUrl) return libraryEntity;
+        return yield* Effect.tryPromise({
+          try: () =>
+            pageInteractions.getPageInfo(normalizedUrl, { user_id: userId }),
+          catch: (error) => error,
+        });
+      }),
+      signal,
+    ),
+  );
 
   if (existingEntity) {
     if (existingEntity.type === "web") {

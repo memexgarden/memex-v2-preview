@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   CommonDataClient,
@@ -104,40 +107,55 @@ export async function attachCanonicalTagsToEntities(
   });
 }
 
-export async function getCanonicalTagsForContentIds(
+type CanonicalTagsByContentId = Map<
+  string,
+  { tagIds: string[]; tagRatings: Record<string, number | null> }
+>;
+
+export function getCanonicalTagsForContentIds(
   db: CommonDataClient,
   userId: string,
   contentIds: string[],
   sourceUserIds?: string[],
-): Promise<
-  Map<string, { tagIds: string[]; tagRatings: Record<string, number | null> }>
-> {
-  const uniqueContentIds = [...new Set(contentIds.filter(isUuidString))];
-  if (uniqueContentIds.length === 0) return new Map();
-  const normalizedSourceUserIds = [
-    ...new Set((sourceUserIds ?? []).filter(isUuidString)),
-  ];
+): Promise<CanonicalTagsByContentId> {
+  return runBoundaryEffect(
+    getCanonicalTagsForContentIdsEffect(db, userId, contentIds, sourceUserIds),
+  );
+}
 
-  const { data, error } = await db.rpc("get_accessible_content_entity_tags", {
-    p_user_id: userId,
-    p_content_entity_ids: uniqueContentIds,
-    p_source_user_ids:
-      normalizedSourceUserIds.length > 0 ? normalizedSourceUserIds : undefined,
+export function getCanonicalTagsForContentIdsEffect(
+  db: CommonDataClient,
+  userId: string,
+  contentIds: string[],
+  sourceUserIds?: string[],
+): Effect.Effect<CanonicalTagsByContentId> {
+  return Effect.gen(function* () {
+    const uniqueContentIds = [...new Set(contentIds.filter(isUuidString))];
+    if (uniqueContentIds.length === 0) return new Map();
+    const normalizedSourceUserIds = [
+      ...new Set((sourceUserIds ?? []).filter(isUuidString)),
+    ];
+
+    const data = yield* readDatabase(() =>
+      db.rpc("get_accessible_content_entity_tags", {
+        p_user_id: userId,
+        p_content_entity_ids: uniqueContentIds,
+        p_source_user_ids:
+          normalizedSourceUserIds.length > 0
+            ? normalizedSourceUserIds
+            : undefined,
+      }),
+    );
+
+    const tagsByContentId: CanonicalTagsByContentId = new Map();
+    for (const row of data ?? []) {
+      tagsByContentId.set(row.content_entity_id, {
+        tagIds: row.tag_ids,
+        tagRatings: row.tag_ratings as Record<string, number | null>,
+      });
+    }
+    return tagsByContentId;
   });
-
-  if (error) throw error;
-
-  const tagsByContentId = new Map<
-    string,
-    { tagIds: string[]; tagRatings: Record<string, number | null> }
-  >();
-  for (const row of data ?? []) {
-    tagsByContentId.set(row.content_entity_id, {
-      tagIds: row.tag_ids,
-      tagRatings: row.tag_ratings as Record<string, number | null>,
-    });
-  }
-  return tagsByContentId;
 }
 
 export async function filterContentIdsByTags(

@@ -222,11 +222,7 @@ export class PageInteractionsStorage {
     return selectors.getGlobalSelectorsForExternalId(this.client, ...args);
   }
 
-  getSelectorsByEntityIds(
-    ...args: Args<typeof selectors.getSelectorsByEntityIds>
-  ) {
-    return selectors.getSelectorsByEntityIds(this.client, ...args);
-  }
+  getSelectorsByEntityIds = this.withDb(selectors.getSelectorsByEntityIds);
 
   getAIChatContextReferencesForEntityIds(
     ...args: Args<typeof chatThreads.getAIChatContextReferencesForEntityIds>
@@ -238,6 +234,10 @@ export class PageInteractionsStorage {
   }
 
   findLibraryEntryId = this.withDb(libraryEntries.findLibraryEntryId);
+  findLibraryEntryIdEffect = this.withDb(
+    libraryEntries.findLibraryEntryIdEffect,
+  );
+
   findContentEntityId = this.withDb(libraryEntries.findContentEntityId);
 
   lookupUserLibraryRowByAnyId(
@@ -345,11 +345,11 @@ export class PageInteractionsStorage {
   getPdfDocumentData = this.withDb(pdfDocuments.getPdfDocumentData);
   getPdfSearchSnippets = this.withDb(pdfDocuments.getPdfSearchSnippets);
 
-  getPersonalPageStatus(
-    ...args: Args<typeof externalIds.getPersonalPageStatus>
-  ) {
-    return externalIds.getPersonalPageStatus(this.client, ...args);
-  }
+  getPersonalPageStatus = this.withDb(externalIds.getPersonalPageStatus);
+
+  findContentInUserLibraryByExternalIdEffect = this.withDb(
+    externalIds.findContentInUserLibraryByExternalIdEffect,
+  );
 
   findContentInUserLibraryByExternalId = this.withDb(
     externalIds.findContentInUserLibraryByExternalId,
