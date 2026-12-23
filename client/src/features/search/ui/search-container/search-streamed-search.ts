@@ -162,11 +162,14 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
       let latestDisplayedResultIdsForDebug: string[] = [];
       // Hydration continues after the caller receives the first page.
       const reader = new AbortController();
-      const stopStream = async () => {
+      const stopStream = Effect.gen(function* () {
         resolveInitialResults();
         reader.abort();
-        await iterator.return?.();
-      };
+        yield* Effect.tryPromise({
+          try: async () => iterator.return?.(),
+          catch: (error) => error,
+        });
+      });
       const closeStream = () => ctx.streams().closeStream(stopStream);
       ctx.runtime.activeSearchStreams.add(stopStream);
       signal.addEventListener("abort", closeStream, { once: true });

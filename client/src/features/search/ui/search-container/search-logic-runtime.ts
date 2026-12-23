@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedDashboardContentScope } from "./filter-sidebar-model";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -42,7 +43,7 @@ export interface SearchLogicRuntime {
   observedContainerElement: HTMLDivElement | null;
   unobserveContainerResize: (() => void) | null;
   latestSearchId: number;
-  activeSearchStreams: Set<() => Promise<void>>;
+  activeSearchStreams: Set<Effect.Effect<void, unknown>>;
   pendingAnnotationHydrationCount: number;
   hasAnnotationHydrationError: boolean;
 }
@@ -76,7 +77,7 @@ export function createSearchLogicRuntime(
     observedContainerElement: null,
     unobserveContainerResize: null,
     latestSearchId: 0,
-    activeSearchStreams: new Set<() => Promise<void>>(),
+    activeSearchStreams: new Set<Effect.Effect<void, unknown>>(),
     pendingAnnotationHydrationCount: 0,
     hasAnnotationHydrationError: false,
   };

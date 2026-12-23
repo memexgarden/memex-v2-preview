@@ -1,3 +1,4 @@
+import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
@@ -41,20 +42,22 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
     return searchId;
   };
 
-  const closeStream = (stop: () => Promise<void>) => {
+  const closeStream = (stop: Effect.Effect<void, unknown>) => {
     if (!ctx.runtime.activeSearchStreams.delete(stop)) return;
-    const close = async () => {
-      const signal = ctx.getSignal();
-      try {
-        await stop();
-      } catch (error) {
-        if (signal.aborted) return;
-        ctx.deps.services.logger.error("Failed to close search stream", {
-          error,
-        });
-      }
-    };
-    const pending = close();
+    const signal = ctx.getSignal();
+    // The close finishes after cleanup starts, so it takes no signal.
+    const pending = Effect.runPromise(
+      stop.pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            ctx.deps.services.logger.error("Failed to close search stream", {
+              error: Cause.squash(cause),
+            });
+          }),
+        ),
+      ),
+    );
     closing.add(pending);
     void pending.then(() => closing.delete(pending));
   };
