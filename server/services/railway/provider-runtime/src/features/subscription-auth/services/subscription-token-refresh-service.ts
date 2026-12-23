@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -81,6 +82,50 @@ function parseOAuthErrorDetail(rawText: string): {
   }
 }
 
+function applyClaudeTokenPayload(
+  serialized: string,
+  current: ReturnType<typeof readClaudeOAuthCredential>,
+  payload: ClaudeTokenSuccessPayload,
+): string {
+  const accessToken =
+    typeof payload.access_token === "string" ? payload.access_token.trim() : "";
+  const expiresIn =
+    typeof payload.expires_in === "number" &&
+    Number.isFinite(payload.expires_in) &&
+    payload.expires_in > 0
+      ? payload.expires_in
+      : NaN;
+  if (!accessToken || !Number.isFinite(expiresIn)) {
+    throw new InvalidSubscriptionCredentialError(
+      "Claude OAuth token refresh returned an invalid credential payload",
+    );
+  }
+  const refreshToken =
+    typeof payload.refresh_token === "string" && payload.refresh_token.trim()
+      ? payload.refresh_token.trim()
+      : current.refreshToken;
+  const now = Date.now();
+  const expiresAt = now + Math.floor(expiresIn * 1_000);
+  const refreshTokenExpiresAt =
+    typeof payload.refresh_token_expires_in === "number" &&
+    Number.isFinite(payload.refresh_token_expires_in) &&
+    payload.refresh_token_expires_in > 0
+      ? now + Math.floor(payload.refresh_token_expires_in * 1_000)
+      : undefined;
+  const grantedScopes =
+    typeof payload.scope === "string" && payload.scope.trim()
+      ? payload.scope.trim().split(/\s+/)
+      : undefined;
+
+  return replaceClaudeOAuthCredential(serialized, {
+    accessToken,
+    refreshToken,
+    expiresAt,
+    ...(refreshTokenExpiresAt !== undefined ? { refreshTokenExpiresAt } : {}),
+    ...(grantedScopes ? { scopes: grantedScopes } : {}),
+  });
+}
+
 /**
  * Dedicated OAuth refresh step executed before spawning a provider CLI.
  *
@@ -101,153 +146,171 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
     },
   ) {}
 
-  async refresh(params: SubscriptionTokenRefreshInput): Promise<string> {
+  refresh(
+    params: SubscriptionTokenRefreshInput,
+  ): Effect.Effect<string, unknown> {
     if (params.provider === "claude") {
       return this.refreshClaude(params.credential, params.signal);
     }
     if (params.provider === "codex") {
       return this.refreshCodex(params.credential, params.signal);
     }
-    throw new Error(
-      `${params.provider} does not support pre-run OAuth token refresh`,
+    return Effect.fail(
+      new Error(
+        `${params.provider} does not support pre-run OAuth token refresh`,
+      ),
     );
   }
 
-  private async refreshClaude(
+  private refreshClaude(
     serialized: string,
     signal?: AbortSignal,
-  ): Promise<string> {
-    const current = readClaudeOAuthCredential(serialized);
-    const scopes =
-      current.scopes && current.scopes.length > 0
-        ? current.scopes
-        : [...CLAUDE_DEFAULT_OAUTH_SCOPES];
-    const requestSignal = AbortSignal.any([
-      AbortSignal.timeout(CLAUDE_REFRESH_TIMEOUT_MS),
-      ...(signal ? [signal] : []),
-    ]);
+  ): Effect.Effect<string, unknown> {
     const fetchFn = this.deps.fetch ?? globalThis.fetch;
-    const response = await fetchFn(
-      this.deps.claudeTokenUrl ?? CLAUDE_OAUTH_TOKEN_URL,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          grant_type: "refresh_token",
-          refresh_token: current.refreshToken,
-          client_id: current.clientId ?? CLAUDE_OAUTH_CLIENT_ID,
-          scope: scopes.join(" "),
-        }),
-        signal: requestSignal,
-        redirect: "error",
-      },
-    );
+    const tokenUrl = this.deps.claudeTokenUrl ?? CLAUDE_OAUTH_TOKEN_URL;
+    return Effect.gen(function* () {
+      const current = yield* Effect.try({
+        try: () => readClaudeOAuthCredential(serialized),
+        catch: (error) => error,
+      });
+      const scopes =
+        current.scopes && current.scopes.length > 0
+          ? current.scopes
+          : [...CLAUDE_DEFAULT_OAUTH_SCOPES];
+      const response = yield* Effect.tryPromise({
+        try: (interrupted) =>
+          fetchFn(tokenUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({
+              grant_type: "refresh_token",
+              refresh_token: current.refreshToken,
+              client_id: current.clientId ?? CLAUDE_OAUTH_CLIENT_ID,
+              scope: scopes.join(" "),
+            }),
+            signal: AbortSignal.any([
+              interrupted,
+              AbortSignal.timeout(CLAUDE_REFRESH_TIMEOUT_MS),
+              ...(signal ? [signal] : []),
+            ]),
+            redirect: "error",
+          }),
+        catch: (error) => error,
+      });
 
-    if (!response.ok) {
-      const rawText = await response.text().catch(() => "");
-      const { code, description } = parseOAuthErrorDetail(rawText);
-      const suffix = [code, description].filter(Boolean).join(" - ");
-      throw new Error(
-        `Claude OAuth token refresh failed (HTTP ${response.status}${suffix ? `: ${suffix}` : ""})`,
-      );
-    }
+      if (!response.ok) {
+        const rawText = yield* Effect.tryPromise(() => response.text()).pipe(
+          Effect.orElseSucceed(() => ""),
+        );
+        const { code, description } = parseOAuthErrorDetail(rawText);
+        const suffix = [code, description].filter(Boolean).join(" - ");
+        return yield* Effect.fail(
+          new Error(
+            `Claude OAuth token refresh failed (HTTP ${response.status}${suffix ? `: ${suffix}` : ""})`,
+          ),
+        );
+      }
 
-    const payload = (await response.json()) as ClaudeTokenSuccessPayload;
-    const accessToken =
-      typeof payload.access_token === "string"
-        ? payload.access_token.trim()
-        : "";
-    const expiresIn =
-      typeof payload.expires_in === "number" &&
-      Number.isFinite(payload.expires_in) &&
-      payload.expires_in > 0
-        ? payload.expires_in
-        : NaN;
-    if (!accessToken || !Number.isFinite(expiresIn)) {
-      throw new InvalidSubscriptionCredentialError(
-        "Claude OAuth token refresh returned an invalid credential payload",
-      );
-    }
-    const refreshToken =
-      typeof payload.refresh_token === "string" && payload.refresh_token.trim()
-        ? payload.refresh_token.trim()
-        : current.refreshToken;
-    const now = Date.now();
-    const expiresAt = now + Math.floor(expiresIn * 1_000);
-    const refreshTokenExpiresAt =
-      typeof payload.refresh_token_expires_in === "number" &&
-      Number.isFinite(payload.refresh_token_expires_in) &&
-      payload.refresh_token_expires_in > 0
-        ? now + Math.floor(payload.refresh_token_expires_in * 1_000)
-        : undefined;
-    const grantedScopes =
-      typeof payload.scope === "string" && payload.scope.trim()
-        ? payload.scope.trim().split(/\s+/)
-        : undefined;
-
-    return replaceClaudeOAuthCredential(serialized, {
-      accessToken,
-      refreshToken,
-      expiresAt,
-      ...(refreshTokenExpiresAt !== undefined ? { refreshTokenExpiresAt } : {}),
-      ...(grantedScopes ? { scopes: grantedScopes } : {}),
+      const payload = yield* Effect.tryPromise({
+        try: () => response.json() as Promise<ClaudeTokenSuccessPayload>,
+        catch: (error) => error,
+      });
+      return yield* Effect.try({
+        try: () => applyClaudeTokenPayload(serialized, current, payload),
+        catch: (error) => error,
+      });
     });
   }
 
-  private async refreshCodex(
+  private refreshCodex(
     serialized: string,
     signal?: AbortSignal,
-  ): Promise<string> {
-    if (!this.deps.processes || !this.deps.codexCommand) {
-      throw new Error(
-        "Codex pre-run OAuth refresh requires a configured Codex process executor",
+  ): Effect.Effect<string, unknown> {
+    const { processes, codexCommand } = this.deps;
+    if (!processes || !codexCommand) {
+      return Effect.fail(
+        new Error(
+          "Codex pre-run OAuth refresh requires a configured Codex process executor",
+        ),
       );
     }
-    const nativeHome = await mkdtemp(join(tmpdir(), "memex-codex-refresh-"));
-    try {
-      await restoreNativeHomeBundle(serialized, nativeHome);
-      const timeout = AbortSignal.timeout(CODEX_REFRESH_TIMEOUT_MS);
-      const processSignal = AbortSignal.any([
-        timeout,
-        ...(signal ? [signal] : []),
-      ]);
-      const handle = await this.deps.processes.start({
-        command: this.deps.codexCommand,
-        args: ["app-server", "-c", 'cli_auth_credentials_store="file"'],
-        cwd: nativeHome,
-        env: {
-          HOME: nativeHome,
-          CODEX_HOME: nativeHome,
-        },
-        signal: processSignal,
-        initialMessages: [
-          {
-            jsonrpc: "2.0",
-            id: "refresh-initialize",
-            method: "initialize",
-            params: {
-              clientInfo: {
-                name: "memex-provider-runtime",
-                version: "0.0.1",
-              },
-            },
-          },
-        ],
-      });
-      try {
-        await this.readCodexRefresh(handle);
-        processSignal.throwIfAborted();
-      } finally {
-        handle.cancel();
-        await handle.wait().catch(() => undefined);
-      }
-      return await captureCodexCredential(serialized, nativeHome);
-    } finally {
-      await rm(nativeHome, { recursive: true, force: true });
-    }
+    return Effect.acquireUseRelease(
+      Effect.tryPromise({
+        try: () => mkdtemp(join(tmpdir(), "memex-codex-refresh-")),
+        catch: (error) => error,
+      }),
+      (nativeHome) => {
+        const processSignal = AbortSignal.any([
+          AbortSignal.timeout(CODEX_REFRESH_TIMEOUT_MS),
+          ...(signal ? [signal] : []),
+        ]);
+        const refreshInProcess = Effect.acquireUseRelease(
+          Effect.tryPromise({
+            try: () =>
+              processes.start({
+                command: codexCommand,
+                args: ["app-server", "-c", 'cli_auth_credentials_store="file"'],
+                cwd: nativeHome,
+                env: {
+                  HOME: nativeHome,
+                  CODEX_HOME: nativeHome,
+                },
+                signal: processSignal,
+                initialMessages: [
+                  {
+                    jsonrpc: "2.0",
+                    id: "refresh-initialize",
+                    method: "initialize",
+                    params: {
+                      clientInfo: {
+                        name: "memex-provider-runtime",
+                        version: "0.0.1",
+                      },
+                    },
+                  },
+                ],
+              }),
+            catch: (error) => error,
+          }),
+          (handle) =>
+            Effect.tryPromise({
+              try: () => this.readCodexRefresh(handle),
+              catch: (error) => error,
+            }).pipe(
+              Effect.andThen(
+                Effect.try({
+                  try: () => processSignal.throwIfAborted(),
+                  catch: (error) => error,
+                }),
+              ),
+            ),
+          (handle) =>
+            Effect.promise(() => {
+              handle.cancel();
+              // A failed exit must not replace the refresh result.
+              return handle.wait().then(
+                () => undefined,
+                () => undefined,
+              );
+            }),
+        );
+        return Effect.tryPromise({
+          try: () => restoreNativeHomeBundle(serialized, nativeHome),
+          catch: (error) => error,
+        }).pipe(
+          Effect.andThen(refreshInProcess),
+          Effect.andThen(captureCodexCredential(serialized, nativeHome)),
+        );
+      },
+      (nativeHome) =>
+        Effect.tryPromise({
+          try: () => rm(nativeHome, { recursive: true, force: true }),
+          catch: (error) => error,
+        }),
+    );
   }
 
   private async readCodexRefresh(handle: RuntimeProcessHandle): Promise<void> {

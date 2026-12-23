@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { build } from "esbuild";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
@@ -8,14 +9,18 @@ import type {
 } from "@/features/save-outbox/storage/types";
 
 const BROWSER_HOOK_TIMEOUT_MS = 30_000;
+// The page script exports the storage and the Effect that runs it.
+declare const outbox: { Effect: typeof Effect };
 let browser: Browser;
 let script: string;
 
 beforeAll(async () => {
   const bundle = await build({
-    entryPoints: [
-      `${import.meta.dirname}/../../save-outbox/storage/save-outbox-storage.ts`,
-    ],
+    stdin: {
+      contents: `export * from "../../save-outbox/storage/save-outbox-storage";
+        export { Effect } from "effect";`,
+      resolveDir: import.meta.dirname,
+    },
     bundle: true,
     write: false,
     globalName: "outbox",
@@ -61,6 +66,9 @@ async function readRows(): Promise<QueuedSaveRequest[]> {
   });
 }
 
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 export function createOutbox() {
   let pending: ReturnType<typeof openOutbox> | undefined;
   const open = () => (pending ??= openOutbox());
@@ -70,14 +78,27 @@ export function createOutbox() {
   const deletedIds: string[] = [];
   const reads: string[] = [];
   const storage: SaveOutboxStorageInterface = {
-    async enqueueSaveRequest(params) {
-      const { store } = await open();
-      // Playwright's handle unwrapping recurses through nested save payloads.
-      return store.evaluate<QueuedSaveRequest, unknown>(
-        (db, input) => db.enqueueSaveRequest(input as typeof params),
-        params,
-      );
-    },
+    enqueueSaveRequest: (params) =>
+      attempt(async () => {
+        const { store } = await open();
+        // Playwright's handle unwrapping recurses through nested save payloads.
+        return store.evaluate<QueuedSaveRequest, unknown>(
+          (db, input) =>
+            outbox.Effect.runPromise(
+              db.enqueueSaveRequest(input as typeof params),
+            ),
+          params,
+        );
+      }),
+    listAnnotationRequests: (params) =>
+      attempt(async () => {
+        const { store } = await open();
+        return store.evaluate(
+          (db, input) =>
+            outbox.Effect.runPromise(db.listAnnotationRequests(input)),
+          params,
+        );
+      }),
     async listDueSaveRequests(params) {
       const { store } = await open();
       reads.push(params.userId);
@@ -86,18 +107,29 @@ export function createOutbox() {
         params,
       );
     },
-    async markSaveRequestFailed(params) {
-      const { store } = await open();
-      await store.evaluate<void, unknown>(
-        (db, input) => db.markSaveRequestFailed(input as typeof params),
-        params,
-      );
-    },
-    async deleteSaveRequest(id) {
-      const { store } = await open();
-      await store.evaluate((db, key) => db.deleteSaveRequest(key), id);
-      deletedIds.push(id);
-    },
+    markSaveRequestFailed: (params) =>
+      attempt(async () => {
+        const { store } = await open();
+        await store.evaluate<void, unknown>(
+          (db, input) =>
+            outbox.Effect.runPromise(
+              db.markSaveRequestFailed(input as typeof params),
+            ),
+          params,
+        );
+      }),
+    deleteSaveRequest: (id, throwOnError) =>
+      attempt(async () => {
+        const { store } = await open();
+        await store.evaluate(
+          (db, input) =>
+            outbox.Effect.runPromise(
+              db.deleteSaveRequest(input.id, input.throwOnError),
+            ),
+          { id, throwOnError },
+        );
+        deletedIds.push(id);
+      }),
   };
   return {
     storage,

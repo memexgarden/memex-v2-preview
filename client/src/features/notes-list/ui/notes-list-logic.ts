@@ -34,6 +34,7 @@ import {
 import type {
   NotesListOperationCore,
   NotesListRequests,
+  ReaderSourceChoice,
 } from "./notes-list-operation-core";
 import {
   clearNotesExportCopiedFeedback,
@@ -44,6 +45,7 @@ import {
   loadNotesListNotes,
   runNotesRead,
   refreshNotesListSharedSources,
+  beginNotesListSourceSelection,
   selectNotesListSharedSource,
 } from "./notes-list-source-loads";
 import {
@@ -76,6 +78,7 @@ export class NotesListLogic extends Logic<
   private readonly requestedAuthorProfileKeys = new Set<string>();
   private readonly sharedSourceSelection = {
     initializedPublicToken: null as string | null,
+    readerChoice: null as ReaderSourceChoice | null,
   };
   private readonly exportFeedback: NotesListOperationCore["exportFeedback"] = {
     timeout: null,
@@ -94,6 +97,10 @@ export class NotesListLogic extends Logic<
       this.getWritableSelectedSharedResourceId(),
     getSelectedReferenceCacheKey: () => this.getSelectedReferenceCacheKey(),
     setEditMode: (id, mode) => this.setEditMode(id, mode),
+    selectSource: (source) =>
+      source.type === "my"
+        ? this.selectMyNotes()
+        : this.selectSharedNoteSource(source.sharedResourceId),
     getResolvedContentEntityId: () => this.getResolvedContentEntityId(),
     isCurrentContentEntityAnnotation: () =>
       this.isCurrentContentEntityAnnotation(),
@@ -440,17 +447,11 @@ export class NotesListLogic extends Logic<
   retryUnsavedNotes = (noteIds: AnnotationEntity["id"][]) =>
     retryNotesListUnsavedNotes(this.operations, noteIds);
 
-  private beginSourceSelection() {
-    this.requests.notes.cancel();
-    this.requests.selectedSource.cancel();
-    if (this.state.notesLoadState === "running")
-      this.setState({ notesLoadState: "pristine" });
-  }
-
   selectMyNotes = async () => {
-    this.beginSourceSelection();
+    const selectedSource = { type: "my" } as const;
+    beginNotesListSourceSelection(this.operations, selectedSource);
     this.setState({
-      selectedSource: { type: "my" },
+      selectedSource,
       isSourceDropdownOpen: false,
       selectedSharedSourceNotesLoadState: "pristine",
     });
@@ -464,10 +465,8 @@ export class NotesListLogic extends Logic<
     await this.loadNotes({ force: true });
   };
 
-  selectSharedNoteSource = (sharedResourceId: string) => {
-    this.beginSourceSelection();
-    return selectNotesListSharedSource(this.operations, sharedResourceId);
-  };
+  selectSharedNoteSource = (sharedResourceId: string) =>
+    selectNotesListSharedSource(this.operations, sharedResourceId);
 
   loadCollaborativeAuthorProfiles = (notes: AnnotationEntity[]) =>
     loadNotesListAuthorProfiles(this.operations, notes);

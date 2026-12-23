@@ -1,4 +1,8 @@
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 import type {
@@ -75,8 +79,8 @@ export class SharedResourcePageLogic extends Logic<
   { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
-  private visitedLinksLoadVersion = 0;
-  private resourceLoadVersion = 0;
+  private readonly visitedLinksRequest = new LatestRequest(() => this.signal);
+  private readonly resourceRequest = new LatestRequest(() => this.signal);
 
   constructor(
     deps: SharedResourcePageLogicDeps & {
@@ -131,8 +135,13 @@ export class SharedResourcePageLogic extends Logic<
       this.currentInputs.initialOptimisticLink;
     const searchChanged =
       previousDependencies.search !== this.currentInputs.search;
-    const authSessionChanged =
-      previousDependencies.hasAuthSession !== this.currentInputs.hasAuthSession;
+    const accountChanged =
+      previousDependencies.hasAuthSession !==
+        this.currentInputs.hasAuthSession ||
+      // The first user ID belongs to the session that already loads.
+      (previousDependencies.currentUserId != null &&
+        previousDependencies.currentUserId !==
+          this.currentInputs.currentUserId);
     const visitedLinksLengthChanged =
       previousDependencies.visitedSharedLinks.length !==
       this.currentInputs.visitedSharedLinks.length;
@@ -149,13 +158,13 @@ export class SharedResourcePageLogic extends Logic<
       });
     }
 
-    if (searchChanged || authSessionChanged || visitedLinksLengthChanged) {
+    if (searchChanged || accountChanged || visitedLinksLengthChanged) {
       this.loadVisitedSharedLinks();
     }
 
     if (
       searchChanged ||
-      authSessionChanged ||
+      accountChanged ||
       sharedResourceChanged ||
       (tokenChanged && !this.currentInputs.token)
     ) {
@@ -165,11 +174,6 @@ export class SharedResourcePageLogic extends Logic<
 
   protected onInputsChange(previous: SharedResourcePageLogicProps): void {
     if (this.ready) this.applyPageInputs(previous);
-  }
-
-  protected async onCleanup(): Promise<void> {
-    this.visitedLinksLoadVersion += 1;
-    this.resourceLoadVersion += 1;
   }
 
   getSharedChatThreadEntity(
@@ -257,7 +261,7 @@ export class SharedResourcePageLogic extends Logic<
         sharedResourceId: link.sharedResourceId,
       });
       // A list read started before the write can return the old row.
-      this.visitedLinksLoadVersion += 1;
+      this.visitedLinksRequest.cancel();
       const visitedSharedLinks = this.state.visitedSharedLinks.filter(
         (currentLink) => currentLink.sharedResourceId !== link.sharedResourceId,
       );
@@ -332,7 +336,7 @@ export class SharedResourcePageLogic extends Logic<
         alias,
       });
       // A list read started before the write can return the old row.
-      this.visitedLinksLoadVersion += 1;
+      this.visitedLinksRequest.cancel();
       const normalizedAlias = alias.trim() || undefined;
       const visitedSharedLinks = this.state.visitedSharedLinks.map(
         (currentLink) =>
@@ -365,7 +369,7 @@ export class SharedResourcePageLogic extends Logic<
   };
 
   private loadVisitedSharedLinks(): void {
-    const loadVersion = ++this.visitedLinksLoadVersion;
+    const request = this.visitedLinksRequest.start();
 
     if (this.currentInputs.hasAuthSession !== true) {
       this.deps.globalLogic.setVisitedSharedLinks([]);
@@ -385,42 +389,39 @@ export class SharedResourcePageLogic extends Logic<
       visitedSharedLinksError: null,
     });
 
-    void this.currentInputs.search
-      .listVisitedSharedSearchLinks({})
-      .then((result) => {
-        if (
-          this.signal.aborted ||
-          loadVersion !== this.visitedLinksLoadVersion
-        ) {
-          return;
-        }
-
-        this.deps.globalLogic.setVisitedSharedLinks(result.links);
-        this.setState({
-          visitedSharedLinks: result.links,
-          visitedSharedLinksLoadState: "success",
-        });
-      })
-      .catch((error: unknown) => {
-        if (
-          this.signal.aborted ||
-          loadVersion !== this.visitedLinksLoadVersion
-        ) {
-          return;
-        }
-
-        this.setState({
-          visitedSharedLinksLoadState: "error",
-          visitedSharedLinksError:
-            error instanceof Error
-              ? error.message
-              : "Failed to load shared links",
-        });
+    const { search } = this.currentInputs;
+    void runTask({
+      name: "visitedSharedLinks",
+      deps: this.deps,
+      signal: request,
+      task: () =>
+        cacheRead((signal) =>
+          search.listVisitedSharedSearchLinks({}, { signal }),
+        ).pipe(
+          Effect.map(({ links }) => {
+            if (request.aborted) return;
+            this.deps.globalLogic.setVisitedSharedLinks(links);
+            this.setState({
+              visitedSharedLinks: links,
+              visitedSharedLinksLoadState: "success",
+            });
+          }),
+        ),
+    }).then((outcome) => {
+      if (request.aborted) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      this.setState({
+        visitedSharedLinksLoadState: "error",
+        visitedSharedLinksError:
+          outcome.error instanceof Error
+            ? outcome.error.message
+            : "Failed to load shared links",
       });
+    });
   }
 
   private loadSharedResource(): void {
-    const loadVersion = ++this.resourceLoadVersion;
+    const request = this.resourceRequest.start();
 
     if (this.currentInputs.token && !this.state.sharedViewTokenRejected) {
       return;
@@ -428,43 +429,42 @@ export class SharedResourcePageLogic extends Logic<
 
     this.setState({ loadState: "running", errorMessage: null });
 
-    void this.currentInputs.search
-      .getSharedResource({
-        sharedResourceId: this.currentInputs.sharedResourceId,
-        token: this.currentInputs.token,
-      })
-      .then((resource) => {
-        if (this.signal.aborted || loadVersion !== this.resourceLoadVersion) {
-          return;
-        }
-
-        if (resource.resourceType === "search_scope") {
-          this.deps.globalLogic.plugins.tags.setSharedResourceTags(
-            resource.tagEntities,
-            SHARED_SEARCH_TAG_ROOT_ID,
-          );
-        }
-
-        this.setState({
-          resource,
-          loadedToken: this.currentInputs.token,
-          optimisticVisitedLink: null,
-          loadState: "success",
-        });
-      })
-      .catch((error: unknown) => {
-        if (this.signal.aborted || loadVersion !== this.resourceLoadVersion) {
-          return;
-        }
-
-        this.setState({
-          loadState: "error",
-          errorMessage:
-            error instanceof Error
-              ? error.message
-              : "Failed to load shared content",
-        });
+    const { search, sharedResourceId, token } = this.currentInputs;
+    void runTask({
+      name: "sharedResource",
+      deps: this.deps,
+      signal: request,
+      task: () =>
+        cacheRead(() =>
+          search.getSharedResource({ sharedResourceId, token }),
+        ).pipe(
+          Effect.map((resource) => {
+            if (request.aborted) return;
+            if (resource.resourceType === "search_scope") {
+              this.deps.globalLogic.plugins.tags.setSharedResourceTags(
+                resource.tagEntities,
+                SHARED_SEARCH_TAG_ROOT_ID,
+              );
+            }
+            this.setState({
+              resource,
+              loadedToken: token,
+              optimisticVisitedLink: null,
+              loadState: "success",
+            });
+          }),
+        ),
+    }).then((outcome) => {
+      if (request.aborted) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      this.setState({
+        loadState: "error",
+        errorMessage:
+          outcome.error instanceof Error
+            ? outcome.error.message
+            : "Failed to load shared content",
       });
+    });
   }
 }
 

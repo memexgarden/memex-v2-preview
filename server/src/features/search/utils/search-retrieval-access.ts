@@ -122,7 +122,7 @@ export const getRequestScopedPageInteractionsStorage = (
         autoRefreshToken: false,
       },
       global: {
-        fetch: routing.clientFetch(fetch),
+        fetch: routing.clientFetch(fetch, deps.services.logger),
         headers: {
           Authorization: authorizationHeader,
         },

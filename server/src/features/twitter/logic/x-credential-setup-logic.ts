@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { z } from "zod";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
@@ -10,6 +11,7 @@ import {
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentialStatus,
 } from "@app/common/features/twitter/types";
+import { badRequest } from "../utils/bad-request";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { XCredentialSetupServiceInterface } from "../services/types";
 import type {
@@ -44,43 +46,59 @@ export class XCredentialSetupLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private requireUserId(userId: string | null): string {
-    if (!userId) throw new Error("Authentication is required");
-    return userId;
+  private requireUserId(userId: string | null): Effect.Effect<string, Error> {
+    return userId
+      ? Effect.succeed(userId)
+      : Effect.fail(new Error("Authentication is required"));
   }
 
-  private requireEmptyInput(input: Record<string, unknown>) {
-    if (!z.object({}).strict().safeParse(input).success) {
-      throw new Error("This action accepts no credential values or input");
-    }
+  private requireEmptyInput(
+    input: Record<string, unknown>,
+  ): Effect.Effect<void, Error> {
+    return z.object({}).strict().safeParse(input).success
+      ? Effect.void
+      : Effect.fail(
+          badRequest("This action accepts no credential values or input"),
+        );
   }
 
-  async status(input: Record<string, unknown>, userId: string | null) {
-    this.requireEmptyInput(input);
-    return {
-      credential: safeStatus(
-        await this.deps.storage.twitterCredentials.getCredentialStatus(
-          this.requireUserId(userId),
-        ),
-      ),
-    };
-  }
-
-  async prepare(input: Record<string, unknown>, userId: string | null) {
-    this.requireEmptyInput(input);
-    return {
-      ...(await this.deps.credentialSetup.prepare(this.requireUserId(userId))),
-      requiredFields: X_OWN_KEY_REQUIRED_FIELDS,
-      optionalFields: X_DEVELOPER_CREDENTIAL_FIELDS.filter(
-        (field) =>
-          !X_OWN_KEY_REQUIRED_FIELDS.some(
-            (requiredField) => requiredField === field,
+  status(input: Record<string, unknown>, userId: string | null) {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.requireEmptyInput(input);
+      const verifiedUserId = yield* this.requireUserId(userId);
+      const status = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.storage.twitterCredentials.getCredentialStatus(
+            verifiedUserId,
           ),
-      ),
-    };
+        catch: (error) => error,
+      });
+      return { credential: safeStatus(status) };
+    });
   }
 
-  async save(params: {
+  prepare(input: Record<string, unknown>, userId: string | null) {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.requireEmptyInput(input);
+      const verifiedUserId = yield* this.requireUserId(userId);
+      const envelope = yield* Effect.tryPromise({
+        try: () => this.deps.credentialSetup.prepare(verifiedUserId),
+        catch: (error) => error,
+      });
+      return {
+        ...envelope,
+        requiredFields: X_OWN_KEY_REQUIRED_FIELDS,
+        optionalFields: X_DEVELOPER_CREDENTIAL_FIELDS.filter(
+          (field) =>
+            !X_OWN_KEY_REQUIRED_FIELDS.some(
+              (requiredField) => requiredField === field,
+            ),
+        ),
+      };
+    });
+  }
+
+  save(params: {
     input: Record<string, unknown>;
     userId: string | null;
     saveCredentials: (
@@ -88,36 +106,41 @@ export class XCredentialSetupLogic extends Logic<
     ) => Promise<ManageXDeveloperCredentialsOutput>;
   }) {
     const { input, userId, saveCredentials } = params;
-    const parsed = X_CREDENTIAL_SETUP_SAVE_SCHEMA.safeParse(input);
-    if (!parsed.success) {
-      throw new Error(
-        "Only setupToken and encryptedCredentials are accepted. Never send plaintext X keys through MCP.",
+    return Effect.gen({ self: this }, function* () {
+      const parsed = X_CREDENTIAL_SETUP_SAVE_SCHEMA.safeParse(input);
+      if (!parsed.success) {
+        return yield* Effect.fail(
+          badRequest(
+            "Only setupToken and encryptedCredentials are accepted. Never send plaintext X keys through MCP.",
+          ),
+        );
+      }
+      const verifiedUserId = yield* this.requireUserId(userId);
+      const credentials = X_CREDENTIAL_SETUP_CREDENTIALS_SCHEMA.safeParse(
+        yield* this.deps.credentialSetup.decrypt(verifiedUserId, parsed.data),
       );
-    }
-    const credentials = X_CREDENTIAL_SETUP_CREDENTIALS_SCHEMA.safeParse(
-      await this.deps.credentialSetup.decrypt(
-        this.requireUserId(userId),
-        parsed.data,
-      ),
-    );
-    if (!credentials.success) {
-      throw new Error(
-        "The encrypted payload must contain the API key, API key secret, access token and access token secret from one X app.",
-      );
-    }
-    try {
-      const result = await saveCredentials({
-        action: "save",
-        credentials: {
-          ...createEmptyXDeveloperCredentials(),
-          ...credentials.data,
-        },
+      if (!credentials.success) {
+        return yield* Effect.fail(
+          badRequest(
+            "The encrypted payload must contain the API key, API key secret, access token and access token secret from one X app.",
+          ),
+        );
+      }
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          saveCredentials({
+            action: "save",
+            credentials: {
+              ...createEmptyXDeveloperCredentials(),
+              ...credentials.data,
+            },
+          }),
+        catch: () =>
+          badRequest(
+            "X credentials could not be validated or saved. Check the app permissions and that all four required keys belong to the intended X app and account. Credentials cannot be read back.",
+          ),
       });
       return { credential: safeStatus(result.credential) };
-    } catch {
-      throw new Error(
-        "X credentials could not be validated or saved. Check the app permissions and that all four required keys belong to the intended X app and account. Credentials cannot be read back.",
-      );
-    }
+    });
   }
 }

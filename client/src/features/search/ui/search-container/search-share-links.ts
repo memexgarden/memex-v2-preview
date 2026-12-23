@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { buildSharedSearchPath } from "@app/common/features/core/utils/content/shared-link-url";
@@ -119,7 +121,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     const loadPromise = pendingSharedLinksLoad.then(async () => {
       if (!signal.aborted) {
         await ctx.executeTask("sharedLinksLoad", () =>
-          fetchSharedSearchLinks(signal),
+          fetchSharedSearchLinks(),
         );
       }
     });
@@ -127,21 +129,38 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     await loadPromise;
   };
 
-  const fetchSharedSearchLinks = async (signal: AbortSignal): Promise<void> => {
-    try {
-      const result = await ctx.deps.bgModules.search.listSharedSearchLinks({
-        accessMode: "public_link",
-      });
-      if (signal.aborted) {
-        return;
+  /**
+   * Reads the links of the signed-in user. When the account changes during the
+   * read, it reads again, or gives no links after a sign-out.
+   */
+  const readForCurrentUser = <Link>(
+    read: (signal: AbortSignal) => Promise<{ links: Link[] }>,
+    failureMessage: string,
+  ): Effect.Effect<{ links: Link[] }, Error> =>
+    Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const result = yield* Effect.result(cacheRead(read));
+      if (userId !== globalLogic.state.user?.id) {
+        if (globalLogic.state.hasAuthSession !== true) return { links: [] };
+        return yield* readForCurrentUser(read, failureMessage);
       }
-      ctx.setState({ sharedLinks: result.links });
-    } catch (error) {
-      throw new Error(
-        error instanceof Error ? error.message : "Failed to load shared links",
+      if (Result.isSuccess(result)) return result.success;
+      const error = result.failure;
+      return yield* Effect.fail(
+        error instanceof Error ? error : new Error(failureMessage),
       );
-    }
-  };
+    });
+
+  const fetchSharedSearchLinks = (): Effect.Effect<void, Error> =>
+    readForCurrentUser(
+      (signal) =>
+        ctx.deps.bgModules.search.listSharedSearchLinks(
+          { accessMode: "public_link" },
+          { signal },
+        ),
+      "Failed to load shared links",
+    ).pipe(Effect.map(({ links }) => ctx.setState({ sharedLinks: links })));
 
   const createSharedSearchLink = async () => {
     await ctx.executeTask("shareCreation", () =>
@@ -313,35 +332,23 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     await loadPromise;
   };
 
-  const fetchVisitedSharedSearchLinks = async (): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (ctx.getInputs().globalState.hasAuthSession !== true) {
-      ctx.setState({
-        visitedSharedLinks: [],
-      });
-      ctx.deps.globalLogic.setVisitedSharedLinks([]);
-      return;
-    }
-
-    try {
-      const result =
-        await ctx.deps.bgModules.search.listVisitedSharedSearchLinks({});
-      if (signal.aborted) {
+  const fetchVisitedSharedSearchLinks = (): Effect.Effect<void, Error> =>
+    Effect.gen(function* () {
+      const { globalLogic, bgModules } = ctx.deps;
+      if (ctx.getInputs().globalState.hasAuthSession !== true) {
+        ctx.setState({ visitedSharedLinks: [] });
+        globalLogic.setVisitedSharedLinks([]);
         return;
       }
 
-      ctx.setState({
-        visitedSharedLinks: result.links,
-      });
-      ctx.deps.globalLogic.setVisitedSharedLinks(result.links);
-    } catch (error) {
-      throw new Error(
-        error instanceof Error
-          ? error.message
-          : "Failed to load visited shared links",
+      const { links } = yield* readForCurrentUser(
+        (signal) =>
+          bgModules.search.listVisitedSharedSearchLinks({}, { signal }),
+        "Failed to load visited shared links",
       );
-    }
-  };
+      ctx.setState({ visitedSharedLinks: links });
+      globalLogic.setVisitedSharedLinks(links);
+    });
 
   const startEditingVisitedSharedLinkAlias = (
     link: VisitedSharedLinkListItem,

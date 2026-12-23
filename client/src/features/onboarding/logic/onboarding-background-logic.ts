@@ -69,7 +69,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
 
   constructor(deps: Deps) {
     super({ deps, initialState: {} });
-    this.remoteInterface = {
+    this.remoteInterface = this.createRemoteInterface({
       events: this.events,
       openOptionsPage: this.openOptionsPage,
       getCurrentOnboardingPath: this.getCurrentOnboardingPath,
@@ -88,7 +88,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       simulateUpdate: this.simulateUpdate,
       requestAutoUpdatePermission: this.requestAutoUpdatePermission,
       onAutoUpdatePermissionGranted: this.onAutoUpdatePermissionGranted,
-    };
+    });
   }
 
   getCurrentOnboardingPath = async (): Promise<OnboardingPathDoc | null> => {
@@ -523,21 +523,28 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     return this.rpcContext?.callingTabId ?? null;
   }
 
-  closeCurrentTab = async (): Promise<void> => {
+  closeCurrentTab(): Promise<void> {
     const tabId = this.rpcContext?.callingTabId;
-    if (tabId == null) {
-      return;
-    }
+    const { skipExtensionSetup, webExtAPIs } = this.deps;
+    // The web app cannot close its page. Its stand-in for the tabs API would
+    // only report the tab as closed, which stops the live updates of the page.
+    if (tabId == null || skipExtensionSetup) return Promise.resolve();
+    return Effect.runPromise(
+      Effect.tryPromise({
+        try: () => webExtAPIs.tabs.remove(tabId),
+        catch: (error) => error,
+      }),
+    );
+  }
 
-    await this.deps.webExtAPIs.tabs.remove(tabId);
-  };
-
-  requestAutoUpdatePermission = async () => {
-    await openAutoUpdatePermissionPopup({
-      webExtAPIs: this.deps.webExtAPIs,
-      tabId: this.rpcContext?.callingTabId,
-    });
-  };
+  requestAutoUpdatePermission(): Promise<void> {
+    return Effect.runPromise(
+      openAutoUpdatePermissionPopup({
+        webExtAPIs: this.deps.webExtAPIs,
+        tabId: this.rpcContext?.callingTabId,
+      }),
+    );
+  }
 
   onAutoUpdatePermissionGranted = async () => {
     // Once permission is granted, we should try to inject into all tabs that are missing the script

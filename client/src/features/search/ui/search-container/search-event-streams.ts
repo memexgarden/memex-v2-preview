@@ -212,18 +212,21 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
           includeNotes: sharedSearchScope.definition.includeNotes,
           includeChunkContext: true,
         })
-      : await ctx.deps.bgModules.search.executeSharedSearch({
-          sharedResourceId: sharedSearchScope.sharedResourceId,
-          refinement: {
-            tag_ids: params.tag_ids,
-            contentTypes: params.contentTypes,
-            timeRange: params.timeRange,
-            sortBy: params.sortBy,
-            offset: params.offset,
-            limit: params.limit,
-            includeChunkContext: true,
+      : await ctx.deps.bgModules.search.executeSharedSearch(
+          {
+            sharedResourceId: sharedSearchScope.sharedResourceId,
+            refinement: {
+              tag_ids: params.tag_ids,
+              contentTypes: params.contentTypes,
+              timeRange: params.timeRange,
+              sortBy: params.sortBy,
+              offset: params.offset,
+              limit: params.limit,
+              includeChunkContext: true,
+            },
           },
-        });
+          { signal: getSearchSignal() },
+        );
     const meta = buildFallbackSearchMeta({
       offset: params.offset,
       limit: params.limit,

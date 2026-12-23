@@ -1,65 +1,65 @@
 import { Suspense, lazy, type FC, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { ScrollToTop } from "../features/navigation/ui/scroll-to-top";
+import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,
-} from "./features/landing-page-chrome/ui";
+} from "@/features/landing-page/ui/chrome";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
-import { LandingPage } from "./features/landing-page/ui";
+import { LandingPageRoute } from "./landing-page-route";
 export { MarketingProviders } from "./marketing-providers";
 
-const DynamicComparisonPage = lazy(() =>
-  import("./features/comparison/ui/dynamic-page").then((m) => ({
-    default: m.DynamicComparisonPage,
+const ComparisonPage = lazy(() =>
+  import("@/features/app-runtime/ui/comparison-page").then((m) => ({
+    default: m.AppComparisonPage,
   })),
 );
 const DynamicDirectComparisonPage = lazy(() =>
-  import("./features/direct-comparison/ui").then((m) => ({
+  import("@/features/direct-comparison/ui").then((m) => ({
     default: m.DynamicDirectComparisonPage,
   })),
 );
 const PrivacyPage = lazy(() =>
-  import("./features/legal/ui/privacy").then((m) => ({
+  import("@/features/legal/ui/privacy").then((m) => ({
     default: m.PrivacyPage,
   })),
 );
 const TermsPage = lazy(() =>
-  import("./features/legal/ui/terms").then((m) => ({
+  import("@/features/legal/ui/terms").then((m) => ({
     default: m.TermsPage,
   })),
 );
 const BlogPostPage = lazy(() =>
-  import("./features/blog/composition").then((m) => ({
+  import("@/features/app-runtime/ui/blog-post-route").then((m) => ({
     default: m.BlogPostRoute,
   })),
 );
-const DynamicToolPage = lazy(() =>
-  import("./features/tools/ui/ssr").then((m) => ({
-    default: m.DynamicToolPage,
+const ToolPageRoute = lazy(() =>
+  import("./tool-page-route").then((m) => ({
+    default: m.ToolPageRoute,
   })),
 );
 const ToolsOverviewPage = lazy(() =>
-  import("./features/tools/ui").then((m) => ({
+  import("@/features/tools/ui").then((m) => ({
     default: m.ToolsOverviewPage,
   })),
 );
-const HighlightAnimatorTool = lazy(() =>
-  import("./features/highlight-animator/ui").then((m) => ({
-    default: m.HighlightAnimatorTool,
+const HighlightAnimatorRoute = lazy(() =>
+  import("./highlight-animator-route").then((m) => ({
+    default: m.HighlightAnimatorRoute,
   })),
 );
 const SkillDetailPage = lazy(() =>
-  import("./features/skills/ui").then((m) => ({
+  import("@/features/skills/ui").then((m) => ({
     default: m.SkillDetailPage,
   })),
 );
 const SkillsOverviewPage = lazy(() =>
-  import("./features/skills/ui").then((m) => ({
+  import("@/features/skills/ui").then((m) => ({
     default: m.SkillsOverviewPage,
   })),
 );
-const IosPreviewPage = lazy(() => import("./features/ios-preview/ui"));
+const IosPreviewPage = lazy(() => import("@/features/ios-preview/ui"));
 
 const LazyRoute: FC<{ children: ReactNode }> = ({ children }) => (
   <Suspense fallback={null}>{children}</Suspense>
@@ -103,7 +103,7 @@ export const MarketingRouteTree: FC = () => (
           element={<Navigate to={redirect.to} replace />}
         />
       ))}
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<LandingPageRoute />} />
       <Route
         path="/compare/:slug"
         element={
@@ -125,10 +125,10 @@ export const MarketingRouteTree: FC = () => (
         <Route path="/tools" element={<ToolsOverviewPage />} />
         <Route
           path="/tools/highlight-animator"
-          element={<HighlightAnimatorTool />}
+          element={<HighlightAnimatorRoute />}
         />
-        <Route path="/tools/:slug" element={<DynamicToolPage />} />
-        <Route path="/:slug" element={<DynamicComparisonPage />} />
+        <Route path="/tools/:slug" element={<ToolPageRoute />} />
+        <Route path="/:slug" element={<ComparisonPage />} />
       </Route>
       <Route
         path="/iospreview"

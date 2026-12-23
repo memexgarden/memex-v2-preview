@@ -234,22 +234,29 @@ export function createSelfHostedFunctionRuntime({
         const nestedOptions = await loadRegisteredFunctionOptions(name);
         const nestedUserId = invokeOptions?.userId ?? userId;
         const isBackgroundWorker = backgroundWorkerFunctionNames.has(name);
-        const shouldDetachSignal = !nestedReadSignal({
-          owner: detachNestedSignals ? undefined : request.signal,
+        const nestedSignal = nestedReadSignal({
+          owner:
+            invokeOptions?.signal ??
+            (detachNestedSignals ? undefined : request.signal),
           name,
           options: nestedOptions,
         });
-        const nestedRequest = shouldDetachSignal
-          ? new Request(request.url, {
-              method: request.method,
-              headers: request.headers,
-            })
-          : request;
+        const shouldDetachSignal = !nestedSignal;
+        const nestedRequest =
+          nestedSignal === request.signal
+            ? request
+            : new Request(request.url, {
+                method: request.method,
+                headers: request.headers,
+                signal: nestedSignal,
+              });
         const nestedDependencies = buildHandlerDependencies({
           dependencies,
           request: nestedRequest,
           userId: nestedUserId,
-          isServiceRequest: isBackgroundWorker,
+          // Hosted Memex makes this call with a service token. Without the same
+          // mark, the X key actions refuse a user of the MCP server.
+          isServiceRequest: isBackgroundWorker || name === "execute-action",
           authClaims: nestedUserId === userId ? authClaims : null,
           detachNestedSignals: shouldDetachSignal,
         });

@@ -211,6 +211,9 @@ test("isolated staged Railway service fails without launcher install and runs af
         name: "memex-railway-rest",
         private: true,
         type: "module",
+        // Without it, Corepack runs the newest pnpm that this machine used,
+        // and the launcher package refuses another version than its own.
+        packageManager: launcherPackage.packageManager,
         engines: { node: ">=24 <25" },
       },
       null,

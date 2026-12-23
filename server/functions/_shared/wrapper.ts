@@ -1,3 +1,4 @@
+import { backendLogger } from "~/features/core/live/backend-logger.ts";
 import { invokeHostedFunction } from "~/features/core/live/internal-invoke.ts";
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import { handleCors, withCors } from "./cors.ts";
@@ -207,7 +208,7 @@ export function createDatabaseClient() {
   if (!url || !key) {
     throw new Error("Missing MEMEX_API_URL or scoped MEMEX_SERVICE_ROLE_KEY");
   }
-  return createRoutedDatabaseClient(fetch, key);
+  return createRoutedDatabaseClient({ logger: backendLogger, fetch, key });
 }
 
 function createEdgeRuntimeDeps({
@@ -246,7 +247,7 @@ function createEdgeRuntimeDeps({
     localPublicImageFunctionBaseUrl: apiUrl,
   });
   const getServerTimestamp = () => Date.now();
-  const objects = createObjectStorageAccess(fetch);
+  const objects = createObjectStorageAccess({ logger: backendLogger, fetch });
   const createStorage = (client: SupabaseClient<EdgeDatabase>) =>
     createEdgeStorage(client, objects, getServerTimestamp);
   const storage = createStorage(db);
@@ -365,9 +366,11 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
       > = (name, input, invokeOptions) =>
         invokeHostedFunction({
           name,
-          owner: shouldCancelHandlerOnDisconnect(request, options)
-            ? request.signal
-            : undefined,
+          owner:
+            invokeOptions?.signal ??
+            (shouldCancelHandlerOnDisconnect(request, options)
+              ? request.signal
+              : undefined),
           invoke: () =>
             services.cloudFunctions.invoke(name, input, {
               headers: getForwardedFunctionInvokeHeaders({

@@ -1,12 +1,19 @@
+import { Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import type {
   AddNoteToContentInput,
   AddNoteToContentOutput,
+  DeleteContentEntityInput,
 } from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
+import {
+  deleteNoteAndQueuedSaves,
+  deletePageAndQueuedSaves,
+} from "./delete-queued-saves";
+import { setNotePrivacy } from "./note-privacy";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
@@ -133,7 +140,24 @@ export async function saveContentEntityToUserLibrary(
   });
 }
 
-export async function deleteAnnotation(
+function sendDelete(ctx: OperationContext, input: DeleteContentEntityInput) {
+  return Effect.tryPromise({
+    try: () =>
+      ctx.deps.services.cloudFunctions.callFunction(
+        "delete-content-entity",
+        input,
+      ),
+    catch: (error) => error,
+  });
+}
+
+const currentUserId = (ctx: OperationContext) =>
+  Effect.tryPromise({
+    try: () => requireCurrentUserId(ctx.deps),
+    catch: (error) => error,
+  });
+
+export function deleteAnnotation(
   ctx: OperationContext,
   {
     annotationContentId,
@@ -141,15 +165,22 @@ export async function deleteAnnotation(
     annotationContentId: string;
   },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  await ctx.deps.services.cloudFunctions.callFunction("delete-content-entity", {
-    kind: "annotation",
-    annotationId: annotationContentId,
-  });
-  ctx.events.emitDetached({
-    type: "entityDeleted",
-    entityId: annotationContentId,
-  });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      yield* deleteNoteAndQueuedSaves(ctx.deps, {
+        userId: yield* currentUserId(ctx),
+        annotationId: annotationContentId,
+        send: sendDelete(ctx, {
+          kind: "annotation",
+          annotationId: annotationContentId,
+        }),
+      });
+      ctx.events.emitDetached({
+        type: "entityDeleted",
+        entityId: annotationContentId,
+      });
+    }),
+  );
 }
 
 export async function deleteSelector(
@@ -171,44 +202,49 @@ export async function deleteSelector(
   });
 }
 
-export async function deletePage(
+export function deletePage(
   ctx: OperationContext,
   { pageId }: { pageId: string },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  const deletedPage = await ctx.deps.services.cloudFunctions.callFunction(
-    "delete-content-entity",
-    {
-      kind: "page",
-      pageId,
-    },
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const deleted = yield* deletePageAndQueuedSaves(ctx.deps, {
+        userId: yield* currentUserId(ctx),
+        pageId,
+        send: sendDelete(ctx, { kind: "page", pageId }),
+      });
+      for (const entityId of [
+        ...deleted.deletedAnnotationContentIds,
+        ...deleted.deletedSelectorContentIds,
+        pageId,
+      ]) {
+        ctx.events.emitDetached({ type: "entityDeleted", entityId });
+      }
+    }),
   );
-
-  for (const annotationId of deletedPage.deletedAnnotationContentIds) {
-    ctx.events.emitDetached({
-      type: "entityDeleted",
-      entityId: annotationId,
-    });
-  }
-  for (const selectorId of deletedPage.deletedSelectorContentIds) {
-    ctx.events.emitDetached({
-      type: "entityDeleted",
-      entityId: selectorId,
-    });
-  }
-  ctx.events.emitDetached({ type: "entityDeleted", entityId: pageId });
 }
 
-export async function setAnnotationPrivate(
+export function setAnnotationPrivate(
   ctx: OperationContext,
   params: {
     annotationId: string;
     isPrivate: boolean;
   },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  await ctx.deps.services.cloudFunctions.callFunction(
-    "set-annotation-private",
-    params,
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      yield* setNotePrivacy(ctx.deps, {
+        ...params,
+        userId: yield* currentUserId(ctx),
+        send: Effect.tryPromise({
+          try: () =>
+            ctx.deps.services.cloudFunctions.callFunction(
+              "set-annotation-private",
+              params,
+            ),
+          catch: (error) => error,
+        }),
+      });
+    }),
   );
 }

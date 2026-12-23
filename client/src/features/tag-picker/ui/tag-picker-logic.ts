@@ -181,7 +181,7 @@ export class TagPickerLogic extends Logic<
   /** Prefix of the row element ids, unique per picker, for the search field's `aria-activedescendant`. */
   readonly rowElementIdPrefix = `tag-picker-${++nextTagPickerListId}`;
   /** Timers, request counters and DOM elements that the operation functions use. */
-  private readonly runtime = createTagPickerRuntime();
+  private readonly runtime = createTagPickerRuntime(() => this.signal);
   private treeMutationTaskQueue = new TaskQueue();
   private persistenceTaskQueue = new TaskQueue();
   // The tree mutation queue is ONLY for tree structure mutations (move, reorder, create in folder, rename, delete)

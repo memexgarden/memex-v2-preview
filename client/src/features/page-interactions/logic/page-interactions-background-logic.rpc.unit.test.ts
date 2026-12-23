@@ -4,123 +4,16 @@ import {
   json,
   setUpCloudFunctionsService,
 } from "@/features/cloud-functions/services/test-fixtures/cloud-functions-service-setup";
-import type { CommonClientServices } from "@/features/core/live/services/types";
-import { createOutbox } from "./test-save-outbox";
+import {
+  CONTENT_ID,
+  makePageInteractionsRpc as make,
+} from "./test-page-interactions-rpc";
 import type { PageInteractionsEvent } from "./types";
-import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
 import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/utils/transports/web-extension-server";
 import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
 
-const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
-
-function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
-  const getTab = vi.fn(async (id: number) => ({
-    id,
-    url: "https://x.com/a/status/12345",
-  }));
-  const preview = vi.fn(async (_tab?: number) => ({
-    supportedTabs: [],
-    unsupportedTabs: [],
-  }));
-  const callFunction = vi.fn<(...args: unknown[]) => Promise<unknown>>(
-    async () => {
-      throw new Error("offline");
-    },
-  );
-  const user = { uid: "u" };
-  const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
-  const session = { accessToken: "t" };
-  const getCurrentSession = vi.fn(
-    async (): Promise<typeof session | null> => session,
-  );
-  const captureError = vi.fn();
-  const outbox = createOutbox();
-  const upsert = vi.fn(async (..._a: any[]) => undefined);
-  const stop = vi.fn();
-  const start = vi.fn();
-  let tabRemoved: any;
-  const on = () => () => () => undefined;
-  let found = 0;
-  const existing = {
-    id: CONTENT_ID,
-    type: "twitter",
-    tag_ids: [],
-    external_id: "12345",
-  };
-  const deps: any = {
-    services: {
-      auth: {
-        getCurrentUser,
-        getCurrentSession,
-        getCurrentUserWithAccessToken: async () => ({
-          user: { uid: "u" },
-          accessToken: "t",
-        }),
-      },
-      cloudFunctions: cloudFunctions ?? { callFunction, call: callFunction },
-      errorHandling: { captureError },
-      runtimeConfig: { publicOrigin: "o" },
-      contentChangesRealtime: { start, stop },
-      contentProcessingRealtime: {},
-      pageInteractions: { getCurrentWindowTabImportPreview: preview },
-      logger: { error: vi.fn() },
-    },
-    storage: {
-      pageInteractions: {
-        findContentEntityId: async () => null,
-        findPageEntityByExternalId: async (_id: string, o: any) =>
-          "includeFullText" in o ? existing : (found++, null),
-        findContentInUserLibraryByExternalId: async () => existing,
-        upsertFailedUrlInboxEntry: upsert,
-      },
-      failedUrlInbox: new Proxy({}, { get: () => upsert }),
-      saveOutbox: outbox.storage,
-    },
-    contentScriptRpcClient: () => ({
-      lifecycle: {
-        checkLoaded: async () => {
-          throw new Error("closed");
-        },
-      },
-    }),
-    browser: {
-      getTab,
-      onHistoryStateUpdated: on(),
-      onTabUpdated: on(),
-      onNavigationCommitted: on(),
-      onRuntimeMessage: on(),
-      onTabRemoved: (cb: any) => {
-        tabRemoved = cb;
-        return () => undefined;
-      },
-      onRepeatingAlarm: () => () => undefined,
-      createRepeatingAlarm: vi.fn(),
-      getRuntimeId: () => "r",
-    },
-    recentlyUsedTagsStorage: {
-      getTagIds: async () => [],
-      setTagIds: async () => undefined,
-    },
-  };
-  return {
-    logic: new PageInteractionsBackgroundLogic(deps),
-    callFunction,
-    getCurrentUser,
-    user,
-    getCurrentSession,
-    session,
-    captureError,
-    outbox,
-    getTab,
-    preview,
-    upsert,
-    start,
-    stop,
-    closeTab: (id: number) => tabRemoved(id),
-  };
-}
 function viaPort(module: any, disconnect?: AbortSignal) {
   const t = new DirectRpcTransport();
   createRpcServer(t, { pageInteractions: module } as any);

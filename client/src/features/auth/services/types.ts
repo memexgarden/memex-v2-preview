@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AuthSecondFactorChallenge,
   AuthSecondFactorVerification,
@@ -83,6 +84,11 @@ export interface MemexAuthClientServiceInterface {
   handleRejectedSession(accessToken: string): Promise<void>;
 }
 
+export interface SignInLinkServiceInterface {
+  /** Consumes a one-time sign-in link token and returns the new session it grants. */
+  exchange(token: string): Effect.Effect<AuthSessionPayload, unknown>;
+}
+
 export interface McpAppSessionServiceInterface {
   confirmAccount(currentUserId: string | null): Promise<void>;
   notify(
@@ -160,10 +166,11 @@ export interface ChatgptLoginStatus {
 
 export interface ChatgptLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<ChatgptLoginStatus>;
-  getStatus(): Promise<ChatgptLoginStatus>;
-  complete(): Promise<void>;
-  cancel(): Promise<void>;
+  start(): Effect.Effect<ChatgptLoginStatus, unknown>;
+  getStatus(): Effect.Effect<ChatgptLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
+  cancel(): Effect.Effect<void, unknown>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 
@@ -182,11 +189,12 @@ export interface ClaudeLoginStatus {
 
 export interface ClaudeLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<ClaudeLoginStatus>;
-  getStatus(): Promise<ClaudeLoginStatus>;
-  submitCode(code: string): Promise<ClaudeLoginStatus>;
-  complete(): Promise<void>;
-  cancel(): Promise<void>;
+  start(): Effect.Effect<ClaudeLoginStatus, unknown>;
+  getStatus(): Effect.Effect<ClaudeLoginStatus, unknown>;
+  submitCode(code: string): Effect.Effect<ClaudeLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
+  cancel(): Effect.Effect<void, unknown>;
   open(url: string): void;
 }
 
@@ -205,10 +213,11 @@ export interface GrokLoginStatus {
 
 export interface GrokLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<GrokLoginStatus>;
-  getStatus(): Promise<GrokLoginStatus>;
-  complete(): Promise<void>;
-  cancel(): Promise<void>;
+  start(): Effect.Effect<GrokLoginStatus, unknown>;
+  getStatus(): Effect.Effect<GrokLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
+  cancel(): Effect.Effect<void, unknown>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 
@@ -229,4 +238,29 @@ export interface AuthPageBuildConfig {
 
 export interface NativeAuthBridgeServiceInterface {
   postMessage(message: string): Promise<void>;
+}
+
+export type OAuthAuthorizationRequest = {
+  client_id: string;
+  redirect_uri: string;
+  response_type: "code";
+  state?: string;
+  scope?: string;
+  code_challenge: string;
+  code_challenge_method: "S256";
+  resource?: string;
+};
+
+export interface OAuthRelayServiceInterface {
+  lookupClient(params: {
+    endpoint: string;
+    clientId: string;
+    redirectUri: string;
+    signal?: AbortSignal;
+  }): Promise<Response>;
+  authorize(params: {
+    endpoint: string;
+    accessToken: string;
+    authorizationRequest: OAuthAuthorizationRequest;
+  }): Promise<Response>;
 }

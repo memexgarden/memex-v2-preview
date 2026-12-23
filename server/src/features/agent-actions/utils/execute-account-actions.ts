@@ -22,7 +22,7 @@ const ACCOUNT_ACTION_IDS = new Set<MemexActionId>([
   "settings.update",
   "settings.update_blocklist",
   "billing.checkout",
-  "content.get",
+  "library.get_content",
   "account.create_api_key",
 ]);
 
@@ -49,17 +49,15 @@ function executeAccountAction({
 }): Effect.Effect<unknown, unknown> {
   switch (actionId) {
     case "x.credentials.status":
-      return tryPromise(() =>
-        deps.twitterWorkflow.credentialSetup.status(input, deps.userId),
-      );
+      return deps.twitterWorkflow.credentialSetup.status(input, deps.userId);
     case "x.credentials.prepare":
-      return tryPromise(() =>
-        deps.twitterWorkflow.credentialSetup.prepare(input, deps.userId),
-      ).pipe(Effect.uninterruptible);
+      return deps.twitterWorkflow.credentialSetup
+        .prepare(input, deps.userId)
+        .pipe(Effect.uninterruptible);
     case "x.credentials.save":
-      return tryPromise(() =>
-        deps.twitterWorkflow.credentialSetup.save(input, deps),
-      ).pipe(Effect.uninterruptible);
+      return deps.twitterWorkflow.credentialSetup
+        .save(input, deps)
+        .pipe(Effect.uninterruptible);
     case "settings.get":
       return tryPromise(() =>
         getSafeSettings(
@@ -97,7 +95,7 @@ function executeAccountAction({
           },
         }),
       ).pipe(Effect.uninterruptible);
-    case "content.get":
+    case "library.get_content":
       return tryPromise(() =>
         invoke({
           deps,

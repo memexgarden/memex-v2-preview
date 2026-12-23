@@ -41,13 +41,23 @@ export const useResultCardInteractionHandlers = ({
   ReturnType<typeof useResultCardShellState> &
   ReturnType<typeof useResultCardShrinkLayout> &
   ReturnType<typeof resolveResultCardContentProps>) => {
-  // Effect: document "click" listener that swallows the click under the mobile action sheet while it is open.
+  // Effect: document listeners that swallow the click of the press that closes the mobile action sheet.
   useEffect(() => {
     if (!shouldInstallUnderlyingClickSuppressor) {
       return;
     }
+    document.addEventListener(
+      "pointerdown",
+      logic.disarmUnderlyingClickSuppression,
+      true,
+    );
     document.addEventListener("click", logic.suppressUnderlyingClick, true);
     return () => {
+      document.removeEventListener(
+        "pointerdown",
+        logic.disarmUnderlyingClickSuppression,
+        true,
+      );
       document.removeEventListener(
         "click",
         logic.suppressUnderlyingClick,

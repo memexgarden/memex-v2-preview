@@ -56,9 +56,13 @@ export interface AgentActionsLogicInterface {
 
 /** The chat thread actions of the user of one request. */
 export interface AgentRuntimeActionsLogicInterface {
-  listThreads(options?: AgentThreadListOptions): Promise<ChatThreadEntity[]>;
-  getThread(threadId: string): Promise<ChatThreadEntity | null>;
-  listThreadReferences(threadId: string): Promise<ContentEntity[]>;
+  listThreads(
+    options?: AgentThreadListOptions,
+  ): Effect.Effect<ChatThreadEntity[], unknown>;
+  getThread(threadId: string): Effect.Effect<ChatThreadEntity | null, unknown>;
+  listThreadReferences(
+    threadId: string,
+  ): Effect.Effect<ContentEntity[], unknown>;
   deleteThread(threadId: string): Promise<{ deleted: boolean }>;
 }
 

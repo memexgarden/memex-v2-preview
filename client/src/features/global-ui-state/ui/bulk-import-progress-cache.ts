@@ -28,8 +28,14 @@ export type CachedSaveContentBulkImportProgressJob = {
   createdAt: number;
 };
 
+/** A change of the stored jobs of one account, which need not be signed in. */
+export type StoredBulkImportProgressChange =
+  | { userId: string | undefined; requestIds: Set<string> }
+  | { userId: string; job: CachedSaveContentBulkImportProgressJob };
+
 export type CachedSaveContentBulkImportProgressState = {
   version: typeof SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION;
+  userId?: string;
   jobs: CachedSaveContentBulkImportProgressJob[];
 };
 
@@ -144,9 +150,15 @@ export function normalizeCachedSaveContentBulkImportProgressState(
     return normalizedJob ? [normalizedJob] : [];
   });
 
+  const userId =
+    typeof record.userId === "string" && record.userId.trim().length > 0
+      ? record.userId
+      : undefined;
+
   return jobs.length > 0
     ? {
         version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
+        ...(userId ? { userId } : {}),
         jobs,
       }
     : null;

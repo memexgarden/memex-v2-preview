@@ -11,10 +11,10 @@ import {
   addDemoContentEntities,
   addDemoReferences,
   createDemoAnnotationEntity,
-  createDemoTagEntity,
   toDemoSelectorSaveResult,
 } from "./shadow-store";
 import type { DemoShadowBackgroundLogic } from "../logic/demo-shadow-background-logic";
+import { createDemoTagEntity } from "../types";
 import type { DemoPageServiceInterface } from "../services/types";
 import {
   getDemoEntityByExternalId,
