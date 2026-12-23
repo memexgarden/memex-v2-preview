@@ -145,7 +145,6 @@ export class LibraryPageObject {
     return this.#screen.getByText("End of results", { exact: true });
   }
 
-  /** What the results show when the connection of a search ends early. */
   get searchError(): Locator {
     return this.#screen.getByText("Search stream closed before completion", {
       exact: true,
