@@ -64,11 +64,13 @@ it("saves the library entry once when the database rejects the first tag write",
   ]);
   onTestFinished(() => consoleCalls.restore());
   const app = await setup();
+  const rejected = app.holdNext("user_content_entity_tags");
   const outcome = app.attach();
   // The tag is missing, so the foreign key rejects the first write.
-  await vi.waitFor(() => expect(app.tagWrites()).toBe(1));
+  await rejected.reached;
   expect(await app.storedTagIds()).toEqual([]);
   await app.storeTag();
+  rejected.release();
 
   await outcome;
 
