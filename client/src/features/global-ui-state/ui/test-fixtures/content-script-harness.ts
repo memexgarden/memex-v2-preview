@@ -154,6 +154,7 @@ export async function setupContentScriptLogicTest(options: {
     },
     pageInteractions: {
       setBadgeText: async () => undefined,
+      getAutoTaggingRules: async () => [],
       getReferencesForContentId: async () => ({
         contentEntities: [],
         tagEntities: [],
@@ -216,10 +217,12 @@ export async function setupContentScriptLogicTest(options: {
     logger,
   };
   const unmountCalls: string[] = [];
+  // Both servers register an auth module. Keep their RPC routes separate.
+  const logicRpcTransport = new DirectRpcTransport();
   const logic = new ContentScriptGlobalUILogic({
     services,
     bgModules,
-    rpcTransport,
+    rpcTransport: logicRpcTransport,
     createPluginFactories: createGlobalUIPluginFactories,
     ...(options.pageHelperMode ? { pageHelperMode: true } : {}),
     initialInputs: {
@@ -238,6 +241,7 @@ export async function setupContentScriptLogicTest(options: {
     await logic.cleanup();
     disposeRpcServer();
     rpcTransport.destroy();
+    logicRpcTransport.destroy();
     setCurrentPageUrl(null);
   });
   if (options.initialize !== false) {
