@@ -44,6 +44,15 @@ export default defineConfig({
     ],
   },
   test: {
+    alias: [
+      {
+        find: /^obsidian$/,
+        replacement: resolve(
+          __dirname,
+          "touchpoints/obsidian/test-obsidian-host.ts",
+        ),
+      },
+    ],
     name: "app",
     globals: true,
     environment: "node",

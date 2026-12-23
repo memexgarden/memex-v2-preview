@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ObsidianRuntime } from "../../../../touchpoints/obsidian/runtime";
 import type { ObsidianSidebarSurfaceProps } from "../../../../touchpoints/obsidian/sidebar-surface";
@@ -37,8 +39,8 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
     syncError: string | null;
   }
 > {
-  private initialStateRequest = new LatestRequest(this.signal);
-  private runtimeStateRequest = new LatestRequest(this.signal);
+  private readonly initialStateRequest = new LatestRequest(() => this.signal);
+  private readonly runtimeStateRequest = new LatestRequest(() => this.signal);
   readonly embedUrl = getObsidianSidebarEmbedUrl(
     this.deps.runtime.sidebarBaseUrl,
   );
@@ -69,13 +71,34 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    this.initialStateRequest = new LatestRequest(this.signal);
-    this.runtimeStateRequest = new LatestRequest(this.signal);
-    void this.deps.runtime.ensureContext();
+    if (
+      this.state.initializeHostState === "running" ||
+      this.state.syncState === "running"
+    ) {
+      this.setState({
+        initializeHostState:
+          this.state.initializeHostState === "running"
+            ? "pristine"
+            : this.state.initializeHostState,
+        syncState:
+          this.state.syncState === "running"
+            ? "pristine"
+            : this.state.syncState,
+      });
+    }
+    const signal = this.signal;
     this.registerCleanup(this.connect());
     this.registerCleanup(
       this.deps.runtime.subscribeState(() => {
-        void this.syncRuntimeStateToIframe();
+        void this.syncRuntimeStateToIframe().catch((error) => {
+          if (signal.aborted) {
+            return;
+          }
+          this.deps.runtime.reportSidebarError(
+            error,
+            "Memex could not update the sidebar.",
+          );
+        });
       }),
     );
   }
@@ -84,29 +107,71 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
     this.controllerRef.current?.postMessage(message);
   };
 
-  sendInitialHostState = async () => {
+  sendInitialHostState = (): Promise<void> =>
+    this.runInitialHostState().then(() => undefined);
+
+  private async runInitialHostState(): Promise<boolean> {
+    this.runtimeStateRequest.cancel();
     const signal = this.initialStateRequest.start();
+    if (signal.aborted) {
+      return false;
+    }
     this.setState({
       initializeHostState: "running",
       initializeHostError: null,
     });
-    try {
-      await this.deps.runtime.ensureContext();
+    const outcome = await runTask({
+      name: "initializeHost",
+      signal,
+      deps: this.deps,
+      task: () => this.sendInitialHostStateEffect(signal),
+    });
+    if (
+      signal.aborted ||
+      this.signal.aborted ||
+      outcome.kind === "interrupted"
+    ) {
+      return false;
+    }
+    if (outcome.kind === "success") {
+      this.setState({ initializeHostState: "success" });
+      return true;
+    }
+    const error =
+      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+    this.setState({
+      initializeHostState: "error",
+      initializeHostError: outcome.message,
+    });
+    throw error;
+  }
+
+  private sendInitialHostStateEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.deps.runtime.ensureContextEffect(signal);
       if (signal.aborted) return;
-      const runtimeState = this.deps.runtime.getStateSnapshot();
+      const { user, hasAuthSession, colorTheme } =
+        this.deps.runtime.getStateSnapshot();
 
       this.postHostMessage({
         type: "memex:host:init",
         bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
-        theme: runtimeState.colorTheme,
+        theme: colorTheme,
         baseUrl: this.deps.runtime.sidebarBaseUrl,
         hostEnvironment: "obsidian",
         featureFlags: FEATURE_FLAGS,
       });
 
-      const session = await this.deps.runtime.getAuthSession();
+      const session = yield* this.deps.runtime.getAuthSessionEffect(signal);
       if (signal.aborted) return;
-
+      const current = this.deps.runtime.getStateSnapshot();
+      if (
+        current.user?.id !== user?.id ||
+        current.hasAuthSession !== hasAuthSession
+      )
+        return;
       this.postHostMessage({
         type: "memex:host:auth-session",
         bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
@@ -114,33 +179,56 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
       });
 
       this.syncStateRef.current = {
-        theme: runtimeState.colorTheme,
+        theme: current.colorTheme,
         authFingerprint:
           session != null
-            ? `${runtimeState.user?.id ?? ""}:${runtimeState.hasAuthSession === true}`
+            ? `${user?.id ?? ""}:${hasAuthSession === true}`
             : null,
       };
-      this.setState({ initializeHostState: "success" });
-    } catch (error) {
-      if (!signal.aborted)
-        this.setState({
-          initializeHostState: "error",
-          initializeHostError:
-            error instanceof Error ? error.message : String(error),
-        });
-      throw error;
-    }
-  };
+    });
+  }
 
-  syncRuntimeStateToIframe = async () => {
+  syncRuntimeStateToIframe = async (): Promise<void> => {
     const controller = this.controllerRef.current;
     if (!controller?.ready()) {
       return;
     }
 
     const signal = this.runtimeStateRequest.start();
+    if (signal.aborted) {
+      return;
+    }
     this.setState({ syncState: "running", syncError: null });
-    try {
+    const outcome = await runTask({
+      name: "sync",
+      signal,
+      deps: this.deps,
+      task: () => this.syncRuntimeStateToIframeEffect(signal),
+    });
+    if (
+      signal.aborted ||
+      this.signal.aborted ||
+      outcome.kind === "interrupted"
+    ) {
+      return;
+    }
+    if (outcome.kind === "success") {
+      this.setState({ syncState: "success" });
+      return;
+    }
+    const error =
+      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+    this.setState({
+      syncState: "error",
+      syncError: outcome.message,
+    });
+    throw error;
+  };
+
+  private syncRuntimeStateToIframeEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
       const runtimeState = this.deps.runtime.getStateSnapshot();
       const previousState = this.syncStateRef.current;
 
@@ -153,6 +241,10 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
             theme: runtimeState.colorTheme,
           },
         });
+        this.syncStateRef.current = {
+          ...this.syncStateRef.current,
+          theme: runtimeState.colorTheme,
+        };
       }
 
       const authFingerprint =
@@ -163,7 +255,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
       if (authFingerprint !== previousState.authFingerprint) {
         const session =
           runtimeState.hasAuthSession === true
-            ? await this.deps.runtime.getAuthSession()
+            ? yield* this.deps.runtime.getAuthSessionEffect(signal)
             : null;
         if (signal.aborted) return;
         this.postHostMessage({
@@ -177,18 +269,16 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         theme: runtimeState.colorTheme,
         authFingerprint,
       };
-      this.setState({ syncState: "success" });
-    } catch (error) {
-      if (!signal.aborted)
-        this.setState({
-          syncState: "error",
-          syncError: error instanceof Error ? error.message : String(error),
-        });
-      throw error;
-    }
-  };
+    });
+  }
+
+  private cancelDisplayRequests(): void {
+    this.initialStateRequest.cancel();
+    this.runtimeStateRequest.cancel();
+  }
 
   handleIframeLoad = () => {
+    this.cancelDisplayRequests();
     this.controllerRef.current?.handleIframeLoad();
   };
 
@@ -200,6 +290,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
 
     if (controller != null) {
       if (this.iframeRef.current != null) {
+        this.cancelDisplayRequests();
         controller.detach();
       }
       if (node != null) {
@@ -212,29 +303,27 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
 
   /** Starts the iframe bridge; the callbacks are read when they are needed. */
   private connect(): () => void {
+    const signal = this.signal;
     const controller = this.deps.runtime.sidebarBridge.createConnection({
       iframeOrigin: this.iframeOrigin,
       bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
       onReady: () => {
-        void this.sendInitialHostState()
-          .then(() => {})
-          .then(() => {
+        void this.runInitialHostState()
+          .then((completed) => {
             if (
-              !this.signal.aborted &&
+              completed &&
+              !signal.aborted &&
               this.controllerRef.current === controller
             ) {
               this.currentInputs.onHostBridgeReady?.(this.postHostMessage);
             }
           })
           .catch((error) => {
-            if (
-              this.signal.aborted ||
-              this.controllerRef.current !== controller
-            )
+            if (signal.aborted || this.controllerRef.current !== controller)
               return;
-            this.deps.runtime.logger.warn(
-              "[Memex Obsidian] Failed to initialize hosted dashboard state",
-              { error },
+            this.deps.runtime.reportSidebarError(
+              error,
+              "Memex could not load the sidebar.",
             );
           });
       },
@@ -278,8 +367,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
     }
 
     return () => {
-      this.initialStateRequest.cancel();
-      this.runtimeStateRequest.cancel();
+      this.cancelDisplayRequests();
       controller.detach();
       this.controllerRef.current = null;
       this.currentInputs.onHostBridgeClosed?.();

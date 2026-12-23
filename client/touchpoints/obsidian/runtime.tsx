@@ -1,3 +1,5 @@
+import { Notice } from "obsidian";
+import { Deferred, Effect, Exit, Scope } from "effect";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
@@ -29,6 +31,7 @@ import {
 } from "@/features/core/live/ui/context-provider";
 import type { UITheme } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { OBSIDIAN_INLINE_RESULT_CARD_ICONS } from "./inline-result-card-icons";
+import { isScopeClosed, runObsidianEffect } from "./obsidian-resource-scope";
 
 export interface ObsidianRuntimeContextValue extends Omit<
   OptionsContextType,
@@ -44,17 +47,22 @@ export interface ObsidianRuntimeOptions {
   sidebarBridge: ObsidianSidebarBridgeServiceInterface;
   resolveRuntimeUrl?: (path: string) => string | null;
   initialTheme?: UITheme;
+  setupContext?: () => Promise<OptionsContextType>;
+  disposeContext?: (context: OptionsContextType) => void;
 }
 
 export class ObsidianRuntime {
   readonly logger: LoggerServiceInterface = new ConsoleLoggerService({
     minLevel: "debug",
   });
-  private contextPromise: Promise<OptionsContextType> | null = null;
+  private runtimeScope: Scope.Closeable | null = null;
+  private contextDeferred: Deferred.Deferred<
+    OptionsContextType,
+    unknown
+  > | null = null;
   private context: OptionsContextType | null = null;
   private contextValue: ObsidianRuntimeContextValue | null = null;
   private stateListeners = new Set<() => void>();
-  private unsubscribeGlobalState: (() => void) | null = null;
   private hostTheme: UITheme;
   readonly externalUrls: ObsidianExternalUrlServiceInterface;
 
@@ -71,59 +79,128 @@ export class ObsidianRuntime {
     return this.options.sidebarBridge;
   }
 
-  async ensureContext(): Promise<OptionsContextType> {
-    if (this.context != null) {
-      return this.context;
-    }
-    if (this.contextPromise == null) {
-      const pendingContext = this.createContext();
-      this.contextPromise = pendingContext;
-      try {
-        return await pendingContext;
-      } finally {
-        if (this.contextPromise === pendingContext) {
-          this.contextPromise = null;
-        }
+  ensureContextEffect(
+    signal?: AbortSignal,
+  ): Effect.Effect<OptionsContextType, unknown> {
+    return Effect.suspend(() => {
+      if (signal?.aborted) return Effect.interrupt;
+      if (this.context != null) {
+        return Effect.succeed(this.context);
       }
-    }
-    return this.contextPromise;
+      if (this.contextDeferred != null) {
+        return Deferred.await(this.contextDeferred);
+      }
+
+      const scope = (this.runtimeScope ??= Scope.makeUnsafe());
+      const deferred = Deferred.makeUnsafe<OptionsContextType, unknown>();
+      this.contextDeferred = deferred;
+
+      const load = this.createContextEffect(scope, deferred).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            if (Exit.isFailure(exit) && this.contextDeferred === deferred) {
+              this.contextDeferred = null;
+            }
+          }),
+        ),
+        Deferred.into(deferred),
+      );
+
+      // Fork into the runtime scope so closing one pane keeps shared
+      // initialization running until the plugin unloads.
+      return Effect.forkIn(load, scope, { startImmediately: true }).pipe(
+        Effect.andThen(Deferred.await(deferred)),
+      );
+    });
   }
 
-  private async createContext(): Promise<OptionsContextType> {
-    const context = await setupWebPlatformContext({
-      disableExtensionAuthSync: true,
-      disableSystemThemeDetection: true,
-      disablePersistedThemeBootstrap: true,
-      disableDocumentThemeBootstrap: true,
-      initialTheme: this.hostTheme,
-      resolveRuntimeUrl: this.options.resolveRuntimeUrl,
-      inlineIcons: OBSIDIAN_INLINE_RESULT_CARD_ICONS,
+  ensureContext(): Promise<OptionsContextType> {
+    return runObsidianEffect(this.ensureContextEffect());
+  }
+
+  private createContextEffect(
+    scope: Scope.Closeable,
+    deferred: Deferred.Deferred<OptionsContextType, unknown>,
+  ): Effect.Effect<OptionsContextType, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const disposeContext =
+        this.options.disposeContext ?? disposeUIFrontendRuntime;
+      const releaseContext = (context: OptionsContextType) =>
+        Effect.tryPromise({
+          try: async () => {
+            disposeContext(context);
+            await context.globalLogic.cleanup();
+          },
+          catch: () => undefined,
+        }).pipe(Effect.ignore);
+
+      const context = yield* Effect.tryPromise({
+        try: (signal) =>
+          (this.options.setupContext != null
+            ? this.options.setupContext()
+            : setupWebPlatformContext({
+                disableExtensionAuthSync: true,
+                disableSystemThemeDetection: true,
+                disablePersistedThemeBootstrap: true,
+                disableDocumentThemeBootstrap: true,
+                initialTheme: this.hostTheme,
+                resolveRuntimeUrl: this.options.resolveRuntimeUrl,
+                inlineIcons: OBSIDIAN_INLINE_RESULT_CARD_ICONS,
+              })
+          ).then(async (resolved) => {
+            // setupWebPlatformContext cannot cancel mid-flight; release late results on dispose.
+            if (
+              signal.aborted ||
+              isScopeClosed(scope) ||
+              this.contextDeferred !== deferred
+            ) {
+              disposeContext(resolved);
+              await resolved.globalLogic.cleanup().catch(() => undefined);
+              throw signal.reason ?? new Error("Obsidian runtime disposed");
+            }
+            return resolved;
+          }),
+        catch: (error) => error,
+      });
+
+      if (isScopeClosed(scope) || this.contextDeferred !== deferred) {
+        yield* releaseContext(context);
+        return yield* Effect.interrupt;
+      }
+
+      yield* Effect.tryPromise({
+        try: () => context.globalLogic.initialize(),
+        catch: (error) => error,
+      }).pipe(Effect.onError(() => releaseContext(context)));
+
+      if (isScopeClosed(scope) || this.contextDeferred !== deferred) {
+        yield* releaseContext(context);
+        return yield* Effect.interrupt;
+      }
+
+      this.applyHostColorThemeToContext(context);
+      const unsubscribe = context.globalLogic.subscribe(() => {
+        for (const listener of this.stateListeners) {
+          listener();
+        }
+      });
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          unsubscribe();
+          if (this.context === context) {
+            this.context = null;
+            this.contextValue = null;
+          }
+        }).pipe(Effect.andThen(releaseContext(context))),
+      );
+      this.context = context;
+      return context;
     });
-
-    try {
-      await context.globalLogic.initialize();
-    } catch (error) {
-      disposeUIFrontendRuntime(context);
-      throw error;
-    }
-    this.applyHostColorThemeToContext(context);
-    this.attachStateListener(context);
-    this.context = context;
-
-    return context;
   }
 
   private applyHostColorThemeToContext(context: OptionsContextType): void {
     context.globalLogic.applyHostColorTheme(this.hostTheme);
-  }
-
-  private attachStateListener(context: OptionsContextType): void {
-    const logic = context.globalLogic;
-    this.unsubscribeGlobalState = logic.subscribe(() => {
-      for (const listener of this.stateListeners) {
-        listener();
-      }
-    });
   }
 
   getContextValue(): ObsidianRuntimeContextValue {
@@ -173,50 +250,111 @@ export class ObsidianRuntime {
     });
   }
 
-  async completeOAuthFromCallbackUrl(
+  completeOAuthFromCallbackUrlEffect(
+    callbackUrl: string,
+    provider: OAuthProviderId = "google",
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      if (
+        !this.options.pendingSignIn.take(
+          new URL(callbackUrl).searchParams.get(OBSIDIAN_SIGN_IN_QUERY_PARAM),
+        )
+      ) {
+        return Effect.fail(
+          new Error(
+            "This sign-in was not started from Obsidian, or it expired. Start the login again.",
+          ),
+        );
+      }
+      // Rule W: accepted OAuth session completion finishes cleanly.
+      return Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const context = yield* this.ensureContextEffect();
+          yield* Effect.tryPromise({
+            try: () =>
+              context.bgModules.auth.completeOAuthFromCallbackUrl(
+                callbackUrl,
+                provider,
+              ),
+            catch: (error) => error,
+          });
+          yield* Effect.tryPromise({
+            try: () => context.bgModules.auth.confirmAuth(),
+            catch: (error) => error,
+          });
+        }),
+      );
+    });
+  }
+
+  completeOAuthFromCallbackUrl(
     callbackUrl: string,
     provider: OAuthProviderId = "google",
   ): Promise<void> {
-    if (
-      !this.options.pendingSignIn.take(
-        new URL(callbackUrl).searchParams.get(OBSIDIAN_SIGN_IN_QUERY_PARAM),
-      )
-    ) {
-      throw new Error(
-        "This sign-in was not started from Obsidian, or it expired. Start the login again.",
-      );
-    }
-    const context = await this.ensureContext();
-    await context.bgModules.auth.completeOAuthFromCallbackUrl(
-      callbackUrl,
-      provider,
+    return runObsidianEffect(
+      this.completeOAuthFromCallbackUrlEffect(callbackUrl, provider),
     );
-    await context.bgModules.auth.confirmAuth();
   }
 
-  async getAuthSession(): Promise<AuthSessionPayload | null> {
-    const context = await this.ensureContext();
-
-    try {
-      return await context.bgModules.auth.refreshIdToken();
-    } catch {
-      return null;
-    }
+  reportSidebarError(error: unknown, context: string): Notice {
+    this.context?.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
+    });
+    return new Notice(context);
   }
 
-  async dispose(): Promise<void> {
-    this.stateListeners.clear();
-    this.unsubscribeGlobalState?.();
-    this.unsubscribeGlobalState = null;
+  getAuthSessionEffect(
+    signal?: AbortSignal,
+  ): Effect.Effect<AuthSessionPayload | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const context = yield* this.ensureContextEffect(signal);
+      if (signal?.aborted) return yield* Effect.interrupt;
+      return yield* Effect.tryPromise({
+        try: () => context.bgModules.auth.refreshIdToken(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) => {
+          if (!signal?.aborted)
+            this.reportSidebarError(
+              error,
+              "Memex could not refresh the sidebar session.",
+            );
+          return Effect.succeed(null);
+        }),
+      );
+    });
+  }
 
-    if (this.context != null) {
-      disposeUIFrontendRuntime(this.context);
-      await this.context.globalLogic.cleanup();
-    }
+  getAuthSession(): Promise<AuthSessionPayload | null> {
+    return runObsidianEffect(this.getAuthSessionEffect());
+  }
 
-    this.context = null;
-    this.contextValue = null;
-    this.contextPromise = null;
+  disposeEffect(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const scope = this.runtimeScope;
+      this.runtimeScope = null;
+      this.contextDeferred = null;
+      this.stateListeners.clear();
+      if (scope == null) {
+        this.context = null;
+        this.contextValue = null;
+        return Effect.void;
+      }
+      return Scope.close(scope, Exit.void).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.context = null;
+            this.contextValue = null;
+          }),
+        ),
+      );
+    });
+  }
+
+  dispose(): Promise<void> {
+    return runObsidianEffect(this.disposeEffect());
   }
 }
 

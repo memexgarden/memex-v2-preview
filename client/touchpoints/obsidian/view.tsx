@@ -1,4 +1,6 @@
+import { Effect, Scope } from "effect";
 import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ObsidianResourceScope } from "./obsidian-resource-scope";
 import type { ObsidianRuntime } from "./runtime";
 import type { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
 import {
@@ -9,10 +11,13 @@ import {
 export const MEMEX_OBSIDIAN_VIEW_TYPE = "memex-sidebar";
 
 export class MemexSidebarView extends ItemView {
+  private readonly paneScope = new ObsidianResourceScope();
+
   constructor(
     leaf: WorkspaceLeaf,
     private readonly runtime: ObsidianRuntime,
     private readonly sidebarSessionCache: ObsidianSidebarSessionCache,
+    private readonly pluginScope?: Scope.Scope,
   ) {
     super(leaf);
   }
@@ -26,12 +31,24 @@ export class MemexSidebarView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
-    await this.runtime.ensureContext();
-    this.sidebarSessionCache.attach(this.contentEl);
+    const scope = this.paneScope.open(this.pluginScope);
+    await this.paneScope.runScoped(
+      scope,
+      Effect.gen({ self: this }, function* () {
+        yield* this.runtime.ensureContextEffect();
+        this.sidebarSessionCache.attach(this.contentEl);
+        yield* Scope.addFinalizer(
+          scope,
+          Effect.sync(() => {
+            this.sidebarSessionCache.dispose();
+          }),
+        );
+      }),
+    );
   }
 
   async onClose(): Promise<void> {
-    this.sidebarSessionCache.park();
+    await this.paneScope.close();
   }
 
   openSearchNotes(params: { contentEntityId: string; title: string }): void {

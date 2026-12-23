@@ -1,7 +1,9 @@
+import { Effect, Scope } from "effect";
 import { MarkdownRenderChild } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
 import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
+import { ObsidianResourceScope } from "./obsidian-resource-scope";
 import { ObsidianResultCardBlock } from "./result-card-block";
 import type { ObsidianRuntime } from "./runtime";
 
@@ -15,67 +17,82 @@ interface ResultCardHost {
 }
 
 export class ResultCardRenderChild extends MarkdownRenderChild {
-  private loadController: AbortController | null = null;
+  private readonly mountScope = new ObsidianResourceScope();
   private root: Root | null = null;
   private shadowHost: HTMLDivElement | null = null;
   private shadowRoot: ShadowRoot | null = null;
-  private stopContainerClickHandling: (() => void) | null = null;
 
   constructor(
     containerEl: HTMLElement,
     private readonly plugin: ResultCardHost,
     private readonly runtime: ObsidianRuntime,
     private readonly source: string,
+    private readonly pluginScope?: Scope.Scope,
   ) {
     super(containerEl);
   }
 
   async onload(): Promise<void> {
-    const controller = new AbortController();
-    this.loadController?.abort();
-    this.loadController = controller;
-    await this.runtime.ensureContext();
-    if (controller.signal.aborted) {
-      return;
-    }
-    const shadowHost = document.createElement("div");
-    shadowHost.className = "memex-obsidian-result-card-shadow-host";
-    shadowHost.style.display = "block";
-    shadowHost.style.margin = "1rem 0";
-    const shadowRoot = shadowHost.attachShadow({ mode: "open" });
-    attachUiStylesToShadowRoot(shadowRoot);
-    const mountEl = document.createElement("div");
-    mountEl.style.display = "block";
-    shadowRoot.appendChild(mountEl);
-    this.containerEl.replaceChildren(shadowHost);
-    this.shadowHost = shadowHost;
-    this.shadowRoot = shadowRoot;
+    const scope = this.mountScope.open(this.pluginScope);
+    await this.mountScope.runScoped(
+      scope,
+      Effect.gen({ self: this }, function* () {
+        yield* this.runtime.ensureContextEffect();
+        const shadowHost = document.createElement("div");
+        shadowHost.className = "memex-obsidian-result-card-shadow-host";
+        shadowHost.style.display = "block";
+        shadowHost.style.margin = "1rem 0";
+        const shadowRoot = shadowHost.attachShadow({ mode: "open" });
+        attachUiStylesToShadowRoot(shadowRoot);
+        const mountEl = document.createElement("div");
+        mountEl.style.display = "block";
+        shadowRoot.appendChild(mountEl);
+        this.containerEl.replaceChildren(shadowHost);
+        this.shadowHost = shadowHost;
+        this.shadowRoot = shadowRoot;
 
-    this.root = createRoot(mountEl);
-    this.root.render(
-      <OverlayEnvironmentProvider anchor={mountEl}>
-        <ObsidianResultCardBlock
-          runtime={this.runtime}
-          source={this.source}
-          isolationRoot={shadowRoot}
-          onOpenExternalUrl={(url) => this.plugin.openExternalUrl(url)}
-          onOpenNotes={(params) => this.plugin.openSearchNotesInSidebar(params)}
-        />
-      </OverlayEnvironmentProvider>,
+        const root = createRoot(mountEl);
+        this.root = root;
+        const stopContainerClickHandling =
+          this.registerContainerClickHandling();
+
+        yield* Scope.addFinalizer(
+          scope,
+          Effect.sync(() => {
+            stopContainerClickHandling();
+            root.unmount();
+            if (this.root === root) {
+              this.root = null;
+            }
+            shadowHost.remove();
+            if (this.shadowHost === shadowHost) {
+              this.shadowHost = null;
+            }
+            if (this.shadowRoot === shadowRoot) {
+              this.shadowRoot = null;
+            }
+          }),
+        );
+
+        root.render(
+          <OverlayEnvironmentProvider anchor={mountEl}>
+            <ObsidianResultCardBlock
+              runtime={this.runtime}
+              source={this.source}
+              isolationRoot={shadowRoot}
+              onOpenExternalUrl={(url) => this.plugin.openExternalUrl(url)}
+              onOpenNotes={(params) =>
+                this.plugin.openSearchNotesInSidebar(params)
+              }
+            />
+          </OverlayEnvironmentProvider>,
+        );
+      }),
     );
-    this.stopContainerClickHandling = this.registerContainerClickHandling();
   }
 
   onunload(): void {
-    this.loadController?.abort();
-    this.loadController = null;
-    this.stopContainerClickHandling?.();
-    this.stopContainerClickHandling = null;
-    this.root?.unmount();
-    this.root = null;
-    this.shadowHost?.remove();
-    this.shadowHost = null;
-    this.shadowRoot = null;
+    this.mountScope.closeSync();
   }
 
   private hasInteractiveTarget(event: MouseEvent): boolean {
