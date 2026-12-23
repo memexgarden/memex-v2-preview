@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults } from "./test-search-logic";
 
@@ -50,4 +52,39 @@ it("shows an error, not an empty result, when a search stream ends early", async
 
   expect(inputs).toHaveLength(1);
   expect(logic.state.loadState).toBe("error");
+}, 30_000);
+
+it("closes while a search of a public link still runs", async () => {
+  const { logic, cloud, globalLogic } = await setupSearchApp();
+  const searches = holdCloudCalls(cloud, "search");
+  logic.receiveInputs({
+    globalState: globalLogic.state,
+    events: globalLogic.events,
+    uiCapabilities: createAppUICapabilities(),
+    displayContext: "dashboard",
+    sharedSearchToken: "public-token",
+    sharedSearchScope: {
+      resourceType: "search_scope",
+      sharedResourceId: fixtureResults[0].id,
+      ownerUserId: fixtureResults[1].id,
+      accessMode: "public_link",
+      definition: {},
+      tagEntities: [],
+    } as never,
+  });
+  const started = Promise.allSettled([logic.initialize()]);
+  const { reply } = await searches.next();
+  onTestFinished(async () => {
+    reply.resolve({ results: [] });
+    await started;
+  });
+
+  const closed = logic.cleanup().then(() => "closed");
+
+  expect(
+    await Promise.race([
+      closed,
+      new Promise((resolve) => setTimeout(() => resolve("still open"), 1_000)),
+    ]),
+  ).toBe("closed");
 }, 30_000);

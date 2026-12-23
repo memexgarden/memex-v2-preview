@@ -472,8 +472,13 @@ export class SearchBackgroundLogic extends LogicWithRPC<
    * Runs content search in the requested mode, including lexical-only and
    * combined full-text and vector search.
    */
-  async searchContent(
+  searchContent(params: SearchBackgroundContentInput) {
+    return this.withRpcReadSignal((signal) => this.runSearch(params, signal));
+  }
+
+  private async runSearch(
     params: SearchBackgroundContentInput,
+    signal: AbortSignal,
   ): Promise<SearchContentRawOutput> {
     const resolvedParams = await withExperimentalCoverageRanking(params, () =>
       this.isCoverageRankingEnabled(),
@@ -496,6 +501,7 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       "search",
       buildSearchFunctionInput(params, resolvedParams),
       {
+        signal,
         skipJwtCheck: params.demoSlug != null,
       },
     )) as SearchContentRawOutput;
@@ -505,11 +511,10 @@ export class SearchBackgroundLogic extends LogicWithRPC<
         params.enableRerank &&
         response.errorCode === "INSUFFICIENT_CREDITS"
       ) {
-        return this.searchContent({
-          ...params,
-          enableRerank: false,
-          rerankWindow: undefined,
-        });
+        return this.runSearch(
+          { ...params, enableRerank: false, rerankWindow: undefined },
+          signal,
+        );
       }
       throw new Error(response.error);
     }
