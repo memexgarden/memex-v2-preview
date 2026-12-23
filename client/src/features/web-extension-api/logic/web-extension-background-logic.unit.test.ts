@@ -49,9 +49,7 @@ describe("WebExtensionBackgroundLogic over RPC", () => {
     ]);
   });
 
-  // Known fault: the remote function is an arrow function, so it reads
-  // `rpcContext` from the Logic and not from the receiver of the RPC call.
-  it.fails("tells the calling tab about a custom element", async () => {
+  it("tells the calling tab about a custom element", async () => {
     const { webExtension, elementRequests } = setup();
     await webExtension.notifyWhenCustomElementDefined({
       tagName: "shreddit-post",
