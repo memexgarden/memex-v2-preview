@@ -11,7 +11,8 @@ import { buildInvitePath } from "@/features/sharing/types";
 import { getEffectiveContentTypes } from "./filter-scope-expression";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
-import { runSearchWrite } from "./run-search-write";
+import { runSearch } from "./run-search";
+import { searchWrite } from "./search-write";
 
 /** What the share links read and change in the SearchLogic. */
 export type SearchShareLinksContext = Pick<
@@ -245,58 +246,67 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     );
   };
 
-  const deleteExistingSharedSearchLink = async (
+  /** Asks for a confirmation. A confirmed revoke finishes after a close. */
+  const revokeSharedSearchLink = (
     link: SharedSearchLinkListItem,
-  ) => {
-    const signal = ctx.getSignal();
-    if (
-      !(await ctx.plugins.confirmation.request(
-        "Do you really want to revoke this shared public link?",
-      ))
-    ) {
-      return;
-    }
-
-    ctx.setState({
-      deletingSharedResourceId: link.sharedResourceId,
-      sharedLinksLoadError: null,
-    });
-
-    const isShownInline = () =>
-      !signal.aborted && ctx.getState().isShareModalOpen;
-    const revoked = await runSearchWrite({
-      deps: ctx.deps,
-      context: "search:revoke-shared-link-failed",
-      message:
-        "Could not revoke the shared link. The link may still be public.",
-      isShownInline,
-      write: () =>
-        ctx.deps.bgModules.search.deleteSharedSearchLink({
-          sharedResourceId: link.sharedResourceId,
-        }),
-    });
-    if (Result.isSuccess(revoked)) {
-      const { sharedLinks, shareUrl } = ctx.getState();
-      ctx.setState({
-        sharedLinks: sharedLinks.filter(
-          (currentLink) =>
-            currentLink.sharedResourceId !== link.sharedResourceId,
-        ),
-        shareUrl:
-          shareUrl === buildPublicSharedSearchUrl(link.publicToken)
-            ? undefined
-            : shareUrl,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const signal = ctx.getSignal();
+      const isConfirmed = yield* Effect.tryPromise({
+        try: () =>
+          ctx.plugins.confirmation.request(
+            "Do you really want to revoke this shared public link?",
+          ),
+        catch: (error) => error,
       });
-    } else if (isShownInline()) {
+      if (!isConfirmed) {
+        return;
+      }
+
       ctx.setState({
-        sharedLinksLoadError:
-          revoked.failure instanceof Error
-            ? revoked.failure.message
-            : "Failed to revoke shared link",
+        deletingSharedResourceId: link.sharedResourceId,
+        sharedLinksLoadError: null,
       });
-    }
-    ctx.setState({ deletingSharedResourceId: null });
-  };
+      const isShownInline = () =>
+        !signal.aborted && ctx.getState().isShareModalOpen;
+      const revoked = yield* searchWrite({
+        deps: ctx.deps,
+        context: "search:revoke-shared-link-failed",
+        message:
+          "Could not revoke the shared link. The link may still be public.",
+        isShownInline,
+        write: () =>
+          ctx.deps.bgModules.search.deleteSharedSearchLink({
+            sharedResourceId: link.sharedResourceId,
+          }),
+      });
+      if (Result.isSuccess(revoked)) {
+        const { sharedLinks, shareUrl } = ctx.getState();
+        ctx.setState({
+          sharedLinks: sharedLinks.filter(
+            (currentLink) =>
+              currentLink.sharedResourceId !== link.sharedResourceId,
+          ),
+          shareUrl:
+            shareUrl === buildPublicSharedSearchUrl(link.publicToken)
+              ? undefined
+              : shareUrl,
+        });
+      } else if (isShownInline()) {
+        ctx.setState({
+          sharedLinksLoadError:
+            revoked.failure instanceof Error
+              ? revoked.failure.message
+              : "Failed to revoke shared link",
+        });
+      }
+      ctx.setState({ deletingSharedResourceId: null });
+    }).pipe(Effect.uninterruptible);
+
+  const deleteExistingSharedSearchLink = (
+    link: SharedSearchLinkListItem,
+  ): Promise<void> =>
+    runSearch(revokeSharedSearchLink(link), ctx.getSignal(), undefined);
 
   const updateExistingSharedSearchLink = async (params: {
     link: SharedSearchLinkListItem;

@@ -70,10 +70,10 @@ it("shows a failed revoke in the open share window only and keeps the link", asy
   expect(shownErrors).toEqual([]);
 }, 30_000);
 
-it("removes a revoked link without an error", async () => {
+it("removes a revoked link from the window without an error", async () => {
   const { logic, finished, reply, shownErrors } = await startRevoke();
 
-  reply.resolve({});
+  reply.resolve({ success: true });
   await finished;
 
   expect(logic.state).toMatchObject({
