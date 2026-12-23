@@ -1,4 +1,5 @@
 import { Effect, Exit, Fiber } from "effect";
+import { forwardAbort } from "./forward-abort.js";
 
 type CachedLoadRunner =
   | {
@@ -242,7 +243,8 @@ export class CachedLoad<Key = void, Value = unknown> {
         const writes = this.writes;
         const controller = new AbortController();
         this.controller = controller;
-        const signal = AbortSignal.any([runSignal, controller.signal]);
+        const unlink = forwardAbort(runSignal, controller);
+        const { signal } = controller;
         const exit = yield* Effect.ensuring(
           Effect.onInterrupt(
             runAttempt(this.createFetchEffect(key, signal), signal),
@@ -252,6 +254,7 @@ export class CachedLoad<Key = void, Value = unknown> {
               }),
           ),
           Effect.sync(() => {
+            unlink();
             if (this.controller === controller) {
               this.controller = null;
             }

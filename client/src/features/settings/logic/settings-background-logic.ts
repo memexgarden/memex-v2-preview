@@ -1,3 +1,10 @@
+import { Effect } from "effect";
+import { loadFreshSettings } from "../utils/load-fresh-settings";
+import {
+  cacheRead,
+  runCacheRead,
+  startCacheRead,
+} from "@/features/core/utils/cache-read";
 import type {
   ManageXSyncInput,
   ManageXSyncOutput,
@@ -36,10 +43,7 @@ import {
   joinRemoteSettings,
   joinSavedSettings,
 } from "../utils/joined-settings";
-import {
-  joinRuntimeConnections,
-  summarizeRuntimeConnections,
-} from "../utils/ai-provider-connection-summaries";
+import { summarizeRuntimeConnections } from "../utils/ai-provider-connection-summaries";
 import { OpenRouterModelCatalogPlugin } from "./open-router-model-catalog-plugin";
 export interface Deps extends BackgroundModuleDeps {
   localSettingsStorage: SettingsLocalStorage;
@@ -60,6 +64,8 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   private pendingSettingsRefresh: {
     userId: string;
     promise: Promise<UserSettings>;
+    detached: boolean;
+    cancel(): void;
   } | null = null;
   private openRouterCredentialMutationQueue: Promise<void> = Promise.resolve();
   private xCredentialMutationQueue: Promise<void> = Promise.resolve();
@@ -100,60 +106,104 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       },
     });
   }
-  async getSettings(): Promise<UserSettings | null> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
+  getSettings(): Promise<UserSettings | null> {
+    return this.withRpcReadSignal((signal) =>
+      runCacheRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user) return yield* Effect.fail(new Error("No current user"));
+          const cached = yield* this.cachedUser();
+          const settings =
+            cached?.id === user.uid && cached.settings
+              ? sanitizeUserSettingsForProfileCache(cached.settings)
+              : null;
+          yield* this.checkRefreshAccount(user.uid);
+          const refresh = this.sharedRefresh(user.uid, !!settings);
+          return settings ?? (yield* cacheRead(() => refresh));
+        }),
+        signal,
+      ),
+    );
+  }
+
+  private cachedUser() {
+    const get = this.deps.getCachedCurrentUser;
+    return get ? cacheRead(() => get()) : Effect.succeed(null);
+  }
+
+  private checkRefreshAccount(userId: string) {
+    return cacheRead(() => this.deps.services.auth.getCurrentUser()).pipe(
+      Effect.flatMap((user) =>
+        user?.uid === userId
+          ? Effect.void
+          : Effect.fail(
+              new Error("Authenticated user changed during settings refresh"),
+            ),
+      ),
+    );
+  }
+
+  refreshSettings(
+    options: { afterPending?: boolean } = {},
+  ): Promise<UserSettings> {
+    return this.withRpcReadSignal((signal) =>
+      runCacheRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user) return yield* Effect.fail(new Error("No current user"));
+          const pending = this.pendingSettingsRefresh;
+          if (options.afterPending && pending?.userId === user.uid) {
+            // A requested refresh still runs when its predecessor failed.
+            yield* Effect.result(cacheRead(() => pending.promise));
+            yield* this.checkRefreshAccount(user.uid);
+          }
+          return yield* cacheRead(() => this.sharedRefresh(user.uid, false));
+        }),
+        signal,
+      ),
+    );
+  }
+
+  private sharedRefresh(userId: string, detached: boolean) {
+    const pending = this.pendingSettingsRefresh;
+    if (pending?.userId === userId) {
+      pending.detached ||= detached;
+      return pending.promise;
     }
-    const cachedUser = await this.deps.getCachedCurrentUser?.();
-    const cachedSettings =
-      cachedUser?.id === user.uid && cachedUser.settings
-        ? sanitizeUserSettingsForProfileCache(cachedUser.settings)
-        : null;
-    const refresh = this.refreshSettings();
-    if (cachedSettings) {
-      void refresh.catch((error) => {
+    if (pending) {
+      pending.detached = false;
+      pending.cancel();
+    }
+    const owner = this.signal;
+    const read = startCacheRead(
+      loadFreshSettings({
+        userId,
+        deps: this.deps,
+        checkAccount: this.checkRefreshAccount(userId),
+        publish: (settings) => this.publishSettings(userId, settings),
+      }),
+      owner,
+    );
+    const refresh = read.promise.finally(() => {
+      if (this.pendingSettingsRefresh?.promise === refresh)
+        this.pendingSettingsRefresh = null;
+    });
+    const entry = { userId, promise: refresh, detached, cancel: read.cancel };
+    this.pendingSettingsRefresh = entry;
+    void refresh.catch((error) => {
+      if (entry.detached && !owner.aborted)
         this.deps.services.errorHandling.captureError(error, {
           context: "refresh-cached-current-user-settings",
           errorClass: "yellow",
         });
-      });
-      return cachedSettings;
-    }
+    });
     return refresh;
   }
-  async refreshSettings(
-    options: {
-      afterPending?: boolean;
-    } = {},
-  ): Promise<UserSettings> {
-    let user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    if (this.pendingSettingsRefresh?.userId === user.uid) {
-      if (!options.afterPending) {
-        return this.pendingSettingsRefresh.promise;
-      }
-      await this.pendingSettingsRefresh.promise.catch(() => undefined);
-      user = await this.deps.services.auth.getCurrentUser();
-      if (!user) {
-        throw new Error("No current user");
-      }
-    }
-    const refresh = this.loadFreshSettings(user.uid);
-    this.pendingSettingsRefresh = {
-      userId: user.uid,
-      promise: refresh,
-    };
-    try {
-      return await refresh;
-    } finally {
-      if (this.pendingSettingsRefresh?.promise === refresh) {
-        this.pendingSettingsRefresh = null;
-      }
-    }
-  }
+
   private async listRuntimeConnectionSummaries(): Promise<
     AiProviderConnectionSummary[]
   > {
@@ -163,83 +213,6 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     }
     const connections = await aiRuntime.listConnections();
     return summarizeRuntimeConnections(connections);
-  }
-  private async loadFreshSettings(userId: string): Promise<UserSettings> {
-    const cachedUser = await this.deps.getCachedCurrentUser?.();
-    const cachedSettings =
-      cachedUser?.id === userId ? cachedUser.settings : undefined;
-    const aiRuntime = this.deps.services.aiRuntime;
-    if (!aiRuntime) {
-      throw new Error("Provider runtime service is not configured");
-    }
-    const connectionRefresh = aiRuntime
-      .listConnections()
-      .then(async (connections) => {
-        const runtimeConnections = summarizeRuntimeConnections(connections);
-        if (cachedSettings) {
-          const currentUser = await this.deps.services.auth.getCurrentUser();
-          if (currentUser?.uid !== userId) {
-            throw new Error(
-              "Authenticated user changed during settings refresh",
-            );
-          }
-          await this.applyRemoteSettingsUpdate(
-            sanitizeUserSettingsForProfileCache(cachedSettings),
-            {
-              userId,
-              runtimeConnections,
-            },
-          );
-        }
-        return runtimeConnections;
-      });
-    const [settingsResult, connectionsResult, accountSettingsResult] =
-      await Promise.allSettled([
-        this.deps.services.cloudFunctions.callFunction(
-          "get-current-user-settings",
-          {},
-        ),
-        connectionRefresh,
-        this.deps.storage.user.getCurrentUserSettings(userId),
-      ]);
-    if (
-      accountSettingsResult.status === "rejected" ||
-      accountSettingsResult.value == null
-    ) {
-      const error =
-        accountSettingsResult.status === "rejected"
-          ? accountSettingsResult.reason
-          : new Error("Account settings not found during refresh");
-      this.deps.services.errorHandling.captureError(error, {
-        context: "load-account-scrollbar-preference",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
-    if (settingsResult.status === "rejected") {
-      throw settingsResult.reason;
-    }
-    if (connectionsResult.status === "rejected") {
-      throw connectionsResult.reason;
-    }
-    const settings = sanitizeUserSettingsForProfileCache(
-      settingsResult.value.settings,
-    );
-    const runtimeConnections = joinRuntimeConnections(
-      settings,
-      connectionsResult.value,
-    );
-    const currentUser = await this.deps.services.auth.getCurrentUser();
-    if (currentUser?.uid !== userId) {
-      throw new Error("Authenticated user changed during settings refresh");
-    }
-    return this.applyRemoteSettingsUpdate(
-      {
-        ...settings,
-        hideScrollbars: accountSettingsResult.value.hideScrollbars,
-      },
-      { userId, runtimeConnections },
-    );
   }
   async getSettingsForSettingsRoute(): Promise<UserSettings | null> {
     const user = await this.deps.services.auth.getCurrentUser();
@@ -312,22 +285,20 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       cachedSettings:
         cachedUser?.id === user.uid ? cachedUser.settings : undefined,
     });
-    await this.publishSettings(user.uid, sanitizedSettings);
+    await runCacheRead(this.publishSettings(user.uid, sanitizedSettings));
     return sanitizedSettings;
   }
-  private async publishSettings(
-    userId: string,
-    settings: UserSettings,
-  ): Promise<void> {
-    await this.deps.updateCachedCurrentUserSettings?.({ userId, settings });
-    const currentUser = await this.deps.services.auth.getCurrentUser();
-    if (currentUser?.uid === userId) {
-      this.events.emitDetached({
-        type: "settingsChanged",
-        userId,
-        settings,
-      });
-    }
+  private publishSettings(userId: string, settings: UserSettings) {
+    return Effect.gen({ self: this }, function* () {
+      const update = this.deps.updateCachedCurrentUserSettings;
+      if (update) yield* cacheRead(() => update({ userId, settings }));
+      const currentUser = yield* cacheRead(() =>
+        this.deps.services.auth.getCurrentUser(),
+      );
+      if (currentUser?.uid === userId) {
+        this.events.emitDetached({ type: "settingsChanged", userId, settings });
+      }
+    });
   }
   async updateSettings(settings: UserSettings): Promise<UserSettings> {
     return this.persistSettings({
@@ -369,7 +340,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         cachedUser?.id === options.userId ? cachedUser.settings : undefined,
       runtimeConnections: options.runtimeConnections,
     });
-    await this.publishSettings(options.userId, mergedSettings);
+    await runCacheRead(this.publishSettings(options.userId, mergedSettings));
     return mergedSettings;
   }
   private enqueueOpenRouterCredentialMutation<T>(
@@ -471,13 +442,15 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       return response.credential;
     });
   }
-  async fetchOpenRouterModels(
+  fetchOpenRouterModels(
     modelIds?: string[],
     options?: {
       requireTools?: boolean;
     },
   ): Promise<OpenRouterModelSummary[]> {
-    return this.plugins.openRouterModels.listModels(modelIds, options);
+    return this.withRpcReadSignal((signal) =>
+      this.plugins.openRouterModels.listModels(modelIds, options, signal),
+    );
   }
   async setLocalSetting(key: string, value: unknown): Promise<void> {
     await this.deps.localSettingsStorage.set(key, value);

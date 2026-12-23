@@ -79,7 +79,7 @@ export function getOnboardingOfferDiscountCode(
 }
 
 type CheckoutDeps = BackendLogicProps<"entitlements", "stripe"> & {
-  users: Pick<UsersAccountLogic, "getUser" | "getEntitlement">;
+  users: Pick<UsersAccountLogic, "getUserEffect" | "getEntitlement">;
   catalog: BillingCatalogConfig;
   checkoutLink: { signingKey: string; webAppOrigin: string };
 };
@@ -330,10 +330,7 @@ export class EntitlementsCheckoutLogic extends Logic<
         );
       }
 
-      const user = yield* Effect.tryPromise({
-        try: () => this.deps.users.getUser(userId),
-        catch: (error) => error,
-      });
+      const user = yield* this.deps.users.getUserEffect(userId);
       const email = user?.email?.trim();
       const customerId = yield* Effect.tryPromise({
         try: () => this.getOrCreateStripeCustomerId(userId, email),

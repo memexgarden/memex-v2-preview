@@ -4,16 +4,82 @@ import { setupInstalledExtensionSelfUninstallBridge } from "@/features/settings/
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
 import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/utils/content-script-command-bridge";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
-import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
+import {
+  isFatalRpcRuntimeChannelError,
+  WebExtensionRpcTransport,
+} from "@/features/web-extension-rpc/utils/transports/web-extension";
+import { formatRpcErrorContext } from "./content-script-error-reports";
+
+function serializePageBridgeError(error: unknown): unknown {
+  if (!(error instanceof Error)) {
+    return String(error);
+  }
+  const serialized: {
+    name: string;
+    message: string;
+    code?: string;
+    errorCode?: string;
+    status?: number;
+  } = {
+    name: error.name,
+    message: error.message,
+  };
+  if ("code" in error && typeof error.code === "string") {
+    serialized.code = error.code;
+  }
+  if ("errorCode" in error && typeof error.errorCode === "string") {
+    serialized.errorCode = error.errorCode;
+  }
+  if ("status" in error && typeof error.status === "number") {
+    serialized.status = error.status;
+  }
+  return serialized;
+}
 
 /** Connects a Memex page to the extension. Returns the function that disconnects it. */
 export function mountMemexPageBridges(
   logger: LoggerServiceInterface,
 ): () => void {
+  let isDisposed = false;
+  const reportErrorToBackground = (params: {
+    error: unknown;
+    context: string;
+    errorClass: "red" | "yellow";
+  }) => {
+    if (
+      isDisposed ||
+      isFatalRpcRuntimeChannelError(params.error) ||
+      rpcTransport.isFatalRuntimeChannelCircuitOpen()
+    ) {
+      return;
+    }
+    bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      // Chrome serializes an Error as an empty object.
+      error: serializePageBridgeError(params.error),
+      options: {
+        context: params.context,
+        errorClass: params.errorClass,
+      },
+    });
+  };
   const rpcTransport = new WebExtensionRpcTransport({
     enableFatalRuntimeChannelCircuitBreaker: true,
-    onError: (error) => {
+    onError: (error, { moduleName, methodName, event }) => {
       logger.error("Memex page bridge RPC failed", { error });
+      if (moduleName === "errorHandling") {
+        return;
+      }
+      reportErrorToBackground({
+        error,
+        context: formatRpcErrorContext({
+          prefix: "cs-page-bridge-rpc-failure:",
+          moduleName,
+          methodName,
+          event,
+        }),
+        errorClass: "red",
+      });
     },
   });
   const bgModules =
@@ -21,16 +87,11 @@ export function mountMemexPageBridges(
   const cleanupCommandBridge = setupExtensionCommandContentBridge({
     runtime: chrome.runtime,
     onError: (error) => {
-      void Promise.resolve(
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "cs-command-bridge-origin-check",
-            errorClass: "yellow",
-          },
-        }),
-      ).catch(() => undefined);
+      reportErrorToBackground({
+        error,
+        context: "cs-command-bridge-origin-check",
+        errorClass: "yellow",
+      });
     },
   });
   const cleanupInstalledExtensionSelfUninstallBridge =
@@ -40,6 +101,7 @@ export function mountMemexPageBridges(
     });
 
   return () => {
+    isDisposed = true;
     cleanupCommandBridge();
     cleanupInstalledExtensionSelfUninstallBridge();
     rpcTransport.destroy();
