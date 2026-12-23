@@ -156,3 +156,22 @@ it("changes the privacy of the draft of this note only", async () => {
   expect(await privacy()).toEqual([undefined, undefined]);
   await f.logic.cleanup();
 });
+
+it("finishes the change and reports it when the draft update throws", async () => {
+  const f = setup();
+  f.goOnline();
+  vi.spyOn(f.annotationBackups, "setDraftPrivacy").mockReturnValue(
+    Effect.sync(() => {
+      throw new Error("bad draft");
+    }),
+  );
+  await f.setPrivate(true);
+  expect(f.note().private).toBe(true);
+  expect(f.captureError).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "bad draft" }),
+    expect.objectContaining({
+      context: "page-interactions:update-draft-privacy",
+    }),
+  );
+  await f.logic.cleanup();
+});
