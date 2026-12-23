@@ -152,7 +152,6 @@ export async function loadThread(
   await readThread(ctx, { threadId, targetMessageId, signal });
 }
 
-/** Loads a thread into the chat, unless the signal of its request aborts. */
 async function readThread(
   ctx: AIChatLoadedThreadContext,
   {
