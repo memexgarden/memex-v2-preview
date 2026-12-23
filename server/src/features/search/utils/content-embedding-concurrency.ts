@@ -1,4 +1,4 @@
-import { Effect, Semaphore } from "effect";
+import { Effect, Fiber, Semaphore } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentEmbeddingConcurrency } from "../types";
 
@@ -58,6 +58,56 @@ export class ContentEmbeddingConcurrencyLimiter {
     return this.semaphore.withPermit(effect);
   }
 
+  /**
+   * Runs a Promise operation under one FIFO semaphore permit. Caller
+   * interruption removes a queued waiter immediately, aborts the signal passed
+   * to an active operation, and keeps the permit until the Promise settles so
+   * uncancellable producers cannot exceed maxConcurrency.
+   */
+  runEffect<T>(
+    operation: (signal: AbortSignal) => Promise<T>,
+  ): Effect.Effect<T, unknown> {
+    const semaphore = this.semaphore;
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const controller = new AbortController();
+        // Start immediately so FIFO registration happens before returning to the
+        // caller, and keep permit acquisition interruptible while holding the
+        // permit uninterruptibly until the underlying Promise settles.
+        const ownerFiber = yield* Effect.forkDetach(
+          semaphore.withPermit(
+            Effect.uninterruptible(
+              Effect.suspend(() => {
+                if (controller.signal.aborted) {
+                  return Effect.interrupt;
+                }
+                return Effect.tryPromise({
+                  try: () => operation(controller.signal),
+                  catch: (error) => error,
+                });
+              }),
+            ),
+          ),
+          { startImmediately: true, uninterruptible: false },
+        );
+
+        return yield* restore(Fiber.join(ownerFiber)).pipe(
+          Effect.onInterrupt(() =>
+            Effect.sync(() => {
+              controller.abort();
+            }).pipe(
+              Effect.andThen(
+                Effect.forkDetach(Fiber.interrupt(ownerFiber), {
+                  startImmediately: true,
+                }),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
   run<T>(
     operation: (signal: AbortSignal) => Promise<T>,
     options?: { signal?: AbortSignal },
@@ -66,12 +116,7 @@ export class ContentEmbeddingConcurrencyLimiter {
       return runBoundaryEffect(Effect.interrupt, { signal: options.signal });
     }
     return runBoundaryEffect(
-      this.withPermit(
-        Effect.tryPromise({
-          try: (signal) => operation(signal),
-          catch: (error) => error,
-        }),
-      ),
+      this.runEffect(operation),
       options?.signal ? { signal: options.signal } : undefined,
     );
   }

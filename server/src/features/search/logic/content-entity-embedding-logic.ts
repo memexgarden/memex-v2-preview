@@ -304,17 +304,13 @@ async function generateResolvedEmbeddingsForEntity(params: {
       concurrency: params.concurrency ?? limiter.maxConcurrency,
       mapper: (item) =>
         Effect.result(
-          limiter.withPermit(
-            Effect.tryPromise({
-              try: () =>
-                generateImageDescriptionEmbedding({
-                  deps: params.deps,
-                  item,
-                  entityId: params.entityId,
-                  assetUserId: entityContext.userId,
-                  billingUserId,
-                }),
-              catch: (error) => error,
+          limiter.runEffect(() =>
+            generateImageDescriptionEmbedding({
+              deps: params.deps,
+              item,
+              entityId: params.entityId,
+              assetUserId: entityContext.userId,
+              billingUserId,
             }),
           ),
         ),

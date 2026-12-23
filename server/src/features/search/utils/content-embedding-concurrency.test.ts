@@ -249,4 +249,340 @@ describe("ContentEmbeddingConcurrencyLimiter", () => {
     ).rejects.toBeInstanceOf(RequestCancelledError);
     expect(invoked).toBe(false);
   });
+
+  test("holds the permit until an uncancellable active promise settles after caller abort without unhandled rejections", async () => {
+    const limiter = new ContentEmbeddingConcurrencyLimiter(1);
+    const activeController = new AbortController();
+    const started: string[] = [];
+    const unhandledRejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandledRejection);
+
+    let active = 0;
+    let maxActive = 0;
+    let settleFirst: ((mode: "resolve" | "reject") => void) | undefined;
+    const firstStarted = Deferred.makeUnsafe<void>();
+
+    try {
+      const firstTask = limiter.run(
+        // Intentionally ignore signal to model an uncancellable SDK call.
+        () =>
+          new Promise<string>((resolve, reject) => {
+            started.push("first");
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            void Effect.runPromise(Deferred.succeed(firstStarted, undefined));
+            settleFirst = (mode) => {
+              active -= 1;
+              if (mode === "reject") {
+                reject(new Error("late-provider-failure"));
+              } else {
+                resolve("late-result");
+              }
+            };
+          }),
+        { signal: activeController.signal },
+      );
+
+      await Effect.runPromise(Deferred.await(firstStarted));
+
+      const secondTask = limiter.run(async () => {
+        started.push("second");
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        try {
+          return "second-done";
+        } finally {
+          active -= 1;
+        }
+      });
+
+      activeController.abort();
+
+      // Caller returns promptly even though the uncancellable producer is still running.
+      await expect(firstTask).rejects.toBeInstanceOf(RequestCancelledError);
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(started).toEqual(["first"]);
+      expect(active).toBe(1);
+      expect(maxActive).toBe(1);
+
+      // Late rejection releases the permit without leaking an unhandledRejection.
+      settleFirst?.("reject");
+
+      await expect(secondTask).resolves.toBe("second-done");
+      expect(started).toEqual(["first", "second"]);
+      expect(maxActive).toBe(1);
+      expect(active).toBe(0);
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(unhandledRejections).toEqual([]);
+
+      // Verify late resolution also holds the permit until settlement.
+      const thirdController = new AbortController();
+      const thirdStarted = Deferred.makeUnsafe<void>();
+      let resolveThird: (() => void) | undefined;
+
+      const thirdTask = limiter.run(
+        () =>
+          new Promise<string>((resolve) => {
+            started.push("third");
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            void Effect.runPromise(Deferred.succeed(thirdStarted, undefined));
+            resolveThird = () => {
+              active -= 1;
+              resolve("third-late");
+            };
+          }),
+        { signal: thirdController.signal },
+      );
+
+      await Effect.runPromise(Deferred.await(thirdStarted));
+
+      const fourthTask = limiter.run(async () => {
+        started.push("fourth");
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        try {
+          return "fourth-done";
+        } finally {
+          active -= 1;
+        }
+      });
+
+      thirdController.abort();
+      await expect(thirdTask).rejects.toBeInstanceOf(RequestCancelledError);
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(started).toEqual(["first", "second", "third"]);
+      expect(active).toBe(1);
+      expect(maxActive).toBe(1);
+
+      resolveThird?.();
+      await expect(fourthTask).resolves.toBe("fourth-done");
+      expect(started).toEqual(["first", "second", "third", "fourth"]);
+      expect(maxActive).toBe(1);
+      expect(active).toBe(0);
+    } finally {
+      process.off("unhandledRejection", onUnhandledRejection);
+    }
+  });
+
+  test("aborts a cooperative active operation cleanly and holds the permit until its cleanup settles", async () => {
+    const limiter = new ContentEmbeddingConcurrencyLimiter(1);
+    const controller = new AbortController();
+    const started = Deferred.makeUnsafe<void>();
+    const finishCleanup = Deferred.makeUnsafe<void>();
+    let observedAbort = false;
+    let active = 0;
+    let maxActive = 0;
+    const events: string[] = [];
+
+    const firstTask = limiter.run(
+      (signal) =>
+        new Promise<string>((_resolve, reject) => {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          events.push("first-start");
+          void Effect.runPromise(Deferred.succeed(started, undefined));
+          signal.addEventListener(
+            "abort",
+            () => {
+              observedAbort = true;
+              events.push("first-abort-observed");
+              void Effect.runPromise(Deferred.await(finishCleanup)).then(() => {
+                active -= 1;
+                events.push("first-settled");
+                reject(signal.reason);
+              });
+            },
+            { once: true },
+          );
+        }),
+      { signal: controller.signal },
+    );
+
+    await Effect.runPromise(Deferred.await(started));
+
+    const secondTask = limiter.run(async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      events.push("second-start");
+      try {
+        return "second-ok";
+      } finally {
+        active -= 1;
+      }
+    });
+
+    controller.abort();
+    await expect(firstTask).rejects.toBeInstanceOf(RequestCancelledError);
+    expect(observedAbort).toBe(true);
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(events).toEqual(["first-start", "first-abort-observed"]);
+    expect(maxActive).toBe(1);
+
+    await Effect.runPromise(Deferred.succeed(finishCleanup, undefined));
+    await expect(secondTask).resolves.toBe("second-ok");
+    expect(events).toEqual([
+      "first-start",
+      "first-abort-observed",
+      "first-settled",
+      "second-start",
+    ]);
+    expect(maxActive).toBe(1);
+    expect(active).toBe(0);
+  });
+
+  test("removes a queued waiter immediately on abort without blocking on the active holder or holding a permit", async () => {
+    const limiter = new ContentEmbeddingConcurrencyLimiter(1);
+    const holderStarted = Deferred.makeUnsafe<void>();
+    const releaseHolder = Deferred.makeUnsafe<void>();
+    const waiterController = new AbortController();
+    let waiterInvoked = false;
+    let active = 0;
+    let maxActive = 0;
+
+    const holder = limiter.run(async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await Effect.runPromise(Deferred.succeed(holderStarted, undefined));
+      try {
+        await Effect.runPromise(Deferred.await(releaseHolder));
+        return "holder-done";
+      } finally {
+        active -= 1;
+      }
+    });
+
+    await Effect.runPromise(Deferred.await(holderStarted));
+
+    const queuedWaiter = limiter.run(
+      async () => {
+        waiterInvoked = true;
+        return "never";
+      },
+      { signal: waiterController.signal },
+    );
+
+    const trailingTask = limiter.run(async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        return "trailing-done";
+      } finally {
+        active -= 1;
+      }
+    });
+
+    // Abort while holder is still blocked; queued waiter must reject immediately.
+    waiterController.abort();
+    await expect(queuedWaiter).rejects.toBeInstanceOf(RequestCancelledError);
+    expect(waiterInvoked).toBe(false);
+    expect(active).toBe(1);
+
+    await Effect.runPromise(Deferred.succeed(releaseHolder, undefined));
+    await expect(Promise.all([holder, trailingTask])).resolves.toEqual([
+      "holder-done",
+      "trailing-done",
+    ]);
+    expect(waiterInvoked).toBe(false);
+    expect(maxActive).toBe(1);
+    expect(active).toBe(0);
+  });
+
+  test("preserves strict FIFO ordering across overlapping concurrent submissions", async () => {
+    const limiter = new ContentEmbeddingConcurrencyLimiter(1);
+    const startOrder: number[] = [];
+    const gates = Array.from({ length: 6 }, () => Deferred.makeUnsafe<void>());
+
+    const tasks = gates.map((gate, index) =>
+      limiter.run(async () => {
+        startOrder.push(index);
+        await Effect.runPromise(Deferred.await(gate));
+        return index;
+      }),
+    );
+
+    for (let index = 0; index < gates.length; index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(startOrder).toEqual(
+        Array.from({ length: index + 1 }, (_, i) => i),
+      );
+      await Effect.runPromise(Deferred.succeed(gates[index], undefined));
+    }
+
+    await expect(Promise.all(tasks)).resolves.toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  test("runEffect holds the permit across fiber interruption of an uncancellable promise", async () => {
+    const limiter = new ContentEmbeddingConcurrencyLimiter(1);
+    const started: string[] = [];
+    const unhandledRejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandledRejection);
+
+    let active = 0;
+    let maxActive = 0;
+    let rejectFirst: ((error: Error) => void) | undefined;
+    const firstStarted = Deferred.makeUnsafe<void>();
+
+    try {
+      const firstFiber = Effect.runFork(
+        limiter.runEffect(
+          () =>
+            new Promise<string>((_resolve, reject) => {
+              started.push("effect-first");
+              active += 1;
+              maxActive = Math.max(maxActive, active);
+              void Effect.runPromise(Deferred.succeed(firstStarted, undefined));
+              rejectFirst = (error) => {
+                active -= 1;
+                reject(error);
+              };
+            }),
+        ),
+      );
+
+      await Effect.runPromise(Deferred.await(firstStarted));
+
+      const secondTask = limiter.run(async () => {
+        started.push("second");
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        try {
+          return "after-effect-settle";
+        } finally {
+          active -= 1;
+        }
+      });
+
+      await Effect.runPromise(Fiber.interrupt(firstFiber));
+      const firstExit = await Effect.runPromise(Fiber.await(firstFiber));
+      expect(Exit.isFailure(firstExit)).toBe(true);
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(started).toEqual(["effect-first"]);
+      expect(active).toBe(1);
+      expect(maxActive).toBe(1);
+
+      rejectFirst?.(new Error("late-effect-failure"));
+
+      await expect(secondTask).resolves.toBe("after-effect-settle");
+      expect(started).toEqual(["effect-first", "second"]);
+      expect(maxActive).toBe(1);
+      expect(active).toBe(0);
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(unhandledRejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandledRejection);
+    }
+  });
 });
