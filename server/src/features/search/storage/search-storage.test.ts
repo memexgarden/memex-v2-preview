@@ -150,10 +150,12 @@ describe("search pages", () => {
       ],
     };
     const { requests, result } = await runSearchStorage(answers, (storage) =>
-      storage.getRankedPageEntities(
-        "user-1",
-        [PAGE, "not-a-uuid", SHARED, NOTE, PAGE],
-        false,
+      Effect.runPromise(
+        storage.getRankedPageEntities(
+          "user-1",
+          [PAGE, "not-a-uuid", SHARED, NOTE, PAGE],
+          false,
+        ),
       ),
     );
     expect(requests).toMatchInlineSnapshot(`
@@ -191,11 +193,16 @@ describe("search pages", () => {
     ]);
     const compact = await runSearchStorage(
       { get_content_entities_search_hydration: [{ payload: page }] },
-      (storage) => storage.getRankedPageEntities("user-1", [PAGE], true),
+      (storage) =>
+        Effect.runPromise(
+          storage.getRankedPageEntities("user-1", [PAGE], true),
+        ),
     );
     expect(compact.result).toMatchObject([{ id: PAGE, title: "Sourdough" }]);
     const none = await runSearchStorage({}, (storage) =>
-      storage.getRankedPageEntities("user-1", ["not-a-uuid"], true),
+      Effect.runPromise(
+        storage.getRankedPageEntities("user-1", ["not-a-uuid"], true),
+      ),
     );
     expect(none).toEqual({ requests: [], result: [] });
   });
@@ -208,7 +215,7 @@ describe("search pages", () => {
       { callGetContentEntitiesSearchHydrationDirect: direct as never },
     );
     await expect(
-      storage.getRankedPageEntities("user-1", [PAGE], true),
+      Effect.runPromise(storage.getRankedPageEntities("user-1", [PAGE], true)),
     ).resolves.toMatchObject([{ id: PAGE }]);
     expect(direct).toHaveBeenCalledExactlyOnceWith(
       {

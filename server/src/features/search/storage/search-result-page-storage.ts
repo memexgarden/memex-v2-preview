@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   mapSearchReferenceRows,
   mapHybridSearchRowsToContentEntities,
@@ -12,7 +13,7 @@ import {
   type createDirectSearchQueries,
 } from "../utils/pg-direct";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 
 /** The caller's RLS also permits tag definitions shared through a view. */
 export async function getBrowseTags(
@@ -88,7 +89,7 @@ export async function getSocialBacklinks(
   };
 }
 
-export async function getRankedPageEntities(
+export const getRankedPageEntities = Effect.fnUntraced(function* (
   db: BackendDatabaseClient,
   directQueries: ReturnType<typeof createDirectSearchQueries>,
   userId: string,
@@ -103,34 +104,40 @@ export async function getRankedPageEntities(
     p_content_types: [],
     p_include_selectors: false,
   };
-  const loadRows = async () => {
+  const loadRows = Effect.suspend(() => {
     if (isDirectPgSearchAvailable()) {
       // Backend and Edge storage both receive the service-role client.
       const load = compact
         ? directQueries.callGetContentEntitiesSearchHydrationDirect
         : directQueries.callGetContentEntitiesDirect;
-      return runBoundaryEffect(load(args, { role: "service_role" }));
+      return load(args, { role: "service_role" });
     }
-    const { data, error } = await db.rpc(
-      compact
-        ? "get_content_entities_search_hydration"
-        : "get_content_entities",
-      args,
-    );
-    if (error) throw error;
-    return data ?? [];
-  };
-  const [rows, tags] = await Promise.all([
-    loadRows(),
-    db.rpc("get_accessible_content_entity_tags", {
-      p_user_id: userId,
-      p_content_entity_ids: contentIds,
-    }),
-  ]);
-  if (tags.error) throw tags.error;
-  const byContentId = new Map(
-    tags.data?.map((row) => [row.content_entity_id, row]),
+    return readPostgrestEffect((signal) =>
+      db
+        .rpc(
+          compact
+            ? "get_content_entities_search_hydration"
+            : "get_content_entities",
+          args,
+        )
+        .abortSignal(signal),
+    ).pipe(Effect.map((data) => data ?? []));
+  });
+  const [rows, tags] = yield* Effect.all(
+    [
+      loadRows,
+      readPostgrestEffect((signal) =>
+        db
+          .rpc("get_accessible_content_entity_tags", {
+            p_user_id: userId,
+            p_content_entity_ids: contentIds,
+          })
+          .abortSignal(signal),
+      ),
+    ],
+    { concurrency: "unbounded" },
   );
+  const byContentId = new Map(tags?.map((row) => [row.content_entity_id, row]));
   // The shared mapper normalizes web, selector and annotation payloads.
   const { results } = mapHybridSearchRowsToContentEntities(
     rows.map(({ payload }) => ({
@@ -157,4 +164,4 @@ export async function getRankedPageEntities(
     }),
   );
   return ids.flatMap((id) => byId.get(id) ?? []);
-}
+});
