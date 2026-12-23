@@ -184,7 +184,7 @@ async function mountSidebarRuntimeCore(params: {
     hostElementCss: mobileMountCss,
     containerElementCss: mobileMountCss,
   });
-  cleanups.push(() => mount.host.remove());
+  cleanups.push(mount.remove);
   const applyTheme = () =>
     applyUIThemeToDocument(resolveUIThemePreference(getStoredUIThemeSync()), {
       target: mount.shadow,
