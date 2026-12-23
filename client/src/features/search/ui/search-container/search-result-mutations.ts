@@ -16,7 +16,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import { getSearchResultContentEntityId } from "../../utils/search-result-entities";
 import type { SearchResultEntity } from "../../types";
 import type { SearchLogicDependencies } from "./search-logic-types";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import type {
   NotesListSourceContext,
@@ -309,11 +309,12 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
   const annotateResult = (entity: SearchResultEntity): Promise<void> =>
     ctx.executeTask("annotateResult", () => annotateResultEffect(entity));
 
+  /** Rule W: the page opens, or its failure is reported, also after the search closes. */
   const annotateResultEffect = (
     entity: SearchResultEntity,
   ): Effect.Effect<void, unknown> => {
     const { runtimeConfig, webExtension, mobileBrowser } = ctx.deps.services;
-    return annotateSearchResultEffect(entity, {
+    const annotate = annotateSearchResultEffect(entity, {
       ...ctx.getOpenSearchResultContext(),
       mobileBrowser,
       openPageWithSidebar: createExtensionPageOpener({
@@ -322,9 +323,13 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
         openPageWithSidebar: (args) =>
           ctx.deps.bgModules.pageInteractions.openPageWithSidebar(args),
       }),
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
+    });
+    return Effect.uninterruptible(
+      Effect.gen(function* () {
+        const annotated = yield* Effect.result(annotate);
+        if (Result.isSuccess(annotated)) return;
+        const error = annotated.failure;
+        yield* Effect.promise(async () => {
           ctx.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -333,7 +338,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
               errorClass: "yellow",
             },
           });
-          ctx.getInputs().events.emitDetached({
+          ctx.deps.globalLogic.events.emitDetached({
             type: "showError",
             errorCategory: "red",
             message: normalizeErrorMessage(
@@ -341,8 +346,9 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
               "Could not open the page for annotating.",
             ),
           });
-        }),
-      ),
+        });
+        return yield* Effect.fail(error);
+      }),
     );
   };
 
