@@ -1,3 +1,7 @@
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import { parseQueue, upgradeV1Entry } from "./link-save-queue-storage";
 import type {
   QueuedLinkSave,
@@ -22,9 +26,13 @@ const MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY =
 export class WelcomeStorage implements WelcomeStorageInterface {
   constructor(private readonly deps: { asyncStorage: WelcomeAsyncStorage }) {}
 
-  async getMobileActionSidebarVisibility(): Promise<boolean | null> {
-    const storedValue = await this.deps.asyncStorage.getItem(
-      MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY,
+  async getMobileActionSidebarVisibility(
+    read?: StorageReadOptions,
+  ): Promise<boolean | null> {
+    const storedValue = await readStorage(read, () =>
+      this.deps.asyncStorage.getItem(
+        MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY,
+      ),
     );
     return storedValue == null ? null : storedValue !== "false";
   }

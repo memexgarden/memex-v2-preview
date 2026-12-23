@@ -1,3 +1,4 @@
+import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 import type {
   MobileContentScriptCacheEnvelope,
   MobileContentScriptCacheMetadata,
@@ -44,17 +45,26 @@ export interface MobileContentScriptStorageDeps {
 }
 
 export interface MobileContentScriptStorageInterface {
-  readEnvelope(): Promise<MobileContentScriptCacheEnvelope>;
+  readEnvelope(
+    read?: StorageReadOptions,
+  ): Promise<MobileContentScriptCacheEnvelope>;
   readSource(
     metadata: MobileContentScriptSourceLocation,
+    read?: StorageReadOptions,
   ): Promise<string | null>;
   writeEnvelope(
     envelope: MobileContentScriptCacheEnvelope,
   ): Promise<MobileContentScriptCacheEnvelope>;
   /** Whether the chunk file for this version exists. */
-  hasChunkSource(key: MobileContentScriptChunkKey): Promise<boolean>;
+  hasChunkSource(
+    key: MobileContentScriptChunkKey,
+    read?: StorageReadOptions,
+  ): Promise<boolean>;
   /** A chunk's source from disk, or null when it is missing or empty. */
-  readChunkSource(key: MobileContentScriptChunkKey): Promise<string | null>;
+  readChunkSource(
+    key: MobileContentScriptChunkKey,
+    read?: StorageReadOptions,
+  ): Promise<string | null>;
   /** Writes a chunk whose hash the caller verified. */
   writeChunkSource(
     key: MobileContentScriptChunkKey,

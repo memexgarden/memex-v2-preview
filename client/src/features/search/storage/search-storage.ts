@@ -1,3 +1,7 @@
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 
 export const DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY =
@@ -12,9 +16,9 @@ export interface BrowserLocalStorageInterface {
 }
 
 export interface SearchStorageInterface {
-  getGridMaxColumnCount(): Promise<unknown>;
+  getGridMaxColumnCount(read?: StorageReadOptions): Promise<unknown>;
   setGridMaxColumnCount(columnCount: number): Promise<void>;
-  getSelectedContentIds(): Promise<unknown>;
+  getSelectedContentIds(read?: StorageReadOptions): Promise<unknown>;
   setSelectedContentIds(contentIds: string[]): Promise<void>;
   getPendingMobileSharePayload(): string | null;
   removePendingMobileSharePayload(): void;
@@ -28,12 +32,12 @@ export class SearchStorage implements SearchStorageInterface {
     },
   ) {}
 
-  getGridMaxColumnCount(): Promise<unknown> {
-    return this.deps.storage
-      .get(SEARCH_GRID_MAX_COLUMN_COUNT_STORAGE_KEY)
-      .then(
-        (values) => values[SEARCH_GRID_MAX_COLUMN_COUNT_STORAGE_KEY] ?? null,
-      );
+  getGridMaxColumnCount(read?: StorageReadOptions): Promise<unknown> {
+    return readStorage(read, () =>
+      this.deps.storage.get(SEARCH_GRID_MAX_COLUMN_COUNT_STORAGE_KEY),
+    ).then(
+      (values) => values[SEARCH_GRID_MAX_COLUMN_COUNT_STORAGE_KEY] ?? null,
+    );
   }
 
   setGridMaxColumnCount(columnCount: number): Promise<void> {
@@ -42,10 +46,10 @@ export class SearchStorage implements SearchStorageInterface {
     });
   }
 
-  getSelectedContentIds(): Promise<unknown> {
-    return this.deps.storage
-      .get(SEARCH_SELECTION_STORAGE_KEY)
-      .then((values) => values[SEARCH_SELECTION_STORAGE_KEY] ?? null);
+  getSelectedContentIds(read?: StorageReadOptions): Promise<unknown> {
+    return readStorage(read, () =>
+      this.deps.storage.get(SEARCH_SELECTION_STORAGE_KEY),
+    ).then((values) => values[SEARCH_SELECTION_STORAGE_KEY] ?? null);
   }
 
   setSelectedContentIds(contentIds: string[]): Promise<void> {

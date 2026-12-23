@@ -1,3 +1,7 @@
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { canonicalMobileBackendOrigin } from "~/features/core/utils/backend-origin";
 import type {
@@ -85,9 +89,11 @@ export class NativeAuthSessionStorage implements NativeAuthSessionStorageInterfa
     this.scopedStorageKey = `${NATIVE_AUTH_SESSION_SCOPED_STORAGE_KEY_PREFIX}:${getStorageScopeKey(deps.storageScope) || "default"}`;
   }
 
-  async getAuthSession(): Promise<AuthSessionPayload | null> {
-    const storedValue = await this.deps.asyncStorage.getItem(
-      this.scopedStorageKey,
+  async getAuthSession(
+    read?: StorageReadOptions,
+  ): Promise<AuthSessionPayload | null> {
+    const storedValue = await readStorage(read, () =>
+      this.deps.asyncStorage.getItem(this.scopedStorageKey),
     );
 
     if (!storedValue) {

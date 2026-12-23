@@ -1,3 +1,9 @@
+import { abortReadTransaction } from "@/features/core/storage/abort-read-transaction";
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
+
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 
 class IndexedDbUnavailableError extends Error {
@@ -146,21 +152,34 @@ export class IndexedDbAdapter {
     );
   }
 
-  async get<T>(storeName: string, key: IDBValidKey): Promise<T | null> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).get(key);
-    const result = await IndexedDbAdapter.requestToPromise<T | undefined>(
-      request,
+  private async readStore<T>(
+    storeName: string,
+    read: StorageReadOptions | undefined,
+    start: (store: IDBObjectStore) => Promise<T>,
+  ): Promise<T> {
+    const db = await readStorage(read, () => this.open());
+    return readStorage(read, () => {
+      const transaction = db.transaction(storeName, "readonly");
+      abortReadTransaction(transaction, read?.signal);
+      return start(transaction.objectStore(storeName));
+    });
+  }
+
+  async get<T>(
+    storeName: string,
+    key: IDBValidKey,
+    read?: StorageReadOptions,
+  ): Promise<T | null> {
+    const result = await this.readStore(storeName, read, (store) =>
+      IndexedDbAdapter.requestToPromise<T | undefined>(store.get(key)),
     );
     return result ?? null;
   }
 
-  async getAll<T>(storeName: string): Promise<T[]> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).getAll();
-    return IndexedDbAdapter.requestToPromise<T[]>(request);
+  getAll<T>(storeName: string, read?: StorageReadOptions): Promise<T[]> {
+    return this.readStore(storeName, read, (store) =>
+      IndexedDbAdapter.requestToPromise<T[]>(store.getAll()),
+    );
   }
 
   async put<T>(
@@ -207,48 +226,59 @@ export class IndexedDbAdapter {
     await IndexedDbAdapter.transactionDone(transaction);
   }
 
-  async count(storeName: string): Promise<number> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).count();
-    return IndexedDbAdapter.requestToPromise<number>(request);
+  count(storeName: string, read?: StorageReadOptions): Promise<number> {
+    return this.readStore(storeName, read, (store) =>
+      IndexedDbAdapter.requestToPromise(store.count()),
+    );
   }
 
-  async getAllFromIndex<T>(options: IndexedDbIndexCursorOptions): Promise<T[]> {
-    const db = await this.open();
-    const transaction = db.transaction(options.storeName, "readonly");
-    const index = transaction
-      .objectStore(options.storeName)
-      .index(options.indexName);
-    const request = index.openCursor(options.query ?? null, options.direction);
-    const results: T[] = [];
+  getAllFromIndex<T>(
+    options: IndexedDbIndexCursorOptions,
+    read?: StorageReadOptions,
+  ): Promise<T[]> {
+    return this.readStore(options.storeName, read, (store) => {
+      const index = store.index(options.indexName);
+      const request = index.openCursor(
+        options.query ?? null,
+        options.direction,
+      );
+      const results: T[] = [];
 
-    return new Promise<T[]>((resolve, reject) => {
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor || results.length >= (options.limit ?? Infinity)) {
-          resolve(results);
-          return;
-        }
-        results.push(cursor.value as T);
-        cursor.continue();
-      };
-      request.onerror = () => {
-        reject(request.error ?? new Error("IndexedDB cursor failed"));
-      };
-      transaction.onabort = () => {
-        reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
-      };
+      return new Promise<T[]>((resolve, reject) => {
+        request.onsuccess = () => {
+          if (read?.signal?.aborted) return;
+          const cursor = request.result;
+          if (!cursor || results.length >= (options.limit ?? Infinity)) {
+            resolve(results);
+            return;
+          }
+          results.push(cursor.value as T);
+          cursor.continue();
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error("IndexedDB cursor failed"));
+        };
+        store.transaction.onabort = () => {
+          reject(
+            store.transaction.error ??
+              new Error("IndexedDB transaction aborted"),
+          );
+        };
+      });
     });
   }
 
   async getFirstFromIndex<T>(
     options: Omit<IndexedDbIndexCursorOptions, "limit">,
+    read?: StorageReadOptions,
   ): Promise<T | null> {
-    const results = await this.getAllFromIndex<T>({
-      ...options,
-      limit: 1,
-    });
+    const results = await this.getAllFromIndex<T>(
+      {
+        ...options,
+        limit: 1,
+      },
+      read,
+    );
     return results[0] ?? null;
   }
 }

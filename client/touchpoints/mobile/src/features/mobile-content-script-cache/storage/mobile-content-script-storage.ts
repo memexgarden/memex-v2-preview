@@ -1,3 +1,7 @@
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type {
   MobileContentScriptCacheEnvelope,
   MobileContentScriptCacheMetadata,
@@ -120,28 +124,37 @@ export class MobileContentScriptStorage implements MobileContentScriptStorageInt
         : CACHE_METADATA_KEY);
   }
 
-  async readEnvelope(): Promise<MobileContentScriptCacheEnvelope> {
+  async readEnvelope(
+    read?: StorageReadOptions,
+  ): Promise<MobileContentScriptCacheEnvelope> {
     return parseStoredEnvelope(
-      await this.deps.asyncStorage.getItem(this.cacheMetadataKey),
+      await readStorage(read, () =>
+        this.deps.asyncStorage.getItem(this.cacheMetadataKey),
+      ),
     );
   }
 
   async readSource(
     metadata: MobileContentScriptSourceLocation,
+    read?: StorageReadOptions,
   ): Promise<string | null> {
+    read?.signal?.throwIfAborted();
     if (typeof metadata.source === "string" && metadata.source.trim()) {
       return metadata.source;
     }
-    if (!metadata.sourceFileUri || !this.deps.sourceFileStorage) {
+    const { sourceFileUri } = metadata;
+    const { sourceFileStorage } = this.deps;
+    if (!sourceFileUri || !sourceFileStorage) {
       return null;
     }
 
     try {
-      const source = await this.deps.sourceFileStorage.readAsStringAsync(
-        metadata.sourceFileUri,
+      const source = await readStorage(read, () =>
+        sourceFileStorage.readAsStringAsync(sourceFileUri),
       );
       return source.trim() ? source : null;
     } catch {
+      read?.signal?.throwIfAborted();
       return null;
     }
   }
@@ -161,21 +174,32 @@ export class MobileContentScriptStorage implements MobileContentScriptStorageInt
     return preparedEnvelope;
   }
 
-  async hasChunkSource(key: MobileContentScriptChunkKey): Promise<boolean> {
+  async hasChunkSource(
+    key: MobileContentScriptChunkKey,
+    read?: StorageReadOptions,
+  ): Promise<boolean> {
+    read?.signal?.throwIfAborted();
     const fileUri = this.getChunkFileUri(key);
-    if (!fileUri || !this.deps.sourceFileStorage) {
+    const { sourceFileStorage } = this.deps;
+    if (!fileUri || !sourceFileStorage) {
       return false;
     }
-    const info = await this.deps.sourceFileStorage.getInfoAsync(fileUri);
+    const info = await readStorage(read, () =>
+      sourceFileStorage.getInfoAsync(fileUri),
+    );
     return info.exists;
   }
 
   async readChunkSource(
     key: MobileContentScriptChunkKey,
+    read?: StorageReadOptions,
   ): Promise<string | null> {
-    return this.readSource({
-      sourceFileUri: this.getChunkFileUri(key) ?? undefined,
-    });
+    return this.readSource(
+      {
+        sourceFileUri: this.getChunkFileUri(key) ?? undefined,
+      },
+      read,
+    );
   }
 
   async writeChunkSource(

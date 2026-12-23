@@ -1,3 +1,4 @@
+import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 
 export interface NativeAuthSessionAsyncStorage {
@@ -7,7 +8,7 @@ export interface NativeAuthSessionAsyncStorage {
 }
 
 export interface NativeAuthSessionStorageInterface {
-  getAuthSession(): Promise<AuthSessionPayload | null>;
+  getAuthSession(read?: StorageReadOptions): Promise<AuthSessionPayload | null>;
   setAuthSession(session: AuthSessionPayload | null): Promise<void>;
 }
 

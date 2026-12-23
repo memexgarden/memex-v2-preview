@@ -1,3 +1,7 @@
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type {
   ShellColorTheme,
   ShellColorThemePreference,
@@ -51,9 +55,11 @@ export class ShellThemeStorage implements ShellThemeStorageInterface {
     private readonly deps: { asyncStorage: ShellThemeAsyncStorage },
   ) {}
 
-  async getColorTheme(): Promise<ShellColorTheme | null> {
-    const storedValue = await this.deps.asyncStorage.getItem(
-      SHELL_COLOR_THEME_STORAGE_KEY,
+  async getColorTheme(
+    read?: StorageReadOptions,
+  ): Promise<ShellColorTheme | null> {
+    const storedValue = await readStorage(read, () =>
+      this.deps.asyncStorage.getItem(SHELL_COLOR_THEME_STORAGE_KEY),
     );
 
     return parseStoredColorTheme(storedValue);
@@ -66,9 +72,11 @@ export class ShellThemeStorage implements ShellThemeStorageInterface {
     );
   }
 
-  async getColorThemePreference(): Promise<ShellColorThemePreference | null> {
-    const storedValue = await this.deps.asyncStorage.getItem(
-      SHELL_COLOR_THEME_PREFERENCE_STORAGE_KEY,
+  async getColorThemePreference(
+    read?: StorageReadOptions,
+  ): Promise<ShellColorThemePreference | null> {
+    const storedValue = await readStorage(read, () =>
+      this.deps.asyncStorage.getItem(SHELL_COLOR_THEME_PREFERENCE_STORAGE_KEY),
     );
 
     return parseStoredColorThemePreference(storedValue);

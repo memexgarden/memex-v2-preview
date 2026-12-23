@@ -1,3 +1,4 @@
+import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import {
   asPromptTemplate,
@@ -102,11 +103,12 @@ export class PromptTemplatesIndexedDbStorage {
   async getPromptTemplates(
     userId: string,
     options?: { collectionId?: PromptTemplateCollectionId },
+    read?: StorageReadOptions,
   ): Promise<PromptTemplate[]> {
     try {
       const collectionId =
         options?.collectionId ?? DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID;
-      const rows = await this.getRowsForUser(userId);
+      const rows = await this.getRowsForUser(userId, read);
       return rows
         .filter(
           (row) =>
@@ -115,6 +117,7 @@ export class PromptTemplatesIndexedDbStorage {
         )
         .map((row) => asPromptTemplate(row.data, row));
     } catch (error) {
+      read?.signal?.throwIfAborted();
       if (!this.isUnavailableError(error)) {
         console.error("Failed to read prompt template cache:", error);
       }
@@ -122,14 +125,21 @@ export class PromptTemplatesIndexedDbStorage {
     }
   }
 
-  async getRowsForUser(userId: string): Promise<PromptTemplateMirrorRow[]> {
+  async getRowsForUser(
+    userId: string,
+    read?: StorageReadOptions,
+  ): Promise<PromptTemplateMirrorRow[]> {
     try {
-      return await this.adapter.getAllFromIndex<PromptTemplateMirrorRow>({
-        storeName: TEMPLATE_STORE,
-        indexName: USER_ID_INDEX,
-        query: userId,
-      });
+      return await this.adapter.getAllFromIndex<PromptTemplateMirrorRow>(
+        {
+          storeName: TEMPLATE_STORE,
+          indexName: USER_ID_INDEX,
+          query: userId,
+        },
+        read,
+      );
     } catch (error) {
+      read?.signal?.throwIfAborted();
       if (!this.isUnavailableError(error)) {
         console.error("Failed to read prompt template rows:", error);
       }
@@ -137,8 +147,11 @@ export class PromptTemplatesIndexedDbStorage {
     }
   }
 
-  async getMaxUpdatedAt(userId: string): Promise<number> {
-    const rows = await this.getRowsForUser(userId);
+  async getMaxUpdatedAt(
+    userId: string,
+    read?: StorageReadOptions,
+  ): Promise<number> {
+    const rows = await this.getRowsForUser(userId, read);
     return rows.reduce(
       (maxUpdatedAt, row) => Math.max(maxUpdatedAt, row.updated_at),
       0,

@@ -1,3 +1,7 @@
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import {
   DASHBOARD_BOOT_SEARCH_STORAGE_KEY,
@@ -17,8 +21,10 @@ export class DashboardStorage {
 
   constructor(private readonly deps: { storageArea: BrowserStorageArea }) {}
 
-  async getItem<T>(key: string): Promise<T | null> {
-    const values = await this.deps.storageArea.get(key);
+  async getItem<T>(key: string, read?: StorageReadOptions): Promise<T | null> {
+    const values = await readStorage(read, () =>
+      this.deps.storageArea.get(key),
+    );
     return (values[key] as T | undefined) ?? null;
   }
 
@@ -30,9 +36,11 @@ export class DashboardStorage {
     return this.deps.storageArea.remove(key);
   }
 
-  async readBootSearchRecord(): Promise<DashboardBootSearchRecord | null> {
+  async readBootSearchRecord(
+    read?: StorageReadOptions,
+  ): Promise<DashboardBootSearchRecord | null> {
     return parseDashboardBootSearchRecord(
-      await this.getItem<unknown>(DASHBOARD_BOOT_SEARCH_STORAGE_KEY),
+      await this.getItem<unknown>(DASHBOARD_BOOT_SEARCH_STORAGE_KEY, read),
     );
   }
 

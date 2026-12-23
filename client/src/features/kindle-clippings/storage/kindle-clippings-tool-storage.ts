@@ -1,3 +1,8 @@
+import { abortReadTransaction } from "@/features/core/storage/abort-read-transaction";
+import {
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import {
@@ -12,14 +17,18 @@ const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 const LAST_MANUAL_IMPORT_STARTED_AT_ID = "last-manual-import-started-at";
 
 export interface KindleClippingsToolStorageInterface {
-  getLastSuccessfulParseTime(): Promise<number | null>;
+  getLastSuccessfulParseTime(read?: StorageReadOptions): Promise<number | null>;
   storeLastSuccessfulParseTime(timestamp: number): Promise<void>;
-  getLastImportState(): Promise<StoredKindleClippingsImportState | null>;
+  getLastImportState(
+    read?: StorageReadOptions,
+  ): Promise<StoredKindleClippingsImportState | null>;
   saveLastImportState(
     state: Omit<StoredKindleClippingsImportState, "id">,
   ): Promise<void>;
   deleteLastImportState(): Promise<void>;
-  getLastManualImportStartedAt(): Promise<number | null>;
+  getLastManualImportStartedAt(
+    read?: StorageReadOptions,
+  ): Promise<number | null>;
   saveLastManualImportStartedAt(startedAt: number): Promise<void>;
 }
 
@@ -32,9 +41,11 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     },
   ) {}
 
-  async getLastSuccessfulParseTime(): Promise<number | null> {
-    const values = await this.deps.storage.get(
-      LAST_SUCCESSFUL_PARSE_STORAGE_KEY,
+  async getLastSuccessfulParseTime(
+    read?: StorageReadOptions,
+  ): Promise<number | null> {
+    const values = await readStorage(read, () =>
+      this.deps.storage.get(LAST_SUCCESSFUL_PARSE_STORAGE_KEY),
     );
     const value = values[LAST_SUCCESSFUL_PARSE_STORAGE_KEY];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -90,23 +101,31 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     });
   }
 
-  async getLastImportState(): Promise<StoredKindleClippingsImportState | null> {
+  async getLastImportState(
+    read?: StorageReadOptions,
+  ): Promise<StoredKindleClippingsImportState | null> {
     try {
-      const db = await this.getDB();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readonly");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.get(LAST_IMPORT_STATE_ID);
+      const db = await readStorage(read, () => this.getDB());
+      return await readStorage(
+        read,
+        () =>
+          new Promise((resolve, reject) => {
+            const transaction = db.transaction(this.storeName, "readonly");
+            abortReadTransaction(transaction, read?.signal);
+            const store = transaction.objectStore(this.storeName);
+            const request = store.get(LAST_IMPORT_STATE_ID);
 
-        request.onsuccess = () => {
-          resolve(request.result || null);
-        };
+            request.onsuccess = () => {
+              resolve(request.result || null);
+            };
 
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
+            request.onerror = () => {
+              reject(request.error);
+            };
+          }),
+      );
     } catch (error) {
+      read?.signal?.throwIfAborted();
       if (!this.isIndexedDBUnavailableError(error)) {
         this.deps.logger.error("Failed to load Kindle clipping import state", {
           error,
@@ -168,24 +187,32 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     }
   }
 
-  async getLastManualImportStartedAt(): Promise<number | null> {
+  async getLastManualImportStartedAt(
+    read?: StorageReadOptions,
+  ): Promise<number | null> {
     try {
-      const db = await this.getDB();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readonly");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.get(LAST_MANUAL_IMPORT_STARTED_AT_ID);
+      const db = await readStorage(read, () => this.getDB());
+      return await readStorage(
+        read,
+        () =>
+          new Promise((resolve, reject) => {
+            const transaction = db.transaction(this.storeName, "readonly");
+            abortReadTransaction(transaction, read?.signal);
+            const store = transaction.objectStore(this.storeName);
+            const request = store.get(LAST_MANUAL_IMPORT_STARTED_AT_ID);
 
-        request.onsuccess = () => {
-          const startedAt = request.result?.startedAt;
-          resolve(typeof startedAt === "number" ? startedAt : null);
-        };
+            request.onsuccess = () => {
+              const startedAt = request.result?.startedAt;
+              resolve(typeof startedAt === "number" ? startedAt : null);
+            };
 
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
+            request.onerror = () => {
+              reject(request.error);
+            };
+          }),
+      );
     } catch (error) {
+      read?.signal?.throwIfAborted();
       if (!this.isIndexedDBUnavailableError(error)) {
         this.deps.logger.error(
           "Failed to load Kindle clipping manual import watermark",
