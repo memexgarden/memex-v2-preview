@@ -228,15 +228,17 @@ const filesUnder = (dir) => {
   return out.sort();
 };
 
-// What a running namespace's processes were started with: the launcher (runs
-// from the repository), the namespace tool (writes the .env overrides),
-// provider-keys.env and the .env base part. Hashed, never printed.
+// What started a running namespace: the launcher, the tools that write the .env
+// overrides, provider-keys.env and the .env base part. Hashed, never printed.
 function launcherStamp(ns) {
   const files = [
     ...filesUnder(path.join(repoRoot, "server/launcher")),
-    path.join(repoRoot, "scripts/dev/local-functions-env.mjs"),
-    path.join(repoRoot, "server/services/railway/auth/credential.mjs"),
-    path.join(repoRoot, nsTool),
+    ...[
+      "scripts/dev/local-functions-env.mjs",
+      "server/services/railway/auth/credential.mjs",
+      "testing/e2e/scripts/namespace-performance.mjs",
+      nsTool,
+    ].map((file) => path.join(repoRoot, file)),
   ];
   const hash = createHash("sha256");
   for (const file of files) {
