@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchResultMerges } from "./search-result-merges";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
@@ -22,68 +25,91 @@ export interface SearchFailedUrlInboxContext extends Pick<
 
 /** Loads, retries and removes the entries of the failed URL inbox. */
 export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
-  let pendingFailedUrlInboxLoad: Promise<void> = Promise.resolve();
+  const reads = new LatestRequest(ctx.getSignal);
+  const removed = new Map<string, Promise<void>>();
+  let owner: string | null | undefined;
 
   const loadFailedUrlInboxEntries = async (): Promise<void> => {
-    const signal = ctx.getSignal();
-    const loadPromise = pendingFailedUrlInboxLoad.then(async () => {
-      if (signal.aborted) {
-        return;
-      }
-      const load = fetchFailedUrlInboxEntries(signal);
-      // The task records the failure in state, where the toolbar shows it.
-      await ctx.executeTask("failedUrlInboxLoad", () => load);
-      await load.catch((error: unknown) => {
-        if (signal.aborted) {
-          return;
-        }
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-failed-url-inbox-load-failed",
-            errorClass: "yellow",
-          },
-        });
-      });
+    const signal = reads.start();
+    if (signal.aborted) return;
+    const userId = ctx.deps.globalLogic.state.user?.id;
+    if (owner !== undefined && owner !== (userId ?? null)) {
+      ctx.setState({ failedUrlInboxEntries: [] });
+    }
+    owner = userId ?? null;
+    const active = () =>
+      !signal.aborted && ctx.deps.globalLogic.state.user?.id === userId;
+    const { pageInteractions, errorHandling } = ctx.deps.bgModules;
+    ctx.setState({
+      failedUrlInboxLoadState: "running",
+      failedUrlInboxLoadError: null,
     });
-    pendingFailedUrlInboxLoad = loadPromise;
-    await loadPromise;
-  };
-
-  const fetchFailedUrlInboxEntries = async (
-    signal: AbortSignal,
-  ): Promise<void> => {
-    const failedUrlInboxEntries =
-      await ctx.deps.bgModules.pageInteractions.listFailedUrlInboxEntries();
-    if (signal.aborted) {
+    const result = await runTask({
+      name: "failedUrlInboxLoad",
+      deps: ctx.deps,
+      signal,
+      task: () =>
+        Effect.gen(function* () {
+          const entries = yield* Effect.tryPromise({
+            try: () => pageInteractions.listFailedUrlInboxEntries(),
+            catch: (error) => error,
+          });
+          if (!active()) return;
+          const visible = [];
+          for (const entry of entries) {
+            if (
+              entry.url !== "memexShareKey" &&
+              entry.normalized_url !== "mobileappsharekey"
+            ) {
+              visible.push(entry);
+              continue;
+            }
+            const key = JSON.stringify([userId, entry.id]);
+            yield* Effect.tryPromise({
+              try: () => {
+                const existing = removed.get(key);
+                if (existing) return existing;
+                const deletion = pageInteractions
+                  .deleteFailedUrlInboxEntry({ id: entry.id })
+                  .catch((error) => {
+                    removed.delete(key);
+                    if (!active())
+                      errorHandling.events.emitDetached({
+                        type: "captureError",
+                        error,
+                        options: {
+                          context: "search-failed-url-inbox-cleanup",
+                          errorClass: "yellow",
+                        },
+                      });
+                    throw error;
+                  });
+                removed.set(key, deletion);
+                return deletion;
+              },
+              catch: (error) => error,
+            });
+            if (!active()) return;
+          }
+          ctx.setState({ failedUrlInboxEntries: visible });
+        }),
+    });
+    if (!active() || result.kind === "interrupted") return;
+    if (result.kind === "success") {
+      ctx.setState({ failedUrlInboxLoadState: "success" });
       return;
     }
-
-    const legacyShareKeyEntries = failedUrlInboxEntries.filter(
-      (entry) =>
-        entry.url === "memexShareKey" ||
-        entry.normalized_url === "mobileappsharekey",
-    );
-    if (legacyShareKeyEntries.length > 0) {
-      await Promise.allSettled(
-        legacyShareKeyEntries.map((entry) =>
-          ctx.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntry({
-            id: entry.id,
-          }),
-        ),
-      );
-      if (signal.aborted) {
-        return;
-      }
-    }
-
+    errorHandling.events.emitDetached({
+      type: "captureError",
+      error: result.error,
+      options: {
+        context: "search-failed-url-inbox-load-failed",
+        errorClass: "yellow",
+      },
+    });
     ctx.setState({
-      failedUrlInboxEntries: failedUrlInboxEntries.filter(
-        (entry) =>
-          entry.url !== "memexShareKey" &&
-          entry.normalized_url !== "mobileappsharekey",
-      ),
+      failedUrlInboxLoadState: "error",
+      failedUrlInboxLoadError: result.message,
     });
   };
 
@@ -94,10 +120,12 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
     );
   };
 
-  const retryFailedUrlInboxEntry = async (params: {
+  const retryFailedUrlInboxEntry = (params: {
     id: string;
     url: string;
   }): Promise<void> => {
+    const signal = ctx.getSignal();
+    const userId = ctx.deps.globalLogic.state.user?.id;
     const failedEntry = ctx
       .getState()
       .failedUrlInboxEntries.find((entry) => entry.id === params.id);
@@ -108,43 +136,69 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         .failedUrlInboxEntries.filter((entry) => entry.id !== params.id),
     });
 
-    try {
-      if (!isUuidString(params.id)) {
-        const trigger =
-          ctx.deps.globalLogic.getPendingUrlImportTrigger(params.id) ??
-          "add-content";
-        ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(params.id);
+    const request = <A>(run: () => Promise<A>) =>
+      Effect.tryPromise({ try: run, catch: (error) => error });
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        if (!isUuidString(params.id)) {
+          const trigger =
+            ctx.deps.globalLogic.getPendingUrlImportTrigger(params.id) ??
+            "add-content";
+          ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(params.id);
+          ctx.merges().removePendingSearchEntriesForUrl(params.url);
+          ctx.merges().removePendingSearchEntryResult({
+            id: params.id,
+            url: params.url,
+          });
+          yield* request(() =>
+            ctx.deps.globalLogic.importDashboardUrls({
+              urls: [params.url],
+              source: failedEntry?.source ?? "dashboard-manual",
+              trigger,
+            }),
+          );
+          return;
+        }
+        const importedEntity = yield* request(() =>
+          ctx.deps.bgModules.pageInteractions.retryFailedUrlInboxEntry({
+            id: params.id,
+          }),
+        );
+        if (ctx.deps.globalLogic.state.user?.id !== userId) return;
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache gets the imported item also when the page has closed.
+        ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
         ctx.merges().removePendingSearchEntriesForUrl(params.url);
         ctx.merges().removePendingSearchEntryResult({
           id: params.id,
           url: params.url,
         });
-        await ctx.deps.globalLogic.importDashboardUrls({
-          urls: [params.url],
-          source: failedEntry?.source ?? "dashboard-manual",
-          trigger,
-        });
-        return;
-      }
-      const importedEntity =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the retry that the user started must finish also when the page has closed.
-        await ctx.deps.bgModules.pageInteractions.retryFailedUrlInboxEntry({
-          id: params.id,
-        });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache gets the imported item also when the page has closed.
-      ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
-      ctx.merges().removePendingSearchEntriesForUrl(params.url);
-      ctx.merges().removePendingSearchEntryResult({
-        id: params.id,
-        url: params.url,
-      });
-      await ctx.recordUrlIngestionSuccess({
-        normalizedUrl: failedEntry?.normalized_url ?? normalizeUrl(params.url),
-      });
-    } catch (error) {
-      await loadFailedUrlInboxEntries();
-      throw error;
-    }
+        yield* request(() =>
+          ctx.recordUrlIngestionSuccess({
+            normalizedUrl:
+              failedEntry?.normalized_url ?? normalizeUrl(params.url),
+          }),
+        );
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.gen(function* () {
+            ctx.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "failed-url-inbox-retry",
+                errorClass: "yellow",
+              },
+            });
+            if (
+              !signal.aborted &&
+              ctx.deps.globalLogic.state.user?.id === userId
+            )
+              yield* request(loadFailedUrlInboxEntries);
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   const setIsFailedUrlInboxPopoverOpen = (
