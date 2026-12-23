@@ -1,0 +1,119 @@
+import { expect, it, onTestFinished } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import { generateTestApiKey } from "../../core/tests/test-app-paths";
+
+async function connect(backend: TestBackend, apiKey: string) {
+  const client = new Client({ name: "memex-test", version: "1.0.0" });
+  await client.connect(
+    new StreamableHTTPClientTransport(
+      new URL(`${backend.stack.baseUrl}/api/mcp`),
+      { requestInit: { headers: { "x-api-key": apiKey } } },
+    ),
+  );
+  onTestFinished(() => client.close());
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    const [{ text }] = result.content as { text: string }[];
+    return {
+      isError: result.isError === true,
+      text,
+      data: result.structuredContent as Record<string, unknown> | undefined,
+    };
+  };
+  return { client, call };
+}
+
+const paths = (value: unknown) =>
+  (value as { path: string }[]).map(({ path }) => path);
+
+it("lets an MCP client look around, change and read data with two tools", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const user = await backend.createUser();
+  const { client, call } = await connect(
+    backend,
+    await generateTestApiKey(user),
+  );
+
+  const { tools } = await client.listTools();
+  const gateways = tools.filter(({ name }) => /^(read|write)$/.test(name));
+  expect(
+    gateways.map(({ name, annotations }) => [name, annotations?.readOnlyHint]),
+  ).toEqual([
+    ["read", true],
+    ["write", false],
+  ]);
+  expect(tools.map(({ name }) => name).join()).not.toContain("_action");
+
+  const { sections } = (await call("read")).data!;
+  expect(paths(sections)).toEqual([
+    "library",
+    "notes",
+    "tags",
+    "views",
+    "billing",
+  ]);
+  const { actions } = (await call("read", { path: "tags" })).data!;
+  expect(paths(actions)).toContain("tags.create");
+  expect((await call("read", { path: "tags.create" })).data).toMatchObject({
+    tool: "write",
+    input: "{ name: string }",
+  });
+
+  const wrongInput = await call("write", { path: "tags.create", input: {} });
+  expect(wrongInput.isError).toBe(true);
+  expect(wrongInput.text).toContain("name is required");
+  expect(wrongInput.text).toContain("Details of tags.create:");
+  const wrongTool = await call("read", {
+    path: "tags.create",
+    input: { name: "Reading" },
+  });
+  expect(wrongTool.isError).toBe(true);
+  expect(wrongTool.text).toContain("runs through the write tool, not read");
+
+  const search = { path: "tags.search", input: { query: "Reading" } };
+  expect((await call("read", search)).data).toMatchObject({
+    output: { tagNames: [] },
+  });
+  const created = await call("write", {
+    path: "tags.create",
+    input: { name: "Reading" },
+  });
+  expect(created.isError, created.text).toBe(false);
+  expect((await call("read", search)).data).toMatchObject({
+    status: "completed",
+    output: { tagNames: ["Reading"] },
+  });
+});
+
+it("offers sharing only to a user with the feature flag", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const plain = await backend.createUser();
+  const beta = await backend.createUser();
+  const betaKey = await generateTestApiKey(beta);
+  await backend.db.query(
+    `update public.user_profiles
+        set beta_channel = true,
+            settings = jsonb_set(coalesce(settings, '{}'), '{featureFlags}',
+              '{"sharingViews": true}')
+      where id = $1`,
+    [beta.id],
+  );
+  const list = { path: "sharing.list_links", input: {} };
+
+  const without = await connect(backend, await generateTestApiKey(plain));
+  expect(await without.call("read", list)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("is available"),
+  });
+
+  const withFlag = await connect(backend, betaKey);
+  const { sections } = (await withFlag.call("read")).data!;
+  expect(paths(sections)).toContain("sharing");
+  expect((await withFlag.call("read", list)).data).toMatchObject({
+    output: { links: [] },
+  });
+});
