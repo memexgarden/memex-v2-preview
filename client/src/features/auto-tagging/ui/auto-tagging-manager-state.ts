@@ -134,6 +134,17 @@ export function getEditSnapshot(
   return JSON.stringify([state.rulesExpression, state.addTagIds]);
 }
 
+export function isSameDraft(
+  left: AutoTaggingManagerState,
+  right: AutoTaggingManagerState,
+): boolean {
+  return (
+    left.enabled === right.enabled &&
+    left.rulesTextError === right.rulesTextError &&
+    getEditSnapshot(left) === getEditSnapshot(right)
+  );
+}
+
 /** Leaves the editor for the list of rules. */
 export function getRuleListState() {
   return {
