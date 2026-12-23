@@ -1,14 +1,12 @@
-import pagesData from "./features/comparison/pages.json";
-import { directComparisonPages } from "./features/direct-comparison/pages";
+import { comparisonPages } from "@/features/comparison/utils/pages";
+import { directComparisonPages } from "@/features/direct-comparison/utils/pages";
 import toolsData from "./features/tools/content.json";
-import type { ComparisonPageConfig } from "./features/comparison/types";
-import type { DirectComparisonPageConfig } from "./features/direct-comparison/types";
 import type { ToolPageConfig } from "./features/tools/types";
 import {
   getCanonicalWebsiteUrl,
   getWebsiteUrl,
 } from "@/features/core/utils/website/site-config";
-import { ALL_SKILL_IDS } from "./features/skills/skill-ids";
+import { ALL_SKILL_IDS } from "@/features/skills/utils/skill-ids";
 export { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
 
 export type WebsiteRouteChangeFreq = "daily" | "weekly" | "monthly";
@@ -30,19 +28,15 @@ export interface WebsiteRouteManifestEntry {
   buildOutputPath?: string;
 }
 
-const COMPARISON_LASTMOD_SOURCE =
-  "client/touchpoints/web/website/features/comparison/pages.json";
+const COMPARISON_LASTMOD_SOURCE = "client/src/features/comparison/utils/pages";
 const DIRECT_COMPARISON_LASTMOD_SOURCE =
-  "client/touchpoints/web/website/features/direct-comparison/pages";
+  "client/src/features/direct-comparison/utils/pages";
 const TOOL_LASTMOD_SOURCE =
   "client/touchpoints/web/website/features/tools/content.json";
-const SKILL_LASTMOD_SOURCE =
-  "client/touchpoints/web/website/features/skills/library";
+const SKILL_LASTMOD_SOURCE = "client/src/features/skills/utils/library";
 
-export const COMPARISON_PAGE_CONFIGS =
-  pagesData.pages as ComparisonPageConfig[];
-export const DIRECT_COMPARISON_PAGE_CONFIGS =
-  directComparisonPages as DirectComparisonPageConfig[];
+export const COMPARISON_PAGE_CONFIGS = comparisonPages;
+export const DIRECT_COMPARISON_PAGE_CONFIGS = directComparisonPages;
 export const TOOL_PAGE_CONFIGS = toolsData.pages as ToolPageConfig[];
 export const ACTIVE_TOOL_PAGE_CONFIGS = TOOL_PAGE_CONFIGS.filter(
   (page) => (page.status ?? "active") === "active",
@@ -88,9 +82,7 @@ export const MARKETING_STATIC_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     changefreq: "monthly",
     surface: "public",
     renderStrategy: "prerender",
-    lastmodSources: [
-      "client/touchpoints/web/website/features/legal/ui/privacy.tsx",
-    ],
+    lastmodSources: ["client/src/features/legal/ui/privacy.tsx"],
   },
   {
     path: "/terms",
@@ -100,9 +92,7 @@ export const MARKETING_STATIC_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     changefreq: "monthly",
     surface: "public",
     renderStrategy: "prerender",
-    lastmodSources: [
-      "client/touchpoints/web/website/features/legal/ui/terms.tsx",
-    ],
+    lastmodSources: ["client/src/features/legal/ui/terms.tsx"],
   },
   {
     path: "/iospreview",
@@ -112,9 +102,7 @@ export const MARKETING_STATIC_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     changefreq: "monthly",
     surface: "public",
     renderStrategy: "prerender",
-    lastmodSources: [
-      "client/touchpoints/web/website/features/ios-preview/ui/index.tsx",
-    ],
+    lastmodSources: ["client/src/features/ios-preview/ui/index.tsx"],
   },
 ];
 

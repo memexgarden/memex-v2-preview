@@ -5,7 +5,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { MarketingProviders } from "./marketing-providers";
 import { LandingPageChrome } from "./features/landing-page-chrome/ui";
-import { DynamicDirectComparisonPage } from "./features/direct-comparison/ui";
+import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
 
 const rootElement = document.getElementById("root");
 
