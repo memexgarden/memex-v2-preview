@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   SEARCH_PERFORMANCE_MODES,
@@ -91,54 +92,69 @@ export class SearchActivityLogic extends Logic<
   }
 
   loadSummary = async (): Promise<void> => {
-    await this.executeTask("loadSummary", async () => {
-      const signal = this.signal;
-      try {
-        const summary =
-          await this.deps.bgModules.searchPerformance.getMySearchPerformanceSummary(
+    const { searchPerformance } = this.deps.bgModules;
+    await this.executeTask("loadSummary", () =>
+      Effect.tryPromise({
+        try: (signal) =>
+          searchPerformance.getMySearchPerformanceSummary(
             { days: SEARCH_ACTIVITY_WINDOW_DAYS },
-          );
-        if (signal.aborted) return;
-        this.setState({ summary });
-        if (summary.user.speedTrends == null) {
-          this.captureLoadError(
-            new Error("Search speed trends missing from the summary"),
-            "settings-activity-load-speed-trends",
-          );
-        }
-      } catch (error) {
-        if (signal.aborted) return;
-        this.captureLoadError(error, "settings-activity-load-summary");
-        throw error;
-      }
-    });
+            { signal },
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((summary) => {
+          this.setState({ summary });
+          if (summary.user.speedTrends == null) {
+            this.captureLoadError(
+              new Error("Search speed trends missing from the summary"),
+              "settings-activity-load-speed-trends",
+            );
+          }
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureLoadError(error, "settings-activity-load-summary"),
+          ),
+        ),
+      ),
+    );
   };
 
   loadMoreRecentSearches = async (): Promise<void> => {
-    await this.executeTask("loadRecentSearches", async () => {
-      const signal = this.signal;
-      const loaded = this.state.recentSearches;
-      try {
+    const { searchPerformance } = this.deps.bgModules;
+    const loaded = this.state.recentSearches;
+    await this.executeTask("loadRecentSearches", () =>
+      Effect.tryPromise({
         // One entry more than a page tells whether a further page exists.
-        const entries =
-          await this.deps.bgModules.searchPerformance.getMyRecentSearches({
-            limit: RECENT_SEARCHES_PAGE_SIZE + 1,
-            before: loaded.at(-1)?.searchedAt,
-          });
-        if (signal.aborted) return;
-        this.setState({
-          recentSearches: [
-            ...loaded,
-            ...entries.slice(0, RECENT_SEARCHES_PAGE_SIZE),
-          ],
-          hasMoreRecentSearches: entries.length > RECENT_SEARCHES_PAGE_SIZE,
-        });
-      } catch (error) {
-        if (signal.aborted) return;
-        this.captureLoadError(error, "settings-activity-load-recent-searches");
-        throw error;
-      }
-    });
+        try: (signal) =>
+          searchPerformance.getMyRecentSearches(
+            {
+              limit: RECENT_SEARCHES_PAGE_SIZE + 1,
+              before: loaded.at(-1)?.searchedAt,
+            },
+            { signal },
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((entries) =>
+          this.setState({
+            recentSearches: [
+              ...loaded,
+              ...entries.slice(0, RECENT_SEARCHES_PAGE_SIZE),
+            ],
+            hasMoreRecentSearches: entries.length > RECENT_SEARCHES_PAGE_SIZE,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureLoadError(
+              error,
+              "settings-activity-load-recent-searches",
+            ),
+          ),
+        ),
+      ),
+    );
   };
 
   private captureLoadError(error: unknown, context: string): void {
