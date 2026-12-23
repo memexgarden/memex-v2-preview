@@ -79,7 +79,6 @@ async function setup() {
     logError,
     errors,
     pill,
-    /** The posts that the database has with this tag. */
     taggedPosts: async () => {
       const { rows } = await sql.query<{ url: string }>(
         `select content.metadata->>'url' as url
