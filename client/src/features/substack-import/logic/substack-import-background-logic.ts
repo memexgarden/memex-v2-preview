@@ -332,9 +332,19 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
       for (const skipped of result.skipped.filter(
         (item) => item.reason === "premium_or_inaccessible",
       )) {
-        const html = yield* request(() =>
-          this.deps.browserService.extractHtmlFromPopup(skipped.url),
+        const popup = yield* Effect.result(
+          request(() =>
+            this.deps.browserService.extractHtmlFromPopup(skipped.url),
+          ),
         );
+        if (Result.isFailure(popup)) {
+          this.deps.services.errorHandling.captureError(popup.failure, {
+            context: "substack-import:open-post",
+            errorClass: "yellow",
+          });
+          continue;
+        }
+        const html = popup.success;
         const artifact = html
           ? substack2markdown.artifactFromHtml({
               html,

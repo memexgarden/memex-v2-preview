@@ -10,14 +10,19 @@ import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
-import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { SubstackImportBrowserService } from "../services/substack-import-browser-service";
 import { SubstackImportHttpService } from "../services/substack-import-http-service";
 import { SubstackImportBackgroundLogic } from "./substack-import-background-logic";
+import type { SubstackBrowserParser } from "@/features/substack2markdown/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { SubstackImportBackgroundEvent } from "./types";
 
-it("keeps a claimed Substack import across restart and limits reads to its account", async () => {
+function setup(loadParser: () => Promise<SubstackBrowserParser>) {
   const transport = new DirectRpcTransport();
   const getUrl = () => "http://127.0.0.1:54321";
   const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: getUrl() });
@@ -25,6 +30,7 @@ it("keeps a claimed Substack import across restart and limits reads to its accou
     webExtAPIs,
     db: createClient<CommonDatabase>(getUrl(), "local-anon-key", {
       auth: {
+        storageKey: crypto.randomUUID(),
         persistSession: false,
         autoRefreshToken: false,
         detectSessionInUrl: false,
@@ -49,26 +55,33 @@ it("keeps a claimed Substack import across restart and limits reads to its accou
   const account = vi
     .spyOn(services.auth, "getCurrentUser")
     .mockResolvedValue(user);
-  const parser = Promise.withResolvers<never>();
+  const browserService = new SubstackImportBrowserService({
+    webExtension: webExtAPIs,
+    isTrustedSender: () => true,
+  });
   const logic = new SubstackImportBackgroundLogic({
     services,
-    browserService: new SubstackImportBrowserService({
-      webExtension: webExtAPIs,
-      isTrustedSender: () => true,
-    }),
+    browserService,
     httpService: new SubstackImportHttpService({ fetch }),
-    loadParser: () => parser.promise,
+    loadParser,
   });
   onTestFinished(async () => {
     await logic.cleanup();
     transport.destroy();
   });
+  return { account, browserService, logic, services, transport };
+}
+
+const input = { url: "https://on.substack.com/" };
+
+it("keeps a claimed Substack import across restart and limits reads to its account", async () => {
+  const parser = Promise.withResolvers<never>();
+  const { account, logic } = setup(() => parser.promise);
   await logic.initialize();
   const updates: SubstackImportBackgroundEvent[] = [];
   logic.events.listen((event) => {
     updates.push(event);
   });
-  const input = { url: "https://on.substack.com/" };
   const job = logic.importFromUrl(input);
   await vi.waitFor(() => expect(logic.state.status).toBe("running"));
   await logic.cleanup();
@@ -83,4 +96,45 @@ it("keeps a claimed Substack import across restart and limits reads to its accou
   parser.reject(failure);
   expect((await job).lastError).toBe(failure.message);
   expect((await logic.getStatus()).status).toBe("error");
+});
+
+it("finishes an RPC import when a paid post cannot be opened", async () => {
+  const { browserService, logic, services, transport } = setup(async () => ({
+    getPublicationUrl: () => input.url,
+    isPostUrl: () => false,
+    verifySubstackPublication: async () => ({
+      ok: true,
+      publicationUrl: input.url,
+    }),
+    scrapeSubstackArtifacts: async () => ({
+      publicationUrl: input.url,
+      mode: "backfill",
+      totalUrls: 1,
+      attempted: 1,
+      saved: 0,
+      skipped: [{ url: input.url, reason: "premium_or_inaccessible" }],
+      artifacts: [],
+    }),
+    artifactFromHtml: () => null,
+  }));
+  vi.spyOn(browserService, "hasHostPermission").mockResolvedValue(true);
+  const failure = new Error("Cannot access contents of the page");
+  vi.spyOn(browserService, "extractHtmlFromPopup").mockRejectedValue(failure);
+  const captured = vi.spyOn(services.errorHandling, "captureError");
+  await logic.initialize();
+  const disposeServer = createRpcServer(transport, { substackImport: logic });
+  onTestFinished(disposeServer);
+  const { substackImport } =
+    createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
+
+  await substackImport.importFromUrl(input);
+
+  expect(await substackImport.getStatus()).toMatchObject({
+    status: "success",
+    counts: { discovered: 1, imported: 0, skipped: 1, failed: 0 },
+  });
+  expect(captured).toHaveBeenCalledExactlyOnceWith(failure, {
+    context: "substack-import:open-post",
+    errorClass: "yellow",
+  });
 });
