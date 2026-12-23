@@ -1,4 +1,4 @@
-import { getWebsiteUrl } from "../../../site-config";
+import { getWebsiteUrl } from "@/features/core/utils/website/site-config";
 import type { SkillMetadata } from "../types";
 
 export const createSkillFaqSchema = (skill: SkillMetadata, path: string) =>

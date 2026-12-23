@@ -3,11 +3,14 @@ import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-
 
 import type { FC } from "react";
 import { useParams } from "react-router-dom";
-import { SEOMeta } from "../../page-head/ui/seo";
-import { createBreadcrumbSchema } from "../../../utils/seo-schemas";
+import { SEOMeta } from "@/features/core/ui/website-seo";
+import { createBreadcrumbSchema } from "@/features/core/utils/website/seo-schemas";
 import type { BlogPost } from "../storage";
 import type { BlogBackgroundRemoteInterface } from "../background";
-import { getWebsiteUrl, SHARED_OG_IMAGE_URLS } from "../../../site-config";
+import {
+  getWebsiteUrl,
+  SHARED_OG_IMAGE_URLS,
+} from "@/features/core/utils/website/site-config";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { BlogPostPageLogic } from "./logic";
 export const BlogPostPage: FC<{

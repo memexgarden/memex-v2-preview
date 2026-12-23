@@ -1,4 +1,7 @@
-import { getCanonicalWebsiteUrl, getWebsiteUrl } from "../site-config";
+import {
+  getCanonicalWebsiteUrl,
+  getWebsiteUrl,
+} from "@/features/core/utils/website/site-config";
 
 export interface BreadcrumbItem {
   name: string;

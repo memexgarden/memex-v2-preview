@@ -1,4 +1,4 @@
-import { useWebsiteDependencies } from "../../../website-dependencies";
+import { useWebsiteDependencies } from "@/features/core/ui/website-dependencies";
 import { HeroPreview } from "./hero-preview";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { heroPhrases, MorphingHeroWordLogic } from "./morphing-hero-word-logic";

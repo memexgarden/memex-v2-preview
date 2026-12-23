@@ -3,7 +3,7 @@ import type { createPublicWebsiteRuntime } from "./marketing-runtime";
 import { MemoryRouter } from "react-router-dom";
 import { MarketingProviders } from "./marketing-providers";
 import { EagerMarketingRouteTree } from "./marketing-routes-eager";
-import type { ResolvedSEOMeta } from "./features/page-head/ui/seo";
+import type { ResolvedSEOMeta } from "@/features/core/ui/website-seo";
 
 export const WebsiteSSRApp: FC<{
   runtime: ReturnType<typeof createPublicWebsiteRuntime>;
