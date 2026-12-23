@@ -245,10 +245,13 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<void>;
   indexAnnotation(params: { annotationContentId: string }): Promise<void>;
   deletePage(params: { pageId: string }): Promise<void>;
-  getPersonalPageStatus(params: {
-    externalId: string;
-    normalizedUrl: string;
-  }): Promise<
+  getPersonalPageStatus(
+    params: {
+      externalId: string;
+      normalizedUrl: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<
     | { page: ContentEntity; unsaved: false; noteCount: number }
     | { page: null; unsaved: true; noteCount: 0 }
   >;

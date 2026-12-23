@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit } from "effect";
+
 export const IDLE_SLEEP_MINUTES_ENV = "MEMEX_IDLE_SLEEP_MINUTES";
 export const SYSTEMD_LISTEN_FDS_START = 3;
 
@@ -151,23 +153,32 @@ export function createIdleSleepController(
   let lastActivityAt = now();
   let activeCount = 0;
   let inFlightWorkChecks = 0;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancelWait: (() => void) | undefined;
 
   const clearTimer = () => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
+    cancelWait?.();
+    cancelWait = undefined;
   };
 
   const scheduleAfter = (delayMs: number) => {
     if (!started || stopped || triggered) return;
     clearTimer();
-    timer = setTimeout(
-      evaluateIdle,
-      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, delayMs)),
-    );
-    unrefTimer(timer);
+    // A pending idle check must not keep the process alive.
+    const wait = Effect.callback<void>((resume) => {
+      const timer = setTimeout(
+        () => resume(Effect.void),
+        Math.min(MAX_TIMER_DELAY_MS, Math.max(0, delayMs)),
+      );
+      unrefTimer(timer);
+      return Effect.sync(() => clearTimeout(timer));
+    });
+    cancelWait = Effect.runCallback(wait, {
+      onExit(exit) {
+        if (Exit.isSuccess(exit)) evaluateIdle();
+        else if (!Cause.hasInterruptsOnly(exit.cause))
+          throw Cause.squash(exit.cause);
+      },
+    });
   };
 
   const scheduleNextCheck = () => {
@@ -181,7 +192,7 @@ export function createIdleSleepController(
   };
 
   const evaluateIdle = () => {
-    timer = null;
+    cancelWait = undefined;
     if (!started || stopped || triggered) return;
     if (activeCount > 0 || inFlightWorkChecks > 0) {
       return;

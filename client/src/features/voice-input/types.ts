@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { LogicPluginLifecycle } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
@@ -17,7 +18,7 @@ export interface VoiceCaptureServiceInterface {
     sampleIntervalMs: number;
     onSample: (sample: VoiceCaptureSample) => void;
     signal?: AbortSignal;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   stop(): Promise<Blob>;
   release(): void;
 }

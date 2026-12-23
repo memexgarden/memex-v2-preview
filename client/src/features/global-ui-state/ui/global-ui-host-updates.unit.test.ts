@@ -143,6 +143,19 @@ describe("global UI tab guards", () => {
     expect(globalLogic.state.extensionInvalidated).toBe(true);
   });
 
+  it("ignores an invalidation from a ping replaced by a successful one", async () => {
+    const { globalLogic, services } = await setupGlobalUILogicTest();
+    const obsolete = Promise.withResolvers<void>();
+    vi.spyOn(services.webExtension, "sendRuntimeMessage")
+      .mockReturnValueOnce(obsolete.promise)
+      .mockResolvedValueOnce(undefined);
+    globalLogic.checkExtensionValidity();
+    globalLogic.checkExtensionValidity();
+    obsolete.reject(new Error("Extension context invalidated."));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(globalLogic.state.extensionInvalidated).toBeFalsy();
+  });
+
   it("marks the extension as invalidated when the ping says so", async () => {
     const { globalLogic, services } = await setupGlobalUILogicTest();
     vi.spyOn(services.webExtension, "sendRuntimeMessage").mockRejectedValue(
