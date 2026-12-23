@@ -1,3 +1,4 @@
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { SettingsGlobalPlugin } from "@/features/settings/ui/settings-global-plugin";
 import { TagsGlobalPlugin } from "@/features/tag-picker/ui/tags-global-plugin";
 import { ViewsGlobalPlugin } from "@/features/views/ui/views-global-plugin";
@@ -165,8 +166,17 @@ export function createGlobalUIPluginFactories(
         deleteAnnotation: (id) => getHost().deleteAnnotation(id),
         isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
       }),
-    onboarding: () =>
-      new OnboardingGlobalPlugin({
+    onboarding: () => {
+      const saves = new KeyedSavesPlugin({ services: deps.services });
+      return new OnboardingGlobalPlugin({
+        saveProgress: (key, work) => saves.save(key, work),
+        captureError: (error, context) => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: { context, errorClass: "yellow" },
+          });
+        },
         logger: deps.services.logger,
         events: {
           listen: (listener) => getHost().events.listen(listener as never),
@@ -184,6 +194,7 @@ export function createGlobalUIPluginFactories(
         getCurrentUserId: () => getHost().getState().user?.id,
         applyTrackedOnboardingPath: (onboardingPath) =>
           getHost().applyTrackedOnboardingPath(onboardingPath),
-      }),
+      });
+    },
   };
 }
