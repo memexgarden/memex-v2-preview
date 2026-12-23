@@ -113,7 +113,7 @@ export class SelfHostingAdminLogic extends Logic<
   }
   private refreshRequest = new LatestRequest(this.signal);
   private stopPolling: (() => void) | null = null;
-  private runningRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private runningRefreshTimer: number | null = null;
   private releaseBackupsHold: (() => void) | null = null;
   private lastBackupsLoadError: string | null = null;
 

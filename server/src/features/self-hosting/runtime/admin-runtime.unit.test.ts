@@ -1,4 +1,8 @@
-import { createServer, request as httpRequest } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type RequestListener,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +23,7 @@ afterEach(async () => {
 });
 
 async function startServer(
-  handler: Parameters<typeof createServer>[0],
+  handler: RequestListener,
 ): Promise<{ origin: string; port: number }> {
   const server = createServer(handler);
   servers.push(server);
@@ -78,7 +82,6 @@ async function setupAdminServer({
     settingsDependencies: {
       storage: { canWriteEnvironment: true } as never,
       restartService: { restart } as never,
-      authAdmin: {} as never,
       providerVerification: {} as never,
     },
     memexServices: {

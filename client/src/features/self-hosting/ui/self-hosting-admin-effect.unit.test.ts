@@ -2,11 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import type { MemexPerformanceStatusResponse } from "@app/common/features/self-hosting/utils/performance";
-import {
-  MEMEX_RUNTIME_CONFIG_GLOBAL,
-  type MemexWebRuntimeConfig,
-} from "@app/common/features/self-hosting/types";
-import type { AdminUpdatePrompt } from "../services/types";
+import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/types";
 import { StorageCardLogic } from "./storage-card-logic";
 import { PerformanceCardLogic } from "./performance-card-logic";
 import { SelfHostingUpdateOverlayLogic } from "./update-overlay/self-hosting-update-overlay-logic";
@@ -33,67 +29,20 @@ const STORAGE_B: InstanceStorageSettings = {
   restartRequired: false,
 };
 
-const RUNTIME_A: MemexWebRuntimeConfig = {
-  kind: "self-hosted",
-  instanceId: "instance-a",
-  displayName: "Alpha",
-  publicOrigin: ORIGIN_A,
-  apiUrl: `${ORIGIN_A}/api`,
-  publishableKey: "key-a",
-  serverVersion: "1.0.0",
-  protocolVersion: 1,
-  minExtensionVersion: "1.0.0",
-  maxExtensionVersion: "2.0.0",
-  recommendedExtensionVersion: "1.0.0",
-  compatibilityUrl: `${ORIGIN_A}/api/compatibility`,
-  pairingUrl: `${ORIGIN_A}/pair`,
-  serverUpdateUrl: `${ORIGIN_A}/admin`,
-};
+const RUNTIME_A = { instanceId: "instance-a", publicOrigin: ORIGIN_A };
+const RUNTIME_B = { instanceId: "instance-b", publicOrigin: ORIGIN_B };
 
-const RUNTIME_B: MemexWebRuntimeConfig = {
-  ...RUNTIME_A,
-  instanceId: "instance-b",
-  displayName: "Beta",
-  publicOrigin: ORIGIN_B,
-  apiUrl: `${ORIGIN_B}/api`,
-  compatibilityUrl: `${ORIGIN_B}/api/compatibility`,
-  pairingUrl: `${ORIGIN_B}/pair`,
-  serverUpdateUrl: `${ORIGIN_B}/admin`,
-};
-
-const PROMPT_A: AdminUpdatePrompt = {
-  state: {
-    installedVersion: "1.0.0",
-    latestVersion: "1.1.0",
-    updateAvailable: true,
-    checkedAt: "2026-01-01T00:00:00.000Z",
-    releaseChannel: "stable",
-    error: null,
-  },
-  release: {
-    version: "1.1.0",
-    publishedAt: "2026-01-01T00:00:00.000Z",
-    notes: "Release A",
-    downloadUrl: "https://example.com/1.1.0",
-    minServerVersion: "1.0.0",
-    channel: "stable",
-  },
-  preferences: { autoUpdates: false, dismissedVersion: null },
+const PROMPT_A = {
+  state: { installedVersion: "1.0.0", updateAvailable: true },
+  release: { version: "1.1.0" },
+  preferences: { autoUpdates: false },
   dismissed: false,
 };
 
-const PROMPT_B: AdminUpdatePrompt = {
+const PROMPT_B = {
   ...PROMPT_A,
-  state: {
-    ...PROMPT_A.state,
-    installedVersion: "2.0.0",
-    latestVersion: "2.1.0",
-  },
-  release: {
-    ...PROMPT_A.release!,
-    version: "2.1.0",
-    notes: "Release B",
-  },
+  state: { ...PROMPT_A.state, installedVersion: "2.0.0" },
+  release: { version: "2.1.0" },
 };
 
 afterEach(() => {
@@ -133,7 +82,7 @@ describe("StorageCardLogic Effect cancellation and stale status suppression", ()
       expect(signalA).toBeDefined();
     });
 
-    logic.receiveInputs({ auth, publicOrigin: ORIGIN_B });
+    logic.receiveInputs({ auth, publicOrigin: ORIGIN_B } as never);
     await vi.waitFor(() => {
       expect(logic.state.settings).toEqual(STORAGE_B);
     });
@@ -148,7 +97,7 @@ describe("StorageCardLogic Effect cancellation and stale status suppression", ()
 
 describe("SelfHostingUpdateOverlayLogic Effect cancellation and Rule W survival", () => {
   it("cancels the previous instance update check when switching profiles", async () => {
-    const checkA = Promise.withResolvers<AdminUpdatePrompt>();
+    const checkA = Promise.withResolvers<typeof PROMPT_A>();
     let signalA: AbortSignal | undefined;
     const check = vi.fn(
       ({
@@ -181,7 +130,7 @@ describe("SelfHostingUpdateOverlayLogic Effect cancellation and Rule W survival"
       expect(signalA).toBeDefined();
     });
 
-    logic.receiveInputs({ auth, runtime: RUNTIME_B });
+    logic.receiveInputs({ auth, runtime: RUNTIME_B } as never);
     await vi.waitFor(() => {
       expect(logic.state.release?.version).toBe("2.1.0");
     });
