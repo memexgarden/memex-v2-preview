@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
@@ -34,9 +35,9 @@ export interface NotesListOperationCore {
   getState: () => NotesListState;
   setState: (state: Partial<NotesListState>) => void;
   getInputs: () => NotesListProps;
-  executeTask: (
+  executeTask: <E>(
     name: TaskName<NotesListState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, E>,
   ) => Promise<void>;
   resolveContentEntity: (id: string) => ContentEntity | null;
   getSelectedSharedResourceId: () => string | undefined;

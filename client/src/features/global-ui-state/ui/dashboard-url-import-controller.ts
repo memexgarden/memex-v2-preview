@@ -457,6 +457,8 @@ export class DashboardUrlImportController {
     pendingId: string;
     url: string;
     entity: ContentEntity;
+    /** The account that started the import. */
+    ownerId: string | undefined;
     expectedUserId?: string;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -499,10 +501,16 @@ export class DashboardUrlImportController {
       this.pendingById.delete(params.pendingId);
 
       yield* this.ensureTagsLoadedSafelyEffect(merged.tag_ids ?? []);
-      if (this.host.getSignal().aborted) return;
 
+      // The link is saved, so its failed entry goes also after the page closes.
       if (params.expectedUserId === undefined) {
-        yield* this.deleteFailedInboxEntryEffect(params.url, undefined);
+        yield* this.deleteFailedInboxEntryEffect(
+          params.url,
+          params.ownerId,
+        ).pipe(
+          // Another account signed in. Its own entry for this link stays.
+          Effect.catchIf(isAccountChangedError, () => Effect.void),
+        );
       }
     });
   }
@@ -523,11 +531,7 @@ export class DashboardUrlImportController {
     }).pipe(
       Effect.asVoid,
       Effect.catch((error) => {
-        if (isAccountChangedError(error)) {
-          return expectedUserId !== undefined
-            ? Effect.fail(error)
-            : Effect.void;
-        }
+        if (isAccountChangedError(error)) return Effect.fail(error);
         this.host.reportProcessingError(error, "delete-failed-url-inbox-entry");
         return Effect.void;
       }),

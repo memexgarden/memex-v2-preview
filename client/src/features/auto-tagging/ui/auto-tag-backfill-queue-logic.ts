@@ -165,14 +165,7 @@ export class AutoTagBackfillQueueLogic extends Logic<
 
     const error =
       outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Could not load auto-tagging queue",
-        errorClass: "yellow",
-      },
-    });
+    this.reportFailure("Could not load auto-tagging queue", error);
     this.setState({
       loadState: "error",
       errorMessage:
@@ -203,6 +196,7 @@ export class AutoTagBackfillQueueLogic extends Logic<
   handleHelpClick = (event: { currentTarget: Element }): void => {
     const anchor = event.currentTarget;
     void this.executeTask("help", () =>
+      // A failure answers the user's click, so it is reported also after the queue closes.
       Effect.uninterruptible(
         Effect.tryPromise({
           try: () =>
@@ -216,20 +210,24 @@ export class AutoTagBackfillQueueLogic extends Logic<
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
-              this.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
+              this.reportFailure(
+                "Failed to open auto-tagging queue support chat",
                 error,
-                options: {
-                  context: "Failed to open auto-tagging queue support chat",
-                  errorClass: "yellow",
-                },
-              });
+              );
             }),
           ),
         ),
       ),
     );
   };
+
+  private reportFailure(context: string, error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
+    });
+  }
 
   private clearRefreshInterval(): void {
     if (this.refreshIntervalId == null) return;

@@ -297,14 +297,7 @@ export class ReaderSidebarLogic extends Logic<
             return;
           }
           if (content.type === "youtube-transcript") {
-            this.deps.api.background.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "reader-sidebar:load-transcript",
-                errorClass: "red",
-              },
-            });
+            this.captureReaderError("reader-sidebar:load-transcript", error);
           }
           this.setState({
             transcript: null,
@@ -318,6 +311,14 @@ export class ReaderSidebarLogic extends Logic<
         }),
       ),
     );
+  }
+
+  private captureReaderError(context: string, error: unknown): void {
+    this.deps.api.background.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
+    });
   }
 
   private applyYoutubeTranscriptResult(
@@ -376,14 +377,10 @@ export class ReaderSidebarLogic extends Logic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            this.deps.api.background.errorHandling.events.emitDetached({
-              type: "captureError",
+            this.captureReaderError(
+              "reader-sidebar:generate-transcript-from-audio",
               error,
-              options: {
-                context: "reader-sidebar:generate-transcript-from-audio",
-                errorClass: "red",
-              },
-            });
+            );
           }),
         ),
       ),
@@ -542,7 +539,10 @@ export class ReaderSidebarLogic extends Logic<
       if (signal.aborted || this.state.content?.type !== "youtube-transcript") {
         return;
       }
-      const currentTime = player?.getCurrentTime();
+      const currentTime = yield* Effect.try({
+        try: () => player?.getCurrentTime(),
+        catch: (error) => error,
+      });
       if (currentTime != null) {
         this.updateVideoTime(currentTime);
       }
@@ -617,7 +617,10 @@ export class ReaderSidebarLogic extends Logic<
       if (signal.aborted) {
         return;
       }
-      player?.setCurrentTime(time);
+      yield* Effect.try({
+        try: () => player?.setCurrentTime(time),
+        catch: (error) => error,
+      });
     });
   }
 }

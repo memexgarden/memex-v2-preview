@@ -373,16 +373,16 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
   private disconnectMemexAccountEffect(
     publicOrigin: string,
   ): Effect.Effect<void, unknown> {
-    return Effect.uninterruptible(
-      Effect.gen({ self: this }, function* () {
-        const resets = this.resets;
-        const previous = this.state.memexAccountByOrigin[publicOrigin];
-        this.storeByOrigin("memexAccountByOrigin", publicOrigin, {
-          balanceMicros: null,
-          kind: null,
-        });
-        this.memexAccountLoad.writeMerged();
-        yield* Effect.gen({ self: this }, function* () {
+    return Effect.suspend(() => {
+      const resets = this.resets;
+      const previous = this.state.memexAccountByOrigin[publicOrigin];
+      this.storeByOrigin("memexAccountByOrigin", publicOrigin, {
+        balanceMicros: null,
+        kind: null,
+      });
+      this.memexAccountLoad.writeMerged();
+      return Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
           const credentials = yield* this.credentialsEffect(publicOrigin);
           yield* Effect.tryPromise({
             try: () =>
@@ -404,9 +404,9 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
               }
             }),
           ),
-        );
-      }),
-    );
+        ),
+      );
+    });
   }
 
   /** The caller reports the failure and shows it at the place of the change. */

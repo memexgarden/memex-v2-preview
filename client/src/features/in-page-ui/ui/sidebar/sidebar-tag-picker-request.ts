@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { sleep } from "@/features/core/utils/sleep";
 import type {
   SidebarLogicDependencies,
@@ -41,16 +42,32 @@ export function requestTagPicker(
   }
 }
 
-/** Opens the tag picker after the ribbon renders, unless the request ended. */
-export async function showRequestedTagPicker(deps: SidebarTagPickerDeps) {
-  await sleep(0);
-  const request = deps.tagPicker.pending;
-  if (request == null || request.signal.aborted) {
-    return;
-  }
-  deps.setState({
-    isTagPickerOpen: true,
-    tagPickerTargetElement: request.targetElement,
+/**
+ * Opens the tag picker after the ribbon renders, unless the request ended.
+ * `signal` is the signal of the sidebar's run. A request that a reconnect
+ * replaced has a signal of its own in the pending record.
+ */
+export function showRequestedTagPickerEffect(
+  deps: SidebarTagPickerDeps,
+  signal: AbortSignal,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    // Effect.sleep(0) does not wait for a browser task, and the ribbon needs one.
+    yield* Effect.tryPromise({
+      try: (sleepSignal) => sleep(0, sleepSignal),
+      catch: (error) => error,
+    });
+    if (signal.aborted) {
+      return;
+    }
+    const request = deps.tagPicker.pending;
+    if (request == null || request.signal.aborted) {
+      return;
+    }
+    deps.setState({
+      isTagPickerOpen: true,
+      tagPickerTargetElement: request.targetElement,
+    });
   });
 }
 
