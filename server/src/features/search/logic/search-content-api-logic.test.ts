@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -62,8 +63,10 @@ async function search(
         }),
       },
       contentBodies: {
-        hydrateManyBodies: async (entities: Array<{ id: string }>) =>
-          entities.map((entity) => ({ ...entity, ...bodies[entity.id] })),
+        hydrateManyBodies: (entities: Array<{ id: string }>) =>
+          Effect.succeed(
+            entities.map((entity) => ({ ...entity, ...bodies[entity.id] })),
+          ),
       },
     },
   });

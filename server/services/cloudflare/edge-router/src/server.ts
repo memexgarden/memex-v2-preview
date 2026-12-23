@@ -16,6 +16,10 @@ import {
 } from "@app/common/features/core/utils/instance/public-gateway-routes";
 import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/utils/runtime-config";
 import { setClientLocationHeaders } from "./features/edge-router/utils/client-location-headers";
+import {
+  SEARCH_WARM_UP_FUNCTION_PATH,
+  warmUpSearchFunction,
+} from "./features/edge-router/utils/search-warm-up";
 import { withStoredAssetHeaders } from "./features/edge-router/utils/stored-asset-headers";
 import { isUpstreamTimeoutError } from "./features/edge-router/utils/upstream-timeout";
 import { checkCoreServicesHealth } from "./features/edge-router/utils/health-monitor";
@@ -28,6 +32,7 @@ import {
   handleViewerProxyRequest,
   VIEWER_PROXY_PATH,
 } from "./features/edge-router/handlers/viewer-proxy";
+import type { WorkerContext } from "./features/edge-router/types";
 
 export { mapApiPath };
 
@@ -86,8 +91,6 @@ function resolveUpstreamOrigin(env: Env, pathname: string): string {
     ? env.ALWAYS_ON_FUNCTIONS_ORIGIN
     : env.SERVERLESS_FUNCTIONS_ORIGIN;
 }
-
-const SEARCH_WARM_UP_FUNCTION_PATH = "/api/v1/functions/stream-search";
 
 const normalizeOrigin = (origin: string): string => origin.replace(/\/$/, "");
 
@@ -421,15 +424,21 @@ const proxyParakeetArtifactRequest = async (
 export const fetchPublicGatewayRequest = async (
   incoming: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> =>
   answerLegacyApiRequest(
     incoming,
-    await fetchCurrentApiRequest(upgradeLegacyApiRequest(incoming, env), env),
+    await fetchCurrentApiRequest(
+      upgradeLegacyApiRequest(incoming, env),
+      env,
+      context,
+    ),
   );
 
 const fetchCurrentApiRequest = async (
   request: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> => {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
@@ -467,7 +476,7 @@ const fetchCurrentApiRequest = async (
   }
 
   if (url.pathname === VIEWER_PROXY_PATH) {
-    return handleViewerProxyRequest(request, env);
+    return handleViewerProxyRequest(request, env, context);
   }
 
   const oauthWellKnownRoute = resolvePublicGatewayOAuthWellKnownRoute(
@@ -567,35 +576,14 @@ const fetchCurrentApiRequest = async (
   }
 };
 
-// Keeps one search function instance and its upstream Qdrant/PostgREST
-// connections warm in the pinned region, so a search after a quiet period
-// does not wait for cold starts or TLS handshakes.
-export const warmUpSearchFunction = async (env: Env): Promise<void> => {
-  const origin = resolveUpstreamOrigin(env, SEARCH_WARM_UP_FUNCTION_PATH);
-
-  const response = await fetch(
-    `${normalizeOrigin(origin)}${SEARCH_WARM_UP_FUNCTION_PATH}`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-memex-key": env.MEMEX_PUBLISHABLE_KEY,
-      },
-      body: JSON.stringify({ warmUp: true, warmConnections: true }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Search function warm-up failed with status ${response.status}`,
-    );
-  }
-};
-
 export default {
   fetch: fetchPublicGatewayRequest,
   scheduled: async (_controller: unknown, env: Env): Promise<void> => {
     const [warmUpResult, healthResult] = await Promise.allSettled([
-      warmUpSearchFunction(env),
+      warmUpSearchFunction({
+        origin: resolveUpstreamOrigin(env, SEARCH_WARM_UP_FUNCTION_PATH),
+        publishableKey: env.MEMEX_PUBLISHABLE_KEY,
+      }),
       checkCoreServicesHealth(env, createHealthMonitorHttpService()),
     ]);
 

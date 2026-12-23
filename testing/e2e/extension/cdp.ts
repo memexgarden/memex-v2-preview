@@ -175,6 +175,13 @@ export class CdpConnection {
     });
   }
 
+  onEvent<T>(method: string, listener: (params: T) => void): void {
+    this.socket.addEventListener("message", (event: MessageEvent) => {
+      const message = JSON.parse(String(event.data));
+      if (message.method === method) listener(message.params as T);
+    });
+  }
+
   send<T = unknown>(
     method: string,
     params: Record<string, unknown> = {},
