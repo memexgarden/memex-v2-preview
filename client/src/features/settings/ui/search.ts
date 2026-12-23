@@ -37,6 +37,43 @@ export interface SettingsSearchItemsParams {
   showBilling: boolean;
   showBetaFeatures: boolean;
   showInstanceAdmin?: boolean;
+  /** The phone app has no keyboard shortcuts and no in-page sidebar. */
+  isPhoneApp: boolean;
+}
+/** Settings of keyboard shortcuts and of the in-page sidebar. */
+function getDesktopSettingsSearchItems(
+  settings: UserSettings,
+): SettingsSearchItem[] {
+  return [
+    {
+      id: "settings-shortcuts",
+      page: "shortcuts",
+      title: settings.shortcuts.label,
+      text: [
+        settings.shortcuts.description,
+        "keyboard shortcuts",
+        "shortcut bindings",
+      ],
+    },
+    ...settings.shortcuts.actions.map((action): SettingsSearchItem => ({
+      id: `settings-shortcut-${action.id}`,
+      page: "shortcuts",
+      title: action.label,
+      text: [action.description, "keyboard shortcut"],
+    })),
+    {
+      id: "settings-sidebar",
+      page: "in-page",
+      title: "Sidebar",
+      text: [
+        "trigger position",
+        "trigger size",
+        "sidebar mode",
+        "sidebar width",
+        "in-page ui",
+      ],
+    },
+  ];
 }
 export function getSettingsSearchItems({
   settings,
@@ -45,6 +82,7 @@ export function getSettingsSearchItems({
   showBilling,
   showBetaFeatures,
   showInstanceAdmin,
+  isPhoneApp,
 }: SettingsSearchItemsParams): SettingsSearchItem[] {
   const highlightColors = Array.isArray(settings.highlightColors.config.colors)
     ? settings.highlightColors.config.colors
@@ -115,34 +153,7 @@ export function getSettingsSearchItems({
         "search result date",
       ],
     },
-    {
-      id: "settings-shortcuts",
-      page: "shortcuts",
-      title: settings.shortcuts.label,
-      text: [
-        settings.shortcuts.description,
-        "keyboard shortcuts",
-        "shortcut bindings",
-      ],
-    },
-    ...settings.shortcuts.actions.map((action): SettingsSearchItem => ({
-      id: `settings-shortcut-${action.id}`,
-      page: "shortcuts",
-      title: action.label,
-      text: [action.description, "keyboard shortcut"],
-    })),
-    {
-      id: "settings-sidebar",
-      page: "in-page",
-      title: "Sidebar",
-      text: [
-        "trigger position",
-        "trigger size",
-        "sidebar mode",
-        "sidebar width",
-        "in-page ui",
-      ],
-    },
+    ...(isPhoneApp ? [] : getDesktopSettingsSearchItems(settings)),
     ...settings.inpageUi
       .filter(
         (item) => item.id !== "sidebarTrigger" && item.id !== "sidebarMode",

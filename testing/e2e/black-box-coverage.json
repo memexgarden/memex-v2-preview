@@ -1574,6 +1574,12 @@
     },
     "settings": {
       "workflows": {
+        "phone-app-settings": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/phone-app-settings.e2e.ts"
+          ]
+        },
         "open-and-search-settings": {
           "status": "covered",
           "scenarios": [

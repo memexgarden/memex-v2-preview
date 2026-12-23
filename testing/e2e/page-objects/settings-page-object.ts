@@ -86,6 +86,14 @@ export class SettingsPageObject {
     return this.dialog.getByRole("region", { name: title, exact: true });
   }
 
+  /** In the notice of the X integration. */
+  get installExtensionLink(): Locator {
+    return this.dialog.getByRole("link", {
+      name: "Install extension",
+      exact: true,
+    });
+  }
+
   get searchField(): Locator {
     return this.#screen.getByRole("combobox", { name: "Search settings" });
   }
