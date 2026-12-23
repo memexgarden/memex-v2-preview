@@ -1,5 +1,8 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   SharedInviteRouteLogic,
   type SharedInviteRouteLogicProps,
@@ -84,4 +87,51 @@ it("opens the claimed resource", async () => {
   await expect.poll(() => navigate.mock.calls.length).toBe(1);
   expect(navigate.mock.calls[0]?.[0]).toContain("entry-1");
   expect(navigate.mock.calls[0]?.[0]).toContain("sharedResourceId=shared-1");
+});
+
+it.each([{ closed: true }, { closed: false }])(
+  "reports a failed claim once, page closed: $closed",
+  async ({ closed }) => {
+    const { logic, cloud, navigate, requests, capturedErrors } =
+      await setupInvitePage({
+        kind: "shared_resource_invite",
+        inviteId: INVITE_ID,
+      });
+    const claims = holdCloudCalls(cloud, CLAIM);
+    await logic.initialize();
+    const claim = await claims.next();
+    if (closed) await logic.cleanup();
+    claim.reply.reject(new Error("offline"));
+
+    await expect.poll(() => capturedErrors).toHaveLength(1);
+    if (!closed) await expect.poll(() => logic.state.errorMessage).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(capturedErrors).toHaveLength(1);
+    expect(requests().filter((name) => name === CLAIM)).toHaveLength(1);
+    expect(navigate).not.toHaveBeenCalled();
+  },
+);
+
+it("does not move a newer invite when an older claim ends", async () => {
+  const { logic, cloud, inputs, navigate, capturedErrors } =
+    await setupInvitePage({
+      kind: "shared_resource_invite",
+      inviteId: INVITE_ID,
+    });
+  const claims = holdCloudCalls(cloud, CLAIM);
+  await logic.initialize();
+  const older = await claims.next();
+  logic.receiveInputs({ ...inputs, searchString: "?newer=1" });
+  const newer = await claims.next(1);
+  older.reply.reject(new Error("offline"));
+  await expect.poll(() => capturedErrors).toHaveLength(1);
+  expect(logic.state.errorMessage).toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
+
+  cloud.setMockResponse("get-shared-resource", () => {
+    throw new Error("offline");
+  });
+  newer.reply.resolve({ sharedResourceId: "shared-2" });
+  await expect.poll(() => navigate.mock.calls.length).toBe(1);
+  expect(navigate.mock.calls[0]?.[0]).toContain("shared-2");
 });
