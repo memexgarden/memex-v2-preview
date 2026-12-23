@@ -36,12 +36,8 @@ code backfills the new key to `false` and ignores unknown stored ids.
 Use `useFeatureFlag(flagId)` when the flag affects logic, props, event handlers,
 menus, route choices, or anything where inline JSX gating would be awkward.
 
-Use `<FeatureFlagGate flag="flagId">{children}</FeatureFlagGate>` for simple
-render gating. The gate renders a React fragment when enabled and `null` when
-disabled, so it does not add a DOM wrapper or affect layout flow.
-
 Do not duplicate admin or plan checks in UI call sites. Use the shared resolver
-or the hook/gate.
+or the hook.
 
 ## Backend Gating
 

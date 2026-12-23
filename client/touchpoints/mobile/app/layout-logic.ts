@@ -1,12 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Animated, Easing } from "react-native";
 
-export type MobileLayoutEffect = {
-  key: string;
-  dependencies: readonly unknown[];
-  run: () => void | (() => void);
-};
-
 export class LayoutLogic extends Logic<
   Record<string, never>,
   Record<string, never>

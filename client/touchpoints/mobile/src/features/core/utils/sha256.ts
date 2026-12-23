@@ -178,10 +178,6 @@ export function calculateSha256Base64(value: string): string {
   return encodeBase64(sha256Bytes(value));
 }
 
-export function calculateSha256Base64FromBytes(bytes: number[]): string {
-  return encodeBase64(sha256BytesFromBytes([...bytes]));
-}
-
 type ExpoCryptoModule = typeof ExpoCrypto;
 
 let expoCryptoModule: ExpoCryptoModule | null | undefined;
@@ -244,17 +240,4 @@ export async function calculateSha256Base64Async(
       encoding: crypto.CryptoEncoding.BASE64,
     }),
   );
-}
-
-export async function calculateSha256Base64FromBytesAsync(
-  bytes: number[],
-): Promise<string> {
-  const crypto = getExpoCrypto();
-  if (!crypto) {
-    return calculateSha256Base64FromBytes(bytes);
-  }
-  const digest = await settleInReactNativeTask(
-    crypto.digest(crypto.CryptoDigestAlgorithm.SHA256, Uint8Array.from(bytes)),
-  );
-  return encodeBase64(Array.from(new Uint8Array(digest)));
 }

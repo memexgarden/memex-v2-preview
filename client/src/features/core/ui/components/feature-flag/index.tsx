@@ -1,4 +1,3 @@
-import type { FC, ReactNode } from "react";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
@@ -13,7 +12,7 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
  * Subscribes to each field alone, so other settings or user changes do not
  * rerender the caller.
  */
-export function useFeatureFlagWithLogic(
+function useFeatureFlagWithLogic(
   flagId: FeatureFlagId,
   globalLogic: ExtUIContextType["globalLogic"],
   runtimeConfig: ExtUIContextType["services"]["runtimeConfig"],
@@ -41,14 +40,3 @@ export function useFeatureFlag(flagId: FeatureFlagId): boolean {
     context.services.runtimeConfig,
   );
 }
-export interface FeatureFlagGateProps {
-  flag: FeatureFlagId;
-  children?: ReactNode;
-}
-export const FeatureFlagGate: FC<FeatureFlagGateProps> = ({
-  flag,
-  children,
-}) => {
-  const enabled = useFeatureFlag(flag);
-  return enabled ? <>{children}</> : null;
-};
