@@ -14,8 +14,9 @@ import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
 import { PrivacyPage } from "@/features/legal/ui/privacy";
 import { TermsPage } from "@/features/legal/ui/terms";
 import { BlogPostRoute } from "@/features/app-runtime/ui/blog-post-route";
-import { DynamicToolPage, ToolsOverviewPage } from "./features/tools/ui/ssr";
-import { HighlightAnimatorTool } from "./features/highlight-animator/ui";
+import { ToolsOverviewPage } from "@/features/tools/ui";
+import { ToolPageRoute } from "./tool-page-route";
+import { HighlightAnimatorRoute } from "./highlight-animator-route";
 import { SkillDetailPage, SkillsOverviewPage } from "@/features/skills/ui";
 import IosPreviewPage from "@/features/ios-preview/ui";
 
@@ -78,9 +79,9 @@ export const EagerMarketingRouteTree: FC = () => (
         <Route path="/tools" element={<ToolsOverviewPage />} />
         <Route
           path="/tools/highlight-animator"
-          element={<HighlightAnimatorTool />}
+          element={<HighlightAnimatorRoute />}
         />
-        <Route path="/tools/:slug" element={<DynamicToolPage />} />
+        <Route path="/tools/:slug" element={<ToolPageRoute />} />
         {COMPARISON_PAGE_CONFIGS.map((page) => (
           <Route
             key={page.slug}
