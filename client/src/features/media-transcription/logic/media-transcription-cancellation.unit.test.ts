@@ -2,6 +2,7 @@
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import type { MediaTranscription } from "@app/common/features/media-transcription/types";
 import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
 import youtubeTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/05748175-a66b-5466-953d-69a9803c324f/transcript/da9f6b5454a8c616a34752d7f60090f3579dd0ca92005b72b469d41385ca2ddf.json";
@@ -254,5 +255,78 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
     expect(h.logic.state.loadError).toBeNull();
     expect(h.bgErrors).toEqual([]);
     expect(h.uiErrors).toEqual([]);
+  });
+
+  it("reports a failed transcription one time, also after the view closes", async () => {
+    const consoleCalls = installExpectedConsoleCallTracker([
+      { method: "error", messageIncludes: "Video transcription failed" },
+    ]);
+    onTestFinished(() => consoleCalls.restore());
+    for (const closeDuringSubmit of [false, true]) {
+      const h = setupSidebar(YOUTUBE_VIDEO);
+      h.audioExtraction.setServerTranscriptionUrl(
+        YOUTUBE_VIDEO.metadata.current_src,
+      );
+      const submitted = Promise.withResolvers<void>();
+      const response = Promise.withResolvers<MediaTranscription>();
+      h.cloudFunctions.setMockResponse("transcribe-media", async () => {
+        submitted.resolve();
+        return response.promise;
+      });
+      await h.logic.initialize();
+      (await nextLookup(h.postgrest)).respondJson([]);
+      await submitted.promise;
+
+      if (closeDuringSubmit) await h.logic.cleanup();
+      response.reject(new Error("provider is offline"));
+
+      await vi.waitFor(() => expect(h.uiErrors).toHaveLength(1));
+      expect(h.uiErrors[0]).toMatchObject({
+        type: "captureError",
+        options: {
+          context: "VideoTranscriptSidebarLogic.loadTranscript",
+          errorClass: "red",
+        },
+      });
+      await vi.waitFor(() =>
+        expect(h.logic.state.loadState).toBe(
+          closeDuringSubmit ? "running" : "error",
+        ),
+      );
+      expect(h.uiErrors).toHaveLength(1);
+      expect(h.savedIds).toEqual([]);
+    }
+  });
+
+  it("reports a failed preparation one time, and nothing after the view closes", async () => {
+    for (const closeDuringPreparation of [false, true]) {
+      const h = setupSidebar(YOUTUBE_VIDEO);
+      const started = Promise.withResolvers<void>();
+      const preparation = Promise.withResolvers<string | null>();
+      vi.spyOn(
+        h.audioExtraction,
+        "getServerTranscriptionUrl",
+      ).mockImplementation(() => {
+        started.resolve();
+        return Effect.tryPromise({
+          try: () => preparation.promise,
+          catch: (error) => error,
+        });
+      });
+      const error = new Error("offline");
+      await h.logic.initialize();
+      (await nextLookup(h.postgrest)).respondJson([]);
+      await started.promise;
+
+      if (closeDuringPreparation) await h.logic.cleanup();
+      preparation.reject(error);
+      if (closeDuringPreparation) {
+        await expect(preparation.promise).rejects.toBe(error);
+      } else {
+        await vi.waitFor(() => expect(h.logic.state.loadState).toBe("error"));
+      }
+
+      expect(h.uiErrors).toHaveLength(closeDuringPreparation ? 0 : 1);
+    }
   });
 });
