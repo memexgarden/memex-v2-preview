@@ -50,6 +50,7 @@ export type DirectSearchQueries = {
     args: DirectQdrantRerankArgs,
     credentials: { apiKey: string; authorizationHeader: string },
     onTiming?: (timing: DirectSearchPgTiming) => void,
+    signal?: AbortSignal,
   ) => Promise<DirectQdrantRerankRow[]>;
   callGetContentEntitiesDirect: (
     args: ContentEntityHydrationRpc["Args"],
@@ -63,23 +64,28 @@ export type DirectSearchQueries = {
     args: DirectLexicalSearchArgs,
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
+    signal?: AbortSignal,
   ) => Promise<DirectLexicalSearchRow[]>;
   callLibraryBrowsePageDirect: (
     args: DirectLibraryBrowsePageArgs,
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
+    signal?: AbortSignal,
   ) => Promise<DirectLexicalSearchRow[]>;
   callGetNamedEntityContentIdsDirect: (
     args: NamedEntityContentIdsRpc["Args"],
     authContext: PgAuthContext,
+    signal?: AbortSignal,
   ) => Promise<string[]>;
   callGetTagIdsByNameDirect: (
     args: { userId: string; tagNames: string[] },
     authContext: PgAuthContext,
+    signal?: AbortSignal,
   ) => Promise<{ id: string; name: string }[]>;
   callGetBrowseTagsDirect: (
     visibleTagIds: string[],
     authContext: PgAuthContext,
+    signal?: AbortSignal,
   ) => Promise<DirectBrowseTagRow[]>;
   /**
    * `memex_library_browse_references` and its SQL helpers (`memex_browse_reference_ids`,
@@ -89,11 +95,13 @@ export type DirectSearchQueries = {
   callGetBrowseReferencesDirect: (
     args: DirectBrowseReferencesArgs,
     onTiming?: (timing: DirectSearchPgTiming) => void,
+    signal?: AbortSignal,
   ) => Promise<BrowseReferencesRpc["Returns"]>;
   callGetSearchResultNotePresenceDirect: (
     args: NotePresenceRpc["Args"],
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
+    signal?: AbortSignal,
   ) => Promise<NotePresenceRpc["Returns"]>;
 };
 
