@@ -22,6 +22,12 @@ export type YoutubeTranscriptWorkflow = {
     entity: T,
     deps: FunctionHandlerDeps,
   ) => Promise<T>;
+  hydrateStoredTranscriptEffect: <
+    T extends Partial<YoutubeVideoLikeContentEntity>,
+  >(
+    entity: T,
+    deps: FunctionHandlerDeps,
+  ) => Effect.Effect<T, unknown>;
   getMetadata: (
     deps: FunctionHandlerDeps,
     ...params: Tail<

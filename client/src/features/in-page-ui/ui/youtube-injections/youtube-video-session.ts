@@ -1,5 +1,6 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { VideoPlayer } from "@/features/video/types";
-import { sleep } from "@/features/core/utils/sleep";
 import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
@@ -34,6 +35,8 @@ export function createYoutubeVideoSession(
   let lastSeekTime: number | null = null;
   let lastSeekTimestamp = 0;
   let pendingJumpTime: number | null = null;
+  let sessionRun = new AbortController();
+  const playerSearch = new LatestRequest(() => sessionRun.signal);
 
   const hasCurrentVideoStarted = () => {
     const currentTime = videoPlayer?.getCurrentTime();
@@ -103,12 +106,17 @@ export function createYoutubeVideoSession(
     }
   };
 
-  const findVideoPlayer = async (generation: number) => {
+  const findVideoPlayerEffect = Effect.fnUntraced(function* (
+    generation: number,
+  ) {
     if (!ctx.isCurrentYoutubeContent()) {
       return;
     }
 
-    const player = await ctx.deps.services.video.findFirstVideoPlayer();
+    const player = yield* Effect.tryPromise({
+      try: () => ctx.deps.services.video.findFirstVideoPlayer(),
+      catch: (error) => error,
+    });
     if (!ctx.isCurrentGeneration(generation) || !player) {
       return;
     }
@@ -153,27 +161,42 @@ export function createYoutubeVideoSession(
     }
 
     onVideoLoaded(generation);
+  });
+
+  const run = (search: Effect.Effect<void, unknown>, signal: AbortSignal) => {
+    void Effect.runPromise(search, { signal }).catch((error) => {
+      if (!signal.aborted) throw error;
+    });
   };
 
-  const findVideoPlayerWithRetry = async (generation: number) => {
+  /** Looks for the player one time. A reset stops the lookup. */
+  const findVideoPlayer = (generation: number): void =>
+    run(findVideoPlayerEffect(generation), sessionRun.signal);
+
+  /** Looks for the player until it has a duration. A reset stops the search. */
+  const startPlayerSearch = (generation: number): void => {
+    const signal = playerSearch.start();
     if (!ctx.isCurrentYoutubeContent()) {
       return;
     }
 
-    for (let i = 0; i < 20; i++) {
-      if (!ctx.isCurrentGeneration(generation)) {
-        return;
-      }
+    const search = Effect.gen(function* () {
+      for (let i = 0; i < 20; i++) {
+        if (!ctx.isCurrentGeneration(generation)) {
+          return;
+        }
 
-      await findVideoPlayer(generation);
-      if (
-        !ctx.isCurrentGeneration(generation) ||
-        (videoPlayer != null && syncVideoDuration(generation))
-      ) {
-        break;
+        yield* findVideoPlayerEffect(generation);
+        if (
+          !ctx.isCurrentGeneration(generation) ||
+          (videoPlayer != null && syncVideoDuration(generation))
+        ) {
+          return;
+        }
+        yield* Effect.sleep(400);
       }
-      await sleep(400);
-    }
+    });
+    run(search, signal);
   };
 
   const jumpToTime = (time: number) => {
@@ -190,7 +213,7 @@ export function createYoutubeVideoSession(
     }
 
     pendingJumpTime = time;
-    void findVideoPlayerWithRetry(ctx.getGeneration());
+    startPlayerSearch(ctx.getGeneration());
   };
 
   return {
@@ -200,10 +223,12 @@ export function createYoutubeVideoSession(
       videoPlayer != null && videoPlayer.isConnected?.() !== false,
     hasCurrentVideoStarted,
     findVideoPlayer,
-    findVideoPlayerWithRetry,
+    startPlayerSearch,
     jumpToTime,
 
     reset: () => {
+      sessionRun.abort();
+      sessionRun = new AbortController();
       videoPlayer?.removeListeners();
       videoPlayer = null;
       activeVideoId = null;
