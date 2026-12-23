@@ -374,6 +374,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   });
   cleanups.push(() => services.siteLogics.cleanup());
   await services.siteLogics.initialize();
+  if (isDisposed) return;
   await services.icons.initialize();
   if (isDisposed) return;
   const isTutorialPage = isMemexTutorialPage(window.location.href);

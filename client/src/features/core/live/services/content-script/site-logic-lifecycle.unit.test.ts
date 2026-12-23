@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { Logic } from "@app/common/features/core/logic/logic";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import {
+  InitializationCancelledError,
+  Logic,
+} from "@app/common/features/core/logic/logic";
 import { createSiteLogicLifecycle } from "./site-logic-lifecycle";
 
 type SiteLogicDeps = { log: string[]; name: string; startError?: Error };
@@ -146,4 +150,162 @@ it("reports a failed load and a failed start of late logic", async () => {
   await lifecycle.initialize();
   await settle();
   expect(onError.mock.calls).toEqual([[loadError], [startError]]);
+});
+
+it("ignores an old load failure after restart", async () => {
+  const first = createDeferred<RecordingSiteLogic>();
+  const second = createDeferred<RecordingSiteLogic>();
+  const errors: unknown[] = [];
+  let loads = 0;
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [],
+    lateLogic: {
+      load: () => (++loads === 1 ? first.promise : second.promise),
+      onError: (error) => errors.push(error),
+    },
+  });
+
+  await Promise.all([lifecycle.initialize(), lifecycle.initialize()]);
+  expect(loads).toBe(1);
+  await lifecycle.cleanup();
+  await lifecycle.initialize();
+  first.reject(new Error("old chunk is missing"));
+  const activeError = new TypeError("current chunk is missing");
+  second.reject(activeError);
+  await settle();
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toBe(activeError);
+  await lifecycle.cleanup();
+});
+
+it("releases a late listener outside the initial service list", async () => {
+  const events = new EventEmitter<void>();
+  let deliveries = 0;
+  class Listener extends Logic<object, object> {
+    protected override async onInitialize() {
+      this.listen(events, () => {
+        deliveries += 1;
+      });
+    }
+  }
+  const listener = new Listener({ deps: {}, initialState: {} });
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [],
+    lateLogic: {
+      load: async () => listener,
+      onError: (error) => {
+        throw error;
+      },
+    },
+  });
+
+  await lifecycle.initialize();
+  await settle();
+  await events.emit();
+  expect(deliveries).toBe(1);
+  await lifecycle.cleanup();
+  expect(events.size).toBe(0);
+  await lifecycle.initialize();
+  await settle();
+  await events.emit();
+  expect(deliveries).toBe(2);
+  await lifecycle.cleanup();
+  expect(events.size).toBe(0);
+});
+
+it("settles startup when a stopped plugin is still waiting", async () => {
+  const started = createDeferred<void>();
+  const pending = createDeferred<void>();
+  const plugin = {
+    initialize() {
+      started.resolve();
+      return pending.promise;
+    },
+    cleanup: async () => {},
+  };
+  const lifecycle = createSiteLogicLifecycle({ getLogics: () => [plugin] });
+  const result = Promise.all([
+    lifecycle.initialize(),
+    lifecycle.initialize(),
+  ]).then(() => "stopped");
+  await started.promise;
+  await lifecycle.cleanup();
+  expect(await Promise.race([result, settle()])).toBe("stopped");
+  pending.reject(new Error("old initialization failed"));
+  await settle();
+});
+
+it("stops siblings concurrently once and waits for them before restarting", async () => {
+  const log: string[] = [];
+  const slow = createDeferred<void>();
+  const slowError = new Error("slow cleanup failed");
+  const fastError = new Error("fast cleanup failed");
+  const first = {
+    initialize: async () => {
+      log.push("start");
+    },
+    cleanup: () => slow.promise,
+  };
+  const second = {
+    initialize: async () => {},
+    cleanup: async () => {
+      log.push("stop");
+      throw fastError;
+    },
+  };
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [first, second, first],
+  });
+  await Promise.all([lifecycle.initialize(), lifecycle.initialize()]);
+  const stopped = Promise.allSettled([
+    lifecycle.cleanup(),
+    lifecycle.cleanup(),
+  ]);
+  const restart = lifecycle.initialize();
+  await settle();
+  expect(log).toEqual(["start", "stop"]);
+  slow.reject(slowError);
+  for (const result of await stopped) {
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(result.reason).toBeInstanceOf(AggregateError);
+      expect(result.reason.errors).toEqual([slowError, fastError]);
+    }
+  }
+  await restart;
+  expect(log).toEqual(["start", "stop", "start"]);
+});
+
+it("keeps a sibling failure visible when another plugin cancels", async () => {
+  const failure = new Error("site failed to initialize", {
+    cause: new TypeError(),
+  });
+  failure.name = "InitializationCancelledError";
+  const log: string[] = [];
+  const logics = [new InitializationCancelledError(), failure].map(
+    (startError) => new RecordingSiteLogic({ log, name: "site", startError }),
+  );
+  const lifecycle = createSiteLogicLifecycle({ getLogics: () => logics });
+  await expect(lifecycle.initialize()).rejects.toBe(failure);
+  await lifecycle.cleanup();
+});
+
+it("waits for a cached late plugin and reports its startup error only once", async () => {
+  const failure = new Error("site failed to initialize");
+  const logic = new RecordingSiteLogic({
+    log: [],
+    name: "site",
+    startError: failure,
+  });
+  const errors: unknown[] = [];
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [logic],
+    lateLogic: {
+      load: async () => logic,
+      onError: (error) => errors.push(error),
+    },
+  });
+  await expect(lifecycle.initialize()).rejects.toBe(failure);
+  await lifecycle.cleanup();
+  expect(errors).toEqual([]);
 });
