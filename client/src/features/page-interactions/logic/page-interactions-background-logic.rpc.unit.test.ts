@@ -532,16 +532,34 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
   });
 });
 
-it("orders a live edit behind replay and keeps only the latest failed revision", async () => {
-  const { logic, outbox, callFunction, annotationBackups } = make();
+function note() {
+  const f = make();
   const save = (text: string) =>
-    logic.saveAnnotationWithRelationships({
+    f.logic.saveAnnotationWithRelationships({
       annotationId: CONTENT_ID,
       expectedUserId: "u",
       annotationMetadata: { text },
       tag_ids: [],
       isUpdate: true,
     });
+  return { ...f, save };
+}
+
+it("keeps a successful edit when outbox deletion fails", async () => {
+  const { logic, save, outbox, callFunction, captureError } = note();
+  await expect(save("old")).rejects.toThrow("offline");
+  const error = new Error("delete failed");
+  vi.spyOn(outbox.storage, "deleteSaveRequest").mockRejectedValueOnce(error);
+  callFunction.mockResolvedValue({});
+  await save("new");
+  expect(captureError).toHaveBeenCalledWith(error, expect.anything());
+  await logic.replayQueuedSaveRequests();
+  expect(callFunction).toHaveBeenCalledTimes(2);
+  await logic.cleanup();
+});
+
+it("orders a live edit behind replay and keeps only the latest failed revision", async () => {
+  const { logic, outbox, callFunction, annotationBackups, save } = note();
   await expect(save("old")).rejects.toThrow("offline");
   await expect(save("latest")).rejects.toThrow("offline");
   expect(await outbox.rows()).toMatchObject([

@@ -222,18 +222,19 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
           resolve();
         };
 
-        transaction.onerror = () => {
+        transaction.onabort = transaction.onerror = () => {
           reject(transaction.error);
         };
       });
     } catch (error) {
+      if (params.throwOnError) throw error;
       if (!this.isIndexedDBUnavailableError(error)) {
         console.error("Failed to update queued save request:", error);
       }
     }
   }
 
-  async deleteSaveRequest(id: string): Promise<void> {
+  async deleteSaveRequest(id: string, throwOnError = false): Promise<void> {
     try {
       const db = await this.getDB();
       await new Promise<void>((resolve, reject) => {
@@ -245,11 +246,12 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
           resolve();
         };
 
-        transaction.onerror = () => {
+        transaction.onabort = transaction.onerror = () => {
           reject(transaction.error);
         };
       });
     } catch (error) {
+      if (throwOnError) throw error;
       if (!this.isIndexedDBUnavailableError(error)) {
         console.error("Failed to delete queued save request:", error);
       }

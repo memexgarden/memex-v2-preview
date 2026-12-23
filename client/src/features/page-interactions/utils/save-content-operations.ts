@@ -30,6 +30,7 @@ import { getCurrentWindowTabImportPreview } from "./page-actions";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 import {
+  clearSupersededAnnotation,
   enqueueFailedSaveRequest,
   getSaveErrorCode,
   publishSaveEvents,
@@ -362,9 +363,7 @@ export function saveAnnotationWithRelationships(
           );
           if (Result.isFailure(reply)) return yield* Effect.fail(reply.failure);
           for (const row of rows)
-            yield* Effect.promise(() =>
-              deps.storage.saveOutbox.deleteSaveRequest(row.id),
-            );
+            yield* clearSupersededAnnotation(deps, row.id);
           const completedAt = savedAt ?? params.draftSavedAt;
           if (completedAt !== undefined) {
             const removed = yield* Effect.result(

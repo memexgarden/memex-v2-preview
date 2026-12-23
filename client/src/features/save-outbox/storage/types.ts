@@ -56,9 +56,10 @@ export interface SaveOutboxStorageInterface {
   markSaveRequestFailed(params: {
     id: string;
     errorMessage: string;
+    throwOnError?: boolean;
     now: number;
     nextRetryAt: number;
     payload?: SaveContentFunctionInput;
   }): Promise<void>;
-  deleteSaveRequest(id: string): Promise<void>;
+  deleteSaveRequest(id: string, throwOnError?: boolean): Promise<void>;
 }

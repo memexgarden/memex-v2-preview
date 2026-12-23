@@ -52,6 +52,35 @@ function reportFailure(
   );
 }
 
+export function clearSupersededAnnotation(
+  deps: PageInteractionsBackgroundDeps,
+  id: string,
+) {
+  const context = "page-interactions:clear-note-outbox";
+  const outbox = deps.storage.saveOutbox;
+  return Effect.gen(function* () {
+    const deleted = yield* Effect.result(
+      tryAsync(() => outbox.deleteSaveRequest(id, true)),
+    );
+    if (Result.isSuccess(deleted)) return;
+    reportFailure(deps, context, deleted.failure);
+    // Invalidate any outstanding replay lease before releasing the note lock.
+    const stopped = yield* Effect.result(
+      tryAsync(() =>
+        outbox.markSaveRequestFailed({
+          id,
+          now: Date.now(),
+          nextRetryAt: SAVE_OUTBOX_STOPPED_RETRYING_AT,
+          errorMessage: "Superseded by a saved edit",
+          throwOnError: true,
+        }),
+      ),
+    );
+    if (Result.isFailure(stopped))
+      reportFailure(deps, context, stopped.failure);
+  });
+}
+
 export function publishSaveEvents({
   ctx,
   signal,
