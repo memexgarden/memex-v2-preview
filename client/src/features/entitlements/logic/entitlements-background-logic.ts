@@ -251,46 +251,62 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
     const originalTabId = context?.tabId;
     const { checkoutTabs } = this.deps;
 
-    return this.withRpcReadSignal(async (signal) => {
-      signal.throwIfAborted();
-
-      try {
-        const tabId = await new Promise<number>((resolve, reject) => {
-          const cleanup = () => {
-            checkoutTabs.removeUpdateListener(listener);
-            signal.removeEventListener("abort", onAbort);
-          };
-          const onAbort = () => {
+    return this.withRpcReadEffect((signal) => {
+      const wait = Effect.callback<number, unknown>((resume) => {
+        const cleanup = () => {
+          checkoutTabs.removeUpdateListener(listener);
+          signal.removeEventListener("abort", onAbort);
+        };
+        const onAbort = () => {
+          cleanup();
+          resume(Effect.fail(signal.reason));
+        };
+        const listener = (tabId: number, changeInfo: { url?: string }) => {
+          if (changeInfo.url?.startsWith(this.redirectUrl)) {
             cleanup();
-            reject(signal.reason);
-          };
-          const listener = (tabId: number, changeInfo: { url?: string }) => {
-            if (changeInfo.url?.startsWith(this.redirectUrl)) {
-              cleanup();
-              resolve(tabId);
-            }
-          };
-          signal.addEventListener("abort", onAbort, { once: true });
+            resume(Effect.succeed(tabId));
+          }
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        try {
           checkoutTabs.addUpdateListener(listener);
+        } catch (error) {
+          signal.removeEventListener("abort", onAbort);
+          resume(Effect.fail(error));
+          return;
+        }
+        return Effect.sync(cleanup);
+      });
+      const tabAction = <T>(action: () => Promise<T>) =>
+        Effect.tryPromise({
+          try: () => {
+            signal.throwIfAborted();
+            return action();
+          },
+          catch: (error) => error,
         });
-        signal.throwIfAborted();
-        await checkoutTabs.close(tabId);
-        signal.throwIfAborted();
-        const [upgradeTab] = await checkoutTabs.findByUrl(this.pricingUrl);
-        signal.throwIfAborted();
+      return Effect.gen({ self: this }, function* () {
+        const tabId = yield* wait;
+        yield* tabAction(() => checkoutTabs.close(tabId));
+        const [upgradeTab] = yield* tabAction(() =>
+          checkoutTabs.findByUrl(this.pricingUrl),
+        );
         const returnTabId = upgradeTab?.id ?? originalTabId;
         if (returnTabId != null) {
-          await checkoutTabs.activate(returnTabId);
+          yield* tabAction(() => checkoutTabs.activate(returnTabId));
         }
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.services.errorHandling.captureError(error, {
-            context: "entitlements:wait-for-checkout-success",
-            errorClass: "yellow",
-          });
-        }
-        throw error;
-      }
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) {
+              this.deps.services.errorHandling.captureError(error, {
+                context: "entitlements:wait-for-checkout-success",
+                errorClass: "yellow",
+              });
+            }
+          }),
+        ),
+      );
     });
   }
 }

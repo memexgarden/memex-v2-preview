@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   Logic,
   type LogicPluginLifecycle,
@@ -45,27 +46,28 @@ export abstract class LogicWithRPC<
       : this.signal;
   }
 
-  protected async withRpcReadSignal<T>(
+  protected withRpcReadSignal<T>(
     read: (signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
-    const rpcContextSignal = this.rpcContext?.signal;
-    if (!rpcContextSignal) {
-      this.signal.throwIfAborted();
-      return read(this.signal);
-    }
+    return this.withRpcReadEffect((signal) =>
+      Effect.tryPromise({ try: () => read(signal), catch: (error) => error }),
+    );
+  }
 
-    const lifetime = new AbortController();
-    try {
-      const signal = combineSignals(
-        this.signal,
-        rpcContextSignal,
-        lifetime.signal,
-      );
-      signal.throwIfAborted();
-      return await read(signal);
-    } finally {
-      lifetime.abort();
-    }
+  protected withRpcReadEffect<T>(
+    read: (signal: AbortSignal) => Effect.Effect<T, unknown>,
+  ): Promise<T> {
+    const caller = this.rpcContext?.signal;
+    const lifetime = caller && new AbortController();
+    const signal =
+      caller && lifetime
+        ? combineSignals(this.signal, caller, lifetime.signal)
+        : this.signal;
+    return Effect.runPromise(
+      Effect.suspend(() =>
+        signal.aborted ? Effect.fail(signal.reason) : read(signal),
+      ).pipe(Effect.ensuring(Effect.sync(() => lifetime?.abort()))),
+    );
   }
 
   protected async *withRpcReadStream<T>(
