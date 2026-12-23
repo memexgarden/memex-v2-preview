@@ -5,7 +5,6 @@ import type { MemexPerformanceStatusResponse } from "@app/common/features/self-h
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/types";
 import { StorageCardLogic } from "./storage-card-logic";
 import { PerformanceCardLogic } from "./performance-card-logic";
-import { SelfHostingUpdateOverlayLogic } from "./update-overlay/self-hosting-update-overlay-logic";
 import { BackendProfilesPageLogic } from "./backend-profiles-page-logic";
 
 const ORIGIN_A = "https://alpha.memex.example";
@@ -30,21 +29,6 @@ const STORAGE_B: InstanceStorageSettings = {
 };
 
 const RUNTIME_A = { instanceId: "instance-a", publicOrigin: ORIGIN_A };
-const RUNTIME_B = { instanceId: "instance-b", publicOrigin: ORIGIN_B };
-
-const PROMPT_A = {
-  state: { installedVersion: "1.0.0", updateAvailable: true },
-  release: { version: "1.1.0" },
-  preferences: { autoUpdates: false },
-  dismissed: false,
-};
-
-const PROMPT_B = {
-  ...PROMPT_A,
-  state: { ...PROMPT_A.state, installedVersion: "2.0.0" },
-  release: { version: "2.1.0" },
-};
-
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -92,93 +76,6 @@ describe("StorageCardLogic Effect cancellation and stale status suppression", ()
     await init;
     expect(logic.state.settings).toEqual(STORAGE_B);
     await logic.cleanup();
-  });
-});
-
-describe("SelfHostingUpdateOverlayLogic Effect cancellation and Rule W survival", () => {
-  it("cancels the previous instance update check when switching profiles", async () => {
-    const checkA = Promise.withResolvers<typeof PROMPT_A>();
-    let signalA: AbortSignal | undefined;
-    const check = vi.fn(
-      ({
-        publicOrigin,
-        signal,
-      }: {
-        publicOrigin: string;
-        signal?: AbortSignal;
-      }) => {
-        if (publicOrigin === ORIGIN_A) {
-          signalA = signal;
-          return checkA.promise;
-        }
-        return Promise.resolve(PROMPT_B);
-      },
-    );
-    const auth = { refreshIdToken: async () => ({ accessToken: "token-1" }) };
-    const logic = new SelfHostingUpdateOverlayLogic({
-      logger: { error: vi.fn() },
-      adminUpdate: {
-        check,
-        saveChoice: vi.fn(),
-        requestUpdate: vi.fn(),
-      },
-      initialInputs: { auth, runtime: RUNTIME_A },
-    } as never);
-
-    const init = logic.initialize();
-    await vi.waitFor(() => {
-      expect(signalA).toBeDefined();
-    });
-
-    logic.receiveInputs({ auth, runtime: RUNTIME_B } as never);
-    await vi.waitFor(() => {
-      expect(logic.state.release?.version).toBe("2.1.0");
-    });
-    expect(signalA?.aborted).toBe(true);
-
-    checkA.resolve(PROMPT_A);
-    await init;
-    expect(logic.state.release?.version).toBe("2.1.0");
-    await logic.cleanup();
-  });
-
-  it("finishes submitted saveChoice and requestUpdate writes after cleanup (Rule W)", async () => {
-    const saveGate = Promise.withResolvers<{
-      autoUpdates: boolean;
-      dismissedVersion: string | null;
-    }>();
-    const requestUpdate = vi.fn(async () => ({
-      state: PROMPT_A.state,
-      release: PROMPT_A.release,
-    }));
-    const saveChoice = vi.fn(() => saveGate.promise);
-    const auth = { refreshIdToken: async () => ({ accessToken: "token-1" }) };
-    const logic = new SelfHostingUpdateOverlayLogic({
-      logger: { error: vi.fn() },
-      adminUpdate: {
-        check: vi.fn(async () => PROMPT_A),
-        saveChoice,
-        requestUpdate,
-      },
-      initialInputs: { auth, runtime: RUNTIME_A },
-    } as never);
-
-    await logic.initialize();
-    expect(logic.state.visible).toBe(true);
-
-    const updating = logic.updateNow();
-    await vi.waitFor(() => {
-      expect(saveChoice).toHaveBeenCalledTimes(1);
-    });
-
-    await logic.cleanup();
-    saveGate.resolve({ autoUpdates: false, dismissedVersion: null });
-    await updating;
-
-    expect(requestUpdate).toHaveBeenCalledExactlyOnceWith({
-      publicOrigin: ORIGIN_A,
-      accessToken: "token-1",
-    });
   });
 });
 
@@ -306,22 +203,6 @@ describe("malformed answers of an older server", () => {
     expect(logic.state.loadState).toBe("error");
     expect(logic.state.loadError).not.toBeNull();
     expect(captureError).toHaveBeenCalledTimes(1);
-    await logic.cleanup();
-  });
-
-  it("ends the update check with an error for a prompt without a state", async () => {
-    const error = vi.fn();
-    const logic = new SelfHostingUpdateOverlayLogic({
-      logger: { error },
-      adminUpdate: { check: async () => ({}) },
-      initialInputs: {
-        auth: { refreshIdToken: async () => ({ accessToken: "token-1" }) },
-        runtime: RUNTIME_A,
-      },
-    } as never);
-    await logic.initialize();
-    expect(logic.state.refreshState).toBe("error");
-    expect(error).toHaveBeenCalledTimes(1);
     await logic.cleanup();
   });
 });

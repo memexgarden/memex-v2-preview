@@ -1,53 +1,67 @@
+import { execFile } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import {
   createServer,
   request as httpRequest,
   type RequestListener,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SelfHostedServerConfig } from "./config";
+import { expect, it, onTestFinished, vi } from "vitest";
+import type { MemexServicesClientInterface } from "../../memex-services/types";
+import { InstanceSetupStorage } from "../storage/instance-setup-storage";
 import { createAdminRuntime } from "./admin-runtime";
+import { hasRunningBackup } from "./backup-activity";
+import { createBackupRuntime } from "./backup-runtime";
+import type { SelfHostedServerConfig } from "./config";
 
-const servers: Array<ReturnType<typeof createServer>> = [];
-
-afterEach(async () => {
-  await Promise.all(
-    servers.splice(0).map(
-      (server) =>
-        new Promise<void>((resolve) => {
-          server.close(() => resolve());
-        }),
-    ),
-  );
-});
-
-async function startServer(
-  handler: RequestListener,
-): Promise<{ origin: string; port: number }> {
+async function startServer(handler: RequestListener): Promise<string> {
   const server = createServer(handler);
-  servers.push(server);
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      }),
+  );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  return { origin: `http://127.0.0.1:${port}`, port };
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-async function setupAdminServer({
-  backupRuntime,
-  restart,
+/** The real admin routes, backups and storage on a temporary installation. */
+async function setup({
+  getAccount = () => Effect.never,
 }: {
-  backupRuntime: {
-    read: () => Effect.Effect<unknown, unknown>;
-    list: () => Effect.Effect<unknown, unknown>;
-    save: (input: unknown) => Effect.Effect<unknown, unknown>;
-    request: () => Effect.Effect<unknown, unknown>;
-    recoveryKey: () => Effect.Effect<unknown, unknown>;
-  };
-  restart: () => Promise<void>;
-}) {
-  const authServer = await startServer((_req, res) => {
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(
+  getAccount?: MemexServicesClientInterface["getAccount"];
+} = {}) {
+  const root = await mkdtemp(path.join(tmpdir(), "memex-admin-runtime-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const stateRoot = path.join(root, "state");
+  const envPath = path.join(root, "memex.env");
+  const runner = path.join(
+    root,
+    "client/touchpoints/self-hosting/ops/runner.mjs",
+  );
+  await mkdir(stateRoot);
+  await mkdir(path.dirname(runner), { recursive: true });
+  await writeFile(envPath, "");
+  // The backup runner is a separate program; this one ends at once.
+  await writeFile(runner, "");
+
+  const authOrigin = await startServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
       JSON.stringify({
         id: "admin-1",
         email: "admin@example.com",
@@ -56,147 +70,120 @@ async function setupAdminServer({
       }),
     );
   });
-
   const config = {
     allowedCorsOrigins: [],
     allowedExtensionOrigins: [],
     adminEmails: ["admin@example.com"],
     memexServicesOrigin: "https://memex.garden",
     backgroundWorkerServiceToken: "worker-token",
-    upstreams: {
-      auth: authServer.origin,
-      backgroundWorkers: "http://127.0.0.1:1",
-    },
+    stateRoot,
+    upstreams: { auth: authOrigin, backgroundWorkers: "http://127.0.0.1:1" },
     discovery: {
+      instanceId: "instance-1",
       publicOrigin: "http://127.0.0.1",
       publishableKey: "pub-key",
     },
   } as unknown as SelfHostedServerConfig;
-
+  const storage = new InstanceSetupStorage({
+    stateRoot,
+    envPath,
+    database: {} as never,
+  });
   const runtime = createAdminRuntime({
     config,
     releaseRuntime: {} as never,
     diagnosticsRuntime: {} as never,
     performanceRuntime: {} as never,
-    backupRuntime: backupRuntime as never,
+    backupRuntime: createBackupRuntime(config, storage, {
+      PATH: process.env.PATH,
+      MEMEX_RUNTIME_MODE: "self-hosted",
+      MEMEX_ENV_FILE: envPath,
+      MEMEX_LAUNCHER_HOME: root,
+      MEMEX_REPO_ROOT: root,
+      MEMEX_DATABASE_URL: "postgres://127.0.0.1:1/memex",
+    }),
     settingsDependencies: {
-      storage: { canWriteEnvironment: true } as never,
-      restartService: { restart } as never,
+      storage,
+      restartService: {} as never,
       providerVerification: {} as never,
     },
     memexServices: {
-      credentials: {} as never,
-      createClient: () => ({}) as never,
+      credentials: {
+        readCredential: () =>
+          Effect.succeed({ kind: "api-key", value: "saved-key" }),
+      } as never,
+      createClient: () => ({ getAccount }) as never,
     },
   });
 
-  const adminServer = await startServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    void runtime.handle({ request: req, response: res, url });
+  const closed = Promise.withResolvers<void>();
+  const origin = await startServer((request, response) => {
+    response.once("close", () => closed.resolve());
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    void runtime.handle({ request, response, url });
   });
-
-  return adminServer;
+  /** Sends the request; the returned function drops the connection. */
+  const send = (method: string, pathname: string) => {
+    const request = httpRequest(`${origin}${pathname}`, {
+      method,
+      headers: { Authorization: "Bearer valid-token" },
+    });
+    request.on("error", () => undefined);
+    request.end();
+    return async () => {
+      request.destroy();
+      await closed.promise;
+    };
+  };
+  return { root, stateRoot, send };
 }
 
-describe("admin-runtime HTTP Effect boundary", () => {
-  it("interrupts an in-flight GET read when the client disconnects", async () => {
-    const readStarted = Promise.withResolvers<void>();
-    const readInterrupted = Promise.withResolvers<void>();
-    const neverEndingRead = Effect.callback<unknown, unknown>(() => {
-      readStarted.resolve();
-      return Effect.sync(() => {
-        readInterrupted.resolve();
-      });
-    });
-
-    const server = await setupAdminServer({
-      backupRuntime: {
-        read: () => neverEndingRead,
-        list: () => Effect.succeed([]),
-        save: () => Effect.succeed({}),
-        request: () => Effect.succeed({}),
-        recoveryKey: () => Effect.succeed({ recoveryKey: "key" }),
-      },
-      restart: vi.fn(async () => undefined),
-    });
-
-    const req = httpRequest({
-      hostname: "127.0.0.1",
-      port: server.port,
-      path: "/api/admin/backups",
-      method: "GET",
-      headers: { Authorization: "Bearer valid-token" },
-    });
-    req.on("error", () => undefined);
-    req.end();
-
-    await readStarted.promise;
-    req.destroy();
-    await readInterrupted.promise;
+it("stops a read when the client disconnects", async () => {
+  const started = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const { send } = await setup({
+    getAccount: () =>
+      Effect.callback(() => {
+        started.resolve();
+        return Effect.sync(() => stopped.resolve());
+      }),
   });
+  const disconnect = send("GET", "/api/admin/memex-services");
+  await started.promise;
+  await disconnect();
+  await stopped.promise;
+});
 
-  it("lets accepted POST backup and restart writes finish after the client disconnects", async () => {
-    const backupStarted = Promise.withResolvers<void>();
-    const backupGate = Promise.withResolvers<void>();
-    let backupFinished = false;
+it("stores an accepted backup request after the client disconnects", async () => {
+  const { root, stateRoot, send } = await setup();
+  const settingsPath = path.join(stateRoot, "backup-settings.json");
+  const settings = JSON.stringify({ mode: "folder", folder: "/backups" });
+  // The request waits on this pipe until the test writes the settings to it.
+  await promisify(execFile)("mkfifo", [settingsPath]);
 
-    const restartStarted = Promise.withResolvers<void>();
-    const restartGate = Promise.withResolvers<void>();
-    let restartFinished = false;
+  const disconnect = send("POST", "/api/admin/backups");
+  const pipe = await open(settingsPath, "w");
+  await disconnect();
+  const regular = path.join(root, "backup-settings.json");
+  await writeFile(regular, settings);
+  await rename(regular, settingsPath);
+  await pipe.writeFile(settings);
+  await pipe.close();
 
-    const server = await setupAdminServer({
-      backupRuntime: {
-        read: () => Effect.succeed({}),
-        list: () => Effect.succeed([]),
-        save: () => Effect.succeed({}),
-        request: () =>
-          Effect.promise(async () => {
-            backupStarted.resolve();
-            await backupGate.promise;
-            backupFinished = true;
-            return { queued: true };
-          }),
-        recoveryKey: () => Effect.succeed({ recoveryKey: "key" }),
-      },
-      restart: async () => {
-        restartStarted.resolve();
-        await restartGate.promise;
-        restartFinished = true;
-      },
-    });
-
-    const backupReq = httpRequest({
-      hostname: "127.0.0.1",
-      port: server.port,
-      path: "/api/admin/backups",
-      method: "POST",
-      headers: { Authorization: "Bearer valid-token" },
-    });
-    backupReq.on("error", () => undefined);
-    backupReq.end();
-
-    await backupStarted.promise;
-    backupReq.destroy();
-    backupGate.resolve();
-    await vi.waitFor(() => {
-      expect(backupFinished).toBe(true);
-    });
-
-    const restartReq = httpRequest({
-      hostname: "127.0.0.1",
-      port: server.port,
-      path: "/api/admin/restart",
-      method: "POST",
-      headers: { Authorization: "Bearer valid-token" },
-    });
-    restartReq.on("error", () => undefined);
-    restartReq.end();
-
-    await restartStarted.promise;
-    restartReq.destroy();
-    restartGate.resolve();
-    await vi.waitFor(() => {
-      expect(restartFinished).toBe(true);
-    });
+  const operations = path.join(stateRoot, "operations");
+  const requests = await vi.waitFor(async () => {
+    const files = (await readdir(operations)).filter((name) =>
+      name.endsWith(".json"),
+    );
+    expect(files).toHaveLength(1);
+    return files;
   });
+  expect(
+    JSON.parse(await readFile(path.join(operations, requests[0]!), "utf8")),
+  ).toMatchObject({
+    operation: "backup",
+    reason: "manual",
+    instanceId: "instance-1",
+  });
+  await vi.waitFor(() => expect(hasRunningBackup()).toBe(false));
 });

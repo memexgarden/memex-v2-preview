@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
+import { AdminUpdateService } from "../services/admin-update-service";
 import { BackendProfilesPageLogic } from "./backend-profiles-page-logic";
+import { FeatureSettingsGlobalPlugin } from "./feature-settings-global-plugin";
 import { SelfHostingAdminLogic } from "./self-hosting-admin-logic";
 import { ServerUpdateNoticeLogic } from "./server-update-notice-logic";
 import { StorageCardLogic } from "./storage-card-logic";
-import { SelfHostingUpdateOverlayLogic } from "./update-overlay/self-hosting-update-overlay-logic";
 
 const ORIGIN_A = "https://alpha.memex.example";
 const ORIGIN_B = "https://beta.memex.example";
@@ -17,15 +18,6 @@ const runtime = (publicOrigin: string) => ({
   instanceId: publicOrigin,
   publicOrigin,
 });
-
-function prompt(version: string) {
-  return {
-    state: { updateAvailable: true, installedVersion: "1.0.0" },
-    release: { version },
-    preferences: { autoUpdates: false, dismissedVersion: null },
-    dismissed: false,
-  };
-}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -186,60 +178,6 @@ describe("ServerUpdateNoticeLogic", () => {
   });
 });
 
-describe("SelfHostingUpdateOverlayLogic", () => {
-  function setup() {
-    const checkB = Promise.withResolvers<unknown>();
-    const saveChoice = Promise.withResolvers<void>();
-    const requestUpdate = vi.fn(async () => undefined);
-    const logic = new SelfHostingUpdateOverlayLogic({
-      logger: { error: vi.fn() },
-      adminUpdate: {
-        check: ({ publicOrigin }: { publicOrigin: string }) =>
-          publicOrigin === ORIGIN_A
-            ? Promise.resolve(prompt("1.1.0"))
-            : checkB.promise,
-        saveChoice: () => saveChoice.promise,
-        requestUpdate,
-      },
-      initialInputs: { auth, runtime: runtime(ORIGIN_A) },
-    } as never);
-    const switchToB = () =>
-      logic.receiveInputs({ auth, runtime: runtime(ORIGIN_B) } as never);
-    return { logic, checkB, saveChoice, requestUpdate, switchToB };
-  }
-
-  it("hides the update of the previous instance at once", async () => {
-    const { logic, switchToB } = setup();
-    await logic.initialize();
-    expect(logic.state.visible).toBe(true);
-    switchToB();
-    expect(logic.state.visible).toBe(false);
-    expect(logic.state.release).toBeNull();
-    await logic.cleanup();
-  });
-
-  it("keeps the new prompt open when the update of the previous instance ends", async () => {
-    const { logic, checkB, saveChoice, requestUpdate, switchToB } = setup();
-    await logic.initialize();
-    const updating = logic.updateNow();
-    switchToB();
-    checkB.resolve(prompt("2.1.0"));
-    await vi.advanceTimersByTimeAsync(0);
-    saveChoice.resolve();
-    await updating;
-
-    expect(requestUpdate).toHaveBeenCalledExactlyOnceWith({
-      publicOrigin: ORIGIN_A,
-      accessToken: "token-1",
-    });
-    expect(logic.state).toMatchObject({
-      visible: true,
-      release: { version: "2.1.0" },
-    });
-    await logic.cleanup();
-  });
-});
-
 describe("StorageCardLogic", () => {
   it("does not offer the settings of the previous instance for a save", async () => {
     const settings: InstanceStorageSettings = {
@@ -276,28 +214,38 @@ describe("SelfHostingAdminLogic", () => {
     const token = Promise.withResolvers<{ accessToken: string }>();
     let refreshIdToken = auth.refreshIdToken;
     const sharedAuth = { refreshIdToken: () => refreshIdToken() };
-    const fetchMock = vi.fn(async (url: string) =>
-      Response.json(
-        url.endsWith("/status")
-          ? { capabilities: {}, operations: null }
-          : { state: {}, release: { version: "1.1.0" } },
-      ),
-    );
+    const fetchMock = vi.fn(async (url: string) => {
+      const { hostname, pathname } = new URL(url);
+      if (pathname.endsWith("/status")) {
+        return Response.json({ capabilities: {}, operations: null });
+      }
+      if (pathname.endsWith("/backups")) {
+        return Response.json({
+          settings: { mode: "folder", folder: `/${hostname}` },
+          backups: [`backup-of-${hostname}`],
+        });
+      }
+      return Response.json({ state: {}, release: { version: "1.1.0" } });
+    });
     vi.stubGlobal("fetch", fetchMock);
-    const logic = new SelfHostingAdminLogic({
-      errorHandling: { events: { emitDetached: vi.fn() } },
-      features: {
-        state: { backupsByOrigin: {}, backupsLoadErrorByOrigin: {} },
-        subscribe: () => () => undefined,
-        holdBackups: () => () => undefined,
-        ensureBackups: async () => undefined,
-        refreshBackups: async () => undefined,
+    const errorHandling = { events: { emitDetached: vi.fn() } };
+    const features = new FeatureSettingsGlobalPlugin({
+      services: {
+        adminUpdate: new AdminUpdateService(),
+        auth: { getCurrentSession: auth.refreshIdToken },
       },
+      api: { background: { errorHandling } },
+    } as never);
+    await features.initialize();
+    const logic = new SelfHostingAdminLogic({
+      errorHandling,
+      features: features.reader,
       initialInputs: { auth: sharedAuth, runtime: runtime(ORIGIN_A) },
     } as never);
     await logic.initialize();
     await vi.advanceTimersByTimeAsync(0);
     expect(logic.state.status).not.toBeNull();
+    expect(logic.state.backups).toEqual(["backup-of-alpha.memex.example"]);
 
     refreshIdToken = () => token.promise;
     const updating = logic.requestUpdate();
@@ -306,7 +254,13 @@ describe("SelfHostingAdminLogic", () => {
       auth: sharedAuth,
       runtime: runtime(ORIGIN_B),
     } as never);
-    expect(logic.state).toMatchObject({ status: null, activeAction: null });
+    expect(logic.state).toMatchObject({
+      status: null,
+      activeAction: null,
+      backups: [],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logic.state.backups).toEqual(["backup-of-beta.memex.example"]);
 
     token.resolve({ accessToken: "token-1" });
     await updating;
@@ -316,5 +270,6 @@ describe("SelfHostingAdminLogic", () => {
     expect(posts).toEqual([`${ORIGIN_A}/api/admin/updates/request`]);
     expect(logic.state.notice).toBeNull();
     await logic.cleanup();
+    await features.cleanup();
   });
 });

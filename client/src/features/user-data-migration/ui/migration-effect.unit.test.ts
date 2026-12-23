@@ -1,8 +1,19 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
+import {
+  authUser,
+  createAuthBackground,
+  userDoc,
+} from "@/features/auth/utils/test-auth-background";
 import { MigrationStatusBannerLogic } from "./migration-status-banner-logic";
 import { MigrationWizardLogic } from "./migration-wizard-logic";
+
+const MIGRATION = "self-serve-user-data-migration";
+const MIGRATION_CALL = `function.${MIGRATION}`;
+const START_CALL = `${MIGRATION_CALL} {"action":"start","firebaseIdToken":"firebase-token"}`;
+const STATUS_CALL = `${MIGRATION_CALL} {"action":"status"}`;
+const MARKER = "memex:v1-migration-started";
 
 const RUNNING: SelfServeMigrationStatus = {
   runId: "run-running",
@@ -20,174 +31,153 @@ const RUNNING: SelfServeMigrationStatus = {
   supportReference: "ref-running",
 };
 
-function createWizard(auth: Record<string, unknown>) {
+/** The wizard on the real account logic, with a V1 account signed out. */
+function createWizard() {
+  const background = createAuthBackground({ users: [userDoc("a")] });
+  background.server.functionResults[MIGRATION] = { status: RUNNING };
   const navigate = vi.fn();
   const captureError = vi.fn();
   const logic = new MigrationWizardLogic({
     services: {
       legacyMigrationAuth: {
-        openSession: vi.fn(async () => ({
+        openSession: async () => ({
           hasUser: () => false,
-          signInWithEmail: vi.fn(),
-          signInWithGoogle: vi.fn(),
-          getIdToken: vi.fn(async () => "firebase-token"),
-        })),
+          getIdToken: async () => "firebase-token",
+        }),
       },
     },
     bgModules: {
-      auth: {
-        waitForSync: vi.fn(async () => undefined),
-        getCurrentAuthUser: vi.fn(async () => null),
-        hydrateCurrentUserProfile: vi.fn(async () => undefined),
-        getSelfServeMigrationStatus: vi.fn(async () => ({ status: null })),
-        ...auth,
-      },
+      auth: background.logic.remoteInterface,
       errorHandling: { events: { emitDetached: captureError } },
     },
-    globalLogic: { clearWebsiteAuthentication: vi.fn() },
+    globalLogic: { clearWebsiteAuthentication: () => undefined },
     storage: {},
     initialInputs: { navigate },
   } as never);
-  return { logic, navigate, captureError };
+  /** The V2 sign-in, which submits the migration. */
+  const signIn = () => {
+    background.server.authUser = authUser("a");
+    return logic.handleV2AuthSuccess();
+  };
+  return { background, logic, navigate, captureError, signIn };
 }
 
-afterEach(() => {
-  vi.useRealTimers();
+function createBanner() {
+  const background = createAuthBackground({ signedInAs: authUser("a") });
+  background.server.functionResults[MIGRATION] = { status: RUNNING };
+  const onVisibilityChange = vi.fn();
+  const logic = new MigrationStatusBannerLogic({
+    auth: background.logic.remoteInterface,
+    initialInputs: { onVisibilityChange },
+  } as never);
+  const reads = () =>
+    background.trace.filter((entry) => entry === STATUS_CALL).length;
+  return { background, logic, onVisibilityChange, reads };
+}
+
+beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe("MigrationStatusBannerLogic polling teardown and active owner check", () => {
-  it("stops polling on cleanup and suppresses late status responses", async () => {
-    vi.useFakeTimers();
-    const lateStatus = Promise.withResolvers<{
-      status: SelfServeMigrationStatus;
-    }>();
-    let calls = 0;
-    const auth = {
-      getSelfServeMigrationStatus: vi.fn(() => {
-        calls += 1;
-        if (calls === 1) {
-          return Promise.resolve({ status: RUNNING });
-        }
-        return lateStatus.promise;
-      }),
-      dismissSelfServeMigration: vi.fn(async () => undefined),
-    };
-    const onVisibilityChange = vi.fn();
-    const logic = new MigrationStatusBannerLogic({
-      auth,
-      initialInputs: { onVisibilityChange },
-    } as never);
+afterEach(() => {
+  vi.useRealTimers();
+});
 
+describe("MigrationStatusBannerLogic", () => {
+  it("stops polling on cleanup and ignores a late status", async () => {
+    vi.useFakeTimers();
+    const { background, logic, onVisibilityChange, reads } = createBanner();
     await logic.initialize();
     expect(logic.state.status).toEqual(RUNNING);
-    expect(onVisibilityChange).toHaveBeenCalledExactlyOnceWith(true);
 
-    // Advance one interval so a second refresh is in flight.
+    const release = background.hold(MIGRATION_CALL);
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(calls).toBe(2);
-
+    expect(reads()).toBe(2);
     await logic.cleanup();
-    expect(onVisibilityChange).toHaveBeenLastCalledWith(false);
-
-    // Resolving the stale read after cleanup must not display status or notify visibility.
-    lateStatus.resolve({ status: RUNNING });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(onVisibilityChange).toHaveBeenCalledTimes(2);
-
-    // Advancing timers further must not trigger any more polls.
+    release();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(calls).toBe(2);
-  });
-});
 
-describe("MigrationWizardLogic Rule W survival", () => {
-  it("completes a submitted migration start even if the wizard cleans up mid-request", async () => {
-    const startGate = Promise.withResolvers<{
-      status: SelfServeMigrationStatus;
-    }>();
-    const startSelfServeMigration = vi.fn(() => startGate.promise);
-    const { logic, navigate } = createWizard({ startSelfServeMigration });
-
-    await logic.initialize();
-    const starting = logic.handleV2AuthSuccess();
-
-    await vi.waitFor(() => {
-      expect(startSelfServeMigration).toHaveBeenCalledExactlyOnceWith({
-        firebaseIdToken: "firebase-token",
-      });
-    });
-
-    await logic.cleanup();
-    startGate.resolve({ status: RUNNING });
-    await starting;
-
-    expect(
-      window.localStorage.getItem("memex:v1-migration-started"),
-    ).not.toBeNull();
-    expect(navigate).not.toHaveBeenCalled();
+    expect(reads()).toBe(2);
+    expect(onVisibilityChange.mock.calls).toEqual([[true], [false]]);
   });
 
-  it("starts a submitted migration when the wizard closes during the profile read", async () => {
-    const profile = Promise.withResolvers<void>();
-    const startSelfServeMigration = vi.fn(async () => ({ status: RUNNING }));
-    const { logic, captureError } = createWizard({
-      hydrateCurrentUserProfile: () => profile.promise,
-      startSelfServeMigration,
-    });
-    await logic.initialize();
-    const starting = logic.handleV2AuthSuccess();
-    await logic.cleanup();
-    profile.resolve();
-    await starting;
-
-    expect(startSelfServeMigration).toHaveBeenCalledTimes(1);
-    expect(captureError).not.toHaveBeenCalled();
-  });
-
-  it("reports a submitted migration that fails after the wizard closes", async () => {
-    const started = Promise.withResolvers<never>();
-    const { logic, captureError } = createWizard({
-      startSelfServeMigration: () => started.promise,
-    });
-    await logic.initialize();
-    const starting = logic.handleV2AuthSuccess();
-    await logic.cleanup();
-    started.reject(new Error("Start failed"));
-    await starting;
-
-    expect(captureError).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("answers and callbacks that throw", () => {
-  it("shows a refresh error when the banner gets no status object", async () => {
-    const logic = new MigrationStatusBannerLogic({
-      auth: { getSelfServeMigrationStatus: async () => null },
-      initialInputs: { onVisibilityChange: vi.fn() },
-    } as never);
+  it("shows a refresh error when the answer has no status object", async () => {
+    const { background, logic } = createBanner();
+    background.server.functionResults[MIGRATION] = null;
     await logic.initialize();
     expect(logic.state.refreshState).toBe("error");
     await expect(logic.refresh()).rejects.toThrow(TypeError);
     await logic.cleanup();
   });
+});
 
-  it("shows and reports an error when the migration start gives no object", async () => {
-    const { logic, captureError } = createWizard({
-      startSelfServeMigration: async () => null,
-    });
+describe("MigrationWizardLogic", () => {
+  it("completes a submitted start when the wizard closes during the request", async () => {
+    const { background, logic, navigate, signIn } = createWizard();
     await logic.initialize();
-    await logic.handleV2AuthSuccess();
+    const release = background.hold(MIGRATION_CALL);
+    const starting = signIn();
+    await vi.waitFor(() => expect(background.trace).toContain(START_CALL));
+
+    await logic.cleanup();
+    release();
+    await starting;
+
+    expect(JSON.parse(window.localStorage.getItem(MARKER)!)).toEqual({
+      runId: RUNNING.runId,
+      queuedAt: RUNNING.queuedAt,
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("starts the migration when the wizard closes during the profile read", async () => {
+    const { background, logic, captureError, signIn } = createWizard();
+    await logic.initialize();
+    const release = background.hold("user.profile");
+    const starting = signIn();
+    await vi.waitFor(() =>
+      expect(background.trace).toContain("user.profile a"),
+    );
+    expect(background.trace).not.toContain(START_CALL);
+
+    await logic.cleanup();
+    release();
+    await starting;
+
+    expect(background.trace).toContain(START_CALL);
+    expect(window.localStorage.getItem(MARKER)).not.toBeNull();
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("reports a submitted start that fails after the wizard closes", async () => {
+    const { background, logic, captureError, signIn } = createWizard();
+    await logic.initialize();
+    background.failures.set(MIGRATION_CALL, new Error("Start failed"));
+    const release = background.hold(MIGRATION_CALL);
+    const starting = signIn();
+    await vi.waitFor(() => expect(background.trace).toContain(START_CALL));
+    await logic.cleanup();
+    release();
+    await starting;
+
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ error: new Error("Start failed") }),
+    );
+    expect(window.localStorage.getItem(MARKER)).toBeNull();
+  });
+
+  it("shows and reports an error when the start gives no object", async () => {
+    const { background, logic, captureError, signIn } = createWizard();
+    background.server.functionResults[MIGRATION] = null;
+    await logic.initialize();
+    await signIn();
     expect(logic.state.step).toBe("error");
     expect(captureError).toHaveBeenCalledTimes(1);
     await logic.cleanup();
   });
 
   it("reports a navigation that throws and rejects the action", async () => {
-    const { logic, navigate, captureError } = createWizard({
-      getCurrentUser: async () => null,
-    });
+    const { logic, navigate, captureError } = createWizard();
     navigate.mockImplementation(() => {
       throw new Error("Navigation failed");
     });
