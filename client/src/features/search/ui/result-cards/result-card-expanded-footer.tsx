@@ -14,14 +14,13 @@ type CollapseLogic = Pick<
 
 /** What the middle of an expanded card's footer shows. */
 export function ResultCardCollapseControl({
-  isTouchDevice,
+  hasCollapseButton,
   logic,
 }: {
-  isTouchDevice: boolean;
+  hasCollapseButton: boolean;
   logic: CollapseLogic;
 }) {
-  // On touch the whole footer collapses the card.
-  if (isTouchDevice) {
+  if (!hasCollapseButton) {
     return <div aria-hidden="true" className="size-7.5 flex-none" />;
   }
   return (
@@ -44,7 +43,7 @@ export function ResultCardCollapseControl({
 export function ResultCardExpandedFooter({
   hasMedia,
   isOverlay,
-  isTouchDevice,
+  hasCollapseButton,
   logic,
   metadataFooter,
   viewMode,
@@ -52,7 +51,8 @@ export function ResultCardExpandedFooter({
   hasMedia: boolean;
   /** Floats over the end of the content instead of following it. */
   isOverlay: boolean;
-  isTouchDevice: boolean;
+  /** Without it, as on a phone, the whole footer is the button. */
+  hasCollapseButton: boolean;
   logic: CollapseLogic;
   /** Holds the collapse control in its middle; null shows only the control. */
   metadataFooter: ReactNode | null;
@@ -71,13 +71,13 @@ export function ResultCardExpandedFooter({
     >
       {metadataFooter ?? (
         <ResultCardCollapseControl
-          isTouchDevice={isTouchDevice}
+          hasCollapseButton={hasCollapseButton}
           logic={logic}
         />
       )}
     </div>
   );
-  if (!isTouchDevice) {
+  if (hasCollapseButton) {
     return (
       <div
         role="presentation"

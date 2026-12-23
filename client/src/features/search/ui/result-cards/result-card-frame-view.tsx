@@ -30,6 +30,7 @@ export const ResultCardFrameView = ({
   hasMedia,
   shouldOverlayMetadataFooter,
   isTouchDevice,
+  hasCollapseButton,
   state,
   maxExpandedHeight,
   isEditingAnnotation,
@@ -315,7 +316,7 @@ export const ResultCardFrameView = ({
           shouldRenderInlineMetadataFooter={shouldRenderInlineMetadataFooter}
           metadataFooter={metadataFooter}
           stickyMetadataFooter={stickyMetadataFooter}
-          isTouchDevice={isTouchDevice}
+          hasCollapseButton={hasCollapseButton}
           forceExpanded={forceExpanded}
           isShrinkable={isShrinkable}
           shouldRenderExpandedMetadataFooter={

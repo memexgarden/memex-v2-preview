@@ -54,7 +54,7 @@ export const ResultCardFrameChildren = ({
   shouldRenderInlineMetadataFooter,
   metadataFooter,
   stickyMetadataFooter,
-  isTouchDevice,
+  hasCollapseButton,
   forceExpanded,
   isShrinkable,
   shouldRenderExpandedMetadataFooter,
@@ -158,7 +158,7 @@ export const ResultCardFrameChildren = ({
   | "shouldRenderInlineMetadataFooter"
   | "metadataFooter"
   | "stickyMetadataFooter"
-  | "isTouchDevice"
+  | "hasCollapseButton"
   | "forceExpanded"
   | "isShrinkable"
   | "shouldRenderExpandedMetadataFooter"
@@ -306,7 +306,7 @@ export const ResultCardFrameChildren = ({
         <ResultCardExpandedFooter
           hasMedia={hasMedia}
           isOverlay={false}
-          isTouchDevice={isTouchDevice}
+          hasCollapseButton={hasCollapseButton}
           logic={logic}
           metadataFooter={
             shouldRenderExpandedMetadataFooter ? expandedMetadataFooter : null

@@ -34,7 +34,7 @@ export const buildResultCardCollapseFooters = ({
   shouldRenderDatePillInMetadataFooterForList,
   hasMedia,
   tagsElement,
-  isTouchDevice,
+  hasCollapseButton,
   logic,
 }: {
   hasMetadataFooterContent: boolean;
@@ -59,10 +59,16 @@ export const buildResultCardCollapseFooters = ({
   shouldRenderDatePillInMetadataFooterForList: boolean;
   hasMedia: boolean;
   tagsElement: ReactNode | null;
-  isTouchDevice: boolean;
+  hasCollapseButton: boolean;
   logic: ResultCardShellLogic;
 }) => {
-  const renderMetadataFooter = (centerControl?: ReactNode) =>
+  const renderMetadataFooter = ({
+    centerControl,
+    controlBeforeTags,
+  }: {
+    centerControl?: ReactNode;
+    controlBeforeTags?: ReactNode;
+  } = {}) =>
     hasMetadataFooterContent ? (
       <div className={cn("flex flex-col items-stretch gap-1 w-full min-w-0")}>
         {footerOverride ?? (
@@ -76,6 +82,7 @@ export const buildResultCardCollapseFooters = ({
                 )}
               >
                 {leadingMetadataFooterContent}
+                {controlBeforeTags}
                 {afterTags}
                 {centerControl != null &&
                 leadingMetadataFooterContent == null &&
@@ -116,8 +123,8 @@ export const buildResultCardCollapseFooters = ({
       (isCompact || shouldUsePendingPdfCollapsedLayout));
   const shouldOverlayMetadataFooter =
     shouldOverlayTagsOnMedia || shouldOverlayTagsOnCollapsedText;
-  const collapsedMetadataFooter = renderMetadataFooter(
-    isExpansionInteractive ? (
+  const collapsedMetadataFooter = renderMetadataFooter({
+    centerControl: isExpansionInteractive ? (
       <div
         data-testid="shrinkable-footer-caret"
         aria-hidden="true"
@@ -126,13 +133,23 @@ export const buildResultCardCollapseFooters = ({
         )}
       />
     ) : undefined,
-  );
+  });
   const shouldRenderCollapsedMetadataFooter =
     (shouldOverlayMetadataFooter || isCompact) &&
     viewMode !== "list" &&
     collapsedMetadataFooter != null;
+  const collapseControl = (
+    <ResultCardCollapseControl
+      hasCollapseButton={hasCollapseButton}
+      logic={logic}
+    />
+  );
+  // The reference select leaves no room in the middle: the button would end up
+  // below the actions that show on hover.
   const expandedMetadataFooter = renderMetadataFooter(
-    <ResultCardCollapseControl isTouchDevice={isTouchDevice} logic={logic} />,
+    hasCollapseButton && afterTags != null
+      ? { controlBeforeTags: collapseControl }
+      : { centerControl: collapseControl },
   );
   const shouldRenderExpandedMetadataFooter =
     !disableExpandControls &&
@@ -142,7 +159,8 @@ export const buildResultCardCollapseFooters = ({
     viewMode !== "list" &&
     expandedMetadataFooter != null;
   // The visible button would cover the last lines of a post or of its quote.
-  const overlaysExpandedFooter = useOverlayCollapseControl && isTouchDevice;
+  const overlaysExpandedFooter =
+    useOverlayCollapseControl && !hasCollapseButton;
   const shouldRenderInlineMetadataFooter =
     viewMode === "list"
       ? shouldRenderDatePillInMetadataFooterForList
@@ -258,7 +276,7 @@ export const buildResultCardCollapseFooters = ({
       <ResultCardExpandedFooter
         hasMedia={hasMedia}
         isOverlay
-        isTouchDevice={isTouchDevice}
+        hasCollapseButton={hasCollapseButton}
         logic={logic}
         metadataFooter={
           shouldRenderExpandedMetadataFooter ? expandedMetadataFooter : null
