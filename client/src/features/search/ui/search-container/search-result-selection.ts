@@ -1,8 +1,9 @@
+import { Effect } from "effect";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultEntity } from "../../types";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
-import { runSearchWrite } from "./run-search-write";
+import { searchWrite } from "./search-write";
 import type { SearchResultDeletion } from "./search-result-deletion";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
@@ -40,14 +41,18 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
   };
 
   const saveSelectedContentIds = (ids: string[]): void => {
-    void runSearchWrite({
-      deps: ctx.deps,
-      context: "search:save-selection-failed",
-      message: "Could not save your selection.",
-      errorCategory: "yellow",
-      write: () =>
-        ctx.deps.bgModules.searchPersistence.setSelectedContentIds(ids),
-    });
+    // A failed delete also restores the selection after the search closes, so
+    // this save does not stop with the page signal.
+    void Effect.runPromise(
+      searchWrite({
+        deps: ctx.deps,
+        context: "search:save-selection-failed",
+        message: "Could not save your selection.",
+        errorCategory: "yellow",
+        write: () =>
+          ctx.deps.bgModules.searchPersistence.setSelectedContentIds(ids),
+      }),
+    );
   };
 
   const resetSelectionState = (options?: { persist?: boolean }) => {
@@ -283,17 +288,11 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       return;
     }
 
-    if (
-      !(await ctx.plugins.confirmation.request({
-        title: "Delete items",
-        description: `Do you really want to delete ${ids.length} items?`,
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-
-    await ctx.deletion().deleteResults(ids);
+    await ctx.deletion().deleteResults(ids, {
+      title: "Delete items",
+      description: `Do you really want to delete ${ids.length} items?`,
+      confirmLabel: "Delete",
+    });
   };
 
   const addTagsToSelectedEntities = async (tagId: string, tagName: string) => {

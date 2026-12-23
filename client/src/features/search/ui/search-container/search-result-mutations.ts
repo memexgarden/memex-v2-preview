@@ -73,15 +73,12 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
             ("caption" in entity && entity.caption?.trim()) ||
             ("description" in entity && entity.description?.trim()) ||
             ("url" in entity && entity.url?.trim()));
-    const confirmed = await ctx.plugins.confirmation.request({
+    await ctx.deletion().deleteResults([entityId], {
       title: label ? `Delete: ${label}` : "Delete item",
       truncateTitle: true,
       description: "Do you really want to delete this item?",
       confirmLabel: "Delete",
     });
-    if (confirmed) {
-      await ctx.deletion().deleteResults([entityId]);
-    }
   };
 
   const updateFilteredResultTags = (params: {

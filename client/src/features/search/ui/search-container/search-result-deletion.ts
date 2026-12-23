@@ -1,5 +1,8 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { runSearchWrite } from "./run-search-write";
+import type { ConfirmationRequest } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
+import { runSearch } from "./run-search";
+import { searchWrite } from "./search-write";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultSelection } from "./search-result-selection";
@@ -7,7 +10,7 @@ import type { SearchResultSelection } from "./search-result-selection";
 /** What the result deletion reads and changes in the SearchLogic. */
 export interface SearchResultDeletionContext extends Pick<
   SearchLogicCore,
-  "deps" | "getInputs" | "getState" | "setState"
+  "deps" | "getInputs" | "getSignal" | "getState" | "plugins" | "setState"
 > {
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly selection: () => Pick<
@@ -182,31 +185,51 @@ export function createSearchResultDeletion(ctx: SearchResultDeletionContext) {
     };
   };
 
-  const deleteResults = async (ids: string[]): Promise<void> => {
-    const restore = prepareRestore();
-    removeEntitiesFromLocalCache(ids);
-    await runSearchWrite({
-      deps: ctx.deps,
-      context: "search:delete-results-failed",
-      message:
-        ids.length === 1
-          ? "Could not delete the item."
-          : "Could not delete all of the items.",
-      write: async () => {
-        const deletions = await Promise.allSettled(
-          ids.map((pageId) =>
-            ctx.deps.bgModules.pageInteractions.deletePage({ pageId }),
-          ),
-        );
-        const failure = deletions.find(({ status }) => status === "rejected");
-        if (failure?.status !== "rejected") return;
-        restore(
-          ids.filter((_, index) => deletions[index].status === "rejected"),
-        );
-        throw failure.reason;
-      },
-    });
-  };
+  /** Asks for a confirmation. A confirmed delete finishes after a close. */
+  const deleteAfterConfirmation = (
+    ids: string[],
+    request: ConfirmationRequest,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const isConfirmed = yield* Effect.tryPromise({
+        try: () => ctx.plugins.confirmation.request(request),
+        catch: (error) => error,
+      });
+      if (!isConfirmed) return;
+      const restore = prepareRestore();
+      removeEntitiesFromLocalCache(ids);
+      yield* searchWrite({
+        deps: ctx.deps,
+        context: "search:delete-results-failed",
+        message:
+          ids.length === 1
+            ? "Could not delete the item."
+            : "Could not delete all of the items.",
+        write: async () => {
+          const deletions = await Promise.allSettled(
+            ids.map((pageId) =>
+              ctx.deps.bgModules.pageInteractions.deletePage({ pageId }),
+            ),
+          );
+          const failure = deletions.find(({ status }) => status === "rejected");
+          if (failure?.status !== "rejected") return;
+          restore(
+            ids.filter((_, index) => deletions[index].status === "rejected"),
+          );
+          throw failure.reason;
+        },
+      });
+    }).pipe(Effect.uninterruptible);
+
+  const deleteResults = (
+    ids: string[],
+    request: ConfirmationRequest,
+  ): Promise<void> =>
+    runSearch(
+      deleteAfterConfirmation(ids, request),
+      ctx.getSignal(),
+      undefined,
+    );
 
   return { deleteResults };
 }
