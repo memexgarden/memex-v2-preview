@@ -15,7 +15,6 @@ import {
   type CachedContentViewerFile,
   type ContentViewerFilesStorageInterface,
 } from "./file-cache-key";
-import type { PdfSourceServiceInterface } from "../services/types";
 
 type PdfMetadataResult = {
   info: Record<string, string | undefined>;
@@ -52,7 +51,7 @@ export type PdfViewerPageInteractions = Pick<
 >;
 
 export interface PdfViewerServices {
-  pdfSource: PdfSourceServiceInterface;
+  pdfSource: { fetchPdfSource(sourceUrl: string): Promise<Uint8Array> };
 }
 
 export type PdfViewerResolveParams = ViewerBackendResolveParams<
@@ -280,7 +279,7 @@ async function readPdfContentFileBytes(params: {
   localFile?: File | null;
   cacheKeys: string[];
   storage: ContentViewerFilesStorageInterface;
-  pdfSourceService: PdfSourceServiceInterface;
+  pdfSourceService: PdfViewerServices["pdfSource"];
 }): Promise<Uint8Array> {
   const cachedFile = await params.storage.getFile(params.cacheKeys);
   if (cachedFile) {
@@ -411,7 +410,7 @@ async function loadPdfViewerDocument(params: {
   localFile?: File | null;
   cacheKeys: string[];
   storage: ContentViewerFilesStorageInterface;
-  pdfSourceService: PdfSourceServiceInterface;
+  pdfSourceService: PdfViewerServices["pdfSource"];
 }): Promise<PdfViewerDocument> {
   const data = await readPdfContentFileBytes(params);
   const fingerprint = buildPdfFingerprint(data);

@@ -318,6 +318,8 @@ export abstract class BaseGlobalUILogic<
       updates = {
         currentUserPublicProfileLoadState: "pristine",
         currentUserPublicProfileLoadError: null,
+        // A save of the earlier account must not stay in the search list.
+        ...(this.state.user && { pendingSearchEntries: {} }),
         ...updates,
       };
     }
