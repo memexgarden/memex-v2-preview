@@ -130,7 +130,6 @@ async function createLibrary() {
 
   const requests: string[] = [];
   let held: { name: string; reached(): void; gate: Promise<void> } | undefined;
-  /** Records a call, and holds its answer when the test asked for that. */
   const pass = async (name: string) => {
     requests.push(name);
     if (held?.name !== name) return;
@@ -231,7 +230,6 @@ async function createLibrary() {
     holdNext,
     migrate,
     readPage,
-    /** Holds one call past the deadline, then lets the late work continue. */
     migratePastDeadline: async (name: string) => {
       const call = holdNext(name);
       const { state, step } = migrate();
