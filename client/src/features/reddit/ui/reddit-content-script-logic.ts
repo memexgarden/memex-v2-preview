@@ -50,9 +50,8 @@ export class RedditContentScriptLogic extends Logic<
           return;
         }
 
-        const redditPost = await this.getPostDataByPermalink(permalink);
-
         try {
+          const redditPost = await this.getPostDataByPermalink(permalink);
           // oxlint-disable-next-line architecture/logic-signal -- Rule W: the click saves a post for the user, so the save must finish after a stop.
           await this.deps.bgModules.pageInteractions.createPageFromData({
             data: {
@@ -61,11 +60,19 @@ export class RedditContentScriptLogic extends Logic<
             },
           });
         } catch (error) {
-          console.error("Memex: Failed to save reddit post:", error);
+          this.reportFailedSave(error);
         }
       },
       { capture: true, signal: this.signal },
     );
+  }
+
+  private reportFailedSave(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "cs-reddit-post-save", errorClass: "red" },
+    });
   }
 
   async getPostData(postId: string): Promise<RedditContentEntity> {
