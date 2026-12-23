@@ -53,6 +53,16 @@ describe("SettingsLogic billing portal", () => {
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
   });
 
+  it("opens one portal for two clicks during the request", async () => {
+    const { logic, portal, response, opening } = await openPortal();
+    await logic.openBillingPortal();
+    response.resolve({ portalUrl: "https://billing.example/portal" });
+    await opening;
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(portal.location.replace).toHaveBeenCalledTimes(1);
+    expect(portal.close).not.toHaveBeenCalled();
+  });
+
   it("closes the window and reports nothing after the page closes", async () => {
     const { logic, portal, response, opening, reports } = await openPortal();
     await logic.cleanup();
