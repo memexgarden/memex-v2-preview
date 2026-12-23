@@ -7,6 +7,7 @@ import {
   openTestDatabase,
 } from "../../../../../../testing/e2e/pglite/database";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
@@ -19,7 +20,11 @@ import { createDatabaseService } from "@/features/core/live/storage/database-ser
 import { setupStorage } from "@/features/core/live/storage";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
-import { buildTestUser, setupGlobalUILogicTest } from "./global-ui-harness";
+import {
+  buildPageEntity,
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "./global-ui-harness";
 import {
   buildTestEntitlements,
   setupContentScriptLogicTest,
@@ -251,6 +256,12 @@ export async function seedOwnNote({
     [note, page],
   );
   return { note, page, externalId };
+}
+
+/** A cached page that the server already has. */
+export function buildSavedPage(id: string, externalId?: string) {
+  const page = buildPageEntity(id, { external_id: externalId });
+  return { ...page, unsaved: false } as ContentEntity;
 }
 
 /** Holds each call of one cloud function until the test answers it. */

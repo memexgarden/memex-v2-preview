@@ -2,8 +2,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import {
+  buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
   setupSharedReadApp,
@@ -26,11 +26,9 @@ async function setupNotesList(options?: {
     entitlements: buildTestEntitlements(),
     signedOut: options?.signedOut,
   });
-  const { globalLogic, cloud, modules, services } = app;
+  const { globalLogic, cloud, modules } = app;
   const { note, page, externalId } = await seedOwnNote(app);
-  globalLogic.addContentEntitiesToCache([
-    buildPageEntity(page, { external_id: externalId, unsaved: false }),
-  ]);
+  globalLogic.addContentEntitiesToCache([buildSavedPage(page, externalId)]);
   cloud.setMockResponse(SOURCES, { sources: [] });
 
   let inputs: Partial<NotesListProps> = {
@@ -50,7 +48,6 @@ async function setupNotesList(options?: {
     storage: {},
     services: {
       logger: app.logger,
-      clipboard: services.clipboard,
       runtimeConfig: createAppRuntimeConfig(),
     },
     bgModules: {
@@ -265,11 +262,8 @@ async function setupPendingSharedSave() {
     reply.resolve({ entities: [] });
     return submitted;
   };
-  const openPage = (external_id: string) => {
-    const next = buildPageEntity(crypto.randomUUID(), {
-      external_id,
-      unsaved: false,
-    });
+  const openPage = (externalId: string) => {
+    const next = buildSavedPage(crypto.randomUUID(), externalId);
     globalLogic.addContentEntitiesToCache([next]);
     receive({ contentEntityId: next.id });
   };

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
-import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import {
+  buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
   setupSharedReadApp,
@@ -172,9 +172,7 @@ it("finishes a signed-in read when the viewer learns the public link of the page
 
 it("keeps a submitted note when the reader opens another public link", async () => {
   const { globalLogic, cloud, note, page, noteIds } = await setupOwnPage();
-  globalLogic.addContentEntitiesToCache([
-    buildPageEntity(page, { unsaved: false }),
-  ]);
+  globalLogic.addContentEntitiesToCache([buildSavedPage(page)]);
   const saves = holdCloudCalls(cloud, "save-content-entity");
   await globalLogic.loadNotesForContentId(page, true, null);
   await globalLogic.loadNotesForContentId(page, true, crypto.randomUUID());
