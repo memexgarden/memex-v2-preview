@@ -1,9 +1,13 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIContentChangesControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bgModules"
+  | "emitSharedEvent"
   | "getSignal"
   | "getState"
   | "services"
@@ -30,6 +34,7 @@ export class GlobalUIContentChangesController {
     return this.deps.getSignal();
   }
 
+  private readonly subscription = new LatestRequest(() => this.signal);
   private contentChangesSubscriptionId: string | null = null;
   private contentChangesSubscriptionUserId: string | null = null;
   private contentChangesHideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -51,6 +56,7 @@ export class GlobalUIContentChangesController {
       return;
     }
 
+    this.signal.addEventListener("abort", this.cleanUp, { once: true });
     this.setupContentChangesListeners();
 
     if (!this.deps.shouldSubscribeToContentChanges()) {
@@ -100,16 +106,40 @@ export class GlobalUIContentChangesController {
     this.contentChangesSubscriptionId = subscriptionId;
     this.contentChangesSubscriptionUserId = userId;
     this.resetContentChangesIdleTimer();
-    void this.deps.bgModules.pageInteractions
-      .subscribeToContentChanges({ subscriptionId })
-      .catch((error) => {
-        if (this.contentChangesSubscriptionId === subscriptionId) {
-          this.contentChangesSubscriptionId = null;
-          this.contentChangesSubscriptionUserId = null;
-          this.clearContentChangesTimers();
-        }
-        this.reportContentChangesError(error, "subscribe");
+    const signal = this.subscription.start();
+    const { pageInteractions } = this.deps.bgModules;
+    void runTask({
+      deps: this.deps,
+      name: "subscribeToContentChanges",
+      signal,
+      task: () =>
+        Effect.tryPromise({
+          try: () =>
+            pageInteractions.subscribeToContentChanges(
+              { subscriptionId },
+              { signal },
+            ),
+          catch: (error) => error,
+        }),
+    }).then((outcome) => {
+      if (
+        signal.aborted ||
+        this.contentChangesSubscriptionId !== subscriptionId ||
+        (outcome.kind !== "error" && outcome.kind !== "defect")
+      )
+        return;
+      this.unsubscribeContentChanges();
+      this.clearContentChangesTimers();
+      this.reportContentChangesError(
+        outcome.kind === "error" ? outcome.error : new Error(outcome.message),
+        "subscribe",
+      );
+      this.deps.emitSharedEvent({
+        type: "showError",
+        errorCategory: "yellow",
+        message: "Could not connect to library updates.",
       });
+    });
   };
 
   /**
@@ -136,8 +166,12 @@ export class GlobalUIContentChangesController {
       return;
     }
 
+    const signal = this.signal;
     const handleVisibilityChange = () => {
-      if (this.signal.aborted) {
+      if (
+        signal.aborted ||
+        this.unsubscribeContentChangesListeners !== unsubscribe
+      ) {
         return;
       }
       if (this.isDocumentHidden()) {
@@ -161,7 +195,11 @@ export class GlobalUIContentChangesController {
     };
 
     const handleUserActivity = () => {
-      if (this.signal.aborted || this.isDocumentHidden()) {
+      if (
+        signal.aborted ||
+        this.unsubscribeContentChangesListeners !== unsubscribe ||
+        this.isDocumentHidden()
+      ) {
         return;
       }
       if (this.contentChangesPausedWhileIdle) {
@@ -183,18 +221,20 @@ export class GlobalUIContentChangesController {
       }
     };
 
-    this.unsubscribeContentChangesListeners =
+    const unsubscribe =
       this.deps.services.globalUIBrowser.listenToContentChangesActivity({
         onVisibilityChange: handleVisibilityChange,
         onUserActivity: handleUserActivity,
       });
+    this.unsubscribeContentChangesListeners = unsubscribe;
   }
 
   private scheduleContentChangesHideTimer(): void {
     if (this.contentChangesHideTimer || this.contentChangesPausedWhileHidden) {
       return;
     }
-    this.contentChangesHideTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (this.contentChangesHideTimer !== timer) return;
       this.contentChangesHideTimer = null;
       if (this.signal.aborted || !this.isDocumentHidden()) {
         return;
@@ -202,6 +242,7 @@ export class GlobalUIContentChangesController {
       this.contentChangesPausedWhileHidden = true;
       this.unsubscribeContentChanges();
     }, CONTENT_CHANGES_HIDDEN_GRACE_MS);
+    this.contentChangesHideTimer = timer;
   }
 
   private clearContentChangesHideTimer(): void {
@@ -218,15 +259,15 @@ export class GlobalUIContentChangesController {
       return;
     }
     this.contentChangesIdleTimerResetAt = Date.now();
-    this.contentChangesIdleTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (this.contentChangesIdleTimer !== timer) return;
       this.contentChangesIdleTimer = null;
       this.contentChangesIdleTimerResetAt = 0;
-      if (this.signal.aborted || this.isDocumentHidden()) {
-        return;
-      }
+      if (this.signal.aborted || this.isDocumentHidden()) return;
       this.contentChangesPausedWhileIdle = true;
       this.unsubscribeContentChanges();
     }, CONTENT_CHANGES_IDLE_MS);
+    this.contentChangesIdleTimer = timer;
   }
 
   private clearContentChangesIdleTimer(): void {
@@ -250,21 +291,27 @@ export class GlobalUIContentChangesController {
     if (!previousSubscriptionId) {
       return;
     }
+    this.subscription.cancel();
+    const signal = this.signal;
     void this.deps.bgModules.pageInteractions
       .unsubscribeFromContentChanges({
         subscriptionId: previousSubscriptionId,
       })
-      .catch((error) => this.reportContentChangesError(error, "unsubscribe"));
+      .catch((error) => {
+        if (!signal.aborted)
+          this.reportContentChangesError(error, "unsubscribe");
+      });
   }
 
   /** Stops the content changes subscription on cleanup. */
-  cleanUp(): void {
+  cleanUp = (): void => {
     this.teardownContentChangesSubscription();
-  }
+  };
 
   private teardownContentChangesSubscription(): void {
     this.unsubscribeContentChanges();
     this.clearContentChangesTimers();
+    this.signal.removeEventListener("abort", this.cleanUp);
     this.unsubscribeContentChangesListeners?.();
     this.unsubscribeContentChangesListeners = null;
     this.contentChangesPausedWhileHidden = false;

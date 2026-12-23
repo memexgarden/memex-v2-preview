@@ -346,6 +346,11 @@ export abstract class BaseGlobalUILogic<
   }
 
   protected onInitialize(): Promise<void> {
+    // A restart retains the user and can skip the global load.
+    if (this.state.loadState === "success") {
+      this.parts.backgroundListeners.setupBackgroundListeners();
+    }
+    if (this.state.user) this.refreshContentChangesSubscription();
     return this.parts.globalLoad.initializeGlobalState();
   }
 

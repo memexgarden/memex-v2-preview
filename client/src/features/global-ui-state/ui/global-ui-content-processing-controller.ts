@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   CONTENT_PROCESSING_REFRESH_MAX_RETRIES,
   type ContentProcessingSubscription,
@@ -24,6 +27,7 @@ type GlobalUIContentProcessingControllerDeps = Pick<
   | "getState"
   | "plugins"
   | "reportContentProcessingError"
+  | "services"
   | "setSharedState"
   | "showFullScreenOverlay"
 >;
@@ -48,22 +52,35 @@ export class GlobalUIContentProcessingController {
     ContentProcessingSubscription
   >();
 
-  /** Stops the retries and the Realtime subscriptions on cleanup. */
-  cleanUp(): void {
+  cleanUp = (): void => {
+    this.signal.removeEventListener("abort", this.cleanUp);
     for (const subscription of this.contentProcessingSubscriptions.values()) {
-      if (subscription.retryId) {
-        clearTimeout(subscription.retryId);
-      }
-      void this.deps.bgModules.pageInteractions.unsubscribeFromContentProcessingRealtime(
-        {
-          subscriptionId: subscription.subscriptionId,
-        },
-      );
+      this.release(subscription);
     }
-    this.contentProcessingSubscriptions.clear();
+    for (const request of this.autoTagging.values()) request.cancel();
+    this.autoTagging.clear();
+    this.reportedContentProcessingFailures.clear();
+  };
+
+  private release(subscription: ContentProcessingSubscription): void {
+    this.contentProcessingSubscriptions.delete(subscription.contentEntityId);
+    if (subscription.retryId != null) clearTimeout(subscription.retryId);
+    subscription.watch.cancel();
+    const signal = this.signal;
+    void this.deps.bgModules.pageInteractions
+      .unsubscribeFromContentProcessingRealtime({
+        subscriptionId: subscription.subscriptionId,
+      })
+      .catch((error) => {
+        if (!signal.aborted)
+          this.deps.reportContentProcessingError(
+            error,
+            "unsubscribe-content-processing",
+          );
+      });
   }
-  private readonly refreshedAutoTaggingJobs = new Set<string>();
-  private readonly refreshingAutoTaggingJobs = new Set<string>();
+
+  private readonly autoTagging = new Map<string, LatestRequest>();
   private readonly reportedContentProcessingFailures = new Set<string>();
   /** Providers whose reconnect toast is open, so a burst of saves shows one. */
   private readonly openAiConnectionUnavailableToasts = new Set<string>();
@@ -170,95 +187,149 @@ export class GlobalUIContentProcessingController {
     pendingSave?: PendingContentEntitySave,
   ): void {
     const { jobId, entityId, contentEntityId } = params;
+    const owner = this.signal;
+    if (owner.aborted) return;
+    const userId = this.state.user?.id;
     const previous = this.contentProcessingSubscriptions.get(contentEntityId);
-    if (previous?.jobId === jobId) {
-      if (pendingSave) {
-        previous.pendingSave = pendingSave;
-      }
+    if (previous?.jobId === jobId && previous.userId === userId) {
+      if (pendingSave) previous.pendingSave = pendingSave;
       return;
     }
-    if (previous) {
-      if (previous.retryId) {
-        clearTimeout(previous.retryId);
-      }
-      void this.deps.bgModules.pageInteractions.unsubscribeFromContentProcessingRealtime(
-        {
-          subscriptionId: previous.subscriptionId,
-        },
-      );
-    }
+    if (previous) this.release(previous);
+    this.autoTagging.get(contentEntityId)?.cancel();
+    this.autoTagging.delete(contentEntityId);
 
+    owner.addEventListener("abort", this.cleanUp, { once: true });
+    const watch = new LatestRequest(owner);
+    const signal = watch.start();
     const subscription: ContentProcessingSubscription = {
       subscriptionId: generateUUID(),
       jobId,
       entityId,
       contentEntityId,
-      refreshVersion: 0,
+      userId,
+      watch,
+      refresh: new LatestRequest(signal),
+      hasRefreshed: false,
       pendingSave,
     };
     this.contentProcessingSubscriptions.set(contentEntityId, subscription);
-    void this.deps.plugins.autoTagging
-      .loadRulesIntoCache()
-      .catch((error: unknown) => {
-        this.deps.reportContentProcessingError(
-          error,
-          "load-auto-tagging-rules-after-save",
-        );
-      });
+    void this.read({
+      signal,
+      subscription,
+      name: "load-auto-tagging-rules-after-save",
+      task: () =>
+        Effect.tryPromise({
+          try: () => this.deps.plugins.autoTagging.loadRulesIntoCache(),
+          catch: (error) => error,
+        }).pipe(Effect.asVoid),
+    });
+    void this.read({
+      signal,
+      subscription,
+      name: "subscribe-content-processing-after-save",
+      task: () =>
+        Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.pageInteractions.subscribeToContentProcessingRealtime(
+              { subscriptionId: subscription.subscriptionId, jobId },
+              { signal },
+            ),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (!subscription.hasRefreshed)
+                void this.refreshContentProcessingStatus(subscription);
+            }),
+          ),
+        ),
+    });
+  }
 
-    void this.deps.bgModules.pageInteractions
-      .subscribeToContentProcessingRealtime({
-        subscriptionId: subscription.subscriptionId,
-        jobId,
-      })
-      .then(() => this.refreshContentProcessingStatus(subscription))
-      .catch((error) => {
-        this.deps.reportContentProcessingError(
-          error,
-          "subscribe-content-processing-after-save",
-        );
-      });
+  private async read({
+    signal,
+    subscription,
+    name,
+    task,
+    onFailure,
+  }: {
+    signal: AbortSignal;
+    subscription: ContentProcessingSubscription;
+    name: string;
+    task: () => Effect.Effect<void, unknown>;
+    onFailure?: () => void;
+  }): Promise<void> {
+    const outcome = await runTask({ signal, name, task, deps: this.deps });
+    if (
+      signal.aborted ||
+      subscription.userId !== this.state.user?.id ||
+      (outcome.kind !== "error" && outcome.kind !== "defect")
+    )
+      return;
+    this.deps.reportContentProcessingError(
+      outcome.kind === "error" ? outcome.error : new Error(outcome.message),
+      name,
+    );
+    this.deps.emitSharedEvent({
+      type: "showError",
+      errorCategory: "yellow",
+      message: "Could not load updates for the saved page.",
+    });
+    if (!signal.aborted) onFailure?.();
   }
 
   getContentProcessingSubscription(subscriptionId: string) {
     return [...this.contentProcessingSubscriptions.values()].find(
-      (subscription) => subscription.subscriptionId === subscriptionId,
+      (subscription) =>
+        subscription.subscriptionId === subscriptionId &&
+        subscription.userId === this.state.user?.id,
     );
   }
 
-  async refreshContentProcessingStatus(
+  refreshContentProcessingStatus(
     subscription: ContentProcessingSubscription,
   ): Promise<void> {
     if (
       this.contentProcessingSubscriptions.get(subscription.contentEntityId) !==
-      subscription
-    ) {
-      return;
+        subscription ||
+      subscription.userId !== this.state.user?.id
+    )
+      return Promise.resolve();
+    subscription.hasRefreshed = true;
+    const signal = subscription.refresh.start();
+    if (subscription.retryId != null) {
+      clearTimeout(subscription.retryId);
+      subscription.retryId = undefined;
     }
-    const refreshVersion = ++subscription.refreshVersion;
-    const signal = this.signal;
-    try {
-      const status =
-        await this.deps.bgModules.pageInteractions.getContentProcessingJobStatus(
-          {
-            jobId: subscription.jobId,
-          },
-        );
-      if (
-        signal.aborted ||
-        !status ||
-        refreshVersion !== subscription.refreshVersion ||
-        this.contentProcessingSubscriptions.get(
-          subscription.contentEntityId,
-        ) !== subscription
-      ) {
-        return;
-      }
+    return this.read({
+      signal,
+      subscription,
+      name: "refresh-content-processing-after-save",
+      task: () => this.refreshStatus(subscription, signal),
+      onFailure: () => this.scheduleRetry(subscription),
+    });
+  }
 
-      if (subscription.retryId) {
-        clearTimeout(subscription.retryId);
-        subscription.retryId = undefined;
-      }
+  private refreshStatus(
+    subscription: ContentProcessingSubscription,
+    signal: AbortSignal,
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const status = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.pageInteractions.getContentProcessingJobStatus(
+            { jobId: subscription.jobId },
+            { signal },
+          ),
+        catch: (error) => error,
+      });
+      if (
+        !status ||
+        status.jobId !== subscription.jobId ||
+        subscription.userId !== this.state.user?.id
+      )
+        return;
 
       const statusKeys = [
         subscription.entityId,
@@ -281,6 +352,7 @@ export class GlobalUIContentProcessingController {
         });
       }
 
+      if (signal.aborted || subscription.userId !== this.state.user?.id) return;
       const pendingSave = subscription.pendingSave;
       if (
         pendingSave &&
@@ -290,25 +362,14 @@ export class GlobalUIContentProcessingController {
           status.fetchStatus === "failed" ||
           status.overallStatus === "failed")
       ) {
-        pendingSave.settlement ??= this.settlePendingContentEntitySave(
+        yield* this.settlePendingContentEntitySave({
           subscription,
           status,
           pendingSave,
-        );
-        try {
-          await pendingSave.settlement;
-        } finally {
-          pendingSave.settlement = undefined;
-        }
-        if (
-          signal.aborted ||
-          refreshVersion !== subscription.refreshVersion ||
-          this.contentProcessingSubscriptions.get(
-            subscription.contentEntityId,
-          ) !== subscription
-        ) {
+          signal,
+        });
+        if (signal.aborted || subscription.userId !== this.state.user?.id)
           return;
-        }
       }
       subscription.failedRefreshCount = 0;
 
@@ -317,11 +378,10 @@ export class GlobalUIContentProcessingController {
         status.autoTaggingStatus === "failed" ||
         (pendingSave && status.overallStatus === "completed")
       ) {
-        void this.refreshAutoTaggedEntity({
-          jobId: subscription.jobId,
-          contentEntityId:
-            status.contentEntityId ?? subscription.contentEntityId,
-        });
+        this.refreshAutoTaggedEntity(
+          subscription,
+          status.contentEntityId ?? subscription.contentEntityId,
+        );
       }
 
       const aiConnectionUnavailable = status.aiConnectionUnavailable ?? [];
@@ -366,128 +426,142 @@ export class GlobalUIContentProcessingController {
         status.overallStatus === "completed" ||
         status.overallStatus === "failed"
       ) {
-        this.contentProcessingSubscriptions.delete(
-          subscription.contentEntityId,
-        );
-        void this.deps.bgModules.pageInteractions.unsubscribeFromContentProcessingRealtime(
-          {
-            subscriptionId: subscription.subscriptionId,
-          },
-        );
+        if (!signal.aborted) this.release(subscription);
       }
-    } catch (error) {
-      this.deps.reportContentProcessingError(
-        error,
-        "refresh-content-processing-after-save",
-      );
-      // Bounded retries with backoff (1 s, 2 s, 4 s, 8 s, 16 s). After
-      // that only a realtime change event refreshes the status again.
-      const failedRefreshCount = (subscription.failedRefreshCount ?? 0) + 1;
-      subscription.failedRefreshCount = failedRefreshCount;
-      if (
-        subscription.pendingSave &&
-        !subscription.retryId &&
-        failedRefreshCount <= CONTENT_PROCESSING_REFRESH_MAX_RETRIES
-      ) {
-        subscription.retryId = setTimeout(
-          () => {
-            subscription.retryId = undefined;
-            void this.refreshContentProcessingStatus(subscription);
-          },
-          1_000 * 2 ** (failedRefreshCount - 1),
-        );
-      }
-    }
+    });
   }
 
-  private async settlePendingContentEntitySave(
-    subscription: ContentProcessingSubscription,
-    status: ContentProcessingJobStatus,
-    pendingSave: PendingContentEntitySave,
-  ): Promise<void> {
-    const signal = this.signal;
+  private scheduleRetry(subscription: ContentProcessingSubscription): void {
+    const failures = (subscription.failedRefreshCount ?? 0) + 1;
+    subscription.failedRefreshCount = failures;
     if (
-      status.fetchStatus === "failed" ||
-      (status.overallStatus === "failed" && !status.contentEntityId)
-    ) {
-      await pendingSave.onFailed(
-        new Error(status.error ?? "The page could not be saved."),
-      );
-      pendingSave.settled = true;
+      !subscription.pendingSave ||
+      failures > CONTENT_PROCESSING_REFRESH_MAX_RETRIES
+    )
       return;
-    }
-
-    const contentEntityId = status.contentEntityId;
-    if (!contentEntityId) {
-      throw new Error("Completed save request has no content entity ID");
-    }
-    if (signal.aborted) return;
-
-    const [entity] =
-      await this.deps.bgModules.pageInteractions.getContentEntities({
-        contentIds: [contentEntityId],
-      });
-    if (!entity) {
-      throw new Error("Saved page was not found after receipt processing");
-    }
-    if (
-      this.contentProcessingSubscriptions.get(subscription.contentEntityId) !==
-      subscription
-    ) {
-      return;
-    }
-
-    await pendingSave.onSaved(entity);
-    pendingSave.settled = true;
+    const timer = setTimeout(
+      () => {
+        if (subscription.retryId !== timer) return;
+        subscription.retryId = undefined;
+        void this.refreshContentProcessingStatus(subscription);
+      },
+      1_000 * 2 ** (failures - 1),
+    );
+    subscription.retryId = timer;
   }
 
-  private async refreshAutoTaggedEntity(subscription: {
-    jobId: string;
-    contentEntityId: string;
-  }): Promise<void> {
-    if (
-      this.refreshedAutoTaggingJobs.has(subscription.jobId) ||
-      this.refreshingAutoTaggingJobs.has(subscription.jobId)
-    ) {
-      return;
-    }
-
-    this.refreshingAutoTaggingJobs.add(subscription.jobId);
-    const signal = this.signal;
-    try {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        if (signal.aborted) return;
-        try {
-          const [entity] =
-            await this.deps.bgModules.pageInteractions.getContentEntities({
-              contentIds: [subscription.contentEntityId],
-            });
-          if (!entity) {
-            throw new Error(
-              "Saved content entity was not found after auto-tagging",
+  private settlePendingContentEntitySave({
+    subscription,
+    status,
+    pendingSave,
+    signal,
+  }: {
+    subscription: ContentProcessingSubscription;
+    status: ContentProcessingJobStatus;
+    pendingSave: PendingContentEntitySave;
+    signal: AbortSignal;
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      if (!pendingSave.settlement) {
+        let settle: () => Promise<unknown>;
+        if (
+          status.fetchStatus === "failed" ||
+          (status.overallStatus === "failed" && !status.contentEntityId)
+        ) {
+          settle = () =>
+            pendingSave.onFailed(
+              new Error(status.error ?? "The page could not be saved."),
             );
-          }
-
-          this.deps.addContentEntitiesToCache([entity]);
-          this.deps.emitSharedEvent({ type: "entityUpdated", entity });
-          this.refreshedAutoTaggingJobs.add(subscription.jobId);
-          return;
-        } catch (error) {
-          if (attempt === 2) {
-            throw error;
-          }
-          await new Promise<void>((resolve) =>
-            setTimeout(resolve, 1_000 * (attempt + 1)),
-          );
+        } else {
+          const contentEntityId = status.contentEntityId;
+          if (!contentEntityId)
+            return yield* Effect.fail(
+              new Error("Completed save request has no content entity ID"),
+            );
+          const [entity] = yield* this.fetchEntities(contentEntityId, signal);
+          if (subscription.userId !== this.state.user?.id)
+            return yield* Effect.interrupt;
+          if (!entity)
+            return yield* Effect.fail(
+              new Error("Saved page was not found after receipt processing"),
+            );
+          settle = () => pendingSave.onSaved(entity);
         }
+        // A later status read can share the submitted callback but cannot cancel it.
+        pendingSave.settlement = settle()
+          .then(() => {
+            pendingSave.settled = true;
+          })
+          .finally(() => {
+            pendingSave.settlement = undefined;
+          });
       }
-    } catch (error) {
-      this.deps.reportContentProcessingError(
-        error,
-        "refresh-auto-tagged-entity",
-      );
-    } finally {
-      this.refreshingAutoTaggingJobs.delete(subscription.jobId);
-    }
+      const settlement = pendingSave.settlement;
+      yield* Effect.tryPromise({
+        try: () => settlement,
+        catch: (error) => error,
+      });
+    });
+  }
+
+  private fetchEntities(contentEntityId: string, signal: AbortSignal) {
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.bgModules.pageInteractions.getContentEntities(
+          { contentIds: [contentEntityId] },
+          { signal },
+        ),
+      catch: (error) => error,
+    });
+  }
+
+  private refreshAutoTaggedEntity(
+    subscription: ContentProcessingSubscription,
+    contentEntityId: string,
+  ): void {
+    // A terminal status closes the channel before this read finishes.
+    const key = subscription.contentEntityId;
+    if (subscription.refreshedAutoTags || this.autoTagging.has(key)) return;
+    const request = new LatestRequest(this.signal);
+    const signal = request.start();
+    this.autoTagging.set(key, request);
+    void this.read({
+      signal,
+      subscription,
+      name: "refresh-auto-tagged-entity",
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (attempt) yield* Effect.sleep(1_000 * attempt);
+            if (subscription.userId !== this.state.user?.id)
+              return yield* Effect.interrupt;
+            const result = yield* Effect.result(
+              this.fetchEntities(contentEntityId, signal),
+            );
+            if (subscription.userId !== this.state.user?.id)
+              return yield* Effect.interrupt;
+            if (result._tag === "Success" && result.success[0]) {
+              subscription.refreshedAutoTags = true;
+              const entity = result.success[0];
+              this.deps.addContentEntitiesToCache([entity]);
+              if (!signal.aborted)
+                this.deps.emitSharedEvent({ type: "entityUpdated", entity });
+              return;
+            }
+            if (attempt === 2)
+              return yield* Effect.fail(
+                result._tag === "Failure"
+                  ? result.failure
+                  : new Error(
+                      "Saved content entity was not found after auto-tagging",
+                    ),
+              );
+          }
+        }),
+    }).finally(() => {
+      if (this.autoTagging.get(key) !== request) return;
+      this.autoTagging.delete(key);
+      request.cancel();
+    });
   }
 }
