@@ -1,7 +1,3 @@
-import type {
-  GetViewInput,
-  ListViewsInput,
-} from "@app/common/features/views/types";
 import { Effect } from "effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
@@ -46,6 +42,10 @@ import {
 } from "../utils/stream-search-request";
 import { createViewRequests } from "../utils/view-requests";
 
+type Input<Name extends keyof SearchBackgroundRemoteInterface> = Parameters<
+  Extract<SearchBackgroundRemoteInterface[Name], (...args: never[]) => unknown>
+>[0];
+
 export interface SearchLogicState {
   loadState: TaskState;
   initializeAuthState: TaskState;
@@ -79,16 +79,39 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   claimSharedResourceInvite = this.sharedLinkRequests.claimSharedResourceInvite;
   resolveSharedInvite = this.sharedLinkRequests.resolveSharedInvite;
   getSharedResource = this.sharedLinkRequests.getSharedResource;
-  executeSharedSearch = this.sharedLinkRequests.executeSharedSearch;
+  executeSharedSearch(params: Input<"executeSharedSearch">) {
+    return this.withRpcReadSignal((signal) =>
+      this.sharedLinkRequests.executeSharedSearch(params, signal),
+    );
+  }
   getSharedSearchScope = this.sharedLinkRequests.getSharedSearchScope;
-  listSharedSearchLinks = this.sharedLinkRequests.listSharedSearchLinks;
-  listSharedLibraryEntryLinks =
-    this.sharedLinkRequests.listSharedLibraryEntryLinks;
-  listSharedNoteSourcesForContent =
-    this.sharedLinkRequests.listSharedNoteSourcesForContent;
-  listSharedResourceGrants = this.sharedLinkRequests.listSharedResourceGrants;
-  listVisitedSharedSearchLinks =
-    this.sharedLinkRequests.listVisitedSharedSearchLinks;
+  listSharedSearchLinks(params: Input<"listSharedSearchLinks">) {
+    return this.withRpcReadSignal((signal) =>
+      this.sharedLinkRequests.listSharedSearchLinks(params, signal),
+    );
+  }
+  listSharedLibraryEntryLinks(params: Input<"listSharedLibraryEntryLinks">) {
+    return this.withRpcReadSignal((signal) =>
+      this.sharedLinkRequests.listSharedLibraryEntryLinks(params, signal),
+    );
+  }
+  listSharedNoteSourcesForContent(
+    params: Input<"listSharedNoteSourcesForContent">,
+  ) {
+    return this.withRpcReadSignal((signal) =>
+      this.sharedLinkRequests.listSharedNoteSourcesForContent(params, signal),
+    );
+  }
+  listSharedResourceGrants(params: Input<"listSharedResourceGrants">) {
+    return this.withRpcReadSignal((signal) =>
+      this.sharedLinkRequests.listSharedResourceGrants(params, signal),
+    );
+  }
+  listVisitedSharedSearchLinks(params: Input<"listVisitedSharedSearchLinks">) {
+    return this.withRpcReadSignal((signal) =>
+      this.sharedLinkRequests.listVisitedSharedSearchLinks(params, signal),
+    );
+  }
   deleteSharedSearchLink = this.sharedLinkRequests.deleteSharedSearchLink;
   deleteSharedLibraryEntryLink =
     this.sharedLinkRequests.deleteSharedLibraryEntryLink;
@@ -106,13 +129,13 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   createView = this.viewRequests.createView;
   updateView = this.viewRequests.updateView;
   deleteView = this.viewRequests.deleteView;
-  getView(params: GetViewInput) {
+  getView(params: Input<"getView">) {
     return this.withRpcReadSignal((signal) =>
       this.viewRequests.getView(params, signal),
     );
   }
   joinView = this.viewRequests.joinView;
-  listViews(_params: ListViewsInput) {
+  listViews(_params: Input<"listViews">) {
     return this.withRpcReadSignal((signal) =>
       this.viewRequests.listViews(signal),
     );

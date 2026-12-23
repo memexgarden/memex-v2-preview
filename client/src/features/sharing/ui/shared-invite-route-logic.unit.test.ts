@@ -102,4 +102,17 @@ describe("SharedInviteRouteLogic", () => {
 
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it("shows and reports an invite answer that has no route", async () => {
+    const { logic, search, navigate, captureError } = createLogic({
+      isSignedIn: true,
+    });
+    search.resolveSharedInvite.mockResolvedValueOnce(undefined as never);
+    await logic.initialize();
+    await vi.waitFor(() => expect(logic.state.errorMessage).not.toBeNull());
+
+    expect(captureError).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
 });

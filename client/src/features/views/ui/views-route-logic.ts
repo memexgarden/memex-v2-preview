@@ -1,4 +1,3 @@
-import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { cacheRead } from "@/features/core/utils/cache-read";
@@ -10,7 +9,6 @@ import { TaskQueue } from "@/features/core/utils/tasks";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type {
-  ListViewsInput,
   ListViewsOutput,
   ViewListItem,
   ViewSharingLinkListItem,
@@ -177,18 +175,15 @@ export class ViewsRouteLogic extends Logic<
       signal: request,
       task: () =>
         Effect.gen({ self: this }, function* () {
-          const search: {
-            listViews(
-              input: ListViewsInput,
-              options: RpcCallOptions,
-            ): Promise<ListViewsOutput>;
-          } = this.deps.bgModules.search;
           const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
             typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
               ? this.deps.viewsReader.loadViewsIntoCache({
                   force: options.force ?? false,
                 })
-              : search.listViews({}, { signal: readSignal }),
+              : this.deps.bgModules.search.listViews(
+                  {},
+                  { signal: readSignal },
+                ),
           );
           if (
             signal.aborted ||
