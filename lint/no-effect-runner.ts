@@ -11,6 +11,7 @@ import type {
   CallExpression,
   ExportNamedDeclaration,
   ImportDeclaration,
+  JsxAttribute,
   NewExpression,
   Node,
   Rule,
@@ -413,6 +414,11 @@ export const noEffectRunner: Rule<RunnerOptions> = {
       },
       CallExpression(node: CallExpression) {
         uses.push(node.callee, ...node.arguments);
+      },
+      JSXAttribute({ value }: JsxAttribute) {
+        if (value?.type === "JSXExpressionContainer" && value.expression) {
+          uses.push(value.expression);
+        }
       },
       NewExpression(node: NewExpression & { arguments: AstNode[] }) {
         uses.push(...node.arguments);

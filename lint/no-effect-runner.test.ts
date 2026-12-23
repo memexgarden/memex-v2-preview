@@ -322,3 +322,27 @@ test("strict mode has no implicit task or process boundaries", async (context) =
     files.map((file) => `${file}: stack(no-effect-runner)`).toSorted(),
   );
 });
+
+test("checks runners passed to JSX props and respects shadowed callbacks", async (context) => {
+  const page = "client/src/features/notes/ui/editor-page.tsx";
+  const alias = "client/src/features/notes/ui/alias-page.tsx";
+  const problems = await lint(context, {
+    [page]: `
+      import { Effect } from "effect";
+      const Direct = () => <Editor run={Effect.runPromise} />;
+    `,
+    [alias]: `
+      import { Effect } from "effect";
+      const exec = Effect.runSync;
+      const Alias = () => <Editor run={exec} />;
+    `,
+    "client/src/features/notes/ui/local-page.tsx": `
+      import { runSync as exec } from "effect/Effect";
+      const Local = ({ exec }) => <Editor run={exec} />;
+    `,
+  });
+  assert.deepEqual(
+    problems.filter((problem) => problem.endsWith(RULE)),
+    [`${alias}: stack(no-effect-runner)`, `${page}: stack(no-effect-runner)`],
+  );
+});
