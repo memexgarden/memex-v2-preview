@@ -22,10 +22,9 @@ it with each update from Memex.
   mobile app each have frontend and background parts. Presentation goes in
   frontend `logic/`. Other behaviour goes in background modules behind their
   typed interface.
-- Workspaces import only from `common`, never from each other. Memex does not
-  use the `import type` exception for `server/api` in the shared instructions.
-  [Code architecture](../../docs/agents/code-architecture.md#common-workspace)
-  has the decision.
+- Memex has no `server/api` module, because it does not have the template's
+  HTTP server. Share types between the client and the server through `common`
+  ([code architecture](../../docs/agents/code-architecture.md#common-workspace)).
 
 ## Guides by type of work
 
