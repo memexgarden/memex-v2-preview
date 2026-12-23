@@ -67,6 +67,9 @@ export class GlobalUIAnnotationSaveQueueController {
   }
 
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
+  /** Counts the finished saves, so a slow draft read can see a newer save. */
+  private finishedSaves = 0;
+  private readonly lastFinishedSaves = new Map<string, number>();
   private queuedAnnotationSaves: Record<
     AnnotationEntity["id"],
     QueuedAnnotationSave | undefined
@@ -199,6 +202,7 @@ export class GlobalUIAnnotationSaveQueueController {
   loadUnsavedAnnotationSavesFromLocalStorage = (): Promise<void> => {
     const signal = this.signal;
     const ownerId = this.state.user?.id;
+    const finishedBeforeRead = this.finishedSaves;
     return Effect.runPromise(
       Effect.tryPromise({
         try: () => this.getUnsavedAnnotationSaveEntries(),
@@ -208,11 +212,11 @@ export class GlobalUIAnnotationSaveQueueController {
           if (!ownerId || signal.aborted || this.state.user?.id !== ownerId)
             return;
           for (const entry of entries) {
+            const key = this.key(ownerId, entry.annotationId);
             if (
               entry.noteEntity.user_id === ownerId &&
-              !this.activeAnnotationSaveIds.has(
-                this.key(ownerId, entry.annotationId),
-              )
+              !this.activeAnnotationSaveIds.has(key) &&
+              (this.lastFinishedSaves.get(key) ?? 0) <= finishedBeforeRead
             )
               this.applyUnsavedAnnotationSaveEntryToCache(entry);
           }
@@ -367,6 +371,7 @@ export class GlobalUIAnnotationSaveQueueController {
   private finishSave(id: string): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       this.activeAnnotationSaveIds.delete(id);
+      this.lastFinishedSaves.set(id, ++this.finishedSaves);
       const queued = this.queuedAnnotationSaves[id];
       if (!queued) return;
       delete this.queuedAnnotationSaves[id];

@@ -55,6 +55,7 @@ function buildStoredEntry(
 async function setupAnnotationSaveTest(params: {
   save?: (request: SaveRequest) => Promise<unknown>;
   beforeRead?: () => void;
+  holdRead?: () => Promise<void> | undefined;
   stored?: UnsavedAnnotationSaveEntry[];
   extraPageInteractions?: Record<string, (...args: never[]) => unknown>;
 }) {
@@ -73,7 +74,9 @@ async function setupAnnotationSaveTest(params: {
       globalUI: {
         getUnsavedAnnotationSaves: async () => {
           params.beforeRead?.();
-          return stored.length > 0 ? { entries: stored } : null;
+          const entries = stored;
+          await params.holdRead?.();
+          return entries.length > 0 ? { entries } : null;
         },
         setUnsavedAnnotationSaves: async (value: {
           entries: UnsavedAnnotationSaveEntry[];
@@ -470,4 +473,25 @@ it("keeps the next edit optimistic while the older failure drains", async () => 
   expect(cached).not.toHaveProperty("localSaveFailed");
   second.resolve();
   await Promise.all([older, newer]);
+});
+
+it("does not restore an old draft after a newer edit is saved", async () => {
+  const read = Promise.withResolvers<void>();
+  const holds = [read.promise];
+  const { globalLogic } = await setupAnnotationSaveTest({
+    stored: [buildStoredEntry("note-1", "First text")],
+    holdRead: () => holds.shift(),
+  });
+  const restoring = globalLogic.loadUnsavedAnnotationSavesFromLocalStorage();
+  await globalLogic.saveNoteToPage(
+    buildNote("Second text"),
+    "page-1",
+    "note-1",
+    true,
+  );
+  read.resolve();
+  await restoring;
+  const cached = globalLogic.state.contentEntities["note-1"];
+  expect(cached).toMatchObject({ unsaved: false });
+  expect(JSON.stringify(cached)).toContain("Second text");
 });
