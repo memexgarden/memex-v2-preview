@@ -1,3 +1,4 @@
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -26,9 +27,12 @@ async function setup() {
   };
   const started = Promise.withResolvers<Request>();
   const release = Promise.withResolvers<Response>();
-  const db = createRoutedDatabaseClient(async (input, init) => {
-    started.resolve(new Request(input, init));
-    return release.promise;
+  const db = createRoutedDatabaseClient({
+    logger: new MemoryLoggerService(),
+    fetch: async (input, init) => {
+      started.resolve(new Request(input, init));
+      return release.promise;
+    },
   });
   const services = createTestBackendServices({ db });
   const controller = new AbortController();

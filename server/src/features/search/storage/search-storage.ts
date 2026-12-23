@@ -262,22 +262,10 @@ export class SearchStorage {
     return indexingWork.enqueueNamedEntityIndexingJob(this.deps.db, ...args);
   }
 
-  getRelationshipTargets(
-    ...args: Args<typeof entities.getRelationshipTargets>
-  ) {
-    return entities.getRelationshipTargets(this.deps.db, ...args);
-  }
-
   getRelationshipSources(
     ...args: Args<typeof entities.getRelationshipSources>
   ) {
     return entities.getRelationshipSources(this.deps.db, ...args);
-  }
-
-  getRelationshipSourcesForTargets(
-    ...args: Args<typeof entities.getRelationshipSourcesForTargets>
-  ) {
-    return entities.getRelationshipSourcesForTargets(this.deps.db, ...args);
   }
 
   getRelationshipsInvolvingContentEntity(
@@ -331,30 +319,6 @@ export class SearchStorage {
     ...args: Args<typeof entities.getContentEntityTypeAndMetadata>
   ) {
     return entities.getContentEntityTypeAndMetadata(this.deps.db, ...args);
-  }
-
-  clearSearchChunkEmbeddingsForEntityIds(
-    ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForEntityIds>
-  ) {
-    return embeddings.clearSearchChunkEmbeddingsForEntityIds(
-      this.deps.db,
-      ...args,
-    );
-  }
-
-  clearSearchChunkEmbeddingsForChunkIds(
-    ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForChunkIds>
-  ) {
-    return embeddings.clearSearchChunkEmbeddingsForChunkIds(
-      this.deps.db,
-      ...args,
-    );
-  }
-
-  getSearchChunkIdsForEntityIds(
-    ...args: Args<typeof chunks.getSearchChunkIdsForEntityIds>
-  ) {
-    return chunks.getSearchChunkIdsForEntityIds(this.deps.db, ...args);
   }
 
   updateSearchChunkEmbedding(
