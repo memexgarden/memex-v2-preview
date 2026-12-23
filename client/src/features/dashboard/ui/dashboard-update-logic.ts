@@ -72,10 +72,8 @@ export class DashboardUpdateLogic extends Logic<
           document.visibilityState !== "visible"
         )
           return;
-        const isUpdateAvailable = yield* Effect.tryPromise({
-          try: () => this.deps.services.appUpdate.isUpdateAvailable(signal),
-          catch: (error) => error,
-        });
+        const isUpdateAvailable =
+          yield* this.deps.services.appUpdate.isUpdateAvailable(signal);
         if (!signal.aborted) this.setState({ isUpdateAvailable });
       }).pipe(
         Effect.tapError((error) =>
@@ -96,14 +94,8 @@ export class DashboardUpdateLogic extends Logic<
     return this.executeTask("update", () =>
       Effect.gen(function* () {
         // Verify connectivity before giving up the running page.
-        yield* Effect.tryPromise({
-          try: () => appUpdate.isUpdateAvailable(),
-          catch: (error) => error,
-        });
-        yield* Effect.tryPromise({
-          try: () => appUpdate.reload(),
-          catch: (error) => error,
-        });
+        yield* appUpdate.isUpdateAvailable();
+        yield* appUpdate.reload();
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() =>
