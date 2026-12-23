@@ -252,7 +252,12 @@ export function loadNotesListNotes(
     },
     failure: (message, error) => {
       core.deps.services.logger.error("Error loading notes", { error });
-      core.setState({ notesLoadState: "error", notesLoadError: message });
+      // The read cleared the notes of another access, so submitted notes show.
+      core.setState({
+        notesLoadState: "error",
+        notesLoadError: message,
+        loadedAccess: notesAccess(core.getInputs()),
+      });
     },
   });
 }
@@ -360,6 +365,7 @@ export async function selectNotesListSharedSource(
       core.setState({
         selectedSharedSourceNotesLoadState: "error",
         selectedSharedSourceNotesLoadError: message,
+        loadedAccess: notesAccess(core.getInputs()),
       });
     },
   });

@@ -17,6 +17,14 @@ function getWritableSelectedSharedReferenceCacheKey(
     : undefined;
 }
 
+function isSamePage(saved: ContentEntity, current: ContentEntity | null) {
+  return (
+    current != null &&
+    (current.id === saved.id ||
+      (saved.external_id != null && current.external_id === saved.external_id))
+  );
+}
+
 const submit = <A>(write: () => Promise<A>) =>
   Effect.tryPromise({ try: write, catch: (error) => error });
 
@@ -172,11 +180,21 @@ export function saveNotesListNote(
       );
     }
     // The reader can open other content or restart the list while the save runs.
-    if (
-      signal.aborted ||
-      core.getInputs().contentEntityId !== submittedContentId
-    )
-      return noteId;
+    if (signal.aborted) return noteId;
+    const currentId = core.getInputs().contentEntityId;
+    if (currentId !== submittedContentId) {
+      const current = core.resolveContentEntity(currentId);
+      if (!isSamePage(contentEntity, current)) return noteId;
+      // The first save can give the page a new ID, which resets the selection.
+      if (sharedResourceIdForSave != null) {
+        core.setState({
+          selectedSource: {
+            type: "sharedResource",
+            sharedResourceId: sharedResourceIdForSave,
+          },
+        });
+      }
+    }
     core.deps.globalLogic.setActiveEditorId(null);
 
     const editor = core.deps.globalLogic.getEditor(DEFAULT_NOTES_EDITOR_ID);

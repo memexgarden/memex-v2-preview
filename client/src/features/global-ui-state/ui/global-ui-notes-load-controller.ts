@@ -217,6 +217,8 @@ export class GlobalUINotesLoadController {
     if (!this.deps.ensureValidContext() || this.signal.aborted) return;
     const { user, hasAuthSession } = this.state;
     const cachedToken = this.state.publicTokenByContentEntityId[contentId];
+    const usesCachedToken =
+      publicToken === undefined && !user && !hasAuthSession;
     const access: NoteReadAccess = {
       userId: user?.id,
       hasAuthSession,
@@ -281,7 +283,8 @@ export class GlobalUINotesLoadController {
       this.scopes.get(key) === scope &&
       this.state.user?.id === user?.id &&
       this.state.hasAuthSession === hasAuthSession &&
-      this.state.publicTokenByContentEntityId[contentId] === cachedToken &&
+      (!usesCachedToken ||
+        this.state.publicTokenByContentEntityId[contentId] === cachedToken) &&
       (!policy || policy.isCurrent());
 
     const getRootReferenceIds = () => {

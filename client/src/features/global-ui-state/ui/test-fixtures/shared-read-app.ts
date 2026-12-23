@@ -220,14 +220,71 @@ async function setupSharedBackground(options?: {
     modules,
     services,
     storage,
+    webExtAPIs,
     sql: connection.driver,
   };
 }
 
-export async function setupSharedReadApp() {
-  const bg = await setupSharedBackground();
+type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
+
+/** Adds a saved page with one own note of the first user to the database. */
+export async function seedOwnNote({
+  sql,
+  firstUser,
+}: Pick<SharedReadApp, "sql" | "firstUser">) {
+  const externalId: string = crypto.randomUUID();
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.content_entities(user_id,type,metadata,external_id) values ($1,'annotation',$2,null),($1,'web','{}',$3) returning id",
+    [
+      firstUser.id,
+      JSON.stringify({ content: { type: "doc", content: [] } }),
+      externalId,
+    ],
+  );
+  const [note, page] = rows.map((row) => row.id);
+  await sql.query(
+    "insert into public.user_content_entities(user_id,content_id) values ($1,$2),($1,$3)",
+    [firstUser.id, note, page],
+  );
+  await sql.query(
+    "insert into public.content_entities_relationships(source_id,target_id) values ($1,$2)",
+    [note, page],
+  );
+  return { note, page, externalId };
+}
+
+/** Holds each call of one cloud function until the test answers it. */
+export function holdCloudCalls<Input extends object>(
+  cloud: SharedReadApp["cloud"],
+  name: string,
+) {
+  const calls: { input: Input; reply: PromiseWithResolvers<unknown> }[] = [];
+  cloud.setMockResponse(name, (input: Input) => {
+    const reply = Promise.withResolvers<unknown>();
+    onTestFinished(() => reply.resolve({}));
+    calls.push({ input, reply });
+    return reply.promise;
+  });
+  return {
+    calls,
+    async next(index = 0) {
+      await vi.waitFor(() => {
+        if (!calls[index]) throw new Error(`${name} was not called`);
+      });
+      return calls[index];
+    },
+  };
+}
+
+export async function setupSharedReadApp(
+  options?: Parameters<typeof setupSharedBackground>[0] & {
+    /** Starts the global Logic without a user and without a session. */
+    signedOut?: boolean;
+  },
+) {
+  const bg = await setupSharedBackground(options);
   const ui = await setupGlobalUILogicTest({
-    initialUser: bg.firstUser,
+    initialUser: options?.signedOut ? undefined : bg.firstUser,
     modules: bg.modules,
   });
   return { ...ui, ...bg, uiServices: ui.services };

@@ -1,175 +1,309 @@
-// @vitest-environment happy-dom
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import {
-  buildEditor,
-  buildSharedSource,
-  referencesWithSources,
-  CONTENT_ID,
-  setupNotesListLogicTest,
-} from "./test-notes-list-logic";
+  holdCloudCalls,
+  seedOwnNote,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
+import type { NotesListProps } from "../utils/logic-types";
+import { NotesListLogic } from "./notes-list-logic";
+import { buildEditor, buildSharedSource } from "./test-notes-list-logic";
+
+const OWN_NOTES = "get_current_user_page_annotations_grouped";
+const SOURCES = "list-shared-note-sources-for-content";
+const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
+
+/** A notes list of the first user on a saved page with one own note. */
+async function setupNotesList(options?: {
+  signedOut?: boolean;
+  sourceContext?: NotesListProps["sourceContext"];
+}) {
+  const app = await setupSharedReadApp({
+    entitlements: buildTestEntitlements(),
+    signedOut: options?.signedOut,
+  });
+  const { globalLogic, cloud, modules, services } = app;
+  const { note, page, externalId } = await seedOwnNote(app);
+  globalLogic.addContentEntitiesToCache([
+    buildPageEntity(page, { external_id: externalId, unsaved: false }),
+  ]);
+  cloud.setMockResponse(SOURCES, { sources: [] });
+
+  let inputs: Partial<NotesListProps> = {
+    contentEntityId: page,
+    sourceContext: options?.sourceContext,
+  };
+  const withAccount = () =>
+    ({
+      ...inputs,
+      currentUserId: globalLogic.state.user?.id,
+      hasAuthSession: globalLogic.state.hasAuthSession,
+      cachedPublicToken:
+        globalLogic.state.publicTokenByContentEntityId[inputs.contentEntityId!],
+    }) as NotesListProps;
+  const logic = new NotesListLogic({
+    globalLogic,
+    storage: {},
+    services: {
+      logger: app.logger,
+      clipboard: services.clipboard,
+      runtimeConfig: createAppRuntimeConfig(),
+    },
+    bgModules: {
+      search: modules.search.remoteInterface,
+      errorHandling: modules.errorHandling,
+    },
+    initialInputs: withAccount(),
+  } as never);
+  onTestFinished(() => logic.cleanup());
+  const receive = (change: Partial<NotesListProps>) => {
+    inputs = { ...inputs, ...change };
+    logic.receiveInputs(withAccount());
+  };
+  const newNoteEditor = buildEditor({
+    id: DEFAULT_NOTES_EDITOR_ID,
+    content: { type: "doc", content: [{ type: "paragraph" }] },
+  });
+  const openNewNote = () => {
+    globalLogic.registerEditor(
+      DEFAULT_NOTES_EDITOR_ID,
+      newNoteEditor.editor as never,
+    );
+    globalLogic.setActiveEditorId(DEFAULT_NOTES_EDITOR_ID);
+  };
+  const noteIds = () =>
+    globalLogic.state.referencesByContentEntityId[page]?.contentEntityIds.map(
+      ({ id }) => id,
+    );
+  return {
+    ...app,
+    logic,
+    note,
+    externalId,
+    receive,
+    newNoteEditor,
+    openNewNote,
+    noteIds,
+  };
+}
 
 it("releases initialization while the shared restore is still pending", async () => {
-  const restore = Promise.withResolvers<void>();
-  const started = Promise.withResolvers<void>();
-  const { logic } = await setupNotesListLogicTest({
-    skipInitialize: true,
-    loadUnsavedAnnotationSaves: () => {
-      started.resolve();
-      return restore.promise;
-    },
-  });
+  const { logic, webExtAPIs } = await setupNotesList();
+  const restore = Promise.withResolvers<Record<string, unknown>>();
+  const read = vi
+    .spyOn(webExtAPIs.storage.local, "get")
+    .mockImplementationOnce(() => restore.promise);
   const initialized = logic.initialize().catch((error: Error) => error);
-  await started.promise;
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
   await logic.cleanup();
   expect(await initialized).toBeInstanceOf(Error);
-  restore.resolve();
+  restore.resolve({});
 });
 
 it("releases a reader without waiting for a selected source", async () => {
-  const { logic, globalLogic } = await setupNotesListLogicTest();
-  const read = Promise.withResolvers<ContentReferences | void>();
-  globalLogic.loadNotesForContentId.mockReturnValueOnce(read.promise);
+  const { logic, holdNext } = await setupNotesList();
+  await logic.initialize();
+  const read = holdNext(OWN_NOTES);
   const pending = logic.selectSharedNoteSource(crypto.randomUUID());
+  await read.reached;
   await logic.cleanup();
   await pending;
-  read.resolve();
+  expect(logic.state.selectedSharedSourceNotesLoadState).toBe("running");
 });
 
 it("keeps a manual source choice when discovery finishes later", async () => {
-  const first = crypto.randomUUID();
+  const { logic, cloud } = await setupNotesList({
+    sourceContext: { sharedResourceId: crypto.randomUUID() },
+  });
+  await logic.initialize();
+  const discovery = holdCloudCalls(cloud, SOURCES);
   const next = crypto.randomUUID();
-  const { logic, listSharedNoteSourcesForContent } =
-    await setupNotesListLogicTest({
-      inputs: { sourceContext: { sharedResourceId: first } },
-      globalState: { user: { id: crypto.randomUUID() } },
-    });
-  const discovery = Promise.withResolvers<{ sources: [] }>();
-  listSharedNoteSourcesForContent.mockReturnValueOnce(discovery.promise);
   const refresh = logic.refreshSharedNoteSourcesForCurrentContent();
+  const { reply } = await discovery.next();
   await logic.selectSharedNoteSource(next);
-  discovery.resolve({ sources: [] });
+  reply.resolve({ sources: [] });
   await refresh;
   expect(logic.getSelectedSharedResourceId()).toBe(next);
   expect(logic.state.selectedSharedSourceNotesLoadState).toBe("success");
 });
 
 it("discards an old account's failure after the content changes", async () => {
-  const { logic, globalLogic, globalState, initialInputs } =
-    await setupNotesListLogicTest();
-  const read = Promise.withResolvers<void>();
-  globalLogic.loadNotesForContentId.mockReturnValueOnce(read.promise);
-  const pending = logic.selectMyNotes();
-  globalState.user = { id: crypto.randomUUID() };
-  logic.receiveInputs({
-    ...initialInputs,
-    contentEntityId: crypto.randomUUID(),
-  });
+  const { logic, globalLogic, holdNext, receive, switchTo, ...app } =
+    await setupNotesList();
+  await logic.initialize();
+  const read = holdNext(OWN_NOTES);
+  const pending = logic.selectSharedNoteSource(crypto.randomUUID());
+  await read.reached;
+  await switchTo(app.second);
+  globalLogic.acceptAuthenticatedUser(app.secondUser);
+  receive({ contentEntityId: crypto.randomUUID() });
   await pending;
-  read.reject(new Error());
+  read.fail(new Error("Connection closed"));
   await expect.poll(() => logic.state.notesLoadState).toBe("success");
   expect(logic.state.notesLoadError).toBeNull();
+  expect(logic.state.selectedSharedSourceNotesLoadError).toBeNull();
 });
 
 it("finishes a submitted note after reload and cleanup", async () => {
-  const page = buildPageEntity(CONTENT_ID);
-  const { logic, globalLogic, initialInputs } = await setupNotesListLogicTest({
-    globalState: { contentEntities: { [page.id]: page } },
-  });
-  const editor = buildEditor();
-  globalLogic.getActiveEditor.mockReturnValue(editor.editor);
-  const write = Promise.withResolvers<void>();
-  globalLogic.saveNoteToPage.mockReturnValueOnce(write.promise);
+  const { logic, cloud, openNewNote, receive, globalLogic } =
+    await setupNotesList();
+  await logic.initialize();
+  openNewNote();
+  const saves = holdCloudCalls<{ data: { id: string } }>(
+    cloud,
+    "save-content-entity",
+  );
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });
-  logic.receiveInputs({ ...initialInputs, forceLoadRequestKey: 1 });
+  const { input, reply } = await saves.next();
+  receive({ forceLoadRequestKey: 1 });
   await logic.cleanup();
-  write.resolve();
+  reply.resolve({ entities: [] });
   expect(await submitted).toBe(id);
+  expect(input.data.id).toBe(id);
+  expect(globalLogic.state.contentEntities[id]).toMatchObject({
+    unsaved: false,
+  });
 });
 
 it("hides the previous public notes while a new token loads", async () => {
-  const { logic, globalLogic, initialInputs } = await setupNotesListLogicTest({
-    inputs: { sourceContext: { publicToken: crypto.randomUUID() } },
-  });
-  const next = {
-    ...initialInputs,
+  const { logic, cloud, receive } = await setupNotesList({
+    signedOut: true,
     sourceContext: { publicToken: crypto.randomUUID() },
-  };
-  const read = Promise.withResolvers<void>();
-  globalLogic.loadNotesForContentId.mockReturnValueOnce(read.promise);
-  logic.receiveInputs(next);
+  });
+  cloud.setMockResponse("get-references-for-content-id", empty);
+  await logic.initialize();
+  expect(logic.state.notesLoadState).toBe("success");
+  const reads = holdCloudCalls(cloud, "get-references-for-content-id");
+  const sourceContext = { publicToken: crypto.randomUUID() };
+  receive({ sourceContext });
   expect(logic.state.loadedAccess).toBeNull();
-  await expect.poll(() => logic.state.notesLoadState).toBe("running");
-  read.resolve();
+  const { reply } = await reads.next();
+  expect(logic.state.notesLoadState).toBe("running");
+  reply.resolve(empty);
   await expect
     .poll(() => logic.state.loadedAccess?.sourceContext)
-    .toEqual(next.sourceContext);
+    .toEqual(sourceContext);
 });
 
 it("stops waiting for source discovery after cleanup", async () => {
-  const { logic, listSharedNoteSourcesForContent } =
-    await setupNotesListLogicTest({
-      globalState: { user: { id: crypto.randomUUID() } },
-    });
-  const read = Promise.withResolvers<{ sources: [] }>();
-  listSharedNoteSourcesForContent.mockReturnValueOnce(read.promise);
+  const { logic, cloud } = await setupNotesList();
+  await logic.initialize();
+  const discovery = holdCloudCalls(cloud, SOURCES);
   const pending = logic.refreshSharedNoteSourcesForCurrentContent();
+  await discovery.next();
   await logic.cleanup();
   await pending;
-  read.resolve({ sources: [] });
+  expect(logic.state.sharedNoteSourcesLoadState).toBe("running");
+});
+
+it.each(["finishes", "fails"])(
+  "shows a submitted note while a forced reload runs and after it %s",
+  async (outcome) => {
+    const { logic, cloud, openNewNote, receive, noteIds, note, ...app } =
+      await setupNotesList();
+    await logic.initialize();
+    openNewNote();
+    const saves = holdCloudCalls(cloud, "save-content-entity");
+    const id = crypto.randomUUID();
+    const submitted = logic.saveNote({ id });
+    const { reply } = await saves.next();
+    const read = app.holdNext(OWN_NOTES);
+    receive({ forceLoadRequestKey: 1 });
+    await read.reached;
+    expect(logic.state.loadedAccess).not.toBeNull();
+    expect(noteIds()?.toSorted()).toEqual([id, note].toSorted());
+    if (outcome === "fails") read.fail(new Error("Connection closed"));
+    else read.release();
+    await expect
+      .poll(() => logic.state.notesLoadState)
+      .toBe(outcome === "fails" ? "error" : "success");
+    expect(logic.state.loadedAccess).not.toBeNull();
+    expect(noteIds()?.toSorted()).toEqual([id, note].toSorted());
+    reply.resolve({ entities: [] });
+    await submitted;
+  },
+);
+
+it("shows the page again when the first read of a public link fails", async () => {
+  const { logic, cloud } = await setupNotesList({
+    signedOut: true,
+    sourceContext: { publicToken: crypto.randomUUID() },
+  });
+  cloud.setMockResponse("get-references-for-content-id", async () => {
+    throw new Error("Connection closed");
+  });
+  await logic.initialize();
+  expect(logic.state.notesLoadState).toBe("error");
+  expect(logic.state.loadedAccess).not.toBeNull();
 });
 
 async function setupPendingSharedSave() {
+  const setup = await setupNotesList();
+  const { logic, cloud, globalLogic, receive, openNewNote, newNoteEditor } =
+    setup;
   const shared = crypto.randomUUID();
-  const page = buildPageEntity(CONTENT_ID);
-  const next = buildPageEntity(crypto.randomUUID());
-  const setup = await setupNotesListLogicTest({
-    globalState: { contentEntities: { [page.id]: page, [next.id]: next } },
-    loadNotesForContentId: async () =>
-      referencesWithSources([buildSharedSource(shared)]),
-  });
-  const { logic, globalLogic, editors, initialInputs } = setup;
+  cloud.setMockResponse(SOURCES, { sources: [buildSharedSource(shared)] });
+  await logic.initialize();
+  await logic.refreshSharedNoteSourcesForCurrentContent();
   await logic.selectSharedNoteSource(shared);
-  globalLogic.getActiveEditor.mockReturnValue(buildEditor().editor);
-  const newNoteEditor = buildEditor({ id: DEFAULT_NOTES_EDITOR_ID });
-  editors[DEFAULT_NOTES_EDITOR_ID] = newNoteEditor.editor;
-  const write = Promise.withResolvers<void>();
-  globalLogic.saveNoteToPage.mockReturnValueOnce(write.promise);
+  openNewNote();
+  const saves = holdCloudCalls<{ sharedResourceId?: string }>(
+    cloud,
+    "save-content-entity",
+  );
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });
-  await expect.poll(() => globalLogic.saveNoteToPage.mock.calls.length).toBe(1);
-  const openNextPage = () =>
-    logic.receiveInputs({ ...initialInputs, contentEntityId: next.id });
-  return { ...setup, id, submitted, write, openNextPage, newNoteEditor };
+  const { input, reply } = await saves.next();
+  expect(input.sharedResourceId).toBe(shared);
+  newNoteEditor.calls.length = 0;
+  const finishSave = () => {
+    reply.resolve({ entities: [] });
+    return submitted;
+  };
+  const openPage = (external_id: string) => {
+    const next = buildPageEntity(crypto.randomUUID(), {
+      external_id,
+      unsaved: false,
+    });
+    globalLogic.addContentEntitiesToCache([next]);
+    receive({ contentEntityId: next.id });
+  };
+  return { ...setup, id, shared, finishSave, openPage };
 }
 
-it("keeps the source of the next page when a shared save finishes", async () => {
-  const { logic, id, submitted, write, openNextPage } =
+it("keeps the source and editor of the next page when a shared save finishes", async () => {
+  const { logic, globalLogic, id, finishSave, openPage, newNoteEditor } =
     await setupPendingSharedSave();
-  openNextPage();
+  openPage("next-page");
   expect(logic.state.selectedSource).toEqual({ type: "my" });
-  write.resolve();
-  expect(await submitted).toBe(id);
+  expect(await finishSave()).toBe(id);
   expect(logic.state.selectedSource).toEqual({ type: "my" });
+  expect(globalLogic.state.activeEditorId).toBe(DEFAULT_NOTES_EDITOR_ID);
+  expect(newNoteEditor.calls).toEqual([]);
 });
 
 it("keeps a source that the reader picks while a shared save runs", async () => {
-  const { logic, submitted, write } = await setupPendingSharedSave();
+  const { logic, finishSave } = await setupPendingSharedSave();
   await logic.selectMyNotes();
-  write.resolve();
-  await submitted;
+  await finishSave();
   expect(logic.state.selectedSource).toEqual({ type: "my" });
 });
 
-it("leaves the editor of the next page alone when a save finishes", async () => {
-  const { globalLogic, submitted, write, openNextPage, newNoteEditor } =
+it("keeps the shared source and focus when a save gives the page a new ID", async () => {
+  const { logic, globalLogic, shared, finishSave, openPage, ...setup } =
     await setupPendingSharedSave();
-  openNextPage();
-  write.resolve();
-  await submitted;
-  expect(globalLogic.setActiveEditorId).not.toHaveBeenCalledWith(null);
-  expect(newNoteEditor.calls).toEqual([]);
+  openPage(setup.externalId);
+  expect(logic.state.selectedSource).toEqual({ type: "my" });
+  await finishSave();
+  expect(logic.state.selectedSource).toEqual({
+    type: "sharedResource",
+    sharedResourceId: shared,
+  });
+  expect(globalLogic.state.activeEditorId).toBeUndefined();
+  expect(setup.newNoteEditor.calls).toEqual(["focus"]);
 });
