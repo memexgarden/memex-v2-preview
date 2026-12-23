@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { createSettingsLogic, savedUser } from "./test-settings-logic";
 
 afterEach(() => {
@@ -60,6 +61,50 @@ describe("SettingsLogic lifecycle", () => {
     await save;
     expect(globalLogic.setCurrentUser).toHaveBeenCalledWith(savedUser());
     expect(globalLogic.cachePublicUserProfile).toHaveBeenCalled();
+  });
+
+  it("restores and reports a setting when the save throws at once", async () => {
+    const { logic, bgModules } = createSettingsLogic();
+    await logic.initialize();
+    bgModules.settings.updateSettingsForSettingsRoute.mockImplementationOnce(
+      () => {
+        throw new Error("The background is gone");
+      },
+    );
+    await logic.setSettingEnabled(SETTINGS_CONFIG.shortcuts.id, false);
+
+    expect(logic.state.settingsForSettingsRoute?.shortcuts.config.enabled).toBe(
+      true,
+    );
+    expect(logic.state.settingsMutationError).toBe("The background is gone");
+    expect(bgModules.errorHandling.events.emitDetached).toHaveBeenCalledTimes(
+      1,
+    );
+  });
+
+  it("asks for no admin status when the page closes during the token read", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { logic, bgModules } = createSettingsLogic({
+      inputs: {
+        instanceAdminContext: {
+          publicOrigin: "https://memex.example",
+          userId: "u1",
+        },
+      } as never,
+    });
+    const token = Promise.withResolvers<{ accessToken: string }>();
+    bgModules.auth.refreshIdToken.mockReturnValueOnce(token.promise);
+    const start = logic.initialize().catch(() => undefined);
+    await vi.waitFor(() =>
+      expect(bgModules.auth.refreshIdToken).toHaveBeenCalled(),
+    );
+    const closed = logic.cleanup();
+    token.resolve({ accessToken: "access-token" });
+    await Promise.all([start, closed]);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(bgModules.errorHandling.events.emitDetached).not.toHaveBeenCalled();
   });
 
   it("finishes an avatar upload, an X unlink and a purchase restore after the close", async () => {
