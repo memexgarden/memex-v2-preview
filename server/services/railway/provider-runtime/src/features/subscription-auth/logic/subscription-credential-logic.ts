@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -15,6 +16,7 @@ import {
   captureMuseCredential,
   restoreNativeHomeBundle,
 } from "../../core/utils/native-home-bundle";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import type {
   RefreshSubscriptionConnectionResult,
@@ -25,6 +27,9 @@ import type {
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
 import { awaitWithSignal } from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
+
+const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
 
@@ -227,9 +232,8 @@ export class SubscriptionCredentialLogic
           params.connectionId,
           stored.credentialWorkId,
         );
-        const recovered = await capture(
-          await this.deps.files.read(previousPath),
-          previousPath,
+        const recovered = await runRuntimeEffect(
+          capture(await this.deps.files.read(previousPath), previousPath),
         );
         await this.deps.storage.updateSubscriptionAuthWork({
           ...owner,
@@ -244,61 +248,67 @@ export class SubscriptionCredentialLogic
       }
       let superseded = false;
       let rejectedCredential: InvalidSubscriptionCredentialError | undefined;
-      const commit = async (workId: string, path: string) => {
-        if (failure) throw failure;
-        if (superseded) return;
-        let credential: string;
-        try {
-          credential = await capture(stored.credential, path);
-        } catch (error) {
-          if (error instanceof InvalidSubscriptionCredentialError) {
-            if (!rejectedCredential) {
-              console.warn(
-                "[provider-runtime] subscription_credential_capture_rejected",
-                {
-                  connectionId: params.connectionId,
-                  workId,
-                  provider,
-                  reason: error.message,
-                },
-              );
-            }
-            rejectedCredential = error;
+      const commit = (workId: string, path: string) =>
+        Effect.gen({ self: this }, function* () {
+          if (failure) return yield* Effect.fail(failure);
+          if (superseded) return;
+          const credential = yield* capture(stored.credential, path).pipe(
+            Effect.catchIf(
+              (error) => error instanceof InvalidSubscriptionCredentialError,
+              (error) =>
+                Effect.sync(() => {
+                  if (!rejectedCredential) {
+                    console.warn(
+                      "[provider-runtime] subscription_credential_capture_rejected",
+                      {
+                        connectionId: params.connectionId,
+                        workId,
+                        provider,
+                        reason: error.message,
+                      },
+                    );
+                  }
+                  rejectedCredential = error;
+                  return undefined;
+                }),
+            ),
+          );
+          if (credential === undefined) return;
+          rejectedCredential = undefined;
+          if (credential === stored.credential) return;
+          yield* attempt(() =>
+            this.deps.files.syncNativeCredential(path, fileName),
+          );
+          yield* attempt(() => this.deps.files.persist(path, credential));
+          const version = yield* attempt(() =>
+            this.deps.storage.updateSubscriptionAuthWork({
+              ...owner,
+              action: "commit",
+              workId,
+              expectedVersion: stored.credentialVersion,
+              credential,
+            }),
+          );
+          if (version < 0) {
+            // Never rebase an old native home's writes onto another run's
+            // credential version. A retry will load a fresh native home.
+            superseded = true;
+            console.warn(
+              "[provider-runtime] subscription_credential_superseded",
+              {
+                connectionId: params.connectionId,
+                workId,
+              },
+            );
             return;
           }
-          throw error;
-        }
-        rejectedCredential = undefined;
-        if (credential === stored.credential) return;
-        await this.deps.files.syncNativeCredential(path, fileName);
-        await this.deps.files.persist(path, credential);
-        const version = await this.deps.storage.updateSubscriptionAuthWork({
-          ...owner,
-          action: "commit",
-          workId,
-          expectedVersion: stored.credentialVersion,
-          credential,
+          stored = { ...stored, credential, credentialVersion: version };
+          console.warn("[provider-runtime] subscription_credential_persisted", {
+            connectionId: params.connectionId,
+            workId,
+            version,
+          });
         });
-        if (version < 0) {
-          // Never rebase an old native home's writes onto another run's
-          // credential version. A retry will load a fresh native home.
-          superseded = true;
-          console.warn(
-            "[provider-runtime] subscription_credential_superseded",
-            {
-              connectionId: params.connectionId,
-              workId,
-            },
-          );
-          return;
-        }
-        stored = { ...stored, credential, credentialVersion: version };
-        console.warn("[provider-runtime] subscription_credential_persisted", {
-          connectionId: params.connectionId,
-          workId,
-          version,
-        });
-      };
       if (stored.connection.status !== "connected" && !params.forValidation) {
         throw new Error(`${provider} connection requires authentication`);
       }
@@ -335,7 +345,7 @@ export class SubscriptionCredentialLogic
         commitQueued = true;
         const next = queue.then(() => {
           commitQueued = false;
-          return commit(workId, path);
+          return runRuntimeEffect(commit(workId, path));
         });
         queue = next.catch(fail);
       };
@@ -347,64 +357,66 @@ export class SubscriptionCredentialLogic
       poll = setInterval(schedule, 1_000);
       poll.unref();
       let closed = false;
-      const flush = async () => {
+      const flush = Effect.gen(function* () {
         schedule();
-        await queue;
-        if (failure) throw failure;
+        yield* attempt(() => queue);
+        if (failure) return yield* Effect.fail(failure);
         // No later read is certain here, so a caller must know of the loss.
         if (rejectedCredential instanceof IncompleteSubscriptionCredentialError)
-          throw rejectedCredential;
-      };
+          return yield* Effect.fail(rejectedCredential);
+      });
+      const markConnection = (action: "validate" | "invalidate") =>
+        attempt(() =>
+          this.deps.storage.updateSubscriptionAuthWork({
+            ...owner,
+            action,
+            workId,
+            expectedVersion: stored.credentialVersion,
+          }),
+        );
+      const confirmCredential = Effect.gen(function* () {
+        yield* commit(workId, path);
+        if (rejectedCredential) return yield* Effect.fail(rejectedCredential);
+        if (controller.signal.aborted)
+          return yield* Effect.fail(controller.signal.reason);
+        if (superseded) return;
+        yield* markConnection("validate");
+      });
+      const requireReauthentication = Effect.gen(function* () {
+        yield* flush;
+        if (superseded) return;
+        yield* markConnection("invalidate");
+      });
+      const close = Effect.gen({ self: this }, function* () {
+        if (closed) return;
+        closed = true;
+        watcher?.close();
+        if (poll) clearInterval(poll);
+        const flushed = yield* Effect.exit(flush);
+        yield* attempt(() => this.deps.files.remove(path)).pipe(
+          Effect.ensuring(Effect.sync(() => this.active.delete(controller))),
+        );
+        return yield* flushed;
+      });
       return {
         path,
         connection: stored.connection,
         credential: stored.credential,
         signal: controller.signal,
-        flush,
-        confirmValidation: async () => {
-          const confirmation = queue.then(async () => {
-            await commit(workId, path);
-            if (rejectedCredential) throw rejectedCredential;
-            controller.signal.throwIfAborted();
-            if (superseded) return;
-            await this.deps.storage.updateSubscriptionAuthWork({
-              ...owner,
-              action: "validate",
-              workId,
-              expectedVersion: stored.credentialVersion,
-            });
-          });
+        flush: () => runRuntimeEffect(flush),
+        confirmValidation: () => {
+          const confirmation = queue.then(() =>
+            runRuntimeEffect(confirmCredential),
+          );
           queue = confirmation.catch((error) => {
             if (error instanceof InvalidSubscriptionCredentialError) return;
             fail(error);
           });
-          await confirmation;
+          return confirmation;
         },
-        requireReauthentication: async () => {
-          await flush();
-          if (superseded) return;
-          await this.deps.storage.updateSubscriptionAuthWork({
-            ...owner,
-            action: "invalidate",
-            workId,
-            expectedVersion: stored.credentialVersion,
-          });
-        },
-        close: async () => {
-          if (closed) return;
-          closed = true;
-          watcher?.close();
-          if (poll) clearInterval(poll);
-          try {
-            try {
-              await flush();
-            } finally {
-              await this.deps.files.remove(path);
-            }
-          } finally {
-            this.active.delete(controller);
-          }
-        },
+        requireReauthentication: () =>
+          runRuntimeEffect(requireReauthentication),
+        close: () => runRuntimeEffect(close),
       };
     } catch (error) {
       watcher?.close();

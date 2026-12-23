@@ -6,18 +6,115 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "../../core/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import type {
+  AiRuntimeStorageInterface,
+  AiRuntimeConnectionCredential,
+  UpdateSubscriptionAuthWorkParams,
+} from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
-import {
-  claudeCredential,
-  claudeFile,
-  CONNECTION_ID,
-  ConnectionRow,
-  HOUR,
-  OWNER,
-  USER_ID,
-} from "../utils/test-connection-row";
 import { SubscriptionCredentialLogic } from "./subscription-credential-logic";
+
+const USER_ID = randomUUID();
+const CONNECTION_ID = randomUUID();
+const OWNER = { userId: USER_ID, connectionId: CONNECTION_ID };
+const HOUR = 60 * 60_000;
+
+function claudeCredential(refreshToken: string, expiresAt: number): string {
+  return JSON.stringify({
+    version: 1,
+    files: [
+      {
+        path: ".credentials.json",
+        content: Buffer.from(claudeFile(refreshToken, expiresAt)).toString(
+          "base64",
+        ),
+      },
+    ],
+  });
+}
+
+function claudeFile(refreshToken: string, expiresAt: number): string {
+  return JSON.stringify({
+    claudeAiOauth: { accessToken: "access", refreshToken, expiresAt },
+  });
+}
+
+/** One connection row with the version check of the database function. */
+class ConnectionRow {
+  stored: AiRuntimeConnectionCredential;
+  readonly writes: UpdateSubscriptionAuthWorkParams[] = [];
+  /** All write calls, also those that the version check refused. */
+  attempts = 0;
+  /** Another runtime holds the claim for this many claim attempts. */
+  heldClaims = 0;
+  released: string[] = [];
+  claimTokens: string[] = [];
+  /** Runs before a write, as a concurrent change of the same row. */
+  beforeWrite?: () => void;
+
+  constructor(params: {
+    credential: string;
+    connection?: Partial<AiRuntimeConnection>;
+    credentialPersistedAt?: string;
+    credentialWorkId?: string;
+  }) {
+    this.stored = {
+      connection: {
+        id: CONNECTION_ID,
+        userId: USER_ID,
+        provider: "claude",
+        authMode: "subscription",
+        status: "connected",
+        ...params.connection,
+      } as AiRuntimeConnection,
+      credential: params.credential,
+      credentialIv: "iv",
+      credentialVersion: 1,
+      credentialPersistedAt: params.credentialPersistedAt,
+      credentialWorkId: params.credentialWorkId,
+    };
+  }
+
+  replace(credential: string): void {
+    this.stored = {
+      ...this.stored,
+      credential,
+      credentialVersion: this.stored.credentialVersion + 1,
+    };
+  }
+
+  getConnectionCredential = async () => this.stored;
+
+  claimSubscriptionRefresh = async (params: { claimToken: string }) => {
+    this.claimTokens.push(params.claimToken);
+    const claimed = this.heldClaims === 0;
+    if (!claimed) this.heldClaims -= 1;
+    return {
+      claimed,
+      credentialVersion: this.stored.credentialVersion,
+      claimExpiresAt: "",
+    };
+  };
+
+  releaseSubscriptionRefresh = async (params: { claimToken: string }) => {
+    this.released.push(params.claimToken);
+  };
+
+  updateSubscriptionAuthWork = async (
+    params: UpdateSubscriptionAuthWorkParams,
+  ): Promise<number> => {
+    this.attempts += 1;
+    this.beforeWrite?.();
+    this.beforeWrite = undefined;
+    if (params.expectedVersion !== this.stored.credentialVersion) return -1;
+    this.writes.push(params);
+    if (params.action === "commit") {
+      this.replace(params.credential!);
+      this.stored = { ...this.stored, credentialWorkId: undefined };
+    }
+    return this.stored.credentialVersion;
+  };
+}
 
 let root: string;
 let files: SubscriptionCredentialFiles;

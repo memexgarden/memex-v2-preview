@@ -7,6 +7,7 @@ import {
   replaceClaudeOAuthCredential,
   restoreNativeHomeBundle,
 } from "../../core/utils/native-home-bundle";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { InvalidSubscriptionCredentialError } from "../../provider-state/types";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type {
@@ -244,7 +245,9 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
         handle.cancel();
         await handle.wait().catch(() => undefined);
       }
-      return await captureCodexCredential(serialized, nativeHome);
+      return await runRuntimeEffect(
+        captureCodexCredential(serialized, nativeHome),
+      );
     } finally {
       await rm(nativeHome, { recursive: true, force: true });
     }
