@@ -195,7 +195,10 @@ export function saveNotesListNote(
         readerChoice?.contentEntityId === submittedContentId
       ) {
         // The load shows its own error, and the saved note does not wait for it.
-        void core.selectSource(readerChoice.source);
+        yield* Effect.forkDetach(
+          Effect.promise(() => core.selectSource(readerChoice.source)),
+          { startImmediately: true },
+        );
       } else if (
         sharedResourceIdForSave != null &&
         readerChoice?.contentEntityId !== currentId

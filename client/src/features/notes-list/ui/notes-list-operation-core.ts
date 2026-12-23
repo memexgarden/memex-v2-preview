@@ -18,16 +18,16 @@ export interface NotesListRequests {
   reload: LatestRequest;
 }
 
-/**
- * The parts of NotesListLogic that its operation functions use. The Logic
- * owns the state; each function takes only the members that it needs.
- */
 /** The last source that the reader picked, and the page that was open then. */
 export interface ReaderSourceChoice {
   contentEntityId: string;
   source: NotesSourceSelection;
 }
 
+/**
+ * The parts of NotesListLogic that its operation functions use. The Logic
+ * owns the state; each function takes only the members that it needs.
+ */
 export interface NotesListOperationCore {
   deps: NotesListDependencies;
   getSignal: () => AbortSignal;

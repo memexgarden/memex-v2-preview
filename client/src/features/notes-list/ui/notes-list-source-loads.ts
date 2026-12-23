@@ -314,7 +314,6 @@ export async function refreshNotesListSharedSources(
   });
 }
 
-/** Records the source that the reader picks and stops the reads of the last one. */
 export function beginNotesListSourceSelection(
   core: Pick<
     NotesListOperationCore,
