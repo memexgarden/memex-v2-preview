@@ -180,6 +180,33 @@ describe("PostMessageRpcTransport per-call cancellation", () => {
     server.destroy();
   });
 
+  it("counts completed stream chunks until they are read or discarded", async () => {
+    const { client, server } = createTransportPair();
+    const chunk = "x".repeat(8 * 1024 * 1024 - 2);
+    serve(server, "chat", {
+      async *stream() {
+        yield chunk;
+      },
+    });
+    async function bufferedStream() {
+      const call = client.call("chat", "stream", []);
+      const iterator = call[Symbol.asyncIterator]();
+      await call;
+      return iterator;
+    }
+
+    const streams = await Promise.all(
+      Array.from({ length: 4 }, bufferedStream),
+    );
+    await expect(bufferedStream()).rejects.toThrow("Stream response too large");
+    expect((await streams[0].next()).done).toBe(false);
+    const replacement = await bufferedStream();
+    await replacement.return?.();
+    const last = await bufferedStream();
+    await last.return?.();
+    for (const iterator of streams) await iterator.return?.();
+  });
+
   it("cancels streams on abort and on early iterator return without aborting sibling calls", async () => {
     const { client, server } = createTransportPair();
     const serverSignals: AbortSignal[] = [];

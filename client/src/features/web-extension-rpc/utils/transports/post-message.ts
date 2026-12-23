@@ -221,7 +221,7 @@ export class PostMessageRpcTransport implements RpcTransport {
     }
     pending.failure = { error };
     this.settleCall(id, pending, Effect.fail(error));
-    pending.queue.length = 0;
+    this.discardBuffered(pending);
     for (const resolver of pending.blockingResolvers.splice(0)) {
       resolver.reject(error);
     }
@@ -233,7 +233,6 @@ export class PostMessageRpcTransport implements RpcTransport {
     result: Effect.Effect<unknown, unknown>,
   ): void {
     this.pendingCalls.delete(id);
-    this.releaseBuffered(pending, pending.queueSizes.length);
     if (pending.timeout != null) {
       clearTimeout(pending.timeout);
       pending.timeout = null;
@@ -245,6 +244,11 @@ export class PostMessageRpcTransport implements RpcTransport {
     }
     pending.resume?.(result);
     delete pending.resume;
+  }
+
+  private discardBuffered(pending: PendingCall): void {
+    this.releaseBuffered(pending, pending.queueSizes.length);
+    pending.queue.length = 0;
   }
 
   private releaseBuffered(pending: PendingCall, count: number): void {
@@ -462,7 +466,7 @@ export class PostMessageRpcTransport implements RpcTransport {
         },
         return: () => {
           closed = true;
-          pendingCall.queue.length = 0;
+          this.discardBuffered(pendingCall);
           const pending = this.pendingCalls.get(id);
           if (pending) {
             this.settleCall(id, pending, Effect.void);
