@@ -280,7 +280,13 @@ export const noEffectRunner: Rule<RunnerOptions> = {
         }
         const { target, value, keys } = entry;
         const sameFunction = owner === enclosingFunction(target);
-        const later = target.range && id.range && target.range[0] > id.range[0];
+        // The right side reads the previous value. An exported target itself
+        // represents the value that the assignment publishes.
+        const later =
+          target !== id &&
+          value.range &&
+          id.range &&
+          value.range[1] > id.range[0];
         if (sameFunction && later) {
           continue;
         }

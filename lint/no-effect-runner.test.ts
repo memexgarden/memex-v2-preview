@@ -151,6 +151,12 @@ test("allows Effect execution in handler-effect.ts, CLI scripts, tests, and cent
 test("tracks assigned runners, computed names and forwarded calls", async (context) => {
   const cases = {
     assigned: "let exec; exec = Effect.runPromise; exec(work);",
+    namespaceUpdate:
+      "let E = Effect; E = E ?? local; E.runSync(Effect.succeed(1));",
+    runnerUpdate:
+      "let exec = Effect.runSync; exec = flag ? exec : local; exec(work);",
+    forwardedUpdate:
+      "let exec = Effect.runSync; exec = traced(exec); exec(work);",
     conditional:
       "let exec = local; if (flag) exec = Effect.runSync; exec(work);",
     captured:
