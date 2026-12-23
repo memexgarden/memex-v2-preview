@@ -18,12 +18,14 @@ export const connectProviderSubscription: ConnectProviderSubscription = ({
   let activeCeremonyId: string | null = null;
 
   const cancelCeremony = (ceremonyId: string) =>
-    aiExecutions.cancelSubscription(ceremonyId).catch(() => undefined);
+    attempt(() => aiExecutions.cancelSubscription(ceremonyId)).pipe(
+      Effect.ignore,
+    );
 
   const cancel = (): void => {
     if (signal.aborted) return;
     cancellation.abort();
-    if (activeCeremonyId) void cancelCeremony(activeCeremonyId);
+    if (activeCeremonyId) Effect.runFork(cancelCeremony(activeCeremonyId));
   };
 
   const showCeremony = (ceremony: AiRuntimeSubscriptionCeremony): void => {
@@ -52,7 +54,7 @@ export const connectProviderSubscription: ConnectProviderSubscription = ({
       aiExecutions.startSubscription({ provider }),
     );
     if (signal.aborted) {
-      yield* Effect.promise(() => cancelCeremony(ceremony.id));
+      yield* cancelCeremony(ceremony.id);
     } else {
       activeCeremonyId = ceremony.id;
     }
