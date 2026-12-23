@@ -32,7 +32,6 @@ import {
 
 const origin = "http://127.0.0.1:54321";
 const key = "sb_publishable_memex_pglite_e2e";
-const serverKey = "sb_secret_" + crypto.randomUUID().replaceAll("-", "");
 let connection: Awaited<ReturnType<typeof openTestDatabase>>;
 let app: App;
 beforeAll(async () => {
@@ -43,7 +42,7 @@ beforeAll(async () => {
       enabled: true,
       jwt_secret: crypto.randomUUID() + crypto.randomUUID(),
       publishable_key: key,
-      secret_key: serverKey,
+      secret_key: "sb_secret_" + crypto.randomUUID().replaceAll("-", ""),
       site_url: origin,
       email: { enable_confirmations: false },
     },
@@ -91,17 +90,6 @@ async function setupSharedBackground(options?: {
         const response = await app.fetch(request);
         return hold ? hold(response, request) : response;
       },
-    },
-  });
-  /** The database access of the server functions. */
-  const serverDb = createClient<CommonDatabase>(origin, serverKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      storageKey: crypto.randomUUID(),
-    },
-    global: {
-      fetch: async (input, init) => app.fetch(new Request(input, init)),
     },
   });
   const holdNext = (path: string) => {
@@ -257,7 +245,6 @@ async function setupSharedBackground(options?: {
     services,
     storage,
     webExtAPIs,
-    serverDb,
     sql: connection.driver,
   };
 }

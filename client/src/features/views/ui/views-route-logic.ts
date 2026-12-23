@@ -80,17 +80,10 @@ export class ViewsRouteLogic extends Logic<
     );
   }
 
-  /** Reads the views again after a write. A closed page only applies the change to the shared cache. */
-  private reloadAfterWrite(
-    applyToViews?: (views: ViewListItem[]) => ViewListItem[],
-  ): Effect.Effect<void> {
-    return Effect.suspend(() => {
-      if (!this.signal.aborted) return this.loadViewsEffect({ force: true });
-      const { viewsReader } = this.deps;
-      if (applyToViews && viewsReader.state.loadState === "success")
-        viewsReader.setCachedViews(applyToViews(viewsReader.state.views));
-      return Effect.void;
-    });
+  private reloadAfterWrite(): Effect.Effect<void> {
+    return Effect.suspend(() =>
+      this.signal.aborted ? Effect.void : this.loadViewsEffect({ force: true }),
+    );
   }
 
   private copiedSharedViewLinkResetTimeout: ReturnType<
@@ -105,7 +98,7 @@ export class ViewsRouteLogic extends Logic<
     executeTask: (name, task) => this.executeTask(name, task),
     runQueuedMutation: (name, task) => this.runQueuedMutation(name, task),
     confirm: (message) => this.plugins.confirmation.request(message),
-    reloadAfterWrite: (applyToViews) => this.reloadAfterWrite(applyToViews),
+    reloadAfterWrite: () => this.reloadAfterWrite(),
     discardCreateModal: () => this.discardCreateModal(),
     handleOpenViewActionRequest: () => this.handleOpenViewActionRequest(),
     getShareModalGeneration: () => this.shareModalGeneration,
