@@ -172,6 +172,52 @@ describe("saving the shown document", () => {
   });
 });
 
+describe("the notes of the route document", () => {
+  // The seeded video of landing-demo-diverse-library.sql.
+  const url = "https://www.youtube.com/watch?v=K_i1TUp0xrM";
+  /** A page that can resolve its document; a video needs no stored file. */
+  const createVideoPage = () => {
+    const page = createTestContentViewerInputs({ url });
+    Object.assign(page.initialInputs.context, { storage: {} });
+    return page;
+  };
+
+  it("reports a failed load once and leaves the message to the notes load", async () => {
+    const page = createVideoPage();
+    page.answers.loadNotes = () => Promise.reject(new Error("Offline"));
+    await setupLogicTest(
+      {},
+      () => new ContentViewerPageLogic({ initialInputs: page.initialInputs }),
+    );
+
+    await vi.waitFor(() =>
+      expect(page.reports.map(({ options }) => options.context)).toEqual([
+        "content-viewer:load-notes",
+      ]),
+    );
+    expect(page.emitted.map(({ type }) => type)).not.toContain("showError");
+  });
+
+  it("ignores notes that arrive after the page closes", async () => {
+    const page = createVideoPage();
+    const notes = createPending<unknown>();
+    page.answers.loadNotes = () => notes.promise;
+    const { logic } = await setupLogicTest(
+      {},
+      () => new ContentViewerPageLogic({ initialInputs: page.initialInputs }),
+    );
+    await vi.waitFor(() => expect(page.calls.notes).not.toEqual([]));
+
+    await logic.cleanup();
+    notes.resolve(undefined);
+    await settle();
+
+    expect(page.emitted.map(({ type }) => type)).not.toContain(
+      "rerenderHighlights",
+    );
+  });
+});
+
 describe("the claim of a shared invite", () => {
   it("runs once for a token, and again after a failure", async () => {
     const page = await setupContentViewerPage({ viewerPublicToken: " key " });

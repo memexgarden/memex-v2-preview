@@ -116,6 +116,7 @@ export function loadViewerDocumentEffect(
           if (loadSignal.aborted) {
             return;
           }
+          // The notes load itself already tells the user about the failure.
           context.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -123,11 +124,6 @@ export function loadViewerDocumentEffect(
               context: "content-viewer:load-notes",
               errorClass: "yellow",
             },
-          });
-          context.events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Could not load viewer notes.",
           });
         }),
       ),
