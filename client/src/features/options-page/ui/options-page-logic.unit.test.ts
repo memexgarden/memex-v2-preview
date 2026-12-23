@@ -4,7 +4,6 @@ import { MemoryLoggerService } from "@app/common/features/core/services/memory-l
 import { setupSettingsBackgroundLogic } from "@/features/settings/logic/test-settings-background-logic";
 import { OptionsPageLogic } from "./options-page-logic";
 
-/** The page on the real settings background, with a stored dark theme. */
 async function createLogic({ failedReads }: { failedReads: number }) {
   const settings = setupSettingsBackgroundLogic();
   await settings.logic.setLocalSetting("ui-theme", "dark");

@@ -7,7 +7,6 @@ import {
 } from "../utils/test-auth-background";
 import { AuthPageRouteLogic } from "./auth-page-route-logic";
 
-/** The route Logic on the real auth background with fake outside services. */
 async function createLogic({
   demoUserId = "a" as string | null,
   ...inputs
