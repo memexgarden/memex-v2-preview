@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { withRpcSignal } from "../utils/with-rpc-signal";
 import { normalizeErrorMessage } from "./auto-tagging-manager-helpers";
 import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
 
@@ -35,8 +36,11 @@ export function countFullLibraryScanItems(
   const { signal, applyPatch } = params;
   return Effect.gen(function* () {
     const { eligibleCount } = yield* Effect.tryPromise({
-      try: () =>
-        deps.bgModules.pageInteractions.getAutoTaggingBackfillEstimate({
+      try: (readSignal) =>
+        withRpcSignal(
+          deps.bgModules.pageInteractions,
+          readSignal,
+        ).getAutoTaggingBackfillEstimate({
           target: { type: "library" },
         }),
       catch: (error) => error,
@@ -72,9 +76,9 @@ export function countFullLibraryScanItems(
  *
  * Rule W: the user asked for the rule and its backfill in one step. When
  * cleanup starts after the rule is saved, the backfill still starts and a
- * failure is still reported, so there is no signal.
+ * failure is still reported, so the effect is uninterruptible and passes no signal.
  */
-export async function enqueueFullLibraryBackfill(
+export function enqueueFullLibraryBackfill(
   deps: BackfillDeps<"enqueueAutoTaggingBackfill">,
   params: {
     ruleId: string;
@@ -90,32 +94,41 @@ export async function enqueueFullLibraryBackfill(
       >,
     ) => void;
   },
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { ruleId, applyPatch } = params;
-  try {
-    await deps.bgModules.pageInteractions.enqueueAutoTaggingBackfill({
-      rule_id: ruleId,
-      target: { type: "library" },
-    });
-    applyPatch({
-      isAiBackfillConfirmOpen: false,
-      isModelSelectOpen: false,
-      isBackfillQueueOpen: true,
-    });
-  } catch (error) {
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Auto-tagging full library backfill failed",
-        errorClass: "red",
-      },
-    });
-    applyPatch({
-      isAiBackfillConfirmOpen: false,
-      isModelSelectOpen: false,
-      errorMessage: `Saved the rule, but could not apply it to your library: ${normalizeErrorMessage(error)}`,
-    });
-    throw error;
-  }
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      yield* Effect.tryPromise({
+        try: () =>
+          deps.bgModules.pageInteractions.enqueueAutoTaggingBackfill({
+            rule_id: ruleId,
+            target: { type: "library" },
+          }),
+        catch: (error) => error,
+      });
+      applyPatch({
+        isAiBackfillConfirmOpen: false,
+        isModelSelectOpen: false,
+        isBackfillQueueOpen: true,
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Auto-tagging full library backfill failed",
+              errorClass: "red",
+            },
+          });
+          applyPatch({
+            isAiBackfillConfirmOpen: false,
+            isModelSelectOpen: false,
+            errorMessage: `Saved the rule, but could not apply it to your library: ${normalizeErrorMessage(error)}`,
+          });
+        }),
+      ),
+    ),
+  );
 }

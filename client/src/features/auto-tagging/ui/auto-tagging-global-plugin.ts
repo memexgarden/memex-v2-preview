@@ -1,10 +1,13 @@
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { Effect, Result } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
-import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import type { AutoTaggingGlobalLogicPluginState } from "../types";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
+import { withRpcSignal } from "../utils/with-rpc-signal";
 
 type AutoTaggingPageInteractions = Pick<
   PageInteractionsBackgroundRemoteInterface,
@@ -18,25 +21,12 @@ interface AutoTaggingGlobalLogicPluginDependencies {
   pageInteractions: AutoTaggingPageInteractions;
 }
 
-function isExpectedLoggedOutLoadError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-
-  return (
-    error.message.includes("User is not authenticated") ||
-    error.message.includes("Authentication required") ||
-    error.message.includes("User ID is required")
-  );
-}
-
 export class AutoTaggingGlobalPlugin extends LogicPlugin<
   AutoTaggingGlobalLogicPluginDependencies,
   AutoTaggingGlobalLogicPluginState
 > {
-  private loadRequestOwnerSignal = this.signal;
-  private loadRequest = new LatestRequest(this.loadRequestOwnerSignal);
-  private loadRulesPromise: Promise<AutoTaggingRuleEntity[]> | null = null;
+  private readonly reads = new LatestRequest(() => this.signal);
+  private pendingLoad: Promise<AutoTaggingRuleEntity[]> | null = null;
 
   applyViewerBridgeSnapshot(
     update: Partial<AutoTaggingGlobalLogicPluginState>,
@@ -59,12 +49,9 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     return getAutoTaggingRules(this.state);
   }
 
-  protected async onInitialize(): Promise<void> {
-    if (this.loadRequestOwnerSignal !== this.signal) {
-      this.loadRequestOwnerSignal = this.signal;
-      this.loadRequest = new LatestRequest(this.loadRequestOwnerSignal);
-      this.loadRulesPromise = null;
-    }
+  protected async onCleanup(): Promise<void> {
+    this.reads.cancel();
+    this.pendingLoad = null;
   }
 
   loadRulesIntoCache = async (
@@ -74,50 +61,82 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       if (this.state?.loadState === "success") {
         return this.rules;
       }
-      if (this.loadRulesPromise) {
-        return this.loadRulesPromise;
+      if (this.pendingLoad) {
+        return this.pendingLoad;
       }
     }
 
-    const signal = this.loadRequest.start();
-    const loadPromise: Promise<AutoTaggingRuleEntity[]> = (async () => {
-      this.setState({ loadState: "running", loadError: null });
-      try {
-        const rules = await this.deps.pageInteractions.getAutoTaggingRules();
-        if (signal.aborted) return rules;
-        this.setState({
-          loadState: "success",
-          loadError: null,
-          rulesById: Object.fromEntries(rules.map((rule) => [rule.id, rule])),
-        });
-        return rules;
-      } catch (error) {
-        if (isExpectedLoggedOutLoadError(error)) {
-          if (!signal.aborted) {
-            this.setState({
-              loadState: "pristine",
-              loadError: null,
-              rulesById: {},
-            });
+    return this.refreshRules(this.reads.start());
+  };
+
+  private async refreshRules(
+    signal: AbortSignal,
+  ): Promise<AutoTaggingRuleEntity[]> {
+    this.setState({ loadState: "running", loadError: null });
+    const pending = runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.result(
+          cacheRead((readSignal) =>
+            withRpcSignal(
+              this.deps.pageInteractions,
+              readSignal,
+            ).getAutoTaggingRules(),
+          ),
+        );
+        if (Result.isSuccess(result)) {
+          const rules = result.success;
+          if (signal.aborted) {
+            return rules;
           }
+          this.setState({
+            loadState: "success",
+            loadError: null,
+            rulesById: Object.fromEntries(rules.map((rule) => [rule.id, rule])),
+          });
+          return rules;
+        }
+        const error = result.failure;
+        if (signal.aborted) {
+          return yield* Effect.fail(error);
+        }
+        if (isExpectedLoggedOutLoadError(error)) {
+          this.setState({
+            loadState: "pristine",
+            loadError: null,
+            rulesById: {},
+          });
           return [];
         }
-        if (signal.aborted) throw error;
         this.setState({
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
-        throw error;
-      }
-    })().finally(() => {
-      if (this.loadRulesPromise === loadPromise) {
-        this.loadRulesPromise = null;
-      }
-    });
+        return yield* Effect.fail(error);
+      }),
+      signal,
+    );
 
-    this.loadRulesPromise = loadPromise;
-    return loadPromise;
-  };
+    this.pendingLoad = pending;
+    try {
+      return await pending;
+    } finally {
+      if (this.pendingLoad === pending) {
+        this.pendingLoad = null;
+      }
+    }
+  }
+
+  /** A cancelled refresh cannot undo the rule that the server accepted. */
+  private async refreshAfterWrite(owner: AbortSignal): Promise<void> {
+    if (owner.aborted) return;
+    const signal = this.reads.start();
+    try {
+      await this.refreshRules(signal);
+    } catch (error) {
+      if (signal.aborted && error === signal.reason) return;
+      throw error;
+    }
+  }
 
   createRule = async (data: {
     tag_id?: string;
@@ -128,13 +147,15 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     content_types?: AutoTaggingRuleEntity["content_types"];
     condition_expression?: AutoTaggingRuleEntity["condition_expression"];
   }): Promise<string> => {
+    const owner = this.signal;
     const result = await this.deps.pageInteractions.createAutoTaggingRule({
       data,
     });
-    await this.loadRulesIntoCache({ force: true });
+    await this.refreshAfterWrite(owner);
     return result.ruleId;
   };
 
+  /** Rule W: rule writes finish even after plugin cleanup. */
   updateRule = async (
     ruleId: string,
     data: Partial<
@@ -150,17 +171,20 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       >
     >,
   ): Promise<void> => {
+    const owner = this.signal;
     await this.deps.pageInteractions.updateAutoTaggingRule({
       ruleId,
       data,
     });
-    await this.loadRulesIntoCache({ force: true });
+    await this.refreshAfterWrite(owner);
   };
 
+  /** Rule W: rule writes finish even after plugin cleanup. */
   deleteRule = async (ruleId: string): Promise<void> => {
+    const owner = this.signal;
     await this.deps.pageInteractions.deleteAutoTaggingRule({
       ruleId,
     });
-    await this.loadRulesIntoCache({ force: true });
+    await this.refreshAfterWrite(owner);
   };
 }

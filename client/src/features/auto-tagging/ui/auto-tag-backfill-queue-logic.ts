@@ -5,6 +5,7 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { withRpcSignal } from "../utils/with-rpc-signal";
 
 const QUEUE_PAGE_SIZE = 50;
 const QUEUE_REFRESH_INTERVAL_MS = 10_000;
@@ -125,25 +126,26 @@ export class AutoTagBackfillQueueLogic extends Logic<
       signal,
       deps: this.deps,
       task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const result =
-              await this.currentInputs.context.bgModules.pageInteractions.listAutoTaggingBackfillQueue(
-                {
-                  limit: QUEUE_PAGE_SIZE,
-                  offset: pageIndex * QUEUE_PAGE_SIZE,
-                  includeCompleted: true,
-                },
-              );
-            if (signal.aborted || !this.currentInputs.isOpen) return;
-            this.setState({
-              items: result.items,
-              hasNextPage: result.hasNextPage,
-              loadState: "ready",
-              errorMessage: null,
-            });
-          },
-          catch: (error) => error,
+        Effect.gen({ self: this }, function* () {
+          const result = yield* Effect.tryPromise({
+            try: (readSignal) =>
+              withRpcSignal(
+                this.currentInputs.context.bgModules.pageInteractions,
+                readSignal,
+              ).listAutoTaggingBackfillQueue({
+                limit: QUEUE_PAGE_SIZE,
+                offset: pageIndex * QUEUE_PAGE_SIZE,
+                includeCompleted: true,
+              }),
+            catch: (error) => error,
+          });
+          if (signal.aborted || !this.currentInputs.isOpen) return;
+          this.setState({
+            items: result.items,
+            hasNextPage: result.hasNextPage,
+            loadState: "ready",
+            errorMessage: null,
+          });
         }),
     });
 
@@ -199,27 +201,33 @@ export class AutoTagBackfillQueueLogic extends Logic<
 
   handleHelpClick = (event: { currentTarget: Element }): void => {
     const anchor = event.currentTarget;
-    void this.executeTask("help", async () => {
-      try {
-        await this.currentInputs.context.uiCapabilities.supportChat.openSupportChat(
-          {
-            getCurrentUser: () => this.deps.bgModules.auth.getCurrentUser(),
-            anchor,
-          },
-        );
-        if (this.signal.aborted) return;
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Failed to open auto-tagging queue support chat",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    });
+    void this.executeTask("help", () =>
+      Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () =>
+            this.currentInputs.context.uiCapabilities.supportChat.openSupportChat(
+              {
+                getCurrentUser: () => this.deps.bgModules.auth.getCurrentUser(),
+                anchor,
+              },
+            ),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              this.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "Failed to open auto-tagging queue support chat",
+                  errorClass: "yellow",
+                },
+              });
+            }),
+          ),
+        ),
+      ),
+    );
   };
 
   private clearRefreshInterval(): void {

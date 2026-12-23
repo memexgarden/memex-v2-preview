@@ -1,6 +1,17 @@
+import { Effect } from "effect";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import { normalizeErrorMessage } from "./auto-tagging-manager-helpers";
-import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
+import { requireAiProvider } from "./auto-tagging-model-operations";
+import {
+  buildAutoTaggingRuleData,
+  getExistingAddTagIds,
+  getRuleDraftError,
+  hasAiCondition,
+  normalizeErrorMessage,
+} from "./auto-tagging-manager-helpers";
+import type {
+  AutoTaggingManagerLogicDeps,
+  AutoTaggingManagerState,
+} from "./auto-tagging-manager-state";
 
 type BgModules = ExtUIContextType["bgModules"];
 type AutoTaggingPlugin =
@@ -11,7 +22,7 @@ type AutoTaggingPlugin =
  * takes the switch back. It is reported also when the manager closed in the
  * meantime, because it is a user write.
  */
-export async function saveRuleEnabled(
+export function saveRuleEnabled(
   deps: {
     bgModules: Pick<BgModules, "errorHandling">;
     globalLogic: {
@@ -28,27 +39,94 @@ export async function saveRuleEnabled(
       >,
     ) => void;
   },
-): Promise<void> {
+): Effect.Effect<void, never> {
   const { ruleId, enabled, getEnabledOverrides, applyPatch } = params;
-  applyPatch({
-    enabledOverrides: { ...getEnabledOverrides(), [ruleId]: enabled },
-    errorMessage: null,
-  });
-  try {
-    await deps.globalLogic.plugins.autoTagging.updateRule(ruleId, { enabled });
-  } catch (error) {
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Auto-tagging rule enable toggle failed",
-        errorClass: "red",
-      },
-    });
-    const { [ruleId]: _reverted, ...enabledOverrides } = getEnabledOverrides();
-    applyPatch({
-      enabledOverrides,
-      errorMessage: `Could not ${enabled ? "enable" : "disable"} the rule: ${normalizeErrorMessage(error)}`,
-    });
-  }
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      applyPatch({
+        enabledOverrides: { ...getEnabledOverrides(), [ruleId]: enabled },
+        errorMessage: null,
+      });
+      yield* Effect.tryPromise({
+        try: () =>
+          deps.globalLogic.plugins.autoTagging.updateRule(ruleId, { enabled }),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Auto-tagging rule enable toggle failed",
+              errorClass: "red",
+            },
+          });
+          const { [ruleId]: _reverted, ...enabledOverrides } =
+            getEnabledOverrides();
+          applyPatch({
+            enabledOverrides,
+            errorMessage: `Could not ${enabled ? "enable" : "disable"} the rule: ${normalizeErrorMessage(error)}`,
+          });
+        }),
+      ),
+    ),
+  );
+}
+
+export function saveRuleDraft(
+  deps: AutoTaggingManagerLogicDeps,
+  {
+    state,
+    onError,
+    onSaved,
+  }: {
+    state: AutoTaggingManagerState;
+    onError: (message: string | null) => void;
+    onSaved: (id: string) => void;
+  },
+) {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const addTagIds = getExistingAddTagIds(state);
+      const draftError = getRuleDraftError(state, addTagIds);
+      if (draftError) {
+        onError(draftError);
+        return yield* Effect.fail(new Error(draftError));
+      }
+      if (
+        hasAiCondition(state.rulesExpression) &&
+        !requireAiProvider(deps.globalLogic)
+      ) {
+        return yield* Effect.fail(
+          new Error("An AI prompt rule needs an AI subscription."),
+        );
+      }
+      onError(null);
+      const data = buildAutoTaggingRuleData(state, addTagIds);
+      const id = state.isCreatingRule ? null : state.editingRuleId;
+      const plugin = deps.globalLogic.plugins.autoTagging;
+      const saved = yield* Effect.tryPromise({
+        try: () =>
+          id
+            ? plugin.updateRule(id, data).then(() => id)
+            : plugin.createRule(data),
+        catch: (error) => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Could not save auto-tagging rule",
+              errorClass: "red",
+            },
+          });
+          const message = normalizeErrorMessage(error);
+          onError(message);
+          return new Error(message, { cause: error });
+        },
+      });
+      onSaved(saved);
+    }),
+  );
 }
