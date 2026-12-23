@@ -66,7 +66,7 @@ describe("filter by a custom time range", () => {
     await evidence.capture("first-open-calendar");
     await expect.poll(() => sidebar.calendarFitsItsPopup()).toBe(true);
 
-    await screen.getByRole("button", { name: "Today", exact: true }).click();
+    await sidebar.pickToday();
 
     await expect(sidebar.calendarGrid).toBeHidden();
     await expect(sidebar.fromField).toHaveValue(day(0));

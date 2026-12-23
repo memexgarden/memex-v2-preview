@@ -202,7 +202,6 @@ export class AddContentPageObject {
     return this.#screen.getByRole("article").filter({ hasText: url });
   }
 
-  /** Gives up on a link whose save failed. */
   async cancelFailedImport(url: string): Promise<void> {
     await this.failedImportCard(url)
       .getByRole("button", { name: "Cancel", exact: true })

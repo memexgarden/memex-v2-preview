@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { UploadImageInput } from "@app/common/features/images/types";
 import type { SaveContentFunctionInput } from "@app/common/features/page-interactions/handlers/types";
 
@@ -56,10 +57,16 @@ export interface SaveOutboxStorageInterface {
     payload?: SaveContentFunctionInput;
   }): Promise<void>;
   deleteSaveRequest(id: string): Promise<void>;
-  /** Removes the queued saves of a page. Queued annotations of it stay. */
-  deletePageSaves(params: {
+  /**
+   * Passes each queued content save of the user to `rewrite` and stores the
+   * result, all in one transaction. Null deletes the save, and the same payload
+   * leaves it as it is.
+   */
+  rewriteContentSaves(params: {
     userId: string;
     publicOrigin: string;
-    normalizedUrl: string;
-  }): Promise<void>;
+    rewrite: (
+      payload: SaveContentFunctionInput,
+    ) => SaveContentFunctionInput | null;
+  }): Effect.Effect<void>;
 }

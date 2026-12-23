@@ -1,6 +1,5 @@
+import { Effect } from "effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
-import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   EnqueueSaveRequestParams,
   QueuedSaveRequest,
@@ -8,14 +7,6 @@ import type {
 } from "./types";
 
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
-
-function isPageSave(
-  { data }: SaveContentItemInput,
-  normalizedUrl: string,
-): boolean {
-  if ("type" in data && data.type === "annotation") return false;
-  return data.url != null && normalizeUrl(data.url) === normalizedUrl;
-}
 
 export class SaveOutboxStorage implements SaveOutboxStorageInterface {
   private dbName = "save-outbox";
@@ -217,45 +208,40 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     }
   }
 
-  async deletePageSaves(
-    params: Parameters<SaveOutboxStorageInterface["deletePageSaves"]>[0],
-  ): Promise<void> {
-    try {
-      const db = await this.getDB();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.index("userId").getAll(params.userId);
-        request.onsuccess = () => {
-          const entries: QueuedSaveRequest[] = request.result;
-          for (const entry of entries) {
-            if (
-              entry.functionName !== "save-content-entity" ||
-              (entry.publicOrigin != null &&
-                entry.publicOrigin !== params.publicOrigin)
-            ) {
-              continue;
-            }
-            const { payload } = entry;
-            // A retry names a request on the server and holds no page.
-            if ("action" in payload) continue;
-            const queued = "items" in payload ? payload.items : [payload];
-            const kept = queued.filter(
-              (item) => !isPageSave(item, params.normalizedUrl),
-            );
-            if (kept.length === queued.length) continue;
-            if (kept.length > 0 && "items" in payload) {
-              store.put({ ...entry, payload: { ...payload, items: kept } });
-            } else {
-              store.delete(entry.id);
-            }
-          }
-        };
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
-      });
-    } catch (error) {
-      if (!this.isIndexedDBUnavailableError(error)) throw error;
-    }
+  rewriteContentSaves(
+    params: Parameters<SaveOutboxStorageInterface["rewriteContentSaves"]>[0],
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.deps.getIndexedDB() == null) return;
+      const db = yield* Effect.promise(() => this.getDB());
+      yield* Effect.promise(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const transaction = db.transaction(this.storeName, "readwrite");
+            const store = transaction.objectStore(this.storeName);
+            const request = store.index("userId").getAll(params.userId);
+            request.onsuccess = () => {
+              const entries: QueuedSaveRequest[] = request.result;
+              for (const entry of entries) {
+                if (
+                  entry.functionName !== "save-content-entity" ||
+                  (entry.publicOrigin != null &&
+                    entry.publicOrigin !== params.publicOrigin)
+                ) {
+                  continue;
+                }
+                const payload = params.rewrite(entry.payload);
+                if (payload == null) {
+                  store.delete(entry.id);
+                } else if (payload !== entry.payload) {
+                  store.put({ ...entry, payload });
+                }
+              }
+            };
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+          }),
+      );
+    });
   }
 }

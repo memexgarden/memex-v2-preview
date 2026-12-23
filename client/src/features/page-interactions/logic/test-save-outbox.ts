@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { build } from "esbuild";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
@@ -13,9 +14,13 @@ let script: string;
 
 beforeAll(async () => {
   const bundle = await build({
-    entryPoints: [
-      `${import.meta.dirname}/../../save-outbox/storage/save-outbox-storage.ts`,
-    ],
+    stdin: {
+      contents: `
+        export { SaveOutboxStorage } from "./save-outbox-storage";
+        export { Effect } from "effect";
+      `,
+      resolveDir: `${import.meta.dirname}/../../save-outbox/storage`,
+    },
     bundle: true,
     write: false,
     globalName: "outbox",
@@ -98,9 +103,38 @@ export function createOutbox() {
       await store.evaluate((db, key) => db.deleteSaveRequest(key), id);
       deletedIds.push(id);
     },
-    async deletePageSaves(params) {
-      const { store } = await open();
-      await store.evaluate((db, input) => db.deletePageSaves(input), params);
+    rewriteContentSaves({ rewrite, ...params }) {
+      return Effect.promise(async () => {
+        const { page, store } = await open();
+        // A function cannot enter the page, so it gets the results by payload.
+        const rewrites = (await page.evaluate(readRows)).flatMap((row) => {
+          if (row.functionName !== "save-content-entity") return [];
+          const payload = rewrite(row.payload);
+          return payload === row.payload
+            ? []
+            : [{ from: JSON.stringify(row.payload), payload }];
+        });
+        await store.evaluate((db, json) => {
+          const input: {
+            params: typeof params;
+            rewrites: typeof rewrites;
+          } = JSON.parse(json);
+          const { outbox } = globalThis as unknown as {
+            outbox: { Effect: typeof Effect };
+          };
+          return outbox.Effect.runPromise(
+            db.rewriteContentSaves({
+              ...input.params,
+              rewrite: (payload) => {
+                const match = input.rewrites.find(
+                  ({ from }) => from === JSON.stringify(payload),
+                );
+                return match ? match.payload : payload;
+              },
+            }),
+          );
+        }, JSON.stringify({ params, rewrites }));
+      });
     },
   };
   return {

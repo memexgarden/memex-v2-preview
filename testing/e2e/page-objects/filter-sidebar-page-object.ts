@@ -141,12 +141,17 @@ export class FilterSidebarPageObject {
     return this.#screen.getByRole("grid");
   }
 
-  /** The button that opens the calendar of the "From" field. */
   get openFromCalendarButton(): Locator {
     return this.#screen.getByRole("button", {
       name: "Open From calendar",
       exact: true,
     });
+  }
+
+  async pickToday(): Promise<void> {
+    await this.#screen
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
   }
 
   /** Whether the open calendar's popup is wide enough for every weekday. */
