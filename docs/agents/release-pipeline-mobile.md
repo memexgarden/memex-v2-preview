@@ -86,7 +86,8 @@ the local review requires both files to be updated: the agent writes them from
 merge base of `origin/main`:
 
 - **App bundle or fingerprint changed**: builds the Release app and runs the
-  full native suite on iOS, and on Android when an emulator is available.
+  full native suite on iOS, and on Android when an AVD is available. Shared
+  code counts only when the app imports it (`mobile-closure.mjs`).
 - **Only the share receptor changed**: runs only
   `testing/e2e/mobile/mobile-saved-page/share-url-from-browser.e2e.ts`. The
   share receptor is the web code that receives a shared item,
@@ -105,3 +106,9 @@ reruns. The review needs an isolated E2E namespace
 `OPENROUTER_API_KEY` in its `provider-keys.env` and a current web build, plus
 an iPhone simulator. When something is missing it fails and prints the
 command that fixes it.
+
+Reviews of several worktrees can run at the same time. Each one leases its own
+device (`mobile-device-lease.mjs`), boots it and shuts it down at the end. It
+never takes a device that is already booted, because another review, T3 Code or
+a person may use it. `MEMEX_MOBILE_REVIEW_IOS_DEVICE_ID` names one to use
+anyway.
