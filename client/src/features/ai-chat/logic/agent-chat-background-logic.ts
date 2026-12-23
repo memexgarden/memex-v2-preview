@@ -40,7 +40,6 @@ type AgentChatBackgroundDeps = BackgroundModuleDeps & {
   preferencesStorage: AgentChatPreferencesStorage;
 };
 
-/** The citations in the assistant messages that the thread did not bring. */
 function getCitationIds(
   entities: ContentEntity[],
   loadedEntityIds: ReadonlySet<string>,

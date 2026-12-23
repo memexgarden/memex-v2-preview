@@ -31,7 +31,6 @@ const OTHER_MODEL: AiRuntimeModel = {
   isDefault: false,
 };
 
-/** Answers at once until `hold`. After it, each call waits for `held`. */
 function createHeldRead<T>(answer: T) {
   const held = Promise.withResolvers<T>();
   const asked = Promise.withResolvers<void>();

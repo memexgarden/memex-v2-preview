@@ -188,10 +188,6 @@ export async function startAIChatView(ctx: AIChatInitializationContext) {
   }
 }
 
-/**
- * Stops the reads of an account that signs out or changes, and reads again for
- * the next account. Reads that start before the first sign-in continue.
- */
 function watchChatAccount(ctx: AIChatInitializationContext): void {
   let accountChanged = trackAccount(ctx);
   ctx.registerCleanup(

@@ -453,7 +453,6 @@ export async function setupChatStreamLifecycleTest(options?: {
     streams,
     cancelledExecutionIds,
     getThreadCalls,
-    /** The signal of each request that the chat sent for this call. */
     signalsOf: (call: string) =>
       rpcSignals
         .filter((request) => request.call === call)
