@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type {
@@ -17,15 +18,14 @@ export interface ViewsRouteOperationCore {
   setState: (updates: Partial<ViewsRouteState>) => void;
   executeTask: (
     name: TaskName<ViewsRouteState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
-  /** Runs a write after the earlier writes; a closed route still finishes it. */
+  /** Runs a write after the earlier writes, then an open route loads the views again. A closed route still finishes the write. */
   runQueuedMutation: (
     name: TaskName<ViewsRouteState>,
-    task: () => Promise<void>,
+    task: () => Effect.Effect<void, unknown>,
   ) => Promise<void>;
   confirm: (message: string) => Promise<boolean>;
-  loadViews: (options: { force?: boolean }) => Promise<void>;
   discardCreateModal: () => void;
   handleOpenViewActionRequest: () => void;
   /** Counts the share modal opens and closes, so a late result can see that its modal is gone. */
