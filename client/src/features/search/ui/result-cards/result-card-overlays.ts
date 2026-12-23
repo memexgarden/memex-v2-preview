@@ -1,7 +1,4 @@
-import type {
-  CardMouseEvent as MouseEvent,
-  CardTouchEvent as TouchEvent,
-} from "./shell-event-types";
+import type { CardMouseEvent as MouseEvent } from "./shell-event-types";
 import {
   lazyResultCardActionMenu,
   lazyResultCardMobileActionSheet,
@@ -26,8 +23,6 @@ export interface ResultCardOverlaysContext extends Pick<
 
 /** Opens and closes the action menu, the template editor and the mobile action sheet of a result card. */
 export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
-  let mobileSheetTouchStartY: number | null = null;
-
   const closeActionMenu = () => {
     ctx.commitState({ isActionMenuOpen: false });
   };
@@ -96,11 +91,7 @@ export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
   };
 
   const closeMobileActionSheet = () => {
-    ctx.commitState({
-      isMobileActionSheetOpen: false,
-      mobileSheetDragOffset: 0,
-    });
-    mobileSheetTouchStartY = null;
+    ctx.commitState({ isMobileActionSheetOpen: false });
   };
 
   const openMobileActionSheet = () => {
@@ -112,10 +103,7 @@ export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
         );
       });
     }
-    ctx.commitState({
-      mobileSheetDragOffset: 0,
-      isMobileActionSheetOpen: true,
-    });
+    ctx.commitState({ isMobileActionSheetOpen: true });
   };
 
   /**
@@ -132,31 +120,6 @@ export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
     }
   };
 
-  const handleMobileSheetTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    mobileSheetTouchStartY = event.touches[0]?.clientY ?? null;
-  };
-
-  const handleMobileSheetTouchMove = (event: TouchEvent<HTMLDivElement>) => {
-    const currentY = event.touches[0]?.clientY;
-    if (mobileSheetTouchStartY == null || currentY == null) {
-      return;
-    }
-
-    ctx.setState({
-      mobileSheetDragOffset: Math.max(0, currentY - mobileSheetTouchStartY),
-    });
-  };
-
-  const handleMobileSheetTouchEnd = () => {
-    if (ctx.getState().mobileSheetDragOffset > 90) {
-      closeMobileActionSheet();
-      return;
-    }
-
-    ctx.setState({ mobileSheetDragOffset: 0 });
-    mobileSheetTouchStartY = null;
-  };
-
   return {
     closeActionMenu,
     openTemplateEditor,
@@ -167,9 +130,6 @@ export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
     closeMobileActionSheet,
     openMobileActionSheet,
     handleMobileSheetBackdropPointerDown,
-    handleMobileSheetTouchStart,
-    handleMobileSheetTouchMove,
-    handleMobileSheetTouchEnd,
   };
 }
 

@@ -39,7 +39,6 @@ export class ResultCardShellLogic extends Logic<
   });
 
   setActionMenuTriggerElement = this.parts.elements.setActionMenuTriggerElement;
-  setUnsortedPillElement = this.parts.elements.setUnsortedPillElement;
   setFirstTagPillElement = this.parts.elements.setFirstTagPillElement;
   setContentElement = this.parts.elements.setContentElement;
   setTextContentElement = this.parts.elements.setTextContentElement;
@@ -56,9 +55,6 @@ export class ResultCardShellLogic extends Logic<
   openActionMenu = this.parts.overlays.openActionMenu;
   closeMobileActionSheet = this.parts.overlays.closeMobileActionSheet;
   openMobileActionSheet = this.parts.overlays.openMobileActionSheet;
-  handleMobileSheetTouchStart = this.parts.overlays.handleMobileSheetTouchStart;
-  handleMobileSheetTouchMove = this.parts.overlays.handleMobileSheetTouchMove;
-  handleMobileSheetTouchEnd = this.parts.overlays.handleMobileSheetTouchEnd;
   updateResolvedTagPickerTarget = this.parts.tags.updateResolvedTagPickerTarget;
   syncTagRowLayout = this.parts.tags.syncTagRowLayout;
   closeTagPicker = this.parts.tags.closeTagPicker;

@@ -41,15 +41,6 @@ export interface CardKeyboardEvent<
   shiftKey: boolean;
 }
 
-export interface CardTouchEvent<
-  T extends EventTarget = EventTarget,
-> extends CardSyntheticEvent<T> {
-  touches: {
-    readonly length: number;
-    readonly [index: number]: { readonly clientY: number } | undefined;
-  };
-}
-
 export interface CardDragEvent<
   T extends EventTarget = EventTarget,
 > extends CardMouseEvent<T> {

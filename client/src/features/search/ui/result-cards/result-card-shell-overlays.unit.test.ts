@@ -131,29 +131,6 @@ describe("action menu and editors of a card", () => {
   });
 });
 
-describe("action sheet of a card", () => {
-  it("follows a downward swipe and closes after more than 90 px", async () => {
-    const { logic } = await mountResultCard();
-    const touch = (clientY: number) => ({ touches: [{ clientY }] }) as never;
-    const swipe = (distance: number) => {
-      logic.handleMobileSheetTouchStart(touch(100));
-      logic.handleMobileSheetTouchMove(touch(100 + distance));
-      const offset = logic.state.mobileSheetDragOffset;
-      logic.handleMobileSheetTouchEnd();
-      expect(logic.state.mobileSheetDragOffset).toBe(0);
-      return offset;
-    };
-    logic.openMobileActionSheet();
-    expect(swipe(-20)).toBe(0);
-    expect(swipe(90)).toBe(90);
-    expect(logic.state.isMobileActionSheetOpen).toBe(true);
-    expect(swipe(91)).toBe(91);
-    expect(logic.state.isMobileActionSheetOpen).toBe(false);
-    logic.handleMobileSheetTouchMove(touch(300));
-    expect(logic.state.mobileSheetDragOffset).toBe(0);
-  });
-});
-
 describe("tag row of a card", () => {
   /** Reports the size of each observed element at once and until it is unobserved, as the browser does. */
   const stubResizeObserver = (heights: Map<Element, number>) => {
