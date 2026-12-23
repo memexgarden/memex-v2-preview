@@ -1,3 +1,12 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import {
+  cacheRead,
+  runCacheRead,
+  startCacheRead,
+  type PendingCacheRead,
+} from "@/features/core/utils/cache-read";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
@@ -7,7 +16,12 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIPublicProfilesControllerDeps = Pick<
   GlobalUIPartDeps,
-  "bgModules" | "getSignal" | "getState" | "services" | "setSharedState"
+  | "bgModules"
+  | "getSignal"
+  | "getState"
+  | "reportContentProcessingError"
+  | "services"
+  | "setSharedState"
 >;
 
 /**
@@ -27,6 +41,7 @@ export class GlobalUIPublicProfilesController {
 
   private currentUserPublicProfileHydratedUserId: string | null = null;
   private currentUserPublicProfileHydration: {
+    request: LatestRequest;
     userId: string;
     promise: Promise<PublicUserProfile | null>;
   } | null = null;
@@ -109,15 +124,38 @@ export class GlobalUIPublicProfilesController {
   }
   private pendingPublicUserProfileRequests = new Map<
     string,
-    Promise<Record<string, PublicUserProfile>>
+    PendingCacheRead<void>
   >();
+
+  private cancelCurrentProfile(): void {
+    this.currentUserPublicProfileHydration?.request.cancel();
+    this.currentUserPublicProfileHydration = null;
+    this.currentUserPublicProfileHydratedUserId = null;
+  }
+
+  cancelPendingReads(): void {
+    this.cancelCurrentProfile();
+    for (const read of new Set(this.pendingPublicUserProfileRequests.values()))
+      read.cancel();
+    this.pendingPublicUserProfileRequests.clear();
+  }
 
   /** Records the user whose public profile the boot bundle hydrated. */
   setCurrentUserPublicProfileHydratedUserId(userId: string): void {
+    this.cancelCurrentProfile();
     this.currentUserPublicProfileHydratedUserId = userId;
   }
 
-  hydrateCurrentUserPublicProfile = async (options?: {
+  hydrateCurrentUserPublicProfile = (options?: {
+    force?: boolean;
+    signal?: AbortSignal;
+  }): Promise<PublicUserProfile | null> =>
+    runCacheRead(
+      cacheRead(() => this.readCurrentProfile(options)),
+      options?.signal,
+    );
+
+  private readCurrentProfile = async (options?: {
     force?: boolean;
   }): Promise<PublicUserProfile | null> => {
     const userId = this.state.user?.id?.trim();
@@ -158,68 +196,68 @@ export class GlobalUIPublicProfilesController {
       return this.state.publicUserProfilesById[userId] ?? null;
     }
 
-    const hydration: {
-      userId: string;
-      promise: Promise<PublicUserProfile | null>;
-    } = {
-      userId,
-      promise: Promise.resolve(null),
-    };
-
-    const promise = Promise.resolve()
-      .then(() =>
-        fetchCurrentPublicProfile.call(this.deps.bgModules.userProfile),
-      )
-      .then((profile) => {
-        if (this.signal.aborted || this.state.user?.id?.trim() !== userId) {
-          return null;
-        }
-
-        if (profile?.userId.trim() === userId) {
-          this.currentUserPublicProfileHydratedUserId = userId;
-          this.applyCurrentUserPublicProfile(profile);
-          this.deps.setSharedState({
-            currentUserPublicProfileLoadState: "success",
-            currentUserPublicProfileLoadError: null,
-          });
-        } else {
-          this.deps.setSharedState({
-            currentUserPublicProfileLoadState: "error",
-            currentUserPublicProfileLoadError:
-              "Current user public profile was not found",
-          });
-        }
-
-        return profile;
-      })
-      .catch((error) => {
-        if (this.signal.aborted || this.state.user?.id?.trim() !== userId) {
-          return null;
-        }
-        this.deps.setSharedState({
-          currentUserPublicProfileLoadState: "error",
-          currentUserPublicProfileLoadError:
-            error instanceof Error ? error.message : String(error),
-        });
-        this.deps.services.logger.error(
-          "Failed to hydrate current user public profile",
-          { error },
-        );
-        return this.state.publicUserProfilesById[userId] ?? null;
-      })
-      .finally(() => {
-        if (this.currentUserPublicProfileHydration === hydration) {
-          this.currentUserPublicProfileHydration = null;
-        }
-      });
-
-    hydration.promise = promise;
-    this.currentUserPublicProfileHydration = hydration;
+    this.cancelCurrentProfile();
+    const request = new LatestRequest(this.signal);
+    const signal = request.start();
     this.deps.setSharedState({
       currentUserPublicProfileLoadState: "running",
       currentUserPublicProfileLoadError: null,
     });
-
+    let result: PublicUserProfile | null = null;
+    const promise = runTask({
+      name: "currentUserPublicProfileLoad",
+      deps: this.deps,
+      signal,
+      task: () =>
+        cacheRead(() =>
+          fetchCurrentPublicProfile.call(this.deps.bgModules.userProfile),
+        ).pipe(
+          Effect.map((profile) => {
+            if (signal.aborted || this.state.user?.id.trim() !== userId) return;
+            if (profile?.userId.trim() !== userId) {
+              this.deps.setSharedState({
+                currentUserPublicProfileLoadState: "error",
+                currentUserPublicProfileLoadError:
+                  "Current user public profile was not found",
+              });
+              return;
+            }
+            result = profile;
+            this.currentUserPublicProfileHydratedUserId = userId;
+            this.applyCurrentUserPublicProfile(profile);
+            if (signal.aborted) return;
+            this.deps.setSharedState({
+              currentUserPublicProfileLoadState: "success",
+              currentUserPublicProfileLoadError: null,
+            });
+          }),
+        ),
+    })
+      .then((outcome) => {
+        if (signal.aborted || this.state.user?.id.trim() !== userId)
+          return null;
+        if (outcome.kind === "error" || outcome.kind === "defect") {
+          if (outcome.kind === "error") {
+            this.deps.reportContentProcessingError(
+              outcome.error,
+              "global-ui-state:current-user-profile",
+            );
+          }
+          this.deps.setSharedState({
+            currentUserPublicProfileLoadState: "error",
+            currentUserPublicProfileLoadError: outcome.message,
+          });
+          return this.state.publicUserProfilesById[userId] ?? null;
+        }
+        return result;
+      })
+      .finally(() => {
+        request.cancel();
+        if (this.currentUserPublicProfileHydration?.request === request) {
+          this.currentUserPublicProfileHydration = null;
+        }
+      });
+    this.currentUserPublicProfileHydration = { userId, request, promise };
     return promise;
   };
 
@@ -281,91 +319,86 @@ export class GlobalUIPublicProfilesController {
 
   clearPublicUserProfileCache = (userId?: string): void => {
     const normalizedUserId = userId?.trim();
+    const pending = this.pendingPublicUserProfileRequests;
+    const clearCurrent =
+      !normalizedUserId || this.state.user?.id.trim() === normalizedUserId;
+    const profiles = { ...this.state.publicUserProfilesById };
     if (!normalizedUserId) {
-      this.deps.setSharedState({
-        publicUserProfilesById: {},
-      });
-      this.pendingPublicUserProfileRequests.clear();
-      return;
+      this.cancelPendingReads();
+    } else {
+      if (clearCurrent) this.cancelCurrentProfile();
+      delete profiles[normalizedUserId];
+      const read = pending.get(normalizedUserId);
+      pending.delete(normalizedUserId);
+      if (read && ![...pending.values()].includes(read)) read.cancel();
     }
-
-    const nextProfilesById = {
-      ...this.state.publicUserProfilesById,
-    };
-    delete nextProfilesById[normalizedUserId];
-    this.pendingPublicUserProfileRequests.delete(normalizedUserId);
     this.deps.setSharedState({
-      publicUserProfilesById: nextProfilesById,
+      publicUserProfilesById: normalizedUserId ? profiles : {},
+      ...(clearCurrent
+        ? {
+            currentUserPublicProfileLoadState: "pristine" as const,
+            currentUserPublicProfileLoadError: null,
+          }
+        : {}),
     });
   };
 
-  loadPublicUserProfileById = async (
+  loadPublicUserProfileById = (
     userId: string,
+    viewer?: AbortSignal,
   ): Promise<PublicUserProfile | null> => {
-    const normalizedUserId = userId.trim();
-    if (!normalizedUserId) {
-      return null;
-    }
-
-    const cachedProfile = this.state.publicUserProfilesById[normalizedUserId];
-    if (cachedProfile) {
-      return cachedProfile;
-    }
-
-    const pendingRequest =
-      this.pendingPublicUserProfileRequests.get(normalizedUserId);
-    if (pendingRequest) {
-      const profiles = await pendingRequest;
-      if (this.signal.aborted) return null;
-      return profiles[normalizedUserId] ?? null;
-    }
-
-    await this.loadPublicUserProfilesByIds([normalizedUserId]);
-    if (this.signal.aborted) return null;
-    return this.state.publicUserProfilesById[normalizedUserId] ?? null;
-  };
-
-  loadPublicUserProfilesByIds = async (userIds: string[]): Promise<void> => {
-    const normalizedUserIds = [
-      ...new Set(userIds.map((userId) => userId.trim())),
-    ].filter((userId) => userId.length > 0);
-    const pendingRequests = normalizedUserIds
-      .map((userId) => this.pendingPublicUserProfileRequests.get(userId))
-      .filter((request) => request != null);
-    const missingUserIds = normalizedUserIds.filter(
-      (userId) =>
-        this.state.publicUserProfilesById[userId] == null &&
-        !this.pendingPublicUserProfileRequests.has(userId),
+    const id = userId.trim();
+    return runCacheRead(
+      this.loadProfiles([id]).pipe(
+        Effect.map(() => this.state.publicUserProfilesById[id] ?? null),
+      ),
+      viewer,
     );
-
-    if (missingUserIds.length === 0) {
-      await Promise.all(pendingRequests);
-      return;
-    }
-
-    if (this.signal.aborted) return;
-    const request = this.deps.bgModules.pageInteractions
-      .getUserProfilesByIds({
-        userIds: missingUserIds,
-      })
-      .then((result) => {
-        if (!this.signal.aborted) {
-          this.cachePublicUserProfiles(Object.values(result.profilesByUserId));
-        }
-        return result.profilesByUserId;
-      })
-      .finally(() => {
-        for (const userId of missingUserIds) {
-          if (this.pendingPublicUserProfileRequests.get(userId) === request) {
-            this.pendingPublicUserProfileRequests.delete(userId);
-          }
-        }
-      });
-
-    for (const userId of missingUserIds) {
-      this.pendingPublicUserProfileRequests.set(userId, request);
-    }
-
-    await Promise.all([...pendingRequests, request]);
   };
+
+  loadPublicUserProfilesByIds = (
+    userIds: string[],
+    viewer?: AbortSignal,
+  ): Promise<void> => runCacheRead(this.loadProfiles(userIds), viewer);
+
+  private loadProfiles(userIds: string[]) {
+    return Effect.gen({ self: this }, function* () {
+      const pending = this.pendingPublicUserProfileRequests;
+      const waits = new Set<PendingCacheRead<void>>();
+      const missing: string[] = [];
+      for (const id of new Set(userIds.map((userId) => userId.trim()))) {
+        if (!id || this.state.publicUserProfilesById[id]) continue;
+        const read = pending.get(id);
+        if (read) waits.add(read);
+        else missing.push(id);
+      }
+      if (missing.length) {
+        const read: PendingCacheRead<void> = startCacheRead(
+          cacheRead(() =>
+            this.deps.bgModules.pageInteractions.getUserProfilesByIds({
+              userIds: missing,
+            }),
+          ).pipe(
+            Effect.map(({ profilesByUserId }) => {
+              const profiles = Object.values(profilesByUserId).filter(
+                (profile) => pending.get(profile.userId.trim()) === read,
+              );
+              this.cachePublicUserProfiles(profiles);
+            }),
+          ),
+          this.signal,
+        );
+        for (const id of missing) pending.set(id, read);
+        read.promise = read.promise.finally(() => {
+          for (const id of missing) {
+            if (pending.get(id) === read) pending.delete(id);
+          }
+        });
+        waits.add(read);
+      }
+      yield* cacheRead(() =>
+        Promise.all([...waits].map((read) => read.promise)),
+      );
+    });
+  }
 }

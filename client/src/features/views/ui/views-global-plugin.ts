@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { createReader } from "@/features/core/logic/global-reader";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
@@ -54,6 +56,7 @@ export class ViewsGlobalPlugin extends LogicPlugin<
     loadState: TaskState,
     loadError: string | null = null,
   ): void {
+    if (loadState === "pristine") this.loadViewsPromise = null;
     this.setState({ views, loadState, loadError });
   }
 
@@ -115,31 +118,46 @@ export class ViewsGlobalPlugin extends LogicPlugin<
     }
 
     const signal = this.signal;
-    const loadPromise = (async () => {
-      // A reload keeps loaded views in `success` until the new ones
-      // replace them.
-      if (this.state.loadState !== "success") {
-        this.setState({ loadState: "running", loadError: null });
-      }
+    // A reload keeps loaded views in `success` until the new ones
+    // replace them.
+    if (this.state.loadState !== "success") {
+      this.setState({ loadState: "running", loadError: null });
+    }
 
-      try {
-        const resources =
-          await this.deps.loadLibraryResourcesIntoGlobalCache(options);
-        const output = {
-          views: resources.views,
-          tagEntities: resources.tags,
-        };
-        if (signal.aborted) return output;
-        this.cacheReferencedTags(output.tagEntities);
+    const loadPromise: Promise<ListViewsOutput> = runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.result(
+          cacheRead(() =>
+            this.deps.loadLibraryResourcesIntoGlobalCache(options),
+          ),
+        );
+        if (this.loadViewsPromise !== loadPromise) {
+          return yield* Effect.fail(
+            Result.isFailure(result)
+              ? result.failure
+              : new DOMException("Library changed", "AbortError"),
+          );
+        }
+        if (Result.isSuccess(result)) {
+          const resources = result.success;
+          const output = {
+            views: resources.views,
+            tagEntities: resources.tags,
+          };
+          if (signal.aborted) return output;
+          this.cacheReferencedTags(output.tagEntities);
 
-        this.setState({
-          loadState: "success",
-          loadError: null,
-          views: output.views,
-        });
+          this.setState({
+            loadState: "success",
+            loadError: null,
+            views: output.views,
+          });
 
-        return output;
-      } catch (error) {
+          return output;
+        }
+        const error = result.failure;
+        if (error instanceof Error && error.name === "AbortError")
+          return yield* Effect.fail(error);
         if (this.isExpectedLoggedOutLoadError(error)) {
           // Without a user there are no views.
           const emptyOutput = { views: [], tagEntities: [] };
@@ -152,19 +170,22 @@ export class ViewsGlobalPlugin extends LogicPlugin<
           return emptyOutput;
         }
 
-        if (signal.aborted) throw error;
+        // The library owner has already reported its own failure.
+        if (this.state.loadState === "error") return yield* Effect.fail(error);
         this.setState({
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
-        this.deps.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Error loading views: " + (error as Error).message,
-        });
-        throw error;
-      }
-    })();
+        if (!signal.aborted) {
+          this.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "yellow",
+            message: "Error loading views: " + (error as Error).message,
+          });
+        }
+        return yield* Effect.fail(error);
+      }),
+    );
 
     this.loadViewsPromise = loadPromise;
 
