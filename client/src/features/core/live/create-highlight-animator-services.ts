@@ -9,6 +9,9 @@ export const createHighlightAnimatorServices = (): {
   proxy: HighlightProxyServiceInterface;
   exportMedia: HighlightExportMediaServiceInterface;
 } => ({
-  proxy: new HighlightProxyService({ fetch: globalThis.fetch }),
+  proxy: new HighlightProxyService({
+    // The browser refuses a fetch that is called on another object.
+    fetch: globalThis.fetch.bind(globalThis),
+  }),
   exportMedia: new HighlightExportMediaService(),
 });
