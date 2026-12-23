@@ -1,0 +1,43 @@
+import type { FC, ReactNode } from "react";
+import { cn } from "@/features/core/ui/coss/lib/utils";
+import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
+import { useLogic } from "@/features/core/logic/use-logic";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ObsidianSidebarEmbedBridgeServiceInterface } from "../../services/types";
+import { ObsidianSidebarLogic } from "./logic";
+export const ObsidianHostedDashboardSurface: FC<{
+  bridgeService: ObsidianSidebarEmbedBridgeServiceInterface;
+  children: ReactNode;
+}> = ({ bridgeService, children }) => {
+  const context = useUIContext();
+  const websiteInputs1: ConstructorParameters<
+    typeof ObsidianSidebarLogic
+  >[0]["initialInputs"] = {
+    bridgeService,
+    context,
+  };
+  const globalState = useLogicState(context.globalLogic);
+  const colorTheme = globalState.colorTheme;
+  const { state } = useLogic({
+    LogicClass: ObsidianSidebarLogic,
+    deps: {},
+    inputs: websiteInputs1,
+  });
+  return (
+    <div
+      data-theme={state.bridgeTheme ?? colorTheme}
+      className={cn(
+        "h-screen w-screen overflow-hidden bg-background",
+        undefined,
+      )}
+    >
+      {state.authSessionError && (
+        <Alert variant="error">
+          <AlertDescription>{state.authSessionError}</AlertDescription>
+        </Alert>
+      )}
+      {children}
+    </div>
+  );
+};

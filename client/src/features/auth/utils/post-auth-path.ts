@@ -1,5 +1,5 @@
 import {
-  AUTH_PATH,
+  isSafePostAuthPath,
   NEXT_PATH_PARAM,
   PENDING_CHECKOUT_OFFER_PARAM,
 } from "../types";
@@ -18,15 +18,6 @@ interface NavigationStateLike {
     pathname?: string;
     search?: string;
   };
-}
-function isSafePostAuthPath(path: string | null | undefined): path is string {
-  return (
-    typeof path === "string" &&
-    path.startsWith("/") &&
-    !path.startsWith("//") &&
-    path !== AUTH_PATH &&
-    !path.startsWith(`${AUTH_PATH}?`)
-  );
 }
 function normalizeTwitterHandle(
   value: string | null | undefined,
@@ -56,14 +47,6 @@ export function getPostAuthPath(params: {
   return fallbackPath;
 }
 /**
- * Returns `next` if it passes the path text check, or null otherwise.
- * Validate the resolved origin separately before using the path for navigation.
- */
-export function getSafePostAuthNextPath(search?: string): string | null {
-  const nextPath = new URLSearchParams(search ?? "").get(NEXT_PATH_PARAM);
-  return isSafePostAuthPath(nextPath) ? nextPath : null;
-}
-/**
  * `target` (a path or an absolute URL) with `next` set to `nextPath`, so the
  * page there can send the account on after it is done.
  */
@@ -85,9 +68,6 @@ export function buildPostAuthFallbackPath(search?: string): string {
   });
   const nextSearch = params.toString();
   return `${DASHBOARD_PATH}${nextSearch ? `?${nextSearch}` : ""}`;
-}
-export function getPendingCheckoutVariantId(search?: string): string | null {
-  return new URLSearchParams(search ?? "").get(PENDING_CHECKOUT_VARIANT_PARAM);
 }
 export function extractTwitterPreviewHandleFromPostAuthPath(
   path: string | null | undefined,

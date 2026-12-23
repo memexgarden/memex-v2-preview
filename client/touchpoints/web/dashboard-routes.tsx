@@ -42,9 +42,11 @@ const SharedResourceInvitePage = lazy(() =>
   })),
 );
 const ObsidianHostedDashboardSurface = lazy(() =>
-  import("./features/obsidian-sidebar-embed/ui").then((m) => ({
-    default: m.ObsidianHostedDashboardSurface,
-  })),
+  import("@/features/app-runtime/ui/obsidian-hosted-dashboard-surface").then(
+    (m) => ({
+      default: m.ObsidianHostedDashboardSurface,
+    }),
+  ),
 );
 /**
  * A signed-out visit goes to the auth page before the platform starts. A

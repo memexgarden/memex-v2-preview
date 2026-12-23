@@ -16,12 +16,12 @@ import {
   getOAuthAuthorizeRouteState,
   OAuthConnectorConsent,
   OAuthConnectorRequestError,
-} from "./features/auth/ui/oauth-connector-consent";
+} from "@/features/auth/ui/oauth-connector-consent";
 import {
-  ConnectInstanceConsent,
   ConnectInstanceFrame,
   ConnectInstanceInvalidLink,
-} from "./features/auth/ui/connect-instance-consent";
+} from "@/features/auth/ui/connect-instance-consent";
+import { ConnectInstanceConsent } from "@/features/app-runtime/ui/connect-instance-consent";
 import {
   buildObsidianProtocolCallbackUrl,
   isObsidianAuthFlow,
@@ -34,8 +34,8 @@ import {
   isLandingDemoSignupConversionSearch,
   setLandingDemoConversionUserId,
 } from "@/features/demo-mode/utils/config";
-import { OAuthRelayService } from "./features/auth/services/oauth-relay-service";
-import { SignInLinkService } from "./features/auth/services/sign-in-link-service";
+import { OAuthRelayService } from "@/features/auth/services/oauth-relay-service";
+import { SignInLinkService } from "@/features/auth/services/sign-in-link-service";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -48,9 +48,9 @@ import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobi
 import { websiteSessionBackground } from "./website-session";
 
 const AuthPage = lazy(() => import("@/features/app-runtime/ui/auth-page"));
-const oauthRelayService = new OAuthRelayService(
-  globalThis.fetch.bind(globalThis),
-);
+const oauthRelayService = new OAuthRelayService({
+  fetch: globalThis.fetch.bind(globalThis),
+});
 const signInLinkService = new SignInLinkService();
 const authPageRouteHandoffs: AuthPageRouteHandoffs = {
   buildObsidianCallbackUrl: ({ accessToken, refreshToken, search }) =>
