@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -17,6 +18,7 @@ type GlobalUIEntitlementsControllerDeps = Pick<
   | "getSignal"
   | "getState"
   | "hideFullScreenOverlay"
+  | "hideUpgradeStatusOverlay"
   | "services"
   | "setSharedState"
   | "showFullScreenOverlay"
@@ -24,6 +26,26 @@ type GlobalUIEntitlementsControllerDeps = Pick<
   | "showUpgradeStatusOverlay"
   | "showUpgradeSuccessOverlay"
 >;
+
+type EntitlementsRefreshParams = {
+  previousEntitlements?: UsageEntitlement | null;
+  requireCredits?: boolean;
+  requireChange?: boolean;
+  timeoutMs?: number;
+  intervalMs?: number;
+};
+
+type UpgradeFlowParams = {
+  source: string;
+  /** False when the caller shows the loading and success states itself. */
+  showResultOverlay?: boolean;
+};
+
+class AccountChangedError extends Error {
+  constructor() {
+    super("The account changed while its credits were loading");
+  }
+}
 
 /**
  * Keeps the usage entitlements of the signed-in user: the credit checks, the
@@ -40,7 +62,10 @@ export class GlobalUIEntitlementsController {
     return this.deps.getSignal();
   }
 
-  private activeUpgradeFlow: Promise<UpgradeFlowResult> | null = null;
+  private activeUpgradeFlow: {
+    userId: string | undefined;
+    result: Promise<UpgradeFlowResult>;
+  } | null = null;
 
   resolveNextEntitlementsForUser(
     user: UserDoc | null,
@@ -156,64 +181,106 @@ export class GlobalUIEntitlementsController {
     );
   }
 
-  refreshEntitlementsOnce = async (): Promise<UsageEntitlement | null> => {
-    const signal = this.signal;
-    const entitlements =
-      this.getCurrentEntitlements() ??
-      (await this.deps.bgModules.auth.getCachedCurrentUser())?.entitlements ??
-      null;
-    this.setUserEntitlementsState(entitlements);
-    if (signal.aborted) return entitlements;
-    await this.deps.bgModules.auth.setCurrentUserEntitlementsInMemory(
-      entitlements,
-    );
-    return entitlements;
-  };
+  /** False once another account signs in while work for `userId` waits. */
+  private isCurrentAccount(userId: string | undefined): boolean {
+    return this.state.user?.id === userId;
+  }
 
-  refreshEntitlementsFromSourceOfTruth = async (params?: {
-    previousEntitlements?: UsageEntitlement | null;
-    requireCredits?: boolean;
-    requireChange?: boolean;
-    timeoutMs?: number;
-    intervalMs?: number;
-  }): Promise<UsageEntitlement | null> => {
-    const previousEntitlements =
-      params?.previousEntitlements ?? this.getCurrentEntitlements();
-    const requireCredits = params?.requireCredits ?? false;
-    const requireChange = params?.requireChange ?? false;
-    const timeoutMs = params?.timeoutMs ?? 15000;
-    const intervalMs = params?.intervalMs ?? 500;
-    const startedAt = Date.now();
+  refreshEntitlementsOnce = (): Promise<UsageEntitlement | null> =>
+    Effect.runPromise(this.refreshEntitlementsOnceEffect());
 
-    while (Date.now() - startedAt <= timeoutMs) {
-      const entitlements =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this refresh completes the user's purchase, so it polls to the end after cleanup.
-        await this.deps.bgModules.entitlements.getEntitlements();
-      this.setUserEntitlementsState(entitlements);
+  private refreshEntitlementsOnceEffect(): Effect.Effect<
+    UsageEntitlement | null,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.signal;
+      const userId = this.state.user?.id;
+      let entitlements = this.getCurrentEntitlements();
+      if (!entitlements) {
+        const cachedUser = yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.auth.getCachedCurrentUser(),
+          catch: (error) => error,
+        });
+        if (!this.isCurrentAccount(userId)) {
+          return this.getCurrentEntitlements();
+        }
+        entitlements = cachedUser?.entitlements ?? null;
+      }
+      const currentEntitlements = entitlements;
+      this.setUserEntitlementsState(currentEntitlements);
+      if (signal.aborted) return currentEntitlements;
+      yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.auth.setCurrentUserEntitlementsInMemory(
+            currentEntitlements,
+          ),
+        catch: (error) => error,
+      });
+      return currentEntitlements;
+    });
+  }
 
-      const changeSatisfied =
-        !requireChange ||
-        this.didEntitlementsChange(previousEntitlements, entitlements);
-      const creditsSatisfied =
-        !requireCredits || this.hasCreditsRemaining(entitlements);
+  refreshEntitlementsFromSourceOfTruth = (
+    params?: EntitlementsRefreshParams,
+  ): Promise<UsageEntitlement | null> =>
+    Effect.runPromise(this.refreshFromSourceOfTruthEffect(params));
 
-      if (changeSatisfied && creditsSatisfied) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this stores the entitlements of the user's purchase, so it must finish after cleanup.
-        await this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements);
-        return entitlements;
+  // Rule W: this refresh completes the user's purchase, so it takes no signal
+  // and polls to the end after cleanup. Only an account change stops it.
+  private refreshFromSourceOfTruthEffect(
+    params?: EntitlementsRefreshParams,
+  ): Effect.Effect<UsageEntitlement | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = this.state.user?.id;
+      const previousEntitlements =
+        params?.previousEntitlements ?? this.getCurrentEntitlements();
+      const requireCredits = params?.requireCredits ?? false;
+      const requireChange = params?.requireChange ?? false;
+      const timeoutMs = params?.timeoutMs ?? 15000;
+      const intervalMs = params?.intervalMs ?? 500;
+      const startedAt = Date.now();
+
+      while (Date.now() - startedAt <= timeoutMs) {
+        const entitlements = yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.entitlements.getEntitlements(),
+          catch: (error) => error,
+        });
+        if (!this.isCurrentAccount(userId)) {
+          return yield* Effect.fail(new AccountChangedError());
+        }
+        this.setUserEntitlementsState(entitlements);
+
+        const changeSatisfied =
+          !requireChange ||
+          this.didEntitlementsChange(previousEntitlements, entitlements);
+        const creditsSatisfied =
+          !requireCredits || this.hasCreditsRemaining(entitlements);
+
+        if (changeSatisfied && creditsSatisfied) {
+          yield* Effect.tryPromise({
+            try: () =>
+              this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements),
+            catch: (error) => error,
+          });
+          return entitlements;
+        }
+
+        yield* Effect.sleep(intervalMs);
+        if (!this.isCurrentAccount(userId)) {
+          return yield* Effect.fail(new AccountChangedError());
+        }
       }
 
-      await new Promise<void>((resolve) => setTimeout(resolve, intervalMs));
-    }
+      return yield* Effect.fail(
+        new Error("Timed out waiting for entitlements to refresh"),
+      );
+    });
+  }
 
-    throw new Error("Timed out waiting for entitlements to refresh");
-  };
-
-  requestUpgradeFlow = async (params: {
-    source: string;
-    /** False when the caller shows the loading and success states itself. */
-    showResultOverlay?: boolean;
-  }): Promise<UpgradeFlowResult> => {
+  requestUpgradeFlow = async (
+    params: UpgradeFlowParams,
+  ): Promise<UpgradeFlowResult> => {
     const { upgradeFlow } = this.deps.services;
     if (!upgradeFlow.hasNativePurchases()) {
       this.deps.showFullScreenOverlay("add-credits");
@@ -224,155 +291,196 @@ export class GlobalUIEntitlementsController {
       };
     }
 
-    if (this.activeUpgradeFlow) {
-      return this.activeUpgradeFlow;
+    const userId = this.state.user?.id;
+    if (this.activeUpgradeFlow && this.activeUpgradeFlow.userId === userId) {
+      return this.activeUpgradeFlow.result;
     }
 
-    const previousEntitlements = this.getCurrentEntitlements();
-    const shouldShowSyncOverlay =
-      params.source === "action-gate" || params.source === "shared-url-import";
-    const upgradePromise = (async () => {
-      const result = await upgradeFlow.requestUpgradeFlow({
-        source: params.source,
-        userId: this.state.user?.id,
-      });
-
-      if (
-        (result.status === "purchased" || result.status === "restored") &&
-        this.state.hasAuthSession
-      ) {
-        let syncedEntitlements =
-          this.getCurrentEntitlements() ?? previousEntitlements;
-        let syncMobilePurchaseError: unknown = null;
-
-        try {
-          const syncedMobilePurchase =
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user bought credits, so the purchase sync must finish after cleanup.
-            await this.deps.bgModules.entitlements.syncMobilePurchase();
-          const shouldTrustSyncedEntitlement =
-            syncedMobilePurchase.outcome === "up_to_date" ||
-            syncedMobilePurchase.outcome === "transferred";
-
-          // Transitional outcomes can contain stale snapshots while
-          // backend transfer/webhook propagation is still in flight.
-          if (
-            shouldTrustSyncedEntitlement &&
-            syncedMobilePurchase.entitlement
-          ) {
-            await this.syncEntitlementsState(syncedMobilePurchase.entitlement);
-          }
-
-          syncedEntitlements =
-            (shouldTrustSyncedEntitlement
-              ? syncedMobilePurchase.entitlement
-              : null) ?? this.getCurrentEntitlements();
-          const didSyncCredits =
-            shouldTrustSyncedEntitlement &&
-            this.didEntitlementsChange(
-              previousEntitlements,
-              syncedEntitlements,
-            ) &&
-            this.hasCreditsRemaining(syncedEntitlements);
-
-          if (didSyncCredits) {
-            if (params.showResultOverlay !== false) {
-              await this.deps.showUpgradeSuccessOverlay(
-                this.getTotalUsageBalanceMicros(syncedEntitlements),
-              );
-            }
-            return result;
-          }
-        } catch (error) {
-          syncMobilePurchaseError = error;
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase sync runs to the end after cleanup, so its failure is still logged.
-          this.deps.services.logger.error(
-            "Failed to sync mobile purchase directly",
-            { error },
-          );
-        }
-
-        if (params.showResultOverlay === false) {
-          return result;
-        }
-
-        if (!shouldShowSyncOverlay) {
-          void this.refreshEntitlementsFromSourceOfTruth({
-            previousEntitlements: syncedEntitlements ?? previousEntitlements,
-            requireChange: true,
-            requireCredits: true,
-            timeoutMs: 30000,
-          })
-            .then((refreshedEntitlements) =>
-              this.deps.showUpgradeSuccessOverlay(
-                this.getTotalUsageBalanceMicros(refreshedEntitlements),
-              ),
-            )
-            .catch((error) => {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase refresh runs to the end after cleanup, so its failure is still logged.
-              this.deps.services.logger.error(
-                "Failed to refresh entitlements after mobile upgrade",
-                { error: syncMobilePurchaseError ?? error },
-              );
-            });
-
-          return result;
-        }
-
-        this.deps.showUpgradeStatusOverlay("syncing");
-
-        try {
-          const refreshedEntitlements =
-            await this.refreshEntitlementsFromSourceOfTruth({
-              previousEntitlements: syncedEntitlements ?? previousEntitlements,
-              requireChange: true,
-              requireCredits: true,
-              timeoutMs: 30000,
-            });
-          await this.deps.showUpgradeSuccessOverlay(
-            this.getTotalUsageBalanceMicros(refreshedEntitlements),
-          );
-        } catch (error) {
-          const syncErrorMessage =
-            syncMobilePurchaseError instanceof Error
-              ? syncMobilePurchaseError.message
-              : syncMobilePurchaseError != null
-                ? String(syncMobilePurchaseError)
-                : null;
-          const errorMessage =
-            error instanceof Error
-              ? error.message
-              : "Failed to refresh entitlements";
-
-          await this.deps.showUpgradeErrorOverlay(
-            syncErrorMessage == null
-              ? errorMessage
-              : `${syncErrorMessage}. ${errorMessage}`,
-          );
-
-          return {
-            ...result,
-            status: "error" as const,
-            error:
-              syncErrorMessage == null
-                ? errorMessage
-                : `${syncErrorMessage}. ${errorMessage}`,
-          };
-        }
-      }
-
-      return result;
-    })();
-
-    this.activeUpgradeFlow = upgradePromise;
+    const activeFlow = {
+      userId,
+      result: Effect.runPromise(this.nativeUpgradeEffect(params, userId)),
+    };
+    this.activeUpgradeFlow = activeFlow;
 
     try {
-      return await upgradePromise;
+      return await activeFlow.result;
     } finally {
-      if (this.activeUpgradeFlow === upgradePromise) {
+      if (this.activeUpgradeFlow === activeFlow) {
         this.activeUpgradeFlow = null;
       }
     }
   };
+
+  // Rule W: the user bought credits, so this work takes no signal and finishes
+  // after cleanup. After an account change the store still completes the
+  // purchase for its buyer, but nothing here may touch the next account.
+  private nativeUpgradeEffect(
+    params: UpgradeFlowParams,
+    userId: string | undefined,
+  ): Effect.Effect<UpgradeFlowResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const previousEntitlements = this.getCurrentEntitlements();
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.services.upgradeFlow.requestUpgradeFlow({
+            source: params.source,
+            userId,
+          }),
+        catch: (error) => error,
+      });
+      if (
+        (result.status !== "purchased" && result.status !== "restored") ||
+        !this.state.hasAuthSession ||
+        !this.isCurrentAccount(userId)
+      ) {
+        return result;
+      }
+
+      const entitlementsBeforeSync =
+        this.getCurrentEntitlements() ?? previousEntitlements;
+      const sync = yield* Effect.result(
+        this.syncPurchaseEffect({ params, userId, previousEntitlements }),
+      );
+      const syncError = Result.isFailure(sync) ? sync.failure : null;
+      if (syncError != null) {
+        this.deps.services.logger.error(
+          "Failed to sync mobile purchase directly",
+          { error: syncError },
+        );
+      }
+      if (
+        !this.isCurrentAccount(userId) ||
+        params.showResultOverlay === false ||
+        (Result.isSuccess(sync) && sync.success.isComplete)
+      ) {
+        return result;
+      }
+
+      const showRefreshedCredits = this.refreshFromSourceOfTruthEffect({
+        previousEntitlements: Result.isSuccess(sync)
+          ? (sync.success.entitlements ?? previousEntitlements)
+          : entitlementsBeforeSync,
+        requireChange: true,
+        requireCredits: true,
+        timeoutMs: 30000,
+      }).pipe(
+        Effect.flatMap((entitlements) => this.showCreditsEffect(entitlements)),
+      );
+
+      const waitsForCredits =
+        params.source === "action-gate" ||
+        params.source === "shared-url-import";
+      if (!waitsForCredits) {
+        void Effect.runPromise(
+          showRefreshedCredits.pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                if (error instanceof AccountChangedError) return;
+                this.deps.services.logger.error(
+                  "Failed to refresh entitlements after mobile upgrade",
+                  { error: syncError ?? error },
+                );
+              }),
+            ),
+          ),
+        );
+        return result;
+      }
+
+      this.deps.showUpgradeStatusOverlay("syncing");
+      return yield* showRefreshedCredits.pipe(
+        Effect.as(result),
+        Effect.catch((error) =>
+          error instanceof AccountChangedError
+            ? Effect.sync(() => {
+                this.deps.hideUpgradeStatusOverlay();
+                return result;
+              })
+            : this.showRefreshFailureEffect({ result, error, syncError }),
+        ),
+      );
+    });
+  }
+
+  /** Applies the synced credits. Complete when they show the purchase. */
+  private syncPurchaseEffect({
+    params,
+    userId,
+    previousEntitlements,
+  }: {
+    params: UpgradeFlowParams;
+    userId: string | undefined;
+    previousEntitlements: UsageEntitlement | null;
+  }): Effect.Effect<
+    { isComplete: boolean; entitlements: UsageEntitlement | null },
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const { outcome, entitlement } = yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.entitlements.syncMobilePurchase(),
+        catch: (error) => error,
+      });
+      if (!this.isCurrentAccount(userId)) {
+        return { isComplete: false, entitlements: null };
+      }
+      // Transitional outcomes can contain stale snapshots while
+      // backend transfer/webhook propagation is still in flight.
+      const isTrusted = outcome === "up_to_date" || outcome === "transferred";
+      if (isTrusted && entitlement) {
+        yield* Effect.tryPromise({
+          try: () => this.syncEntitlementsState(entitlement),
+          catch: (error) => error,
+        });
+      }
+
+      const entitlements =
+        (isTrusted ? entitlement : null) ?? this.getCurrentEntitlements();
+      const isComplete =
+        isTrusted &&
+        this.isCurrentAccount(userId) &&
+        this.didEntitlementsChange(previousEntitlements, entitlements) &&
+        this.hasCreditsRemaining(entitlements);
+      if (isComplete && params.showResultOverlay !== false) {
+        yield* this.showCreditsEffect(entitlements);
+      }
+      return { isComplete, entitlements };
+    });
+  }
+
+  private showCreditsEffect(
+    entitlements: UsageEntitlement | null,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.showUpgradeSuccessOverlay(
+          this.getTotalUsageBalanceMicros(entitlements),
+        ),
+      catch: (error) => error,
+    });
+  }
+
+  private showRefreshFailureEffect({
+    result,
+    error,
+    syncError,
+  }: {
+    result: UpgradeFlowResult;
+    error: unknown;
+    syncError: unknown;
+  }): Effect.Effect<UpgradeFlowResult, unknown> {
+    const refreshMessage =
+      error instanceof Error ? error.message : "Failed to refresh entitlements";
+    const syncMessage =
+      syncError instanceof Error ? syncError.message : syncError;
+    const message =
+      syncMessage == null
+        ? refreshMessage
+        : `${String(syncMessage)}. ${refreshMessage}`;
+    return Effect.tryPromise({
+      try: () => this.deps.showUpgradeErrorOverlay(message),
+      catch: (overlayError) => overlayError,
+    }).pipe(Effect.as({ ...result, status: "error" as const, error: message }));
+  }
 
   ensureCreditsOrPromptUpgrade = async (params: {
     source: string;
@@ -384,7 +492,11 @@ export class GlobalUIEntitlementsController {
       };
     }
 
+    const userId = this.state.user?.id;
     const upgradeResult = await this.requestUpgradeFlow(params);
+    if (!this.isCurrentAccount(userId)) {
+      return { allowed: false, reason: "cancelled", upgradeResult };
+    }
     if (
       (upgradeResult.status === "purchased" ||
         upgradeResult.status === "restored") &&
