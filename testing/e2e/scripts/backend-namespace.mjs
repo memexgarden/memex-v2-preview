@@ -38,6 +38,7 @@ import {
   primaryCheckoutProgramCache,
   programCachePath,
 } from "./primary-checkout.mjs";
+import { ecoPerformanceEnv } from "./namespace-performance.mjs";
 import { namespaceSeedStatus, seedNamespace } from "./seed-namespace.mjs";
 import {
   restoreSnapshot,
@@ -235,6 +236,9 @@ async function writeOverrides({ home, offset }) {
     // `node --watch` on workers or provider-runtime.
     "MEMEX_LAUNCHER_DISABLE_WATCH=true",
     "MEMEX_LAUNCHER_SMALL_WAL=true",
+    // Several namespaces run at once on one Mac, each with little data.
+    // provider-keys.env can still override a value.
+    ...Object.entries(await ecoPerformanceEnv()).map(([k, v]) => `${k}=${v}`),
     ...Object.entries(namespacePorts(offset)).map(([k, v]) => `${k}=${v}`),
     `MEMEX_PUBLIC_ORIGIN=${origin}`,
     `MEMEX_WEB_PORT=${serverPort}`,
