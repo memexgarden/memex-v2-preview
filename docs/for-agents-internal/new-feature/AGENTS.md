@@ -20,6 +20,11 @@ For a new feature, a new content type, and for an implementation plan.
 6. A new content type follows the
    [content type checklist](../adding-content-types-checklist.mdx) from its
    first step.
+7. Any action that a person can do in Memex may also be offered to MCP
+   clients, if we want to add it. This permits an action and does not require
+   one. Set `external` in the
+   [action list](../../../common/src/features/core/utils/agent-actions/agent-action-tree-entries.ts)
+   and keep the scopes, approval, feature flag and account checks of the action.
 
 ## Read when it applies
 
