@@ -195,6 +195,33 @@ describe("AuthBackgroundLogic sign-in link", () => {
     },
   );
 
+  it("keeps the stored profile when cleanup cancels a session read", async () => {
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+    });
+    const account = authUser(LOCAL_LANDING_DEMO_OWNER_USER_ID);
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+      cachedUser: userDoc(account.uid),
+    });
+    const release = t.hold("auth.restoreLinkedExtensionSession");
+    const cancelled = expect(t.logic.initialize()).rejects.toBeInstanceOf(
+      InitializationCancelledError,
+    );
+    await settle();
+    const profile = expect(
+      t.logic.hydrateCurrentUserProfile(),
+    ).rejects.toBeInstanceOf(DOMException);
+    await t.logic.cleanup();
+    await Promise.all([cancelled, profile]);
+    release();
+    await settle();
+    expect(t.cachedUser()?.id).toBe(account.uid);
+    expect(t.events).toEqual([]);
+  });
+
   it("restores on the web app before it reports no session", async () => {
     vi.stubGlobal("window", {
       location: { origin, href: `${origin}/`, pathname: "/", search: "" },

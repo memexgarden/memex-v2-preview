@@ -59,7 +59,7 @@ export async function startAuthSession(
     if (signal.aborted) return;
     if (!readSignal.aborted) {
       initialAuthReadSucceeded = false;
-      authSession.setAuthUser(null);
+      authSession.failInitialRead();
       logger.error("Failed to read current auth user during auth bootstrap", {
         error,
       });
@@ -156,11 +156,13 @@ export async function getCurrentAuthUser(
       readAuthUserAfterInitialLinkRestore(context),
       signal,
     );
-    return signal.aborted ? (authSession.authUser ?? null) : user;
+    if (!signal.aborted) return user;
   } catch (error) {
-    if (signal.aborted) return authSession.authUser ?? null;
-    throw error;
+    if (!signal.aborted) throw error;
   }
+  // Cleanup leaves the session unknown, which does not mean signed out.
+  if (authSession.authUser === undefined) throw signal.reason;
+  return authSession.authUser;
 }
 
 /**

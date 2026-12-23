@@ -39,18 +39,20 @@ export async function hydrateCurrentUser(
   authUser: AuthUser | null,
 ): Promise<UserDoc | null> {
   const { currentUser, authSession } = context;
-  const signal = authSession.accountSignal;
   const nextAuthUserId = authUser?.uid ?? null;
+  const signal = authSession.profileSignal(nextAuthUserId);
   const pendingHydration = currentUser.getPendingHydrationFor(nextAuthUserId);
   if (pendingHydration) {
     return pendingHydration;
   }
-  const hydration = runRpcRead(runHydration(context, authUser), signal).catch(
-    (error) => {
-      if (signal.aborted) return null;
-      throw error;
-    },
-  );
+  const hydration = runRpcRead(
+    runHydration(context, authUser, signal),
+    signal,
+  ).catch((error) => {
+    // Cleanup leaves the session unknown; the caller must not read a sign-out.
+    if (signal.aborted && authSession.authUser !== undefined) return null;
+    throw error;
+  });
   currentUser.startHydration(nextAuthUserId, hydration);
   const release = () => currentUser.endHydration(hydration);
   signal.addEventListener("abort", release, { once: true });
@@ -65,11 +67,34 @@ export async function hydrateCurrentUser(
 function runHydration(
   context: HydrationContext,
   authUser: AuthUser | null,
+  signal: AbortSignal,
 ): Effect.Effect<UserDoc | null, unknown> {
-  const { auth, logger, isWebApp, currentUser, userInitialization, events } =
-    context;
+  const {
+    auth,
+    authSession,
+    logger,
+    isWebApp,
+    currentUser,
+    userInitialization,
+    events,
+  } = context;
   const call = <A>(work: () => Promise<A>) =>
     Effect.tryPromise({ try: work, catch: (error) => error });
+  const commit = (user: UserDoc | null, sessionUser: AuthUser | null) =>
+    Effect.gen(function* () {
+      currentUser.setUser(user);
+      currentUser.setHydratedAuthUserId(
+        user || sessionUser == null ? (sessionUser?.uid ?? null) : undefined,
+      );
+      yield* call(() => currentUser.persist());
+      // A deleted account's own sign-out leaves nobody signed in.
+      if (signal.aborted && (user || authSession.authUser)) return;
+      events.emitDetached({
+        type: "authStateChanged",
+        user,
+        hasAuthSession: sessionUser != null,
+      });
+    });
   return Effect.gen(function* () {
     if (currentUser.isHydratedFor(authUser?.uid ?? null)) {
       const cached = currentUser.user;
@@ -117,6 +142,7 @@ function runHydration(
           isCachedCurrentUserStale(context, authUser, restoredUser),
         ))
       ) {
+        if (signal.aborted) return null;
         currentUser.setHydratedAuthUserId(authUser.uid);
         events.emitDetached({
           type: "authStateChanged",
@@ -170,10 +196,11 @@ function runHydration(
           );
         }
       }).pipe(
+        // The sign-out event of the deleted account interrupts this load.
         Effect.catch((error) =>
           Effect.gen(function* () {
             const cleared = yield* call(() =>
-              clearDeletedAccountSessionIfNeeded(context, error).catch(
+              clearDeletedAccountSessionIfNeeded(context, error, signal).catch(
                 (signOutError) => {
                   logger.error("Failed to clear deleted-account auth session", {
                     error: signOutError,
@@ -185,24 +212,17 @@ function runHydration(
             logger.error("Failed to initialize user for auth session", {
               error,
             });
+            const sessionUserId = authSession.authUser?.uid ?? authUser.uid;
+            if (cleared && sessionUserId === authUser.uid) {
+              yield* commit(null, null);
+            }
             return cleared;
-          }),
+          }).pipe(Effect.uninterruptible),
         ),
       );
-      if (clearedDeletedAccount) effectiveAuthUser = null;
+      if (clearedDeletedAccount) return null;
     }
-    currentUser.setUser(user);
-    currentUser.setHydratedAuthUserId(
-      user || effectiveAuthUser == null
-        ? (effectiveAuthUser?.uid ?? null)
-        : undefined,
-    );
-    yield* call(() => currentUser.persist());
-    events.emitDetached({
-      type: "authStateChanged",
-      user,
-      hasAuthSession: effectiveAuthUser != null,
-    });
+    yield* commit(user, effectiveAuthUser);
     return user;
   });
 }
@@ -210,11 +230,14 @@ function runHydration(
 async function clearDeletedAccountSessionIfNeeded(
   { auth, currentUser }: Pick<AuthOperationContext, "auth" | "currentUser">,
   error: unknown,
+  signal: AbortSignal,
 ): Promise<boolean> {
   if (!isDeletedAccountError(error)) {
     return false;
   }
   await currentUser.clear();
+  // Another account signed in, and the sign-out would end its session.
+  if (signal.aborted) return false;
   await auth.signOut();
   return true;
 }

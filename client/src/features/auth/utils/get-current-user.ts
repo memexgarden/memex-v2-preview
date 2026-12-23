@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -8,7 +10,10 @@ import {
 } from "./hydrate-current-user";
 import type { AuthOperationContext } from "./operation-context";
 import { isCachedCurrentUserStale, readUserDoc } from "./read-user-doc";
-import { withUserHydrationTimeout } from "./user-hydration-timeout";
+import {
+  withUserHydrationTimeout,
+  withUserHydrationTimeoutEffect,
+} from "./user-hydration-timeout";
 
 export async function getCurrentUser(
   context: HydrationContext,
@@ -67,16 +72,29 @@ export async function refreshCurrentUser(
   context: HydrationContext,
   openIfNotLoggedIn = false,
 ): Promise<UserDoc | null> {
-  const { auth, currentUser } = context;
+  const { auth, authSession, currentUser } = context;
   const authUser = await auth.getCurrentUser();
   if (!authUser) {
     await clearSignedOutUser(context, openIfNotLoggedIn);
     return null;
   }
-  const user = await withUserHydrationTimeout(
-    readUserDoc(context, authUser),
-    "Auth user profile refresh",
-  );
+  const signal = authSession.profileSignal(authUser.uid);
+  let user: UserDoc | null;
+  try {
+    user = await runRpcRead(
+      withUserHydrationTimeoutEffect(
+        Effect.tryPromise({
+          try: () => readUserDoc(context, authUser),
+          catch: (error) => error,
+        }),
+        "Auth user profile refresh",
+      ),
+      signal,
+    );
+  } catch (error) {
+    if (!signal.aborted || authSession.authUser === undefined) throw error;
+    return refreshCurrentUser(context, openIfNotLoggedIn);
+  }
   if (user) {
     currentUser.setUser(user);
     currentUser.setHydratedAuthUserId(authUser.uid);
