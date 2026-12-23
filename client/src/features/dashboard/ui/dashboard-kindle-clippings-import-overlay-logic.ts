@@ -1,8 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
-import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
 
 type LandingLogic = InstanceType<KindleClippingsToolModule["LandingLogic"]>;
 
@@ -31,6 +31,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
   DashboardKindleClippingsImportOverlayLogicState
 > {
   private didProcess = false;
+  private submittedAt?: number;
 
   constructor(deps: {
     initialInputs: DashboardKindleClippingsImportOverlayLogicDependencies;
@@ -66,6 +67,8 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
   handleImport = async (): Promise<void> => {
     const landingState = this.currentInputs.landingState;
     if (
+      this.signal.aborted ||
+      this.submittedAt === this.currentInputs.manualImportStartedAt ||
       !landingState.parsed ||
       !landingState.canExport ||
       this.state.saveState === "running"
@@ -74,98 +77,108 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
     }
 
     const parsed = landingState.parsed;
-    await this.executeTask("save", async () => {
-      const signal = this.signal;
-      try {
-        const dashboardImport = await this.loadKindleDashboardImport();
-        const preparedImport = await dashboardImport.prepareDashboardImport({
-          savedAt: this.currentInputs.manualImportStartedAt,
-          manualImportStartedAt: this.currentInputs.manualImportStartedAt,
-          previousManualImportStartedAt:
-            this.currentInputs.previousManualImportStartedAt,
-          parsed,
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's import finishes also after the overlay closes.
-          bookMetadata: this.currentInputs.tool.getBookMetadataForStorage(
-            landingState.books,
-          ),
-        });
+    const inputs = this.currentInputs;
+    this.submittedAt = inputs.manualImportStartedAt;
+    const signal = this.signal;
+    const { globalLogic } = inputs.uiContext;
+    const userId = globalLogic.state.user?.id;
+    // The save finishes for its account. Another account must not see it.
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    const request = <A>(run: () => Promise<A>) =>
+      Effect.tryPromise({ try: run, catch: (error) => error });
+    const attempt = <A>(run: () => A) =>
+      Effect.try({ try: run, catch: (error) => error });
+    await this.executeTask("save", () =>
+      Effect.gen({ self: this }, function* () {
+        const dashboardImport = yield* request(() =>
+          inputs.uiContext.uiCapabilities.kindleImport.loadDashboardImport(),
+        );
+        const preparedImport = yield* request(() =>
+          dashboardImport.prepareDashboardImport({
+            savedAt: inputs.manualImportStartedAt,
+            manualImportStartedAt: inputs.manualImportStartedAt,
+            previousManualImportStartedAt: inputs.previousManualImportStartedAt,
+            parsed,
+            bookMetadata: inputs.tool.getBookMetadataForStorage(
+              landingState.books,
+            ),
+          }),
+        );
 
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the imported books go into the global content cache also after the overlay closes.
-        this.currentInputs.uiContext.globalLogic.addContentEntitiesAndReferencesToCache(
-          {
+        const skippedBooksMessage = yield* attempt(() => {
+          if (!isSameAccount()) return null;
+          globalLogic.addContentEntitiesAndReferencesToCache({
             entities: preparedImport.contentEntities,
             referencesByContentEntityId:
               preparedImport.referencesByContentEntityId,
-          },
-        );
-        const skippedBooksMessage = dashboardImport.formatSkippedBooksMessage(
-          preparedImport.skippedBooks,
-        );
+          });
+          return dashboardImport.formatSkippedBooksMessage(
+            preparedImport.skippedBooks,
+          );
+        });
         if (skippedBooksMessage) {
           this.emitMessage("yellow", skippedBooksMessage);
         }
 
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's import is saved also after the overlay closes.
-        await this.currentInputs.uiContext.globalLogic.runWithTabBlocking(() =>
-          dashboardImport.savePreparedDashboardImport({
-            importData: preparedImport,
-            cloudFunctions: {
-              callFunction: (_name, input) =>
-                this.currentInputs.uiContext.bgModules.pageInteractions.saveContentEntityBatch(
-                  input,
-                ),
-            },
-            contentLookup: {
-              getContentEntities: ({ contentIds }) =>
-                this.currentInputs.uiContext.bgModules.pageInteractions.getContentEntities(
-                  { contentIds },
-                ),
-            },
-          }),
+        yield* request(() =>
+          globalLogic.runWithTabBlocking(() =>
+            dashboardImport.savePreparedDashboardImport({
+              importData: preparedImport,
+              cloudFunctions: {
+                callFunction: (_name, input) =>
+                  inputs.uiContext.bgModules.pageInteractions.saveContentEntityBatch(
+                    input,
+                  ),
+              },
+              contentLookup: {
+                getContentEntities: ({ contentIds }) =>
+                  inputs.uiContext.bgModules.pageInteractions.getContentEntities(
+                    { contentIds },
+                  ),
+              },
+            }),
+          ),
         );
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached books get their saved state also after the overlay closes.
-        this.currentInputs.uiContext.globalLogic.addContentEntitiesToCache(
-          dashboardImport.updateDashboardImportContentEntitySaveState({
-            contentEntitiesById:
-              this.currentInputs.uiContext.globalLogic.state.contentEntities,
-            importContentEntityIds: preparedImport.importContentEntityIds,
-          }),
-        );
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the time of the saved import is stored also after the overlay closes, so the next import starts from it.
-        await this.currentInputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
-          this.currentInputs.manualImportStartedAt,
+        yield* attempt(() => {
+          if (!isSameAccount()) return;
+          globalLogic.addContentEntitiesToCache(
+            dashboardImport.updateDashboardImportContentEntitySaveState({
+              contentEntitiesById: globalLogic.state.contentEntities,
+              importContentEntityIds: preparedImport.importContentEntityIds,
+            }),
+          );
+        });
+        yield* request(() =>
+          inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
+            inputs.manualImportStartedAt,
+          ),
         );
         if (signal.aborted) return;
-        this.emitMessage("green", "Imported Kindle clippings into Memex.");
-        this.currentInputs.onClose();
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to import Kindle clippings.";
-        this.emitMessage("red", message);
-        throw new Error(message);
-      }
-    });
+        if (isSameAccount())
+          this.emitMessage("green", "Imported Kindle clippings into Memex.");
+        yield* attempt(() => inputs.onClose());
+      }).pipe(
+        Effect.mapError((error) => {
+          this.submittedAt = undefined;
+          inputs.uiContext.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Failed to import Kindle clippings",
+              errorClass: "yellow",
+            },
+          });
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Failed to import Kindle clippings.";
+          if (isSameAccount()) this.emitMessage("red", message);
+          return new Error(message, { cause: error });
+        }),
+        Effect.uninterruptible,
+      ),
+    );
   };
-
-  /** The import code loads only when the person imports. */
-  private async loadKindleDashboardImport(): Promise<KindleDashboardImportModule> {
-    const { uiContext } = this.currentInputs;
-    try {
-      return await uiContext.uiCapabilities.kindleImport.loadDashboardImport();
-    } catch (error) {
-      uiContext.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Failed to load the Kindle import",
-          errorClass: "yellow",
-        },
-      });
-      throw error;
-    }
-  }
 
   private emitMessage(
     errorCategory: "green" | "yellow" | "red",

@@ -2,11 +2,9 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
-  GetViewInput,
   GetViewOutput,
   JoinViewInput,
 } from "@app/common/features/views/types";
@@ -76,12 +74,7 @@ export class SharedViewWelcomeLogic extends Logic<
   }
 
   private readView(): Effect.Effect<void, unknown> {
-    const search: {
-      getView(
-        input: GetViewInput,
-        options: RpcCallOptions,
-      ): Promise<GetViewOutput>;
-    } = this.deps.bgModules.search;
+    const { search } = this.deps.bgModules;
     return cacheRead((signal) =>
       search.getView({ token: this.deps.token }, { signal }),
     ).pipe(

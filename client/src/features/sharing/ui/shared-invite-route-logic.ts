@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   GetSharedResourceOutput,
@@ -233,7 +237,7 @@ export class SharedInviteRouteLogic extends Logic<
 > {
   private ready = false;
 
-  private requestId = 0;
+  private readonly inviteRequest = new LatestRequest(() => this.signal);
 
   constructor(
     deps: SharedInviteRouteLogicDeps & {
@@ -248,7 +252,7 @@ export class SharedInviteRouteLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.ready = true;
-    void this.resolveInvite();
+    this.resolveInvite();
   }
 
   protected onInputsChange(previous: SharedInviteRouteLogicProps): void {
@@ -259,17 +263,12 @@ export class SharedInviteRouteLogic extends Logic<
       previous.searchString !== this.currentInputs.searchString ||
       previous.search !== this.currentInputs.search
     ) {
-      void this.resolveInvite();
+      this.resolveInvite();
     }
   }
 
-  protected async onCleanup(): Promise<void> {
-    this.requestId += 1;
-  }
-
-  private async resolveInvite(): Promise<void> {
-    const signal = this.signal;
-    const requestId = ++this.requestId;
+  private resolveInvite(): void {
+    const request = this.inviteRequest.start();
     this.setState({ errorMessage: null });
 
     if (!this.currentInputs.key) {
@@ -277,129 +276,107 @@ export class SharedInviteRouteLogic extends Logic<
       return;
     }
 
-    try {
-      const authUser = await this.deps.auth.getCurrentAuthUser();
-      if (signal.aborted || requestId !== this.requestId) {
-        return;
-      }
-
-      if (authUser) {
-        await this.resolveForAuthenticatedUser({ requestId, signal });
-      } else {
-        await this.resolveForAnonymousUser({ requestId, signal });
-      }
-    } catch (error) {
-      if (signal.aborted || requestId !== this.requestId) {
-        return;
-      }
-      const classified = classifySharedInviteError(error);
+    void runTask({
+      name: "resolveInvite",
+      deps: this.deps,
+      signal: request,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          const authUser = yield* cacheRead(() =>
+            this.deps.auth.getCurrentAuthUser(),
+          );
+          const path = yield* authUser
+            ? this.resolveForAuthenticatedUser()
+            : this.resolveForAnonymousUser();
+          if (request.aborted) return;
+          this.currentInputs.navigate(path, { replace: true });
+        }),
+    }).then((outcome) => {
+      if (request.aborted) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      const classified = classifySharedInviteError(outcome.error);
       if (!classified.isExpectedClientError) {
         this.deps.errorHandling.events.emitDetached({
           type: "captureError",
-          error,
+          error: outcome.error,
           options: {
             context: "Shared invite resolution failed",
             errorClass: "yellow",
           },
         });
       }
-      this.setState({
-        errorMessage: classified.message,
-      });
-    }
+      this.setState({ errorMessage: classified.message });
+    });
   }
 
-  private async resolveForAnonymousUser({
-    requestId,
-    signal,
-  }: {
-    requestId: number;
-    signal: AbortSignal;
-  }): Promise<void> {
-    if (SHARED_RESOURCE_INVITE_ID_PATTERN.test(this.currentInputs.key)) {
-      this.currentInputs.navigate(
-        this.currentInputs.buildAuthRedirectPath({
-          pathname: this.currentInputs.pathname,
+  private resolveForAnonymousUser(): Effect.Effect<string, unknown> {
+    const { key, pathname, searchString, buildAuthRedirectPath } =
+      this.currentInputs;
+    if (SHARED_RESOURCE_INVITE_ID_PATTERN.test(key)) {
+      return Effect.sync(() =>
+        buildAuthRedirectPath({ pathname, search: searchString }),
+      );
+    }
+    // The claim is a write, so a closed page or a new key does not stop it.
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => this.deps.auth.ensureAnonymousUserForSharedInvite({ key }),
+        catch: (error) => error,
+      }),
+    ).pipe(
+      Effect.map((claimed) =>
+        buildResolvedSharedInvitePath({
+          resolved: claimed.sharedInvite,
           search: this.currentInputs.searchString,
         }),
-        { replace: true },
-      );
-      return;
-    }
-
-    const claimed = await this.deps.auth.ensureAnonymousUserForSharedInvite({
-      key: this.currentInputs.key,
-    });
-    if (signal.aborted || requestId !== this.requestId) {
-      return;
-    }
-    this.currentInputs.navigate(
-      buildResolvedSharedInvitePath({
-        resolved: claimed.sharedInvite,
-        search: this.currentInputs.searchString,
-      }),
-      { replace: true },
+      ),
     );
   }
 
-  private async resolveForAuthenticatedUser({
-    requestId,
-    signal,
-  }: {
-    requestId: number;
-    signal: AbortSignal;
-  }): Promise<void> {
-    const resolved = await this.currentInputs.search.resolveSharedInvite({
-      key: this.currentInputs.key,
-    });
-    if (signal.aborted || requestId !== this.requestId) {
-      return;
-    }
-
-    if (resolved.kind === "public_resource") {
-      this.currentInputs.navigate(
-        buildResolvedSharedInvitePath({
+  private resolveForAuthenticatedUser(): Effect.Effect<string, unknown> {
+    const { key, search } = this.currentInputs;
+    return Effect.gen({ self: this }, function* () {
+      const resolved = yield* cacheRead(() =>
+        search.resolveSharedInvite({ key }),
+      );
+      if (resolved.kind === "public_resource") {
+        return buildResolvedSharedInvitePath({
           resolved,
           search: this.currentInputs.searchString,
+        });
+      }
+
+      // The claim is a write, so a closed page or a new key does not stop it.
+      const claimed = yield* Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () =>
+            search.claimSharedResourceInvite({ inviteId: resolved.inviteId }),
+          catch: (error) => error,
         }),
-        { replace: true },
       );
-      return;
-    }
+      const claimedResource = yield* cacheRead(() =>
+        search.getSharedResource({
+          sharedResourceId: claimed.sharedResourceId,
+        }),
+      ).pipe(Effect.orElseSucceed(() => null));
 
-    const claimed = await this.currentInputs.search.claimSharedResourceInvite({
-      inviteId: resolved.inviteId,
+      if (!claimedResource) {
+        return buildResolvedSharedInvitePath({
+          resolved,
+          claimedSharedResourceId: claimed.sharedResourceId,
+          search: this.currentInputs.searchString,
+        });
+      }
+      const claimedSearchParams = new URLSearchParams(
+        this.currentInputs.searchString,
+      );
+      claimedSearchParams.delete("key");
+      return buildSharedResourceOpenPath({
+        resource: claimedResource,
+        search: claimedSearchParams.toString()
+          ? `?${claimedSearchParams.toString()}`
+          : "",
+      });
     });
-    if (signal.aborted || requestId !== this.requestId) {
-      return;
-    }
-
-    const claimedResource = await this.currentInputs.search
-      .getSharedResource({ sharedResourceId: claimed.sharedResourceId })
-      .catch(() => null);
-    if (signal.aborted || requestId !== this.requestId) {
-      return;
-    }
-
-    const claimedSearchParams = new URLSearchParams(
-      this.currentInputs.searchString,
-    );
-    claimedSearchParams.delete("key");
-    const claimedSearch = claimedSearchParams.toString()
-      ? `?${claimedSearchParams.toString()}`
-      : "";
-    this.currentInputs.navigate(
-      claimedResource
-        ? buildSharedResourceOpenPath({
-            resource: claimedResource,
-            search: claimedSearch,
-          })
-        : buildResolvedSharedInvitePath({
-            resolved,
-            claimedSharedResourceId: claimed.sharedResourceId,
-            search: this.currentInputs.searchString,
-          }),
-      { replace: true },
-    );
   }
 }

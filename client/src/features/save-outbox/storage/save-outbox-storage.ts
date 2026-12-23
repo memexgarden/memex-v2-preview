@@ -157,12 +157,15 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
         const read = store.index("userId").getAll(params.userId);
         return () =>
           (read.result as QueuedSaveRequest[])
-            .filter(
-              (row) =>
+            .filter((row) => {
+              const annotationId = annotationIdOf(row);
+              return (
                 (row.publicOrigin == null ||
                   row.publicOrigin === params.publicOrigin) &&
-                annotationIdOf(row) === params.annotationId,
-            )
+                annotationId !== undefined &&
+                (params.annotationId ?? annotationId) === annotationId
+              );
+            })
             .sort((a, b) => b.createdAt - a.createdAt);
       });
     });

@@ -1,22 +1,37 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchBackgroundRemoteInterface } from "../logic/types";
 
+type SharedLinkRead =
+  | "executeSharedSearch"
+  | "listSharedLibraryEntryLinks"
+  | "listSharedNoteSourcesForContent"
+  | "listSharedResourceGrants"
+  | "listSharedSearchLinks"
+  | "listVisitedSharedSearchLinks";
+
+/**
+ * A read takes the signal of its RPC caller. The requests that record a visit
+ * to the link are not here, because they must finish.
+ */
+type SharedLinkReads = {
+  [Name in SharedLinkRead]: (
+    params: Parameters<SearchBackgroundRemoteInterface[Name]>[0],
+    signal: AbortSignal,
+  ) => ReturnType<SearchBackgroundRemoteInterface[Name]>;
+};
+
 type SharedLinkRequests = Pick<
   SearchBackgroundRemoteInterface,
+  | "resolveSharedInvite"
+  | "getSharedResource"
+  | "getSharedSearchScope"
   | "createSharedSearchScope"
   | "ensureSharedLibraryEntryLink"
   | "createSharedLibraryEntryInvite"
   | "claimSharedResourceInvite"
-  | "resolveSharedInvite"
-  | "getSharedResource"
-  | "executeSharedSearch"
-  | "getSharedSearchScope"
-  | "listSharedSearchLinks"
-  | "listSharedLibraryEntryLinks"
-  | "listSharedNoteSourcesForContent"
-  | "listSharedResourceGrants"
-  | "listVisitedSharedSearchLinks"
   | "deleteSharedSearchLink"
   | "deleteSharedLibraryEntryLink"
   | "deleteSharedResourceGrant"
@@ -25,7 +40,8 @@ type SharedLinkRequests = Pick<
   | "updateSharedLibraryEntryLinkPermission"
   | "deleteVisitedSharedSearchLink"
   | "updateVisitedSharedSearchLinkAlias"
->;
+> &
+  SharedLinkReads;
 
 /** Requests of the search module for shared links, invites and shared searches. */
 export const createSharedLinkRequests = (deps: {
@@ -55,52 +71,70 @@ export const createSharedLinkRequests = (deps: {
     deps.services.cloudFunctions.callFunction("resolve-shared-invite", params),
   getSharedResource: async (params) =>
     deps.services.cloudFunctions.callFunction("get-shared-resource", params),
-  executeSharedSearch: async (params) => {
-    const [user, response] = await Promise.all([
-      deps.services.auth.getCurrentUser(),
-      deps.services.cloudFunctions.callFunction(
-        "execute-shared-search",
-        params,
+  executeSharedSearch: (params, signal) =>
+    runRpcRead(
+      Effect.all(
+        [
+          Effect.tryPromise({
+            try: () => deps.services.auth.getCurrentUser(),
+            catch: (error) => error,
+          }),
+          Effect.tryPromise({
+            try: (requestSignal) =>
+              deps.services.cloudFunctions.callFunction(
+                "execute-shared-search",
+                params,
+                { signal: requestSignal },
+              ),
+            catch: (error) => error,
+          }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map(([user, response]) => ({
+          ...response,
+          referencedTags: hydrateCompactTagEntities(
+            response.referencedTags,
+            user?.uid,
+          ),
+        })),
       ),
-    ]);
-    return {
-      ...response,
-      referencedTags: hydrateCompactTagEntities(
-        response.referencedTags,
-        user?.uid,
-      ),
-    };
-  },
+      signal,
+    ),
   getSharedSearchScope: async (params) =>
     deps.services.cloudFunctions.callFunction(
       "get-shared-search-scope",
       params,
     ),
-  listSharedSearchLinks: async (params) =>
+  listSharedSearchLinks: (params, signal) =>
     deps.services.cloudFunctions.callFunction(
       "list-shared-search-links",
       params,
+      { signal },
     ),
-  listSharedLibraryEntryLinks: async (params) =>
+  listSharedLibraryEntryLinks: (params, signal) =>
     deps.services.cloudFunctions.callFunction(
       "list-shared-library-entry-links",
       params,
+      { signal },
     ),
-  listSharedNoteSourcesForContent: async (params) =>
+  listSharedNoteSourcesForContent: (params, signal) =>
     deps.services.cloudFunctions.callFunction(
       "list-shared-note-sources-for-content",
       params,
+      { signal },
     ),
-  listSharedResourceGrants: async (params) =>
+  listSharedResourceGrants: (params, signal) =>
     deps.services.cloudFunctions.callFunction(
       "list-shared-resource-grants",
       params,
+      { signal },
     ),
-  listVisitedSharedSearchLinks: async (params) =>
+  listVisitedSharedSearchLinks: (params, signal) =>
     deps.services.cloudFunctions.callFunction(
       "list-visited-shared-search-links",
       params,
-      { captureError: true },
+      { captureError: true, signal },
     ),
   deleteSharedSearchLink: async (params) =>
     deps.services.cloudFunctions.callFunction(

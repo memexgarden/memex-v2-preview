@@ -43,7 +43,7 @@ type SaveContext = Pick<OperationContext, "deps" | "events">;
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
-function reportFailure(
+export function reportFailure(
   deps: PageInteractionsBackgroundDeps,
   context: string,
   error: unknown,
