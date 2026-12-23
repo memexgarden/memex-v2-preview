@@ -14,6 +14,7 @@ import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
 } from "../utils/qdrant-search-types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import * as collections from "./qdrant-collection-storage";
 import {
   allowsPrivateHttp,
@@ -95,7 +96,9 @@ export class QdrantSearchStorage {
   }
 
   ensureCollection() {
-    return collections.ensureCollection(this.collection);
+    return runBoundaryEffect(
+      collections.ensureCollectionEffect(this.collection),
+    );
   }
 
   async upsertPoints(

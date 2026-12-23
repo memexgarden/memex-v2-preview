@@ -1,4 +1,5 @@
 import { getEnv } from "../../core/utils/env";
+import { QdrantHttpError } from "../utils/qdrant-http-error";
 import { record } from "../utils/qdrant-search-helpers";
 
 export interface QdrantConnection {
@@ -70,11 +71,7 @@ export async function requestQdrant(
       signal: controller.signal,
       redirect: "error",
     });
-    // Remote errors may echo query text or credentials. Keep errors safe for worker logs.
-    if (!response.ok)
-      throw new Error(
-        `Qdrant ${method} request failed with HTTP ${response.status}`,
-      );
+    if (!response.ok) throw new QdrantHttpError(method, response.status);
     if (textResponse) return await response.text();
     const envelope = record(await response.json(), "response envelope");
     if (envelope.status !== "ok" || !("result" in envelope))
