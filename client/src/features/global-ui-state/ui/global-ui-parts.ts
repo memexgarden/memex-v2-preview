@@ -140,6 +140,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.noteReferences.hasInFlightSourceContentSave(...args),
     hideFullScreenOverlay: (...args) =>
       parts.overlays.hideFullScreenOverlay(...args),
+    hideUpgradeStatusOverlay: (...args) =>
+      parts.overlays.hideUpgradeStatusOverlay(...args),
     hideSaveNotification: (...args) =>
       parts.saveNotification.hideSaveNotification(...args),
     incrementInFlightSourceContentSave: (...args) =>
