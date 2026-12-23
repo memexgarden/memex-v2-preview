@@ -110,6 +110,33 @@ describe("a new processing request", () => {
     ]);
   });
 
+  // Nothing dispatches auto tagging for a selector. A save creates the request
+  // before it knows the content type, so an open stage would never close.
+  test("of a selector save skips auto tagging from the payload type", async () => {
+    const selectorPayload = { data: { id: "selector", type: "selector" } };
+    const storage = createStorage({
+      findFailedRetryCandidate: [null, { id: "old", fetch_attempts: 1 }],
+      insertRequest: { id: "new" },
+      restartFailedFetch: { id: "old" },
+    });
+    const save = () =>
+      createContentProcessingRequest({
+        deps: storage.deps,
+        payload: selectorPayload,
+        retryFailedMatchingPayload: true,
+      });
+
+    await save();
+    await save();
+
+    expect(storage.inputsOf("insertRequest")).toMatchObject([
+      { auto_tagging_status: "skipped", auto_tagging_finished_at: time },
+    ]);
+    expect(storage.inputsOf("restartFailedFetch")).toMatchObject([
+      { patch: { auto_tagging_status: "skipped" } },
+    ]);
+  });
+
   test("restarts the failed request of the same item", async () => {
     const storage = createStorage({
       findFailedRetryCandidate: { id: "old", fetch_attempts: 2 },
@@ -182,7 +209,6 @@ describe("a retry of one failed request", () => {
       deps: storage.deps,
       request: request as never,
       userId: "user",
-      shouldSkipAutoTagging: false,
     });
 
   test("keeps the stored payload", async () => {
@@ -194,6 +220,19 @@ describe("a retry of one failed request", () => {
       patch: object;
     }[];
     expect(input!.patch).not.toHaveProperty("original_payload");
+  });
+
+  test("of a selector skips auto tagging", async () => {
+    const storage = createStorage({ restartFailedFetch: { id: "old" } });
+
+    await retry(
+      { ...failed, original_payload: { data: { type: "selector" } } },
+      storage,
+    );
+
+    expect(storage.inputsOf("restartFailedFetch")).toMatchObject([
+      { patch: { auto_tagging_status: "skipped" } },
+    ]);
   });
 
   test.each([

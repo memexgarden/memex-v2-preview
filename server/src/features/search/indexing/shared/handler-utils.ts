@@ -3,7 +3,6 @@ import type {
   IndexingHandlerResult,
   PendingEmbedding,
 } from "./types";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { triggerRegisteredFunctionBestEffort } from "../../../core/utils/internal-function-invocation";
 import {
   buildEmbeddingGenerationIssue,
@@ -16,11 +15,14 @@ import {
   type PersistSelectorChunksResult,
 } from "./selector-chunks";
 import type { SelectorChunkSpec } from "../../types";
-import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import {
+  recordNamedEntityIndexing,
+  startNamedEntityIndexing,
+  type RecordedNamedEntityIndexing,
+} from "./named-entity-indexing";
 
 const DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE = 25;
 const DEFAULT_PDF_EMBEDDING_MAX_ATTEMPTS = 5;
-const DEFAULT_NAMED_ENTITY_INDEXING_MAX_ATTEMPTS = 3;
 
 async function enqueuePdfEmbeddingJobs(params: {
   context: IndexingContext;
@@ -80,37 +82,6 @@ async function enqueuePdfEmbeddingJobs(params: {
   }
 }
 
-async function enqueueNamedEntityIndexingJob(params: {
-  context: IndexingContext;
-}): Promise<void> {
-  if (!params.context.effectiveUserId) {
-    return;
-  }
-
-  const isNamedEntityIndexingEnabled =
-    await params.context.deps.searchRuntimeWorkflow.isFeatureEnabledForUser(
-      {
-        storage: {
-          user: params.context.deps.storage.user,
-        },
-      },
-      params.context.effectiveUserId,
-      NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-    );
-
-  if (!isNamedEntityIndexingEnabled) {
-    return;
-  }
-
-  const indexingGenerationId = generateUUID();
-  await params.context.deps.storage.search.enqueueNamedEntityIndexingJob({
-    entityId: params.context.row.id,
-    userId: params.context.effectiveUserId,
-    indexingGenerationId,
-    maxAttempts: DEFAULT_NAMED_ENTITY_INDEXING_MAX_ATTEMPTS,
-  });
-}
-
 export async function runStandardIndexingHandler(
   context: IndexingContext,
   params: {
@@ -143,6 +114,7 @@ export async function runStandardIndexingHandler(
 
   let selectorBackedPendingEmbeddings = effectivePendingEmbeddings;
   let persistedSelectorChunks: PersistSelectorChunksResult | null = null;
+  let namedEntityIndexing: RecordedNamedEntityIndexing | null = null;
   const shouldQueueContentEmbeddingJobs =
     params.asyncEmbeddingsFunctionName === "process-content-embeddings" &&
     !context.skipEmbeddingsRequested &&
@@ -178,7 +150,7 @@ export async function runStandardIndexingHandler(
     await params.afterSelectorChunksPersisted?.({
       persistedSelectorChunks,
     });
-    await enqueueNamedEntityIndexingJob({ context });
+    namedEntityIndexing = await recordNamedEntityIndexing(context);
   }
 
   if (params.asyncEmbeddingsFunctionName) {
@@ -202,6 +174,7 @@ export async function runStandardIndexingHandler(
         );
       }
 
+      startNamedEntityIndexing(context, namedEntityIndexing);
       return {
         ftsUpdated: false,
         embeddingUpdated: false,
@@ -233,6 +206,7 @@ export async function runStandardIndexingHandler(
           }),
         );
 
+      startNamedEntityIndexing(context, namedEntityIndexing);
       return {
         ftsUpdated: false,
         embeddingUpdated: entityEmbeddingUpdated,
@@ -287,6 +261,7 @@ export async function runStandardIndexingHandler(
     );
   }
 
+  startNamedEntityIndexing(context, namedEntityIndexing);
   return {
     ftsUpdated: false,
     embeddingUpdated,

@@ -7,6 +7,10 @@ import type {
   PageInteractionsRuntimeWorkflow,
   TranscribeSavedContentMedia,
 } from "../../core/handlers/page-interactions-workflow-types";
+import type {
+  SaveContentBulkImportItemResult,
+  SaveContentBulkImportItemRun,
+} from "../utils/run-save-content-bulk-import-item";
 import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
 import type {
   SaveContentInput,
@@ -344,17 +348,9 @@ export interface SaveContentBatchLogicInterface {
     runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
   ): Promise<SaveContentBatchOutput>;
-  processQueuedSaveContentBulkImportItem(params: {
-    failStage: SaveBatchProcessingOperations["failStage"];
-    itemRequestId: string;
-    claimUserId?: string;
-    staleAfterMs: number;
-    saveContentEntityWithProcessingRequest: SaveQueuedItem;
-  }): Promise<{
-    claimed: boolean;
-    failed: boolean;
-    parentRequestId?: string;
-  }>;
+  processQueuedSaveContentBulkImportItem(
+    params: SaveContentBulkImportItemRun,
+  ): Promise<SaveContentBulkImportItemResult>;
   refreshSaveContentBulkImportParent(params: {
     operations: Pick<
       SaveBatchProcessingOperations,
@@ -377,7 +373,7 @@ export interface SaveContentBatchLogicInterface {
 
 export type SaveBatchQueueRuntime = Pick<
   SaveBatchProcessingOperations,
-  "createRequest" | "createQueuedChild" | "patchResult"
+  "createRequest" | "createQueuedChild" | "failStage" | "patchResult"
 > & {
   userId: FunctionHandlerDeps["userId"];
 };
@@ -460,6 +456,11 @@ export type SaveEnrichmentRuntime = SaveIndexingRuntime & {
 export type SaveIndexingRuntime = {
   userId: FunctionHandlerDeps["userId"];
   backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
+  /** Marks the request as live in every process while the work runs. */
+  holdRequest: <T>(
+    requestId: string | undefined,
+    work: () => Promise<T>,
+  ) => Promise<T>;
   indexContent: (
     payload: Parameters<PageInteractionsRuntimeWorkflow["indexContent"]>[0],
   ) => ReturnType<PageInteractionsRuntimeWorkflow["indexContent"]>;

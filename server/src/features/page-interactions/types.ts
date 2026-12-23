@@ -21,6 +21,9 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 
+export const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE =
+  "save-content-bulk-import-item";
+
 /** Why a page retrieval failed: decides whether the paid provider may retry it. */
 export type WebFetchFailureReason =
   | "not_found"
@@ -192,18 +195,9 @@ export type MediaTranscriptionQueueCreateRequest = (params: {
   resultPayload: Record<string, unknown>;
 }) => Promise<{ id: string }>;
 
-export type MediaTranscriptionQueueCompleteStage = (params: {
-  requestId: string;
-  stage: "fetch";
-  contentEntityId: string;
-  contentType: string;
-  resultPatch: Record<string, unknown>;
-}) => Promise<void>;
-
 export type MediaTranscriptionQueue = Pick<
   import("./logic/media-transcription-queue-logic").MediaTranscriptionQueueLogic,
-  | "ensureMediaTranscriptionProcessingRequests"
-  | "claimNextQueuedMediaTranscriptionRequest"
+  "ensureMediaTranscriptionProcessingRequests"
 >;
 
 export type PageRetrievalRequest = {

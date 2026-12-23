@@ -371,6 +371,7 @@ export async function saveContentEntityCore(params: {
         processingRequestId,
         promise: finalized,
       }),
+      processingRequestId,
       contentEntityId,
       contentType,
     });

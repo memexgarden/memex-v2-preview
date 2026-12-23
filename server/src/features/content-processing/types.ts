@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { ContentProcessingRequestRow } from "./storage/types";
 
@@ -150,7 +151,6 @@ export type ContentProcessingOperations = {
     deps: FunctionHandlerDeps;
     request: ContentProcessingRequestRow;
     userId: string;
-    shouldSkipAutoTagging: boolean;
   }) => Promise<void>;
   waitForContentProcessingStage: (params: {
     deps: FunctionHandlerDeps;
@@ -171,3 +171,15 @@ export type ContentProcessingStage =
 
 export type ContentProcessingOverallStatus =
   "queued" | "running" | "completed" | "failed";
+
+export type ContentProcessingRecoveryResult = {
+  unfinishedRequestCount: number;
+  resumedRequestCount: number;
+  failedRequestCount: number;
+  embeddedEntityCount: number;
+  failedEmbeddingEntityCount: number;
+};
+
+export interface ContentProcessingRecoveryLogicInterface {
+  recover(): Effect.Effect<ContentProcessingRecoveryResult, unknown>;
+}

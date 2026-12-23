@@ -392,26 +392,15 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     );
   }
 
-  listClaimableBulkImportItems(params: {
-    sources: string[];
-    limit: number;
-    parentRequestId?: string;
-    staleCutoff: string;
+  failQueuedBulkImportItems(params: {
+    parentRequestId: string;
+    source: string;
+    message: string;
   }) {
-    return contentProcessingRequests.listClaimableBulkImportItems(
+    return contentProcessingRequests.failQueuedBulkImportItems(
       this.deps.db,
       params,
     );
-  }
-
-  claimBulkImportItem(params: {
-    requestId: string;
-    userId?: string;
-    sources: string[];
-    staleCutoff: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-  }) {
-    return contentProcessingRequests.claimBulkImportItem(this.deps.db, params);
   }
 
   listMediaTranscriptionRequests(params: {
@@ -420,19 +409,6 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     userId?: string;
   }) {
     return contentProcessingRequests.listMediaTranscriptionRequests(
-      this.deps.db,
-      params,
-    );
-  }
-
-  claimMediaTranscriptionRequest(params: {
-    requestId: string;
-    overallStatus: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-    fetchAttempts: number;
-    expectedUpdatedAt?: string;
-  }) {
-    return contentProcessingRequests.claimMediaTranscriptionRequest(
       this.deps.db,
       params,
     );

@@ -8,46 +8,6 @@ const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
 );
 
 describe("content indexing work", () => {
-  test("merges running and enriched requests in creation order", async () => {
-    const request = (id: string, created_at: string) => ({
-      id,
-      content_entity_id: `page-${id}`,
-      content_type: "web",
-      user_id: "user-1",
-      created_at,
-    });
-    const { requests, result } = await runSearchStorage(
-      {
-        content_processing_requests: [
-          request("b", "2026-01-02"),
-          request("c", "2026-01-01"),
-          request("a", "2026-01-02"),
-        ],
-      },
-      (storage) =>
-        storage.listUnfinishedContentIndexingRequests({
-          updatedSince: "2026-01-01",
-          excludedSource: "import",
-          excludedSourcePattern: "import:%",
-        }),
-    );
-    expect(requests).toMatchInlineSnapshot(`
-      [
-        {
-          "request": "GET content_processing_requests?select=id,content_entity_id,content_type,user_id,created_at&overall_status=eq.running&updated_at=gte.2026-01-01&source=neq.import&source=not.like.import:%&content_entity_id=not.is.null&indexing_status=eq.running&order=created_at.asc,id.asc&offset=0&limit=500",
-        },
-        {
-          "request": "GET content_processing_requests?select=id,content_entity_id,content_type,user_id,created_at&overall_status=eq.running&updated_at=gte.2026-01-01&source=neq.import&source=not.like.import:%&content_entity_id=not.is.null&fetch_status=eq.completed&enrichment_status=in.(completed,skipped)&indexing_status=eq.pending&order=created_at.asc,id.asc&offset=0&limit=500",
-        },
-      ]
-    `);
-    expect((result as Array<{ id: string }>).map(({ id }) => id)).toEqual([
-      "c",
-      "a",
-      "b",
-    ]);
-  });
-
   test("lists running entities in batches and pending embeddings", async () => {
     const entityIds = Array.from(
       { length: 201 },
@@ -124,6 +84,27 @@ describe("content indexing work", () => {
         entityId: "page",
       }),
     ).rejects.toThrow("Embedding queue summary was not returned");
+  });
+
+  test("finds the saves that show a failed PDF embedding", async () => {
+    const { requests, result } = await runSearchStorage(
+      {
+        pdf_ingestion_jobs: [{ requestId: "started" }],
+        content_processing_requests: [{ id: "started" }, { id: "waiting" }],
+      },
+      (storage) => storage.listPdfProcessingRequestIds("pdf"),
+    );
+    expect(requests).toMatchInlineSnapshot(`
+      [
+        {
+          "request": "GET pdf_ingestion_jobs?select=requestId:options->>processing_request_id&content_entity_id=eq.pdf&order=created_at.desc&limit=1",
+        },
+        {
+          "request": "GET content_processing_requests?select=id&content_entity_id=eq.pdf&content_type=eq.pdf&overall_status=in.(queued,running)",
+        },
+      ]
+    `);
+    expect(result).toEqual(["started", "waiting"]);
   });
 
   test("runs the PDF embedding jobs of a document", async () => {

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntitySearchEvidence,
   NamedEntityKind,
@@ -346,11 +347,14 @@ export interface ProcessPdfEmbeddingsLogicInterface {
   execute(
     input: ProcessPdfEmbeddingsInput,
     request: PdfEmbeddingRequest,
-  ): Promise<{
-    success: boolean;
-    embeddingUpdated: boolean;
-    message?: string;
-  }>;
+  ): Effect.Effect<
+    {
+      success: boolean;
+      embeddingUpdated: boolean;
+      message?: string;
+    },
+    unknown
+  >;
 }
 
 export type ProcessPdfEmbeddingsInput = {

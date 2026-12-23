@@ -1,8 +1,6 @@
-import type { Database } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   ContentProcessingRequestRow,
-  QueuedContentProcessingRequestRow,
   MediaTranscriptionRequestStorageRow,
 } from "./types";
 
@@ -23,88 +21,25 @@ export async function listBulkImportChildStatuses(
   return data ?? [];
 }
 
-export async function listClaimableBulkImportItems(
+/** An item that a worker already took reports its own outcome. */
+export async function failQueuedBulkImportItems(
   db: BackendDatabaseClient,
-  params: {
-    sources: string[];
-    limit: number;
-    parentRequestId?: string;
-    staleCutoff: string;
-  },
-): Promise<QueuedContentProcessingRequestRow[]> {
-  const buildQuery = (status: "queued" | "running", limit: number) => {
-    let query = db
-      .from("content_processing_requests")
-      .select("id,parent_request_id,user_id,original_payload")
-      .in("source", params.sources)
-      .eq("overall_status", status)
-      .order("created_at", { ascending: true })
-      .limit(limit);
-
-    if (status === "running") {
-      query = query.or(
-        `fetch_started_at.lt.${params.staleCutoff},fetch_started_at.is.null`,
-      );
-    }
-    if (params.parentRequestId) {
-      query = query.eq("parent_request_id", params.parentRequestId);
-    }
-    return query;
-  };
-
-  const { data: queued, error: queuedError } = await buildQuery(
-    "queued",
-    params.limit,
-  );
-  if (queuedError) throw queuedError;
-
-  const remaining = Math.max(params.limit - (queued?.length ?? 0), 0);
-  if (remaining === 0) return queued ?? [];
-
-  const { data: stale, error: staleError } = await buildQuery(
-    "running",
-    remaining,
-  );
-  if (staleError) throw staleError;
-  return [...(queued ?? []), ...(stale ?? [])];
-}
-
-export async function claimBulkImportItem(
-  db: BackendDatabaseClient,
-  params: {
-    requestId: string;
-    userId?: string;
-    sources: string[];
-    staleCutoff: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-  },
-): Promise<QueuedContentProcessingRequestRow | null> {
-  const applyPatch = () => {
-    const query = db
-      .from("content_processing_requests")
-      .update(params.patch)
-      .eq("id", params.requestId)
-      .in("source", params.sources);
-
-    return params.userId === undefined
-      ? query
-      : query.eq("user_id", params.userId);
-  };
-
-  const { data: queued, error: queuedError } = await applyPatch()
-    .eq("overall_status", "queued")
-    .select("id,parent_request_id,user_id,original_payload")
-    .maybeSingle();
-  if (queuedError) throw queuedError;
-  if (queued) return queued;
-
-  const { data, error } = await applyPatch()
-    .eq("overall_status", "running")
-    .or(`fetch_started_at.lt.${params.staleCutoff},fetch_started_at.is.null`)
-    .select("id,parent_request_id,user_id,original_payload")
-    .maybeSingle();
+  params: { parentRequestId: string; source: string; message: string },
+): Promise<void> {
+  const { error } = await db
+    .from("content_processing_requests")
+    .update({
+      overall_status: "failed",
+      fetch_status: "failed",
+      fetch_error: params.message,
+      fetch_finished_at: new Date().toISOString(),
+      last_error_stage: "fetch",
+      last_error_message: params.message,
+    })
+    .eq("parent_request_id", params.parentRequestId)
+    .eq("source", params.source)
+    .eq("overall_status", "queued");
   if (error) throw error;
-  return data;
 }
 
 export async function listMediaTranscriptionRequests(
@@ -128,31 +63,4 @@ export async function listMediaTranscriptionRequests(
   const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
-}
-
-export async function claimMediaTranscriptionRequest(
-  db: BackendDatabaseClient,
-  params: {
-    requestId: string;
-    overallStatus: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-    fetchAttempts: number;
-    expectedUpdatedAt?: string;
-  },
-): Promise<boolean> {
-  let query = db
-    .from("content_processing_requests")
-    .update(params.patch)
-    .eq("id", params.requestId)
-    .eq("overall_status", params.overallStatus);
-
-  if (params.expectedUpdatedAt !== undefined) {
-    query = query
-      .eq("updated_at", params.expectedUpdatedAt)
-      .eq("fetch_attempts", params.fetchAttempts);
-  }
-
-  const { data, error } = await query.select("id").maybeSingle();
-  if (error) throw error;
-  return Boolean(data);
 }
