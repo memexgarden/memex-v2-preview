@@ -1,29 +1,19 @@
 import type { NavigateFunction } from "react-router-dom";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { AuthSuccessPayload } from "./logic-types";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
-import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
-import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
-import {
-  resolvePostAuthTarget,
-  resolvePostAuthUser,
-} from "../utils/post-auth-routing";
-import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
-import { MEMEX_ADMIN_SETTINGS_PATH } from "@app/common/features/core/utils/public-endpoints";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   SIGN_IN_LINK_INVALID_CODE,
   SIGN_IN_LINK_MODE,
   SIGN_IN_LINK_TOKEN_PARAM,
 } from "@app/common/features/auth/utils/sign-in-link";
 import type { SignInLinkServiceInterface } from "../services/types";
-import {
-  convertLandingDemoUser,
-  type LandingDemoConversionRecord,
-} from "../utils/landing-demo-conversion";
+import { completeAccountSetup } from "../utils/complete-account-setup";
+import { exchangeSignInLink } from "../utils/exchange-sign-in-link";
+import type { LandingDemoConversionRecord } from "../utils/landing-demo-conversion";
 import { InstanceAuthRequestError } from "../utils/instance-api";
 
 export type AuthPageRouteLogicInputs = {
@@ -147,23 +137,24 @@ export class AuthPageRouteLogic extends Logic<
 
   /** Exchanges a one-time sign-in link for a session, then completes sign-in like any other. */
   private signInWithLink(token: string): Promise<void> {
-    // The link works once: an exchange that has started finishes and signs
-    // in also when the page goes away.
+    const { signal } = this;
+    const { auth } = this.currentInputs;
+    const { signInLink } = this.deps.services;
     return this.executeTask("signInLink", () =>
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.deps.services.signInLink.exchange(token);
-        const { isNewUser } = yield* Effect.tryPromise({
-          try: () => this.currentInputs.auth.loginWithToken(session),
-          catch: (error) => error,
+        const { isNewUser } = yield* exchangeSignInLink({
+          auth,
+          signInLink,
+          token,
         });
-        if (this.signal.aborted) return;
+        if (signal.aborted) return;
         yield* Effect.tryPromise({
           try: () => this.handleAuthSuccess({ isNewUser }),
           catch: (error) => error,
         });
       }).pipe(
         Effect.tapError((error) =>
-          Effect.sync(() => this.reportSignInLinkFailure(error)),
+          Effect.sync(() => this.reportSignInLinkFailure(error, signal)),
         ),
         Effect.ensuring(
           Effect.sync(() => this.setState({ isSigningInWithLink: false })),
@@ -173,7 +164,7 @@ export class AuthPageRouteLogic extends Logic<
     );
   }
 
-  private reportSignInLinkFailure(error: unknown): void {
+  private reportSignInLinkFailure(error: unknown, signal: AbortSignal): void {
     const isInvalidLink =
       error instanceof InstanceAuthRequestError &&
       error.code === SIGN_IN_LINK_INVALID_CODE;
@@ -186,7 +177,7 @@ export class AuthPageRouteLogic extends Logic<
       },
     });
     // The auth page shows error_description from its URL.
-    if (this.signal.aborted) return;
+    if (signal.aborted) return;
     const message = isInvalidLink ? error.message : SIGN_IN_LINK_FAILED_MESSAGE;
     this.currentInputs.navigate(
       `/auth?error_description=${encodeURIComponent(message)}`,
@@ -208,18 +199,18 @@ export class AuthPageRouteLogic extends Logic<
   }
 
   handleAuthSuccess = async (params?: AuthSuccessPayload): Promise<void> => {
-    const signal = this.signal;
+    const { signal } = this;
+    // The writes of a sign-in keep the inputs of the page that accepted it.
+    const inputs = this.currentInputs;
     // Completing auth stops a running demo-session check.
     this.demoSessionRunId += 1;
-    await this.executeTask("completeAuth", async () => {
-      try {
-        await this.completeAuthentication(params);
-      } catch (error) {
-        this.setState({ isNavigatingAfterAuth: false });
-        console.error("Failed to complete auth transition", error);
-        throw error;
-      }
-    });
+    // The form can finish a sign-in after this page closed. A closed Logic
+    // starts no Effect task, so the task gets the running Promise.
+    await this.executeTask("completeAuth", () =>
+      Effect.runPromise(
+        this.completeAuthentication({ inputs, params, signal }),
+      ),
+    );
     if (!signal.aborted && !isCompletingAuth(this.state)) {
       this.clearPersistedDemoAuthSession();
     }
@@ -229,140 +220,99 @@ export class AuthPageRouteLogic extends Logic<
     this.setState({ isNavigatingAfterAuth: true });
   }
 
-  private async completeAuthentication(
-    params?: AuthSuccessPayload,
-  ): Promise<void> {
-    const signal = this.signal;
-    const {
-      auth,
-      globalLogic,
-      navigate,
-      search,
-      postAuthTarget,
-      onboardingPath,
-      dashboardPostAuthTarget,
-      previewTwitterHandle,
-      isAuthRelay,
-      isOAuthAuthorizeFlow,
-      isObsidianBrowserAuthFlow,
-      isLandingDemoSignupConversion,
-    } = this.currentInputs;
-    if (isObsidianBrowserAuthFlow) {
-      const session = await auth.refreshIdToken();
-      if (signal.aborted) return;
-
-      this.markAuthNavigation();
-      window.location.assign(
-        this.deps.handoffs.buildObsidianCallbackUrl({
-          accessToken: session.accessToken,
-          refreshToken: session.refreshToken,
-          search,
-        }),
-      );
-      return;
-    }
-    let resolvedPostAuthTarget = postAuthTarget;
-    let didClaimPreviewTwitterAccount = false;
-    const shouldNavigateAfterSuccess = !isAuthRelay && !isOAuthAuthorizeFlow;
-    if (previewTwitterHandle) {
-      const claimResult = await auth.claimTwitterBotAccount({
-        expectedTwitterHandle: previewTwitterHandle,
-      });
-      if (claimResult.reason === "handle-mismatch") {
-        await auth.storeTwitterClaimDashboardNotice({
-          kind: "handle-mismatch",
-          expectedTwitterHandle: previewTwitterHandle,
-          authenticatedTwitterHandle: claimResult.twitterHandle ?? null,
+  /**
+   * Rule W: the account writes of a sign-in and their failure report finish
+   * also when the page closes. Only an open page changes the session state of
+   * the website and navigates.
+   */
+  private completeAuthentication({
+    inputs,
+    params,
+    signal,
+  }: {
+    inputs: AuthPageRouteLogicInputs;
+    params?: AuthSuccessPayload;
+    signal: AbortSignal;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (inputs.isObsidianBrowserAuthFlow) {
+        const session = yield* Effect.tryPromise({
+          try: () => inputs.auth.refreshIdToken(),
+          catch: (error) => error,
         });
-        resolvedPostAuthTarget = params?.isNewUser
-          ? onboardingPath
-          : dashboardPostAuthTarget;
-      } else if (claimResult.claimed) {
-        didClaimPreviewTwitterAccount = true;
+        if (signal.aborted) return;
+        this.openObsidian(session, inputs.search);
+        return;
       }
-    }
-    let currentUserResult = params?.user ?? null;
-    if (currentUserResult == null || didClaimPreviewTwitterAccount) {
-      currentUserResult = await resolvePostAuthUser({
-        auth,
-        expectOnboardingPath: params?.isNewUser === true,
+      const { user, target } = yield* completeAccountSetup({
+        inputs,
+        params,
+        landingDemoConversion: this.deps.handoffs.landingDemoConversion,
       });
-    }
-    if (!currentUserResult) {
-      throw new Error(
-        "Authenticated user profile could not be loaded after sign-in",
-      );
-    }
-    if (isLandingDemoSignupConversion) {
-      const convertedUser = await Effect.runPromise(
-        convertLandingDemoUser({
-          auth,
-          record: this.deps.handoffs.landingDemoConversion,
-          search,
-        }),
-      );
-      if (convertedUser) {
-        currentUserResult = convertedUser;
-        resolvedPostAuthTarget = onboardingPath;
-      }
-    }
-    const instance = getMemexWebRuntimeConfig();
-    const isInstanceNavigationTarget =
-      instance != null &&
-      instance.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN &&
-      (resolvedPostAuthTarget === "/get-started" ||
-        resolvedPostAuthTarget === MEMEX_ADMIN_SETTINGS_PATH);
-    if (!isInstanceNavigationTarget)
-      resolvedPostAuthTarget = resolvePostAuthTarget({
-        user: currentUserResult,
-        requestedTarget: resolvedPostAuthTarget,
-        onboardingTarget: onboardingPath,
-        onboardingRuntime: {
-          platform:
-            typeof window !== "undefined" &&
-            getNativeHostEnvironment(window)?.presentation === "touch"
-              ? "mobile"
-              : "desktop",
-          extensionInstalled: hasMemexExtensionInjection(),
-        },
-        dashboardTarget: dashboardPostAuthTarget,
-        isNewUser: params?.isNewUser,
-      });
-    if (didClaimPreviewTwitterAccount) {
-      await auth.storeTwitterClaimDashboardNotice({
-        kind: "claimed",
-        displayName: currentUserResult?.name ?? null,
-      });
-    }
-    if (signal.aborted) return;
-
-    globalLogic.completeWebsiteAuthentication(
-      currentUserResult as UserDoc,
-      currentUserResult.entitlements ?? null,
+      if (signal.aborted) return;
+      this.openSignedInPage({ inputs, user, target });
+    }).pipe(
+      // The cause also has what a step throws, such as a refused navigation.
+      Effect.tapCause((cause) =>
+        Effect.sync(() => this.reportCompletionFailure(Cause.squash(cause))),
+      ),
+      Effect.uninterruptible,
     );
-    if (!shouldNavigateAfterSuccess) {
+  }
+
+  private reportCompletionFailure(error: unknown): void {
+    this.setState({ isNavigatingAfterAuth: false });
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "Complete sign-in", errorClass: "red" },
+    });
+  }
+
+  private openObsidian(
+    session: { accessToken: string; refreshToken: string },
+    search: string,
+  ): void {
+    this.markAuthNavigation();
+    window.location.assign(
+      this.deps.handoffs.buildObsidianCallbackUrl({
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        search,
+      }),
+    );
+  }
+
+  private openSignedInPage({
+    inputs,
+    user,
+    target,
+  }: {
+    inputs: AuthPageRouteLogicInputs;
+    user: UserDoc;
+    target: string;
+  }): void {
+    const { globalLogic, navigate, isAuthRelay, isOAuthAuthorizeFlow } = inputs;
+    globalLogic.completeWebsiteAuthentication(user, user.entitlements ?? null);
+    if (isAuthRelay || isOAuthAuthorizeFlow) {
       globalLogic.markAuthReady();
       return;
     }
-    if (
-      typeof window !== "undefined" &&
-      isAbsoluteNavigationTarget(resolvedPostAuthTarget)
-    ) {
+    if (typeof window !== "undefined" && isAbsoluteNavigationTarget(target)) {
       this.markAuthNavigation();
-      window.location.assign(resolvedPostAuthTarget);
+      window.location.assign(target);
       return;
     }
-    this.deps.handoffs.prepareNavigation(resolvedPostAuthTarget);
+    this.deps.handoffs.prepareNavigation(target);
     this.markAuthNavigation();
-    navigate(resolvedPostAuthTarget, {
-      replace: true,
-    });
+    navigate(target, { replace: true });
   }
 
   /** Signs out a persisted demo user, unless sign-in is being completed. */
   private clearPersistedDemoAuthSession(): void {
     this.demoSessionRunId += 1;
     const runId = this.demoSessionRunId;
+    const { signal } = this;
     const { auth, globalLogic } = this.currentInputs;
     if (
       isCompletingAuth(this.state) ||
@@ -371,17 +321,12 @@ export class AuthPageRouteLogic extends Logic<
     ) {
       return;
     }
-    const isCurrent = () =>
-      runId === this.demoSessionRunId && !this.signal.aborted;
     void (async () => {
       const currentAuthUser = await auth.getCurrentAuthUser();
-      if (!isCurrent() || !isDemoUserId(currentAuthUser?.uid)) {
-        return;
-      }
+      if (signal.aborted || runId !== this.demoSessionRunId) return;
+      if (!isDemoUserId(currentAuthUser?.uid)) return;
       await auth.signOut();
-      if (!isCurrent()) {
-        return;
-      }
+      if (signal.aborted || runId !== this.demoSessionRunId) return;
       globalLogic.clearWebsiteAuthentication();
     })().catch((error) => {
       console.error("Failed to clear persisted demo auth session", error);
