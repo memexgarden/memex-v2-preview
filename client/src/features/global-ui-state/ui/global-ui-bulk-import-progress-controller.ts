@@ -476,6 +476,11 @@ export class GlobalUIBulkImportProgressController {
           ),
         ),
     });
+    if (!signal.aborted && !active()) {
+      // An open poll would block each later poll of the same account.
+      this.stopSaveContentBulkImportPolling();
+      return;
+    }
     if (!active() || result.kind === "interrupted") return;
     if (result.kind === "success") {
       this.deps.setSharedState({ saveContentBulkImportPollState: "success" });

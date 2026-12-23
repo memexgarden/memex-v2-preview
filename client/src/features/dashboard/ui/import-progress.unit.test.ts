@@ -448,3 +448,36 @@ it("does not repeat an inbox delete when the person switches accounts and back d
   expect(ctx.inboxDeletes.items).toHaveLength(2);
   ctx.expectNoErrors();
 });
+
+it("ends an import after a sign-out during a poll and a new sign-in", async () => {
+  const ctx = await setupImportProgressTest({
+    initialUser: localUser,
+    initialCachedProgress: { ...cachedBulkProgress, userId: localUser.id },
+  });
+  const reply = (status: "running" | "failed") => ({
+    items: [videoA, videoB].map((video) => ({
+      processingRequestId: video.requestId,
+      url: video.url,
+      status,
+    })),
+  });
+  await ctx.actionBar.initialize();
+  (await ctx.bulkReads.next()).resolve(reply("running"));
+  const poll = await ctx.bulkReads.next();
+  await ctx.actionBar.cleanup();
+  ctx.globalLogic.clearWebsiteAuthentication();
+  poll.resolve(reply("running"));
+  // The reply arrives while nobody is signed in.
+  await new Promise((resolve) => setTimeout(resolve));
+
+  ctx.globalLogic.acceptAuthenticatedUser(localUser);
+  await ctx.actionBar.initialize();
+  (await ctx.bulkReads.next()).resolve(reply("running"));
+  (await ctx.bulkReads.next()).resolve(reply("failed"));
+
+  await waitForState(
+    ctx.globalLogic,
+    () => ctx.bulkJob()?.items.every((i) => i.status === "failed") === true,
+  );
+  ctx.expectNoErrors();
+});
