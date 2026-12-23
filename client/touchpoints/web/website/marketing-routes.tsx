@@ -30,7 +30,7 @@ const TermsPage = lazy(() =>
   })),
 );
 const BlogPostPage = lazy(() =>
-  import("./features/blog/composition").then((m) => ({
+  import("@/features/app-runtime/ui/blog-post-route").then((m) => ({
     default: m.BlogPostRoute,
   })),
 );
