@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
-import { syncAndEmbedContentEntity } from "./content-entity-embedding-logic";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { syncAndEmbedContentEntityEffect } from "./content-entity-embedding-logic";
 
 type Chunk = {
   id: string;
@@ -90,30 +91,32 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
     },
   });
   const run = (embedPendingChunks = true) =>
-    syncAndEmbedContentEntity({
-      deps: request({
-        userId: null,
-        services,
-        searchWorkflow: {
-          ...workflows.searchWorkflow,
-          syncSearchContentChunks: async (input: { chunks: Chunk[] }) => {
-            synced.push(input.chunks.map(({ id }) => id).toSorted());
-          },
-        } as unknown as FunctionHandlerDeps["searchWorkflow"],
-        imageAnalysisWorkflow: {
-          downloadTransformedStorageImage: async ({
-            path,
-          }: {
-            path: string;
-          }) => {
-            if (!path.startsWith("pdf-assets/")) throw new Error("No image");
-            return { mimeType: "image/png", bytesBase64: path };
-          },
-        } as unknown as FunctionHandlerDeps["imageAnalysisWorkflow"],
+    runBoundaryEffect(
+      syncAndEmbedContentEntityEffect({
+        deps: request({
+          userId: null,
+          services,
+          searchWorkflow: {
+            ...workflows.searchWorkflow,
+            syncSearchContentChunks: async (input: { chunks: Chunk[] }) => {
+              synced.push(input.chunks.map(({ id }) => id).toSorted());
+            },
+          } as unknown as FunctionHandlerDeps["searchWorkflow"],
+          imageAnalysisWorkflow: {
+            downloadTransformedStorageImage: async ({
+              path,
+            }: {
+              path: string;
+            }) => {
+              if (!path.startsWith("pdf-assets/")) throw new Error("No image");
+              return { mimeType: "image/png", bytesBase64: path };
+            },
+          } as unknown as FunctionHandlerDeps["imageAnalysisWorkflow"],
+        }),
+        entityId: "page",
+        embedPendingChunks,
       }),
-      entityId: "page",
-      embedPendingChunks,
-    });
+    );
   const states = () =>
     Object.fromEntries(
       [...rows.values()].map(({ id, embedding_status, reason }) => [
