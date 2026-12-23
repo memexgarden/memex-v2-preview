@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
-export const featureTitleVariants = cva("font-heading tracking-tight", {
+const featureTitleVariants = cva("font-heading tracking-tight", {
   defaultVariants: {
     size: "default",
   },

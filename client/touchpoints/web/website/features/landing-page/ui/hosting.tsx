@@ -21,29 +21,6 @@ import { Tabs, TabsList, TabsTab } from "@/features/core/ui/coss/tabs";
 import { CreditsPricingCard } from "../../entitlements/ui/credits-pricing-card";
 import githubMark from "@/files/icons/github-mark.svg";
 
-export function Hosting() {
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Tile>
-        <FeatureTitle>We host</FeatureTitle>
-
-        <p className="mt-3 text-pretty text-lg text-muted-foreground">
-          Start in your browser. We manage the servers, storage and updates.
-          Connect your phone and extension to the same account.
-        </p>
-      </Tile>
-      <Tile>
-        <FeatureTitle>You host</FeatureTitle>
-
-        <p className="mt-3 text-pretty text-lg text-muted-foreground">
-          Run your own instance on Railway or a Linux server. Bring a domain,
-          persistent storage and a backup plan. You decide when to update.
-        </p>
-      </Tile>
-    </div>
-  );
-}
-
 export function OpenSource() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 text-center">

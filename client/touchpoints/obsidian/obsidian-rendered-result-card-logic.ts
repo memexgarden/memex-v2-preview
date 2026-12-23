@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ObsidianExternalUrlServiceInterface } from "@/features/obsidian/services/types";
 
-export interface ObsidianRenderedResultCardInputs {
+interface ObsidianRenderedResultCardInputs {
   url: string | null;
   notesTargetContentId: string;
   notesTargetTitle: string;

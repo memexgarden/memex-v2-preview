@@ -1,5 +1,4 @@
-export const WEBSITE_NAME = "Memex";
-export const WEBSITE_ORIGIN = "https://memex.garden";
+const WEBSITE_ORIGIN = "https://memex.garden";
 export const WEBSITE_TWITTER_SITE = "@memex_garden";
 
 export const SHARED_OG_IMAGE_URLS = {

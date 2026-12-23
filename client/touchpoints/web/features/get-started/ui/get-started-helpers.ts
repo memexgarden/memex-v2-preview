@@ -10,7 +10,7 @@ import type { GetStartedPageLogicState } from "./get-started-types";
 
 // The extension tutorial shows how to save these. Nobody is asked for them any
 // more, and without one there is no tutorial.
-export const DEFAULT_TUTORIAL_CONTENT_TYPES: OnboardingQuestionnaire["savingTargets"] =
+const DEFAULT_TUTORIAL_CONTENT_TYPES: OnboardingQuestionnaire["savingTargets"] =
   ["web"];
 
 export const DEFAULT_QUESTIONNAIRE: OnboardingQuestionnaire = {

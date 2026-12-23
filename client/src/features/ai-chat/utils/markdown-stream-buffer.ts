@@ -3,7 +3,7 @@ import {
   PROMPT_OR_STORED_REFERENCE_TOKEN_REGEX,
 } from "@app/common/features/core/utils/ai/reference-tokens";
 
-export interface BlockSegment {
+interface BlockSegment {
   type: "text" | "reference";
   content: string;
   refId?: number;

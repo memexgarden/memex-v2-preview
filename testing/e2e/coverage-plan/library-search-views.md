@@ -673,11 +673,6 @@ Stability: stable. Workflows are exercised through search
 mark not-applicable with that reason; recommended: not-applicable
 ("presentation wrapper; covered by search/card-actions").
 
-## action-menu (client/src/features/action-menu)
-
-Internal "Show actions" menu button used by cards. Not-applicable: generic
-UI part; covered by search/card-actions.
-
 ## contextual-actions (client core/ui/components)
 
 Phone footer / tablet ribbon / contextual header used by sidebar, tag
@@ -896,10 +891,6 @@ Not-applicable: icon registry and source icons (presentation only).
   "content-entity-actions": {
     "status": "not-applicable",
     "reason": "Overlay wrappers for result cards; covered by search card-actions."
-  },
-  "action-menu": {
-    "status": "not-applicable",
-    "reason": "Generic actions menu button; covered by search card-actions."
   },
   "contextual-actions": {
     "status": "not-applicable",

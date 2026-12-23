@@ -39,7 +39,7 @@ export interface ImportContentTypeDefinition {
 }
 
 export const DEFAULT_MEMEX_PLUGIN_FOLDER = "Memex Plugin";
-export const DEFAULT_MEMEX_TEMPLATES_FOLDER = `${DEFAULT_MEMEX_PLUGIN_FOLDER}/Templates`;
+const DEFAULT_MEMEX_TEMPLATES_FOLDER = `${DEFAULT_MEMEX_PLUGIN_FOLDER}/Templates`;
 export const DEFAULT_MEMEX_IMPORTS_FOLDER = `${DEFAULT_MEMEX_PLUGIN_FOLDER}/Imports`;
 export const DEFAULT_PULL_IMPORT_INTERVAL_MINUTES = 15;
 export const OBSIDIAN_IMPORT_DOCS_URL =

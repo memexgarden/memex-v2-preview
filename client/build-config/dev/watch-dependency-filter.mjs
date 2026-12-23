@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve } from "path";
 
 export const dependencyManifestVersion = 1;
 
-export function sanitizeDependencyManifestTarget(target) {
+function sanitizeDependencyManifestTarget(target) {
   return String(target || "default").replaceAll(/[^a-zA-Z0-9_.-]/g, "-");
 }
 
@@ -37,7 +37,7 @@ export function shouldUseDependencyFilter(value) {
   );
 }
 
-export async function readDependencyManifest(manifestPath) {
+async function readDependencyManifest(manifestPath) {
   const parsed = JSON.parse(await readFile(manifestPath, "utf8"));
   if (
     parsed?.version !== dependencyManifestVersion ||
@@ -49,7 +49,7 @@ export async function readDependencyManifest(manifestPath) {
   return new Set(parsed.dependencies.map(normalizeDependencyPath));
 }
 
-export function shouldAcceptSourceChangeForDependencies({
+function shouldAcceptSourceChangeForDependencies({
   changedPath,
   dependencyPaths,
   sourceRoots,

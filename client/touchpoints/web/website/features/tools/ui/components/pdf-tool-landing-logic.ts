@@ -8,7 +8,7 @@ import { normalizeWebsiteToolUrl } from "./website-tool-landing-logic";
 
 const PDF_MIME_TYPE = "application/pdf";
 
-export function getPdfToolFileError(file: File | null): string | null {
+function getPdfToolFileError(file: File | null): string | null {
   if (!file) {
     return "Choose a PDF file.";
   }
@@ -19,7 +19,7 @@ export function getPdfToolFileError(file: File | null): string | null {
     : "Choose a PDF file to annotate.";
 }
 
-export function buildPdfToolViewerUrl(input: {
+function buildPdfToolViewerUrl(input: {
   contentId: string;
   search?: string;
   window?: Window;

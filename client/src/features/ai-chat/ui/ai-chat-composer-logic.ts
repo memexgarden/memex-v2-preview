@@ -9,7 +9,7 @@ import type { QueuedFollowUpMessage } from "./ai-chat-logic-types";
 import { preloadThreadTimeline } from "./timeline/thread-timeline-loader";
 import { getFavoriteModelHotkeyIndex } from "../utils/favorite-model-hotkey";
 
-export type AIChatComposerActionProps = {
+type AIChatComposerActionProps = {
   onReferenceSearchStateChange?: (
     request: ExternalReferenceSearchRequest | null,
   ) => void;

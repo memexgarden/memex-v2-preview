@@ -31,7 +31,7 @@ const RESTART_TIMEOUT_MS = 5 * 60 * 1000;
  * steps, `restarting` while the services apply them, `personal` for the
  * normal get-started flow.
  */
-export type SetupPhase = "checking" | "setup" | "restarting" | "personal";
+type SetupPhase = "checking" | "setup" | "restarting" | "personal";
 
 type State = {
   phase: SetupPhase;

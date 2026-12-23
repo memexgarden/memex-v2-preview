@@ -52,9 +52,7 @@ export class ObsidianAuthSessionStorage implements ObsidianAuthSessionStorageInt
   }
 }
 
-export function serializeObsidianAuthSession(
-  session: AuthSessionPayload,
-): string {
+function serializeObsidianAuthSession(session: AuthSessionPayload): string {
   const payload: PersistedObsidianAuthSession = {
     v: 1,
     session,
@@ -63,7 +61,7 @@ export function serializeObsidianAuthSession(
   return JSON.stringify(payload);
 }
 
-export function parseStoredObsidianAuthSession(
+function parseStoredObsidianAuthSession(
   rawValue: string | null | undefined,
 ): AuthSessionPayload | null {
   if (!rawValue || rawValue.trim().length === 0) {

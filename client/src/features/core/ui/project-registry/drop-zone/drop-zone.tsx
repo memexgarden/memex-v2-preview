@@ -3,7 +3,7 @@ import type * as React from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 
-export const dropZoneVariants = cva(
+const dropZoneVariants = cva(
   "relative flex w-full cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-input bg-muted/72 text-center text-foreground outline-none transition-colors hover:border-ring hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 data-drag-active:border-ring data-drag-active:bg-accent data-loading:cursor-wait data-loading:select-none dark:bg-input/32 dark:hover:bg-input/64 dark:data-drag-active:bg-input/64",
   {
     defaultVariants: {

@@ -17,7 +17,6 @@ import {
   type ZoomLevel,
 } from "@embedpdf/react-pdf-viewer";
 import type { CaptureCapability } from "@embedpdf/plugin-capture";
-import type { ScrollState } from "@embedpdf/plugin-scroll";
 import type {
   PdfDocumentRendererProps,
   PdfRendererContext,
@@ -46,6 +45,13 @@ import { persistSelectedEmbedPdfAnnotationAppearance } from "./embedpdf-annotati
 import { buildEmbedPdfAnnotationColorPatch } from "./embedpdf-annotation-appearance";
 
 const PDF_ANNOTATION_HISTORY_TOPIC = "annotations";
+
+// The part of the scroll plugin's state read here. `@embedpdf/react-pdf-viewer`
+// does not export the type.
+interface ScrollState {
+  defaultStrategy: ScrollStrategy;
+  documents: Record<string, { strategy: ScrollStrategy } | undefined>;
+}
 
 function getEmbedPdfSearchFlagState(flags: MatchFlag[]): {
   matchCase: boolean;

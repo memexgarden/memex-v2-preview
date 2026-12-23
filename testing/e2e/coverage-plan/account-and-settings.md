@@ -284,13 +284,6 @@ Stability: stable for the questionnaire; unstable for the extension tutorial ste
 - Blockers: social steps need third-party logins.
 - Priority: P1 (web page steps), P2 (social)
 
-### Workflow: mobile-onboarding
-
-- Intent: onboarding inside the mobile app (`client/touchpoints/web/features/mobile-onboarding/`, `onboarding/ui/mobile-onboarding-bridge.ts`).
-- Layer: black-box E2E (mobile runner).
-- Blockers: mobile runner.
-- Priority: P2
-
 ## users (client/src/features/users)
 
 Surfaces: none directly (current-user boot RPC).

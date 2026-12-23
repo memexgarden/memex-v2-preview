@@ -28,7 +28,7 @@ import {
   PlayIcon,
 } from "@/features/icons/ui";
 
-export type SupportedContentPill = {
+type SupportedContentPill = {
   id: string;
   label: string;
   icon?: IconSource;
@@ -36,7 +36,7 @@ export type SupportedContentPill = {
   useOriginalImage?: boolean;
 };
 
-export const SUPPORTED_CONTENT_PILLS: ReadonlyArray<SupportedContentPill> = [
+const SUPPORTED_CONTENT_PILLS: ReadonlyArray<SupportedContentPill> = [
   { id: "websites", label: "Websites", icon: GlobeIcon },
   { id: "web-highlights", label: "Highlights", icon: HighlighterIcon },
   { id: "pdfs", label: "PDFs", icon: "adobePDF", useOriginalImage: true },

@@ -1,10 +1,5 @@
 {
   "features": {
-    "action-menu": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/",
-      "note": "planned — see testing/e2e/coverage-plan"
-    },
     "ai-chat": {
       "workflows": {
         "ask-library-new-thread": {
@@ -462,10 +457,6 @@
       "status": "unstable",
       "issue": "testing/e2e/coverage-plan/",
       "note": "planned — see testing/e2e/coverage-plan"
-    },
-    "clipboard": {
-      "status": "not-applicable",
-      "reason": "Internal clipboard helpers; copy actions are tested in the features that offer them."
     },
     "cloud-functions": {
       "status": "not-applicable",
@@ -1293,11 +1284,6 @@
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
           "note": "extension harness; social steps need third-party logins"
-        },
-        "mobile-onboarding": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "mobile runner"
         }
       }
     },

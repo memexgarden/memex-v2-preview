@@ -29,6 +29,5 @@
       "answer": "Yes. Pass direct URLs to the agent and ask it to index them through Memex so transcripts, structured data, image analysis, comments, and PDF OCR can be used immediately as book research."
     }
   ],
-  "tags": ["research", "writing"],
-  "featured": true
+  "tags": ["research", "writing"]
 }

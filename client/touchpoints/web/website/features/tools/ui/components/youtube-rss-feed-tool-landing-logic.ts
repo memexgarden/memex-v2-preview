@@ -5,12 +5,11 @@ import { getFunctionsUrl } from "@/features/core/live/setup/database-client";
 import type { YoutubeFeedResolverServiceInterface } from "../../services/types";
 import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 
-export type YoutubeRssFeedType =
-  "all" | "videos" | "shorts" | "live" | "playlist";
+type YoutubeRssFeedType = "all" | "videos" | "shorts" | "live" | "playlist";
 
-export type YoutubeRssFeedKind = "youtubeChannel" | "youtubePlaylist";
+type YoutubeRssFeedKind = "youtubeChannel" | "youtubePlaylist";
 
-export type YoutubeRssFeedEntry = {
+type YoutubeRssFeedEntry = {
   type: YoutubeRssFeedType;
   feedType?: YoutubeRssFeedKind;
   title: string;
@@ -19,7 +18,7 @@ export type YoutubeRssFeedEntry = {
   playlistId?: string;
 };
 
-export type YoutubeRssFeedResult = {
+type YoutubeRssFeedResult = {
   inputUrl: string;
   channelId: string;
   rssFeedUrl: string;

@@ -24,7 +24,6 @@ import {
   getFunctionsUrl,
   getPublishableKey,
   getApiUrl,
-  normalizeMobileWebViewLocalUrl,
 } from "../../utils/api-url";
 
 let cachedClient: CommonDataClient | null = null;
@@ -34,15 +33,10 @@ const extensionStorageAdapter = new ExtensionAuthSessionStorage({
   getStorageArea: () => chrome.storage.local,
 });
 
-export const LANDING_DEMO_AUTH_STORAGE_KEY = "memex-landing-demo-auth";
-export const ANONYMOUS_LANDING_DEMO_AUTH_STORAGE_KEY =
+const LANDING_DEMO_AUTH_STORAGE_KEY = "memex-landing-demo-auth";
+const ANONYMOUS_LANDING_DEMO_AUTH_STORAGE_KEY =
   "memex-anonymous-landing-demo-auth-v1";
-export {
-  getFunctionsUrl,
-  getPublishableKey,
-  getApiUrl,
-  normalizeMobileWebViewLocalUrl,
-};
+export { getFunctionsUrl, getPublishableKey, getApiUrl };
 
 const createDefaultErrorHandling = (): ErrorHandlingServiceInterface =>
   import.meta.env.VITE_IS_SIDEBAR_RUNTIME

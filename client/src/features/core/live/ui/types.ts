@@ -32,10 +32,10 @@ export interface FeedSaveNotificationRequest {
 export type DashboardRoute =
   "search" | "agent-chat" | "notes" | "transcript" | "settings";
 
-export type DashboardMentionTarget = "agent-chat" | "notes";
-export type DashboardMentionRouting = "new-note" | "last-active-editor";
+type DashboardMentionTarget = "agent-chat" | "notes";
+type DashboardMentionRouting = "new-note" | "last-active-editor";
 
-export type DashboardRouteEvent = {
+type DashboardRouteEvent = {
   type: "openRoute";
   route: DashboardRoute;
   searchQuery?: string;
@@ -50,7 +50,7 @@ export type DashboardRouteEvent = {
   sourceContext?: NotesListSourceContext;
 };
 
-export type DashboardMentionEvent = {
+type DashboardMentionEvent = {
   type: "addMention";
   target: DashboardMentionTarget;
   contentEntityId: ContentEntity["id"];
@@ -67,7 +67,7 @@ export type DashboardMentionEvent = {
   sourceContext?: NotesListSourceContext;
 };
 
-export type DashboardRouterEvent =
+type DashboardRouterEvent =
   | DashboardRouteEvent
   | DashboardMentionEvent
   | {

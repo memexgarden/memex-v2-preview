@@ -9,7 +9,7 @@ import { Fragment, type FC, type ReactNode } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { UnifiedComposerLogic } from "./unified-composer-logic";
 import { ComposerSurface } from "./composer-surface";
-export const UNIFIED_CHAT_COMPOSER_MIN_HEIGHT = "96px";
+const UNIFIED_CHAT_COMPOSER_MIN_HEIGHT = "96px";
 export const UNIFIED_CHAT_THREAD_COMPOSER_MIN_HEIGHT = "150px";
 export interface UnifiedComposerProps {
   mode: UnifiedComposerMode;

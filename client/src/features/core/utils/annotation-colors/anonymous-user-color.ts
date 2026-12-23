@@ -1,4 +1,4 @@
-export const ANONYMOUS_USER_COLOR_PALETTE = [
+const ANONYMOUS_USER_COLOR_PALETTE = [
   "#2563EB",
   "#0891B2",
   "#059669",

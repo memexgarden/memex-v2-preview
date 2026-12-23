@@ -128,7 +128,7 @@ function isExtensionContextInvalidatedError(error: unknown): boolean {
   );
 }
 
-export async function getHotUiVersion(): Promise<string> {
+async function getHotUiVersion(): Promise<string> {
   const versionUrl = chrome.runtime.getURL(CONTENT_SCRIPT_HOT_UI_VERSION_FILE);
   const response = await fetch(
     `${versionUrl}?memexHotUiPoll=${Date.now().toString()}`,

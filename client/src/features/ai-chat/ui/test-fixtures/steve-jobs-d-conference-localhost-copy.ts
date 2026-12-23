@@ -124,17 +124,16 @@ export const steveJobsDConferenceLocalhostAssistantContent = `- The hosts explai
 - They recount how Jobs denied he’d do a phone despite rumors, and the hosts argue this denial reflected Apple’s historical success being outside the Fortune 500 and the difficulty of getting to end users. {{content:8df6def7-cce4-5de6-8401-9b1554a66b7a}}  
 - They explain that the carriers gained leverage over handset makers, shaping what phones manufacturers built-something they contrast with “how you work,” and say that later the iPhone changed those “rules of the game.” {{content:461d95aa-8ac0-52a6-8cd3-e30fa3ac1d42}} {{content:58c755e9-3910-5676-97e2-95c31be1ecbc}}`;
 
-export const steveJobsDConferenceLocalhostAssistantMessage: ChatMessageEntity =
-  {
-    id: 2,
-    content: { type: "doc", content: [] },
-    llmMessage: {
-      role: "assistant",
-      content: steveJobsDConferenceLocalhostAssistantContent,
-    },
-  };
+const steveJobsDConferenceLocalhostAssistantMessage: ChatMessageEntity = {
+  id: 2,
+  content: { type: "doc", content: [] },
+  llmMessage: {
+    role: "assistant",
+    content: steveJobsDConferenceLocalhostAssistantContent,
+  },
+};
 
-export const steveJobsDConferenceLocalhostPromptReferences = [
+const steveJobsDConferenceLocalhostPromptReferences = [
   {
     id: "09243edb-e93f-555e-8ab5-5114205e356c",
     kind: "content_sections",

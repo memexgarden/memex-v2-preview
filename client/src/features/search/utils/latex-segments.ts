@@ -1,10 +1,10 @@
-export type LatexSegment = {
+type LatexSegment = {
   type: "latex";
   text: string;
   displayMode: boolean;
 };
 
-export type TextSegment = {
+type TextSegment = {
   type: "text";
   text: string;
 };
@@ -110,14 +110,4 @@ export function splitLatexSegments(text: string): TextOrLatexSegment[] {
   }
 
   return segments.length > 0 ? segments : [{ type: "text", text }];
-}
-
-export function getStandaloneDisplayLatex(text: string): LatexSegment | null {
-  const segments = splitLatexSegments(text.trim());
-
-  return segments.length === 1 &&
-    segments[0].type === "latex" &&
-    segments[0].displayMode
-    ? segments[0]
-    : null;
 }

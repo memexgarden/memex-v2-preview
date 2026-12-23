@@ -152,7 +152,7 @@ export function normalizeLoadedContentEntity(
     : ({ ...normalizedEntity, ...normalizedTargets } as ContentEntity);
 }
 
-export function flattenLoadedContentEntities(
+function flattenLoadedContentEntities(
   entities: ContentEntity[],
 ): ContentEntity[] {
   const entitiesById = new Map<string, ContentEntity>();
