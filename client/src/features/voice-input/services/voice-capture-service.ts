@@ -10,7 +10,7 @@ export class VoiceCaptureService implements VoiceCaptureServiceInterface {
   private recorder: MediaRecorder | null = null;
   private animationFrame: number | null = null;
   private chunks: BlobPart[] = [];
-  private starting = false;
+  private starting?: { signal?: AbortSignal };
   hasMicrophoneAccess(): boolean {
     return navigator.mediaDevices?.getUserMedia != null;
   }
@@ -23,16 +23,23 @@ export class VoiceCaptureService implements VoiceCaptureServiceInterface {
     signal?: AbortSignal;
   }): Promise<void> {
     params.signal?.throwIfAborted();
-    if (this.starting || this.stream != null) {
+    if (
+      (this.starting && !this.starting.signal?.aborted) ||
+      this.stream != null
+    ) {
       throw new VoiceCaptureBusyError();
     }
-    this.starting = true;
+    this.starting = params;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
       });
+      // A late grant belongs to the cancelled request, even if another editor started.
+      if (params.signal?.aborted) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw params.signal.reason;
+      }
       this.stream = stream;
-      params.signal?.throwIfAborted();
       const recorder = new MediaRecorder(stream);
       const audioContext = new AudioContext();
       this.audioContext = audioContext;
@@ -66,10 +73,10 @@ export class VoiceCaptureService implements VoiceCaptureServiceInterface {
       updateWaveform();
       recorder.start();
     } catch (error) {
-      this.release();
+      if (this.starting === params) this.release();
       throw error;
     } finally {
-      this.starting = false;
+      if (this.starting === params) this.starting = undefined;
     }
   }
   async stop(): Promise<Blob> {
