@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ExtGlobalUIState } from "../types";
 import type {
@@ -57,52 +58,64 @@ export class GlobalUINoteActionsController {
       return;
     }
 
-    return this.deps.withTabBlocking(async () => {
-      const note = this.state.contentEntities[noteId];
-      if (note?.type !== "annotation") {
-        throw new Error("Note not found");
-      }
+    return this.deps.withTabBlocking(() =>
+      Effect.runPromise(
+        Effect.gen({ self: this }, function* () {
+          const annotation = this.state.contentEntities[noteId];
+          if (annotation?.type !== "annotation")
+            return yield* Effect.fail(new Error("Note not found"));
 
-      const annotation = note as AnnotationEntity;
-      const changedAt = Date.now();
-      const showPrivacy = (value: boolean, updatedAt: number) => {
-        // The note can change or go away while the request runs.
-        const current = this.state.contentEntities[noteId];
-        if (current?.type !== "annotation") return;
-        const next: AnnotationEntity = {
-          ...current,
-          updated_at: updatedAt,
-        };
-        if (value) next.private = true;
-        else delete next.private;
-        this.deps.setSharedState({
-          contentEntities: { ...this.state.contentEntities, [noteId]: next },
-        });
-      };
-      showPrivacy(isPrivate, changedAt);
+          const wasPrivate = (annotation as AnnotationEntity).private === true;
+          const changedAt = Date.now();
+          const showPrivacy = (value: boolean, updatedAt: number) => {
+            // The note can change or go away while the request runs.
+            const current = this.state.contentEntities[noteId];
+            if (current?.type !== "annotation") return;
+            const next: AnnotationEntity = {
+              ...current,
+              updated_at: updatedAt,
+            };
+            if (value) next.private = true;
+            else delete next.private;
+            this.deps.setSharedState({
+              contentEntities: {
+                ...this.state.contentEntities,
+                [noteId]: next,
+              },
+            });
+          };
+          showPrivacy(isPrivate, changedAt);
 
-      try {
-        await this.deps.bgModules.pageInteractions.setAnnotationPrivate({
-          annotationId: noteId,
-          isPrivate,
-        });
-      } catch (error) {
-        const current = this.state.contentEntities[noteId];
-        showPrivacy(
-          annotation.private === true,
-          current?.updated_at === changedAt
-            ? annotation.updated_at
-            : (current?.updated_at ?? changedAt),
-        );
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the privacy write runs to the end after cleanup, so its failure is still reported.
-        this.deps.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Error saving note privacy: " + (error as Error).message,
-        } as ExtUIEvent);
-        throw error;
-      }
-    });
+          yield* Effect.tryPromise({
+            try: () =>
+              this.deps.bgModules.pageInteractions.setAnnotationPrivate({
+                annotationId: noteId,
+                isPrivate,
+              }),
+            catch: (error) => error,
+          }).pipe(
+            Effect.tapError((error) =>
+              Effect.sync(() => {
+                const current = this.state.contentEntities[noteId];
+                showPrivacy(
+                  wasPrivate,
+                  current?.updated_at === changedAt
+                    ? annotation.updated_at
+                    : (current?.updated_at ?? changedAt),
+                );
+                // oxlint-disable-next-line architecture/logic-signal -- Rule W: the privacy write runs to the end after cleanup, so its failure is still reported.
+                this.deps.events.emitDetached({
+                  type: "showError",
+                  errorCategory: "red",
+                  message:
+                    "Error saving note privacy: " + (error as Error).message,
+                } as ExtUIEvent);
+              }),
+            ),
+          );
+        }),
+      ),
+    );
   };
 
   deleteAnnotation = async (id: AnnotationEntity["id"]) => {
