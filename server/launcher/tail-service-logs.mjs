@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync } from "node:fs";
 import process from "node:process";
+import { ALL_SOCKET_SLEEP_SERVICES } from "./idle-sleep.mjs";
 import { logFilePath } from "./supervisor.mjs";
 
 export async function tailServiceLogs({
@@ -10,7 +11,7 @@ export async function tailServiceLogs({
   lines = 80,
 }) {
   const logPath = logFilePath(config, serviceName);
-  if (follow) {
+  if (follow && ALL_SOCKET_SLEEP_SERVICES.has(serviceName)) {
     // A sleeping service creates its log only when it first wakes.
     closeSync(openSync(logPath, "a", 0o600));
   }

@@ -2,13 +2,47 @@ import { unwatchFile, watchFile } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { loadLauncherConfig } from "./config.mjs";
-import { shouldWatchLocalRuntime } from "./idle-sleep.mjs";
+import {
+  NATIVE_SOCKET_SLEEP_SERVICES,
+  shouldWatchLocalRuntime,
+} from "./idle-sleep.mjs";
 import { applyRuntimeModeOverrides } from "./service-overrides.mjs";
 import { buildServiceRegistry } from "./services.mjs";
 import { startServices, stopServices } from "./supervisor.mjs";
 import { tailServiceLogs } from "./tail-service-logs.mjs";
 
-export async function runFunctionsWatch({ config, flags }) {
+async function reloadServices({ config, flags, targets }) {
+  const freshConfig = await loadLauncherConfig({
+    repoRoot: config.repoRoot,
+    mode: config.mode,
+    homeDir: config.homeDir,
+    cacheDir: config.cacheDir,
+    dataDir: config.dataDir,
+    stateDir: config.stateDir,
+    envFile:
+      typeof flags["env-file"] === "string" ? flags["env-file"] : undefined,
+    portOffset: config.portOffset,
+  });
+  const freshRegistry = await applyRuntimeModeOverrides(
+    await buildServiceRegistry(freshConfig),
+    freshConfig,
+  );
+  await stopServices({
+    config: freshConfig,
+    registry: freshRegistry,
+    targets,
+  });
+  await startServices({
+    config: freshConfig,
+    registry: freshRegistry,
+    targets,
+    foreground: false,
+    noDeps: true,
+  });
+}
+
+/** Calls `reload` with the services whose bundle or config changed. Returns a stop function. */
+export function watchServiceBundles({ config, reload }) {
   const corePaths = [
     path.join(config.repoRoot, "server/functions/functions.json"),
     path.join(config.repoRoot, "server/services/local/.env"),
@@ -31,7 +65,7 @@ export async function runFunctionsWatch({ config, flags }) {
     const runtimeRoot =
       config.env.MEMEX_RUNTIME_ROOT?.trim() ||
       path.join(config.repoRoot, "dist/server/self-hosted");
-    for (const serviceName of ["workers", "provider-runtime"]) {
+    for (const serviceName of NATIVE_SOCKET_SLEEP_SERVICES) {
       watchedServices.set(
         path.join(runtimeRoot, `runtime/${serviceName}.js`),
         serviceName,
@@ -56,35 +90,7 @@ export async function runFunctionsWatch({ config, flags }) {
           process.stdout.write(
             `[launcher] Reloading ${targets.join(", ")} after bundle/config change...\n`,
           );
-          const freshConfig = await loadLauncherConfig({
-            repoRoot: config.repoRoot,
-            mode: config.mode,
-            homeDir: config.homeDir,
-            cacheDir: config.cacheDir,
-            dataDir: config.dataDir,
-            stateDir: config.stateDir,
-            envFile:
-              typeof flags["env-file"] === "string"
-                ? flags["env-file"]
-                : undefined,
-            portOffset: config.portOffset,
-          });
-          const freshRegistry = await applyRuntimeModeOverrides(
-            await buildServiceRegistry(freshConfig),
-            freshConfig,
-          );
-          await stopServices({
-            config: freshConfig,
-            registry: freshRegistry,
-            targets,
-          });
-          await startServices({
-            config: freshConfig,
-            registry: freshRegistry,
-            targets,
-            foreground: false,
-            noDeps: true,
-          });
+          await reload(targets);
         })
         .catch((error) => {
           process.stderr.write(
@@ -102,15 +108,23 @@ export async function runFunctionsWatch({ config, flags }) {
     });
   }
 
-  const cleanup = () => {
+  return async () => {
     stopped = true;
     if (debounceTimer) clearTimeout(debounceTimer);
     for (const watchPath of watchedServices.keys()) {
       unwatchFile(watchPath);
     }
+    await reloadChain;
   };
-  process.once("SIGINT", cleanup);
-  process.once("SIGTERM", cleanup);
+}
+
+export async function runFunctionsWatch({ config, flags }) {
+  const stop = watchServiceBundles({
+    config,
+    reload: (targets) => reloadServices({ config, flags, targets }),
+  });
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
 
   try {
     await tailServiceLogs({
@@ -120,7 +134,6 @@ export async function runFunctionsWatch({ config, flags }) {
       lines: 40,
     });
   } finally {
-    cleanup();
-    await reloadChain;
+    await stop();
   }
 }
