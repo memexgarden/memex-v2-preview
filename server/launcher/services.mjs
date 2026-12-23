@@ -13,7 +13,10 @@ import {
 } from "./manifest.mjs";
 import { applyPerformanceSettings } from "./performance.mjs";
 import { httpReady } from "./probes.mjs";
-import { shouldWatchLocalRuntime } from "./socket-sleep.mjs";
+import {
+  resolveIdleSleepMinutes,
+  shouldWatchLocalRuntime,
+} from "./socket-sleep.mjs";
 import { databaseServices } from "./database-services.mjs";
 export {
   LEGACY_MERGED_SERVICES,
