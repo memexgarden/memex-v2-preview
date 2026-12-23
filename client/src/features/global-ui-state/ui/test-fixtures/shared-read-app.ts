@@ -63,7 +63,10 @@ async function setupSharedBackground(options?: {
     vi.unstubAllGlobals();
     await page.happyDOM.close();
   });
-  const held = new Map<string, (response: Response) => Promise<Response>>();
+  const held = new Map<
+    string,
+    (response: Response, request: Request) => Promise<Response>
+  >();
   const paths: string[] = [];
   const db = createClient<CommonDatabase>(origin, key, {
     auth: {
@@ -80,15 +83,15 @@ async function setupSharedBackground(options?: {
         const hold = held.get(path);
         held.delete(path);
         const response = await app.fetch(request);
-        return hold ? hold(response) : response;
+        return hold ? hold(response, request) : response;
       },
     },
   });
   const holdNext = (path: string) => {
-    const reached = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<Request>();
     const release = Promise.withResolvers<void>();
-    held.set(path, async (response) => {
-      reached.resolve();
+    held.set(path, async (response, request) => {
+      reached.resolve(request);
       await release.promise;
       return response;
     });
