@@ -27,10 +27,9 @@ type RemoteFunction = (...args: never[]) => unknown;
 type RemoteModule = Record<string, RemoteFunction>;
 
 /**
- * The background modules that a test serves. A call to a function that a
- * test does not give rejects, so each test shows the calls its workflow makes.
- * The names come from the background interfaces, so a wrong module or
- * function name fails the type check.
+ * Background RPC functions that a test overrides. Without `modules`, a call
+ * to a function that neither the harness defaults nor `remote` gives rejects.
+ * With `modules`, omitted functions run the real background modules.
  */
 export type ContentScriptHarnessRemote = GlobalUIHarnessRemote;
 type RemoteModules = Record<string, RemoteModule>;
@@ -136,7 +135,6 @@ export async function setupContentScriptLogicTest(options: {
   initialize?: boolean;
   /** Runs the Logic as the mobile page helper's sidebar view. */
   pageHelperMode?: boolean;
-  /** Extra Logic inputs, for example `deferBootBundleUntilSearchSettled`. */
   initialInputs?: Partial<
     ConstructorParameters<typeof ContentScriptGlobalUILogic>[0]["initialInputs"]
   >;
