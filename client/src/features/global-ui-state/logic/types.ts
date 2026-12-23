@@ -7,11 +7,11 @@ import type {
 export type GlobalUIBackgroundEvent = { type: "nothing" };
 
 export interface GlobalUIBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<GlobalUIBackgroundEvent> {
-  getSaveContentBulkImportProgressCache(): Promise<unknown>;
+  getSaveContentBulkImportProgressCache(userId?: string): Promise<unknown>;
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
   ): Promise<void>;
-  clearSaveContentBulkImportProgressCache(): Promise<void>;
+  clearSaveContentBulkImportProgressCache(userId?: string): Promise<void>;
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(

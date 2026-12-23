@@ -158,6 +158,7 @@ export class DashboardActionBarLogic extends Logic<
       syncKindleImportSettingsFromGlobalState(kindleImport);
     }
     if (inputs.userId !== previous.userId) {
+      this.hydrateBulkProgress(this.signal);
       if (inputs.userId == null) {
         cancelKindleImportStatusRead(kindleImport);
         kindleImport.statusUser.id = null;
@@ -214,8 +215,12 @@ export class DashboardActionBarLogic extends Logic<
     );
     this.ready = true;
     readKindleImportStateForUser(this.kindleImport);
+    this.hydrateBulkProgress(signal);
+  }
+
+  private hydrateBulkProgress(signal: AbortSignal): void {
     void this.deps.globalLogic
-      .hydrateSaveContentBulkImportProgressFromCache()
+      .hydrateSaveContentBulkImportProgressFromCache(signal)
       .catch((error) => {
         if (signal.aborted) return;
         this.deps.bgModules.errorHandling.events.emitDetached({

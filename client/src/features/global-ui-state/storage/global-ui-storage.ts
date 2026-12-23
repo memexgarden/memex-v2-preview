@@ -7,6 +7,11 @@ import type {
 
 const SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY =
   "dashboardSaveContentBulkImportProgressJobs:v1";
+function progressKey(userId?: string): string {
+  // The old unsuffixed key has no owner. A signed-out page must not restore it.
+  return `${SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY}:${userId ?? "signed-out"}`;
+}
+
 const ASK_AI_DEBUG_STORAGE_KEY = "__MEMEX_DEBUG_ASK_AI";
 const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
   "memex-unsaved-annotation-saves-v1";
@@ -14,26 +19,21 @@ const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
 export class GlobalUIStorage implements GlobalUIStorageInterface {
   constructor(private readonly deps: { storage: BrowserStorageArea }) {}
 
-  getSaveContentBulkImportProgressCache(): Promise<unknown> {
-    return this.deps.storage
-      .get(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY)
-      .then(
-        (values) => values[SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY] ?? null,
-      );
+  getSaveContentBulkImportProgressCache(userId?: string): Promise<unknown> {
+    const key = progressKey(userId);
+    return this.deps.storage.get(key).then((values) => values[key] ?? null);
   }
 
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
   ): Promise<void> {
     return this.deps.storage.set({
-      [SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY]: value,
+      [progressKey(value.userId)]: value,
     });
   }
 
-  clearSaveContentBulkImportProgressCache(): Promise<void> {
-    return this.deps.storage.remove(
-      SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY,
-    );
+  clearSaveContentBulkImportProgressCache(userId?: string): Promise<void> {
+    return this.deps.storage.remove(progressKey(userId));
   }
 
   async getAskAiDebugPreference(): Promise<boolean> {

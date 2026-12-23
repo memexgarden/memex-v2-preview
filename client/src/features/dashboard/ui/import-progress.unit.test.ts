@@ -511,3 +511,37 @@ describe("BaseGlobalUILogic bulk import progress reads", () => {
     );
   });
 });
+
+it("leaves another account's import checkpoint untouched", async () => {
+  const checkpoint = { ...cachedBulkProgress, userId: localUser.id };
+  const ctx = await setupImportProgressTest({
+    initialUser: prodUser,
+    initialCachedProgress: checkpoint,
+  });
+  const hydration = ctx.hydrate();
+  await Promise.race([hydration, ctx.bulkReads.next()]);
+  expect(ctx.bulkJob()).toBeUndefined();
+  expect(ctx.bulkReads.items).toHaveLength(0);
+  expect(ctx.getCache()).toEqual(checkpoint);
+});
+
+it("discards a bulk status result after an account switch", async () => {
+  const checkpoint = { ...cachedBulkProgress, userId: localUser.id };
+  const ctx = await setupImportProgressTest({
+    initialUser: localUser,
+    initialCachedProgress: checkpoint,
+  });
+  const hydration = ctx.hydrate();
+  const read = await ctx.bulkReads.next();
+  ctx.globalLogic.acceptAuthenticatedUser(prodUser);
+  await settleDeferred(
+    read,
+    "resolve",
+    makeBulkProgress("succeeded"),
+    "Unused",
+  );
+  expect(ctx.entityReads.items).toHaveLength(0);
+  await hydration;
+  expect(ctx.getCache()).toEqual(checkpoint);
+  expect(ctx.inboxDeletes.items).toHaveLength(0);
+});

@@ -1,14 +1,15 @@
 import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { tryAsync } from "./content-script-save-helpers";
 import {
   isSaveContentBulkImportItemCloudBacked,
   isSaveContentBulkImportItemTerminal,
   normalizeImportProgressErrorMessage,
   SAVE_CONTENT_BULK_IMPORT_OPTIMISTIC_REQUEST_ID_PREFIX,
 } from "./bulk-import-progress-cache";
-import type { TaskName } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
-  ExtGlobalUIState,
   SaveContentBulkImportProgressJob,
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
@@ -22,11 +23,11 @@ type GlobalUIBulkImportProgressControllerDeps = Pick<
   GlobalUIPartDeps,
   | "addContentEntitiesToCache"
   | "bgModules"
-  | "executeTask"
   | "getDashboardUrlImportController"
   | "getSignal"
   | "getState"
   | "persistSaveContentBulkImportProgressCache"
+  | "reportContentProcessingError"
   | "services"
   | "setSharedState"
 >;
@@ -53,6 +54,9 @@ export class GlobalUIBulkImportProgressController {
     return this.deps.getSignal();
   }
 
+  private readonly poll = new LatestRequest(() => this.signal);
+  private pollOwner?: string;
+  private pollingSignal?: AbortSignal;
   private saveContentBulkImportPollTimer: number | null = null;
   private saveContentBulkImportJobCounter = 0;
   /** In-flight or completed inbox clears awaiting live state to mark `entityFetched`. */
@@ -64,6 +68,13 @@ export class GlobalUIBulkImportProgressController {
   }
 
   stopSaveContentBulkImportPolling(): void {
+    this.poll.cancel();
+    if (this.state.saveContentBulkImportPollState === "running") {
+      this.deps.setSharedState({
+        saveContentBulkImportPollState: "pristine",
+        saveContentBulkImportPollError: null,
+      });
+    }
     if (this.saveContentBulkImportPollTimer != null) {
       window.clearInterval(this.saveContentBulkImportPollTimer);
       this.saveContentBulkImportPollTimer = null;
@@ -75,6 +86,7 @@ export class GlobalUIBulkImportProgressController {
       return;
     }
 
+    this.pollOwner = this.state.user?.id;
     void this.pollSaveContentBulkImportProgress();
     if (this.saveContentBulkImportPollTimer == null) {
       this.saveContentBulkImportPollTimer = window.setInterval(() => {
@@ -159,223 +171,271 @@ export class GlobalUIBulkImportProgressController {
     });
   }
 
-  async applySaveContentBulkImportProgressItems(
+  applySaveContentBulkImportProgressItems(
     items: SaveContentBulkImportProgressItem[],
     signal: AbortSignal,
-  ): Promise<void> {
-    if (signal.aborted) return;
-    const progress = this.state.saveContentBulkImportProgress;
-    if (!progress) {
-      return;
-    }
-
-    const updatesById = new Map(
-      items.map((item) => [item.processingRequestId, item]),
-    );
-    const itemsToComplete: Array<{
-      processingRequestId: string;
-      contentEntityId: string;
-      url: string;
-    }> = [];
-    const itemsToFail: Array<{
-      processingRequestId: string;
-      url: string;
-      errorMessage: string;
-    }> = [];
-    const nextJobs: SaveContentBulkImportProgressJob[] = progress.jobs.map(
-      (job) => {
-        let hasUpdates = false;
-        const nextItems = job.items.map((item) => {
-          const update = updatesById.get(item.processingRequestId);
-          if (!update) {
-            return item;
-          }
-
-          hasUpdates = true;
-          const nextUrl = update.url || item.url;
-          const nextItem: SaveContentBulkImportProgressListItem = {
-            ...item,
-            url: nextUrl,
-            status: update.status,
-            ...(update.contentEntityId
-              ? { contentEntityId: update.contentEntityId }
-              : {}),
-            ...(update.error ? { error: update.error } : {}),
-          };
-
-          if (update.status === "succeeded" && !item.entityFetched) {
-            const contentEntityId = nextItem.contentEntityId;
-            if (!contentEntityId) {
-              throw new Error("A saved import has no content ID.");
-            }
-            itemsToComplete.push({
-              processingRequestId: nextItem.processingRequestId,
-              contentEntityId,
-              url: nextUrl,
-            });
-          } else if (update.status === "failed" && item.status !== "failed") {
-            itemsToFail.push({
-              processingRequestId: nextItem.processingRequestId,
-              url: nextUrl,
-              errorMessage: update.error || "Import failed",
-            });
-          }
-
-          return nextItem;
-        });
-
-        return hasUpdates
-          ? {
-              ...job,
-              items: nextItems,
-              pollState: "success",
-              errorMessage: undefined,
-            }
-          : job;
-      },
-    );
-
-    this.deps.setSharedState({
-      saveContentBulkImportProgress: {
-        jobs: nextJobs,
-      },
-    });
-    this.deps.persistSaveContentBulkImportProgressCache();
-
-    const urlImportController = this.deps.getDashboardUrlImportController();
-    for (const failed of itemsToFail) {
-      urlImportController.markQueuedBulkImportFailed(failed);
-    }
-
-    if (itemsToComplete.length === 0) {
-      return;
-    }
-
-    const entities =
-      await this.deps.bgModules.pageInteractions.getContentEntities({
-        contentIds: [
-          ...new Set(itemsToComplete.map((item) => item.contentEntityId)),
-        ],
-      });
-    if (signal.aborted) return;
-
-    this.deps.addContentEntitiesToCache(entities);
-
-    const fetchedEntityById = new Map<string, ContentEntity>();
-    const fetchedEntityIds = new Set<string>();
-    for (const entity of entities) {
-      fetchedEntityIds.add(entity.id);
-      fetchedEntityById.set(entity.id, entity);
-      const contentEntityId = (
-        entity as ContentEntity & { contentEntityId?: string }
-      ).contentEntityId;
-      if (contentEntityId) {
-        fetchedEntityIds.add(contentEntityId);
-        fetchedEntityById.set(contentEntityId, entity);
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = this.state.user?.id;
+      const active = () => !signal.aborted && userId === this.state.user?.id;
+      if (!active()) return;
+      const progress = this.state.saveContentBulkImportProgress;
+      if (!progress) {
+        return;
       }
-    }
 
-    const isEntityAlreadyFetched = (processingRequestId: string): boolean =>
-      this.state.saveContentBulkImportProgress?.jobs.some((job) =>
-        job.items.some(
-          (item) =>
-            item.processingRequestId === processingRequestId &&
-            item.entityFetched === true,
-        ),
-      ) ?? false;
-
-    const completionResults = await Promise.allSettled(
-      itemsToComplete.map(
-        async ({ processingRequestId, contentEntityId, url }) => {
-          const entityFetched = fetchedEntityIds.has(contentEntityId);
-          if (entityFetched && !isEntityAlreadyFetched(processingRequestId)) {
-            await urlImportController.finalizeQueuedBulkImportSuccess({
-              processingRequestId,
-              contentEntityId,
-              url,
-              entity: fetchedEntityById.get(contentEntityId),
-            });
-            if (signal.aborted) {
-              return [processingRequestId, entityFetched] as const;
-            }
-            let clearPromise =
-              this.bulkImportInboxClears.get(processingRequestId);
-            if (!clearPromise) {
-              clearPromise = this.deps.bgModules.pageInteractions
-                .deleteFailedUrlInboxEntryByNormalizedUrl({
-                  normalizedUrl: normalizeUrl(url),
-                })
-                .catch((error) => {
-                  if (
-                    this.bulkImportInboxClears.get(processingRequestId) ===
-                    clearPromise
-                  ) {
-                    this.bulkImportInboxClears.delete(processingRequestId);
-                  }
-                  throw error;
-                });
-              this.bulkImportInboxClears.set(processingRequestId, clearPromise);
-            }
-            await clearPromise;
-          }
-          return [processingRequestId, entityFetched] as const;
-        },
-      ),
-    );
-    if (signal.aborted) return;
-    const completedRequests = new Map(
-      completionResults.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      ),
-    );
-
-    this.deps.setSharedState({
-      saveContentBulkImportProgress:
-        this.state.saveContentBulkImportProgress == null
-          ? null
-          : {
-              ...this.state.saveContentBulkImportProgress,
-              jobs: this.state.saveContentBulkImportProgress.jobs.map(
-                (job) => ({
-                  ...job,
-                  items: job.items.map((item) => {
-                    const entityFetched = completedRequests.get(
-                      item.processingRequestId,
-                    );
-                    if (entityFetched == null) return item;
-                    return entityFetched
-                      ? { ...item, entityFetched }
-                      : {
-                          ...item,
-                          status: "failed",
-                          error: "A saved import could not be loaded.",
-                        };
-                  }),
-                }),
-              ),
-            },
-    });
-    for (const processingRequestId of completedRequests.keys()) {
-      this.bulkImportInboxClears.delete(processingRequestId);
-    }
-    this.deps.persistSaveContentBulkImportProgressCache();
-    const failures = completionResults.flatMap((result) =>
-      result.status === "rejected" ? [result.reason] : [],
-    );
-    if (failures.length > 0) {
-      throw new AggregateError(
-        failures,
-        "Could not clear the inbox entries for saved imports.",
+      const updatesById = new Map(
+        items.map((item) => [item.processingRequestId, item]),
       );
-    }
+      const itemsToComplete: Array<{
+        processingRequestId: string;
+        contentEntityId: string;
+        url: string;
+      }> = [];
+      const itemsToFail: Array<{
+        processingRequestId: string;
+        url: string;
+        errorMessage: string;
+      }> = [];
+      let missingContentId = false;
+      const nextJobs: SaveContentBulkImportProgressJob[] = progress.jobs.map(
+        (job) => {
+          let hasUpdates = false;
+          const nextItems = job.items.map((item) => {
+            const update = updatesById.get(item.processingRequestId);
+            if (!update || isSaveContentBulkImportItemTerminal(item)) {
+              return item;
+            }
+
+            hasUpdates = true;
+            const nextUrl = update.url || item.url;
+            const nextItem: SaveContentBulkImportProgressListItem = {
+              ...item,
+              url: nextUrl,
+              status: update.status,
+              ...(update.contentEntityId
+                ? { contentEntityId: update.contentEntityId }
+                : {}),
+              ...(update.error ? { error: update.error } : {}),
+            };
+
+            if (update.status === "succeeded" && !item.entityFetched) {
+              const contentEntityId = nextItem.contentEntityId;
+              if (!contentEntityId) {
+                missingContentId = true;
+                return item;
+              }
+              itemsToComplete.push({
+                processingRequestId: nextItem.processingRequestId,
+                contentEntityId,
+                url: nextUrl,
+              });
+            } else if (update.status === "failed" && item.status !== "failed") {
+              itemsToFail.push({
+                processingRequestId: nextItem.processingRequestId,
+                url: nextUrl,
+                errorMessage: update.error || "Import failed",
+              });
+            }
+
+            return nextItem;
+          });
+
+          return hasUpdates
+            ? {
+                ...job,
+                items: nextItems,
+                pollState: "success",
+                errorMessage: undefined,
+              }
+            : job;
+        },
+      );
+
+      if (missingContentId)
+        return yield* Effect.fail(
+          new Error("A saved import has no content ID."),
+        );
+
+      this.deps.setSharedState({
+        saveContentBulkImportProgress: {
+          jobs: nextJobs,
+        },
+      });
+      this.deps.persistSaveContentBulkImportProgressCache();
+
+      const urlImportController = this.deps.getDashboardUrlImportController();
+      for (const failed of itemsToFail) {
+        urlImportController.markQueuedBulkImportFailed(failed);
+      }
+
+      if (itemsToComplete.length === 0) {
+        return;
+      }
+
+      const entities = yield* tryAsync(() =>
+        this.deps.bgModules.pageInteractions.getContentEntities({
+          contentIds: [
+            ...new Set(itemsToComplete.map((item) => item.contentEntityId)),
+          ],
+        }),
+      );
+      if (!active()) return;
+
+      this.deps.addContentEntitiesToCache(entities);
+
+      const fetchedEntityById = new Map<string, ContentEntity>();
+      const fetchedEntityIds = new Set<string>();
+      for (const entity of entities) {
+        fetchedEntityIds.add(entity.id);
+        fetchedEntityById.set(entity.id, entity);
+        const contentEntityId = (
+          entity as ContentEntity & { contentEntityId?: string }
+        ).contentEntityId;
+        if (contentEntityId) {
+          fetchedEntityIds.add(contentEntityId);
+          fetchedEntityById.set(contentEntityId, entity);
+        }
+      }
+
+      const isEntityAlreadyFetched = (processingRequestId: string): boolean =>
+        this.state.saveContentBulkImportProgress?.jobs.some((job) =>
+          job.items.some(
+            (item) =>
+              item.processingRequestId === processingRequestId &&
+              item.entityFetched === true,
+          ),
+        ) ?? false;
+
+      yield* Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const completionResults = yield* tryAsync(() =>
+            Promise.allSettled(
+              itemsToComplete.map(
+                async ({ processingRequestId, contentEntityId, url }) => {
+                  const entityFetched = fetchedEntityIds.has(contentEntityId);
+                  if (
+                    entityFetched &&
+                    !isEntityAlreadyFetched(processingRequestId)
+                  ) {
+                    await urlImportController.finalizeQueuedBulkImportSuccess({
+                      processingRequestId,
+                      contentEntityId,
+                      url,
+                      entity: fetchedEntityById.get(contentEntityId),
+                    });
+                    if (!active()) return [processingRequestId, false] as const;
+                    const key = JSON.stringify([userId, processingRequestId]);
+                    let clearPromise = this.bulkImportInboxClears.get(key);
+                    if (!clearPromise) {
+                      clearPromise = this.deps.bgModules.pageInteractions
+                        .deleteFailedUrlInboxEntryByNormalizedUrl({
+                          normalizedUrl: normalizeUrl(url),
+                          expectedUserId: userId,
+                        })
+                        .catch((error) => {
+                          if (
+                            this.bulkImportInboxClears.get(key) === clearPromise
+                          ) {
+                            this.bulkImportInboxClears.delete(key);
+                          }
+                          throw error;
+                        });
+                      this.bulkImportInboxClears.set(key, clearPromise);
+                    }
+                    await clearPromise;
+                  }
+                  return [processingRequestId, entityFetched] as const;
+                },
+              ),
+            ),
+          );
+          const completedRequests = new Map(
+            completionResults.flatMap((result) =>
+              result.status === "fulfilled" ? [result.value] : [],
+            ),
+          );
+
+          if (!active()) {
+            const requestIds = new Set(
+              [...completedRequests]
+                .filter(([, fetched]) => fetched)
+                .map(([id]) => id),
+            );
+            if (requestIds.size)
+              this.deps.persistSaveContentBulkImportProgressCache({
+                userId,
+                requestIds,
+              });
+            for (const result of completionResults) {
+              if (result.status === "rejected")
+                this.deps.reportContentProcessingError(
+                  result.reason,
+                  "clear-bulk-import-inbox",
+                );
+            }
+            return;
+          }
+          this.deps.setSharedState({
+            saveContentBulkImportProgress:
+              this.state.saveContentBulkImportProgress == null
+                ? null
+                : {
+                    ...this.state.saveContentBulkImportProgress,
+                    jobs: this.state.saveContentBulkImportProgress.jobs.map(
+                      (job) => ({
+                        ...job,
+                        items: job.items.map((item) => {
+                          const entityFetched = completedRequests.get(
+                            item.processingRequestId,
+                          );
+                          if (entityFetched == null) return item;
+                          return entityFetched
+                            ? { ...item, entityFetched }
+                            : {
+                                ...item,
+                                status: "failed",
+                                error: "A saved import could not be loaded.",
+                              };
+                        }),
+                      }),
+                    ),
+                  },
+          });
+          for (const processingRequestId of completedRequests.keys()) {
+            this.bulkImportInboxClears.delete(
+              JSON.stringify([userId, processingRequestId]),
+            );
+          }
+          this.deps.persistSaveContentBulkImportProgressCache();
+          const failures = completionResults.flatMap((result) =>
+            result.status === "rejected" ? [result.reason] : [],
+          );
+          if (failures.length > 0) {
+            return yield* Effect.fail(
+              new AggregateError(
+                failures,
+                "Could not clear the inbox entries for saved imports.",
+              ),
+            );
+          }
+        }),
+      );
+    });
   }
 
   private async pollSaveContentBulkImportProgress(): Promise<void> {
-    const signal = this.signal;
-    if (signal.aborted) return;
-    if (this.state.saveContentBulkImportPollState === "running") {
+    if (
+      this.state.saveContentBulkImportPollState === "running" &&
+      this.pollingSignal &&
+      !this.pollingSignal.aborted
+    )
       return;
-    }
+    const signal = this.poll.start();
+    this.pollingSignal = signal;
+    const userId = this.pollOwner;
+    const active = () => !signal.aborted && userId === this.state.user?.id;
+    if (!active()) return;
 
     const processingRequestIds = this.getSaveContentBulkImportPollRequestIds();
     if (processingRequestIds.length === 0) {
@@ -388,40 +448,53 @@ export class GlobalUIBulkImportProgressController {
       pollState: "running",
     });
 
-    await this.deps.executeTask(
-      "saveContentBulkImportPoll" as TaskName<ExtGlobalUIState>,
-      () =>
-        Effect.tryPromise({
-          try: async () => {
-            try {
-              const progress =
-                await this.deps.bgModules.pageInteractions.getSaveContentBulkImportProgress(
-                  { processingRequestIds },
-                );
-              if (signal.aborted) return;
-              await this.applySaveContentBulkImportProgressItems(
-                progress.items,
-                signal,
-              );
-            } catch (error) {
-              if (signal.aborted) return;
-              this.setSaveContentBulkImportPollState({
-                requestIds: processingRequestIds,
-                pollState: "error",
-                errorMessage: normalizeImportProgressErrorMessage(error),
-              });
-              this.deps.services.logger.error(
-                "Failed to poll save-content bulk import",
-                { error },
-              );
-              throw error;
-            }
-          },
-          catch: (error) => error,
-        }),
-    );
-
-    if (signal.aborted) return;
+    this.deps.setSharedState({
+      saveContentBulkImportPollState: "running",
+      saveContentBulkImportPollError: null,
+    });
+    const result = await runTask({
+      name: "saveContentBulkImportPoll",
+      signal,
+      deps: this.deps,
+      task: () =>
+        tryAsync(() =>
+          this.deps.bgModules.pageInteractions.getSaveContentBulkImportProgress(
+            { processingRequestIds },
+          ),
+        ).pipe(
+          Effect.flatMap((progress) =>
+            active()
+              ? this.applySaveContentBulkImportProgressItems(
+                  progress.items,
+                  signal,
+                )
+              : Effect.void,
+          ),
+        ),
+    });
+    if (!active() || result.kind === "interrupted") return;
+    if (result.kind === "success") {
+      this.deps.setSharedState({ saveContentBulkImportPollState: "success" });
+    } else {
+      const { error, message } = result;
+      this.deps.setSharedState({
+        saveContentBulkImportPollState: "error",
+        saveContentBulkImportPollError: message,
+      });
+      this.setSaveContentBulkImportPollState({
+        requestIds: processingRequestIds,
+        pollState: "error",
+        errorMessage: normalizeImportProgressErrorMessage(error),
+      });
+      this.deps.reportContentProcessingError(
+        error,
+        "poll-bulk-import-progress",
+      );
+      this.deps.services.logger.error(
+        "Failed to poll save-content bulk import",
+        { error },
+      );
+    }
     if (this.getSaveContentBulkImportPollRequestIds().length === 0) {
       this.stopSaveContentBulkImportPolling();
     }
