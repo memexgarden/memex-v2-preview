@@ -66,7 +66,9 @@ export class MemexGardenFramePlugin extends LogicPlugin<
   /** Asks the server for a connect link; the caller reports and shows a failure. */
   openEffect(session: Session): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
       const credentials = yield* session.credentials();
+      if (signal.aborted) return;
       const { connectUrl } = yield* Effect.tryPromise({
         try: () => this.deps.adminUpdate.requestMemexServices(credentials),
         catch: (error) => error,
