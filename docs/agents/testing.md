@@ -21,18 +21,59 @@ approval is required. Publishing covers the local shipping checks.
    what they assert, and report them.
 2. Never use synthetic data in expectations: assertions rest on real source
    data or captured real responses.
-3. Run only the tests that the change created or directly affected. Run a full
-   suite only when the person asks, and confirms again when you ask. The one
-   exception: the local review runs the native mobile suite by itself when the
-   app bundle or its fingerprint changed ([details](release-pipeline-mobile.md#local-mobile-review)).
-4. Never run `:human` scripts, and never point tests at the production database:
-   the isolated suites create and delete accounts.
+3. Run the tests that [When to run which tests](#when-to-run-which-tests) names.
+4. Never point tests at the production database: the isolated suites create
+   and delete accounts.
 5. Never weaken production RLS, schema, interfaces or architecture to make a
    test pass. When a fix needs a broad change, stop and present options.
 6. UI end-to-end tests (web, extension, native mobile) follow
-   [`testing/e2e/AGENTS.md`](../../testing/e2e/AGENTS.md); how to run them
+   [their own rules](e2e-testing.md); how to run them
    and the backend integration fixture are in
    [`testing/e2e/README.md`](../../testing/e2e/README.md).
+
+## When to run which tests
+
+- During development run only the tests that the change adds or affects.
+- The full suite is part of the pull request flow, not of feature work.
+  `pr:ship` runs the local checks and the review, and [CI](ci.md) runs the
+  application and browser tests on the ready pull request. To run them on this
+  computer instead, use `pnpm run pr:check`.
+- The UI end-to-end scenarios are not in that suite, except the small set of
+  `test:browser`. Run the affected ones yourself.
+- Outside that flow run a full suite only when the person asks. To repair a
+  whole suite, follow the [test sweep guide](../../.agents/core/test-sweep/SKILL.md).
+- The local review runs the native mobile suite when the app bundle or its
+  fingerprint changed ([details](release-pipeline-mobile.md#local-mobile-review)).
+- `:human` scripts, such as `test:ext:human`, are for people. Agents never run
+  them.
+
+## External APIs
+
+No automated test calls an external API. This applies to unit, integration,
+browser, black box and native tests, and to the backend that they start. Then a
+test knows which output to expect, costs nothing and does not fail with the
+provider.
+
+- Answer each external call from a recorded real response, or from an injected
+  test service. In a backend process use `createExternalHttpReplay` from
+  [`external-http-replay.ts`](../../server/src/features/core/tests/external-http-replay.ts).
+  For a running backend use the
+  [fixture bundles](../../server/functions/_shared/test-fixtures/fixture-bundles.ts).
+- Record a response once from the real provider and remove private data and
+  secrets. Never invent provider output that a test presents as real.
+- A call without a recording fails the test. Never fall back to a live call.
+- Some older tests still call live services. Do not add new ones. When you
+  change such a test, convert it to a recording in the same change.
+
+## Coverage policy and manifest
+
+There is no quota for code coverage. Each stable user workflow needs a black box
+scenario. `testing/e2e/black-box-coverage.json` lists the workflows, and the
+[manifest rules](e2e-testing.md#coverage-manifest) say how to update it.
+
+## A second test host
+
+Memex has no second test host. Tests run on Node.
 
 ## Scope
 
@@ -66,7 +107,7 @@ is no quota for code coverage.
   have a test double, and only at its Service.
 - Setup never does the tested action, and never writes the expected result.
 - UI scenarios do not import application code, as the
-  [UI end-to-end rules](../../testing/e2e/AGENTS.md) say, so that they still
+  [UI end-to-end rules](e2e-testing.md) say, so that they still
   apply after a rewrite.
 - For a bug, show that the test fails for the reported reason before the
   fix. A setup or start that fails is a blocked reproduction, not a
@@ -95,7 +136,7 @@ permission.
    - Which edge cases matter for the changed behavior?
    - What are the acceptance criteria for each scenario?
 3. Implement the tests that the risk calls for, following `docs/for-agents-internal/testing-logic-classes.mdx` for Logic classes. Existing scenarios broken by a UI change in this task are updated (preserving what they check) and reported.
-4. Run only the tests that were created or directly affected by the change. Do not run broader suites because nearby tests exist.
+4. Run the tests that were created or directly affected by the change.
 5. Report the targeted test results.
 
 ## Subagent test execution
@@ -104,7 +145,7 @@ permission.
 - First spawn one subagent to run each affected test suite at a high level and report only the failing files, failing test names, and likely shared failure patterns.
 - If failures appear unrelated, spawn one subagent per failing test or failing test file to inspect and fix only that failure.
 - If failures likely share one root cause, spawn one subagent to make the common fix first, rerun the affected suite, then spawn one subagent per remaining failing test or failing test file.
-- Subagents must preserve the same test scope rules in this file: targeted tests by default, broader suites only after the required user confirmation.
+- Subagents must preserve the same test scope rules in this file: targeted tests during development, the full suite only in the pull request flow or when the person asks.
 
 ## Data-backed test requirement
 
@@ -112,13 +153,12 @@ permission.
   grounded in real source data or faithfully captured real responses with
   documented provenance. Never substitute fabricated titles, bodies, identities,
   or provider payloads to satisfy an assertion. Record unavailable sources or
-  missing captures as failures instead. For UI E2E, follow the binding real-data
-  rules in `testing/e2e/AGENTS.md`.
+  missing captures as failures instead. For UI E2E, follow the
+  [real data rules](e2e-testing.md#real-data).
 - Use isolated local fixtures. Keep production data out of the repository.
 
 - If a scenario only updates in-memory UI state and does not read, write, transform, persist, upload, download, index, or fetch data, storage-backed assertions are optional.
 - Any scenario involving data must include fixture-based tests that assert the resulting database and/or storage operations, not just returned values or called methods.
-- Fixtures for external services must come from real API responses whenever feasible, then be stored and replayed as mocked responses with the same shape as the production service call.
 - Backend integration tests run against an isolated backend namespace (`pnpm run e2e:ns up <ns> --port-offset <N>`) through `createTestBackend()` in [`server/src/features/core/tests/api.ts`](../../server/src/features/core/tests/api.ts): fresh users per test, no database wipe.
 - Use the testing toolkit's dedicated test service wrappers to inject expected service-class responses: backend tests should use [`TestBackendServiceOverrides` / `createTestBackendServices`](../../server/src/features/core/tests/test-services.ts), while app tests should use the relevant setup wrapper such as [`setupBackgroundTestServices`](../../client/src/features/core/live/services/background/test-background-services.ts) or [`setupContentScriptTestServices`](../../client/src/features/core/live/services/content-script/test-content-script-services.ts); do not replace these with ad hoc synthetic mocks.
 - Cover the real persistence surface broadly: rows, relationships, metadata, stored objects, derived artifacts, indexes, embeddings, and cleanup paths as applicable to the workflow.
@@ -161,12 +201,8 @@ Run commands from repo root unless noted.
   - `cd server && MEMEX_TEST_NAMESPACE=<ns> pnpm exec vitest run <file>` (backend integration)
   - `pnpm run ui-e2e:check`, `pnpm run check:black-box-coverage`
 
-Full test harness commands like `pnpm run test:ext` or `pnpm run test:backend` must only be considered after the task is otherwise complete, and only after the user has explicitly requested a full run and then confirmed again when asked a second time. The local review's native mobile run is the exception in Gate 3.
-
 ## Guardrails
 
-- Never use `:human` test commands or human-mode aliases.
-- Never run test commands with the `:human` suffix or human-mode test scripts, such as `test:ext:human`, `test:ext:single:human`, `test:backend:human`, `test:mobile:human`, `test:mobile:single:human`, `test:sdk:human`, `test:human`, or `test:run:human`; those commands are reserved for humans.
 - The suite commands (`test:ext`, `test:backend`, `test:mobile`) require a local backend. Never run them pointing to production.
 - The isolated suites (`e2e:ns`, `test:e2e:extension`, `createTestBackend()`) run only against their own namespace under `.cache/e2e/`, never against the developer's stack, and isolate tests with fresh accounts instead of a wipe.
 - Do not weaken production RLS, schema constraints, public interfaces, or architecture to make tests pass.

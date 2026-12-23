@@ -1,5 +1,8 @@
 import { Effect } from "effect";
-import { runCloudFunctionTask } from "../utils/cloud-function-task";
+import {
+  runCloudFunctionTask,
+  runCloudFunctionWarmUp,
+} from "../utils/cloud-function-task";
 import type { MemexAuthSession } from "@/features/auth/types";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
@@ -36,7 +39,7 @@ import {
   type FunctionResponseError,
   type FunctionResponseErrorDeps,
 } from "../utils/cloud-function-response-error";
-import { readJsonStream, readTextStream } from "../utils/cloud-function-stream";
+import { createStreamCalls } from "../utils/cloud-function-stream-calls";
 
 export interface Deps extends CommonClientServiceDeps {
   db: CommonDataClient;
@@ -478,44 +481,18 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     );
   }
 
-  streamCall = (async (
-    functionName: string,
-    data?: Record<string, unknown>,
-    options: {
-      signal?: AbortSignal;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    } = {},
-  ) => {
-    const response = await this.openStreamResponse(functionName, data, options);
-    const body = response.body!;
+  private readonly streamCalls = createStreamCalls({
+    open: (name, data, options) => this.openStreamResponse(name, data, options),
+    isTransient: (error) => this.isTransientLocalFunctionError(error),
+    report: (error) =>
+      this.deps.getServices().errorHandling.captureError(error, {
+        context: "Closing a cloud function response",
+        errorClass: "yellow",
+      }),
+  });
 
-    return {
-      stream: readTextStream(body),
-      data: Promise.resolve(undefined),
-    } as unknown as Awaited<
-      ReturnType<CloudFunctionsServiceInterface["streamCall"]>
-    >;
-  }) as CloudFunctionsServiceInterface["streamCall"];
-
-  streamJsonCall = (async <ChunkType = unknown, T = unknown>(
-    functionName: string,
-    data?: Record<string, unknown>,
-    options: {
-      signal?: AbortSignal;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    } = {},
-  ) => {
-    const response = await this.openStreamResponse(functionName, data, options);
-    const body = response.body!;
-    return {
-      stream: readJsonStream<ChunkType>(body, (error) =>
-        this.isTransientLocalFunctionError(error),
-      ),
-      data: Promise.resolve(undefined as T),
-    };
-  }) as CloudFunctionsServiceInterface["streamJsonCall"];
+  streamCall = this.streamCalls.streamCall;
+  streamJsonCall = this.streamCalls.streamJsonCall;
 
   fetchTweet: CloudFunctionsServiceInterface["fetchTweet"] = (input) =>
     this.callFunction("fetch-tweet", input, { captureError: true });
@@ -581,7 +558,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       captureError: true,
     });
 
-  async warmUpFunction<Name extends CloudFunctionName>(
+  warmUpFunction<Name extends CloudFunctionName>(
     name: Name,
     input: CloudFunctionMap[Name]["input"],
     options?: {
@@ -589,36 +566,47 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       timeoutMs?: number;
     },
   ): Promise<void> {
-    const timeoutMs = options?.timeoutMs ?? 5_000;
-    if (options?.signal?.aborted) {
-      return;
-    }
-    const controller = new AbortController();
-    const onParentAbort = () => controller.abort();
-    options?.signal?.addEventListener("abort", onParentAbort, {
-      once: true,
+    return runCloudFunctionWarmUp({
+      name,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      task: () => this.warmUpFunctionEffect(name, input, options?.signal),
     });
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    try {
+  }
+
+  private warmUpFunctionEffect<Name extends CloudFunctionName>(
+    name: Name,
+    input: CloudFunctionMap[Name]["input"],
+    callerSignal?: AbortSignal,
+  ) {
+    return Effect.gen({ self: this }, function* () {
       const accessToken =
         name === "stream-search"
-          ? await this.resolveStreamAccessToken()
+          ? yield* Effect.tryPromise({
+              try: () => this.resolveStreamAccessToken(),
+              catch: (error) => error,
+            })
           : undefined;
-      if (controller.signal.aborted) return;
-      const { error } = await this.invokeFunctionViaDirectFetch(name, input, {
-        accessToken,
-        signal: controller.signal,
+      const { error } = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          this.invokeFunctionViaDirectFetch(name, input, {
+            accessToken,
+            signal: requestSignal,
+          }),
+        catch: (error) => error,
       });
-      if (error && !options?.signal?.aborted) {
-        throw await normalizeFunctionInvokeError(
-          error,
-          name,
-          this.getResponseErrorDeps(),
-        );
+      if (error && !callerSignal?.aborted) {
+        const normalized = yield* Effect.tryPromise({
+          try: () =>
+            normalizeFunctionInvokeError(
+              error,
+              name,
+              this.getResponseErrorDeps(callerSignal),
+            ),
+          catch: (failure) => failure,
+        });
+        return yield* Effect.fail(normalized);
       }
-    } finally {
-      clearTimeout(timeout);
-      options?.signal?.removeEventListener("abort", onParentAbort);
-    }
+    });
   }
 }

@@ -18,7 +18,7 @@ Before the first edit, open the matching [pattern](../../agents/ui-patterns.md),
    dialogs). Look-alike markup loses the part's keyboard, focus and
    accessibility behaviour.
 3. Use layout classes only on shared parts. Never edit generated sources.
-   For project-owned extensions follow the [approval policy](../../../.agents/core/AGENTS.md#approval-policy)
+   For project-owned extensions follow the [approval policy](../../../.agents/memex/development/rules.md#approval-policy)
    and the component matrix. Preserve existing callers and defaults.
 4. Use only stock tokens: no new colour, size, radius, shadow, spacing,
    bracket value, CSS file or CSS-in-JS.
