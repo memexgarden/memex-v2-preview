@@ -50,7 +50,7 @@ export class ReadRouteLogic extends Logic<
 > {
   private readonly targetRequest = new LatestRequest(() => this.signal);
   private readonly lookupRequest = new LatestRequest(() => this.signal);
-  private readonly importRequest = new LatestRequest(() => this.signal);
+  private importRunId = 0;
   /** Open while the route shows the target that it last resolved. */
   private targetSignal: AbortSignal | undefined;
 
@@ -227,40 +227,37 @@ export class ReadRouteLogic extends Logic<
     });
   }
 
+  /** Rule W: a started import and its failure report finish also when the route changes. */
   private importExternalUrl(): void {
-    const signal = this.importRequest.start();
+    this.importRunId += 1;
+    const runId = this.importRunId;
+    const { signal } = this;
     const { targetKind, targetUrl, pageInteractions } = this.currentInputs;
     if (targetKind !== "externalUrl" || !targetUrl) {
       return;
     }
 
     const { loadImportUrlToLibrary } = this.deps;
-    void runTask({
-      name: "importExternalUrl",
-      deps: this.deps,
-      signal,
-      task: () =>
-        Effect.gen({ self: this }, function* () {
-          const { importUrlToLibrary } = yield* Effect.tryPromise({
-            try: () => loadImportUrlToLibrary(),
-            catch: (error) => error,
-          });
-          const { libraryEntryId } = yield* Effect.tryPromise({
-            try: () => importUrlToLibrary({ url: targetUrl, pageInteractions }),
-            catch: (error) => error,
-          });
-          if (signal.aborted) return;
-          this.replaceReaderRouteContentId(libraryEntryId);
-        }).pipe(
-          Effect.tapCause((cause) =>
-            Effect.sync(() =>
-              this.captureFailure(Cause.squash(cause), "Import reader URL"),
-            ),
+    void Effect.runPromiseExit(
+      Effect.gen({ self: this }, function* () {
+        const { importUrlToLibrary } = yield* Effect.tryPromise({
+          try: () => loadImportUrlToLibrary(),
+          catch: (error) => error,
+        });
+        const { libraryEntryId } = yield* Effect.tryPromise({
+          try: () => importUrlToLibrary({ url: targetUrl, pageInteractions }),
+          catch: (error) => error,
+        });
+        if (signal.aborted || runId !== this.importRunId) return;
+        this.replaceReaderRouteContentId(libraryEntryId);
+      }).pipe(
+        Effect.tapCause((cause) =>
+          Effect.sync(() =>
+            this.captureFailure(Cause.squash(cause), "Import reader URL"),
           ),
-          // Rule W: a started import and its failure report finish also when the route changes.
-          Effect.uninterruptible,
         ),
-    });
+      ),
+    );
   }
 
   private captureFailure(error: unknown, context: string): void {

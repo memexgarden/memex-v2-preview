@@ -22,7 +22,30 @@ async function setupReader() {
   const entryId = rows[0].id;
   const shared = holdCloudCalls(app.cloud, "get-shared-resource");
   const opened: string[] = [];
-  const imports: PromiseWithResolvers<{ libraryEntryId: string }>[] = [];
+  const saves = holdCloudCalls<{ data: { url: string } }>(
+    app.cloud,
+    "save-content-entity",
+  );
+  /** The server stores the page of a save request and answers with it. */
+  const finishSave = async (index: number) => {
+    const { input, reply } = await saves.next(index);
+    const saved = await app.sql.query<{ id: string }>(
+      "insert into public.content_entities (type, external_id, metadata) values ('web', $1, $2::jsonb) returning id, type",
+      [crypto.randomUUID(), JSON.stringify(input.data)],
+    );
+    const entries = await app.sql.query<{ id: string }>(
+      "insert into public.user_content_entities (user_id, content_id) values ($1, $2) returning id",
+      [app.firstUser.id, saved.rows[0].id],
+    );
+    const entity = {
+      ...input.data,
+      ...saved.rows[0],
+      created_at: 1,
+      updated_at: 1,
+    };
+    reply.resolve({ entity, entities: [entity], isNew: true });
+    return entries.rows[0].id;
+  };
   const inputs: Inputs = {
     targetKind: "content",
     targetContentId: entryId,
@@ -42,14 +65,8 @@ async function setupReader() {
         new ReadRouteLogic({
           errorHandling: app.bgModules.errorHandling,
           hostQueryParams: [],
-          // The import of a web page needs the network.
-          loadImportUrlToLibrary: async () => ({
-            importUrlToLibrary: () => {
-              const run = Promise.withResolvers<{ libraryEntryId: string }>();
-              imports.push(run);
-              return run.promise;
-            },
-          }),
+          loadImportUrlToLibrary: () =>
+            import("../utils/import-url-to-library"),
           initialInputs: { ...inputs, ...target },
         }),
     );
@@ -59,7 +76,7 @@ async function setupReader() {
         logic.receiveInputs({ ...inputs, ...next }),
     };
   };
-  return { ...app, page, entryId, shared, opened, imports, open };
+  return { ...app, page, entryId, shared, opened, saves, finishSave, open };
 }
 
 it("shows the page of the own library entry without a navigation", async () => {
@@ -155,20 +172,45 @@ it.each([{ closed: false }, { closed: true }])(
   },
 );
 
-it("finishes an import after the route changes and reports its failure once", async () => {
-  const { open, opened, imports, capturedErrors } = await setupReader();
+it("finishes an import after the route changes and opens only the newer page", async () => {
+  const { open, opened, saves, finishSave, paths, capturedErrors } =
+    await setupReader();
   const target = {
     targetKind: "externalUrl" as const,
     targetUrl: "https://example.com/a",
   };
   const { change } = await open(target);
-  await expect.poll(() => imports).toHaveLength(1);
+  await saves.next();
   change({ ...target, targetUrl: "https://example.com/b" });
-  await expect.poll(() => imports).toHaveLength(2);
-  imports[0].reject(new Error("offline"));
-  await expect.poll(() => capturedErrors).toHaveLength(1);
+  await saves.next(1);
+  const before = paths.length;
+  await finishSave(0);
+  // The older import still looks up its library entry.
+  await expect.poll(() => paths.slice(before)).toContain(OWN_ENTRY);
+  await settle();
   expect(opened).toEqual([]);
-  imports[1].resolve({ libraryEntryId: "entry-b" });
+
+  const newerEntryId = await finishSave(1);
   await expect.poll(() => opened).toHaveLength(1);
-  expect(opened[0]).toContain("entry-b");
+  expect(opened[0]).toContain(newerEntryId);
+  expect(saves.calls.map(({ input }) => input.data.url)).toEqual([
+    "https://example.com/a",
+    "https://example.com/b",
+  ]);
+  expect(capturedErrors).toEqual([]);
+});
+
+it("reports a failed import once after the route closes", async () => {
+  const { open, opened, saves, capturedErrors } = await setupReader();
+  const { logic } = await open({
+    targetKind: "externalUrl",
+    targetUrl: "https://example.com/a",
+  });
+  const save = await saves.next();
+  await logic.cleanup();
+  save.reply.reject(new Error("offline"));
+  await expect.poll(() => capturedErrors).toHaveLength(1);
+  await settle();
+  expect(capturedErrors).toHaveLength(1);
+  expect(opened).toEqual([]);
 });
