@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { KindleImportBridgeServiceInterface } from "../services/types";
 
@@ -25,10 +26,13 @@ export async function startKindleImportLoginFlow(params: {
   }
 
   try {
-    await params.bridgeService.sendStartLoginCommand({
-      marketplaceDomain: params.marketplaceDomain,
-      syncsPerDay,
-    });
+    // An accepted import command finishes after its page closes, so it has no signal.
+    await Effect.runPromise(
+      params.bridgeService.sendStartLoginCommand({
+        marketplaceDomain: params.marketplaceDomain,
+        syncsPerDay,
+      }),
+    );
   } catch (error) {
     captureBridgeError(params.bgModules, error, "kindle-import:start-login");
     throw error;
@@ -48,9 +52,12 @@ export async function forceKindleImportSync(params: {
   }
 
   try {
-    await params.bridgeService.sendForceSyncCommand({
-      marketplaceDomain: params.marketplaceDomain,
-    });
+    // An accepted import command finishes after its page closes, so it has no signal.
+    await Effect.runPromise(
+      params.bridgeService.sendForceSyncCommand({
+        marketplaceDomain: params.marketplaceDomain,
+      }),
+    );
   } catch (error) {
     captureBridgeError(params.bgModules, error, "kindle-import:force-sync");
     throw error;
