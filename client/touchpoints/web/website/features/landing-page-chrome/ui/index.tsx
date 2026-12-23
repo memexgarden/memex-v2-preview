@@ -18,7 +18,7 @@ import {
   type SetStateAction,
 } from "react";
 import { SourceIcon } from "@/features/core/ui/components/source-icon";
-import { CHANGELOG_URL } from "../../../constants";
+import { CHANGELOG_URL } from "@/features/core/utils/website/links";
 import type { ThemeType } from "@/features/ui-theme/types";
 import { ExtUIContext } from "@/features/core/live/ui/context-provider";
 import { useThemeState } from "@/features/ui-theme/ui/provider";
