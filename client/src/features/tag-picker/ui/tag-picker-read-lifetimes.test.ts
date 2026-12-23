@@ -57,6 +57,23 @@ it("shows the tags of the new account when the account changes during a search",
   );
 });
 
+it("shows the tags when the folder load fails first", async () => {
+  const picker = await setupPicker();
+  const { logic, holdNext, firstUser } = picker;
+  const id = await picker.addTag(firstUser, "abacus");
+  const folders = holdNext("list_library_resources");
+  const tags = holdNext("search_user_tags");
+  const start = logic.initialize();
+  await Promise.all([folders.reached, tags.reached]);
+  folders.fail(new Error("Folders unavailable"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  tags.release();
+  await start;
+  await expect.poll(() => logic.state.loadState).toBe("error");
+  expect(logic.state.serverTagsLoadState).toBe("success");
+  expect(logic.state.serverTagIds).toEqual([id]);
+});
+
 it("drops the failure of an old search while the next query waits", async () => {
   const picker = await setupPicker();
   const { logic, holdNext, firstUser, events, capturedErrors } = picker;

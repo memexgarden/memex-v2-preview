@@ -1,6 +1,5 @@
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { runCacheRead } from "@/features/core/utils/cache-read";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { getVisibleNodes } from "../ui/visible-nodes";
 import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
@@ -21,6 +20,16 @@ type TagPickerSearchOperationsDeps = Pick<
 const TAG_PICKER_SERVER_PAGE_SIZE = 50;
 const TAG_PICKER_SERVER_SEARCH_DEBOUNCE_MS = 200;
 const TAG_PICKER_SCROLL_LOAD_MORE_THRESHOLD_PX = 64;
+
+/** Ends when the signal aborts. */
+function waitForAbort(signal: AbortSignal): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    const abort = () => resume(Effect.void);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    return Effect.sync(() => signal.removeEventListener("abort", abort));
+  });
+}
 
 /** Loads a page of tags. A newer search, an account change or a closed picker stops it. */
 export function loadServerTags(
@@ -52,64 +61,58 @@ export function loadServerTags(
       isLoadingMoreServerTags: append,
     });
 
-    const outcome = yield* Effect.promise(() =>
-      runTask({
-        name: "serverTagsLoad",
-        signal: request,
-        deps: ctx.deps,
-        task: () =>
-          Effect.gen(function* () {
-            const tags = ctx.deps.globalLogic.plugins.tags;
-            const page = {
-              query: params.query,
-              limit: TAG_PICKER_SERVER_PAGE_SIZE,
-              offset,
-            };
-            const result = yield* tags.searchUserTags(page);
-            if (
-              signal.aborted ||
-              request.aborted ||
-              userId !== ctx.deps.globalLogic.state.user?.id
-            )
-              return;
-            const pageTagIds = result.tags.map((tag) => tag.id);
-            const nextServerTagIds = append
-              ? Array.from(
-                  new Set([
-                    ...(ctx.getState().serverTagIds ?? []),
-                    ...pageTagIds,
-                  ]),
-                )
-              : pageTagIds;
-            ctx.runtime.serverTagsOffset = offset + pageTagIds.length;
+    const search = Effect.gen(function* () {
+      const tags = ctx.deps.globalLogic.plugins.tags;
+      const page = {
+        query: params.query,
+        limit: TAG_PICKER_SERVER_PAGE_SIZE,
+        offset,
+      };
+      const result = yield* tags.searchUserTags(page);
+      if (
+        signal.aborted ||
+        request.aborted ||
+        userId !== ctx.deps.globalLogic.state.user?.id
+      )
+        return;
+      const pageTagIds = result.tags.map((tag) => tag.id);
+      const nextServerTagIds = append
+        ? Array.from(
+            new Set([...(ctx.getState().serverTagIds ?? []), ...pageTagIds]),
+          )
+        : pageTagIds;
+      ctx.runtime.serverTagsOffset = offset + pageTagIds.length;
 
-            ctx.setState({
-              serverTagIds: nextServerTagIds,
-              serverTagsHasMore: result.hasMore,
-              serverTagsLoadState: "success",
-              serverTagsLoadError: null,
-              isLoadingMoreServerTags: false,
-            });
+      ctx.setState({
+        serverTagIds: nextServerTagIds,
+        serverTagsHasMore: result.hasMore,
+        serverTagsLoadState: "success",
+        serverTagsLoadError: null,
+        isLoadingMoreServerTags: false,
+      });
 
-            if (
-              !isTouchMode(ctx) &&
-              !append &&
-              ctx.getState().query.trim().length > 0
-            ) {
-              syncFocusedRowForQuery(ctx, ctx.getState().query);
-            }
-          }),
-      }),
+      if (
+        !isTouchMode(ctx) &&
+        !append &&
+        ctx.getState().query.trim().length > 0
+      ) {
+        syncFocusedRowForQuery(ctx, ctx.getState().query);
+      }
+    });
+    const outcome = yield* Effect.exit(
+      Effect.raceFirst(search, waitForAbort(request)),
     );
     if (signal.aborted || request.aborted) return;
     const accountChanged = userId !== ctx.deps.globalLogic.state.user?.id;
     if (
       !accountChanged &&
-      (outcome.kind === "error" || outcome.kind === "defect")
+      Exit.isFailure(outcome) &&
+      !Cause.hasInterruptsOnly(outcome.cause)
     ) {
+      const error = Cause.squash(outcome.cause);
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
-        error: outcome.error,
+        error,
         options: {
           context: "tag-picker:search-user-tags",
           errorClass: "yellow",
@@ -126,7 +129,7 @@ export function loadServerTags(
         errorCategory: "yellow",
         message,
       });
-      return yield* Effect.fail(outcome.error);
+      return yield* Effect.fail(error);
     }
     if (accountChanged) {
       yield* loadServerTags(ctx, {

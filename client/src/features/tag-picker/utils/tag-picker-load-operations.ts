@@ -119,22 +119,29 @@ export async function refreshTree(
         (options.force === true ||
           ctx.deps.globalLogic.plugins.tags.state.foldersLoadState !==
             "success");
-      yield* Effect.all(
+      // A failed load does not stop the other one.
+      const [folders, tags] = yield* Effect.all(
         [
-          needsFolders
-            ? cacheRead(() =>
-                ctx.deps.globalLogic.loadLibraryResourcesIntoGlobalCache({
-                  force: options.force,
-                }),
-              )
-            : Effect.void,
-          loadServerTags(ctx, {
-            query: ctx.getState().query.trim(),
-            append: false,
-          }),
+          Effect.exit(
+            needsFolders
+              ? cacheRead(() =>
+                  ctx.deps.globalLogic.loadLibraryResourcesIntoGlobalCache({
+                    force: options.force,
+                  }),
+                )
+              : Effect.void,
+          ),
+          Effect.exit(
+            loadServerTags(ctx, {
+              query: ctx.getState().query.trim(),
+              append: false,
+            }),
+          ),
         ],
         { concurrency: "unbounded" },
       );
+      yield* folders;
+      yield* tags;
       if (signal.aborted) return;
       yield* hydrateMissingContextualTagEntities(ctx);
     }).pipe(
