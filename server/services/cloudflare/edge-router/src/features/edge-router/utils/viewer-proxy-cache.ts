@@ -44,3 +44,13 @@ export const withViewerProxyCacheHeaders = (response: Response): Response => {
     headers,
   });
 };
+
+export const withCacheStatus = (cached: Response, status: string): Response => {
+  const headers = new Headers(cached.headers);
+  headers.set("x-memex-viewer-proxy-cache", status);
+  return new Response(cached.body, {
+    status: cached.status,
+    statusText: cached.statusText,
+    headers,
+  });
+};

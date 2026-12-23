@@ -1,9 +1,14 @@
+import { Effect } from "effect";
+
 const WIKIMEDIA_MAX_CONCURRENT_REQUESTS = 3;
 const DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ORIGIN = 6;
 
 /**
  * Limits the requests that run at the same time and serves the others in order.
- * This package does not depend on Effect, so cancellation uses AbortSignal.
+ *
+ * An Effect semaphore would continue the next request inside the one that ends.
+ * A Worker refuses I/O there, because each request may use only its own. The
+ * promise in `acquire` continues the next request in its own invocation.
  */
 class OriginRequestQueue {
   private activeCount = 0;
@@ -11,42 +16,42 @@ class OriginRequestQueue {
 
   constructor(private readonly maxConcurrentRequests: number) {}
 
-  async run<T>(operation: () => Promise<T>, signal: AbortSignal): Promise<T> {
-    await this.acquire(signal);
-    try {
-      return await operation();
-    } finally {
-      this.release();
-    }
+  run<A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.andThen(
+        restore(this.acquire),
+        Effect.ensuring(
+          restore(operation),
+          Effect.sync(() => this.release()),
+        ),
+      ),
+    );
   }
 
-  private acquire(signal: AbortSignal): Promise<void> {
+  private readonly acquire = Effect.callback<void>((resume) => {
     if (this.activeCount < this.maxConcurrentRequests) {
       this.activeCount += 1;
-      return Promise.resolve();
+      resume(Effect.void);
+      return;
     }
 
-    return new Promise<void>((resolve, reject) => {
-      const admit = () => {
-        this.waiters.delete(admit);
-        signal.removeEventListener("abort", leave);
-        resolve();
-      };
-      const leave = () => {
-        this.waiters.delete(admit);
-        reject(signal.reason);
-      };
-      this.waiters.add(admit);
-      signal.addEventListener("abort", leave, { once: true });
-      if (signal.aborted) leave();
+    let admit!: () => void;
+    void new Promise<void>((resolve) => {
+      admit = resolve;
+    }).then(() => resume(Effect.void));
+    this.waiters.add(admit);
+    return Effect.sync(() => {
+      // A request that leaves after it got the place must give it back.
+      if (!this.waiters.delete(admit)) this.release();
     });
-  }
+  });
 
   private release(): void {
     const [admitNext] = this.waiters;
     // The place goes directly to the next waiter. A free place would let a
     // request that arrives now take it as well and exceed the limit.
     if (admitNext) {
+      this.waiters.delete(admitNext);
       admitNext();
       return;
     }
