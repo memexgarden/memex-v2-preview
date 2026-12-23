@@ -1,5 +1,3 @@
-import { Effect } from "effect";
-import { retryProvisioningWrite } from "./retry-provisioning-write";
 import {
   isUuidString,
   mapUserLibraryIdDeterministic,
@@ -36,6 +34,24 @@ function isUniqueViolationError(error: unknown): boolean {
   );
 }
 
+function isProvisioningDelayError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const message = String(
+    (error as { message?: unknown }).message ?? "",
+  ).toLowerCase();
+  return (
+    message.includes("user_content_entities_user_id_fkey") ||
+    message.includes("user_profiles_id_fkey") ||
+    message.includes("user_tags_user_id_fkey") ||
+    message.includes("user_content_entity_references_user_id_fkey") ||
+    message.includes('is not present in table "users"')
+  );
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function saveUserLibraryEntryWorkflow(
   params: SaveUserLibraryEntryInput,
   persistence: UserLibraryEntryPersistence,
@@ -55,25 +71,28 @@ export async function saveUserLibraryEntryWorkflow(
       contentId: params.contentEntityId,
     }));
 
-  try {
-    const saved = await Effect.runPromise(
-      retryProvisioningWrite(
-        () =>
-          persistence.create({
-            userId: params.userId,
-            userLibraryId,
-            contentEntityId: params.contentEntityId,
-            now: params.now,
-            chargeMicros: params.chargeMicros,
-          }),
-        isUniqueViolationError,
-      ),
-    );
-    return { libraryId: saved.id, isNew: saved.isNew };
-  } catch (error) {
-    if (!isUniqueViolationError(error)) throw error;
-    const conflictingId = await persistence.findByContentId(params);
-    if (!conflictingId) throw error;
-    return { libraryId: conflictingId, isNew: false };
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      const saved = await persistence.create({
+        userId: params.userId,
+        userLibraryId,
+        contentEntityId: params.contentEntityId,
+        now: params.now,
+        chargeMicros: params.chargeMicros,
+      });
+      return { libraryId: saved.id, isNew: saved.isNew };
+    } catch (error) {
+      if (isUniqueViolationError(error)) {
+        const conflictingId = await persistence.findByContentId(params);
+        if (!conflictingId) throw error;
+        return { libraryId: conflictingId, isNew: false };
+      }
+      if (!isProvisioningDelayError(error) || attempt === 49) {
+        throw error;
+      }
+      await delay(200);
+    }
   }
+
+  throw new Error("Failed to create user library entry");
 }
