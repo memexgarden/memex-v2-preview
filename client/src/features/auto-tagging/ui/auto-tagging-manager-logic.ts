@@ -24,7 +24,11 @@ import {
   requireAiProvider,
   saveAutoTaggingModel,
 } from "./auto-tagging-model-operations";
-import { saveRuleDraft, saveRuleEnabled } from "./auto-tagging-rule-operations";
+import {
+  deleteRule,
+  saveRuleDraft,
+  saveRuleEnabled,
+} from "./auto-tagging-rule-operations";
 import { openAutoTaggingSupportChat } from "./auto-tagging-support-operations";
 import {
   loadTagsAndRules,
@@ -36,6 +40,7 @@ import {
   getEditSnapshot,
   getInitialAutoTaggingManagerLogicState,
   getRuleListState,
+  isSameDraft,
   type AutoTaggingManagerLogicDeps,
   type AutoTaggingManagerState,
   type AutoTaggingSaveMenuItem,
@@ -49,7 +54,6 @@ import {
   getExistingAddTagIds,
   getTotalAiPromptCharacterCount,
   MISSING_TAG_ENABLE_MESSAGE,
-  normalizeErrorMessage,
   toggleTagId,
   upsertLocalTag,
 } from "./auto-tagging-manager-helpers";
@@ -68,6 +72,8 @@ export class AutoTaggingManagerLogic extends Logic<
 > {
   private ready = false;
   private draftVersion = 0;
+  /** Changes when the editor opens or leaves a rule, but not on an edit. */
+  private editorId = 0;
   private readonly loadRequest = new LatestRequest(() => this.signal);
   private readonly scanCountRequest = new LatestRequest(() => this.signal);
   private readonly modelPreferenceRequest = new LatestRequest(
@@ -104,9 +110,11 @@ export class AutoTaggingManagerLogic extends Logic<
     this.draftVersion++;
     this.modelPreferenceRequest.cancel();
     this.scanCountRequest.cancel();
+    // The open question still shows the count that the user agreed to.
     if (
-      this.state.fullLibraryScanCount !== null ||
-      this.state.fullLibraryScanCountState !== "idle"
+      !this.state.isAiBackfillConfirmOpen &&
+      (this.state.fullLibraryScanCount !== null ||
+        this.state.fullLibraryScanCountState !== "idle")
     ) {
       this.setState({
         fullLibraryScanCount: null,
@@ -249,7 +257,7 @@ export class AutoTaggingManagerLogic extends Logic<
     draft: number,
   ): void {
     this.setState({ tags });
-    if (draft === this.draftVersion && !this.isEditorDirty()) {
+    if (draft === this.draftVersion) {
       const { initialRuleId, initialAddTagId } = this.currentInputs;
       const initialRule = initialRuleId
         ? rules.find((candidate) => candidate.id === initialRuleId)
@@ -266,6 +274,7 @@ export class AutoTaggingManagerLogic extends Logic<
   }
 
   private setDraftFromRule(rule: AutoTaggingRuleEntity): void {
+    this.editorId++;
     this.invalidateDraft();
     this.setState(getEditingRuleState(this.state, rule));
   }
@@ -315,6 +324,7 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   showList = () => {
+    this.editorId++;
     this.invalidateDraft();
     if (this.currentInputs.inline) {
       this.currentInputs.onClose();
@@ -324,6 +334,7 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   startCreatingRule = (initialAddTagId?: string | null) => {
+    this.editorId++;
     this.invalidateDraft();
     this.setState(getCreatingRuleState(this.state, initialAddTagId));
   };
@@ -597,19 +608,28 @@ export class AutoTaggingManagerLogic extends Logic<
 
   saveCurrentRule = async (): Promise<string | null> => {
     let savedRuleId: string | null = null;
-    const draft = this.draftVersion;
+    const editor = this.editorId;
+    const saved = this.state;
     const signal = this.signal;
     await this.executeTask("save", () =>
       saveRuleDraft(this.deps, {
-        state: this.state,
+        state: saved,
         onError: (errorMessage) => {
-          if (!signal.aborted && draft === this.draftVersion) {
-            this.setState({ errorMessage });
-          }
+          if (!signal.aborted) this.setState({ errorMessage });
         },
         onSaved: (id) => {
           savedRuleId = id;
-          if (!signal.aborted && draft === this.draftVersion) this.showList();
+          if (signal.aborted || editor !== this.editorId) return;
+          if (isSameDraft(saved, this.state)) {
+            this.showList();
+            return;
+          }
+          // Newer edits stay open, and their save updates this rule.
+          this.setState({
+            editingRuleId: id,
+            isCreatingRule: false,
+            editSnapshot: getEditSnapshot(saved),
+          });
         },
       }),
     );
@@ -619,38 +639,18 @@ export class AutoTaggingManagerLogic extends Logic<
   deleteCurrentRule = async () => {
     const ruleId = this.state.editingRuleId;
     if (!ruleId) return;
+    const editor = this.editorId;
+    const signal = this.signal;
     await this.executeTask("save", () =>
-      Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          this.setState({ errorMessage: null });
-          const signal = this.signal;
-          yield* Effect.tryPromise({
-            try: () =>
-              this.deps.globalLogic.plugins.autoTagging.deleteRule(ruleId),
-            catch: (error) => error,
-          }).pipe(
-            Effect.catch((error) => {
-              // oxlint-disable-next-line architecture/logic-signal -- Report a submitted deletion failure after cleanup.
-              this.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: {
-                  context: "Could not delete auto-tagging rule",
-                  errorClass: "red",
-                },
-              });
-              if (!signal.aborted) {
-                this.setState({
-                  errorMessage: normalizeErrorMessage(error),
-                });
-              }
-              return Effect.fail(new Error(normalizeErrorMessage(error)));
-            }),
-          );
-          if (signal.aborted) return;
-          this.showList();
-        }),
-      ),
+      deleteRule(this.deps, {
+        ruleId,
+        onError: (errorMessage) => {
+          if (!signal.aborted) this.setState({ errorMessage });
+        },
+        onDeleted: () => {
+          if (!signal.aborted && editor === this.editorId) this.showList();
+        },
+      }),
     );
   };
 }

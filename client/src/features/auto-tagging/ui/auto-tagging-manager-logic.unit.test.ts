@@ -183,6 +183,77 @@ describe("AutoTaggingManagerLogic", () => {
     });
   });
 
+  describe("a draft that changes during a save", () => {
+    async function startSave() {
+      const manager = await setupManager({ inputs: { initialAddTagId: "a" } });
+      const create = Promise.withResolvers<string>();
+      manager.backend.autoTagging.createRule.mockReturnValueOnce(
+        create.promise,
+      );
+      manager.logic.setRulesExpression(group({ type: "keyword", text: "owl" }));
+      return { ...manager, create, saving: manager.logic.saveCurrentRule() };
+    }
+
+    it("keeps the newer edits and saves them to the created rule", async () => {
+      const { logic, backend, create, saving } = await startSave();
+      logic.toggleAddTag("b");
+      create.resolve("new-rule");
+      expect(await saving).toBe("new-rule");
+      expect(logic.state).toMatchObject({
+        mode: "edit",
+        editingRuleId: "new-rule",
+        isCreatingRule: false,
+        addTagIds: ["a", "b"],
+      });
+      expect(logic.isEditorDirty()).toBe(true);
+
+      await logic.saveCurrentRule();
+      expect(backend.autoTagging.createRule).toHaveBeenCalledOnce();
+      expect(backend.autoTagging.updateRule).toHaveBeenCalledExactlyOnceWith(
+        "new-rule",
+        expect.objectContaining({ add_tag_ids: ["a", "b"] }),
+      );
+      expect(logic.state.mode).toBe("list");
+    });
+
+    it("leaves a rule that opened in the meantime alone", async () => {
+      const { logic, create, saving } = await startSave();
+      logic.editRule("r1");
+      create.resolve("new-rule");
+      await saving;
+      expect(logic.state).toMatchObject({ mode: "edit", editingRuleId: "r1" });
+    });
+
+    it("still shows a failure", async () => {
+      const { logic, create, saving } = await startSave();
+      logic.toggleAddTag("b");
+      create.reject(new Error("offline"));
+      expect(await saving).toBeNull();
+      expect(logic.state).toMatchObject({
+        mode: "edit",
+        isCreatingRule: true,
+        addTagIds: ["a", "b"],
+        errorMessage: "offline",
+      });
+    });
+  });
+
+  it("does not replace edits with rules that load late", async () => {
+    const { logic, backend } = await setupManager({
+      inputs: { initialRuleId: "r1" },
+    });
+    const load = Promise.withResolvers<ReturnType<typeof rule>[]>();
+    backend.autoTagging.loadRulesIntoCache.mockReturnValueOnce(load.promise);
+    const loading = logic.load();
+    logic.toggleAddTag("b");
+    load.resolve([rule("r1")]);
+    await loading;
+    expect(logic.state).toMatchObject({
+      loadState: "success",
+      addTagIds: ["a", "b"],
+    });
+  });
+
   it("deletes the open rule after a confirmation", async () => {
     const { logic, backend } = await setupManager();
     logic.editRule("r1");

@@ -27,6 +27,7 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
 > {
   private readonly reads = new LatestRequest(() => this.signal);
   private pendingLoad: Promise<AutoTaggingRuleEntity[]> | null = null;
+  private latestLoad: Promise<AutoTaggingRuleEntity[]> | null = null;
 
   applyViewerBridgeSnapshot(
     update: Partial<AutoTaggingGlobalLogicPluginState>,
@@ -52,6 +53,7 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
   protected async onCleanup(): Promise<void> {
     this.reads.cancel();
     this.pendingLoad = null;
+    this.latestLoad = null;
   }
 
   loadRulesIntoCache = async (
@@ -69,11 +71,26 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     return this.refreshRules(this.reads.start());
   };
 
-  private async refreshRules(
-    signal: AbortSignal,
-  ): Promise<AutoTaggingRuleEntity[]> {
+  /** A caller whose read was replaced gets the result of the newest read. */
+  private refreshRules(signal: AbortSignal): Promise<AutoTaggingRuleEntity[]> {
+    const load: Promise<AutoTaggingRuleEntity[]> = this.readRules(signal)
+      .catch((error: unknown) => {
+        if (signal.aborted && this.latestLoad && this.latestLoad !== load) {
+          return this.latestLoad;
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.pendingLoad === load) this.pendingLoad = null;
+      });
+    this.pendingLoad = load;
+    this.latestLoad = load;
+    return load;
+  }
+
+  private readRules(signal: AbortSignal): Promise<AutoTaggingRuleEntity[]> {
     this.setState({ loadState: "running", loadError: null });
-    const pending = runCacheRead(
+    return runCacheRead(
       Effect.gen({ self: this }, function* () {
         const result = yield* Effect.result(
           cacheRead((readSignal) =>
@@ -115,15 +132,6 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       }),
       signal,
     );
-
-    this.pendingLoad = pending;
-    try {
-      return await pending;
-    } finally {
-      if (this.pendingLoad === pending) {
-        this.pendingLoad = null;
-      }
-    }
   }
 
   /** A cancelled refresh cannot undo the rule that the server accepted. */

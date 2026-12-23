@@ -95,6 +95,8 @@ export function saveRuleDraft(
         onError(draftError);
         return yield* Effect.fail(new Error(draftError));
       }
+      // The designer starts with an AI prompt condition, so the check
+      // that runs when a condition becomes an AI prompt is not enough.
       if (
         hasAiCondition(state.rulesExpression) &&
         !requireAiProvider(deps.globalLogic)
@@ -127,6 +129,43 @@ export function saveRuleDraft(
         },
       });
       onSaved(saved);
+    }),
+  );
+}
+
+/** Rule W: a submitted deletion finishes and reports its failure after cleanup. */
+export function deleteRule(
+  deps: AutoTaggingManagerLogicDeps,
+  {
+    ruleId,
+    onError,
+    onDeleted,
+  }: {
+    ruleId: string;
+    onError: (message: string | null) => void;
+    onDeleted: () => void;
+  },
+): Effect.Effect<void, Error> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      onError(null);
+      yield* Effect.tryPromise({
+        try: () => deps.globalLogic.plugins.autoTagging.deleteRule(ruleId),
+        catch: (error) => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Could not delete auto-tagging rule",
+              errorClass: "red",
+            },
+          });
+          const message = normalizeErrorMessage(error);
+          onError(message);
+          return new Error(message, { cause: error });
+        },
+      });
+      onDeleted();
     }),
   );
 }
