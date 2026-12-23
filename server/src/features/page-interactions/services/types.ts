@@ -7,6 +7,7 @@ export interface PageInteractionsServiceInterface {
     rangeHeader: string | null;
     timeoutMs: number;
     maxResponseBytes: number;
+    signal?: AbortSignal;
   }): Promise<Response>;
   fetchPublicUrlResponse(params: {
     url: string;

@@ -99,6 +99,7 @@ export class FetchPageInteractionsService implements FetchPageInteractionsServic
     rangeHeader: string | null;
     timeoutMs: number;
     maxResponseBytes: number;
+    signal?: AbortSignal;
   }): Promise<Response> {
     return runBoundaryEffect(
       Effect.tryPromise({
@@ -139,6 +140,7 @@ export class FetchPageInteractionsService implements FetchPageInteractionsServic
           return new PdfSourceFetchError(502, "Failed to fetch PDF source");
         },
       }),
+      { signal: params.signal },
     );
   }
 

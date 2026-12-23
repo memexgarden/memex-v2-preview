@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { readEffect } from "~/features/core/utils/read-effect";
 import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 import type { PageInteractionsServiceInterface } from "../services/types";
 
@@ -214,12 +215,14 @@ async function fetchValidatedPdfSourceResponse(params: {
   sourceUrl: URL;
   rangeHeader: string | null;
   service: PageInteractionsServiceInterface;
+  signal?: AbortSignal;
 }): Promise<{ response: Response; sourceUrl: URL }> {
   const upstreamResponse = await params.service.fetchPdfSource({
     url: params.sourceUrl.toString(),
     rangeHeader: params.rangeHeader,
     timeoutMs: REQUEST_TIMEOUT_MS,
     maxResponseBytes: MAX_PDF_CONTENT_LENGTH_BYTES,
+    signal: params.signal,
   });
 
   try {
@@ -307,9 +310,12 @@ export class FetchPdfProxyLogic extends Logic<
   }
 
   execute(input: { sourceUrl: URL; rangeHeader: string | null }) {
-    return fetchValidatedPdfSourceResponse({
-      ...input,
-      service: this.deps.service,
-    });
+    return readEffect((signal) =>
+      fetchValidatedPdfSourceResponse({
+        ...input,
+        service: this.deps.service,
+        signal,
+      }),
+    );
   }
 }

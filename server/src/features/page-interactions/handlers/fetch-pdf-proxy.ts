@@ -2,6 +2,8 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
+import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import {
   FetchPdfProxyLogic,
   fetchValidatedPdfSourceBytes,
@@ -69,13 +71,19 @@ export async function fetchPdfProxy(
   let upstreamResponse: Response;
   try {
     const sourceUrl = resolveAndValidatePdfProxyUrl(rawPdfSourceUrl);
-    const result = await deps.pageInteractionsRuntimeWorkflow.fetchPdfProxy({
-      sourceUrl,
-      rangeHeader: request.headers.get("range"),
-    });
+    const result = await runHandlerEffect(
+      deps.pageInteractionsRuntimeWorkflow.fetchPdfProxy({
+        sourceUrl,
+        rangeHeader: request.headers.get("range"),
+      }),
+      request,
+    );
     pdfSourceUrl = result.sourceUrl;
     upstreamResponse = result.response;
   } catch (error) {
+    if (error instanceof RequestCancelledError) {
+      throw error;
+    }
     if (error instanceof PdfSourceFetchError) {
       return buildJsonErrorResponse(error.status, error.message);
     }
