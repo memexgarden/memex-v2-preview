@@ -2,6 +2,8 @@
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
+import type { VideoMetadata } from "@app/common/features/media-transcription/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { TestPermissionsService } from "@/features/permissions/services/test-service";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
@@ -15,7 +17,15 @@ import { AudioExtractionService } from "./audio-extraction-service";
 function setup() {
   const transport = new DirectRpcTransport();
   const permissions = new TestPermissionsService();
+  const logger = new MemoryLoggerService();
+  const fetchTweetById = vi.fn<
+    (tweetId: string) => Promise<TweetContentEntity | null>
+  >(async () => null);
   const unregister = createRpcServer(transport, {
+    twitter: {
+      events: new EventEmitter<unknown>(),
+      remoteInterface: { fetchTweetById },
+    },
     permissions: {
       events: new EventEmitter<unknown>(),
       remoteInterface: {
@@ -25,7 +35,7 @@ function setup() {
   });
   const service = new AudioExtractionService({
     bgModules: createRpcClient<BackgroundModuleRemoteInterfaces>(transport),
-    logger: new MemoryLoggerService(),
+    logger,
   });
   vi.stubGlobal("fetch", async () => new Response(new Blob()));
   onTestFinished(() => {
@@ -36,7 +46,7 @@ function setup() {
   const owner = new AbortController();
   const video = document.createElement("video");
   video.src = "blob:" + document.URL;
-  return { service, video, owner };
+  return { service, video, owner, logger, fetchTweetById };
 }
 
 it("closes the decoder on cancellation before the platform returns audio", async () => {
@@ -126,4 +136,52 @@ it("preserves the decoder failure as the cause and closes once", async () => {
   expect(error).toBeInstanceOf(Error);
   if (error instanceof Error) expect(error.cause).toBe(failure);
   expect(close).toHaveBeenCalledOnce();
+});
+
+const TWEET_VIDEO = {
+  host_content_type: "twitter-tweet",
+  host_content_id: "twitter:20",
+} as VideoMetadata;
+
+it("stops waiting for the post of a video when its reader leaves", async () => {
+  const { service, video, owner, logger, fetchTweetById } = setup();
+  const reached = Promise.withResolvers<void>();
+  fetchTweetById.mockImplementationOnce(() => {
+    reached.resolve();
+    return new Promise(() => {});
+  });
+  const url = service.getServerTranscriptionUrl(video, TWEET_VIDEO, {
+    signal: owner.signal,
+  });
+  await reached.promise;
+  owner.abort();
+
+  await expect(url).rejects.toBe(owner.signal.reason);
+  expect(logger.entries).toEqual([]);
+});
+
+it.each([
+  {
+    name: "the post cannot be read",
+    metadata: TWEET_VIDEO,
+    read: async () => {
+      throw new Error("Failed to fetch tweet data");
+    },
+  },
+  {
+    name: "the video has no post ID",
+    metadata: { host_content_type: "twitter-tweet" } as VideoMetadata,
+    read: async () => null,
+  },
+])("uses the page's video source when $name", async ({ metadata, read }) => {
+  const { service, video, logger, fetchTweetById } = setup();
+  fetchTweetById.mockImplementationOnce(read);
+  video.src = "https://video.twimg.com/ext_tw_video/clip.mp4";
+
+  await expect(
+    service.getServerTranscriptionUrl(video, metadata),
+  ).resolves.toBe(video.src);
+  expect(logger.entries).toMatchObject([
+    { message: "Failed to fetch Twitter video URL" },
+  ]);
 });

@@ -273,6 +273,7 @@ export class VideoTranscriptSidebarLogic extends Logic<
           audioExtraction.getServerTranscriptionUrl(
             videoElement,
             videoMetadata,
+            { signal },
           ),
         catch: (error) => error,
       });
