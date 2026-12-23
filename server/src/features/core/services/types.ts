@@ -13,7 +13,7 @@ export interface CloudFunctionServiceInterface {
   invoke(
     functionName: string,
     body: unknown,
-    options?: { headers?: Record<string, string> },
+    options?: { headers?: Record<string, string>; signal?: AbortSignal },
   ): Promise<unknown>;
   callInternal<Output = unknown>(
     options: InternalCallCloudFunctionOptions,

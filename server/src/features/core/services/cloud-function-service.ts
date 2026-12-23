@@ -17,11 +17,12 @@ export class CloudFunctionService implements CloudFunctionServiceInterface {
   async invoke(
     functionName: string,
     body: unknown,
-    options?: { headers?: Record<string, string> },
+    options?: { headers?: Record<string, string>; signal?: AbortSignal },
   ): Promise<unknown> {
     const { data, error } = await this.deps.db.functions.invoke(functionName, {
       body: body as object,
       headers: options?.headers,
+      signal: options?.signal,
     });
     if (error) {
       throw error;

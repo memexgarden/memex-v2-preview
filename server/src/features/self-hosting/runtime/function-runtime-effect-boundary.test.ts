@@ -84,6 +84,60 @@ async function startSelfHostedFunctionServer(
 }
 
 describe("self-hosted function runtime Effect boundary", () => {
+  it("interrupts a nested direct read and blocks its late worker submission", async () => {
+    const started = Promise.withResolvers<FunctionHandlerDeps>();
+    const worker = vi.fn();
+    const interrupted = Promise.withResolvers<void>();
+    let parent: Request | undefined;
+    vi.doMock("../../views/handlers/index.js", () => ({
+      getViewOptions: { demoAccess: "read", skipAuthResolution: true },
+      getView: (_input: unknown, deps: FunctionHandlerDeps) => {
+        parent = deps.request;
+        return deps.invokeRegisteredFunction!("execute-view-search", {});
+      },
+      executeViewSearchOptions: { anonymousAccessAllowed: true },
+      executeViewSearch: (_input: unknown, deps: FunctionHandlerDeps) => {
+        started.resolve(deps);
+        return Effect.never.pipe(
+          Effect.onInterrupt(() => Effect.sync(() => interrupted.resolve())),
+        );
+      },
+    }));
+    vi.doMock("../../search/handlers/index-content.js", () => ({
+      indexContentOptions: {},
+      indexContent: worker,
+    }));
+    const server = await startSelfHostedFunctionServer(
+      new MemoryLoggerService(),
+    );
+    const request = http.request(
+      server.baseUrl + "/api/v1/functions/get-view",
+      {
+        method: "POST",
+      },
+    );
+    request.on("error", () => undefined);
+    try {
+      request.end("{}");
+      const deps = await started.promise;
+      expect(deps.request).toBe(parent);
+      request.destroy();
+      await server.dispatched;
+      await interrupted.promise;
+      await expect(
+        deps.invokeRegisteredFunction!("index-content", {}),
+      ).rejects.toMatchObject({
+        httpStatus: 499,
+      });
+      expect(worker).not.toHaveBeenCalled();
+    } finally {
+      request.destroy();
+      vi.doUnmock("../../views/handlers/index.js");
+      vi.doUnmock("../../search/handlers/index-content.js");
+      await server.close();
+    }
+  });
+
   it("does not log a server failure when the client disconnects during upload", async () => {
     const logger = new MemoryLoggerService();
     const server = await startSelfHostedFunctionServer(logger);

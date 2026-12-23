@@ -1,3 +1,4 @@
+import { invokeHostedFunction } from "~/features/core/live/internal-invoke.ts";
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import { handleCors, withCors } from "./cors.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
@@ -18,6 +19,7 @@ import { getEnv } from "~/features/core/utils/env.ts";
 import { isRequestDisconnectError } from "~/features/core/utils/boundary-effect.ts";
 import {
   runFunctionHandler,
+  shouldCancelHandlerOnDisconnect,
   type FunctionHandlerReturn,
 } from "~/features/core/handlers/handler-effect.ts";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
@@ -360,16 +362,23 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
       let authClaims: Record<string, unknown> | null = null;
       const invokeRegisteredFunction: NonNullable<
         WrapperDeps["invokeRegisteredFunction"]
-      > = async (name, input, invokeOptions) => {
-        return services.cloudFunctions.invoke(name, input, {
-          headers: getForwardedFunctionInvokeHeaders({
-            request,
-            functionName: name,
-            userId: invokeOptions?.userId ?? userId,
-            serviceAuth: options.serviceAuth,
-          }),
+      > = (name, input, invokeOptions) =>
+        invokeHostedFunction({
+          name,
+          owner: shouldCancelHandlerOnDisconnect(request, options)
+            ? request.signal
+            : undefined,
+          invoke: (signal) =>
+            services.cloudFunctions.invoke(name, input, {
+              signal,
+              headers: getForwardedFunctionInvokeHeaders({
+                request,
+                functionName: name,
+                userId: invokeOptions?.userId ?? userId,
+                serviceAuth: options.serviceAuth,
+              }),
+            }),
         });
-      };
 
       const requiresAuth = options.requiresAuth ?? false;
       const anonymousAccessAllowed = options.anonymousAccessAllowed ?? false;
