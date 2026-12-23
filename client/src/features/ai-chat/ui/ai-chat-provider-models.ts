@@ -29,8 +29,11 @@ import {
 } from "../utils/ai-chat-model-source";
 import {
   discoverConnectionModels,
+  failWhenAborted,
   listConnectedProviderRuntimeConnections,
   reportModelDiscoveryError,
+  resolveDefaultChatSelection,
+  resolveProviderRuntimeConnection,
   type ModelDiscovery,
 } from "./ai-chat-model-discovery";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
@@ -60,42 +63,6 @@ export type AIChatProviderModelsContext = Pick<
   | "setState"
 >;
 
-async function resolveProviderRuntimeConnection(
-  ctx: Pick<
-    AIChatOperationContext,
-    "aiChatSettings" | "deps" | "getState" | "setState"
-  >,
-  signal: AbortSignal,
-): Promise<string> {
-  const modelId = ctx.aiChatSettings().config.selectedModelId;
-  const modelChoice = parseModelSelectionValue(modelId ?? "");
-  try {
-    const selection =
-      await ctx.deps.bgModules.aiExecutions.resolveTaskSelection(
-        "chat",
-        {
-          modelId:
-            modelChoice?.source.type === "provider_runtime"
-              ? (modelId ?? undefined)
-              : undefined,
-          connectionId:
-            ctx.getState().threadRuntime === "provider"
-              ? ctx.getState().providerRuntimeConnectionId
-              : undefined,
-        },
-        { signal },
-      );
-    signal.throwIfAborted();
-    ctx.setState({ providerRuntimeConnectionState: "configured" });
-    return selection.connection.id;
-  } catch (error) {
-    if (!signal.aborted) {
-      ctx.setState({ providerRuntimeConnectionState: "unconfigured" });
-    }
-    throw error;
-  }
-}
-
 interface LoadProviderRuntimeModelsOptions {
   /** Stops the lookups. A started discovery still saves its models. */
   signal: AbortSignal;
@@ -110,7 +77,7 @@ interface LoadProviderRuntimeModelsOptions {
   connectionsFromSettings?: boolean;
 }
 
-export async function loadProviderRuntimeModels(
+export function loadProviderRuntimeModels(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -123,70 +90,72 @@ export async function loadProviderRuntimeModels(
   >,
   connectionId: string | undefined,
   options: LoadProviderRuntimeModelsOptions,
-): Promise<void> {
-  const { signal } = options;
-  const accountChanged = trackAccount(ctx);
-  const sourceAtStart = ctx.getState().selectedModelSource;
-  if (!options.cachedOnly) {
-    ctx.setState({
-      providerRuntimeModelsLoadState: "running",
-      providerRuntimeModelsLoadError: null,
-    });
-  }
-  let connected: ProviderRuntimeConnectionSummary[];
-  try {
-    connected =
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { signal } = options;
+    const accountChanged = trackAccount(ctx);
+    const sourceAtStart = ctx.getState().selectedModelSource;
+    if (!options.cachedOnly) {
+      ctx.setState({
+        providerRuntimeModelsLoadState: "running",
+        providerRuntimeModelsLoadError: null,
+      });
+    }
+    const usesSettings =
       options.cachedOnly ||
       (options.connectionsFromSettings &&
         ctx.deps.globalLogic.plugins.settings.state
-          .aiProviderConnectionsLoadState === "success")
-        ? getConnectedProviderRuntimeConnections(liveViewSource(ctx))
-        : await listConnectedProviderRuntimeConnections(ctx, signal);
-  } catch (error) {
+          .aiProviderConnectionsLoadState === "success");
+    const connected = usesSettings
+      ? getConnectedProviderRuntimeConnections(liveViewSource(ctx))
+      : yield* listConnectedProviderRuntimeConnections(ctx, signal).pipe(
+          Effect.catch((error) => {
+            if (signal.aborted) return Effect.succeed([]);
+            ctx.setState({
+              providerRuntimeModelsLoadState: "error",
+              providerRuntimeModelsLoadError:
+                error instanceof Error ? error.message : String(error),
+            });
+            return Effect.fail(error);
+          }),
+        );
     if (signal.aborted) return;
+    const activeConnectionId =
+      connectionId ??
+      (ctx.getState().threadRuntime === "provider"
+        ? ctx.getState().providerRuntimeConnectionId
+        : undefined);
+    const activeConnection = connected.find(
+      (connection) => connection.id === activeConnectionId,
+    );
+    const targetConnections = activeConnection ? [activeConnection] : connected;
+    if (
+      targetConnections.some(
+        (connection) => connection.provider === "openrouter",
+      )
+    ) {
+      yield* ctx.loadOpenRouterFavoriteModelDetails(signal);
+      if (signal.aborted) return;
+    }
+
     ctx.setState({
-      providerRuntimeModelsLoadState: "error",
-      providerRuntimeModelsLoadError:
-        error instanceof Error ? error.message : String(error),
+      providerRuntimeModelsLoadState: "running",
+      providerRuntimeModelsLoadError: null,
+      providerRuntimeConnections: targetConnections,
+      providerRuntimeConnectionState:
+        targetConnections.length > 0 || ctx.hasValidOpenRouterApiKey()
+          ? "configured"
+          : "unconfigured",
     });
-    throw error;
-  }
-  if (signal.aborted) return;
-  const activeConnectionId =
-    connectionId ??
-    (ctx.getState().threadRuntime === "provider"
-      ? ctx.getState().providerRuntimeConnectionId
-      : undefined);
-  const activeConnection = connected.find(
-    (connection) => connection.id === activeConnectionId,
-  );
-  const targetConnections = activeConnection ? [activeConnection] : connected;
-  if (
-    targetConnections.some((connection) => connection.provider === "openrouter")
-  ) {
-    await ctx.loadOpenRouterFavoriteModelDetails(signal);
-    if (signal.aborted) return;
-  }
 
-  ctx.setState({
-    providerRuntimeModelsLoadState: "running",
-    providerRuntimeModelsLoadError: null,
-    providerRuntimeConnections: targetConnections,
-    providerRuntimeConnectionState:
-      targetConnections.length > 0 || ctx.hasValidOpenRouterApiKey()
-        ? "configured"
-        : "unconfigured",
-  });
-
-  await Effect.runPromise(
-    discoverAndSaveModels(ctx, {
+    yield* discoverAndSaveModels(ctx, {
       connectionId,
       targetConnections,
       options,
       accountChanged,
       sourceAtStart,
-    }),
-  );
+    });
+  });
 }
 
 /**
@@ -374,7 +343,7 @@ function discoverAndSaveModels(
   );
 }
 
-export async function resolveProviderRuntimeConnectionId(
+export function resolveProviderRuntimeConnectionId(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -386,33 +355,35 @@ export async function resolveProviderRuntimeConnectionId(
     | "loadOpenRouterFavoriteModelDetails"
     | "setState"
   >,
-): Promise<string> {
-  const signal = ctx.fields.threadReads;
-  const state = ctx.getState();
-  if (
-    state.providerRuntimeConnectionState === "configured" &&
-    state.providerRuntimeConnectionId &&
-    state.providerRuntimeModelId
-  ) {
-    return state.providerRuntimeConnectionId;
-  }
-  const connectionId = await resolveProviderRuntimeConnection(ctx, signal);
-  const hasSelectedModel =
-    ctx.getState().providerRuntimeConnectionId === connectionId &&
-    Boolean(ctx.getState().providerRuntimeModelId);
-  if (!hasSelectedModel) {
-    // Sending must not write settings; the model picker owns that.
-    await loadProviderRuntimeModels(ctx, connectionId, {
-      signal,
-      skipSettingsSave: true,
+): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const signal = ctx.fields.threadReads;
+    const state = ctx.getState();
+    if (
+      state.providerRuntimeConnectionState === "configured" &&
+      state.providerRuntimeConnectionId &&
+      state.providerRuntimeModelId
+    ) {
+      return state.providerRuntimeConnectionId;
+    }
+    const connectionId = yield* resolveProviderRuntimeConnection(ctx, signal);
+    const hasSelectedModel =
+      ctx.getState().providerRuntimeConnectionId === connectionId &&
+      Boolean(ctx.getState().providerRuntimeModelId);
+    if (!hasSelectedModel) {
+      // Sending must not write settings; the model picker owns that.
+      yield* loadProviderRuntimeModels(ctx, connectionId, {
+        signal,
+        skipSettingsSave: true,
+      });
+      yield* failWhenAborted(signal);
+    }
+    ctx.setState({
+      threadRuntime: "provider",
+      providerRuntimeConnectionId: connectionId,
     });
-    signal.throwIfAborted();
-  }
-  ctx.setState({
-    threadRuntime: "provider",
-    providerRuntimeConnectionId: connectionId,
+    return connectionId;
   });
-  return connectionId;
 }
 
 export async function refreshProviderRuntimeConnection(
@@ -428,135 +399,144 @@ export async function refreshProviderRuntimeConnection(
   await loadModelsForCurrentRuntime(ctx);
 }
 
-async function resolveDefaultChatSelection(
-  ctx: Pick<AIChatOperationContext, "deps" | "setState">,
-  signal: AbortSignal,
-): Promise<void> {
-  try {
-    const selection =
-      await ctx.deps.bgModules.aiExecutions.resolveTaskSelection(
-        "chat",
-        undefined,
-        { signal },
-      );
-    if (signal.aborted) return;
-    ctx.setState({
-      defaultChatSelection: {
-        connectionId: selection.connection.id,
-        modelId: selection.modelId,
-      },
-      defaultChatSelectionError: null,
-    });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.setState({
-      defaultChatSelection: null,
-      defaultChatSelectionError:
-        error instanceof Error ? error.message : String(error),
-    });
-  }
+interface LoadCurrentModelsOptions {
+  cachedOnly?: boolean;
+  connectionsFromSettings?: boolean;
 }
 
-export async function loadModelsForCurrentRuntime(
+export function loadModelsForCurrentRuntime(
   ctx: AIChatProviderModelsContext,
-  options: {
-    cachedOnly?: boolean;
-    connectionsFromSettings?: boolean;
-  } = {},
+  options?: LoadCurrentModelsOptions,
 ): Promise<void> {
-  const signal = ctx.fields.threadReads;
+  return Effect.runPromise(loadModelsForCurrentRuntimeEffect(ctx, options));
+}
+
+export function loadModelsForCurrentRuntimeEffect(
+  ctx: AIChatProviderModelsContext,
+  options: LoadCurrentModelsOptions = {},
+): Effect.Effect<void, unknown> {
   if (AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-    try {
-      // The settings refresh that onInitialize started brings the
-      // live provider connections; waiting for it here replaces a
-      // second provider/connections request.
-      const settingsConnections = options.connectionsFromSettings
-        ? ctx.deps.globalLogic.plugins.settings.refreshDeferredSettings()
-        : undefined;
+    // The selector displays the discovery error; sending remains blocked.
+    return loadProviderNativeModels(ctx, options).pipe(
+      Effect.catch(() => Effect.void),
+    );
+  }
+
+  return Effect.gen(function* () {
+    ctx.setState({
+      availableModels: [],
+      availableModelsLoadState: "pristine",
+      availableModelsLoadError: null,
+    });
+    const metadata = ctx.loadSelectedModelMetadata();
+    if (options.cachedOnly) return;
+    yield* Effect.tryPromise({ try: () => metadata, catch: (error) => error });
+  });
+}
+
+function loadProviderNativeModels(
+  ctx: AIChatProviderModelsContext,
+  options: LoadCurrentModelsOptions,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const signal = ctx.fields.threadReads;
+    // The settings refresh that onInitialize started brings the
+    // live provider connections; waiting for it here replaces a
+    // second provider/connections request.
+    const settingsRefresh = options.connectionsFromSettings
+      ? ctx.deps.globalLogic.plugins.settings.refreshDeferredSettings()
+      : Promise.resolve();
+    const settingsConnections = Effect.tryPromise({
+      try: () => settingsRefresh,
+      catch: (error) => error,
+    });
+    if (
+      ctx.getState().threadRuntime == null &&
+      !hasExplicitChatModelSelection(ctx)
+    ) {
+      // The default belongs to the account, so it also arrives when
+      // another thread opens.
+      const defaultRead =
+        !options.cachedOnly || ctx.getState().defaultChatSelection === undefined
+          ? ctx.fields.defaultSelectionRequest.start()
+          : undefined;
+      yield* Effect.all(
+        [
+          defaultRead
+            ? resolveDefaultChatSelection(ctx, defaultRead)
+            : Effect.void,
+          settingsConnections,
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (signal.aborted || defaultRead?.aborted) return;
+      const defaultSelection = ctx.getState().defaultChatSelection;
       if (
+        defaultSelection &&
         ctx.getState().threadRuntime == null &&
         !hasExplicitChatModelSelection(ctx)
       ) {
-        // The default belongs to the account, so it also arrives when
-        // another thread opens.
-        const defaultRead =
-          !options.cachedOnly ||
-          ctx.getState().defaultChatSelection === undefined
-            ? ctx.fields.defaultSelectionRequest.start()
-            : undefined;
-        await Promise.all([
-          defaultRead && resolveDefaultChatSelection(ctx, defaultRead),
-          settingsConnections,
-        ]);
-        if (signal.aborted || defaultRead?.aborted) return;
-        const defaultSelection = ctx.getState().defaultChatSelection;
-        if (
-          defaultSelection &&
-          ctx.getState().threadRuntime == null &&
-          !hasExplicitChatModelSelection(ctx)
-        ) {
-          // Seeds the model discovery below so the picker and
-          // the send path both use the runtime's selection.
-          ctx.setState({
-            providerRuntimeConnectionId: defaultSelection.connectionId,
-            providerRuntimeModelId: defaultSelection.modelId ?? undefined,
-          });
-        }
-      }
-      await settingsConnections;
-      if (signal.aborted) return;
-      await loadProviderRuntimeModels(
-        ctx,
-        ctx.getState().threadRuntime === "provider"
-          ? ctx.getState().providerRuntimeConnectionId
-          : undefined,
-        { ...options, signal },
-      );
-      // A closed chat still saves the source for the accounts that it read.
-      if (signal.aborted && !ctx.getSignal().aborted) return;
-      const selectedSource = resolveConfiguredModelSource(
-        undefined,
-        liveViewSource(ctx),
-      );
-      ctx.setState({
-        providerRuntimeConnectionState: selectedSource
-          ? "configured"
-          : "unconfigured",
-        ...(!selectedSource && ctx.getState().threadRuntime == null
-          ? {
-              providerRuntimeModelsLoadError:
-                ctx.getState().providerRuntimeModelsLoadError ??
-                unavailableChatModelMessage(ctx),
-            }
-          : {}),
-      });
-      const configuredSource = ctx.aiChatSettings().config.selectedModelSource;
-      if (
-        !options.cachedOnly &&
-        selectedSource &&
-        ctx.getState().threadRuntime == null &&
-        (configuredSource?.type !== selectedSource.type ||
-          (selectedSource.type === "provider_runtime" &&
-            configuredSource?.type === "provider_runtime" &&
-            configuredSource.connectionId !== selectedSource.connectionId))
-      ) {
-        await updateAIChatConfig(ctx, {
-          selectedModelSource: selectedSource,
+        // Seeds the model discovery below so the picker and
+        // the send path both use the runtime's selection.
+        ctx.setState({
+          providerRuntimeConnectionId: defaultSelection.connectionId,
+          providerRuntimeModelId: defaultSelection.modelId ?? undefined,
         });
       }
-    } catch {
-      // The selector displays the discovery error; sending remains blocked.
     }
-    return;
-  }
-
-  ctx.setState({
-    availableModels: [],
-    availableModelsLoadState: "pristine",
-    availableModelsLoadError: null,
+    yield* settingsConnections;
+    if (signal.aborted) return;
+    yield* loadProviderRuntimeModels(
+      ctx,
+      ctx.getState().threadRuntime === "provider"
+        ? ctx.getState().providerRuntimeConnectionId
+        : undefined,
+      { ...options, signal },
+    );
+    // A closed chat still saves the source for the accounts that it read.
+    if (signal.aborted && !ctx.getSignal().aborted) return;
+    yield* saveResolvedModelSource(ctx, options);
   });
-  const metadata = ctx.loadSelectedModelMetadata();
-  if (!options.cachedOnly) await metadata;
+}
+
+function saveResolvedModelSource(
+  ctx: AIChatProviderModelsContext,
+  options: LoadCurrentModelsOptions,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const selectedSource = resolveConfiguredModelSource(
+      undefined,
+      liveViewSource(ctx),
+    );
+    ctx.setState({
+      providerRuntimeConnectionState: selectedSource
+        ? "configured"
+        : "unconfigured",
+      ...(!selectedSource && ctx.getState().threadRuntime == null
+        ? {
+            providerRuntimeModelsLoadError:
+              ctx.getState().providerRuntimeModelsLoadError ??
+              unavailableChatModelMessage(ctx),
+          }
+        : {}),
+    });
+    const configuredSource = ctx.aiChatSettings().config.selectedModelSource;
+    if (
+      !options.cachedOnly &&
+      selectedSource &&
+      ctx.getState().threadRuntime == null &&
+      (configuredSource?.type !== selectedSource.type ||
+        (selectedSource.type === "provider_runtime" &&
+          configuredSource?.type === "provider_runtime" &&
+          configuredSource.connectionId !== selectedSource.connectionId))
+    ) {
+      yield* Effect.tryPromise({
+        try: () =>
+          updateAIChatConfig(ctx, { selectedModelSource: selectedSource }),
+        catch: (error) => error,
+      });
+    }
+  });
 }
 
 export async function updateAIChatConfig(

@@ -118,7 +118,9 @@ export interface AIChatOperationContext {
   handleSendMessageError: (error: unknown, context?: string) => void;
   hasValidOpenRouterApiKey: () => boolean;
   insufficientCreditsDisplayMessage: () => string;
-  loadOpenRouterFavoriteModelDetails: (signal: AbortSignal) => Promise<void>;
+  loadOpenRouterFavoriteModelDetails: (
+    signal: AbortSignal,
+  ) => Effect.Effect<void>;
   loadSelectedModelMetadata: (additionalModelIds?: string[]) => Promise<void>;
   openRouterApiKey: () => string;
   openRouterSelectedModelIds: () => string[];

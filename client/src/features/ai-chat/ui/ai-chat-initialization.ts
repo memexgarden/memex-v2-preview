@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
@@ -95,10 +96,12 @@ export function applyChatInputs(
     sharedThreadEntities?.length &&
     sharedThreadEntities !== previous.sharedThreadEntities
   ) {
-    void syncSharedThreadEntities(ctx, {
-      entities: sharedThreadEntities,
-      readOnly: ctx.getInputs().readOnly === true,
-    });
+    void Effect.runPromise(
+      syncSharedThreadEntities(ctx, {
+        entities: sharedThreadEntities,
+        readOnly: ctx.getInputs().readOnly === true,
+      }),
+    );
   }
 }
 
@@ -351,10 +354,12 @@ async function initializeAIChat(
 
   const sharedThreadEntities = ctx.getInputs().sharedThreadEntities;
   if (sharedThreadEntities?.length) {
-    await applyLoadedThreadEntities(ctx, {
-      entities: sharedThreadEntities,
-      readOnly: ctx.getInputs().readOnly === true,
-    });
+    await Effect.runPromise(
+      applyLoadedThreadEntities(ctx, {
+        entities: sharedThreadEntities,
+        readOnly: ctx.getInputs().readOnly === true,
+      }),
+    );
     return;
   }
 
@@ -381,7 +386,7 @@ export async function waitForInitialization(
   }
 }
 
-async function syncSharedThreadEntities(
+function syncSharedThreadEntities(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -404,11 +409,10 @@ async function syncSharedThreadEntities(
     entities: ContentEntity[];
     readOnly: boolean;
   },
-): Promise<void> {
-  startThreadReads(ctx);
-  detachActiveStream(ctx);
-  await applyLoadedThreadEntities(ctx, {
-    entities: params.entities,
-    readOnly: params.readOnly,
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    startThreadReads(ctx);
+    detachActiveStream(ctx);
+    return applyLoadedThreadEntities(ctx, params);
   });
 }

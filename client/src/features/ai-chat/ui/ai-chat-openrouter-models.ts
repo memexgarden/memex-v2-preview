@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   type OpenRouterModelSummary,
   AGENT_CHAT_DEFAULT_MODEL_ID,
@@ -183,69 +184,109 @@ function mergeAvailableModels(
 function loadAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
 ): Promise<void> {
-  return readAvailableModels(ctx, ctx.fields.availableModelsRequest.start());
+  return Effect.runPromise(
+    readAvailableModels(ctx, ctx.fields.availableModelsRequest.start()),
+  );
 }
 
-async function readAvailableModels(
+function fetchCatalogModels(
+  ctx: Pick<AIChatOperationContext, "deps">,
+  {
+    modelIds,
+    requireTools,
+    signal,
+  }: { modelIds?: string[]; requireTools?: boolean; signal: AbortSignal },
+): Effect.Effect<OpenRouterModelSummary[], unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      ctx.deps.bgModules.settings.fetchOpenRouterModels(
+        modelIds,
+        requireTools ? { requireTools } : undefined,
+        { signal },
+      ),
+    catch: (error) => error,
+  });
+}
+
+function readAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "setState">,
   signal: AbortSignal,
-): Promise<void> {
-  ctx.setState({
-    availableModelsLoadState: "running",
-    availableModelsLoadError: null,
-  });
-  try {
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    ctx.setState({
+      availableModelsLoadState: "running",
+      availableModelsLoadError: null,
+    });
     // The shortlist editor and chat picker use this catalog of
     // tool-capable OpenRouter models.
-    const availableModels =
-      await ctx.deps.bgModules.settings.fetchOpenRouterModels(
-        undefined,
-        { requireTools: true },
-        { signal },
-      );
+    const availableModels = yield* fetchCatalogModels(ctx, {
+      requireTools: true,
+      signal,
+    });
     if (signal.aborted) return;
 
     ctx.setState({
       availableModels,
       availableModelsLoadState: "success",
     });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.setState({
-      availableModelsLoadState: "error",
-      availableModelsLoadError:
-        error instanceof Error ? error.message : String(error),
-    });
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "agent-chat-load-openrouter-catalog",
-        errorClass: "yellow",
-      },
-    });
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        ctx.setState({
+          availableModelsLoadState: "error",
+          availableModelsLoadError:
+            error instanceof Error ? error.message : String(error),
+        });
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "agent-chat-load-openrouter-catalog",
+            errorClass: "yellow",
+          },
+        });
+      }),
+    ),
+  );
 }
 
-export async function loadSelectedModelMetadata(
-  ctx: Pick<
-    AIChatOperationContext,
-    | "aiChatSettings"
-    | "defaultChatModel"
-    | "deps"
-    | "fields"
-    | "getSignal"
-    | "getState"
-    | "getViewSource"
-    | "hasValidOpenRouterApiKey"
-    | "loadOpenRouterFavoriteModelDetails"
-    | "openRouterApiKey"
-    | "openRouterSelectedModelIds"
-    | "setState"
-  >,
+type SelectedModelMetadataContext = Pick<
+  AIChatOperationContext,
+  | "aiChatSettings"
+  | "defaultChatModel"
+  | "deps"
+  | "fields"
+  | "getSignal"
+  | "getState"
+  | "getViewSource"
+  | "hasValidOpenRouterApiKey"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
+  | "setState"
+>;
+
+export function loadSelectedModelMetadata(
+  ctx: SelectedModelMetadataContext,
   additionalModelIds: string[] = [],
 ): Promise<void> {
-  if (AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
+  return Effect.runPromise(readSelectedModelMetadata(ctx, additionalModelIds));
+}
+
+function readSelectedModelMetadata(
+  ctx: SelectedModelMetadataContext,
+  additionalModelIds: string[],
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const signal = ctx.fields.threadReads;
+    if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
+      return loadOpenRouterSelectedModelMetadata(
+        ctx,
+        additionalModelIds,
+        signal,
+      );
+    }
     // The picker's OpenRouter entry lists the whole daily catalog.
     if (
       ctx.getState().availableModelsLoadState === "pristine" ||
@@ -253,17 +294,22 @@ export async function loadSelectedModelMetadata(
     ) {
       void loadAvailableModels(ctx);
     }
-    await loadProviderRuntimeModels(ctx, undefined, {
-      signal: ctx.fields.threadReads,
-    });
-    return;
-  }
-  await loadOpenRouterSelectedModelMetadata(
-    ctx,
-    additionalModelIds,
-    ctx.fields.threadReads,
-  );
+    return loadProviderRuntimeModels(ctx, undefined, { signal });
+  });
 }
+
+type ModelRefreshContext = Pick<
+  AIChatOperationContext,
+  | "aiChatSettings"
+  | "deps"
+  | "fields"
+  | "getSignal"
+  | "getState"
+  | "getViewSource"
+  | "hasValidOpenRouterApiKey"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "setState"
+>;
 
 /**
  * The picker's Refresh: rediscovers the model lists of the active rail
@@ -271,18 +317,7 @@ export async function loadSelectedModelMetadata(
  * reloads the daily catalog. The current lists stay shown meanwhile.
  */
 export async function refreshSelectedModelMetadata(
-  ctx: Pick<
-    AIChatOperationContext,
-    | "aiChatSettings"
-    | "deps"
-    | "fields"
-    | "getSignal"
-    | "getState"
-    | "getViewSource"
-    | "hasValidOpenRouterApiKey"
-    | "loadOpenRouterFavoriteModelDetails"
-    | "setState"
-  >,
+  ctx: ModelRefreshContext,
   railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
 ): Promise<void> {
   if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
@@ -295,21 +330,37 @@ export async function refreshSelectedModelMetadata(
     if (!refreshesAll) return;
   }
   if (ctx.getState().providerRuntimeModelsLoadState === "running") return;
-  await loadProviderRuntimeModels(ctx, undefined, {
+  await Effect.runPromise(
+    refreshProviderModels(
+      ctx,
+      refreshesAll ? true : (railId as AiRuntimeProvider),
+    ),
+  );
+}
+
+function refreshProviderModels(
+  ctx: ModelRefreshContext,
+  refresh: true | AiRuntimeProvider,
+): Effect.Effect<void> {
+  return loadProviderRuntimeModels(ctx, undefined, {
     signal: ctx.fields.threadReads,
-    refresh: refreshesAll ? true : (railId as AiRuntimeProvider),
-  }).catch((error: unknown) => {
+    refresh,
+  }).pipe(
     // The picker shows the failure; this only reports it.
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the refresh saves the models to the settings, so its failure is reported also when the page has closed.
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "agent-chat-refresh-provider-models",
-        errorClass: "yellow",
-      },
-    });
-  });
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the refresh saves the models to the settings, so its failure is reported also when the page has closed.
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "agent-chat-refresh-provider-models",
+            errorClass: "yellow",
+          },
+        }),
+      ),
+    ),
+  );
 }
 
 /**
@@ -317,18 +368,38 @@ export async function refreshSelectedModelMetadata(
  * and of the default model, which a connection without a chosen model
  * runs (the full catalog loads only when the picker opens).
  */
-export async function loadOpenRouterFavoriteModelDetails(
+export function loadOpenRouterFavoriteModelDetails(
   ctx: Pick<
     AIChatOperationContext,
     "aiChatSettings" | "deps" | "getState" | "setState"
   >,
   signal: AbortSignal,
-): Promise<void> {
+): Effect.Effect<void> {
+  return Effect.suspend(() =>
+    addCatalogModels(ctx, {
+      modelIds: getMissingFavoriteModelIds(ctx),
+      signal,
+      onFailure: (error) =>
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "agent-chat-load-openrouter-favorite-models",
+            errorClass: "yellow",
+          },
+        }),
+    }),
+  );
+}
+
+function getMissingFavoriteModelIds(
+  ctx: Pick<AIChatOperationContext, "aiChatSettings" | "getState">,
+): string[] {
   const config = ctx.aiChatSettings().config;
   const loadedIds = new Set(
     ctx.getState().availableModels.map((model) => model.id),
   );
-  const modelIds = Array.from(
+  return Array.from(
     new Set([
       AGENT_CHAT_DEFAULT_MODEL_ID,
       ...[...config.favoriteModelIds, config.selectedModelId ?? ""]
@@ -347,54 +418,61 @@ export async function loadOpenRouterFavoriteModelDetails(
       ),
     ]),
   ).filter((modelId) => !loadedIds.has(modelId));
-  if (modelIds.length === 0) return;
-  try {
-    const models = await ctx.deps.bgModules.settings.fetchOpenRouterModels(
-      modelIds,
-      undefined,
-      { signal },
-    );
-    if (signal.aborted) return;
-    mergeAvailableModels(ctx, models);
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.setState({
-      availableModelsLoadError:
-        error instanceof Error ? error.message : String(error),
-    });
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "agent-chat-load-openrouter-favorite-models",
-        errorClass: "yellow",
-      },
-    });
-  }
 }
 
-async function loadOpenRouterSelectedModelMetadata(
+/** Adds the details of these catalog models. The picker shows a failure. */
+function addCatalogModels(
+  ctx: Pick<AIChatOperationContext, "deps" | "getState" | "setState">,
+  {
+    modelIds,
+    signal,
+    onFailure,
+  }: {
+    modelIds: string[];
+    signal: AbortSignal;
+    onFailure?: (error: unknown) => void;
+  },
+): Effect.Effect<void> {
+  if (modelIds.length === 0) return Effect.void;
+  return fetchCatalogModels(ctx, { modelIds, signal }).pipe(
+    Effect.match({
+      onSuccess: (models) => {
+        if (signal.aborted) return;
+        mergeAvailableModels(ctx, models);
+      },
+      onFailure: (error) => {
+        if (signal.aborted) return;
+        ctx.setState({
+          availableModelsLoadError:
+            error instanceof Error ? error.message : String(error),
+        });
+        onFailure?.(error);
+      },
+    }),
+  );
+}
+
+function loadOpenRouterSelectedModelMetadata(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
     | "defaultChatModel"
     | "deps"
     | "getState"
-    | "getViewSource"
     | "openRouterSelectedModelIds"
     | "setState"
   >,
   additionalModelIds: string[],
   signal: AbortSignal,
-): Promise<void> {
+): Effect.Effect<void> {
   if (ctx.getState().availableModelsLoadState === "running") {
-    return;
+    return Effect.void;
   }
 
   const availableModelsById = new Map(
     ctx.getState().availableModels.map((model) => [model.id, model]),
   );
-  const missingModelIds = Array.from(
+  const modelIds = Array.from(
     new Set([
       ...ctx.openRouterSelectedModelIds(),
       ctx.aiChatSettings().config.selectedModelId ??
@@ -410,26 +488,7 @@ async function loadOpenRouterSelectedModelMetadata(
       availableModel.name.trim().length === 0
     );
   });
-
-  if (missingModelIds.length === 0) {
-    return;
-  }
-
-  try {
-    const models = await ctx.deps.bgModules.settings.fetchOpenRouterModels(
-      missingModelIds,
-      undefined,
-      { signal },
-    );
-    if (signal.aborted) return;
-    mergeAvailableModels(ctx, models);
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.setState({
-      availableModelsLoadError:
-        error instanceof Error ? error.message : String(error),
-    });
-  }
+  return addCatalogModels(ctx, { modelIds, signal });
 }
 
 export async function requestUpgradeForModelSelection(
