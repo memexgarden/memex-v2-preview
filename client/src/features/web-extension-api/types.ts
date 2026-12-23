@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   MemexExtensionCommand,
   MemexExtensionCommandResponse,
@@ -24,13 +25,15 @@ export interface WebExtensionServiceInterface {
   /** True once the extension announced the command bridge on this page. */
   isCommandBridgeReady(): boolean;
   /**
-   * Sends a command through the extension's content script. Rejects if
+   * Sends a command through the extension's content script. Fails if
    * the bridge does not announce itself or pick up the request in time.
-   * After pickup, the promise waits for the bridge response.
+   * After pickup, it waits for the bridge response.
+   * Interruption takes back a request that was not picked up. After pickup
+   * it ends only the wait: the extension still runs the command.
    */
   sendCommandBridgeMessage(
     command: MemexExtensionCommand,
-  ): Promise<MemexExtensionCommandResponse>;
+  ): Effect.Effect<MemexExtensionCommandResponse, Error>;
 }
 
 export interface PageElementServiceInterface {
