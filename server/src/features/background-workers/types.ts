@@ -1,4 +1,21 @@
+import type { Effect } from "effect";
 import type { BackendSentryCaptureOptions } from "../error-handling/types";
+
+export type ExclusiveRunResult<Result> =
+  { acquired: true; result: Result } | { acquired: false };
+
+export interface BackgroundWorkerLockServiceInterface {
+  runExclusive<Result>(params: {
+    lockName: string;
+    onClientError: (error: Error) => void;
+    job: () => Promise<Result>;
+  }): Promise<ExclusiveRunResult<Result>>;
+  runExclusiveEffect?<Result>(params: {
+    lockName: string;
+    onClientError: (error: Error) => void;
+    job: () => Effect.Effect<Result, unknown>;
+  }): Effect.Effect<ExclusiveRunResult<Result>, unknown>;
+}
 
 /** Reports an error to Sentry. It never rejects, also when Sentry fails. */
 export type CaptureBackgroundWorkerException = (
