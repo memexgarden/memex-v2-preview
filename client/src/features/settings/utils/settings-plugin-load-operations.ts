@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { SettingsGlobalLogicPluginState } from "../types";
@@ -10,40 +12,53 @@ export async function loadXSyncStatus({
 }: {
   deps: Pick<
     SettingsGlobalLogicPluginDependencies,
-    "auth" | "settings" | "errorHandling"
+    "auth" | "settings" | "errorHandling" | "getUser"
   >;
   signal: AbortSignal;
   setState(update: Pick<SettingsGlobalLogicPluginState, "xSyncStatus">): void;
 }): Promise<void> {
-  try {
-    const user = await deps.auth.getCurrentAuthUser();
-    if (signal.aborted) return;
-    if (!user) {
-      setState({ xSyncStatus: { state: "signed-out" } });
-      return;
-    }
-
-    const { status } = await deps.settings.manageXSync({
-      action: "status",
-    });
-    if (signal.aborted) return;
-
-    setState({
-      xSyncStatus: { state: "loaded", userId: user.uid, status },
-    });
-  } catch (error) {
-    if (signal.aborted) return;
-
-    deps.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "load-x-sync-status-on-x-page",
-        errorClass: "yellow",
-      },
-    });
-    setState({ xSyncStatus: { state: "error" } });
-  }
+  const owner = deps.getUser()?.id;
+  const active = () => !signal.aborted && deps.getUser()?.id === owner;
+  if (!active()) return;
+  const result = await runTask({
+    deps,
+    name: "loadXSyncStatus",
+    signal,
+    task: () =>
+      Effect.gen(function* () {
+        const user = yield* Effect.tryPromise({
+          try: () => deps.auth.getCurrentAuthUser(),
+          catch: (error) => error,
+        });
+        if (!active()) return;
+        if (!user) {
+          setState({ xSyncStatus: { state: "signed-out" } });
+          return;
+        }
+        if (owner && owner !== user.uid) return;
+        const { status } = yield* Effect.tryPromise({
+          try: () => deps.settings.manageXSync({ action: "status" }),
+          catch: (error) => error,
+        });
+        if (active())
+          setState({
+            xSyncStatus: { state: "loaded", userId: user.uid, status },
+          });
+      }),
+  });
+  if (
+    signal.aborted ||
+    deps.getUser()?.id !== owner ||
+    result.kind === "success" ||
+    result.kind === "interrupted"
+  )
+    return;
+  deps.errorHandling.events.emitDetached({
+    type: "captureError",
+    error: result.error,
+    options: { context: "load-x-sync-status-on-x-page", errorClass: "yellow" },
+  });
+  setState({ xSyncStatus: { state: "error" } });
 }
 
 /**

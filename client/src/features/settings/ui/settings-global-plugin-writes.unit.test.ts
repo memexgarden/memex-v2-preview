@@ -412,3 +412,18 @@ describe("SettingsGlobalLogicPlugin loads", () => {
     expect(plugin.state.xSyncStatus).toBeUndefined();
   });
 });
+
+it("keeps the signed-out status when an earlier X sync read finishes", async () => {
+  const { plugin, deps, setUser } = createSettingsPlugin();
+  const pending = Promise.withResolvers<{ status: { connected: boolean } }>();
+  deps.settings.manageXSync.mockReturnValueOnce(pending.promise);
+  await plugin.initialize();
+  const first = plugin.loadXSyncStatus();
+  await vi.waitFor(() => expect(deps.settings.manageXSync).toHaveBeenCalled());
+  setUser(null);
+  await plugin.loadXSyncStatus();
+  pending.resolve({ status: { connected: true } });
+  await first;
+  expect(plugin.state.xSyncStatus).toEqual({ state: "signed-out" });
+  await plugin.cleanup();
+});
