@@ -7,6 +7,7 @@ import {
   type SourceCode,
 } from "./logic-operations.ts";
 import type { signalFlow } from "./logic-signal-flow.ts";
+import { signalRequests } from "./logic-signal-requests.ts";
 import type { AstNode, Node, TypeReference } from "./plugin-types.ts";
 import { unwrap } from "./react-render.ts";
 
@@ -25,16 +26,24 @@ export function signalValues({
   source,
   flow,
   strict,
+  holdsSignal,
   isContext,
 }: {
   source: SourceCode;
   flow: ReturnType<typeof signalFlow>;
   strict: boolean;
+  /** Whether the declared type of a parameter has a `signal: AbortSignal`. */
+  holdsSignal: (name: AstNode) => boolean;
   isContext: ((name: AstNode) => boolean) | undefined;
 }) {
   const known = new Map<Node, Value>();
   const captured = (node: Node) =>
     !strict || !flow.unguarded(node, () => false);
+
+  const requests = signalRequests(source, (node) => {
+    const kind = value(node);
+    return kind === "signal" || kind === "getSignal";
+  });
 
   function member(owner: Value, name: string, node: Node): Value {
     if (owner !== "owner") {
@@ -105,7 +114,7 @@ export function signalValues({
     if (isContext && name.name === "getSignal") {
       return "getSignal";
     }
-    if (isContext?.(name)) {
+    if (isContext?.(name) || holdsSignal(name)) {
       return "owner";
     }
     return undefined;
@@ -132,7 +141,12 @@ export function signalValues({
 
   function result(node: AstNode): Value {
     const callee = unwrap(node.callee);
-    if (value(callee) === "getSignal" && captured(node)) {
+    if (
+      (value(callee) === "getSignal" ||
+        requests.isPluginSignal(callee) ||
+        requests.isStart(callee)) &&
+      captured(node)
+    ) {
       return "signal";
     }
     if (

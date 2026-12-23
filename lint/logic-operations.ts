@@ -30,7 +30,11 @@ export interface SourceCode {
 }
 
 interface TypeNode extends TypeReference {
-  members?: { key?: { name?: string } }[];
+  members?: {
+    key?: { name?: string };
+    optional?: boolean;
+    typeAnnotation?: { typeAnnotation?: TypeNode };
+  }[];
   types?: TypeNode[];
 }
 
@@ -239,6 +243,29 @@ export const operationFunctions = (sourceCode: SourceCode) => {
     return typeMembers(declaredTypes.get(name), [...seen, name]);
   };
 
+  /** Whether the declared type of a parameter has a `signal: AbortSignal`. */
+  const declaresSignal = (
+    type: TypeNode | undefined,
+    seen: string[] = [],
+  ): boolean => {
+    const name = type?.typeName?.name;
+    if (name) {
+      return (
+        !seen.includes(name) &&
+        declaresSignal(declaredTypes.get(name), [...seen, name])
+      );
+    }
+    return type?.type === "TSIntersectionType"
+      ? (type.types ?? []).some((part) => declaresSignal(part, seen))
+      : (type?.members ?? []).some(
+          (member) =>
+            keyOf(member) === "signal" &&
+            !member.optional &&
+            member.typeAnnotation?.typeAnnotation?.typeName?.name ===
+              "AbortSignal",
+        );
+  };
+
   const parameterNames = (parameter: Parameter): string[] => {
     const target = (parameter.left ??
       parameter.parameter ??
@@ -320,6 +347,8 @@ export const operationFunctions = (sourceCode: SourceCode) => {
         }
       }
     },
+    holdsSignal: (name: Parameter) =>
+      declaresSignal(name.typeAnnotation?.typeAnnotation),
     isContext(name: AstNode) {
       return (
         contexts.has(name) ||

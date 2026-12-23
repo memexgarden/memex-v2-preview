@@ -176,6 +176,24 @@ It follows local constants, destructured signals and request options such as
 `{ init: { signal } }`. By default it accepts a fresh signal lookup after a
 wait for compatibility. A restart can make that lookup unsafe.
 
+The rule looks at each wait on its own. A wait needs no check when its branch
+always returns or throws, or checks the signal and then returns or throws. A
+check that ends with `break` or `continue` counts only for calls after it in
+the same loop. A wait in `try` can fail and run on to `catch`, so check the
+signal there too.
+
+A signal counts when it comes from the owner of the work:
+
+- `this.signal`, and `this.deps.getSignal()` in a class that extends a
+  `Plugin` class
+- `start()` of a `LatestRequest` that this file creates with one of these
+  signals
+- a parameter with the type `AbortSignal`, or with a type in this file that
+  has a required `signal: AbortSignal`
+
+The rule does not follow a type from another file. Give such a function the
+signal as its own parameter.
+
 To migrate, capture the signal before the first wait, then set
 `"architecture/logic-signal": ["error", { "strict": true }]` in the lint
 configuration and run `pnpm run lint`. Strict mode rejects late lookups and
@@ -186,8 +204,9 @@ Review the first request, signal forwarding inside helpers, mutable options,
 dynamic property names and callbacks from other files. The rule cannot
 prove which requests support cancellation or when a command took ownership.
 It treats a dependency call in a Promise factory yielded directly inside
-`Effect.uninterruptible(Effect.gen(...))` as part of the command. It still
-checks waits inside the factory and later page callbacks.
+`Effect.uninterruptible(Effect.gen(...))` or
+`Effect.gen(...).pipe(Effect.uninterruptible)` as part of the command. It
+still checks waits inside the factory and later page callbacks.
 
 The example shows existing Promise code moved out of a Logic. New async work
 follows [Effect for async work](code-architecture.md#effect-for-async-work).

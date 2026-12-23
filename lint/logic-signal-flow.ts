@@ -18,6 +18,13 @@ import {
   walk,
   type FunctionNode,
 } from "./react-render.ts";
+import {
+  childOf,
+  commonOwner,
+  leaves,
+  statementsOf,
+  stopsBefore,
+} from "./logic-signal-paths.ts";
 
 const loops = new Set([
   "ForStatement",
@@ -49,25 +56,9 @@ const isWait = (node: AstNode) =>
     (node as { delegate?: boolean }).delegate) ||
   (node.type === "ForOfStatement" && (node as { await?: boolean }).await);
 
-/** The child of `owner` that holds `node`. */
-const childOf = (node: Node, owner: Node) => {
-  let current = node;
-  while (current.parent && current.parent !== owner) {
-    current = current.parent;
-  }
-  return current;
-};
-
 /** Whether only one of the two nodes runs: they are in two branches of one if, `? :`, or switch. */
 const exclusive = (a: Node, b: Node) => {
-  const ancestors = new Set<Node>();
-  for (let node = a.parent; node; node = node.parent) {
-    ancestors.add(node);
-  }
-  let owner = b.parent;
-  while (owner && !ancestors.has(owner)) {
-    owner = owner.parent;
-  }
+  const owner = commonOwner(a, b);
   if (!owner) {
     return false;
   }
@@ -191,12 +182,16 @@ function active(
   );
 }
 
-function guards(statement: Condition, isSignal: IsSignal) {
+function guards(
+  statement: Condition,
+  isSignal: IsSignal,
+  isExit: (node?: Node) => boolean = exits,
+) {
   if (statement.type === "IfStatement") {
     return (
-      (exits(statement.consequent) &&
+      (isExit(statement.consequent) &&
         active(statement.test, false, isSignal)) ||
-      (exits(statement.alternate) && active(statement.test, true, isSignal))
+      (isExit(statement.alternate) && active(statement.test, true, isSignal))
     );
   }
   const call = unwrap(statement.expression);
@@ -216,12 +211,7 @@ function guarded(node: Node, since: number, isSignal: IsSignal) {
     parent && !functionTypes.has(parent.type);
     parent = parent.parent
   ) {
-    const statements =
-      parent.type === "BlockStatement"
-        ? (parent as Node & { body?: AstNode[] }).body
-        : parent.type === "SwitchCase"
-          ? (parent as Node & { consequent?: AstNode[] }).consequent
-          : undefined;
+    const statements = statementsOf(parent);
     if (statements) {
       if (
         statements.some(
@@ -328,6 +318,10 @@ export function signalFlow(source: SourceCode) {
       continuations.add(node);
     } else if (node.type === "Identifier") {
       const def = definitionOf(source, node);
+      // The function of a parameter receives the callback and is not one.
+      if (def?.type === "Parameter") {
+        return;
+      }
       if (def?.node.type === "FunctionDeclaration") {
         continuations.add(def.node);
       }
@@ -366,46 +360,99 @@ export function signalFlow(source: SourceCode) {
     }
   }
 
-  function windowStart(node: Node, fn: FunctionNode) {
+  /**
+   * Whether the call can run after a wait of its own function with no check of
+   * the signal in between, or `undefined` when no wait can run on to the call.
+   */
+  function openAfterWait(node: Node, fn: FunctionNode, isSignal: IsSignal) {
     if (!waits.has(fn)) {
       waits.set(fn, ownNodes(fn).filter(isWait));
     }
-    let start = continuations.has(fn) ? range(fn)[0] : -1;
+    const isGuard = (statement: Node) => guards(statement, isSignal, leaves);
+    const starts = continuations.has(fn) ? [range(fn)[0]] : [];
+    let checked = false;
+    const add = (wait: Node, owner: Node | undefined, start: number) => {
+      if (owner && stopsBefore(wait, owner, isGuard)) {
+        return;
+      }
+      starts.push(start);
+    };
     for (const wait of waits.get(fn) ?? []) {
       // The callee also waits for an argument such as emit(await read()).
       const inCall =
         node.type === "CallExpression" &&
         range(wait)[0] > range(node)[0] &&
         range(wait)[1] < range(node)[1];
-      if (
-        inCall ||
-        (range(wait)[1] <= range(node)[0] && !exclusive(wait, node))
-      ) {
-        start = Math.max(start, range(wait)[1]);
+      if (inCall) {
+        starts.push(range(wait)[1]);
+      } else if (range(wait)[1] <= range(node)[0] && !exclusive(wait, node)) {
+        add(wait, commonOwner(wait, node), range(wait)[1]);
       }
       if (wait.type === "ForOfStatement" && childOf(node, wait) === wait.body) {
-        start = Math.max(start, range(wait)[0]);
+        starts.push(range(wait)[0]);
       }
       // A wait later in a loop runs before the next turn reaches the call.
-      for (
-        let owner = node.parent;
-        owner && owner !== fn;
-        owner = owner.parent
-      ) {
-        if (
-          loops.has(owner.type) &&
-          range(wait)[0] >= range(node)[1] &&
-          range(wait)[1] <= range(owner)[1]
+      if (range(wait)[0] >= range(node)[1]) {
+        for (
+          let owner = node.parent;
+          owner && owner !== fn;
+          owner = owner.parent
         ) {
-          start = Math.max(start, range(owner)[0]);
+          if (loops.has(owner.type) && range(wait)[1] <= range(owner)[1]) {
+            add(wait, owner, range(owner)[0]);
+            break;
+          }
         }
       }
     }
-    return start;
+    for (const start of starts) {
+      if (!guarded(node, start, isSignal)) {
+        return true;
+      }
+      checked = true;
+    }
+    return checked ? false : undefined;
   }
 
   function factoryMethod(fn: Node) {
     return effectMethod(factoryCall(fn)?.callee);
+  }
+
+  /**
+   * Whether `uninterruptible(effect)` or `effect.pipe(uninterruptible)` wraps
+   * the effect itself. Only operators that add a callback can come between.
+   */
+  function isUninterruptible(effect: Node) {
+    for (let node = effect; ;) {
+      const parent: AstNode | undefined = node.parent;
+      if (parent?.type === "CallExpression") {
+        return (
+          parent.arguments?.[0] === node &&
+          effectMethod(parent.callee) === "uninterruptible"
+        );
+      }
+      const pipe: AstNode | undefined = parent?.parent;
+      if (
+        parent?.type !== "MemberExpression" ||
+        parent.object !== node ||
+        memberName(parent) !== "pipe" ||
+        pipe?.type !== "CallExpression" ||
+        pipe.callee !== parent
+      ) {
+        return false;
+      }
+      for (const operator of pipe.arguments ?? []) {
+        if (effectMethod(operator) === "uninterruptible") {
+          return true;
+        }
+        const method =
+          operator.type === "CallExpression" && effectMethod(operator.callee);
+        if (!method || !effectCallbacks.has(method)) {
+          return false;
+        }
+      }
+      node = pipe;
+    }
   }
 
   function inheritsWait(fn: Node, dependency: boolean) {
@@ -423,13 +470,10 @@ export function signalFlow(source: SourceCode) {
     // inside uninterruptible(gen(...)). Keep checking waits inside that
     // Promise, and calls before submission or after the command.
     const generator = enclosingFunction(fn);
-    const gen: AstNode | undefined = generator?.parent;
-    const outer: AstNode | undefined = gen?.parent;
     return !(
-      generator &&
+      generator?.parent &&
       factoryMethod(generator) === "gen" &&
-      outer?.type === "CallExpression" &&
-      effectMethod(outer.callee) === "uninterruptible" &&
+      isUninterruptible(generator.parent) &&
       factoryCall(fn)?.parent?.type === "YieldExpression"
     );
   }
@@ -444,9 +488,9 @@ export function signalFlow(source: SourceCode) {
     if (!fn) {
       return false;
     }
-    const start = windowStart(node, fn);
-    if (start !== -1) {
-      return !guarded(node, start, isSignal);
+    const open = openAfterWait(node, fn, isSignal);
+    if (open !== undefined) {
+      return open;
     }
     return (
       inheritsWait(fn, dependency) &&

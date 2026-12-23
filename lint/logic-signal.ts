@@ -73,12 +73,14 @@ export const logicSignal: Rule<{ strict?: boolean }> = {
       source: sourceCode,
       flow,
       strict,
+      holdsSignal: operations.holdsSignal,
       isContext: undefined,
     });
     const operationValues = signalValues({
       source: sourceCode,
       flow,
       strict,
+      holdsSignal: operations.holdsSignal,
       isContext: operations.isContext,
     });
     const source = {
