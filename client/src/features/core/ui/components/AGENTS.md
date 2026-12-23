@@ -1,6 +1,6 @@
 # Shared UI component decision matrix
 
-Obey the UI gate in the root `AGENTS.md` before you edit here. Its leaf,
+Obey the gate of the UI guide before you edit here. Its leaf,
 [Developing UI](../../../../../../docs/for-agents-internal/ui-components/AGENTS.md),
 maps each need to a part and to an in-repo usage. This file lists the kept
 Memex composites and the direct replacements for deleted wrappers. Paths below
@@ -12,7 +12,7 @@ not import Base UI or Floating UI directly; engine imports belong in the
 designated shared layer. Shared components accept resolved `data:`/`blob:`
 images, not remote URLs. Extend a suitable API narrowly; keep domain adapters
 and layout-only wrappers local. Use `pnpm run ui:add` for registry
-installation; follow the [approval policy](../../../../../../.agents/core/AGENTS.md#approval-policy) for new dependencies. A template fork needs approval. Logic in these
+installation; follow the [coding standards](../../../../../../.agents/core/development/AGENTS.md#coding-standards) for new dependencies. A template fork needs approval. Logic in these
 components follows the
 [frontend logic rules](../../../../../../docs/for-agents-internal/frontend-logic/AGENTS.md).
 

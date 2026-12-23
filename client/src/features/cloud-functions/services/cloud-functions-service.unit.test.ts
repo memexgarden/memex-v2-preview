@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HOSTED_URL,
@@ -266,5 +267,91 @@ describe("CloudFunctionsService warm-up", () => {
     await expect(
       service.warmUpFunction("create-view", {} as never, { timeoutMs: 1 }),
     ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("releases the 5s timer and caller listener on caller abort and on default timeout", async () => {
+    vi.useFakeTimers();
+    const waitForAbort: Reply = (request) =>
+      new Promise((_resolve, reject) => {
+        request.signal.addEventListener("abort", () =>
+          reject(request.signal.reason),
+        );
+      });
+    const { service } = setUpCloudFunctionsService({
+      replies: [waitForAbort, waitForAbort],
+    });
+
+    const caller = new AbortController();
+    const abortedWarmUp = service.warmUpFunction("create-view", {} as never, {
+      signal: caller.signal,
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    expect(getEventListeners(caller.signal, "abort")).toHaveLength(1);
+    caller.abort();
+    await abortedWarmUp;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(caller.signal, "abort")).toHaveLength(0);
+
+    const activeCaller = new AbortController();
+    const timedOutWarmUp = service
+      .warmUpFunction("create-view", {} as never, {
+        signal: activeCaller.signal,
+      })
+      .catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await timedOutWarmUp).toMatchObject({
+      name: "AbortError",
+      message: expect.stringContaining("timed out after 5000ms"),
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(activeCaller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("times out cleanly during slow token resolution and ignores late token arrival", async () => {
+    vi.useFakeTimers();
+    const pendingToken = Promise.withResolvers<string | undefined>();
+    const { service, requests } = setUpCloudFunctionsService({
+      replies: [() => json({})],
+      deps: { getAccessToken: () => pendingToken.promise },
+    });
+
+    const warmUp = service
+      .warmUpFunction("stream-search", {} as never, { timeoutMs: 500 })
+      .catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await warmUp).toMatchObject({
+      name: "AbortError",
+      message: expect.stringContaining("timed out after 500ms"),
+    });
+    expect(vi.getTimerCount()).toBe(0);
+
+    pendingToken.resolve("late-token");
+    await Promise.resolve();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("stops without error when caller aborts during stream-search token resolution", async () => {
+    vi.useFakeTimers();
+    const pendingToken = Promise.withResolvers<string | undefined>();
+    const { service, requests } = setUpCloudFunctionsService({
+      replies: [() => json({})],
+      deps: { getAccessToken: () => pendingToken.promise },
+    });
+
+    const caller = new AbortController();
+    const warmUp = service.warmUpFunction("stream-search", {} as never, {
+      signal: caller.signal,
+    });
+    caller.abort();
+    await warmUp;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(caller.signal, "abort")).toHaveLength(0);
+
+    pendingToken.resolve("late-token");
+    await Promise.resolve();
+    expect(requests).toHaveLength(0);
   });
 });

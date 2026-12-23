@@ -38,7 +38,7 @@ social-content}`.
    `mindfck-inside-cambridge-analytica` are politically adjacent; do not use
    them in new scenarios (open question 3).
 3. **The site scripts run only on the real hosts** (`isUrlOnDomain` / hostname
-   checks in each content script). `testing/e2e/AGENTS.md` forbids fabricated
+   checks in each content script). `e2e-testing.md` forbids fabricated
    host pages, so extension black-box tests need the real site. Logged-out pages
    work for Reddit only. X, LinkedIn, Instagram, Facebook and TikTok inject or
    listen on controls that appear only when signed in (like/bookmark/repost
