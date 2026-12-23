@@ -216,23 +216,30 @@ it("releases a late listener outside the initial service list", async () => {
 it("settles startup when a stopped plugin is still waiting", async () => {
   const started = createDeferred<void>();
   const pending = createDeferred<void>();
-  const plugin = {
-    initialize() {
+  const events = new EventEmitter<void>();
+  class PendingLogic extends Logic<object, object> {
+    protected override async onInitialize() {
+      this.listen(events, () => {});
       started.resolve();
-      return pending.promise;
-    },
-    cleanup: async () => {},
-  };
+      await pending.promise;
+    }
+  }
+  const plugin = new PendingLogic({ deps: {}, initialState: {} });
   const lifecycle = createSiteLogicLifecycle({ getLogics: () => [plugin] });
   const result = Promise.all([
     lifecycle.initialize(),
     lifecycle.initialize(),
   ]).then(() => "stopped");
   await started.promise;
-  await lifecycle.cleanup();
-  expect(await Promise.race([result, settle()])).toBe("stopped");
-  pending.reject(new Error("old initialization failed"));
-  await settle();
+  const cleanup = lifecycle.cleanup();
+  try {
+    expect(await Promise.race([result, settle()])).toBe("stopped");
+    expect(events.size).toBe(1);
+  } finally {
+    pending.reject(new Error("old initialization failed"));
+    await cleanup;
+  }
+  expect(events.size).toBe(0);
 });
 
 it("stops siblings concurrently once and waits for them before restarting", async () => {
@@ -240,19 +247,18 @@ it("stops siblings concurrently once and waits for them before restarting", asyn
   const slow = createDeferred<void>();
   const slowError = new Error("slow cleanup failed");
   const fastError = new Error("fast cleanup failed");
-  const first = {
-    initialize: async () => {
-      log.push("start");
-    },
-    cleanup: () => slow.promise,
-  };
-  const second = {
-    initialize: async () => {},
-    cleanup: async () => {
-      log.push("stop");
+  class SlowLogic extends RecordingSiteLogic {
+    protected override onCleanup() {
+      return slow.promise;
+    }
+  }
+  class FastLogic extends RecordingSiteLogic {
+    protected override async onCleanup() {
       throw fastError;
-    },
-  };
+    }
+  }
+  const first = new SlowLogic({ log, name: "slow" });
+  const second = new FastLogic({ log, name: "fast" });
   const lifecycle = createSiteLogicLifecycle({
     getLogics: () => [first, second, first],
   });
@@ -263,17 +269,27 @@ it("stops siblings concurrently once and waits for them before restarting", asyn
   ]);
   const restart = lifecycle.initialize();
   await settle();
-  expect(log).toEqual(["start", "stop"]);
+  expect(log).toEqual(["start slow", "start fast", "stop fast"]);
   slow.reject(slowError);
   for (const result of await stopped) {
     expect(result.status).toBe("rejected");
     if (result.status === "rejected") {
       expect(result.reason).toBeInstanceOf(AggregateError);
-      expect(result.reason.errors).toEqual([slowError, fastError]);
+      const failures: AggregateError[] = result.reason.errors;
+      expect(failures).toHaveLength(2);
+      expect(failures[0].errors[0]).toBe(slowError);
+      expect(failures[1].errors[0]).toBe(fastError);
     }
   }
   await restart;
-  expect(log).toEqual(["start", "stop", "start"]);
+  expect(log).toEqual([
+    "start slow",
+    "start fast",
+    "stop fast",
+    "stop slow",
+    "start slow",
+    "start fast",
+  ]);
 });
 
 it("keeps a sibling failure visible when another plugin cancels", async () => {
