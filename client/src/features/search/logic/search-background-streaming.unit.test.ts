@@ -19,16 +19,14 @@ describe("streamed search over RPC", () => {
     });
     const caller = new AbortController();
     const otherCaller = new AbortController();
-    await collect(
-      client.search({ signal: caller.signal }).streamSearchContent({
-        query: "apple",
-      }),
-    );
-    await collect(
-      client.search({ signal: otherCaller.signal }).streamSearchContent({
-        query: "apple",
-      }),
-    );
+    const firstStream = client
+      .search({ signal: caller.signal })
+      .streamSearchContent({ query: "apple" });
+    const otherStream = client
+      .search({ signal: otherCaller.signal })
+      .streamSearchContent({ query: "apple" });
+    await firstStream.next();
+    await otherStream.next();
     expect(streamCalls.map((call) => call.name)).toEqual([
       "stream-search",
       "stream-search",
@@ -36,6 +34,9 @@ describe("streamed search over RPC", () => {
     caller.abort();
     expect(streamCalls[0].options.signal.aborted).toBe(true);
     expect(streamCalls[1].options.signal.aborted).toBe(false);
+    await expect(firstStream.next()).rejects.toBe(caller.signal.reason);
+    await collect(otherStream);
+    expect(otherCaller.signal.aborted).toBe(false);
   });
 
   it("aborts the stream request when the module closes", async () => {

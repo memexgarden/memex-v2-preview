@@ -134,6 +134,7 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
 > {
   private pendingTagUsage: Promise<void> = Promise.resolve();
   private readonly ops = {
+    getRunSignal: () => this.signal,
     deps: this.deps,
     events: this.events,
   };

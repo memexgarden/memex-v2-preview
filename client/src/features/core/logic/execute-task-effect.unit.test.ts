@@ -7,6 +7,8 @@ import {
 } from "@app/common/features/core/logic/logic";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { KeyedSavesPlugin } from "./keyed-saves-plugin.js";
 
 function createDeferred() {
   let resolve!: () => void;
@@ -68,6 +70,64 @@ async function setupLogic() {
 }
 
 describe("Logic.executeTask with Effect", () => {
+  it("keeps the original defect separate from the message after reporting it", async () => {
+    const logger = new MemoryLoggerService();
+    const defect = new Error("Internal detail");
+    const outcome = await runTask({
+      task: () => Effect.die(defect),
+      signal: new AbortController().signal,
+      deps: { services: { logger } },
+      name: "save",
+    });
+    expect(outcome.kind).toBe("defect");
+    expect(outcome.kind === "defect" && outcome.error).toBe(defect);
+    expect(logger.entries).toHaveLength(1);
+    expect(logger.entries[0]?.fields?.error).toBe(defect);
+  });
+
+  it("restores the task after a page interruption and reports a page defect once", async () => {
+    const { logic, logger } = await setupLogic();
+    const saves = new KeyedSavesPlugin({ services: { logger } });
+    const failure = {
+      _tag: "Invalid",
+      message: "Check the fields",
+      issues: [{ path: "title", message: "Give a title" }],
+    };
+    await expect(saves.savePage(() => Effect.fail(failure))).rejects.toBe(
+      failure,
+    );
+    await logic.runSave(() => saves.savePage(() => Effect.fail(failure)));
+    expect(logic.state.saveError).toBe(failure.message);
+    expect(logic.state.saveFieldErrors).toEqual({ title: "Give a title" });
+    const before = logic.state;
+    await logic.runSave(() => saves.savePage(() => Effect.interrupt));
+    expect(logic.state).toEqual(before);
+    await logic.runSave(() =>
+      Effect.tryPromise({
+        try: () => saves.savePage(() => Effect.interrupt),
+        catch: (error) => error,
+      }),
+    );
+    expect(logic.state).toEqual(before);
+    expect(logger.entries).toEqual([]);
+    const defect = new Error("Internal detail");
+    await logic.runSave(() => saves.savePage(() => Effect.die(defect)));
+    expect(logic.state.saveError).toBe("An unexpected error occurred");
+    expect(logic.state.saveFieldErrors).toBeNull();
+    expect(logger.entries).toHaveLength(1);
+    expect(logger.entries[0]?.fields?.error).toBe(defect);
+  });
+
+  it("uses the enclosing logger for a page save without its own logger", async () => {
+    const { logic, logger } = await setupLogic();
+    const saves = new KeyedSavesPlugin();
+    const defect = new Error("Internal detail");
+    await logic.runSave(() => saves.savePage(() => Effect.die(defect)));
+    expect(logic.state.saveError).toBe("An unexpected error occurred");
+    expect(logger.entries).toHaveLength(1);
+    expect(logger.entries[0]?.fields?.error).toBe(defect);
+  });
+
   it("does not start an Effect after cleanup", async () => {
     const { logic } = await setupLogic();
     await logic.cleanup();

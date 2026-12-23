@@ -1,7 +1,8 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "builder": "RAILPACK"
+    "builder": "RAILPACK",
+    "buildCommand": "pnpm --dir server/launcher install --frozen-lockfile --prod --ignore-workspace"
   },
   "deploy": {
     "startCommand": "node server/launcher/cli.mjs setup --mode railway",
