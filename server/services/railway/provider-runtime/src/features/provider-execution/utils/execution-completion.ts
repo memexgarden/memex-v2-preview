@@ -80,7 +80,6 @@ export async function saveExecutionCheckpoint(
     events: Pick<ExecutionEventWriter, "append" | "flush" | "lastSequence">;
     latency: Pick<ExecutionLatencyRecorder, "record">;
     authenticationRetry: boolean;
-    markSessionReady: () => void;
     signal: AbortSignal;
   },
 ): Promise<Checkpoint> {
@@ -130,7 +129,6 @@ export async function saveExecutionCheckpoint(
     lastSequence: events.lastSequence,
   });
   resources.sessionLeased = false;
-  params.markSessionReady();
   await events.append({
     type: "checkpoint_created",
     stateGeneration: checkpoint.generation,
