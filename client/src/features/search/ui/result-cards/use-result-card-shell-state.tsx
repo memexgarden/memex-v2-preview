@@ -100,13 +100,11 @@ export const useResultCardShellState = ({
       !shouldForceMobileActionSheet
     );
   const shouldRenderTagPickerAsBottomSheet =
-    shouldUseDashboardTouchInteractions &&
-    dashboardViewType === "mobilePhone" &&
-    !shouldForceMobileActionSheet;
-  const hasFullscreenTagPicker =
-    shouldForceMobileActionSheet || shouldRenderTagPickerAsBottomSheet;
+    shouldForceMobileActionSheet ||
+    (shouldUseDashboardTouchInteractions &&
+      dashboardViewType === "mobilePhone");
   const usesTouchTagPickerOverlay =
-    hasFullscreenTagPicker ||
+    shouldRenderTagPickerAsBottomSheet ||
     (shouldUseDashboardTouchInteractions &&
       dashboardViewType === "mobileTablet");
   const rawContentEntitiesById =
@@ -177,7 +175,6 @@ export const useResultCardShellState = ({
     hasDashboardActionSheet,
     shouldOpenDashboardActionSheetOnCardClick,
     shouldRenderTagPickerAsBottomSheet,
-    hasFullscreenTagPicker,
     rawContentEntitiesById,
     logic,
     state,

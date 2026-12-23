@@ -44,6 +44,11 @@ export class PhoneDashboardPageObject {
     return this.#screen.getByRole("article", { name: title, exact: true });
   }
 
+  /** A tag shown on a card, by its name. */
+  cardTag(title: string, tagName: string): Locator {
+    return this.card(title).getByText(tagName, { exact: true });
+  }
+
   /** The bottom bar button that opens the account menu. */
   get settingsButton(): Locator {
     return this.#screen.getByRole("button", {

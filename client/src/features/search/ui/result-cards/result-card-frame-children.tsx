@@ -84,7 +84,6 @@ export const ResultCardFrameChildren = ({
   services,
   isObsidianHostedSurface,
   saveResultTemplate,
-  hasFullscreenTagPicker,
   tagPickerContentId,
   shouldRenderTagPickerAsBottomSheet,
   mobileActionSheetPortalContainer,
@@ -189,7 +188,6 @@ export const ResultCardFrameChildren = ({
   | "services"
   | "isObsidianHostedSurface"
   | "saveResultTemplate"
-  | "hasFullscreenTagPicker"
   | "tagPickerContentId"
   | "shouldRenderTagPickerAsBottomSheet"
   | "mobileActionSheetPortalContainer"
@@ -373,7 +371,6 @@ export const ResultCardFrameChildren = ({
     )}
     {state.isTagPickerOpen && (
       <ResultCardTagPickerHost
-        hasFullscreenTagPicker={hasFullscreenTagPicker}
         tagPickerContentId={tagPickerContentId}
         entity={entity}
         shouldRenderTagPickerAsBottomSheet={shouldRenderTagPickerAsBottomSheet}

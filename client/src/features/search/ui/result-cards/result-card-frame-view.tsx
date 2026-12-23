@@ -105,7 +105,6 @@ export const ResultCardFrameView = ({
   resultTemplateSettings,
   services,
   saveResultTemplate,
-  hasFullscreenTagPicker,
   tagPickerContentId,
   shouldRenderTagPickerAsBottomSheet,
   mobileActionSheetPortalContainer,
@@ -349,7 +348,6 @@ export const ResultCardFrameView = ({
           services={services}
           isObsidianHostedSurface={isObsidianHostedSurface}
           saveResultTemplate={saveResultTemplate}
-          hasFullscreenTagPicker={hasFullscreenTagPicker}
           tagPickerContentId={tagPickerContentId}
           shouldRenderTagPickerAsBottomSheet={
             shouldRenderTagPickerAsBottomSheet
