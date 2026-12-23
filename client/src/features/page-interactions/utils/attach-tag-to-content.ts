@@ -1,6 +1,7 @@
 import { saveCurrentPage } from "./get-or-create-page";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
-import { sleep } from "@/features/core/utils/sleep";
+import { Cause, Effect, Exit, Schedule } from "effect";
+import { requireCurrentUserId } from "./require-current-user-id";
 import type {
   ContentEntity,
   ContentType,
@@ -22,7 +23,23 @@ export interface TagAttachContext extends OperationContext {
   recordTagUsage: (tagId: string) => Promise<void>;
 }
 
-async function resolveTagAttachContentEntityId(
+function tryAsync<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}
+
+function normalizeError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  const message =
+    error != null &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof error.message === "string"
+      ? error.message
+      : String(error);
+  return new Error(message, { cause: error });
+}
+
+const resolveTagAttachContentEntityId = Effect.fnUntraced(function* (
   deps: PageInteractionsBackgroundDeps,
   params: {
     userId: string;
@@ -31,7 +48,7 @@ async function resolveTagAttachContentEntityId(
     externalId?: ContentEntity["external_id"];
     savedId?: string;
   },
-): Promise<string> {
+) {
   const candidateIds = new Set(
     [params.targetId, params.savedId].filter(
       (value): value is string => !!value && !value.includes("://"),
@@ -39,10 +56,11 @@ async function resolveTagAttachContentEntityId(
   );
 
   for (const candidateId of candidateIds) {
-    const contentEntityId =
-      await deps.storage.pageInteractions.findContentEntityId(candidateId, {
+    const contentEntityId = yield* tryAsync(() =>
+      deps.storage.pageInteractions.findContentEntityId(candidateId, {
         user_id: params.userId,
-      });
+      }),
+    );
 
     if (contentEntityId) {
       return contentEntityId;
@@ -53,40 +71,38 @@ async function resolveTagAttachContentEntityId(
     params.externalId ??
     (params.url ? getContentIdForUrl(params.url) : undefined);
 
-  if (!resolvedExternalId) {
-    throw new TagAttachTargetNotReadyError(
+  if (resolvedExternalId) {
+    const entity = yield* tryAsync(() =>
+      deps.storage.pageInteractions.findPageEntityByExternalId(
+        resolvedExternalId,
+        { user_id: params.userId },
+      ),
+    );
+    if (entity?.id) return entity.id;
+  }
+
+  return yield* Effect.fail(
+    new TagAttachTargetNotReadyError(
       `Content entity not found for content ${params.targetId}`,
-    );
-  }
-
-  const contentEntity =
-    await deps.storage.pageInteractions.findPageEntityByExternalId(
-      resolvedExternalId,
-      { user_id: params.userId },
-    );
-
-  if (contentEntity?.id) {
-    return contentEntity.id;
-  }
-
-  throw new TagAttachTargetNotReadyError(
-    `Content entity not found for content ${params.targetId}`,
+    ),
   );
-}
+});
 
-async function maybeStartTagTargetSave(
-  ctx: TagAttachContext,
-  params: {
-    saveAlreadyStarted: boolean;
-    startSaveIfMissing: boolean;
-  },
-): Promise<boolean> {
-  if (!params.startSaveIfMissing || params.saveAlreadyStarted) {
-    return params.saveAlreadyStarted;
-  }
-
-  void saveCurrentPage(ctx).catch(() => undefined);
-  return true;
+function startTargetSave(ctx: TagAttachContext) {
+  // This submitted write can finish after the tag request settles.
+  return Effect.forkDetach(
+    tryAsync(() => saveCurrentPage(ctx)).pipe(
+      Effect.catch((cause) =>
+        Effect.sync(() => {
+          ctx.deps.services.errorHandling.captureError(normalizeError(cause), {
+            context: "page-interactions:save-tag-target",
+            errorClass: "yellow",
+          });
+        }),
+      ),
+    ),
+    { startImmediately: true },
+  );
 }
 
 export async function attachTagToContentWithRetry(
@@ -104,88 +120,73 @@ export async function attachTagToContentWithRetry(
     retryIfTargetNotReady?: boolean;
   },
 ): Promise<ContentEntity> {
-  let lastError: Error | undefined;
-  let saveStarted = false;
+  const { userId, tagId, startSaveIfMissing } = params;
+  const checkAccount = tryAsync(() => requireCurrentUserId(ctx.deps, userId));
+  const retryable = (error: unknown) =>
+    isRetryableTagAttachError(error, {
+      retryIfTargetNotReady: params.retryIfTargetNotReady ?? true,
+    });
 
-  for (let attempt = 0; attempt <= TAG_ATTACH_MAX_RETRIES; attempt += 1) {
-    if (attempt > 0) {
-      await sleep(TAG_ATTACH_RETRY_DELAY_MS);
-    }
+  const attach = Effect.gen(function* () {
+    let saveStarted = false;
+    let provisionedId: string | undefined;
 
-    try {
-      const resolvedContentEntityId = await resolveTagAttachContentEntityId(
-        ctx.deps,
-        {
-          userId: params.userId,
-          targetId: params.targetId,
-          url: params.url,
-          externalId: params.externalId,
-          savedId: params.savedId,
-        },
+    const attempt = Effect.gen(function* () {
+      yield* checkAccount;
+      const id =
+        provisionedId ??
+        (yield* resolveTagAttachContentEntityId(ctx.deps, params));
+      if (startSaveIfMissing && !provisionedId) {
+        yield* checkAccount;
+        yield* tryAsync(() =>
+          ctx.deps.services.cloudFunctions.callFunction(
+            "save-user-library-entry",
+            { contentEntityId: id },
+          ),
+        );
+        provisionedId = id;
+      }
+      yield* checkAccount;
+      // Only a rejected write has a retryable error. The unique key makes a repeat safe.
+      return yield* tryAsync(() =>
+        ctx.deps.storage.pageInteractions.addTagToContentEntity(id, tagId, {
+          user_id: userId,
+        }),
       );
-      if (params.startSaveIfMissing) {
-        await ctx.deps.services.cloudFunctions.callFunction(
-          "save-user-library-entry",
-          {
-            contentEntityId: resolvedContentEntityId,
-          },
-        );
-      }
-      const updatedContentEntity =
-        await ctx.deps.storage.pageInteractions.addTagToContentEntity(
-          resolvedContentEntityId,
-          params.tagId,
-          { user_id: params.userId },
-        );
+    });
 
-      await ctx.recordTagUsage(params.tagId);
-      ctx.events.emitDetached({
-        type: "entityUpdated",
-        entity: updatedContentEntity,
-      });
+    const saveMissingTarget = Effect.gen(function* () {
+      yield* checkAccount;
+      saveStarted = true;
+      yield* startTargetSave(ctx);
+    });
 
-      return updatedContentEntity;
-    } catch (error) {
-      const normalizedError =
-        error instanceof Error
-          ? error
-          : new Error(
-              error != null &&
-                typeof error === "object" &&
-                "message" in error &&
-                typeof error.message === "string"
-                ? error.message
-                : String(error),
-              { cause: error },
-            );
-      lastError = normalizedError;
+    const entity = yield* attempt.pipe(
+      Effect.tapError((error) =>
+        startSaveIfMissing && !saveStarted && !provisionedId && retryable(error)
+          ? saveMissingTarget
+          : Effect.void,
+      ),
+      Effect.retry({
+        while: retryable,
+        times: TAG_ATTACH_MAX_RETRIES,
+        schedule: Schedule.spaced(TAG_ATTACH_RETRY_DELAY_MS),
+      }),
+    );
 
-      if (
-        !isRetryableTagAttachError(error, {
-          retryIfTargetNotReady: params.retryIfTargetNotReady ?? true,
-        })
-      ) {
-        ctx.deps.services.errorHandling.captureError(normalizedError, {
-          context: "page-interactions:attach-tag-to-content",
-          errorClass: "red",
-        });
-        throw normalizedError;
-      }
+    yield* checkAccount;
+    yield* tryAsync(() => ctx.recordTagUsage(tagId));
+    yield* checkAccount;
+    ctx.events.emitDetached({ type: "entityUpdated", entity });
+    return entity;
+  });
 
-      saveStarted = await maybeStartTagTargetSave(ctx, {
-        saveAlreadyStarted: saveStarted,
-        startSaveIfMissing: params.startSaveIfMissing,
-      });
-
-      if (attempt === TAG_ATTACH_MAX_RETRIES) {
-        ctx.deps.services.errorHandling.captureError(normalizedError, {
-          context: "page-interactions:attach-tag-to-content",
-          errorClass: "red",
-        });
-        throw normalizedError;
-      }
-    }
-  }
-
-  throw lastError ?? new Error("Failed to attach tag to content");
+  const exit = await Effect.runPromiseExit(attach);
+  if (Exit.isSuccess(exit)) return exit.value;
+  const error = normalizeError(Cause.squash(exit.cause));
+  ctx.deps.services.errorHandling.captureError(error, {
+    context: "page-interactions:attach-tag-to-content",
+    errorClass: "red",
+  });
+  throw error;
 }
