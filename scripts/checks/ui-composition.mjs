@@ -97,7 +97,7 @@ function create(context) {
       if (
         node.parent.type === "Property" &&
         node.parent.key.name === "description" &&
-        context.filename.endsWith("/landing-page/preview-pages.ts")
+        context.filename.endsWith("/landing-page/utils/preview-pages.ts")
       )
         return;
       if (

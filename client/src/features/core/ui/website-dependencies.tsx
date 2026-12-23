@@ -4,6 +4,8 @@ import type { IosExportServiceInterface } from "@/features/ios-preview/types";
 
 interface WebsiteDependencies {
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
+  /** Reports a stored web session before the auth client starts. */
+  hasStoredSession: () => boolean;
   iosExport: IosExportServiceInterface;
   landingDemoWebAppOrigin: string | undefined;
 }

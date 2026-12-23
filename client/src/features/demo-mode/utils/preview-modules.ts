@@ -3,7 +3,7 @@ import { getGlobalImageAssetPath } from "@app/common/features/image-support/util
 import { getFaviconAssetPathForUrl } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
-import type { PreviewLibrary } from "./preview-search";
+import type { PreviewLibrary } from "../types";
 import type { DemoShadowBackgroundLogic } from "../logic/demo-shadow-background-logic";
 
 export function withDemoOverrides<T extends object>(

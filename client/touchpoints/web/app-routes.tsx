@@ -23,11 +23,11 @@ import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import { getInitialWebsiteTheme } from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { buildAuthRedirectPath } from "@/features/auth/types";
-import { getLandingDemoContentConfigForOrigin } from "./website/features/landing-page/demo-content";
+import { getLandingDemoContentConfigForOrigin } from "@/features/landing-page/utils/demo-content";
 import {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-} from "./website/features/landing-demo-toast/ui";
+} from "@/features/landing-page/ui/demo-toast";
 import { initializeBrowserDeviceInfoTracking } from "@/features/core/utils/device-info";
 import {
   OBSIDIAN_SIDEBAR_HOST_QUERY_PARAM,

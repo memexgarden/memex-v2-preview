@@ -3,7 +3,6 @@ import type {
   ContentEntityReference,
   ContentEntity,
   SelectorEntity,
-  TagEntity,
 } from "@app/common/features/page-interactions/types";
 import {
   mergeContentEntityReferences,
@@ -42,19 +41,6 @@ export function mergeDemoShadowIntoGlobalState(
       ...state.tagFolders,
     },
   });
-}
-
-export function createDemoTagEntity(params: {
-  id: string;
-  name: string;
-}): TagEntity {
-  const now = Date.now();
-  return {
-    id: params.id,
-    name: params.name,
-    created_at: now,
-    updated_at: now,
-  };
 }
 
 export function createDemoAnnotationEntity(params: {

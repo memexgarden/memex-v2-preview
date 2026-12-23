@@ -9,18 +9,16 @@ import { loadDashboardModule } from "./frontend-app";
 import {
   LANDING_DEMO_CLOSE_OVERLAY_LAST_BACK_ACTION,
   LANDING_DEMO_CLOSE_OVERLAY_MESSAGE_TYPE,
-} from "./website/features/landing-page/demo-overlay-constants";
-import {
-  LandingDemoToast,
-  LandingDemoToastProvider,
-  getLandingDemoToastFromSearch,
-} from "./website/features/landing-demo-toast/ui";
-import { getDemoModeFromSearch } from "@/features/demo-mode/utils/config";
-import { ReadRouteContent } from "@/features/content-viewer/ui/read-route-content";
+} from "@/features/landing-page/utils/demo-overlay-constants";
 import {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-} from "./website/features/landing-demo-toast/types";
+  LandingDemoToast,
+  LandingDemoToastProvider,
+  getLandingDemoToastFromSearch,
+} from "@/features/landing-page/ui/demo-toast";
+import { getDemoModeFromSearch } from "@/features/demo-mode/utils/config";
+import { ReadRouteContent } from "@/features/content-viewer/ui/read-route-content";
 import { AppSurfaceRoute } from "./app-surface-route";
 import {
   ContentViewerLoadingShell,

@@ -37,15 +37,14 @@
 @source not "./registry/sortable/sortable-list.tsx";
 @source not "./vendor/shadcn/{card,chart}.tsx";
 
-/* Standalone routes and the hero shared by marketing and invite pages. */
+/* Standalone routes. */
 @source not "../../../../touchpoints/web/website/features/get-started/ui";
-@source not "../../../../touchpoints/web/website/features/landing-page-shared/ui/hero-icon-marquee-background.tsx";
 
 /* Keep theme variables used by utilities compiled against @reference. */
 @source inline("max-w-3xs max-w-5xl text-3xl leading-normal tracking-tight tracking-wide text-sky-400 text-sky-600 border-(--color-border)");
 
 /* The public website owns these pages. The Kindle tools also render in the dashboard. */
-@source not "../../../../touchpoints/web/website/features/{highlight-animator,landing-page-chrome,tools}";
+@source not "../../../../touchpoints/web/website/features/{highlight-animator,tools}";
 @source not "../../{blog,comparison,direct-comparison,ios-preview,legal,skills}";
-@source not "../../../../touchpoints/web/website/features/landing-page/ui";
+@source not "../../landing-page/ui";
 @source "../../../../touchpoints/web/website/features/tools/ui/components/kindle-*.tsx";
