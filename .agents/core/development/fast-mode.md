@@ -16,6 +16,8 @@ Skip only these steps.
 - New integration, unit and black box tests, and black box runs. This includes
   regression tests for faults in the prototype itself. A fix to code that is
   already on the base branch keeps its regression test.
+- The entries in `testing/e2e/black-box-coverage.json`. The warning about the
+  missing feature is correct until hardening.
 - `pnpm run check`. Run `pnpm run typecheck` after TypeScript changes and
   `pnpm run lint` once before each handoff.
 - The code review, the independent [UI review](../review/ui-review.md) with
@@ -32,8 +34,7 @@ both themes and the phone layout.
 Before the first handoff, file one beads issue with the title
 `Harden <feature>`. Give the branch, the base commit, each skipped step and each
 workflow with the person's answer about its stability. Update the issue when a
-revision changes the list. Leave `testing/e2e/black-box-coverage.json` as it is
-until hardening. The warning about the missing feature is correct until then.
+revision changes the list.
 
 In each handoff, say that this is a prototype, name the skipped steps and give
 the issue ID. Do not say that the feature is tested or reviewed.

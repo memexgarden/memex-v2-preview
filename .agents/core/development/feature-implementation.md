@@ -58,7 +58,8 @@ Lint rejects classes in the wrong directory, Logic that imports another
 feature and classes that no composition file constructs. Its message cites
 the rule.
 
-[Fast mode](fast-mode.md) postpones the tests and `pnpm run check` below.
+[Fast mode](fast-mode.md) postpones the tests, the coverage file entries and
+`pnpm run check` below. The questions about workflows stay.
 Choose tests by risk. Prefer `write-integration-test` with `setupLogicTest`
 for UI behavior. Unit-test stateless helpers. No file pairing or coverage
 quota applies. Ask the person to name the user-facing workflows and say if
