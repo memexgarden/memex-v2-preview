@@ -154,7 +154,7 @@ export async function executeActionWorkflow(
       return complete(
         await invoke({ deps, name: "save-content-entity", input }),
       );
-    case "annotations.create":
+    case "notes.create":
       return complete(
         await invoke({
           deps,
