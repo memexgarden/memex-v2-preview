@@ -21,6 +21,7 @@ import { OpenRouterEmbeddingService } from "../../open-router/services/open-rout
 import { OpenRouterService } from "../../open-router/services/open-router-service";
 import type {
   OpenRouterBillingContext,
+  OpenRouterCallOptions,
   OpenRouterChatOptions,
   OpenRouterChatServiceInterface,
   OpenRouterDecisionOptions,
@@ -80,10 +81,10 @@ export function createLazyOpenRouter(
     listModels: (options) => getOpenRouter().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouter().listModelCatalogEntries(options),
-    generateEmbedding: (text, billingContext) =>
-      getOpenRouter().generateEmbedding(text, billingContext),
-    generateEmbeddings: (texts, billingContext) =>
-      getOpenRouter().generateEmbeddings(texts, billingContext),
+    generateEmbedding: (text, billingContext, options) =>
+      getOpenRouter().generateEmbedding(text, billingContext, options),
+    generateEmbeddings: (texts, billingContext, options) =>
+      getOpenRouter().generateEmbeddings(texts, billingContext, options),
     generateImageEmbedding: (imageUrl, billingContext) =>
       getOpenRouter().generateImageEmbedding(imageUrl, billingContext),
     evaluateChatSearchNeed: (input, billingContext) =>
@@ -261,12 +262,19 @@ export function createOpenRouter(params: {
     generateEmbedding: (
       text: string,
       billingContext: OpenRouterBillingContext,
-    ) => runBoundaryEffect(embeddings.generateEmbedding(text, billingContext)),
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(embeddings.generateEmbedding(text, billingContext), {
+        signal: options?.signal,
+      }),
     generateEmbeddings: (
       texts: string[],
       billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
     ) =>
-      runBoundaryEffect(embeddings.generateEmbeddings(texts, billingContext)),
+      runBoundaryEffect(embeddings.generateEmbeddings(texts, billingContext), {
+        signal: options?.signal,
+      }),
     generateImageEmbedding: (
       imageUrl: string,
       billingContext: OpenRouterBillingContext,
