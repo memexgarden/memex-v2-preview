@@ -1,10 +1,9 @@
 import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SettingsLogicState } from "../ui/logic-state";
 import type { SettingsLogicDeps, SettingsLogicProps } from "../ui/logic-types";
 
-interface PendingSettingConfigMutation {
+export interface PendingSettingConfigMutation {
   settingId: string;
   config: Partial<Record<string, unknown>>;
   previousValues: Record<string, unknown>;
@@ -30,7 +29,6 @@ export interface SettingsRuntime {
 export interface SettingsOperationContext {
   readonly deps: SettingsLogicDeps;
   readonly runtime: SettingsRuntime;
-  readonly instanceAdminAccessRequest: LatestRequest;
   getSignal: () => AbortSignal;
   getState: () => SettingsLogicState;
   setState: (updates: Partial<SettingsLogicState>) => void;

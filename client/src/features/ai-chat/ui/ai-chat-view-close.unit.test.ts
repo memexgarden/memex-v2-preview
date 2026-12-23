@@ -2,8 +2,10 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ONBOARDING_YOUTUBE_VIDEO_URLS } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { MemexEditorRef } from "@/features/editor/types";
+import { ThreadPersistencePlugin } from "../logic/thread-persistence-plugin";
 import {
   CAPTURED_MESSAGE_ID_A,
+  DEMO_USER,
   PROVIDER_MODEL,
   STEVE_JOBS_PARTIAL_BULLET,
   makeExecutionEvent,
@@ -132,6 +134,50 @@ describe("AIChatLogic when the chat closes", () => {
       STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
     ]);
     expect(errorContexts()).toEqual([]);
+  });
+
+  it("finishes a deletion and logs its failure once when the chat closed during it", async () => {
+    const request = Promise.withResolvers<never>();
+    const callFunction = vi.fn(() => request.promise);
+    // The real deletion of the background; only the server is replaced.
+    const background = new ThreadPersistencePlugin({
+      storage: {} as never,
+      getCurrentUserId: async () => DEMO_USER.id,
+      cloudFunctions: { callFunction },
+      errorHandling: { captureError: () => {} },
+    });
+    await background.initialize();
+    onTestFinished(() => background.cleanup());
+    const { logic, logger } = await setup({
+      deleteThread: (threadId) => background.deleteThread(threadId),
+    });
+    onTestFinished(logic.plugins.confirmation.mountDialog());
+    await logic.loadThread(STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID);
+
+    const deleting = logic.deleteThread(
+      STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
+    );
+    await vi.waitFor(() =>
+      expect(logic.plugins.confirmation.state.request).not.toBeNull(),
+    );
+    logic.plugins.confirmation.confirm();
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalled());
+    await logic.cleanup();
+    request.reject(new Error("Delete is not allowed"));
+    await deleting;
+
+    expect(callFunction).toHaveBeenCalledExactlyOnceWith(
+      "delete-content-entity",
+      {
+        kind: "chatThread",
+        threadId: STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
+      },
+    );
+    expect(
+      logger.entries
+        .filter(({ level }) => level === "error")
+        .map(({ message }) => message),
+    ).toEqual(["Failed to delete thread"]);
   });
 
   it("reports a failed cancellation when the chat closed during it", async () => {
