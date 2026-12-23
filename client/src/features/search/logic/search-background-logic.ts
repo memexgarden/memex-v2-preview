@@ -463,18 +463,20 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     return toSearchContentOutput(response, user?.uid);
   }
 
-  async *streamSearchContent(
+  streamSearchContent(
     params: SearchBackgroundContentInput,
   ): AsyncIterableIterator<SearchStreamEvent> {
     // The signal of this call comes from the receiver that the RPC transport
     // supplies, so this method reads it from its own `this`.
-    yield* streamSearchContent({
-      params,
-      signal: this.rpcSignal,
-      services: this.deps.services,
-      storage: this.deps.storage,
-      isCoverageRankingEnabled: () => this.isCoverageRankingEnabled(),
-    });
+    return this.withRpcReadStream((signal) =>
+      streamSearchContent({
+        params,
+        signal,
+        services: this.deps.services,
+        storage: this.deps.storage,
+        isCoverageRankingEnabled: () => this.isCoverageRankingEnabled(),
+      }),
+    );
   }
 
   async warmUpSearch(): Promise<void> {
