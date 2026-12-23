@@ -39,11 +39,7 @@ import {
   type FunctionResponseError,
   type FunctionResponseErrorDeps,
 } from "../utils/cloud-function-response-error";
-import {
-  readJsonStream,
-  readTextStream,
-  responseStream,
-} from "../utils/cloud-function-stream";
+import { createStreamCalls } from "../utils/cloud-function-stream-calls";
 
 export interface Deps extends CommonClientServiceDeps {
   db: CommonDataClient;
@@ -485,62 +481,18 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     );
   }
 
-  private reportStreamCleanup = (error: unknown) => {
-    this.deps.getServices().errorHandling.captureError(error, {
-      context: "Closing a cloud function response",
-      errorClass: "yellow",
-    });
-  };
-
-  streamCall = (async (
-    functionName: string,
-    data?: Record<string, unknown>,
-    options: {
-      signal?: AbortSignal;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    } = {},
-  ) => {
-    const response = await this.openStreamResponse(functionName, data, options);
-    const body = response.body!;
-
-    return {
-      stream: responseStream({
-        body,
-        signal: options.signal,
-        parse: readTextStream,
-        report: this.reportStreamCleanup,
+  private readonly streamCalls = createStreamCalls({
+    open: (name, data, options) => this.openStreamResponse(name, data, options),
+    isTransient: (error) => this.isTransientLocalFunctionError(error),
+    report: (error) =>
+      this.deps.getServices().errorHandling.captureError(error, {
+        context: "Closing a cloud function response",
+        errorClass: "yellow",
       }),
-      data: Promise.resolve(undefined),
-    } as unknown as Awaited<
-      ReturnType<CloudFunctionsServiceInterface["streamCall"]>
-    >;
-  }) as CloudFunctionsServiceInterface["streamCall"];
+  });
 
-  streamJsonCall = (async <ChunkType = unknown, T = unknown>(
-    functionName: string,
-    data?: Record<string, unknown>,
-    options: {
-      signal?: AbortSignal;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    } = {},
-  ) => {
-    const response = await this.openStreamResponse(functionName, data, options);
-    const body = response.body!;
-    return {
-      stream: responseStream({
-        body,
-        signal: options.signal,
-        parse: (reader) =>
-          readJsonStream<ChunkType>(reader, (error) =>
-            this.isTransientLocalFunctionError(error),
-          ),
-        report: this.reportStreamCleanup,
-      }),
-      data: Promise.resolve(undefined as T),
-    };
-  }) as CloudFunctionsServiceInterface["streamJsonCall"];
+  streamCall = this.streamCalls.streamCall;
+  streamJsonCall = this.streamCalls.streamJsonCall;
 
   fetchTweet: CloudFunctionsServiceInterface["fetchTweet"] = (input) =>
     this.callFunction("fetch-tweet", input, { captureError: true });
