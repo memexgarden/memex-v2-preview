@@ -11,6 +11,7 @@ import type {
   RefreshSubscriptionConnectionResult,
   SubscriptionTokenRefreshServiceInterface,
 } from "../types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import { sleepWithSignal } from "./subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "./subscription-refresh-policy";
@@ -139,11 +140,13 @@ export async function runLockedSubscriptionRefresh(params: {
     });
     let refreshedCredential: string;
     try {
-      refreshedCredential = await params.refresher.refresh({
-        provider,
-        credential: latest.credential,
-        signal: params.shutdownSignal,
-      });
+      refreshedCredential = await runRuntimeEffect(
+        params.refresher.refresh({
+          provider,
+          credential: latest.credential,
+          signal: params.shutdownSignal,
+        }),
+      );
     } catch (error) {
       const authFailure = subscriptionAuthenticationFailure(error);
       console.warn(

@@ -81,11 +81,24 @@ export function setupWebUIServices(
         (await video()).findNativeVideoPlayerByPosterUrl(url),
     },
     pdfSource: {
-      fetchPdfSource: async (url) => (await pdf()).fetchPdfSource(url),
+      fetchPdfSource: (url, signal) =>
+        Effect.gen(function* () {
+          const service = yield* Effect.tryPromise({
+            try: pdf,
+            catch: (error) => error,
+          });
+          return yield* service.fetchPdfSource(url, signal);
+        }),
     },
     audioExtraction: {
-      getServerTranscriptionUrl: async (...args) =>
-        (await audio()).getServerTranscriptionUrl(...args),
+      getServerTranscriptionUrl: (...args) =>
+        Effect.gen(function* () {
+          const service = yield* Effect.tryPromise({
+            try: () => audio(),
+            catch: (error) => error,
+          });
+          return yield* service.getServerTranscriptionUrl(...args);
+        }),
       extractAudioFromVideo: (...args) =>
         Effect.gen(function* () {
           if (args[1]?.signal?.aborted)
@@ -99,15 +112,30 @@ export function setupWebUIServices(
     },
     kindleImportBridge: {
       canUseDirectExtensionRuntime: () => false,
-      sendStartLoginCommand: async (input) =>
-        (await kindle()).sendStartLoginCommand(input),
-      sendForceSyncCommand: async (input) =>
-        (await kindle()).sendForceSyncCommand(input),
+      sendStartLoginCommand: (input) =>
+        Effect.tryPromise({
+          try: () => kindle(),
+          catch: (error) => error as Error,
+        }).pipe(
+          Effect.flatMap((service) => service.sendStartLoginCommand(input)),
+        ),
+      sendForceSyncCommand: (input) =>
+        Effect.tryPromise({
+          try: () => kindle(),
+          catch: (error) => error as Error,
+        }).pipe(
+          Effect.flatMap((service) => service.sendForceSyncCommand(input)),
+        ),
     },
     substackImportBridge: {
       canUseDirectExtensionRuntime: () => false,
-      sendStartImportCommand: async (input) =>
-        (await substack()).sendStartImportCommand(input),
+      sendStartImportCommand: (input) =>
+        Effect.tryPromise({
+          try: () => substack(),
+          catch: (error) => error as Error,
+        }).pipe(
+          Effect.flatMap((service) => service.sendStartImportCommand(input)),
+        ),
     },
     voiceCapture: {
       hasMicrophoneAccess: () => navigator.mediaDevices?.getUserMedia != null,

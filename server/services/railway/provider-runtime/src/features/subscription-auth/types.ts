@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AiRuntimeConnection } from "../core/types";
 import type { AiRuntimeConnectionCredential } from "../provider-state/types";
 
@@ -82,5 +83,7 @@ export interface SubscriptionTokenRefreshInput {
 }
 
 export interface SubscriptionTokenRefreshServiceInterface {
-  refresh(params: SubscriptionTokenRefreshInput): Promise<string>;
+  refresh(
+    params: SubscriptionTokenRefreshInput,
+  ): Effect.Effect<string, unknown>;
 }

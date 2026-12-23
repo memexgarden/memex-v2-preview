@@ -1,5 +1,4 @@
 import type { SearchLogicCore } from "./search-logic-core";
-import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultEntity } from "../../types";
 import type {
   SearchFilterCommitStateUpdates,
@@ -19,7 +18,7 @@ export interface SearchViewSettingsContext extends Pick<
   SearchLogicCore,
   "deps" | "events" | "getInputs" | "getState" | "setState"
 > {
-  readonly runtime: Pick<SearchLogicRuntime, "summaryRequest">;
+  readonly clearSummarySelection: () => void;
   readonly handleSelectSummary: (entity: SearchResultEntity) => Promise<void>;
   readonly handleSelect: (entity: SearchResultEntity) => void;
   readonly applySearchFilterUpdates: (
@@ -48,12 +47,8 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
       return;
     }
 
-    ctx.runtime.summaryRequest.cancel();
-    ctx.setState({
-      selectedReferenceMode,
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-    });
+    ctx.clearSummarySelection();
+    ctx.setState({ selectedReferenceMode });
   };
 
   const toggleResultPreviewMode = () => {
@@ -71,11 +66,7 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
       return;
     }
 
-    ctx.runtime.summaryRequest.cancel();
-    ctx.setState({
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-    });
+    ctx.clearSummarySelection();
     ctx.handleSelect(entity);
   };
 
