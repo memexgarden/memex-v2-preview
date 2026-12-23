@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { DEFAULT_ACTION_RIBBON_ORDER } from "@app/common/features/users/types";
@@ -68,10 +68,6 @@ async function setup() {
 }
 
 describe("SidebarLogic writes that fail", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.each([false, true])(
     "reports a button order that was not saved (sidebar closed during the save: %s)",
     async (closeDuringSave) => {
@@ -104,15 +100,19 @@ describe("SidebarLogic writes that fail", () => {
 
   it("reports auto mode that was not saved, and does not reload the page", async () => {
     const app = await setup();
-    const reload = vi.spyOn(window.location, "reload");
+    let reloads = 0;
+    window.location.reload = () => {
+      reloads += 1;
+    };
+    // The browser storage is full.
     const { localStorage } = app.uiServices;
-    vi.spyOn(localStorage, "setItem").mockRejectedValue(
-      new Error("QuotaExceededError"),
-    );
+    localStorage.setItem = async () => {
+      throw new Error("QuotaExceededError");
+    };
 
     await app.logic.enableAutoMode();
 
-    expect(reload).not.toHaveBeenCalled();
+    expect(reloads).toBe(0);
     expect(await localStorage.getItem(AUTO_MODE_STORAGE_KEY)).toBeFalsy();
     expect(app.logic.state.enableAutoModeState).toBe("error");
     expect(app.errors).toEqual(["Could not turn on auto mode."]);
@@ -138,9 +138,9 @@ describe("SidebarLogic writes that fail", () => {
   it("reports a failed request for the automatic update permission", async () => {
     const app = await setup();
     app.globalLogic.setPermissionRequestVisible(true);
-    vi.spyOn(app.webExtAPIs.windows, "create").mockRejectedValue(
-      new Error("Permission denied"),
-    );
+    app.webExtAPIs.windows.create = async () => {
+      throw new Error("Permission denied");
+    };
 
     await expect(app.logic.grantAutoUpdatePermission()).rejects.toThrow(
       "Permission denied",
