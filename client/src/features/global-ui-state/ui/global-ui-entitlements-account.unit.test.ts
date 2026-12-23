@@ -1,6 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
+import {
+  authUser,
+  createAuthBackground,
+} from "@/features/auth/utils/test-auth-background";
+import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
+import {
+  EntitlementsBackgroundLogic,
+  type Deps as EntitlementsDeps,
+} from "@/features/entitlements/logic/entitlements-background-logic";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import {
   buildTestUser,
@@ -27,6 +37,7 @@ function buildEntitlement(
 const EMPTY = buildEntitlement(1, 0);
 const FIRST_ACCOUNT_CREDITS = buildEntitlement(5, 5_000_000);
 const SECOND_ACCOUNT_CREDITS = buildEntitlement(2, 1_000_000);
+const SECOND_ACCOUNT_PURCHASE = buildEntitlement(6, 9_000_000);
 const secondUser = buildTestUser({
   id: "user-2",
   entitlements: SECOND_ACCOUNT_CREDITS,
@@ -36,150 +47,198 @@ const PURCHASED: UpgradeFlowResult = {
   source: "action-gate",
   status: "purchased",
 };
+const SYNC = "sync-mobile-purchase";
 
-async function setup(remote: {
-  entitlements?: Record<string, unknown>;
-  auth?: Record<string, unknown>;
-}) {
-  const saved: Array<UsageEntitlement | null> = [];
-  const save = async (value: UsageEntitlement | null) => {
-    saved.push(value);
-  };
-  const { globalLogic, services } = await setupGlobalUILogicTest({
-    initialUser: buildTestUser({ entitlements: EMPTY }),
-    remote: {
-      entitlements: remote.entitlements,
-      auth: {
-        setCurrentUserEntitlements: save,
-        setCurrentUserEntitlementsInMemory: save,
-        ...remote.auth,
-      },
-    },
+/** The real UI, auth and entitlements Logic; the fakes are outside services. */
+async function setup() {
+  const firstUser = buildTestUser({ entitlements: EMPTY });
+  const background = createAuthBackground({
+    signedInAs: authUser(firstUser.id),
+    users: [firstUser, secondUser],
   });
+  const entitlements = new EntitlementsBackgroundLogic({
+    ...background.deps,
+    getCachedCurrentUser: () => background.logic.getCachedCurrentUser(),
+  } as unknown as EntitlementsDeps);
+  const { globalLogic, services } = await setupGlobalUILogicTest({
+    initialUser: firstUser,
+    modules: {
+      auth: background.logic,
+      entitlements,
+      errorHandling: { events: new EventEmitter(), remoteInterface: {} },
+      onboarding: { events: new EventEmitter(), remoteInterface: {} },
+    } as unknown as CoreBackgroundModules,
+  });
+  /** What the server has for the first account from now on. */
+  const setFirstAccountCredits = (value: UsageEntitlement) =>
+    background.users.set("user-1", { ...firstUser, entitlements: value });
+  const switchAccount = async () => {
+    background.server.authUser = authUser(secondUser.id);
+    await background.logic.getCurrentUser();
+    globalLogic.acceptAuthenticatedUser(secondUser);
+  };
+  const buyNatively = () => {
+    services.upgradeFlow = {
+      hasNativePurchases: () => true,
+      requestUpgradeFlow: async () => PURCHASED,
+    };
+  };
   const expectSecondAccountUntouched = () => {
     expect(globalLogic.state.user?.id).toBe("user-2");
     expect(globalLogic.state.user?.entitlements).toEqual(
       SECOND_ACCOUNT_CREDITS,
     );
-    expect(saved).toEqual([]);
+    expect(background.cachedUser()).toMatchObject({
+      id: "user-2",
+      entitlements: SECOND_ACCOUNT_CREDITS,
+    });
     expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
   };
-  return { globalLogic, services, saved, expectSecondAccountUntouched };
+  return {
+    background,
+    globalLogic,
+    services,
+    setFirstAccountCredits,
+    switchAccount,
+    buyNatively,
+    expectSecondAccountUntouched,
+  };
 }
+
+const waitForCall = (trace: string[], name: string) =>
+  vi.waitFor(() =>
+    expect(trace.some((entry) => entry.startsWith(name))).toBe(true),
+  );
 
 describe("global UI entitlements after an account change", () => {
   it("drops a credit refresh of the previous account", async () => {
-    const read = Promise.withResolvers<UsageEntitlement>();
-    const { globalLogic, expectSecondAccountUntouched } = await setup({
-      entitlements: { getEntitlements: () => read.promise },
-    });
+    const t = await setup();
+    t.setFirstAccountCredits(FIRST_ACCOUNT_CREDITS);
+    const releaseRead = t.background.hold("user.entitlement");
 
-    const refresh = globalLogic.refreshEntitlementsFromSourceOfTruth();
+    const refresh = t.globalLogic.refreshEntitlementsFromSourceOfTruth();
     const rejected = expect(refresh).rejects.toThrow("The account changed");
-    globalLogic.acceptAuthenticatedUser(secondUser);
-    read.resolve(FIRST_ACCOUNT_CREDITS);
+    await waitForCall(t.background.trace, "user.entitlement user-1");
+    await t.switchAccount();
+    releaseRead();
 
     await rejected;
-    expectSecondAccountUntouched();
+    t.expectSecondAccountUntouched();
   });
 
   it("stops polling for the credits of the previous account", async () => {
-    let reads = 0;
-    const { globalLogic } = await setup({
-      entitlements: {
-        getEntitlements: async () => {
-          reads += 1;
-          return EMPTY;
-        },
-      },
-    });
+    const t = await setup();
     vi.useFakeTimers();
 
-    const refresh = globalLogic.refreshEntitlementsFromSourceOfTruth({
+    const refresh = t.globalLogic.refreshEntitlementsFromSourceOfTruth({
       requireCredits: true,
       intervalMs: 100,
       timeoutMs: 1_000,
     });
     const rejected = expect(refresh).rejects.toThrow("The account changed");
     await vi.advanceTimersByTimeAsync(50);
-    globalLogic.acceptAuthenticatedUser(secondUser);
+    await t.switchAccount();
     await vi.advanceTimersByTimeAsync(1_500);
 
     await rejected;
-    expect(reads).toBe(1);
+    expect(
+      t.background.trace.filter((entry) =>
+        entry.startsWith("user.entitlement"),
+      ),
+    ).toEqual(["user.entitlement user-1"]);
+    t.expectSecondAccountUntouched();
   });
 
   it("drops the cached credits of the previous account", async () => {
-    const read = Promise.withResolvers<ReturnType<typeof buildTestUser>>();
-    const { globalLogic, expectSecondAccountUntouched } = await setup({
-      auth: { getCachedCurrentUser: () => read.promise },
-    });
-    globalLogic.setUsageEntitlement(null);
+    const t = await setup();
+    t.setFirstAccountCredits(FIRST_ACCOUNT_CREDITS);
+    await t.background.logic.getCurrentUser();
+    t.globalLogic.setUsageEntitlement(null);
 
-    const refresh = globalLogic.refreshEntitlementsOnce();
-    globalLogic.acceptAuthenticatedUser(secondUser);
-    read.resolve(buildTestUser({ entitlements: FIRST_ACCOUNT_CREDITS }));
+    const refresh = t.globalLogic.refreshEntitlementsOnce();
+    t.globalLogic.acceptAuthenticatedUser(secondUser);
 
-    await refresh;
-    expectSecondAccountUntouched();
+    await expect(refresh).resolves.toEqual(SECOND_ACCOUNT_CREDITS);
+    expect(t.globalLogic.state.user?.entitlements).toEqual(
+      SECOND_ACCOUNT_CREDITS,
+    );
   });
 
   it("drops the synced credits when the account changes during the purchase sync", async () => {
-    const sync = Promise.withResolvers<unknown>();
-    const syncStarted = Promise.withResolvers<void>();
-    const { globalLogic, services, expectSecondAccountUntouched } = await setup(
-      {
-        entitlements: {
-          syncMobilePurchase: () => {
-            syncStarted.resolve();
-            return sync.promise;
-          },
-        },
-      },
-    );
-    services.upgradeFlow = {
-      hasNativePurchases: () => true,
-      requestUpgradeFlow: async () => PURCHASED,
+    const t = await setup();
+    t.buyNatively();
+    t.background.server.functionResults[SYNC] = {
+      outcome: "up_to_date",
+      entitlement: FIRST_ACCOUNT_CREDITS,
     };
+    const releaseSync = t.background.hold(`function.${SYNC}`);
 
-    const upgrade = globalLogic.requestUpgradeFlow({ source: "action-gate" });
-    await syncStarted.promise;
-    globalLogic.acceptAuthenticatedUser(secondUser);
-    sync.resolve({ outcome: "up_to_date", entitlement: FIRST_ACCOUNT_CREDITS });
+    const upgrade = t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    await waitForCall(t.background.trace, `function.${SYNC}`);
+    await t.switchAccount();
+    releaseSync();
 
     await expect(upgrade).resolves.toEqual(PURCHASED);
-    expectSecondAccountUntouched();
+    t.expectSecondAccountUntouched();
   });
 
   it("closes the syncing overlay when the account changes while it polls", async () => {
-    const { globalLogic, services, expectSecondAccountUntouched } = await setup(
-      {
-        entitlements: {
-          syncMobilePurchase: async () => ({
-            outcome: "transfer_pending",
-            entitlement: null,
-          }),
-          getEntitlements: async () => EMPTY,
-        },
-      },
-    );
-    services.upgradeFlow = {
-      hasNativePurchases: () => true,
-      requestUpgradeFlow: async () => PURCHASED,
+    const t = await setup();
+    t.buyNatively();
+    t.background.server.functionResults[SYNC] = {
+      outcome: "transfer_pending",
+      entitlement: null,
     };
     vi.useFakeTimers();
 
-    const upgrade = globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    const upgrade = t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
     await vi.advanceTimersByTimeAsync(100);
-    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toMatchObject({
+    expect(t.globalLogic.fullScreenOverlayStore.getSnapshot()).toMatchObject({
       type: "upgrade-status",
       props: { mode: "syncing" },
     });
-    globalLogic.acceptAuthenticatedUser(secondUser);
+    await t.switchAccount();
     await vi.advanceTimersByTimeAsync(1_000);
 
     await expect(upgrade).resolves.toEqual(PURCHASED);
-    expectSecondAccountUntouched();
+    t.expectSecondAccountUntouched();
+  });
+
+  it("keeps the purchase overlay of the next account open", async () => {
+    const t = await setup();
+    t.buyNatively();
+    t.background.server.functionResults[SYNC] = {
+      outcome: "transfer_pending",
+      entitlement: null,
+    };
+    const releaseRead = t.background.hold("user.entitlement");
+    const firstUpgrade = t.globalLogic.requestUpgradeFlow({
+      source: "action-gate",
+    });
+    await waitForCall(t.background.trace, "user.entitlement user-1");
+    await t.switchAccount();
+
+    t.background.server.functionResults[SYNC] = {
+      outcome: "up_to_date",
+      entitlement: SECOND_ACCOUNT_PURCHASE,
+    };
+    void t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    const { fullScreenOverlayStore } = t.globalLogic;
+    await vi.waitFor(() =>
+      expect(fullScreenOverlayStore.getSnapshot()).toMatchObject({
+        type: "upgrade-status",
+        props: { mode: "success", usageBalanceMicrosTotal: 9_000_000 },
+      }),
+    );
+    const successOverlay = fullScreenOverlayStore.getSnapshot();
+    releaseRead();
+
+    await expect(firstUpgrade).resolves.toEqual(PURCHASED);
+    expect(fullScreenOverlayStore.getSnapshot()).toBe(successOverlay);
+    expect(t.background.cachedUser()).toMatchObject({
+      id: "user-2",
+      entitlements: SECOND_ACCOUNT_PURCHASE,
+    });
   });
 
   it("starts a native purchase before an account is known", async () => {
@@ -196,23 +255,13 @@ describe("global UI entitlements after an account change", () => {
   });
 
   it("gives the next account its own purchase and refuses the earlier action", async () => {
+    const t = await setup();
     const purchases = [
       Promise.withResolvers<UpgradeFlowResult>(),
       Promise.withResolvers<UpgradeFlowResult>(),
     ];
     const buyers: Array<string | undefined> = [];
-    let syncs = 0;
-    const { globalLogic, services, expectSecondAccountUntouched } = await setup(
-      {
-        entitlements: {
-          syncMobilePurchase: async () => {
-            syncs += 1;
-            return { outcome: "no_purchase", entitlement: null };
-          },
-        },
-      },
-    );
-    services.upgradeFlow = {
+    t.services.upgradeFlow = {
       hasNativePurchases: () => true,
       requestUpgradeFlow: ({ userId }) => {
         buyers.push(userId);
@@ -220,22 +269,24 @@ describe("global UI entitlements after an account change", () => {
       },
     };
 
-    const firstAction = globalLogic.ensureCreditsOrPromptUpgrade({
+    const firstAction = t.globalLogic.ensureCreditsOrPromptUpgrade({
       source: "action-gate",
     });
-    globalLogic.acceptAuthenticatedUser(secondUser);
-    const secondUpgrade = globalLogic.requestUpgradeFlow({
+    await t.switchAccount();
+    const secondUpgrade = t.globalLogic.requestUpgradeFlow({
       source: "settings",
     });
     expect(buyers).toEqual(["user-1", "user-2"]);
 
     purchases[0].resolve(PURCHASED);
     await expect(firstAction).resolves.toMatchObject({ allowed: false });
-    expect(syncs).toBe(0);
-    expectSecondAccountUntouched();
+    expect(t.background.trace.filter((entry) => entry.includes(SYNC))).toEqual(
+      [],
+    );
+    t.expectSecondAccountUntouched();
 
     // The end of the earlier purchase leaves the current one shared.
-    const joined = globalLogic.requestUpgradeFlow({ source: "settings" });
+    const joined = t.globalLogic.requestUpgradeFlow({ source: "settings" });
     expect(buyers).toHaveLength(2);
     const cancelled: UpgradeFlowResult = {
       requestId: "purchase-2",

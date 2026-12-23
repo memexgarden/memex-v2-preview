@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Deferred, Effect, Result } from "effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -64,8 +64,10 @@ export class GlobalUIEntitlementsController {
 
   private activeUpgradeFlow: {
     userId: string | undefined;
-    result: Promise<UpgradeFlowResult>;
+    result: Deferred.Deferred<UpgradeFlowResult, unknown>;
   } | null = null;
+  /** The upgrade that shows the status overlay, so only that one closes it. */
+  private statusOverlayOwner: string | null = null;
 
   resolveNextEntitlementsForUser(
     user: UserDoc | null,
@@ -278,38 +280,44 @@ export class GlobalUIEntitlementsController {
     });
   }
 
-  requestUpgradeFlow = async (
+  requestUpgradeFlow = (
     params: UpgradeFlowParams,
-  ): Promise<UpgradeFlowResult> => {
-    const { upgradeFlow } = this.deps.services;
-    if (!upgradeFlow.hasNativePurchases()) {
-      this.deps.showFullScreenOverlay("add-credits");
-      return {
-        requestId: generateUUID(),
-        source: params.source,
-        status: "opened-pricing",
-      };
-    }
+  ): Promise<UpgradeFlowResult> =>
+    Effect.runPromise(this.requestUpgradeFlowEffect(params));
 
-    const userId = this.state.user?.id;
-    if (this.activeUpgradeFlow && this.activeUpgradeFlow.userId === userId) {
-      return this.activeUpgradeFlow.result;
-    }
-
-    const activeFlow = {
-      userId,
-      result: Effect.runPromise(this.nativeUpgradeEffect(params, userId)),
-    };
-    this.activeUpgradeFlow = activeFlow;
-
-    try {
-      return await activeFlow.result;
-    } finally {
-      if (this.activeUpgradeFlow === activeFlow) {
-        this.activeUpgradeFlow = null;
+  private requestUpgradeFlowEffect(
+    params: UpgradeFlowParams,
+  ): Effect.Effect<UpgradeFlowResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.deps.services.upgradeFlow.hasNativePurchases()) {
+        this.deps.showFullScreenOverlay("add-credits");
+        return {
+          requestId: generateUUID(),
+          source: params.source,
+          status: "opened-pricing" as const,
+        };
       }
-    }
-  };
+
+      const userId = this.state.user?.id;
+      if (this.activeUpgradeFlow && this.activeUpgradeFlow.userId === userId) {
+        return yield* Deferred.await(this.activeUpgradeFlow.result);
+      }
+
+      const activeFlow = {
+        userId,
+        result: yield* Deferred.make<UpgradeFlowResult, unknown>(),
+      };
+      this.activeUpgradeFlow = activeFlow;
+      return yield* this.nativeUpgradeEffect(params, userId).pipe(
+        Effect.onExit((exit) => {
+          if (this.activeUpgradeFlow === activeFlow) {
+            this.activeUpgradeFlow = null;
+          }
+          return Deferred.done(activeFlow.result, exit);
+        }),
+      );
+    });
+  }
 
   // Rule W: the user bought credits, so this work takes no signal and finishes
   // after cleanup. After an account change the store still completes the
@@ -387,13 +395,17 @@ export class GlobalUIEntitlementsController {
         return result;
       }
 
+      const overlayOwner = generateUUID();
+      this.statusOverlayOwner = overlayOwner;
       this.deps.showUpgradeStatusOverlay("syncing");
       return yield* showRefreshedCredits.pipe(
         Effect.as(result),
         Effect.catch((error) =>
           error instanceof AccountChangedError
             ? Effect.sync(() => {
-                this.deps.hideUpgradeStatusOverlay();
+                if (this.statusOverlayOwner === overlayOwner) {
+                  this.deps.hideUpgradeStatusOverlay();
+                }
                 return result;
               })
             : this.showRefreshFailureEffect({ result, error, syncError }),
@@ -427,8 +439,10 @@ export class GlobalUIEntitlementsController {
       // backend transfer/webhook propagation is still in flight.
       const isTrusted = outcome === "up_to_date" || outcome === "transferred";
       if (isTrusted && entitlement) {
+        this.setUserEntitlementsState(entitlement);
         yield* Effect.tryPromise({
-          try: () => this.syncEntitlementsState(entitlement),
+          try: () =>
+            this.deps.bgModules.auth.setCurrentUserEntitlements(entitlement),
           catch: (error) => error,
         });
       }
@@ -451,10 +465,12 @@ export class GlobalUIEntitlementsController {
     entitlements: UsageEntitlement | null,
   ): Effect.Effect<void, unknown> {
     return Effect.tryPromise({
-      try: () =>
-        this.deps.showUpgradeSuccessOverlay(
+      try: () => {
+        this.statusOverlayOwner = null;
+        return this.deps.showUpgradeSuccessOverlay(
           this.getTotalUsageBalanceMicros(entitlements),
-        ),
+        );
+      },
       catch: (error) => error,
     });
   }
@@ -477,60 +493,48 @@ export class GlobalUIEntitlementsController {
         ? refreshMessage
         : `${String(syncMessage)}. ${refreshMessage}`;
     return Effect.tryPromise({
-      try: () => this.deps.showUpgradeErrorOverlay(message),
+      try: () => {
+        this.statusOverlayOwner = null;
+        return this.deps.showUpgradeErrorOverlay(message);
+      },
       catch: (overlayError) => overlayError,
     }).pipe(Effect.as({ ...result, status: "error" as const, error: message }));
   }
 
-  ensureCreditsOrPromptUpgrade = async (params: {
+  ensureCreditsOrPromptUpgrade = (params: {
     source: string;
-  }): Promise<EnsureCreditsResult> => {
-    if (this.hasCreditsRemaining(this.getCurrentEntitlements())) {
-      return {
-        allowed: true,
-        reason: "has-credits",
-      };
-    }
+  }): Promise<EnsureCreditsResult> =>
+    Effect.runPromise(this.ensureCreditsEffect(params));
 
-    const userId = this.state.user?.id;
-    const upgradeResult = await this.requestUpgradeFlow(params);
-    if (!this.isCurrentAccount(userId)) {
-      return { allowed: false, reason: "cancelled", upgradeResult };
-    }
-    if (
-      (upgradeResult.status === "purchased" ||
-        upgradeResult.status === "restored") &&
-      this.hasCreditsRemaining(this.getCurrentEntitlements())
-    ) {
-      return {
-        allowed: true,
-        reason: "upgraded",
-        upgradeResult,
-      };
-    }
+  private ensureCreditsEffect(params: {
+    source: string;
+  }): Effect.Effect<EnsureCreditsResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.hasCreditsRemaining(this.getCurrentEntitlements())) {
+        return { allowed: true, reason: "has-credits" };
+      }
 
-    if (upgradeResult.status === "opened-pricing") {
-      return {
-        allowed: false,
-        reason: "opened-pricing",
-        upgradeResult,
-      };
-    }
-
-    if (upgradeResult.status === "cancelled") {
-      return {
-        allowed: false,
-        reason: "cancelled",
-        upgradeResult,
-      };
-    }
-
-    return {
-      allowed: false,
-      reason: "error",
-      upgradeResult,
-    };
-  };
+      const userId = this.state.user?.id;
+      const upgradeResult = yield* this.requestUpgradeFlowEffect(params);
+      if (!this.isCurrentAccount(userId)) {
+        return { allowed: false, reason: "cancelled", upgradeResult };
+      }
+      if (
+        (upgradeResult.status === "purchased" ||
+          upgradeResult.status === "restored") &&
+        this.hasCreditsRemaining(this.getCurrentEntitlements())
+      ) {
+        return { allowed: true, reason: "upgraded", upgradeResult };
+      }
+      if (
+        upgradeResult.status === "opened-pricing" ||
+        upgradeResult.status === "cancelled"
+      ) {
+        return { allowed: false, reason: upgradeResult.status, upgradeResult };
+      }
+      return { allowed: false, reason: "error", upgradeResult };
+    });
+  }
 
   setUsageEntitlement = (entitlements: UsageEntitlement | null): void => {
     this.setUserEntitlementsState(entitlements);
