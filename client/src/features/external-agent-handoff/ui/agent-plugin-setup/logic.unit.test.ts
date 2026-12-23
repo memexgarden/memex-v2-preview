@@ -22,6 +22,15 @@ import { AgentPluginSetupLogic } from "./logic";
 
 const CEREMONY_PATH = `/connections/subscription/${CAPTURED_CEREMONY_ID}`;
 
+/** A tab for a site outside the app, which the test must not load. */
+function externalTab(): Window {
+  const tab = window.open("about:blank")!;
+  // happy-dom has no setter for `opener`, but browsers do.
+  Object.defineProperty(tab, "opener", { value: window, writable: true });
+  vi.spyOn(tab.location, "replace").mockImplementation(() => {});
+  return tab;
+}
+
 async function setup() {
   const settingsWrite = Promise.withResolvers<void>();
   const settingsReads: AbortSignal[] = [];
@@ -120,11 +129,7 @@ async function setup() {
     logic.selectAgentPlugin("claude");
     await connectSavedAccount("claude");
     await vi.waitFor(() => expect(logic.state.step).toBe("choose-destination"));
-    const tab = window.open("about:blank")!;
-    // happy-dom has no setter for `opener`, but browsers do.
-    Object.defineProperty(tab, "opener", { value: window, writable: true });
-    // The agent's web app is an external site.
-    vi.spyOn(tab.location, "replace").mockImplementation(() => {});
+    const tab = externalTab();
     const open = vi.spyOn(window, "open").mockReturnValueOnce(tab);
     onTestFinished(() => open.mockRestore());
     logic.connectWebApp();
@@ -221,21 +226,31 @@ it("Back cancels the settings read that waits for the plugin", async () => {
   await vi.waitFor(() => expect(t.settingsReads[0].aborted).toBe(true));
 });
 
-it("starts the code copy before the login window takes the user activation", async () => {
+it("copies the code and opens the sign-in page with one user activation", async () => {
   const t = await setup();
   await t.showUserCode();
-  const order: string[] = [];
-  vi.spyOn(t.services.clipboard, "copyText").mockImplementation(async () => {
-    order.push("copy");
-  });
+  const tab = externalTab();
+  // The browser refuses a copy after `window.open` has used the click.
+  let activated = true;
+  let copied = "";
+  vi.spyOn(t.services.clipboard, "copyText").mockImplementation(
+    async (text) => {
+      if (!activated) throw new DOMException("Refused", "NotAllowedError");
+      copied = text;
+    },
+  );
   const open = vi.spyOn(window, "open").mockImplementation(() => {
-    order.push("open");
-    return null;
+    activated = false;
+    return tab;
   });
   onTestFinished(() => open.mockRestore());
-  const continued = t.logic.continueSubscriptionLogin();
-  expect(order).toEqual(["copy", "open"]);
-  await continued;
+  await t.logic.continueSubscriptionLogin();
+  expect(copied).toBe("ABCD-1234");
+  expect(tab.location.replace).toHaveBeenCalledWith(
+    "https://example.com/device",
+  );
+  expect(tab.closed).toBe(false);
+  expect(t.logic.state.step).toBe("oauth-waiting");
 });
 
 it("asks for pop-ups when the login window is blocked and the copy fails", async () => {
