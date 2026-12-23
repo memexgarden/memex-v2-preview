@@ -231,6 +231,9 @@ async function writeOverrides({ home, offset }) {
     // No repository env file (server/.env.local, server/functions/.env,
     // server/services/local/.env) reaches the namespace: only this file.
     "MEMEX_LAUNCHER_ISOLATED_ENV=true",
+    // E2E namespaces copy prebuilt runtime bundles on refresh and never use
+    // `node --watch` on workers or provider-runtime.
+    "MEMEX_LAUNCHER_DISABLE_WATCH=true",
     "MEMEX_LAUNCHER_SMALL_WAL=true",
     ...Object.entries(namespacePorts(offset)).map(([k, v]) => `${k}=${v}`),
     `MEMEX_PUBLIC_ORIGIN=${origin}`,

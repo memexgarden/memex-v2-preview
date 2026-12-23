@@ -8,6 +8,7 @@ import {
   resolveMemexWebAppOrigin,
   resolveMemexWebPort,
 } from "../../../../scripts/dev/local-web-origin.mjs";
+import { createDevProcessLifecycle } from "../../../../scripts/dev/dev-process-lifecycle.mjs";
 
 const __dirname = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const rootDir = resolve(__dirname, "..");
@@ -30,8 +31,11 @@ const watchBuildEnv = {
   MEMEX_VITE_WATCH_BUILD_LOCK_SCOPE: "web",
   NO_CLEAN: "true",
 };
-const children = [];
 let isCleaningUp = false;
+const lifecycle = createDevProcessLifecycle({
+  label: "dev:web",
+  onCleanup: () => cleanup(0),
+});
 
 function formatLogTime() {
   return new Date().toLocaleTimeString("en-GB", { hour12: false });
@@ -102,7 +106,7 @@ function run(command, args, options = {}) {
       cleanup(code && code !== 0 ? code : 1);
     }
   });
-  children.push(child);
+  lifecycle.trackChild(child);
   return child;
 }
 
@@ -235,33 +239,15 @@ switch (profile) {
     process.exit(1);
 }
 
-function terminateChild(child, signal) {
-  if (!child.pid || child.killed) {
-    return;
-  }
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    try {
-      child.kill(signal);
-    } catch {
-      // ignore
-    }
-  }
-}
-
 function cleanup(code = 0) {
   if (isCleaningUp) {
     return;
   }
   isCleaningUp = true;
-  for (const child of children) {
-    terminateChild(child, "SIGTERM");
-  }
+  lifecycle.terminateAll("SIGTERM");
   setTimeout(() => {
-    for (const child of children) {
-      terminateChild(child, "SIGKILL");
-    }
+    lifecycle.terminateAll("SIGKILL");
+    lifecycle.disarm();
     process.exit(code);
   }, 1000).unref();
 }
@@ -271,7 +257,5 @@ process.on("SIGTERM", () => cleanup(0));
 process.on("SIGHUP", () => cleanup(0));
 
 process.on("exit", () => {
-  for (const child of children) {
-    terminateChild(child, "SIGTERM");
-  }
+  lifecycle.terminateAll("SIGTERM");
 });

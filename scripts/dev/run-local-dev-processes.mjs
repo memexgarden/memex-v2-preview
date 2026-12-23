@@ -7,31 +7,20 @@ import { setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
 import { resolveMemexWebPort } from "./local-web-origin.mjs";
 import { localDevelopmentEnvironment } from "../../server/launcher/config.mjs";
+import { createDevProcessLifecycle } from "./dev-process-lifecycle.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "../..");
 const LOCAL_BACKEND_STARTUP_TIMEOUT_MS = 300_000;
-const children = [];
 let isShuttingDown = false;
 const developmentEnvironment = {
   ...process.env,
   ...(await localDevelopmentEnvironment()),
 };
-
-function terminateChild(child, signal) {
-  if (!child.pid || child.killed) {
-    return;
-  }
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    try {
-      child.kill(signal);
-    } catch {
-      // ignore
-    }
-  }
-}
+const lifecycle = createDevProcessLifecycle({
+  label: "dev",
+  onCleanup: () => shutdown(0),
+});
 
 function shutdown(code = 0) {
   if (isShuttingDown) {
@@ -39,14 +28,11 @@ function shutdown(code = 0) {
   }
   isShuttingDown = true;
 
-  for (const child of children) {
-    terminateChild(child, "SIGTERM");
-  }
+  lifecycle.terminateAll("SIGTERM");
 
   setTimeout(() => {
-    for (const child of children) {
-      terminateChild(child, "SIGKILL");
-    }
+    lifecycle.terminateAll("SIGKILL");
+    lifecycle.disarm();
     process.exit(code);
   }, 1000);
 }
@@ -76,7 +62,7 @@ function spawnManagedProcess(label, command, args) {
     shutdown(code && code !== 0 ? code : 1);
   });
 
-  children.push(child);
+  lifecycle.trackChild(child);
   return child;
 }
 
@@ -167,9 +153,7 @@ process.on("SIGTERM", () => shutdown(0));
 process.on("SIGHUP", () => shutdown(0));
 
 process.on("exit", () => {
-  for (const child of children) {
-    terminateChild(child, "SIGTERM");
-  }
+  lifecycle.terminateAll("SIGTERM");
 });
 
 try {
