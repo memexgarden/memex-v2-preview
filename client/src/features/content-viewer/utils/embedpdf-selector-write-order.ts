@@ -57,7 +57,9 @@ export function submitSelectorWrite<A>(params: {
     writes.open += 1;
     writes.lastTurn += 1;
     const turn = writes.lastTurn;
-    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    // The user can still load when the write is submitted.
+    const isSameAccount = () =>
+      userId === undefined || globalLogic.state.user?.id === userId;
     return writes.lock
       .withPermit(
         Effect.suspend(() =>

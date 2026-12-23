@@ -209,7 +209,7 @@ function saveAppearanceOfAnnotation(
     if (!selector) {
       return;
     }
-    if (globalLogic.state.user?.id !== userId) {
+    if (userId !== undefined && globalLogic.state.user?.id !== userId) {
       return yield* Effect.fail(new AccountChangedError());
     }
     const change = (base: PersistedEmbedPdfSelector) =>

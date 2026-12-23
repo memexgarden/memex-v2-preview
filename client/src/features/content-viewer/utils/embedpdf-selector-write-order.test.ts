@@ -213,6 +213,18 @@ it("does not put a highlight into the account that signed in during its save or 
   expect(deleting.state.referencesByContentEntityId).toEqual({});
 });
 
+it("saves a new highlight when the user loads during the save", async () => {
+  const app = setup([]);
+  const { user } = app.state;
+  Object.assign(app.state, { user: null });
+  const create = app.saveAnnotation();
+  await app.sends(1);
+  Object.assign(app.state, { user });
+  app.sent[0]!.finish();
+  expect(await create).toMatchObject({ id: SELECTOR_ID });
+  expect(app.color()).toBe(1);
+});
+
 it("does not send a waiting color to the account that signed in", async () => {
   const app = setup();
   const blue = app.changeColor(BLUE);
