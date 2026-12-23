@@ -1,7 +1,9 @@
 import type { NavigateFunction } from "react-router-dom";
 import type { SharedLinkUrlMode } from "@app/common/features/core/utils/content/shared-link-url";
+import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { buildReaderEntryPath } from "../utils/reader-entry-path";
 import {
@@ -111,7 +113,7 @@ export class ReadRouteLogic extends Logic<
     if (!signal || this.shouldPreservePublicLibraryEntryRoute()) {
       return;
     }
-    void this.openOwnLibraryEntry({ contentId, signal });
+    this.openOwnLibraryEntry({ contentId, signal });
   };
 
   private resolveTarget(): void {
@@ -136,27 +138,33 @@ export class ReadRouteLogic extends Logic<
       sharedResourceId: inputs.targetSharedResourceId,
     };
     this.applyResolution(null);
-    void resolveReadRouteTarget({
-      pageInteractions: inputs.pageInteractions,
-      search: inputs.search,
-      target,
+    void runTask({
+      name: "resolveTarget",
+      deps: this.deps,
       signal,
-    }).then(
-      (resolution) => {
-        if (!signal.aborted) this.applyResolution(resolution);
-      },
-      () => {
-        if (signal.aborted) return;
-        // The reader loads the content itself and shows why it cannot open it.
-        this.applyResolution({
-          kind: "reader",
-          contentId: target.contentId,
-          mode: target.mode,
-          inviteToken: target.inviteToken,
-          sharedResourceId: target.sharedResourceId,
-        });
-      },
-    );
+      task: () =>
+        resolveReadRouteTarget({
+          pageInteractions: inputs.pageInteractions,
+          search: inputs.search,
+          target,
+        }).pipe(
+          Effect.map((resolution) => {
+            if (signal.aborted) return;
+            this.applyResolution(resolution);
+          }),
+        ),
+    }).then((outcome) => {
+      if (signal.aborted) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      // The reader loads the content itself and shows why it cannot open it.
+      this.applyResolution({
+        kind: "reader",
+        contentId: target.contentId,
+        mode: target.mode,
+        inviteToken: target.inviteToken,
+        sharedResourceId: target.sharedResourceId,
+      });
+    });
   }
 
   private applyResolution(resolution: ReadRouteResolution | null): void {
@@ -176,14 +184,14 @@ export class ReadRouteLogic extends Logic<
       return;
     }
 
-    void this.openOwnLibraryEntry({
+    this.openOwnLibraryEntry({
       contentId: resolution.contentId,
       signal,
       shownId: this.currentInputs.targetContentId,
     });
   }
 
-  private async openOwnLibraryEntry({
+  private openOwnLibraryEntry({
     contentId,
     signal,
     shownId,
@@ -192,20 +200,31 @@ export class ReadRouteLogic extends Logic<
     signal: AbortSignal;
     /** The entry that the route shows already, so it needs no navigation. */
     shownId?: string;
-  }): Promise<void> {
-    try {
-      const libraryEntryId =
-        await this.currentInputs.pageInteractions.getCurrentUserLibraryEntryIdForContentId(
-          { contentEntityId: contentId },
-        );
-      if (signal.aborted || !libraryEntryId || libraryEntryId === shownId) {
-        return;
-      }
-      this.replaceReaderRouteContentId(libraryEntryId);
-    } catch (error) {
+  }): void {
+    const { pageInteractions } = this.currentInputs;
+    void runTask({
+      name: "openOwnLibraryEntry",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.tryPromise({
+          try: () =>
+            pageInteractions.getCurrentUserLibraryEntryIdForContentId({
+              contentEntityId: contentId,
+            }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((libraryEntryId) => {
+            if (signal.aborted) return;
+            if (!libraryEntryId || libraryEntryId === shownId) return;
+            this.replaceReaderRouteContentId(libraryEntryId);
+          }),
+        ),
+    }).then((outcome) => {
       if (signal.aborted) return;
-      this.captureFailure(error, "Look up reader library entry");
-    }
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      this.captureFailure(outcome.error, "Look up reader library entry");
+    });
   }
 
   private importExternalUrl(): void {
@@ -215,18 +234,33 @@ export class ReadRouteLogic extends Logic<
       return;
     }
 
-    // Rule W: a started import and its failure report finish also when the route changes.
-    void (async () => {
-      const { importUrlToLibrary } = await this.deps.loadImportUrlToLibrary();
-      const { libraryEntryId } = await importUrlToLibrary({
-        url: targetUrl,
-        pageInteractions,
-      });
-      if (signal.aborted) return;
-      this.replaceReaderRouteContentId(libraryEntryId);
-    })().catch((error: unknown) =>
-      this.captureFailure(error, "Import reader URL"),
-    );
+    const { loadImportUrlToLibrary } = this.deps;
+    void runTask({
+      name: "importExternalUrl",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          const { importUrlToLibrary } = yield* Effect.tryPromise({
+            try: () => loadImportUrlToLibrary(),
+            catch: (error) => error,
+          });
+          const { libraryEntryId } = yield* Effect.tryPromise({
+            try: () => importUrlToLibrary({ url: targetUrl, pageInteractions }),
+            catch: (error) => error,
+          });
+          if (signal.aborted) return;
+          this.replaceReaderRouteContentId(libraryEntryId);
+        }).pipe(
+          Effect.tapCause((cause) =>
+            Effect.sync(() =>
+              this.captureFailure(Cause.squash(cause), "Import reader URL"),
+            ),
+          ),
+          // Rule W: a started import and its failure report finish also when the route changes.
+          Effect.uninterruptible,
+        ),
+    });
   }
 
   private captureFailure(error: unknown, context: string): void {
