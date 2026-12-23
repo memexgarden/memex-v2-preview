@@ -134,12 +134,14 @@ function selectPageVideoEffect(
   deps: PostVideoContentTranscriptDeps,
   findVideo: () => HTMLVideoElement | null,
 ): Effect.Effect<void, unknown> {
+  const { signal } = deps;
   return Effect.try({
     try: () => deps.setActivePageVideoElement(findVideo()),
     catch: (error) => error,
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
+        if (signal.aborted) return;
         deps.errorHandling.events.emitDetached({
           type: "captureError",
           error,
