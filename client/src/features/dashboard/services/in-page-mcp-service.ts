@@ -71,14 +71,10 @@ export class InPageMcpService implements InPageMcpServiceInterface {
 
     // Browser agents can discover the endpoint immediately. Load schemas on its
     // first call, or when the browser supports native tool registration.
-    let target: Promise<DashboardMcpTarget> | undefined;
-    const getTarget = Effect.tryPromise({
-      try: () => (target ??= runBoundaryEffect(this.compileTarget())),
-      catch: (error) => error,
-    });
+    const loadTarget = this.compileTarget();
     const getToolDefinitions = () =>
       runBoundaryEffect(
-        getTarget.pipe(
+        loadTarget.pipe(
           Effect.map(({ tools }) =>
             tools.map((tool) => ({
               name: tool.name,
@@ -95,7 +91,7 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       args: Record<string, unknown>,
     ): Promise<WebMcpToolResult> =>
       runBoundaryEffect(
-        getTarget.pipe(
+        loadTarget.pipe(
           Effect.flatMap(({ call }) => call(name, args)),
           Effect.map(toWebMcpToolResult),
         ),
