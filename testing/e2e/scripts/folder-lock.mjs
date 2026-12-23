@@ -19,6 +19,13 @@ export function processAlive(pid) {
   }
 }
 
+// A folder that is deleted in place is empty for a moment, and another process
+// could then take the lock while the rest of it is deleted.
+async function release(folder, own) {
+  await rename(folder, own);
+  await rm(own, { recursive: true, force: true });
+}
+
 /** Runs `fn` while no other process holds the lock. A dead process holds none. */
 export async function withFolderLock(
   folder,
@@ -41,7 +48,10 @@ export async function withFolderLock(
           await readFile(path.join(folder, "pid"), "utf8").catch(() => "0"),
         );
         if (pid && !processAlive(pid)) {
-          await rm(folder, { recursive: true, force: true });
+          await release(folder, `${own}.stopped`).catch((reason) => {
+            // Another process that waits was faster.
+            if (reason.code !== "ENOENT") throw reason;
+          });
           continue;
         }
         onWait?.();
@@ -55,6 +65,6 @@ export async function withFolderLock(
   try {
     return await fn();
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await release(folder, own);
   }
 }
