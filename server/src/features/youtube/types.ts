@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TranscriptSegment,
   YoutubeAudioStream,
@@ -135,6 +136,11 @@ export interface YoutubeTranscriptDataLogicInterface {
   >(
     entity: T,
   ): Promise<T>;
+  hydrateStoredYoutubeTranscriptEffect<
+    T extends Partial<YoutubeVideoLikeContentEntity>,
+  >(
+    entity: T,
+  ): Effect.Effect<T, unknown>;
   getYoutubeMetadataAndTranscriptForSave(params: {
     userId: string | null;
     youtubeId: string;

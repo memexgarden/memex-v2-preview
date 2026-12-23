@@ -353,6 +353,9 @@ export const InPageUiRoot = (props: Props) => {
                 desktopPosition={"bottom-left"}
               >
                 <ErrorBox
+                  onListening={
+                    props.services.xVideoSummary?.onErrorListenerReady
+                  }
                   onOpenHelpDesk={
                     mobilePageHelper
                       ? () => mobilePageHelper.openSidebar("menu")

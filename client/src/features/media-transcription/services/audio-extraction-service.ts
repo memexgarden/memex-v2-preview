@@ -18,35 +18,53 @@ export class AudioExtractionService implements AudioExtractionServiceInterface {
    * Returns a media URL the server can fetch and transcribe, or null when the
    * video only has a page-local `blob:` source.
    */
-  async getServerTranscriptionUrl(
+  getServerTranscriptionUrl(
     videoElement: HTMLVideoElement,
     metadata?: VideoMetadata,
-  ): Promise<string | null> {
-    // Twitter plays videos from MSE `blob:` URLs; the tweet carries the MP4 URL.
-    if (metadata?.host_content_type === "twitter-tweet") {
-      try {
-        const tweetId = metadata.host_content_id.split(":").pop();
-        if (tweetId) {
-          const tweetData =
-            await this.deps.bgModules.twitter.fetchTweetById(tweetId);
-          const video = tweetData
-            ? extractTwitterVideoMediaEntries(tweetData)[0]
-            : undefined;
-          const transcriptSourceUrl = video?.original_url;
-
-          if (transcriptSourceUrl) {
-            return transcriptSourceUrl;
-          }
+  ): Effect.Effect<string | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Twitter plays videos from MSE `blob:` URLs; the tweet carries the MP4 URL.
+      if (metadata?.host_content_type === "twitter-tweet") {
+        const tweetVideoUrl = yield* this.readTweetVideoUrl(metadata);
+        if (tweetVideoUrl) {
+          return tweetVideoUrl;
         }
-      } catch (error) {
-        this.deps.logger.warn("Failed to fetch Twitter video URL", {
-          error,
-        });
       }
-    }
 
-    const url = videoElement.currentSrc || videoElement.src;
-    return url && !url.startsWith("blob:") ? url : null;
+      const url = videoElement.currentSrc || videoElement.src;
+      return url && !url.startsWith("blob:") ? url : null;
+    });
+  }
+
+  private readTweetVideoUrl(
+    metadata: VideoMetadata,
+  ): Effect.Effect<string | undefined> {
+    return Effect.gen({ self: this }, function* () {
+      const tweetId = yield* Effect.try({
+        try: () => metadata.host_content_id.split(":").pop(),
+        catch: (error) => error,
+      });
+      if (!tweetId) return undefined;
+      const tweet = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.deps.bgModules.twitter.fetchTweetById(tweetId, { signal }),
+        catch: (error) => error,
+      });
+      if (!tweet) return undefined;
+      return yield* Effect.try({
+        try: () => extractTwitterVideoMediaEntries(tweet)[0]?.original_url,
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.logger.warn("Failed to fetch Twitter video URL", {
+            error,
+          });
+          return undefined;
+        }),
+      ),
+    );
   }
 
   /**

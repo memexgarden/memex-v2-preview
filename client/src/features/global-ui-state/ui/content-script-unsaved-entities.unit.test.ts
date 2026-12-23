@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
-import { setupContentScriptLogicTest } from "./test-fixtures/content-script-harness";
+import {
+  setCurrentPageUrl,
+  setupContentScriptLogicTest,
+} from "./test-fixtures/content-script-harness";
 
 type Harness = Awaited<ReturnType<typeof setupContentScriptLogicTest>>;
 
@@ -83,26 +87,32 @@ describe("ContentScriptGlobalUILogic unsaved shared entities", () => {
     });
   });
 
-  it.each([
+  const metadataWaits = [
     {
       type: "video",
       url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      holdMetadata: ({ services }: Harness, read: Promise<string>) =>
+      nextUrl: "https://www.youtube.com/watch?v=abcdefghijk",
+      holdMetadata: ({ services }: Harness, wait: Effect.Effect<string>) =>
         vi
           .spyOn(services.globalUIBrowser, "waitForYouTubeTitle")
-          .mockReturnValueOnce(read)
-          .mockReturnValue(new Promise(() => {})),
+          .mockReturnValueOnce(wait)
+          .mockReturnValue(Effect.never),
     },
     {
       type: "tweet",
       url: "https://x.com/jack/status/20",
-      holdMetadata: ({ services }: Harness, read: Promise<string>) =>
+      nextUrl: "https://x.com/jack/status/21",
+      holdMetadata: ({ services }: Harness, wait: Effect.Effect<string>) =>
         vi
           .spyOn(services.twitter, "waitForTweetMetadata")
-          .mockReturnValueOnce(read.then((title) => ({ title }) as never))
-          .mockReturnValue(new Promise(() => {})),
+          .mockReturnValueOnce(
+            wait.pipe(Effect.map((title) => ({ title }) as never)),
+          )
+          .mockReturnValue(Effect.never),
     },
-  ])(
+  ];
+
+  it.each(metadataWaits)(
     "does not add $type metadata that a stopped run was waiting for",
     async ({ url, holdMetadata }) => {
       const harness = await setupContentScriptLogicTest({
@@ -111,12 +121,10 @@ describe("ContentScriptGlobalUILogic unsaved shared entities", () => {
         initialize: false,
       });
       const { logic } = harness;
-      let resolveTitle!: (title: string) => void;
+      const title = Promise.withResolvers<string>();
       const metadata = holdMetadata(
         harness,
-        new Promise<string>((resolve) => {
-          resolveTitle = resolve;
-        }),
+        Effect.promise(() => title.promise),
       );
       await logic.initialize();
       expect(metadata).toHaveBeenCalledTimes(1);
@@ -125,11 +133,40 @@ describe("ContentScriptGlobalUILogic unsaved shared entities", () => {
       await logic.initialize();
       expect(metadata).toHaveBeenCalledTimes(2);
       const entityOfRestart = currentEntity(logic);
-      resolveTitle("Title of the stopped run");
+      title.resolve("Title of the stopped run");
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(entityOfRestart).toMatchObject({ unsaved: true });
       expect(currentEntity(logic)).toEqual(entityOfRestart);
+    },
+  );
+
+  it.each(metadataWaits)(
+    "releases the $type metadata wait when the page changes",
+    async ({ url, nextUrl, holdMetadata }) => {
+      const harness = await setupContentScriptLogicTest({
+        url,
+        remote: unsavedStatus,
+        initialize: false,
+      });
+      const { logic } = harness;
+      const release = vi.fn();
+      const metadata = holdMetadata(
+        harness,
+        Effect.callback<string>(() => Effect.sync(release)),
+      );
+      await logic.initialize();
+      expect(release).not.toHaveBeenCalled();
+
+      setCurrentPageUrl(nextUrl);
+      await logic.events.emit({
+        type: "page_urlChanged",
+        url: window.location.href,
+      });
+
+      expect(release).toHaveBeenCalledOnce();
+      expect(metadata).toHaveBeenCalledTimes(2);
+      expect(currentEntity(logic)).toMatchObject({ url: nextUrl });
     },
   );
 
