@@ -462,10 +462,13 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await logic.cleanup();
     await expect(request).resolves.toBeUndefined();
 
+    // Disconnect ends the RPC wait before the background write commits.
+    await vi.waitFor(async () => {
+      expect(await outbox.rows()).toMatchObject([
+        { userId: user.uid, payload, source: "direct-save", attemptCount: 0 },
+      ]);
+    });
     expect(callFunction).toHaveBeenCalledOnce();
-    expect(await outbox.rows()).toMatchObject([
-      { userId: user.uid, payload, source: "direct-save", attemptCount: 0 },
-    ]);
   });
 
   it.each(["eager", "lazy"])(
