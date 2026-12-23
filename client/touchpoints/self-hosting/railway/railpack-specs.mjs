@@ -1,5 +1,8 @@
 export const LAUNCHER_CACHE_DIR = "/app/.memex-programs";
 
+const installLauncher =
+  "pnpm --dir server/launcher install --frozen-lockfile --prod --ignore-workspace";
+
 export const railpackServiceSpecs = {
   setup: {
     railpackConfigPath: "server/services/railway/setup/railpack.json",
@@ -89,8 +92,7 @@ export const railpackServiceSpecs = {
   },
   "memex-storage-gateway": {
     railpackConfigPath: "server/services/railway/storage-gateway/railpack.json",
-    buildCommand:
-      "pnpm --dir server/services/railway/storage-gateway install --frozen-lockfile --prod",
+    buildCommand: `${installLauncher} && pnpm --dir server/services/railway/storage-gateway install --frozen-lockfile --prod`,
     startCommand: `/bin/sh server/launcher/exec.sh storage-gateway --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-workers": {
@@ -101,8 +103,7 @@ export const railpackServiceSpecs = {
   },
   "memex-auth": {
     railpackConfigPath: "server/services/railway/auth/railpack.json",
-    buildCommand:
-      "pnpm --dir server/services/railway/auth install --frozen-lockfile --prod",
+    buildCommand: `${installLauncher} && pnpm --dir server/services/railway/auth install --frozen-lockfile --prod`,
     startCommand: `/bin/sh server/launcher/exec.sh auth --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-provider-runtime": {
