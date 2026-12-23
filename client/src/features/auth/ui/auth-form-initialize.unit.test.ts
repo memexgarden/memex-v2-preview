@@ -217,6 +217,34 @@ describe("auth form start", () => {
     });
   });
 
+  it("discards initial and event reads when the session ends", async () => {
+    const initial = deferred<null>();
+    const next = deferred<null>();
+    let report!: (signedIn: boolean) => void;
+    const read = vi.fn(() => next.promise).mockReturnValueOnce(initial.promise);
+    const { logic, onSuccess } = createWithUser(read, {
+      preflight: {
+        subscribeAuthState: (listener) => {
+          report = listener;
+          return vi.fn();
+        },
+      },
+    });
+    const starting = logic.initialize();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    report(true);
+    await starting;
+    expect(read).toHaveBeenCalledTimes(2);
+    report(false);
+    initial.reject(new Error("Old initial read"));
+    next.reject(new Error("Old event read"));
+    await Promise.allSettled([initial.promise, next.promise]);
+    expect(logic.state.error).toBeNull();
+    expect(logic.state.preflightStage).toBe("ready");
+    expect(onSuccess).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
   it("follows the migration and the session until the page closes", async () => {
     let reportMigration!: (state: "migrating") => void;
     let reportSession!: (hasSession: boolean) => void;
