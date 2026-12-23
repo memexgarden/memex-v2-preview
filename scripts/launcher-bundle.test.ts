@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
+import { once } from "node:events";
 import {
   chmodSync,
   existsSync,
   lstatSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -51,7 +54,9 @@ test("the release launcher installs a program before node_modules exists", async
     },
   );
 
-  const launcher = path.join(bundle, "server/launcher");
+  const current = path.join(root, "current");
+  symlinkSync(bundle, current);
+  const launcher = path.join(current, "server/launcher");
   const cli = (...args: string[]) =>
     execFileSync(
       process.execPath,
@@ -63,14 +68,21 @@ test("the release launcher installs a program before node_modules exists", async
         "--home",
         home,
       ],
-      { cwd: root, encoding: "utf8", env: { HOME: root } },
+      { cwd: root, encoding: "utf8", env: { HOME: root }, stdio: "pipe" },
     );
   const { platform, ...manifest } = JSON.parse(cli("manifest"));
   assert.deepEqual(
     manifest,
     JSON.parse(readFileSync("server/launcher/manifest.json", "utf8")),
   );
-  assert.equal(JSON.parse(cli("env")).homeDir, home);
+  const config = JSON.parse(cli("env"));
+  assert.equal(config.homeDir, home);
+  const services = JSON.parse(cli("status", "--json"));
+  assert.ok(services.some(({ name }: { name: string }) => name === "core"));
+  assert.match(
+    cli("systemd", "render", "core"),
+    /server\/launcher\/exec\.sh core --mode self-hosted/,
+  );
   assert.equal(existsSync(path.join(bundle, "node_modules")), false);
 
   // Install the release's own command offline through the real download and receipt path.
@@ -99,6 +111,14 @@ test("the release launcher installs a program before node_modules exists", async
   assert.deepEqual(readFileSync(installed), command);
   assert.match(cli("install", "memex"), /already installed/);
 
+  manifest.programs.memex.platforms[platform].sha256 = createHash("sha256")
+    .update(readFileSync(key))
+    .digest("hex");
+  writeFileSync(path.join(launcher, "manifest.json"), JSON.stringify(manifest));
+  assert.throws(() => cli("install", "memex", "--force"), /SHA-256 mismatch/);
+  assert.deepEqual(readFileSync(installed), command);
+  assert.deepEqual(readdirSync(path.join(home, "programs/.tmp")), []);
+
   const { makeSocketDir } = await import(
     pathToFileURL(path.join(launcher, "state-dirs.mjs")).href
   );
@@ -112,4 +132,133 @@ test("the release launcher installs a program before node_modules exists", async
   chmodSync(socket, 0o755);
   await assert.rejects(makeSocketDir(socket), /only this user owns/);
   await assert.rejects(makeSocketDir(installed), { code: "EEXIST" });
+
+  await t.test(
+    "the watchdog starts core and stops it on SIGTERM",
+    async (t) => {
+      const listener = createServer();
+      listener.listen(0, "127.0.0.1");
+      await once(listener, "listening");
+      const address = listener.address();
+      listener.close();
+      await once(listener, "close");
+      assert.ok(address && typeof address === "object");
+      const { port } = address;
+      const specPath = path.join(root, "watchdog.json");
+      const pidFile = path.join(root, "core.pid");
+      const logPath = path.join(root, "core.log");
+      writeFileSync(
+        specPath,
+        JSON.stringify({
+          name: "core",
+          command: process.execPath,
+          args: [path.join(launcher, "core.mjs")],
+          cwd: root,
+          pidFile,
+          logPath,
+          port,
+          env: {
+            MEMEX_CORE_AUTH_ENTRY: path.join(
+              current,
+              "server/services/railway/auth/server.mjs",
+            ),
+            MEMEX_CORE_AUTH_PORT: String(port),
+            MEMEX_CORE_AUTH_HOST: "127.0.0.1",
+            MEMEX_CORE_ENABLE_STORAGE: "false",
+            MEMEX_CORE_ENABLE_FUNCTIONS: "false",
+          },
+        }),
+      );
+      const child = spawn(
+        process.execPath,
+        [path.join(launcher, "watchdog.mjs"), specPath],
+        { cwd: root, env: { HOME: root }, stdio: "inherit" },
+      );
+      try {
+        await t.waitFor(
+          async () => {
+            const health = await fetch(`http://127.0.0.1:${port}/healthz`, {
+              signal: AbortSignal.timeout(1000),
+            });
+            assert.equal(health.status, 200);
+            assert.equal((await health.json()).authority, "better-auth");
+          },
+          { timeout: 10000 },
+        );
+        assert.equal(
+          JSON.parse(readFileSync(pidFile, "utf8")).supervisorPid,
+          child.pid,
+        );
+      } finally {
+        await stopLauncher(child);
+      }
+      assert.equal(existsSync(pidFile), false);
+      assert.equal(existsSync(specPath), false);
+    },
+  );
+
+  await t.test(
+    "the activator arms both socket types and reloads the idle limit",
+    async (t) => {
+      const specPath = path.join(root, "activator.json");
+      const pidFile = path.join(root, "activator.pid");
+      const { buildActivatorServiceSpec } = await import(
+        pathToFileURL(path.join(launcher, "activator.mjs")).href
+      );
+      const spec = {
+        idleSleepMinutes: 1,
+        pidFile,
+        logPath: path.join(root, "activator.log"),
+        services: ["workers", "rest"].map((name) => ({
+          ...buildActivatorServiceSpec(
+            { ...config, repoRoot: current, logsDir: root, pidsDir: root },
+            { name },
+          ),
+          listenPort: 0,
+        })),
+      };
+      writeFileSync(specPath, JSON.stringify(spec));
+      const child = spawn(
+        process.execPath,
+        [path.join(launcher, "activator.mjs"), specPath],
+        { cwd: root, env: { HOME: root }, stdio: "inherit" },
+      );
+      const checkState = () => {
+        const state = JSON.parse(readFileSync(pidFile, "utf8"));
+        assert.equal(state.pid, child.pid);
+        assert.equal(state.ready, true);
+        for (const { name } of spec.services) {
+          assert.equal(state.services[name].state, "sleeping");
+          assert.equal(
+            state.services[name].idleSleepMinutes,
+            spec.idleSleepMinutes,
+          );
+        }
+      };
+      try {
+        await t.waitFor(checkState, { timeout: 10000 });
+        spec.idleSleepMinutes++;
+        writeFileSync(specPath, JSON.stringify(spec));
+        child.kill("SIGHUP");
+        await t.waitFor(checkState, { timeout: 10000 });
+      } finally {
+        await stopLauncher(child);
+      }
+      assert.equal(existsSync(pidFile), false);
+      assert.equal(existsSync(specPath), false);
+    },
+  );
 });
+
+async function stopLauncher(child: ReturnType<typeof spawn>) {
+  if (child.exitCode === null && child.signalCode === null) {
+    const exit = once(child, "exit", { signal: AbortSignal.timeout(15000) });
+    child.kill("SIGTERM");
+    try {
+      await exit;
+    } finally {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
+  }
+  assert.equal(child.exitCode, 0);
+}

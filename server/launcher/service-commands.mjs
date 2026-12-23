@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import process from "node:process";
-import { loadLauncherConfig } from "./config.mjs";
+import { loadLauncherConfigEffect } from "./config.mjs";
 import {
   prepareServiceExecPlan,
   stripExecInternalArgs,
@@ -53,15 +54,15 @@ function normalizeUniqueTargets(targets) {
   return [...new Set(targets.map(normalizeServiceTarget))];
 }
 
-export async function runServiceCommand({
+export const runServiceCommand = Effect.fnUntraced(function* ({
   command,
   targets,
   flags,
   config,
   cliPath,
 }) {
-  const registry = await applyRuntimeModeOverrides(
-    await buildServiceRegistry(config),
+  const registry = yield* applyRuntimeModeOverrides(
+    yield* buildServiceRegistry(config),
     config,
   );
 
@@ -70,7 +71,7 @@ export async function runServiceCommand({
     const systemdConfig =
       config.mode === "self-hosted"
         ? config
-        : await loadLauncherConfig({
+        : yield* loadLauncherConfigEffect({
             mode: "self-hosted",
             homeDir: typeof flags.home === "string" ? flags.home : undefined,
             cacheDir:
@@ -97,8 +98,8 @@ export async function runServiceCommand({
     const systemdRegistry =
       config.mode === "self-hosted"
         ? registry
-        : await applyRuntimeModeOverrides(
-            await buildServiceRegistry(systemdConfig),
+        : yield* applyRuntimeModeOverrides(
+            yield* buildServiceRegistry(systemdConfig),
             systemdConfig,
           );
 
@@ -133,7 +134,7 @@ export async function runServiceCommand({
     if (subcommand === "render") {
       const units = renderSystemdUnits(sharedOptions);
       if (typeof flags["output-dir"] === "string") {
-        await writeSystemdUnits({
+        yield* writeSystemdUnits({
           units,
           outputDir: flags["output-dir"],
         });
@@ -146,7 +147,7 @@ export async function runServiceCommand({
     }
 
     if (subcommand === "install") {
-      await installSystemdUnits({
+      yield* installSystemdUnits({
         ...sharedOptions,
         unitDir:
           typeof flags["unit-dir"] === "string"
@@ -158,8 +159,10 @@ export async function runServiceCommand({
       return;
     }
 
-    throw new Error(
-      "Usage: systemd <render|install> [services...] [--output-dir <dir>] [--unit-dir <dir>] [--env-file <path>] [--user <user>]",
+    return yield* Effect.fail(
+      new Error(
+        "Usage: systemd <render|install> [services...] [--output-dir <dir>] [--unit-dir <dir>] [--env-file <path>] [--user <user>]",
+      ),
     );
   }
 
@@ -167,34 +170,40 @@ export async function runServiceCommand({
     const [serviceName] = targets;
     const service = serviceName ? registry.get(serviceName) : null;
     if (!service) {
-      throw new Error(
-        "Usage: wait-ready <service> [--mode self-hosted] [--env-file <path>]",
+      return yield* Effect.fail(
+        new Error(
+          "Usage: wait-ready <service> [--mode self-hosted] [--env-file <path>]",
+        ),
       );
     }
-    await waitForReady(service, {
+    yield* waitForReady(service, {
       timeoutMs: service.readyTimeoutMs ?? 120_000,
     });
     return;
   }
 
-  const buildLegacyRailwayRegistry = async (legacyTargets) => {
-    const legacyRegistry = new Map();
-    for (const target of legacyTargets) {
-      const service =
-        target === "server"
-          ? buildLegacyServerService(config)
-          : buildLegacySingleService(target, config);
-      if (service) {
-        legacyRegistry.set(service.name, service);
+  const buildLegacyRailwayRegistry = Effect.fnUntraced(
+    function* (legacyTargets) {
+      const legacyRegistry = new Map();
+      for (const target of legacyTargets) {
+        const service =
+          target === "server"
+            ? buildLegacyServerService(config)
+            : buildLegacySingleService(target, config);
+        if (service) {
+          legacyRegistry.set(service.name, service);
+        }
       }
-    }
-    return applyRuntimeModeOverrides(legacyRegistry, config);
-  };
+      return yield* applyRuntimeModeOverrides(legacyRegistry, config);
+    },
+  );
 
   if (command === "exec") {
     if (targets.length !== 1) {
-      throw new Error(
-        "Usage: /bin/sh server/launcher/exec.sh <service> [--mode self-hosted|railway] [options]",
+      return yield* Effect.fail(
+        new Error(
+          "Usage: /bin/sh server/launcher/exec.sh <service> [--mode self-hosted|railway] [options]",
+        ),
       );
     }
     const rawPlanFd = flags["exec-plan-fd"];
@@ -203,8 +212,10 @@ export async function runServiceCommand({
       !/^\d+$/.test(rawPlanFd) ||
       Number(rawPlanFd) < 3
     ) {
-      throw new Error(
-        'Direct "cli.mjs exec" cannot replace the Node process; run: /bin/sh server/launcher/exec.sh <service> [options]',
+      return yield* Effect.fail(
+        new Error(
+          'Direct "cli.mjs exec" cannot replace the Node process; run: /bin/sh server/launcher/exec.sh <service> [options]',
+        ),
       );
     }
     const planFd = Number(rawPlanFd);
@@ -215,22 +226,26 @@ export async function runServiceCommand({
         !/^\d+$/.test(rawExecPid) ||
         Number(rawExecPid) <= 0)
     ) {
-      throw new Error(`Invalid --exec-pid value: ${String(rawExecPid)}`);
+      return yield* Effect.fail(
+        new Error(`Invalid --exec-pid value: ${String(rawExecPid)}`),
+      );
     }
     const execPid = rawExecPid ? Number(rawExecPid) : process.pid;
 
     const [rawTarget] = targets;
     let service = null;
     if (config.mode === "railway" && LEGACY_MERGED_SERVICES.has(rawTarget)) {
-      const configuredLegacy = await buildLegacyRailwayRegistry([rawTarget]);
+      const configuredLegacy = yield* buildLegacyRailwayRegistry([rawTarget]);
       service = configuredLegacy.get(rawTarget) ?? null;
     } else {
       const normalizedTarget = normalizeServiceTarget(rawTarget);
       service = registry.get(normalizedTarget) ?? null;
     }
     if (!service) {
-      throw new Error(
-        `Unknown service "${rawTarget}". Available: ${[...registry.keys()].join(", ")}`,
+      return yield* Effect.fail(
+        new Error(
+          `Unknown service "${rawTarget}". Available: ${[...registry.keys()].join(", ")}`,
+        ),
       );
     }
 
@@ -238,7 +253,7 @@ export async function runServiceCommand({
       process.argv.slice(3),
       VALUE_FLAGS,
     );
-    const plan = await prepareServiceExecPlan({
+    const plan = yield* prepareServiceExecPlan({
       config,
       service,
       rawTarget,
@@ -258,8 +273,8 @@ export async function runServiceCommand({
       targets.every((target) => LEGACY_MERGED_SERVICES.has(target));
 
     if (isLegacyRailwaySingleService) {
-      const configuredLegacy = await buildLegacyRailwayRegistry(targets);
-      await startServices({
+      const configuredLegacy = yield* buildLegacyRailwayRegistry(targets);
+      yield* startServices({
         config,
         registry: configuredLegacy,
         targets,
@@ -269,7 +284,7 @@ export async function runServiceCommand({
       return;
     }
 
-    await startServices({
+    yield* startServices({
       config,
       registry,
       targets: targets.length > 0 ? normalizeUniqueTargets(targets) : ["all"],
@@ -280,7 +295,7 @@ export async function runServiceCommand({
   }
 
   if (command === "stop" || command === "down") {
-    await stopServices({
+    yield* stopServices({
       config,
       registry,
       targets: targets.length > 0 ? normalizeUniqueTargets(targets) : ["all"],
@@ -289,7 +304,7 @@ export async function runServiceCommand({
   }
 
   if (command === "status") {
-    const rows = await getServicesStatus({ config, registry });
+    const rows = yield* getServicesStatus({ config, registry });
     if (flags.json === true) {
       process.stdout.write(`${JSON.stringify(rows, null, 2)}\n`);
       return;
@@ -321,10 +336,12 @@ export async function runServiceCommand({
   if (command === "logs") {
     const [rawServiceName] = targets;
     if (!rawServiceName) {
-      throw new Error("Usage: logs <service> [--follow] [--lines N]");
+      return yield* Effect.fail(
+        new Error("Usage: logs <service> [--follow] [--lines N]"),
+      );
     }
     const serviceName = normalizeServiceTarget(rawServiceName);
-    await tailServiceLogs({
+    yield* tailServiceLogs({
       config,
       serviceName,
       follow: flags.follow === true,
@@ -334,9 +351,11 @@ export async function runServiceCommand({
   }
 
   if (command === "functions") {
-    await runFunctionsWatch({ config, flags });
+    yield* runFunctionsWatch({ config, flags });
     return;
   }
 
-  throw new Error(`Unknown command "${command}". Run with --help for usage.`);
-}
+  return yield* Effect.fail(
+    new Error(`Unknown command "${command}". Run with --help for usage.`),
+  );
+});

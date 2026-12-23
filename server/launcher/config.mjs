@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -51,7 +53,9 @@ function resolveNodeBin(env = process.env) {
   return process.execPath;
 }
 
-export async function loadLauncherConfig(options = {}) {
+export const loadLauncherConfigEffect = Effect.fnUntraced(function* (
+  options = {},
+) {
   const repoRoot = path.resolve(
     options.repoRoot ?? process.env.MEMEX_REPO_ROOT ?? defaultRepoRoot,
   );
@@ -60,8 +64,10 @@ export async function loadLauncherConfig(options = {}) {
     process.env.MEMEX_LAUNCHER_MODE ??
     (process.env.RAILWAY_SERVICE_ID ? "railway" : "local");
   if (!["local", "self-hosted", "railway"].includes(mode)) {
-    throw new Error(
-      `Unsupported MEMEX_LAUNCHER_MODE "${mode}". Expected local, self-hosted, or railway.`,
+    return yield* Effect.fail(
+      new Error(
+        `Unsupported MEMEX_LAUNCHER_MODE "${mode}". Expected local, self-hosted, or railway.`,
+      ),
     );
   }
 
@@ -101,15 +107,15 @@ export async function loadLauncherConfig(options = {}) {
     envFilePath &&
     !existsSync(envFilePath)
   ) {
-    await ensureLocalEnvFile({ envFilePath, stateDir, repoRoot });
+    yield* ensureLocalEnvFile({ envFilePath, stateDir, repoRoot });
   }
   const fileEnv =
     envFilePath && existsSync(envFilePath)
-      ? parseEnvFile(await readFile(envFilePath, "utf8"))
+      ? parseEnvFile(yield* io(() => readFile(envFilePath, "utf8")))
       : {};
   const env = { ...fileEnv, ...process.env };
 
-  const { localDbConfig, portOffset, ports } = await resolveLauncherPorts({
+  const { localDbConfig, portOffset, ports } = yield* resolveLauncherPorts({
     repoRoot,
     env,
     portOffsetOverride: options.portOffset,
@@ -173,18 +179,22 @@ export async function loadLauncherConfig(options = {}) {
       "scripts/dev/local-functions-env.mjs",
     );
     if (existsSync(localEnvScript)) {
-      const { createLocalFunctionsEnvironment } = await import(localEnvScript);
-      localDefaults = await createLocalFunctionsEnvironment({
-        statusEnv: {
-          API_URL: apiOrigin,
-          ANON_KEY: credentials.anonKey,
-          SERVICE_ROLE_KEY: credentials.serviceKey,
-        },
-        overrides: {},
-        ...(isolatedEnv
-          ? { sourcePaths: [], processEnvironment: fileEnv }
-          : {}),
-      });
+      const { createLocalFunctionsEnvironment } = yield* io(
+        () => import(localEnvScript),
+      );
+      localDefaults = yield* io(() =>
+        createLocalFunctionsEnvironment({
+          statusEnv: {
+            API_URL: apiOrigin,
+            ANON_KEY: credentials.anonKey,
+            SERVICE_ROLE_KEY: credentials.serviceKey,
+          },
+          overrides: {},
+          ...(isolatedEnv
+            ? { sourcePaths: [], processEnvironment: fileEnv }
+            : {}),
+        }),
+      );
     }
   }
 
@@ -239,7 +249,7 @@ export async function loadLauncherConfig(options = {}) {
     credentials,
   });
 
-  const releaseVersion = await readReleaseVersion(repoRoot);
+  const releaseVersion = yield* readReleaseVersion(repoRoot);
   const fileEnvForRuntime = Object.fromEntries(
     Object.entries(fileEnv).filter(
       ([key, value]) =>
@@ -391,9 +401,14 @@ export async function loadLauncherConfig(options = {}) {
       forcePathStyle: "true",
     },
   };
+});
+export function loadLauncherConfig(options) {
+  return Effect.runPromise(loadLauncherConfigEffect(options));
 }
 
-export async function localDevelopmentEnvironment(options = {}) {
+export const localDevelopmentEnvironmentEffect = Effect.fnUntraced(function* (
+  options = {},
+) {
   const repoRoot = path.resolve(options.repoRoot ?? defaultRepoRoot);
   const homeDir = path.resolve(
     options.homeDir ??
@@ -408,17 +423,19 @@ export async function localDevelopmentEnvironment(options = {}) {
   const envFilePath =
     options.envFile ?? process.env.MEMEX_ENV_FILE ?? path.join(homeDir, ".env");
   const fileEnv = existsSync(envFilePath)
-    ? parseEnvFile(await readFile(envFilePath, "utf8"))
+    ? parseEnvFile(yield* io(() => readFile(envFilePath, "utf8")))
     : {};
   const env = { ...fileEnv, ...process.env };
   const credentials = extractCredentialsFromEnv(env);
   if (!credentials.anonKey || !credentials.serviceKey) {
-    throw new Error(
-      `Start the local backend (\`pnpm dev:backend\`) before launching development processes. Expected credentials in ${envFilePath}.`,
+    return yield* Effect.fail(
+      new Error(
+        `Start the local backend (\`pnpm dev:backend\`) before launching development processes. Expected credentials in ${envFilePath}.`,
+      ),
     );
   }
 
-  const { ports } = await resolveLauncherPorts({
+  const { ports } = yield* resolveLauncherPorts({
     repoRoot,
     env,
     portOffsetOverride:
@@ -478,4 +495,7 @@ export async function localDevelopmentEnvironment(options = {}) {
         }
       : {}),
   };
+});
+export function localDevelopmentEnvironment(options) {
+  return Effect.runPromise(localDevelopmentEnvironmentEffect(options));
 }

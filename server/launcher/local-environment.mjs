@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -25,21 +27,26 @@ export const OAUTH_PROVIDER_KEYS = [
   ],
 ];
 
-export async function privateWrite(filename, content) {
-  await mkdir(path.dirname(filename), { recursive: true, mode: 0o700 });
-  await writeFile(filename, content, { mode: 0o600 });
-}
+export const privateWrite = Effect.fnUntraced(function* (filename, content) {
+  yield* io(() =>
+    mkdir(path.dirname(filename), { recursive: true, mode: 0o700 }),
+  );
+  yield* io(() => writeFile(filename, content, { mode: 0o600 }));
+});
 
-export async function readJson(filename, fallback = null) {
+export const readJson = Effect.fnUntraced(function* (
+  filename,
+  fallback = null,
+) {
   try {
-    return JSON.parse(await readFile(filename, "utf8"));
+    return JSON.parse(yield* guarded(io(() => readFile(filename, "utf8"))));
   } catch (error) {
     if (error && typeof error === "object" && error.code === "ENOENT") {
       return fallback;
     }
-    throw error;
+    return yield* Effect.fail(error);
   }
-}
+});
 
 export function createFreshCredentials() {
   const jwtSecret = randomBytes(32).toString("hex");
@@ -180,15 +187,15 @@ export function extractCredentialsFromEnv(env) {
   };
 }
 
-export async function readReleaseVersion(repoRoot) {
-  const release = await readJson(
+export const readReleaseVersion = Effect.fnUntraced(function* (repoRoot) {
+  const release = yield* readJson(
     path.join(repoRoot, "config/release-version.json"),
     null,
   );
   const version =
     typeof release?.version === "string" ? release.version.trim() : "";
   return /^\d+\.\d+\.\d+$/.test(version) ? version : "2026.8.8";
-}
+});
 
 function renderDefaultLocalEnvFile({
   credentials,
@@ -347,10 +354,14 @@ function renderDefaultLocalEnvFile({
   ].join("\n");
 }
 
-export async function ensureLocalEnvFile({ envFilePath, stateDir, repoRoot }) {
+export const ensureLocalEnvFile = Effect.fnUntraced(function* ({
+  envFilePath,
+  stateDir,
+  repoRoot,
+}) {
   if (existsSync(envFilePath)) return false;
   const legacyCredentialsFile = path.join(stateDir, "credentials.json");
-  const legacyCredentials = await readJson(legacyCredentialsFile, null);
+  const legacyCredentials = yield* readJson(legacyCredentialsFile, null);
   const migratedFromCredentialsJson = Boolean(
     legacyCredentials && typeof legacyCredentials === "object",
   );
@@ -360,12 +371,12 @@ export async function ensureLocalEnvFile({ envFilePath, stateDir, repoRoot }) {
   if (migratedFromCredentialsJson) {
     ensureCredentialCompleteness(credentials);
   }
-  const releaseVersion = await readReleaseVersion(repoRoot);
+  const releaseVersion = yield* readReleaseVersion(repoRoot);
   const content = renderDefaultLocalEnvFile({
     credentials,
     releaseVersion,
     migratedFromCredentialsJson,
   });
-  await privateWrite(envFilePath, content);
+  yield* privateWrite(envFilePath, content);
   return true;
-}
+});

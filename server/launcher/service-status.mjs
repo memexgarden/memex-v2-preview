@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
@@ -25,9 +27,12 @@ function hasAnySocketSleepService(config) {
   return false;
 }
 
-export async function getServicesStatus({ config, registry }) {
+export const getServicesStatus = Effect.fnUntraced(function* ({
+  config,
+  registry,
+}) {
   const rows = [];
-  const activatorState = await readActivatorState(config);
+  const activatorState = yield* readActivatorState(config);
   for (const service of registry.values()) {
     const managed = activatorState?.services?.[service.name] ?? null;
     if (managed) {
@@ -67,8 +72,10 @@ export async function getServicesStatus({ config, registry }) {
         try {
           healthy =
             managed.kind === "proxied" && managed.readyCheck
-              ? Boolean(await checkProxiedBackendReady(managed.readyCheck))
-              : Boolean(await service.ready());
+              ? Boolean(
+                  yield* guarded(checkProxiedBackendReady(managed.readyCheck)),
+                )
+              : Boolean(yield* guarded(service.ready()));
         } catch {
           healthy = false;
         }
@@ -98,12 +105,12 @@ export async function getServicesStatus({ config, registry }) {
       continue;
     }
 
-    const record = await readServiceState(config, service.name);
+    const record = yield* readServiceState(config, service.name);
     const running = Boolean(record);
     let healthy = false;
     if (running) {
       try {
-        healthy = Boolean(await service.ready());
+        healthy = Boolean(yield* guarded(service.ready()));
       } catch {
         healthy = false;
       }
@@ -136,9 +143,9 @@ export async function getServicesStatus({ config, registry }) {
   }
 
   return rows;
-}
+});
 
-export async function tailServiceLogs({
+export const tailServiceLogs = Effect.fnUntraced(function* ({
   config,
   serviceName,
   follow = false,
@@ -146,12 +153,17 @@ export async function tailServiceLogs({
 }) {
   const logPath = logFilePath(config, serviceName);
   if (!existsSync(logPath)) {
-    throw new Error(`No log file found for "${serviceName}" at ${logPath}`);
+    return yield* Effect.fail(
+      new Error(`No log file found for "${serviceName}" at ${logPath}`),
+    );
   }
   const args = ["-n", String(lines), ...(follow ? ["-f"] : []), logPath];
   const child = spawn("tail", args, { stdio: "inherit" });
-  await new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", resolve);
-  });
-}
+  yield* io(
+    () =>
+      new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("exit", resolve);
+      }),
+  );
+});

@@ -1,8 +1,9 @@
+import { Effect, Exit } from "effect";
+import { io } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rm } from "node:fs/promises";
 import process from "node:process";
-import { setTimeout as delay } from "node:timers/promises";
 import {
   ACTIVATOR_SERVICE_NAME,
   activatorPidFilePath,
@@ -66,7 +67,7 @@ export function detectSocketActivationFds(
   return 0;
 }
 
-export async function startServices({
+export const startServices = Effect.fnUntraced(function* ({
   config,
   registry,
   targets,
@@ -101,7 +102,7 @@ export async function startServices({
     if (sleepingServices.length === 0) {
       const started = [];
       for (const service of ordered) {
-        started.push(await spawnDetachedService(config, service, log));
+        started.push(yield* spawnDetachedService(config, service, log));
       }
       return started;
     }
@@ -133,9 +134,9 @@ export async function startServices({
 
     const started = [];
     for (const service of preActivatorServices) {
-      started.push(await spawnDetachedService(config, service, log));
+      started.push(yield* spawnDetachedService(config, service, log));
     }
-    const armed = await ensureActivatorForServices(
+    const armed = yield* ensureActivatorForServices(
       config,
       sleepingServices,
       idleSleepMinutes,
@@ -143,7 +144,7 @@ export async function startServices({
     );
     started.push(...armed);
     for (const service of postActivatorServices) {
-      started.push(await spawnDetachedService(config, service, log));
+      started.push(yield* spawnDetachedService(config, service, log));
     }
     return started;
   }
@@ -165,24 +166,26 @@ export async function startServices({
     if (shutdownPromise) return shutdownPromise;
     shuttingDown = true;
     sidecarController.abort();
-    shutdownPromise = (async () => {
-      log(`Stopping ${children.length} service(s) after ${reason}.`);
-      for (const { service, child } of children.toReversed()) {
-        if (isChildRunning(child) && !child.killed) {
-          child.kill(service.stopSignal ?? "SIGTERM");
+    shutdownPromise = Effect.runPromise(
+      Effect.gen(function* () {
+        log(`Stopping ${children.length} service(s) after ${reason}.`);
+        for (const { service, child } of children.toReversed()) {
+          if (isChildRunning(child) && !child.killed) {
+            child.kill(service.stopSignal ?? "SIGTERM");
+          }
         }
-      }
-      const deadline = Date.now() + 15_000;
-      while (
-        Date.now() < deadline &&
-        children.some(({ child }) => isChildRunning(child))
-      ) {
-        await delay(150);
-      }
-      for (const { child } of children) {
-        if (isChildRunning(child)) child.kill("SIGKILL");
-      }
-    })();
+        const deadline = Date.now() + 15_000;
+        while (
+          Date.now() < deadline &&
+          children.some(({ child }) => isChildRunning(child))
+        ) {
+          yield* Effect.sleep(150);
+        }
+        for (const { child } of children) {
+          if (isChildRunning(child)) child.kill("SIGKILL");
+        }
+      }),
+    );
     return shutdownPromise;
   };
 
@@ -193,7 +196,7 @@ export async function startServices({
   process.once("SIGTERM", onSignal);
 
   let failureExitCode = 0;
-  try {
+  const supervise = Effect.gen(function* () {
     const socketActivationFds =
       ordered.length === 1
         ? detectSocketActivationFds(process.env, process.pid)
@@ -202,10 +205,10 @@ export async function startServices({
     for (const service of ordered) {
       if (shuttingDown) break;
       if (socketActivationFds === 0) {
-        await assertServicePortsAvailable(service, config);
+        yield* assertServicePortsAvailable(service, config);
       }
       if (service.beforeStart) {
-        await service.beforeStart();
+        yield* service.beforeStart();
       }
       if (shuttingDown) break;
       const childEnv = buildChildEnv(service.env);
@@ -239,7 +242,7 @@ export async function startServices({
       });
       const entry = { service, child };
       children.push(entry);
-      await once(child, "spawn");
+      yield* io(() => once(child, "spawn"));
 
       if (ordered.length > 1) {
         const pipeLines = (stream, target) => {
@@ -300,7 +303,7 @@ export async function startServices({
       });
 
       if (ordered.length > 1) {
-        await waitForReady(service, {
+        yield* waitForReady(service, {
           timeoutMs: service.readyTimeoutMs ?? 120_000,
           isAlive: () => isChildRunning(child),
         });
@@ -308,34 +311,41 @@ export async function startServices({
       }
     }
 
-    await Promise.all(
-      children.map(
-        ({ child }) =>
-          new Promise((resolve) => {
-            if (isChildRunning(child)) child.once("exit", resolve);
-            else resolve();
-          }),
-      ),
+    yield* Effect.forEach(
+      children,
+      ({ child }) =>
+        Effect.callback((resume) => {
+          const done = () => resume(Effect.void);
+          if (!isChildRunning(child)) return done();
+          child.once("exit", done);
+          return Effect.sync(() => child.off("exit", done));
+        }),
+      { concurrency: "unbounded", discard: true },
     );
-    await shutdownPromise;
-    sidecarController.abort();
-    await Promise.allSettled(sidecarPromises);
-  } catch (error) {
-    await shutdown("a startup failure");
-    await Promise.allSettled(sidecarPromises);
-    throw error;
-  } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
-  }
+    yield* io(() => shutdownPromise);
+  });
+  yield* Effect.onExit(supervise, (exit) =>
+    Effect.ensuring(
+      Effect.gen(function* () {
+        if (Exit.isFailure(exit))
+          yield* io(() => shutdown("a startup failure"));
+        sidecarController.abort();
+        yield* io(() => Promise.allSettled(sidecarPromises));
+      }),
+      Effect.sync(() => {
+        process.off("SIGINT", onSignal);
+        process.off("SIGTERM", onSignal);
+      }),
+    ),
+  );
 
   if (failureExitCode !== 0) {
     process.exitCode = failureExitCode;
   }
   return [];
-}
+});
 
-export async function stopServices({
+export const stopServices = Effect.fnUntraced(function* ({
   config,
   registry,
   targets,
@@ -352,16 +362,20 @@ export async function stopServices({
       ? resolveDependencyOrder(registry, serviceTargets).toReversed()
       : [];
 
-  const activatorState = await readActivatorState(config);
+  const activatorState = yield* readActivatorState(config);
   if (activatorState) {
     if (isAll || stopActivatorExplicitly) {
       const managedNames = Object.keys(activatorState.services ?? {});
       log(
         `Stopping ${ACTIVATOR_SERVICE_NAME} (PID ${activatorState.pid}${managedNames.length > 0 ? `, managing: ${managedNames.join(", ")}` : ""})...`,
       );
-      await stopProcessTree(activatorState.pid, "SIGTERM", 20_000);
-      await rm(activatorPidFilePath(config), { force: true }).catch(() => {});
-      await rm(activatorSpecPath(config), { force: true }).catch(() => {});
+      yield* stopProcessTree(activatorState.pid, "SIGTERM", 20_000);
+      yield* Effect.ignore(
+        io(() => rm(activatorPidFilePath(config), { force: true })),
+      );
+      yield* Effect.ignore(
+        io(() => rm(activatorSpecPath(config), { force: true })),
+      );
       log(`${ACTIVATOR_SERVICE_NAME} stopped.`);
     } else {
       const managedToStop = ordered.filter((service) =>
@@ -372,7 +386,7 @@ export async function stopServices({
           managedToStop.map((service) => service.name),
         );
         const specPath = activatorSpecPath(config);
-        const currentSpec = await readJson(specPath, null);
+        const currentSpec = yield* readJson(specPath, null);
         const remainingSpecs = (currentSpec?.services ?? []).filter(
           (entry) => !removeNames.has(entry.name),
         );
@@ -381,18 +395,22 @@ export async function stopServices({
           log(
             `Stopping ${ACTIVATOR_SERVICE_NAME} (PID ${activatorState.pid}) after removing [${[...removeNames].join(", ")}]...`,
           );
-          await stopProcessTree(activatorState.pid, "SIGTERM", 20_000);
-          await rm(activatorPidFilePath(config), {
-            force: true,
-          }).catch(() => {});
-          await rm(specPath, { force: true }).catch(() => {});
+          yield* stopProcessTree(activatorState.pid, "SIGTERM", 20_000);
+          yield* Effect.ignore(
+            io(() =>
+              rm(activatorPidFilePath(config), {
+                force: true,
+              }),
+            ),
+          );
+          yield* Effect.ignore(io(() => rm(specPath, { force: true })));
           log(`${ACTIVATOR_SERVICE_NAME} stopped.`);
         } else {
           const nextSpec = {
             ...currentSpec,
             services: remainingSpecs,
           };
-          await privateWrite(
+          yield* privateWrite(
             specPath,
             `${JSON.stringify(nextSpec, null, 2)}\n`,
           );
@@ -404,7 +422,7 @@ export async function stopServices({
           const deadline = Date.now() + 20_000;
           let confirmed = false;
           while (Date.now() < deadline) {
-            const state = await readActivatorState(config);
+            const state = yield* readActivatorState(config);
             if (
               state?.pid === activatorState.pid &&
               [...removeNames].every((name) => !state.services?.[name])
@@ -413,18 +431,24 @@ export async function stopServices({
               break;
             }
             if (!isPidAlive(activatorState.pid)) break;
-            await delay(100);
+            yield* Effect.sleep(100);
           }
           if (confirmed) {
             for (const name of removeNames) {
-              await rm(pidFilePath(config, name), {
-                force: true,
-              }).catch(() => {});
+              yield* Effect.ignore(
+                io(() =>
+                  rm(pidFilePath(config, name), {
+                    force: true,
+                  }),
+                ),
+              );
               log(`${name} stopped (removed from activator).`);
             }
           } else if (isPidAlive(activatorState.pid)) {
-            throw new Error(
-              `Timed out waiting for the activator to remove ${[...removeNames].join(", ")}.`,
+            return yield* Effect.fail(
+              new Error(
+                `Timed out waiting for the activator to remove ${[...removeNames].join(", ")}.`,
+              ),
             );
           }
         }
@@ -433,26 +457,26 @@ export async function stopServices({
   }
 
   for (const service of ordered) {
-    const record = await readServiceState(config, service.name);
+    const record = yield* readServiceState(config, service.name);
     if (!record) continue;
     if (Number.isInteger(record.supervisorPid)) {
       log(
         `Stopping ${service.name} (PID ${record.pid}, watchdog ${record.supervisorPid})...`,
       );
-      await stopProcessTree(record.supervisorPid, "SIGTERM");
+      yield* stopProcessTree(record.supervisorPid, "SIGTERM");
       if (isPidAlive(record.pid)) {
-        await stopProcessTree(record.pid, service.stopSignal ?? "SIGTERM");
+        yield* stopProcessTree(record.pid, service.stopSignal ?? "SIGTERM");
       }
     } else {
       log(`Stopping ${service.name} (PID ${record.pid})...`);
-      await stopProcessTree(record.pid, service.stopSignal ?? "SIGTERM");
+      yield* stopProcessTree(record.pid, service.stopSignal ?? "SIGTERM");
     }
-    await rm(pidFilePath(config, service.name), { force: true }).catch(
-      () => {},
+    yield* Effect.ignore(
+      io(() => rm(pidFilePath(config, service.name), { force: true })),
     );
-    await rm(watchdogSpecPath(config, service.name), { force: true }).catch(
-      () => {},
+    yield* Effect.ignore(
+      io(() => rm(watchdogSpecPath(config, service.name), { force: true })),
     );
     log(`${service.name} stopped.`);
   }
-}
+});

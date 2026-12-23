@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -5,7 +7,7 @@ import path from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { shellQuote } from "./exec.mjs";
-import { resolveInstalledBinaries } from "./services.mjs";
+import { resolveInstalledBinariesEffect } from "./services.mjs";
 
 const PGBACKREST_STANZA = "memex";
 
@@ -98,23 +100,27 @@ export function renderPgBackRestConfig(config) {
   ].join("\n");
 }
 
-async function writePgBackRestConfig(config) {
+const writePgBackRestConfig = Effect.fnUntraced(function* (config) {
   const configPath = resolvePgBackRestConfigPath(config);
   const content = renderPgBackRestConfig(config);
-  await mkdir(path.dirname(configPath), { recursive: true, mode: 0o750 });
-  await writeFile(configPath, content, { mode: 0o640 });
+  yield* io(() =>
+    mkdir(path.dirname(configPath), { recursive: true, mode: 0o750 }),
+  );
+  yield* io(() => writeFile(configPath, content, { mode: 0o640 }));
   return configPath;
-}
+});
 
-export async function preparePostgresBackupArgs(config) {
+export const preparePostgresBackupArgs = Effect.fnUntraced(function* (config) {
   const mode = getPitrMode(config);
   if (mode === "off") return [];
 
-  const configPath = await writePgBackRestConfig(config);
+  const configPath = yield* writePgBackRestConfig(config);
   if (mode === "restore") {
     if (!existsSync(path.join(config.pgDataDir, "PG_VERSION"))) {
-      throw new Error(
-        "Restore a base backup into the destination volume before starting PostgreSQL in restore mode.",
+      return yield* Effect.fail(
+        new Error(
+          "Restore a base backup into the destination volume before starting PostgreSQL in restore mode.",
+        ),
       );
     }
     return ["-c", "archive_mode=off", "-c", "hot_standby=on"];
@@ -124,8 +130,10 @@ export async function preparePostgresBackupArgs(config) {
     existsSync(path.join(config.pgDataDir, "recovery.signal")) ||
     existsSync(path.join(config.pgDataDir, "standby.signal"))
   ) {
-    throw new Error(
-      "Refusing archive mode on a recovery or standby volume (recovery.signal/standby.signal present). Use MEMEX_PITR_MODE=restore.",
+    return yield* Effect.fail(
+      new Error(
+        "Refusing archive mode on a recovery or standby volume (recovery.signal/standby.signal present). Use MEMEX_PITR_MODE=restore.",
+      ),
     );
   }
 
@@ -142,7 +150,7 @@ export async function preparePostgresBackupArgs(config) {
     "-c",
     `archive_command=${archiveBin} ${archiveConfig} --stanza=${PGBACKREST_STANZA} archive-push "%p"`,
   ];
-}
+});
 
 function decideBackupType(
   infoPayload,
@@ -200,40 +208,44 @@ function runCommand(command, args, { env = {}, capture = false, signal } = {}) {
   });
 }
 
-async function waitForPostgresReady(
+const waitForPostgresReady = Effect.fnUntraced(function* (
   config,
   { signal, timeoutMs = 120_000 } = {},
 ) {
-  const { resolveBin } = await resolveInstalledBinaries(config);
+  const { resolveBin } = yield* resolveInstalledBinariesEffect(config);
   const pgIsReadyBin =
-    (await resolveBin("postgres", "pg_isready", { optional: true })) ||
+    (yield* resolveBin("postgres", "pg_isready", { optional: true })) ||
     "pg_isready";
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (signal?.aborted) return false;
     try {
-      await runCommand(
-        pgIsReadyBin,
-        [
-          "-q",
-          "-h",
-          "127.0.0.1",
-          "-p",
-          String(config.ports.postgres),
-          "-U",
-          config.pgUser,
-          "-d",
-          config.pgDatabase,
-        ],
-        { capture: true, signal },
+      yield* guarded(
+        io(() =>
+          runCommand(
+            pgIsReadyBin,
+            [
+              "-q",
+              "-h",
+              "127.0.0.1",
+              "-p",
+              String(config.ports.postgres),
+              "-U",
+              config.pgUser,
+              "-d",
+              config.pgDatabase,
+            ],
+            { capture: true, signal },
+          ),
+        ),
       );
       return true;
     } catch {
-      await delay(2_000, undefined, { signal }).catch(() => {});
+      yield* io(() => delay(2_000, undefined, { signal }).catch(() => {}));
     }
   }
   return false;
-}
+});
 
 function buildPgBackRestEnv(config) {
   const env = {};
@@ -245,15 +257,17 @@ function buildPgBackRestEnv(config) {
   return env;
 }
 
-export async function runPgBackRestBackupOnce({
+export const runPgBackRestBackupOnce = Effect.fnUntraced(function* ({
   config,
   forceType = null,
   signal,
   log = (line) => process.stdout.write(`[launcher:backup] ${line}\n`),
 } = {}) {
   if (config.mode === "local") {
-    throw new Error(
-      "pgBackRest backups are cloud-only (railway and self-hosted modes). Localhost runs no backups.",
+    return yield* Effect.fail(
+      new Error(
+        "pgBackRest backups are cloud-only (railway and self-hosted modes). Localhost runs no backups.",
+      ),
     );
   }
 
@@ -263,35 +277,41 @@ export async function runPgBackRestBackupOnce({
     return { skipped: true, reason: `mode=${mode}` };
   }
 
-  const configPath = await writePgBackRestConfig(config);
+  const configPath = yield* writePgBackRestConfig(config);
   const pgBackRestBin = resolvePgBackRestBin(config);
   const env = buildPgBackRestEnv(config);
-  const ready = await waitForPostgresReady(config, { signal });
+  const ready = yield* waitForPostgresReady(config, { signal });
   if (!ready) {
-    throw new Error(
-      `Postgres did not become ready on 127.0.0.1:${config.ports.postgres} for pgBackRest.`,
+    return yield* Effect.fail(
+      new Error(
+        `Postgres did not become ready on 127.0.0.1:${config.ports.postgres} for pgBackRest.`,
+      ),
     );
   }
 
-  await runCommand(
-    pgBackRestBin,
-    ["--config", configPath, "--stanza", PGBACKREST_STANZA, "stanza-create"],
-    { env, signal },
+  yield* io(() =>
+    runCommand(
+      pgBackRestBin,
+      ["--config", configPath, "--stanza", PGBACKREST_STANZA, "stanza-create"],
+      { env, signal },
+    ),
   );
 
   let backupType = forceType;
   if (!backupType) {
-    const { stdout } = await runCommand(
-      pgBackRestBin,
-      [
-        "--config",
-        configPath,
-        "--stanza",
-        PGBACKREST_STANZA,
-        "--output=json",
-        "info",
-      ],
-      { env, capture: true, signal },
+    const { stdout } = yield* io(() =>
+      runCommand(
+        pgBackRestBin,
+        [
+          "--config",
+          configPath,
+          "--stanza",
+          PGBACKREST_STANZA,
+          "--output=json",
+          "info",
+        ],
+        { env, capture: true, signal },
+      ),
     );
     const parsed = JSON.parse(stdout);
     backupType = decideBackupType(parsed);
@@ -305,23 +325,25 @@ export async function runPgBackRestBackupOnce({
   log(
     `Starting pgBackRest ${backupType} backup for stanza "${PGBACKREST_STANZA}"...`,
   );
-  await runCommand(
-    pgBackRestBin,
-    [
-      "--config",
-      configPath,
-      "--stanza",
-      PGBACKREST_STANZA,
-      `--type=${backupType}`,
-      "backup",
-    ],
-    { env, signal },
+  yield* io(() =>
+    runCommand(
+      pgBackRestBin,
+      [
+        "--config",
+        configPath,
+        "--stanza",
+        PGBACKREST_STANZA,
+        `--type=${backupType}`,
+        "backup",
+      ],
+      { env, signal },
+    ),
   );
   log(`Completed pgBackRest ${backupType} backup.`);
   return { skipped: false, backupType };
-}
+});
 
-export async function runPgBackRestBackupLoop({
+export const runPgBackRestBackupLoop = Effect.fnUntraced(function* ({
   config,
   signal,
   log = (line) => process.stdout.write(`[launcher:backup] ${line}\n`),
@@ -336,14 +358,14 @@ export async function runPgBackRestBackupLoop({
     return;
   }
 
-  const configPath = await writePgBackRestConfig(config);
+  const configPath = yield* writePgBackRestConfig(config);
   const pgBackRestBin = resolvePgBackRestBin(config);
   const env = buildPgBackRestEnv(config);
 
   log("Waiting for Postgres before initializing pgBackRest stanza...");
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- signal.aborted changes asynchronously via AbortController while awaiting
   while (!signal?.aborted) {
-    if (await waitForPostgresReady(config, { signal, timeoutMs: 30_000 })) {
+    if (yield* waitForPostgresReady(config, { signal, timeoutMs: 30_000 })) {
       break;
     }
   }
@@ -352,16 +374,20 @@ export async function runPgBackRestBackupLoop({
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- signal.aborted changes asynchronously via AbortController while awaiting
   while (!signal?.aborted) {
     try {
-      await runCommand(
-        pgBackRestBin,
-        [
-          "--config",
-          configPath,
-          "--stanza",
-          PGBACKREST_STANZA,
-          "stanza-create",
-        ],
-        { env, signal },
+      yield* guarded(
+        io(() =>
+          runCommand(
+            pgBackRestBin,
+            [
+              "--config",
+              configPath,
+              "--stanza",
+              PGBACKREST_STANZA,
+              "stanza-create",
+            ],
+            { env, signal },
+          ),
+        ),
       );
       log(`pgBackRest stanza "${PGBACKREST_STANZA}" ready.`);
       break;
@@ -370,49 +396,65 @@ export async function runPgBackRestBackupLoop({
       log(
         `PITR stanza initialization failed (${error instanceof Error ? error.message : String(error)}). Retrying in 60s.`,
       );
-      await delay(RETRY_INTERVAL_MS, undefined, { signal }).catch(() => {});
+      yield* io(() =>
+        delay(RETRY_INTERVAL_MS, undefined, { signal }).catch(() => {}),
+      );
     }
   }
 
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- signal.aborted changes asynchronously via AbortController while awaiting
   while (!signal?.aborted) {
     try {
-      const { stdout } = await runCommand(
-        pgBackRestBin,
-        [
-          "--config",
-          configPath,
-          "--stanza",
-          PGBACKREST_STANZA,
-          "--output=json",
-          "info",
-        ],
-        { env, capture: true, signal },
+      const { stdout } = yield* guarded(
+        io(() =>
+          runCommand(
+            pgBackRestBin,
+            [
+              "--config",
+              configPath,
+              "--stanza",
+              PGBACKREST_STANZA,
+              "--output=json",
+              "info",
+            ],
+            { env, capture: true, signal },
+          ),
+        ),
       );
       const backupType = decideBackupType(JSON.parse(stdout));
       if (backupType !== "none") {
         log(`Running scheduled pgBackRest ${backupType} backup...`);
-        await runCommand(
-          pgBackRestBin,
-          [
-            "--config",
-            configPath,
-            "--stanza",
-            PGBACKREST_STANZA,
-            `--type=${backupType}`,
-            "backup",
-          ],
-          { env, signal },
+        yield* guarded(
+          io(() =>
+            runCommand(
+              pgBackRestBin,
+              [
+                "--config",
+                configPath,
+                "--stanza",
+                PGBACKREST_STANZA,
+                `--type=${backupType}`,
+                "backup",
+              ],
+              { env, signal },
+            ),
+          ),
         );
         log(`Scheduled pgBackRest ${backupType} backup succeeded.`);
       }
-      await delay(CHECK_INTERVAL_MS, undefined, { signal }).catch(() => {});
+      yield* guarded(
+        io(() =>
+          delay(CHECK_INTERVAL_MS, undefined, { signal }).catch(() => {}),
+        ),
+      );
     } catch (error) {
       if (signal?.aborted) return;
       log(
         `PITR backup check/run failed (${error instanceof Error ? error.message : String(error)}). Retrying in 60s.`,
       );
-      await delay(RETRY_INTERVAL_MS, undefined, { signal }).catch(() => {});
+      yield* io(() =>
+        delay(RETRY_INTERVAL_MS, undefined, { signal }).catch(() => {}),
+      );
     }
   }
-}
+});

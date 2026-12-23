@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { createHash, createHmac } from "node:crypto";
 import process from "node:process";
 
@@ -30,7 +32,7 @@ function unescapeXml(value) {
 }
 
 // Minimal AWS SigV4 path-style S3 client using Node built-ins only (no extra deps).
-async function s3Request({
+const s3Request = Effect.fnUntraced(function* ({
   endpoint,
   region = "us-east-1",
   accessKeyId,
@@ -103,20 +105,22 @@ async function s3Request({
   delete requestHeaders.host;
 
   const url = `${base.origin}${canonicalPath}${canonicalQuery ? `?${canonicalQuery}` : ""}`;
-  const response = await fetch(url, {
-    method,
-    headers: requestHeaders,
-    body: method === "GET" || method === "HEAD" ? undefined : payloadBuf,
-    signal: AbortSignal.timeout(120_000),
-  });
+  const response = yield* io((signal) =>
+    fetch(url, {
+      method,
+      headers: requestHeaders,
+      body: method === "GET" || method === "HEAD" ? undefined : payloadBuf,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+    }),
+  );
   return response;
-}
+});
 
-async function listS3Objects(s3Config) {
+const listS3Objects = Effect.fnUntraced(function* (s3Config) {
   const objects = [];
   let continuationToken = null;
   while (true) {
-    const res = await s3Request({
+    const res = yield* s3Request({
       ...s3Config,
       method: "GET",
       pathname: `/${encodeS3PathSegment(s3Config.bucket)}`,
@@ -128,10 +132,12 @@ async function listS3Objects(s3Config) {
           : {}),
       },
     });
-    const xml = await res.text();
+    const xml = yield* io(() => res.text());
     if (!res.ok) {
-      throw new Error(
-        `S3 ListObjectsV2 failed on ${s3Config.endpoint}/${s3Config.bucket} (${res.status}): ${xml.slice(0, 500)}`,
+      return yield* Effect.fail(
+        new Error(
+          `S3 ListObjectsV2 failed on ${s3Config.endpoint}/${s3Config.bucket} (${res.status}): ${xml.slice(0, 500)}`,
+        ),
       );
     }
     const contentBlocks = xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g);
@@ -154,59 +160,65 @@ async function listS3Objects(s3Config) {
     continuationToken = unescapeXml(nextMatch[1]);
   }
   return objects;
-}
+});
 
-async function ensureS3Bucket(s3Config) {
-  const head = await s3Request({
+const ensureS3Bucket = Effect.fnUntraced(function* (s3Config) {
+  const head = yield* s3Request({
     ...s3Config,
     method: "HEAD",
     pathname: `/${encodeS3PathSegment(s3Config.bucket)}`,
   });
   if (head.ok) return;
   if (head.status !== 404) {
-    const text = await head.text();
-    throw new Error(
-      `S3 HeadBucket failed on ${s3Config.endpoint}/${s3Config.bucket} (${head.status}): ${text.slice(0, 400)}`,
+    const text = yield* io(() => head.text());
+    return yield* Effect.fail(
+      new Error(
+        `S3 HeadBucket failed on ${s3Config.endpoint}/${s3Config.bucket} (${head.status}): ${text.slice(0, 400)}`,
+      ),
     );
   }
-  const create = await s3Request({
+  const create = yield* s3Request({
     ...s3Config,
     method: "PUT",
     pathname: `/${encodeS3PathSegment(s3Config.bucket)}`,
   });
   if (!create.ok && create.status !== 409) {
-    const text = await create.text();
-    throw new Error(
-      `S3 CreateBucket failed on ${s3Config.endpoint}/${s3Config.bucket} (${create.status}): ${text.slice(0, 400)}`,
+    const text = yield* io(() => create.text());
+    return yield* Effect.fail(
+      new Error(
+        `S3 CreateBucket failed on ${s3Config.endpoint}/${s3Config.bucket} (${create.status}): ${text.slice(0, 400)}`,
+      ),
     );
   }
-}
+});
 
-export async function copyS3Objects({
+export const copyS3Objects = Effect.fnUntraced(function* ({
   source,
   target,
   log = (line) => process.stdout.write(`[launcher:migrate] ${line}\n`),
 }) {
-  await ensureS3Bucket(target);
-  const items = await listS3Objects(source);
+  yield* ensureS3Bucket(target);
+  const items = yield* listS3Objects(source);
   log(
     `Found ${items.length} object(s) in source bucket "${source.bucket}" (${source.endpoint}).`,
   );
 
   const copied = [];
   for (const item of items) {
-    const getRes = await s3Request({
+    const getRes = yield* s3Request({
       ...source,
       method: "GET",
       pathname: `/${encodeS3PathSegment(source.bucket)}/${encodeS3Key(item.key)}`,
     });
     if (!getRes.ok) {
-      const errText = await getRes.text();
-      throw new Error(
-        `Failed to GET source object "${item.key}" (${getRes.status}): ${errText.slice(0, 400)}`,
+      const errText = yield* io(() => getRes.text());
+      return yield* Effect.fail(
+        new Error(
+          `Failed to GET source object "${item.key}" (${getRes.status}): ${errText.slice(0, 400)}`,
+        ),
       );
     }
-    const body = Buffer.from(await getRes.arrayBuffer());
+    const body = Buffer.from(yield* io(() => getRes.arrayBuffer()));
     const contentType =
       getRes.headers.get("content-type") || "application/octet-stream";
     const cacheControl = getRes.headers.get("cache-control") || "";
@@ -227,7 +239,7 @@ export async function copyS3Objects({
       }
     }
 
-    const putRes = await s3Request({
+    const putRes = yield* s3Request({
       ...target,
       method: "PUT",
       pathname: `/${encodeS3PathSegment(target.bucket)}/${encodeS3Key(item.key)}`,
@@ -235,9 +247,11 @@ export async function copyS3Objects({
       body,
     });
     if (!putRes.ok) {
-      const errText = await putRes.text();
-      throw new Error(
-        `Failed to PUT target object "${item.key}" (${putRes.status}): ${errText.slice(0, 400)}`,
+      const errText = yield* io(() => putRes.text());
+      return yield* Effect.fail(
+        new Error(
+          `Failed to PUT target object "${item.key}" (${putRes.status}): ${errText.slice(0, 400)}`,
+        ),
       );
     }
     copied.push({
@@ -249,17 +263,19 @@ export async function copyS3Objects({
   }
 
   // Count target objects and record headers from successful HEAD requests for up to five copies.
-  const targetItems = await listS3Objects(target);
+  const targetItems = yield* listS3Objects(target);
   const verifiedSamples = [];
   for (const entry of copied.slice(0, 5)) {
-    const headRes = await s3Request({
+    const headRes = yield* s3Request({
       ...target,
       method: "HEAD",
       pathname: `/${encodeS3PathSegment(target.bucket)}/${encodeS3Key(entry.key)}`,
     });
     if (!headRes.ok) {
-      throw new Error(
-        `Verification HEAD failed for target object "${entry.key}" (${headRes.status}).`,
+      return yield* Effect.fail(
+        new Error(
+          `Verification HEAD failed for target object "${entry.key}" (${headRes.status}).`,
+        ),
       );
     }
     verifiedSamples.push({
@@ -278,4 +294,4 @@ export async function copyS3Objects({
     targetCount: targetItems.length,
     verifiedSamples,
   };
-}
+});

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -20,60 +22,75 @@ export {
   buildLegacySingleService,
 } from "./legacy-services.mjs";
 
-export async function resolveInstalledBinaries(config) {
-  const manifest = await loadManifest();
-  const platform = detectPlatform();
+export const resolveInstalledBinariesEffect = Effect.fnUntraced(
+  function* (config) {
+    const manifest = yield* loadManifest();
+    const platform = detectPlatform();
 
-  const resolveBin = async (
-    programName,
-    binaryName,
-    { optional = false } = {},
-  ) => {
-    const entry = resolveProgramEntry(manifest, programName, platform);
-    const installed = await isProgramInstalled(config.cacheDir, entry);
-    if (!installed) {
-      if (optional) return null;
-      throw new Error(
-        `Program "${programName}" (${entry.version}) is not installed. Run: node server/launcher/cli.mjs install ${programName}`,
-      );
-    }
-    return programBinaryPath(config.cacheDir, entry, binaryName);
-  };
+    const resolveBin = Effect.fnUntraced(function* (
+      programName,
+      binaryName,
+      { optional = false } = {},
+    ) {
+      const entry = resolveProgramEntry(manifest, programName, platform);
+      const installed = yield* isProgramInstalled(config.cacheDir, entry);
+      if (!installed) {
+        if (optional) return null;
+        return yield* Effect.fail(
+          new Error(
+            `Program "${programName}" (${entry.version}) is not installed. Run: node server/launcher/cli.mjs install ${programName}`,
+          ),
+        );
+      }
+      return programBinaryPath(config.cacheDir, entry, binaryName);
+    });
 
-  return {
-    platform,
-    resolveBin,
-  };
+    return {
+      platform,
+      resolveBin,
+    };
+  },
+);
+export function resolveInstalledBinaries(config) {
+  return Effect.runPromise(
+    Effect.map(
+      resolveInstalledBinariesEffect(config),
+      ({ platform, resolveBin }) => ({
+        platform,
+        resolveBin: (...args) => Effect.runPromise(resolveBin(...args)),
+      }),
+    ),
+  );
 }
 
-export async function buildServiceRegistry(config) {
-  const { resolveBin } = await resolveInstalledBinaries(config);
+export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
+  const { resolveBin } = yield* resolveInstalledBinariesEffect(config);
 
-  const postgresBin = await resolveBin("postgres", "postgres", {
+  const postgresBin = yield* resolveBin("postgres", "postgres", {
     optional: true,
   });
-  const pgIsReadyBin = await resolveBin("postgres", "pg_isready", {
+  const pgIsReadyBin = yield* resolveBin("postgres", "pg_isready", {
     optional: true,
   });
-  const realtimeBin = await resolveBin("realtime", "realtime", {
+  const realtimeBin = yield* resolveBin("realtime", "realtime", {
     optional: true,
   });
-  const realtimeServerBin = await resolveBin("realtime", "server", {
+  const realtimeServerBin = yield* resolveBin("realtime", "server", {
     optional: true,
   });
-  const realtimePrepareBin = await resolveBin("realtime", "prepare", {
+  const realtimePrepareBin = yield* resolveBin("realtime", "prepare", {
     optional: true,
   });
-  const postgrestBin = await resolveBin("postgrest", "postgrest", {
+  const postgrestBin = yield* resolveBin("postgrest", "postgrest", {
     optional: true,
   });
-  const qdrantBin = await resolveBin("qdrant", "qdrant", { optional: true });
-  const caddyBin = await resolveBin("caddy", "caddy", { optional: true });
-  const versitygwBin = await resolveBin("versitygw", "versitygw", {
+  const qdrantBin = yield* resolveBin("qdrant", "qdrant", { optional: true });
+  const caddyBin = yield* resolveBin("caddy", "caddy", { optional: true });
+  const versitygwBin = yield* resolveBin("versitygw", "versitygw", {
     optional: true,
   });
-  const ffmpegBin = await resolveBin("ffmpeg", "ffmpeg", { optional: true });
-  const museBin = await resolveBin("muse", "muse", { optional: true });
+  const ffmpegBin = yield* resolveBin("ffmpeg", "ffmpeg", { optional: true });
+  const museBin = yield* resolveBin("muse", "muse", { optional: true });
 
   const requireBin = (value, programName) => {
     if (!value) {
@@ -223,52 +240,60 @@ export async function buildServiceRegistry(config) {
         BACKGROUND_WORKER_SERVICE_TOKEN: config.backgroundWorkerServiceToken,
         ...config.oauthEnv,
       },
-      async beforeStart() {
-        const entry = this.env?.MEMEX_CORE_FUNCTIONS_ENTRY;
-        if (
-          this.env?.MEMEX_CORE_ENABLE_FUNCTIONS !== "false" &&
-          entry &&
-          !existsSync(entry)
-        ) {
-          throw new Error(
-            `Compiled functions entrypoint not found at ${entry}. Run: node server/launcher/cli.mjs prepare`,
-          );
-        }
+      beforeStart() {
+        return Effect.gen({ self: this }, function* () {
+          const entry = this.env?.MEMEX_CORE_FUNCTIONS_ENTRY;
+          if (
+            this.env?.MEMEX_CORE_ENABLE_FUNCTIONS !== "false" &&
+            entry &&
+            !existsSync(entry)
+          ) {
+            return yield* Effect.fail(
+              new Error(
+                `Compiled functions entrypoint not found at ${entry}. Run: node server/launcher/cli.mjs prepare`,
+              ),
+            );
+          }
+        });
       },
-      async ready() {
-        const checks = [];
-        if (this.env?.MEMEX_CORE_ENABLE_AUTH !== "false") {
-          const port =
-            Number(this.env?.MEMEX_CORE_AUTH_PORT) || config.ports.auth;
-          checks.push(
-            httpReady(`http://127.0.0.1:${port}/api/v1/auth/healthz`),
-          );
-        }
-        if (this.env?.MEMEX_CORE_ENABLE_STORAGE !== "false") {
-          const port =
-            Number(this.env?.MEMEX_CORE_STORAGE_PORT) ||
-            config.ports.storageGateway;
-          checks.push(httpReady(`http://127.0.0.1:${port}/healthz`));
-        }
-        if (this.env?.MEMEX_CORE_ENABLE_FUNCTIONS !== "false") {
-          const alwaysOnPort =
-            Number(this.env?.MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT) ||
-            config.ports.functionsAlwaysOn;
-          const serverlessPort =
-            Number(this.env?.MEMEX_CORE_FUNCTIONS_SERVERLESS_PORT) ||
-            config.ports.functionsServerless;
-          checks.push(
-            httpReady(`http://127.0.0.1:${alwaysOnPort}/ping`),
-            httpReady(`http://127.0.0.1:${serverlessPort}/ping`),
-          );
-        }
-        if (this.env?.MEMEX_CORE_ENABLE_SERVER === "true") {
-          const serverPort =
-            Number(this.env?.MEMEX_CORE_SERVER_PORT) || config.ports.server;
-          checks.push(httpReady(`http://127.0.0.1:${serverPort}/healthz`));
-        }
-        const results = await Promise.all(checks);
-        return results.every(Boolean);
+      ready() {
+        return Effect.gen({ self: this }, function* () {
+          const checks = [];
+          if (this.env?.MEMEX_CORE_ENABLE_AUTH !== "false") {
+            const port =
+              Number(this.env?.MEMEX_CORE_AUTH_PORT) || config.ports.auth;
+            checks.push(
+              httpReady(`http://127.0.0.1:${port}/api/v1/auth/healthz`),
+            );
+          }
+          if (this.env?.MEMEX_CORE_ENABLE_STORAGE !== "false") {
+            const port =
+              Number(this.env?.MEMEX_CORE_STORAGE_PORT) ||
+              config.ports.storageGateway;
+            checks.push(httpReady(`http://127.0.0.1:${port}/healthz`));
+          }
+          if (this.env?.MEMEX_CORE_ENABLE_FUNCTIONS !== "false") {
+            const alwaysOnPort =
+              Number(this.env?.MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT) ||
+              config.ports.functionsAlwaysOn;
+            const serverlessPort =
+              Number(this.env?.MEMEX_CORE_FUNCTIONS_SERVERLESS_PORT) ||
+              config.ports.functionsServerless;
+            checks.push(
+              httpReady(`http://127.0.0.1:${alwaysOnPort}/ping`),
+              httpReady(`http://127.0.0.1:${serverlessPort}/ping`),
+            );
+          }
+          if (this.env?.MEMEX_CORE_ENABLE_SERVER === "true") {
+            const serverPort =
+              Number(this.env?.MEMEX_CORE_SERVER_PORT) || config.ports.server;
+            checks.push(httpReady(`http://127.0.0.1:${serverPort}/healthz`));
+          }
+          const results = yield* Effect.all(checks, {
+            concurrency: "unbounded",
+          });
+          return results.every(Boolean);
+        });
       },
     },
     {
@@ -307,8 +332,10 @@ export async function buildServiceRegistry(config) {
           config.env.SERVICE_ROLE_KEY_ASYMMETRIC?.trim() ||
           config.credentials.serviceKey,
       },
-      async beforeStart() {
-        requireBin(caddyBin, "caddy");
+      beforeStart() {
+        return Effect.sync(() => {
+          requireBin(caddyBin, "caddy");
+        });
       },
       ready: () =>
         httpReady(`http://127.0.0.1:${config.ports.gateway}/`, {
@@ -401,14 +428,20 @@ export async function buildServiceRegistry(config) {
             }
           : {}),
       },
-      async beforeStart() {
-        await mkdir(path.join(config.providerStateDir, "state"), {
-          recursive: true,
-          mode: 0o700,
-        });
-        await mkdir(path.join(config.providerStateDir, "workspaces"), {
-          recursive: true,
-          mode: 0o700,
+      beforeStart() {
+        return Effect.gen(function* () {
+          yield* io(() =>
+            mkdir(path.join(config.providerStateDir, "state"), {
+              recursive: true,
+              mode: 0o700,
+            }),
+          );
+          yield* io(() =>
+            mkdir(path.join(config.providerStateDir, "workspaces"), {
+              recursive: true,
+              mode: 0o700,
+            }),
+          );
         });
       },
       ready: () =>
@@ -417,5 +450,5 @@ export async function buildServiceRegistry(config) {
   ];
 
   const registry = new Map(services.map((service) => [service.name, service]));
-  return applyPerformanceSettings(registry, config);
-}
+  return yield* applyPerformanceSettings(registry, config);
+});

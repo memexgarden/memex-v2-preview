@@ -1,7 +1,8 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { setTimeout as delay } from "node:timers/promises";
 import { withoutInstallationAccess } from "./service-access.mjs";
 import { readJson } from "./config.mjs";
 
@@ -27,24 +28,28 @@ export function isPidAlive(pid) {
   }
 }
 
-export async function readServiceState(config, serviceName) {
-  const record = await readJson(pidFilePath(config, serviceName), null);
-  if (!record) return null;
-  const alive =
-    isPidAlive(record.pid) ||
-    (Number.isInteger(record.supervisorPid) &&
-      isPidAlive(record.supervisorPid));
-  if (!alive) {
-    await rm(pidFilePath(config, serviceName), { force: true }).catch(() => {});
-    await rm(watchdogSpecPath(config, serviceName), { force: true }).catch(
-      () => {},
-    );
-    return null;
-  }
-  return record;
-}
+export const readServiceState = Effect.fnUntraced(
+  function* (config, serviceName) {
+    const record = yield* readJson(pidFilePath(config, serviceName), null);
+    if (!record) return null;
+    const alive =
+      isPidAlive(record.pid) ||
+      (Number.isInteger(record.supervisorPid) &&
+        isPidAlive(record.supervisorPid));
+    if (!alive) {
+      yield* Effect.ignore(
+        io(() => rm(pidFilePath(config, serviceName), { force: true })),
+      );
+      yield* Effect.ignore(
+        io(() => rm(watchdogSpecPath(config, serviceName), { force: true })),
+      );
+      return null;
+    }
+    return record;
+  },
+);
 
-export async function waitForReady(
+export const waitForReady = Effect.fnUntraced(function* (
   service,
   { timeoutMs = 120_000, intervalMs = 500, isAlive = () => true } = {},
 ) {
@@ -52,21 +57,23 @@ export async function waitForReady(
   let lastError = null;
   while (Date.now() < deadline) {
     if (!isAlive()) {
-      throw new Error(
-        `Service "${service.name}" exited before becoming ready.`,
+      return yield* Effect.fail(
+        new Error(`Service "${service.name}" exited before becoming ready.`),
       );
     }
     try {
-      if ((await service.ready()) && isAlive()) return;
+      if ((yield* guarded(service.ready())) && isAlive()) return;
     } catch (error) {
       lastError = error;
     }
-    await delay(intervalMs);
+    yield* Effect.sleep(intervalMs);
   }
-  throw new Error(
-    `Service "${service.name}" did not become ready within ${timeoutMs}ms${lastError ? `: ${lastError.message}` : ""}`,
+  return yield* Effect.fail(
+    new Error(
+      `Service "${service.name}" did not become ready within ${timeoutMs}ms${lastError ? `: ${lastError.message}` : ""}`,
+    ),
   );
-}
+});
 
 export function resolveDependencyOrder(registry, requestedNames) {
   const visited = new Set();
@@ -114,7 +121,7 @@ export function buildChildEnv(serviceEnv) {
   return env;
 }
 
-export async function stopProcessTree(
+export const stopProcessTree = Effect.fnUntraced(function* (
   pid,
   signal = "SIGTERM",
   graceMs = 15_000,
@@ -135,13 +142,13 @@ export async function stopProcessTree(
   const deadline = Date.now() + graceMs;
   while (Date.now() < deadline) {
     if (!isPidAlive(pid)) return;
-    await delay(200);
+    yield* Effect.sleep(200);
   }
   if (!tryKill(-pid, "SIGKILL")) {
     tryKill(pid, "SIGKILL");
   }
   const killDeadline = Date.now() + 3_000;
   while (Date.now() < killDeadline && isPidAlive(pid)) {
-    await delay(100);
+    yield* Effect.sleep(100);
   }
-}
+});

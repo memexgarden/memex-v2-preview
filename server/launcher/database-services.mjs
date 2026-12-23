@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -9,48 +11,53 @@ import {
   realtimeReadyOnPort,
   restReadyOnPort,
 } from "./probes.mjs";
-import { makeSocketDir } from "./state-dirs.mjs";
+import { makeSocketDirEffect } from "./state-dirs.mjs";
 
-async function realtimeReady(config) {
+const realtimeReady = Effect.fnUntraced(function* (config) {
   if (config.mode === "railway") {
-    return httpReady(`http://127.0.0.1:${config.ports.realtime}/healthz`);
+    return yield* httpReady(
+      `http://127.0.0.1:${config.ports.realtime}/healthz`,
+    );
   }
   const tenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
-  return realtimeReadyOnPort({
+  return yield* realtimeReadyOnPort({
     port: config.ports.realtimeInternal,
     tenantName,
   });
-}
+});
 
-async function qdrantReady(config) {
-  return qdrantReadyOnPort({
+const qdrantReady = Effect.fnUntraced(function* (config) {
+  return yield* qdrantReadyOnPort({
     port: config.ports.qdrant,
     useTls: config.qdrantUseTls,
     certPath: config.qdrantCertPath,
     apiKey: config.credentials.qdrantApiKey,
   });
-}
+});
 
-async function pgIsReady(pgIsReadyBin, config) {
-  return new Promise((resolve) => {
-    const child = spawn(
-      pgIsReadyBin,
-      [
-        "-h",
-        config.pgHost,
-        "-p",
-        String(config.ports.postgres),
-        "-U",
-        config.pgUser,
-        "-d",
-        config.pgDatabase,
-      ],
-      { stdio: "ignore" },
-    );
-    child.once("error", () => resolve(false));
-    child.once("exit", (code) => resolve(code === 0));
-  });
-}
+const pgIsReady = Effect.fnUntraced(function* (pgIsReadyBin, config) {
+  return yield* io(
+    () =>
+      new Promise((resolve) => {
+        const child = spawn(
+          pgIsReadyBin,
+          [
+            "-h",
+            config.pgHost,
+            "-p",
+            String(config.ports.postgres),
+            "-U",
+            config.pgUser,
+            "-d",
+            config.pgDatabase,
+          ],
+          { stdio: "ignore" },
+        );
+        child.once("error", () => resolve(false));
+        child.once("exit", (code) => resolve(code === 0));
+      }),
+  );
+});
 
 function parseOptionalPositiveIntMb(env, key) {
   const raw = env?.[key]?.trim();
@@ -142,16 +149,21 @@ export function databaseServices({
       env: {
         PGDATA: config.pgDataDir,
       },
-      async beforeStart({ pgDataDir = config.pgDataDir } = {}) {
-        requireBin(postgresBin, "postgres");
-        if (!existsSync(path.join(pgDataDir, "PG_VERSION"))) {
-          throw new Error(
-            `Postgres data directory ${pgDataDir} is not initialized. Run: node server/launcher/cli.mjs prepare`,
-          );
-        }
-        await makeSocketDir(config.pgSocketDir);
+      beforeStart({ pgDataDir = config.pgDataDir } = {}) {
+        return Effect.gen(function* () {
+          requireBin(postgresBin, "postgres");
+          if (!existsSync(path.join(pgDataDir, "PG_VERSION"))) {
+            return yield* Effect.fail(
+              new Error(
+                `Postgres data directory ${pgDataDir} is not initialized. Run: node server/launcher/cli.mjs prepare`,
+              ),
+            );
+          }
+          yield* makeSocketDirEffect(config.pgSocketDir);
+        });
       },
-      ready: () => (pgIsReadyBin ? pgIsReady(pgIsReadyBin, config) : false),
+      ready: () =>
+        pgIsReadyBin ? pgIsReady(pgIsReadyBin, config) : Effect.succeed(false),
     },
     {
       name: "realtime",
@@ -212,12 +224,14 @@ export function databaseServices({
         ),
         NODE_BIN: config.nodeBin,
       },
-      async beforeStart() {
-        requireBin(realtimeBin, "realtime");
-        requireBin(realtimeServerBin, "realtime");
-        if (realtimeUsesCaddy) {
-          requireBin(caddyBin, "caddy");
-        }
+      beforeStart() {
+        return Effect.sync(() => {
+          requireBin(realtimeBin, "realtime");
+          requireBin(realtimeServerBin, "realtime");
+          if (realtimeUsesCaddy) {
+            requireBin(caddyBin, "caddy");
+          }
+        });
       },
       ready: () => realtimeReady(config),
     },
@@ -249,8 +263,10 @@ export function databaseServices({
         PGRST_ADMIN_SERVER_HOST: "127.0.0.1",
         PGRST_ADMIN_SERVER_PORT: String(config.ports.restAdmin),
       },
-      async beforeStart() {
-        requireBin(postgrestBin, "postgrest");
+      beforeStart() {
+        return Effect.sync(() => {
+          requireBin(postgrestBin, "postgrest");
+        });
       },
       ready: () => restReadyOnPort({ adminPort: config.ports.restAdmin }),
     },
@@ -282,9 +298,11 @@ export function databaseServices({
         QDRANT_DISABLE_STORAGE_MONITOR:
           config.env.QDRANT_DISABLE_STORAGE_MONITOR?.trim() || "false",
       },
-      async beforeStart() {
-        requireBin(qdrantBin, "qdrant");
-        await mkdir(config.qdrantDataDir, { recursive: true });
+      beforeStart() {
+        return Effect.gen(function* () {
+          requireBin(qdrantBin, "qdrant");
+          yield* io(() => mkdir(config.qdrantDataDir, { recursive: true }));
+        });
       },
       ready: () => qdrantReady(config),
     },
@@ -335,32 +353,40 @@ export function databaseServices({
             }
           : {}),
       },
-      async beforeStart() {
-        requireBin(versitygwBin, "versitygw");
-        if (config.objectStorage.backend === "posix") {
-          await mkdir(
-            path.join(
-              config.objectStorage.posix.dir,
-              config.objectStorage.bucket,
-            ),
-            { recursive: true, mode: 0o700 },
-          );
-          if (config.objectStorage.posix.sidecarDir) {
-            await mkdir(config.objectStorage.posix.sidecarDir, {
-              recursive: true,
-              mode: 0o700,
-            });
+      beforeStart() {
+        return Effect.gen(function* () {
+          requireBin(versitygwBin, "versitygw");
+          if (config.objectStorage.backend === "posix") {
+            yield* io(() =>
+              mkdir(
+                path.join(
+                  config.objectStorage.posix.dir,
+                  config.objectStorage.bucket,
+                ),
+                { recursive: true, mode: 0o700 },
+              ),
+            );
+            if (config.objectStorage.posix.sidecarDir) {
+              yield* io(() =>
+                mkdir(config.objectStorage.posix.sidecarDir, {
+                  recursive: true,
+                  mode: 0o700,
+                }),
+              );
+            }
+            return;
           }
-          return;
-        }
-        if (
-          !config.objectStorage.s3.accessKeyId ||
-          !config.objectStorage.s3.secretAccessKey
-        ) {
-          throw new Error(
-            "MEMEX_OBJECT_STORAGE_BACKEND=s3 requires MEMEX_OBJECT_STORAGE_S3_ACCESS_KEY_ID and MEMEX_OBJECT_STORAGE_S3_SECRET_ACCESS_KEY.",
-          );
-        }
+          if (
+            !config.objectStorage.s3.accessKeyId ||
+            !config.objectStorage.s3.secretAccessKey
+          ) {
+            return yield* Effect.fail(
+              new Error(
+                "MEMEX_OBJECT_STORAGE_BACKEND=s3 requires MEMEX_OBJECT_STORAGE_S3_ACCESS_KEY_ID and MEMEX_OBJECT_STORAGE_S3_SECRET_ACCESS_KEY.",
+              ),
+            );
+          }
+        });
       },
       ready: () =>
         objectStorageReadyOnPort({ port: config.ports.objectStorage }),

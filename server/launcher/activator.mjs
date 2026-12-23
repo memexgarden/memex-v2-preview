@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -136,13 +138,15 @@ function parseTopLevelIdleSleepMinutes(raw) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
-async function runActivatorProcess(specPath) {
-  let spec = JSON.parse(await readFile(specPath, "utf8"));
+const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
+  let spec = JSON.parse(yield* io(() => readFile(specPath, "utf8")));
   const initialServices = Array.isArray(spec.services) ? spec.services : [];
   let idleSleepMinutes = parseTopLevelIdleSleepMinutes(spec.idleSleepMinutes);
   if (initialServices.length === 0 && idleSleepMinutes <= 0) {
-    throw new Error(
-      `Activator requires positive integer idleSleepMinutes (got ${JSON.stringify(spec.idleSleepMinutes)})`,
+    return yield* Effect.fail(
+      new Error(
+        `Activator requires positive integer idleSleepMinutes (got ${JSON.stringify(spec.idleSleepMinutes)})`,
+      ),
     );
   }
   for (const serviceSpec of initialServices) {
@@ -151,14 +155,20 @@ async function runActivatorProcess(specPath) {
       idleSleepMinutes,
     );
     if (serviceIdle <= 0) {
-      throw new Error(
-        `Activator service "${serviceSpec?.name ?? "unknown"}" requires positive integer idleSleepMinutes (got ${JSON.stringify(serviceSpec?.idleSleepMinutes ?? spec.idleSleepMinutes)})`,
+      return yield* Effect.fail(
+        new Error(
+          `Activator service "${serviceSpec?.name ?? "unknown"}" requires positive integer idleSleepMinutes (got ${JSON.stringify(serviceSpec?.idleSleepMinutes ?? spec.idleSleepMinutes)})`,
+        ),
       );
     }
   }
 
-  await mkdir(path.dirname(spec.pidFile), { recursive: true, mode: 0o700 });
-  await mkdir(path.dirname(spec.logPath), { recursive: true, mode: 0o700 });
+  yield* io(() =>
+    mkdir(path.dirname(spec.pidFile), { recursive: true, mode: 0o700 }),
+  );
+  yield* io(() =>
+    mkdir(path.dirname(spec.logPath), { recursive: true, mode: 0o700 }),
+  );
 
   const startedAt = new Date().toISOString();
   const controllers = new Map();
@@ -183,7 +193,7 @@ async function runActivatorProcess(specPath) {
       services: servicesState,
     };
     stateWriteChain = stateWriteChain
-      .then(() => writeJsonAtomic(spec.pidFile, payload))
+      .then(() => Effect.runPromise(writeJsonAtomic(spec.pidFile, payload)))
       .catch((error) => {
         logError(`Failed to persist activator state ${spec.pidFile}`, error);
       });
@@ -208,74 +218,87 @@ async function runActivatorProcess(specPath) {
     );
   };
 
-  const shutdown = async (reason = "SIGTERM", exitCode = 0) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    ready = false;
-    logInfo(
-      `Received ${reason}; stopping ${controllers.size} managed service(s)...`,
+  const shutdown = (reason = "SIGTERM", exitCode = 0) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        ready = false;
+        logInfo(
+          `Received ${reason}; stopping ${controllers.size} managed service(s)...`,
+        );
+        yield* io(() =>
+          Promise.allSettled(
+            [...controllers.values()].map((controller) => controller.stop()),
+          ),
+        );
+        controllers.clear();
+        yield* io(() => stateWriteChain.catch(() => {}));
+        yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
+        yield* Effect.ignore(io(() => rm(specPath, { force: true })));
+        logInfo("Activator stopped cleanly.");
+        process.exit(exitCode);
+      }),
     );
-    await Promise.allSettled(
-      [...controllers.values()].map((controller) => controller.stop()),
-    );
-    controllers.clear();
-    await stateWriteChain.catch(() => {});
-    await rm(spec.pidFile, { force: true }).catch(() => {});
-    await rm(specPath, { force: true }).catch(() => {});
-    logInfo("Activator stopped cleanly.");
-    process.exit(exitCode);
-  };
 
   let reloadChain = Promise.resolve();
   const reloadFromSpec = () => {
     reloadChain = reloadChain
-      .then(async () => {
-        if (shuttingDown) return;
-        const nextSpec = JSON.parse(await readFile(specPath, "utf8"));
-        if (nextSpec.idleSleepMinutes !== undefined) {
-          const parsedTopLevel = Number(nextSpec.idleSleepMinutes);
-          if (Number.isInteger(parsedTopLevel) && parsedTopLevel >= 0) {
-            idleSleepMinutes = parsedTopLevel;
-          }
-        }
-        const nextByName = new Map(
-          (nextSpec.services ?? []).map((entry) => [entry.name, entry]),
-        );
-        for (const [name, controller] of controllers.entries()) {
-          if (!nextByName.has(name)) {
-            logInfo(`Reload: removing "${name}" from activator...`);
-            controllers.delete(name);
-            await controller.stop();
-          }
-        }
-        for (const [name, serviceSpec] of nextByName.entries()) {
-          const serviceIdle = resolveSpecIdleSleepMinutes(
-            serviceSpec,
-            idleSleepMinutes,
-          );
-          if (!controllers.has(name)) {
-            if (serviceIdle <= 0) {
-              logError(
-                `Reload: skipping "${name}" with invalid idleSleepMinutes (${JSON.stringify(serviceSpec?.idleSleepMinutes ?? nextSpec.idleSleepMinutes)})`,
-              );
-              continue;
+      .then(() =>
+        Effect.runPromise(
+          Effect.gen(function* () {
+            if (shuttingDown) return;
+            const nextSpec = JSON.parse(
+              yield* io(() => readFile(specPath, "utf8")),
+            );
+            if (nextSpec.idleSleepMinutes !== undefined) {
+              const parsedTopLevel = Number(nextSpec.idleSleepMinutes);
+              if (Number.isInteger(parsedTopLevel) && parsedTopLevel >= 0) {
+                idleSleepMinutes = parsedTopLevel;
+              }
             }
-            logInfo(`Reload: adding "${name}" to activator...`);
-            const controller = createController(serviceSpec);
-            await controller.arm();
-            controllers.set(name, controller);
-          } else if (serviceIdle > 0) {
-            controllers.get(name)?.updateIdleSleepMinutes?.(serviceIdle);
-          }
-        }
-        spec = nextSpec;
-        if (controllers.size === 0) {
-          logInfo("Reload left 0 managed services; shutting down activator.");
-          await shutdown("empty-reload", 0);
-          return;
-        }
-        await persistState();
-      })
+            const nextByName = new Map(
+              (nextSpec.services ?? []).map((entry) => [entry.name, entry]),
+            );
+            for (const [name, controller] of controllers.entries()) {
+              if (!nextByName.has(name)) {
+                logInfo(`Reload: removing "${name}" from activator...`);
+                controllers.delete(name);
+                yield* io(() => controller.stop());
+              }
+            }
+            for (const [name, serviceSpec] of nextByName.entries()) {
+              const serviceIdle = resolveSpecIdleSleepMinutes(
+                serviceSpec,
+                idleSleepMinutes,
+              );
+              if (!controllers.has(name)) {
+                if (serviceIdle <= 0) {
+                  logError(
+                    `Reload: skipping "${name}" with invalid idleSleepMinutes (${JSON.stringify(serviceSpec?.idleSleepMinutes ?? nextSpec.idleSleepMinutes)})`,
+                  );
+                  continue;
+                }
+                logInfo(`Reload: adding "${name}" to activator...`);
+                const controller = createController(serviceSpec);
+                yield* io(() => controller.arm());
+                controllers.set(name, controller);
+              } else if (serviceIdle > 0) {
+                controllers.get(name)?.updateIdleSleepMinutes?.(serviceIdle);
+              }
+            }
+            spec = nextSpec;
+            if (controllers.size === 0) {
+              logInfo(
+                "Reload left 0 managed services; shutting down activator.",
+              );
+              yield* io(() => shutdown("empty-reload", 0));
+              return;
+            }
+            yield* io(() => persistState());
+          }),
+        ),
+      )
       .catch((error) => {
         logError("Reload from spec failed", error);
       });
@@ -295,17 +318,17 @@ async function runActivatorProcess(specPath) {
   try {
     for (const serviceSpec of spec.services ?? []) {
       const controller = createController(serviceSpec);
-      await controller.arm();
+      yield* guarded(io(() => controller.arm()));
       controllers.set(serviceSpec.name, controller);
     }
   } catch (error) {
     logError("Activator startup failed while arming listeners", error);
-    await shutdown("startup-failure", 1);
+    yield* io(() => shutdown("startup-failure", 1));
     return;
   }
 
   ready = true;
-  await persistState();
+  yield* io(() => persistState());
   const serviceSummary = [...controllers.entries()]
     .map(([name, controller]) => {
       const minutes = controller.snapshot().idleSleepMinutes;
@@ -315,7 +338,7 @@ async function runActivatorProcess(specPath) {
   logInfo(
     `Activator ready (PID ${process.pid}, idleSleepMinutes=${idleSleepMinutes}, services=[${serviceSummary}]).`,
   );
-}
+});
 
 // True through a symlinked install root too (/opt/memex/current).
 const isEntrypoint = import.meta.main;
@@ -326,7 +349,7 @@ if (isEntrypoint) {
     process.stderr.write("Usage: node activator.mjs <spec.json>\n");
     process.exit(1);
   }
-  runActivatorProcess(specPathArg).catch((error) => {
+  Effect.runPromise(runActivatorProcess(specPathArg)).catch((error) => {
     logError("Fatal activator error", error);
     process.exit(1);
   });

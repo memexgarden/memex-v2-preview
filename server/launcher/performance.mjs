@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,15 +88,18 @@ const REALTIME_COMPACT_MEMORY_ENV = {
 
 const profilesCache = new Map();
 
-export async function loadPerformanceProfiles(
+export const loadPerformanceProfilesEffect = Effect.fnUntraced(function* (
   profilesPath = PERFORMANCE_PROFILES_PATH,
 ) {
   const resolved = path.resolve(profilesPath);
   if (!profilesCache.has(resolved)) {
-    const parsed = JSON.parse(await readFile(resolved, "utf8"));
+    const parsed = JSON.parse(yield* io(() => readFile(resolved, "utf8")));
     profilesCache.set(resolved, parsed);
   }
   return profilesCache.get(resolved);
+});
+export function loadPerformanceProfiles(profilesPath) {
+  return Effect.runPromise(loadPerformanceProfilesEffect(profilesPath));
 }
 
 export function sortServicesForRestart(serviceNames) {
@@ -171,12 +176,12 @@ function buildRealtimeErlAflags(existingErlAflags, schedulers) {
   return tokens.join(" ");
 }
 
-export async function buildPostgresPerformanceArgs(
+export const buildPostgresPerformanceArgs = Effect.fnUntraced(function* (
   baseArgs,
   config,
   { serviceEnv = null, profiles: providedProfiles = null } = {},
 ) {
-  const profiles = providedProfiles ?? (await loadPerformanceProfiles());
+  const profiles = providedProfiles ?? (yield* loadPerformanceProfilesEffect());
   const pgEnv = {
     ...(config?.env ?? {}),
     ...(serviceEnv ?? {}),
@@ -187,14 +192,14 @@ export async function buildPostgresPerformanceArgs(
     values: pgValues,
     isRailway: config?.mode === "railway",
   });
-}
+});
 
-export async function applyPerformanceSettings(
+export const applyPerformanceSettings = Effect.fnUntraced(function* (
   registry,
   config,
   providedProfiles = null,
 ) {
-  const profiles = providedProfiles ?? (await loadPerformanceProfiles());
+  const profiles = providedProfiles ?? (yield* loadPerformanceProfilesEffect());
 
   const getServicePerfEnv = (service) => ({
     ...(config?.env ?? {}),
@@ -204,7 +209,7 @@ export async function applyPerformanceSettings(
   // Postgres
   const postgres = registry.get("postgres");
   if (postgres) {
-    postgres.args = await buildPostgresPerformanceArgs(postgres.args, config, {
+    postgres.args = yield* buildPostgresPerformanceArgs(postgres.args, config, {
       serviceEnv: postgres.env,
       profiles,
     });
@@ -499,4 +504,4 @@ export async function applyPerformanceSettings(
   }
 
   return registry;
-}
+});

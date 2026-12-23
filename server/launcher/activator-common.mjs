@@ -1,7 +1,8 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { readFile, rename } from "node:fs/promises";
 import net from "node:net";
 import process from "node:process";
-import { setTimeout as delay } from "node:timers/promises";
 import { withoutInstallationAccess } from "./service-access.mjs";
 import { privateWrite } from "./config.mjs";
 import {
@@ -12,34 +13,40 @@ import {
 } from "./probes.mjs";
 import { isPidAlive } from "./activator-paths.mjs";
 
-export async function checkProxiedBackendReady(readyCheck) {
-  if (!readyCheck || typeof readyCheck !== "object") {
-    throw new Error("Missing readyCheck configuration for proxied service");
-  }
-  if (readyCheck.type === "qdrant") {
-    return qdrantReadyOnPort({
-      port: readyCheck.port,
-      useTls: Boolean(readyCheck.useTls),
-      certPath: readyCheck.certPath ?? "",
-      apiKey: readyCheck.apiKey ?? "",
-    });
-  }
-  if (readyCheck.type === "realtime") {
-    return realtimeReadyOnPort({
-      port: readyCheck.port,
-      tenantName: readyCheck.tenantName || "realtime-dev",
-    });
-  }
-  if (readyCheck.type === "rest") {
-    return restReadyOnPort({ adminPort: readyCheck.adminPort });
-  }
-  if (readyCheck.type === "object-storage") {
-    return objectStorageReadyOnPort({ port: readyCheck.port });
-  }
-  throw new Error(
-    `Unsupported proxied service readyCheck type: "${String(readyCheck.type)}"`,
-  );
-}
+export const checkProxiedBackendReady = Effect.fnUntraced(
+  function* (readyCheck) {
+    if (!readyCheck || typeof readyCheck !== "object") {
+      return yield* Effect.fail(
+        new Error("Missing readyCheck configuration for proxied service"),
+      );
+    }
+    if (readyCheck.type === "qdrant") {
+      return yield* qdrantReadyOnPort({
+        port: readyCheck.port,
+        useTls: Boolean(readyCheck.useTls),
+        certPath: readyCheck.certPath ?? "",
+        apiKey: readyCheck.apiKey ?? "",
+      });
+    }
+    if (readyCheck.type === "realtime") {
+      return yield* realtimeReadyOnPort({
+        port: readyCheck.port,
+        tenantName: readyCheck.tenantName || "realtime-dev",
+      });
+    }
+    if (readyCheck.type === "rest") {
+      return yield* restReadyOnPort({ adminPort: readyCheck.adminPort });
+    }
+    if (readyCheck.type === "object-storage") {
+      return yield* objectStorageReadyOnPort({ port: readyCheck.port });
+    }
+    return yield* Effect.fail(
+      new Error(
+        `Unsupported proxied service readyCheck type: "${String(readyCheck.type)}"`,
+      ),
+    );
+  },
+);
 
 export function resolveSpecIdleSleepMinutes(
   serviceSpec,
@@ -83,16 +90,19 @@ export function logError(message, error) {
   );
 }
 
-export async function readLogTail(logPath, maxLines = 25) {
+export const readLogTail = Effect.fnUntraced(function* (
+  logPath,
+  maxLines = 25,
+) {
   try {
-    const text = await readFile(logPath, "utf8");
+    const text = yield* guarded(io(() => readFile(logPath, "utf8")));
     return text.split(/\r?\n/).slice(-maxLines).join("\n").trim();
   } catch {
     return "";
   }
-}
+});
 
-export async function stopProcessGroup(
+export const stopProcessGroup = Effect.fnUntraced(function* (
   pid,
   signal = "SIGTERM",
   graceMs = 15_000,
@@ -112,16 +122,16 @@ export async function stopProcessGroup(
   const deadline = Date.now() + graceMs;
   while (Date.now() < deadline) {
     if (!isPidAlive(pid)) return;
-    await delay(150);
+    yield* Effect.sleep(150);
   }
   if (!tryKill(-pid, "SIGKILL")) {
     tryKill(pid, "SIGKILL");
   }
   const killDeadline = Date.now() + 3_000;
   while (Date.now() < killDeadline && isPidAlive(pid)) {
-    await delay(100);
+    yield* Effect.sleep(100);
   }
-}
+});
 
 export function isBenignSocketError(error) {
   const code = error && typeof error === "object" ? error.code : undefined;
@@ -144,11 +154,11 @@ export function closeSocketAfterFlush(socket) {
   socket.end();
 }
 
-export async function writeJsonAtomic(filePath, data) {
+export const writeJsonAtomic = Effect.fnUntraced(function* (filePath, data) {
   const tmpPath = `${filePath}.${process.pid}.tmp`;
-  await privateWrite(tmpPath, `${JSON.stringify(data, null, 2)}\n`);
-  await rename(tmpPath, filePath);
-}
+  yield* privateWrite(tmpPath, `${JSON.stringify(data, null, 2)}\n`);
+  yield* io(() => rename(tmpPath, filePath));
+});
 
 export function listenLoopback(port) {
   return new Promise((resolve, reject) => {
@@ -167,7 +177,7 @@ export function listenLoopback(port) {
   });
 }
 
-export async function waitForProxiedReady(
+export const waitForProxiedReady = Effect.fnUntraced(function* (
   spec,
   { timeoutMs = 120_000, intervalMs = 100, isAlive },
 ) {
@@ -175,18 +185,22 @@ export async function waitForProxiedReady(
   let lastError = null;
   while (Date.now() < deadline) {
     if (!isAlive()) {
-      throw new Error(
-        `Proxied service "${spec.name}" exited before becoming ready on 127.0.0.1:${spec.backendPort}.`,
+      return yield* Effect.fail(
+        new Error(
+          `Proxied service "${spec.name}" exited before becoming ready on 127.0.0.1:${spec.backendPort}.`,
+        ),
       );
     }
     try {
-      if (await checkProxiedBackendReady(spec.readyCheck)) return;
+      if (yield* guarded(checkProxiedBackendReady(spec.readyCheck))) return;
     } catch (error) {
       lastError = error;
     }
-    await delay(intervalMs);
+    yield* Effect.sleep(intervalMs);
   }
-  throw new Error(
-    `Proxied service "${spec.name}" did not become ready on 127.0.0.1:${spec.backendPort} within ${timeoutMs}ms${lastError ? `: ${lastError.message}` : ""}`,
+  return yield* Effect.fail(
+    new Error(
+      `Proxied service "${spec.name}" did not become ready on 127.0.0.1:${spec.backendPort} within ${timeoutMs}ms${lastError ? `: ${lastError.message}` : ""}`,
+    ),
   );
-}
+});

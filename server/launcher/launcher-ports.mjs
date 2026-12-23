@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import path from "node:path";
 import { readJson } from "./local-environment.mjs";
 
@@ -30,7 +31,7 @@ function resolvePort(env, envName, defaultBase, portOffset) {
   return port;
 }
 
-export async function resolveLauncherPorts({
+export const resolveLauncherPorts = Effect.fnUntraced(function* ({
   repoRoot,
   env,
   portOffsetOverride,
@@ -43,10 +44,10 @@ export async function resolveLauncherPorts({
     portOffset < 0 ||
     portOffset > 20000
   ) {
-    throw new Error(`Invalid port offset: ${portOffset}`);
+    return yield* Effect.fail(new Error(`Invalid port offset: ${portOffset}`));
   }
 
-  const localDbConfig = await readJson(
+  const localDbConfig = yield* readJson(
     path.join(repoRoot, "server/database/local.config.json"),
     {
       api: {
@@ -152,4 +153,4 @@ export async function resolveLauncherPorts({
   };
 
   return { localDbConfig, portOffset, ports };
-}
+});

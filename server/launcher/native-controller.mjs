@@ -1,9 +1,10 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import net from "node:net";
 import process from "node:process";
-import { setTimeout as delay } from "node:timers/promises";
 import { privateWrite } from "./config.mjs";
 import {
   resolveSpecIdleSleepMinutes,
@@ -55,19 +56,25 @@ export function createNativeServiceController(spec, ctx) {
     activeBridges.clear();
   };
 
-  const writeServicePidFile = async (childPid) => {
-    const record = {
-      name: spec.name,
-      pid: childPid,
-      activatorPid: process.pid,
-      port: spec.listenPort,
-      command: spec.command,
-      args: spec.args,
-      logPath: spec.logPath,
-      startedAt: new Date().toISOString(),
-    };
-    await privateWrite(spec.pidFile, `${JSON.stringify(record, null, 2)}\n`);
-  };
+  const writeServicePidFile = (childPid) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const record = {
+          name: spec.name,
+          pid: childPid,
+          activatorPid: process.pid,
+          port: spec.listenPort,
+          command: spec.command,
+          args: spec.args,
+          logPath: spec.logPath,
+          startedAt: new Date().toISOString(),
+        };
+        yield* privateWrite(
+          spec.pidFile,
+          `${JSON.stringify(record, null, 2)}\n`,
+        );
+      }),
+    );
 
   const handleConnection = (clientSocket) => {
     if (stopped || ctx.isShuttingDown()) {
@@ -188,7 +195,7 @@ export function createNativeServiceController(spec, ctx) {
           );
           void armWithRetry();
         } else {
-          void readLogTail(spec.logPath).then((tail) => {
+          void Effect.runPromise(readLogTail(spec.logPath)).then((tail) => {
             logError(
               `Native service "${spec.name}" (PID ${spawned.pid}) exited unexpectedly (code=${code}, signal=${signal})${tail ? `\n--- tail ${spec.logPath} ---\n${tail}` : ""}`,
             );
@@ -243,81 +250,94 @@ export function createNativeServiceController(spec, ctx) {
     clientSocket.resume();
   };
 
-  const arm = async () => {
-    if (stopped || ctx.isShuttingDown()) return;
-    const listeningServer = await listenLoopback(spec.listenPort);
-    const fd = listeningServer._handle?.fd;
-    if (!Number.isInteger(fd) || fd < 0) {
-      listeningServer.close();
-      throw new Error(
-        `Node did not expose a valid listening socket fd for "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
-      );
-    }
-    if (stopped || ctx.isShuttingDown()) {
-      listeningServer.close();
-      return;
-    }
-    server = listeningServer;
-    server.on("error", (error) => {
-      lastError = error.message;
-      logError(
-        `Listening socket error for native service "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
-        error,
-      );
-      ctx.persistState();
-    });
-    server.on("connection", handleConnection);
-    state = "sleeping";
-    lastError = null;
-    logInfo(
-      `Armed native service "${spec.name}" on 127.0.0.1:${spec.listenPort} (fd=${fd}).`,
+  const arm = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        if (stopped || ctx.isShuttingDown()) return;
+        const listeningServer = yield* io(() =>
+          listenLoopback(spec.listenPort),
+        );
+        const fd = listeningServer._handle?.fd;
+        if (!Number.isInteger(fd) || fd < 0) {
+          listeningServer.close();
+          return yield* Effect.fail(
+            new Error(
+              `Node did not expose a valid listening socket fd for "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
+            ),
+          );
+        }
+        if (stopped || ctx.isShuttingDown()) {
+          listeningServer.close();
+          return;
+        }
+        server = listeningServer;
+        server.on("error", (error) => {
+          lastError = error.message;
+          logError(
+            `Listening socket error for native service "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
+            error,
+          );
+          ctx.persistState();
+        });
+        server.on("connection", handleConnection);
+        state = "sleeping";
+        lastError = null;
+        logInfo(
+          `Armed native service "${spec.name}" on 127.0.0.1:${spec.listenPort} (fd=${fd}).`,
+        );
+        ctx.persistState();
+      }),
     );
-    ctx.persistState();
-  };
 
-  const armWithRetry = async () => {
-    const deadline = Date.now() + 5_000;
-    let attemptError = null;
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopped is mutated asynchronously by stop() while awaiting
-    while (!stopped && !ctx.isShuttingDown() && Date.now() < deadline) {
-      try {
-        await arm();
-        return;
-      } catch (error) {
-        attemptError = error;
-        if (error?.code !== "EADDRINUSE") break;
-        await delay(50);
-      }
-    }
-    if (stopped || ctx.isShuttingDown()) return;
-    lastError = `Failed to re-arm 127.0.0.1:${spec.listenPort}: ${attemptError?.message ?? "unknown error"}`;
-    state = "error";
-    logError(
-      `Failed to re-arm native service "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
-      attemptError,
+  const armWithRetry = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const deadline = Date.now() + 5_000;
+        let attemptError = null;
+        // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopped is mutated asynchronously by stop() while awaiting
+        while (!stopped && !ctx.isShuttingDown() && Date.now() < deadline) {
+          try {
+            yield* guarded(io(() => arm()));
+            return;
+          } catch (error) {
+            attemptError = error;
+            if (error?.code !== "EADDRINUSE") break;
+            yield* Effect.sleep(50);
+          }
+        }
+        if (stopped || ctx.isShuttingDown()) return;
+        lastError = `Failed to re-arm 127.0.0.1:${spec.listenPort}: ${attemptError?.message ?? "unknown error"}`;
+        state = "error";
+        logError(
+          `Failed to re-arm native service "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
+          attemptError,
+        );
+        ctx.persistState();
+      }),
     );
-    ctx.persistState();
-  };
 
-  const stop = async () => {
-    stopped = true;
-    destroyBridges();
-    if (server) {
-      const s = server;
-      server = null;
-      await new Promise((resolve) => s.close(() => resolve()));
-    }
-    const activeChild = child;
-    child = null;
-    if (activeChild && activeChild.exitCode === null) {
-      logInfo(
-        `Stopping native service "${spec.name}" (PID ${activeChild.pid})...`,
-      );
-      await stopProcessGroup(activeChild.pid, spec.stopSignal);
-    }
-    await rm(spec.pidFile, { force: true }).catch(() => {});
-    state = "stopped";
-  };
+  const stop = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        stopped = true;
+        destroyBridges();
+        if (server) {
+          const s = server;
+          server = null;
+          yield* io(() => new Promise((resolve) => s.close(() => resolve())));
+        }
+        const activeChild = child;
+        child = null;
+        if (activeChild && activeChild.exitCode === null) {
+          logInfo(
+            `Stopping native service "${spec.name}" (PID ${activeChild.pid})...`,
+          );
+          yield* stopProcessGroup(activeChild.pid, spec.stopSignal);
+        }
+        yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
+        state = "stopped";
+      }),
+    );
 
   return {
     name: spec.name,

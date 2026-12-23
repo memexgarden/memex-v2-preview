@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { httpReady } from "./probes.mjs";
@@ -80,12 +81,16 @@ export function buildLegacySingleService(name, config) {
         ...config.access[name],
         MEMEX_FUNCTIONS_TIER: tier,
       },
-      async beforeStart() {
-        if (!existsSync(functionsServerEntry)) {
-          throw new Error(
-            `Compiled functions entrypoint not found at ${functionsServerEntry}. Run: node server/launcher/cli.mjs prepare`,
-          );
-        }
+      beforeStart() {
+        return Effect.gen(function* () {
+          if (!existsSync(functionsServerEntry)) {
+            return yield* Effect.fail(
+              new Error(
+                `Compiled functions entrypoint not found at ${functionsServerEntry}. Run: node server/launcher/cli.mjs prepare`,
+              ),
+            );
+          }
+        });
       },
       ready: () => httpReady(`http://127.0.0.1:${port}/ping`),
     };

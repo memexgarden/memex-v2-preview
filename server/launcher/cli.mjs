@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { assertSafeLocalReset } from "./local-reset-safety.mjs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,9 +11,9 @@ import {
   runPgBackRestBackupLoop,
   runPgBackRestBackupOnce,
 } from "./backup.mjs";
-import { loadLauncherConfig, readJson } from "./config.mjs";
+import { loadLauncherConfigEffect, readJson } from "./config.mjs";
 import {
-  installPrograms,
+  installProgramsEffect,
   installSelfHostedNodeDependencies,
 } from "./installer.mjs";
 import { detectPlatform, loadManifest } from "./manifest.mjs";
@@ -26,53 +28,59 @@ import { runServiceCommand } from "./service-commands.mjs";
 
 const CLI_PATH = fileURLToPath(import.meta.url);
 
-async function withStartupLock(stateDir, fn) {
-  await mkdir(stateDir, { recursive: true, mode: 0o700 });
+const withStartupLock = Effect.fnUntraced(function* (stateDir, fn) {
+  yield* io(() => mkdir(stateDir, { recursive: true, mode: 0o700 }));
   const lockDir = path.join(stateDir, "startup.lock");
-  const temporaryLockDir = await mkdtemp(`${lockDir}-`);
-  try {
-    await writeFile(
-      path.join(temporaryLockDir, "owner.json"),
-      JSON.stringify({ pid: process.pid }),
-      { mode: 0o600 },
-    );
-    try {
-      // Rename replaces an empty directory but cannot replace a published lock.
-      await rename(temporaryLockDir, lockDir);
-    } catch (error) {
-      if (error?.code !== "EEXIST" && error?.code !== "ENOTEMPTY") {
-        throw error;
-      }
-      const owner = await readJson(path.join(lockDir, "owner.json"));
-      if (!Number.isInteger(owner?.pid) || owner.pid <= 0) {
-        throw new Error(
-          `Cannot determine who holds the backend setup lock at ${lockDir}.`,
-        );
-      }
-      let live = false;
+  const temporaryLockDir = yield* io(() => mkdtemp(`${lockDir}-`));
+  yield* Effect.ensuring(
+    Effect.gen(function* () {
+      yield* io(() =>
+        writeFile(
+          path.join(temporaryLockDir, "owner.json"),
+          JSON.stringify({ pid: process.pid }),
+          { mode: 0o600 },
+        ),
+      );
       try {
-        process.kill(owner.pid, 0);
-        live = true;
+        // Rename replaces an empty directory but cannot replace a published lock.
+        yield* guarded(io(() => rename(temporaryLockDir, lockDir)));
       } catch (error) {
-        if (error?.code !== "ESRCH") throw error;
+        if (error?.code !== "EEXIST" && error?.code !== "ENOTEMPTY") {
+          throw error;
+        }
+        const owner = yield* guarded(
+          readJson(path.join(lockDir, "owner.json")),
+        );
+        if (!Number.isInteger(owner?.pid) || owner.pid <= 0) {
+          throw new Error(
+            `Cannot determine who holds the backend setup lock at ${lockDir}.`,
+          );
+        }
+        let live = false;
+        try {
+          process.kill(owner.pid, 0);
+          live = true;
+        } catch (error) {
+          if (error?.code !== "ESRCH") throw error;
+        }
+        if (live) {
+          throw new Error(
+            `Backend setup is already running (PID ${owner.pid}).`,
+          );
+        }
+        yield* guarded(io(() => rm(lockDir, { recursive: true, force: true })));
+        yield* guarded(io(() => rename(temporaryLockDir, lockDir)));
       }
-      if (live) {
-        throw new Error(`Backend setup is already running (PID ${owner.pid}).`);
-      }
-      await rm(lockDir, { recursive: true, force: true });
-      await rename(temporaryLockDir, lockDir);
-    }
-  } finally {
-    await rm(temporaryLockDir, { recursive: true, force: true });
-  }
-  try {
-    return await fn();
-  } finally {
-    await rm(lockDir, { recursive: true, force: true }).catch(() => {});
-  }
-}
+    }),
+    io(() => rm(temporaryLockDir, { recursive: true, force: true })),
+  );
+  return yield* Effect.ensuring(
+    fn(),
+    io(() => rm(lockDir, { recursive: true, force: true }).catch(() => {})),
+  );
+});
 
-async function main() {
+const main = Effect.fnUntraced(function* () {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const [command, ...targets] = positionals;
 
@@ -83,7 +91,7 @@ async function main() {
 
   if (command === "manifest") {
     const platform = detectPlatform();
-    const manifest = await loadManifest();
+    const manifest = yield* loadManifest();
     process.stdout.write(
       `${JSON.stringify({ platform, ...manifest }, null, 2)}\n`,
     );
@@ -97,11 +105,13 @@ async function main() {
         : process.env.MEMEX_LAUNCHER_MODE ||
           (process.env.RAILWAY_SERVICE_ID ? "railway" : "local");
     if (mode !== "railway") {
-      throw new Error(
-        `setup command is only supported in --mode railway (got "${mode}"). For VPS setup, run client/touchpoints/self-hosting/setup/configure.mjs.`,
+      return yield* Effect.fail(
+        new Error(
+          `setup command is only supported in --mode railway (got "${mode}"). For VPS setup, run client/touchpoints/self-hosting/setup/configure.mjs.`,
+        ),
       );
     }
-    const summary = await runRailwaySetup({
+    const summary = yield* runRailwaySetup({
       env: process.env,
       skipDeploys: flags["skip-deploys"] === true,
     });
@@ -111,7 +121,7 @@ async function main() {
     return;
   }
 
-  const config = await loadLauncherConfig({
+  const config = yield* loadLauncherConfigEffect({
     repoRoot:
       typeof flags["repo-root"] === "string" ? flags["repo-root"] : undefined,
     mode:
@@ -206,7 +216,7 @@ async function main() {
           (binaryTargets.length === 0 || binaryTargets.includes("all"))));
 
     if (!wantsNodeDepsOnly && binaryTargets.length > 0) {
-      await installPrograms({
+      yield* installProgramsEffect({
         cacheDir: config.cacheDir,
         targets: binaryTargets,
         force: flags.force === true,
@@ -214,7 +224,7 @@ async function main() {
       });
     }
     if (wantsNodeDeps) {
-      await installSelfHostedNodeDependencies({
+      yield* installSelfHostedNodeDependencies({
         repoRoot: config.repoRoot,
         nodeBin: config.nodeBin,
         force: flags.force === true,
@@ -224,7 +234,7 @@ async function main() {
   }
 
   if (command === "prepare") {
-    await prepareStack({
+    yield* prepareStack({
       config,
       seed: flags["no-seed"] !== true && flags["skip-seed"] !== true,
       skipRealtime: flags["skip-realtime"] === true,
@@ -240,7 +250,7 @@ async function main() {
       return;
     }
     if (subcommand === "run") {
-      await runPgBackRestBackupOnce({
+      yield* runPgBackRestBackupOnce({
         config,
         forceType: typeof flags.type === "string" ? flags.type : null,
       });
@@ -251,19 +261,22 @@ async function main() {
       const onSig = () => controller.abort();
       process.once("SIGINT", onSig);
       process.once("SIGTERM", onSig);
-      try {
-        await runPgBackRestBackupLoop({
+      yield* Effect.ensuring(
+        runPgBackRestBackupLoop({
           config,
           signal: controller.signal,
-        });
-      } finally {
-        process.off("SIGINT", onSig);
-        process.off("SIGTERM", onSig);
-      }
+        }),
+        Effect.sync(() => {
+          process.off("SIGINT", onSig);
+          process.off("SIGTERM", onSig);
+        }),
+      );
       return;
     }
-    throw new Error(
-      "Usage: backup <run|loop|config> [--mode railway|self-hosted] [--type full|diff]",
+    return yield* Effect.fail(
+      new Error(
+        "Usage: backup <run|loop|config> [--mode railway|self-hosted] [--type full|diff]",
+      ),
     );
   }
 
@@ -291,7 +304,7 @@ async function main() {
           }
         : null;
 
-    const summary = await migrateFromCompose({
+    const summary = yield* migrateFromCompose({
       config,
       composeDir:
         typeof flags["compose-dir"] === "string" ? flags["compose-dir"] : null,
@@ -318,68 +331,75 @@ async function main() {
     if (command === "reset") {
       assertSafeLocalReset(config);
     }
-    await withStartupLock(config.stateDir, async () => {
-      if (command === "reset") {
-        const existingRegistry = await applyRuntimeModeOverrides(
-          await buildServiceRegistry(config),
-          config,
-        );
-        await stopServices({
-          config,
-          registry: existingRegistry,
+    yield* withStartupLock(
+      config.stateDir,
+      Effect.fnUntraced(function* () {
+        if (command === "reset") {
+          const existingRegistry = yield* applyRuntimeModeOverrides(
+            yield* buildServiceRegistry(config),
+            config,
+          );
+          yield* stopServices({
+            config,
+            registry: existingRegistry,
+            targets: ["all"],
+          });
+          yield* io(() =>
+            rm(config.pgDataDir, { recursive: true, force: true }),
+          );
+          yield* io(() =>
+            rm(path.join(config.stateDir, "migration-status.json"), {
+              force: true,
+            }),
+          );
+          process.stdout.write(
+            `[launcher] Local Postgres data at ${config.pgDataDir} removed (object-storage, Qdrant, and credentials retained); rebuilding local database...\n`,
+          );
+        }
+        yield* installProgramsEffect({
+          cacheDir: config.cacheDir,
           targets: ["all"],
+          force: flags.force === true,
+          includeOptional: flags["no-optional"] !== true,
         });
-        await rm(config.pgDataDir, { recursive: true, force: true });
-        await rm(path.join(config.stateDir, "migration-status.json"), {
-          force: true,
+        yield* prepareStack({
+          config,
+          seed: flags["no-seed"] !== true && flags["skip-seed"] !== true,
+          skipRealtime: flags["skip-realtime"] === true,
+          skipFunctionsBuild: flags["skip-functions-build"] === true,
         });
-        process.stdout.write(
-          `[launcher] Local Postgres data at ${config.pgDataDir} removed (object-storage, Qdrant, and credentials retained); rebuilding local database...\n`,
+        const readyRegistry = yield* applyRuntimeModeOverrides(
+          yield* buildServiceRegistry(config),
+          config,
         );
-      }
-      await installPrograms({
-        cacheDir: config.cacheDir,
-        targets: ["all"],
-        force: flags.force === true,
-        includeOptional: flags["no-optional"] !== true,
-      });
-      await prepareStack({
-        config,
-        seed: flags["no-seed"] !== true && flags["skip-seed"] !== true,
-        skipRealtime: flags["skip-realtime"] === true,
-        skipFunctionsBuild: flags["skip-functions-build"] === true,
-      });
-      const readyRegistry = await applyRuntimeModeOverrides(
-        await buildServiceRegistry(config),
-        config,
-      );
-      await startServices({
-        config,
-        registry: readyRegistry,
-        targets: ["all"],
-        foreground: false,
-        noDeps: false,
-      });
-      if (flags["no-seed"] !== true && flags["skip-seed"] !== true) {
-        await seedLocalDemoSearch(config);
-      }
-      process.stdout.write(
-        `[launcher] Memex native backend ready — Auth: :${config.ports.auth}, Server: :${config.ports.server}, Functions: :${config.ports.functionsAlwaysOn}/:${config.ports.functionsServerless}, Storage: :${config.ports.storageGateway}, REST/Realtime: :${config.ports.gateway}, Postgres: :${config.ports.postgres}, Object storage: :${config.ports.objectStorage}.\n`,
-      );
-    });
+        yield* startServices({
+          config,
+          registry: readyRegistry,
+          targets: ["all"],
+          foreground: false,
+          noDeps: false,
+        });
+        if (flags["no-seed"] !== true && flags["skip-seed"] !== true) {
+          yield* seedLocalDemoSearch(config);
+        }
+        process.stdout.write(
+          `[launcher] Memex native backend ready — Auth: :${config.ports.auth}, Server: :${config.ports.server}, Functions: :${config.ports.functionsAlwaysOn}/:${config.ports.functionsServerless}, Storage: :${config.ports.storageGateway}, REST/Realtime: :${config.ports.gateway}, Postgres: :${config.ports.postgres}, Object storage: :${config.ports.objectStorage}.\n`,
+        );
+      }),
+    );
     return;
   }
 
-  return runServiceCommand({
+  return yield* runServiceCommand({
     command,
     targets,
     flags,
     config,
     cliPath: CLI_PATH,
   });
-}
+});
 
-main().catch((error) => {
+Effect.runPromise(main()).catch((error) => {
   process.stderr.write(
     `[launcher] ${error instanceof Error ? error.message : String(error)}\n`,
   );
