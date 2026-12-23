@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ImageRenderProfileId } from "@app/common/features/image-support/utils/image-url";
 
 export interface ImageHttpFetchResult {
@@ -7,6 +8,6 @@ export interface ImageHttpFetchResult {
 
 export interface ImageHttpServiceInterface {
   getFetchUrl(url: string, profile?: ImageRenderProfileId): string;
-  assertCacheAccess(url: string): Promise<void>;
-  fetchImage(url: string): Promise<ImageHttpFetchResult>;
+  assertCacheAccess(url: string): Effect.Effect<void, unknown>;
+  fetchImage(url: string): Effect.Effect<ImageHttpFetchResult, unknown>;
 }
