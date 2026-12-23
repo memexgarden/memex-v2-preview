@@ -5,6 +5,7 @@ import type {
 } from "@app/common/features/prompt-templates/storage/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { PromptTemplateWriteResult } from "../logic/types";
 import {
   assignStoredTemplateIds,
   isDefaultTemplateId,
@@ -50,7 +51,7 @@ export function deleteStoredTemplate(
         promptTemplates.deletePromptTemplate(templateId, { collectionId }),
       catch: (error) => error,
     }).pipe(Effect.tap(noteMirrorSync));
-  const noteMirrorSync = (result: "saved" | "sync-failed") =>
+  const noteMirrorSync = (result: PromptTemplateWriteResult) =>
     Effect.sync(() => onMirrorSync(result === "sync-failed"));
 
   return Effect.uninterruptible(
