@@ -34,6 +34,31 @@ const result = await client.search({
 });
 ```
 
+## Cancel a request
+
+Pass a separate `AbortSignal` to each search or list request that you want
+to cancel independently. This works with `search`, `searchContent`,
+`getAvailablePlans` and `getAvailableTagNames`.
+
+```ts
+const controller = new AbortController();
+const pending = client.getAvailableTagNames({ signal: controller.signal });
+controller.abort();
+try {
+  await pending;
+} catch (error) {
+  if (error !== controller.signal.reason) throw error;
+}
+```
+
+The Promise rejects with the signal's reason. A custom `fetch` must honor
+`init.signal` through the response body read to stop network activity.
+The SDK stops waiting even if the host ignores the signal.
+
+An already aborted signal prevents a save, note or signup request from
+starting. After dispatch, the Promise reports the command's result even
+if the caller aborts.
+
 ## Auth
 
 For REST requests, Memex accepts:
