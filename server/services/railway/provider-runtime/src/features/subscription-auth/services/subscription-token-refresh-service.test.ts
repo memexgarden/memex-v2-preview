@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { readClaudeOAuthCredential } from "../../core/utils/native-home-bundle";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { ProcessExecutor } from "../../provider-execution/types";
 import { IncompleteSubscriptionCredentialError } from "../../provider-state/types";
@@ -11,15 +12,12 @@ const authFile = (accessToken: string) =>
   JSON.stringify({
     tokens: { access_token: accessToken, refresh_token: "refresh" },
   });
-const bundle = (content: string) =>
+const bundle = (content: string, path = "auth.json") =>
   JSON.stringify({
     version: 1,
-    files: [
-      { path: "auth.json", content: Buffer.from(content).toString("base64") },
-    ],
+    files: [{ path, content: Buffer.from(content).toString("base64") }],
   });
 
-/** A Codex process that writes `written` and then confirms the refresh. */
 function createService(written: string) {
   const homes: string[] = [];
   let cancelled = 0;
@@ -69,4 +67,57 @@ test("reports an incomplete Codex file and removes its home", async () => {
     IncompleteSubscriptionCredentialError,
   );
   expect(ended()).toEqual({ cancelled: 1, homeExists: [false] });
+});
+
+function refreshClaude(response: Response) {
+  const credential = bundle(
+    JSON.stringify({
+      claudeAiOauth: {
+        accessToken: "old",
+        refreshToken: "old-refresh",
+        expiresAt: 1,
+      },
+    }),
+    ".credentials.json",
+  );
+  return runRuntimeEffect(
+    new SubscriptionTokenRefreshService({
+      fetch: async () => response,
+    }).refresh({ provider: "claude", credential }),
+  );
+}
+
+test("puts the new Claude tokens in the credential", async () => {
+  const refreshed = await refreshClaude(
+    Response.json({
+      access_token: "new",
+      refresh_token: "new-refresh",
+      expires_in: 3600,
+    }),
+  );
+  expect(readClaudeOAuthCredential(refreshed)).toMatchObject({
+    accessToken: "new",
+    refreshToken: "new-refresh",
+  });
+});
+
+test.each([
+  {
+    name: "a refused Claude refresh",
+    response: () =>
+      Response.json(
+        { error: "invalid_grant", error_description: "Expired" },
+        { status: 400 },
+      ),
+    message:
+      "Claude OAuth token refresh failed (HTTP 400: invalid_grant - Expired)",
+  },
+  {
+    name: "a Claude answer without a token",
+    response: () => Response.json({ expires_in: 3600 }),
+    message:
+      "Claude OAuth token refresh returned an invalid credential payload",
+  },
+])("reports $name", async ({ response, message }) => {
+  await expect(refreshClaude(response())).rejects.toThrow(message);
 });
