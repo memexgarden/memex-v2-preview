@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import { MuseHost, museCommandId } from "../../core/utils/muse-host";
 import { getRecord, getString } from "../../core/utils/record-fields";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 import type {
   SubscriptionConnectionValidationServiceInterface,
@@ -28,63 +30,15 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
     if (!params.nativeHome)
       throw new Error("Subscription validation requires the credential owner");
     if (params.provider === "muse") {
-      const host = await MuseHost.open({
-        processes: this.deps.processes,
-        command: this.deps.commands.muse,
-        nativeHome: params.nativeHome,
-        signal: params.signal,
-        readOnly: true,
-      });
+      params.signal?.throwIfAborted();
       try {
-        const account = await host.request("account/read");
-        if (account.state !== "accountLogin")
-          throw new Error("Muse connection requires authentication");
-        // Exercise native authentication and refresh with a minimal real turn.
-        const session = await host.request("session/start", {
-          commandId: museCommandId(),
-          workspaceRoot: params.nativeHome,
-          providerId: "meta",
-          approvalMode: "denyUnmatched",
-        });
-        const sessionId = getString(getRecord(session.session), "sessionId");
-        if (!sessionId)
-          throw new Error("Muse validation did not create a session");
-        const completed = host.waitForNotification("turn/completed");
-        void completed.catch(() => undefined);
-        await host.request("turn/start", {
-          commandId: museCommandId(),
-          sessionId,
-          input: [
-            {
-              type: "text",
-              text: "Reply with OK. Do not use any tools.",
-            },
-          ],
-        });
-        const result = await Promise.race([
-          completed,
-          new Promise<never>((_resolve, reject) => {
-            const timer = setTimeout(
-              () => reject(new Error("Muse validation timed out")),
-              60_000,
-            );
-            timer.unref();
-            void completed
-              .finally(() => clearTimeout(timer))
-              .catch(() => undefined);
-          }),
-        ]);
-        if (result.terminal !== "completed") {
-          const error = getRecord(result.error);
-          throw new Error(
-            error.kind === "authRequired"
-              ? "Muse connection requires authentication"
-              : (getString(error, "message") ??
-                  "Muse subscription validation failed"),
-          );
-        }
-      } finally {
-        await host.close();
+        await runRuntimeEffect(
+          this.validateMuse(params.nativeHome, params.signal),
+          { signal: params.signal },
+        );
+      } catch (error) {
+        params.signal?.throwIfAborted();
+        throw error;
       }
       return;
     }
@@ -156,6 +110,65 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
       return;
     }
     throw new Error("Unsupported native subscription validation provider");
+  }
+
+  private validateMuse(
+    nativeHome: string,
+    signal: AbortSignal | undefined,
+  ): Effect.Effect<void, unknown> {
+    return Effect.scoped(
+      Effect.gen({ self: this }, function* () {
+        const host = yield* MuseHost.open({
+          processes: this.deps.processes,
+          command: this.deps.commands.muse,
+          nativeHome,
+          signal,
+          readOnly: true,
+        });
+        const account = yield* host.request("account/read");
+        if (account.state !== "accountLogin")
+          return yield* Effect.fail(
+            new Error("Muse connection requires authentication"),
+          );
+        // Exercise native authentication and refresh with a minimal real turn.
+        const session = yield* host.request("session/start", {
+          commandId: museCommandId(),
+          workspaceRoot: nativeHome,
+          providerId: "meta",
+          approvalMode: "denyUnmatched",
+        });
+        const sessionId = getString(getRecord(session.session), "sessionId");
+        if (!sessionId)
+          return yield* Effect.fail(
+            new Error("Muse validation did not create a session"),
+          );
+        const completed = host.expectNotification("turn/completed", {
+          timeoutMs: 60_000,
+          timeoutMessage: "Muse validation timed out",
+        });
+        yield* host.request("turn/start", {
+          commandId: museCommandId(),
+          sessionId,
+          input: [
+            {
+              type: "text",
+              text: "Reply with OK. Do not use any tools.",
+            },
+          ],
+        });
+        const result = yield* completed;
+        if (result.terminal === "completed") return;
+        const error = getRecord(result.error);
+        return yield* Effect.fail(
+          new Error(
+            error.kind === "authRequired"
+              ? "Muse connection requires authentication"
+              : (getString(error, "message") ??
+                  "Muse subscription validation failed"),
+          ),
+        );
+      }),
+    );
   }
 
   private async run(

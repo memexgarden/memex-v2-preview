@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { Deferred, Effect, Stream, type Scope } from "effect";
 import { getRecord, getString } from "../../core/utils/record-fields";
 import {
   MUSE_AUTH_FILE,
   type ProcessExecutor,
   type RuntimeProcessHandle,
 } from "../../provider-execution/types";
+import { sleepUnrefEffect } from "./runtime-scope";
 
 // MSP requires UUIDv7 command IDs, independently of JSON-RPC request IDs.
 export function museCommandId(): string {
@@ -46,23 +48,24 @@ export function museInitialize() {
   });
 }
 
-type PendingReply = {
-  resolve: (result: Record<string, unknown>) => void;
-  reject: (error: Error) => void;
-};
+type MuseRecord = Record<string, unknown>;
+type PendingReply = Deferred.Deferred<MuseRecord, Error>;
 
-/** Native MSP over stdio. The login coordinator stores the CLI home as an encrypted credential bundle. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/**
+ * Native MSP over stdio. The process belongs to the Effect scope that opened
+ * the host. The login coordinator stores the CLI home as an encrypted
+ * credential bundle.
+ */
 export class MuseHost {
   private readonly requests = new Map<string, PendingReply>();
-  private readonly notifications = new Map<string, Set<PendingReply>>();
-  private readonly reader: Promise<void>;
-  private stopped = false;
+  private readonly notifications = new Map<string, PendingReply>();
+  private readonly stopped = Deferred.makeUnsafe<never, Error>();
 
-  private constructor(private readonly handle: RuntimeProcessHandle) {
-    this.reader = this.read();
-  }
+  private constructor(private readonly handle: RuntimeProcessHandle) {}
 
-  static async open(params: {
+  static open(params: {
     processes: ProcessExecutor;
     command: string;
     nativeHome: string;
@@ -70,158 +73,199 @@ export class MuseHost {
     signal?: AbortSignal;
     readOnly?: boolean;
     onProcess?: (handle: RuntimeProcessHandle) => void;
-  }): Promise<MuseHost> {
-    const handle = await params.processes.start({
-      command: params.command,
-      args: [
-        "serve",
-        "--provider",
-        "meta",
-        ...(params.readOnly
-          ? ["--no-session-log", "--disable-shell", "--disable-write"]
-          : []),
-      ],
-      cwd: params.nativeHome,
-      env: museEnvironment(params.nativeHome),
-      secretEnv: params.apiKey ? { META_API_KEY: params.apiKey } : {},
-      signal: params.signal,
-    });
-    params.onProcess?.(handle);
-    const host = new MuseHost(handle);
-    try {
+  }): Effect.Effect<MuseHost, unknown, Scope.Scope> {
+    return Effect.gen(function* () {
+      const handle = yield* Effect.acquireRelease(
+        Effect.tryPromise({
+          try: () =>
+            params.processes.start({
+              command: params.command,
+              args: [
+                "serve",
+                "--provider",
+                "meta",
+                ...(params.readOnly
+                  ? ["--no-session-log", "--disable-shell", "--disable-write"]
+                  : []),
+              ],
+              cwd: params.nativeHome,
+              env: museEnvironment(params.nativeHome),
+              secretEnv: params.apiKey ? { META_API_KEY: params.apiKey } : {},
+              signal: params.signal,
+            }),
+          catch: (error) => error,
+        }),
+        (started) =>
+          Effect.promise(() => {
+            started.cancel();
+            // A failed exit must not replace the result of the session.
+            return started.wait().then(
+              () => undefined,
+              () => undefined,
+            );
+          }),
+      );
+      params.onProcess?.(handle);
+      const host = new MuseHost(handle);
+      yield* Effect.forkScoped(host.read());
       const initialize = museInitialize();
-      await host.request(initialize.method, initialize.params, initialize.id);
-      handle.write({ jsonrpc: "2.0", method: "initialized" });
+      yield* host.request(initialize.method, initialize.params, initialize.id);
+      yield* host.write({ jsonrpc: "2.0", method: "initialized" });
       return host;
-    } catch (error) {
-      await host.close();
-      throw error;
-    }
+    });
   }
 
-  async request(
+  request(
     method: string,
     params: unknown = {},
     id = museCommandId(),
-  ): Promise<Record<string, unknown>> {
-    if (this.stopped) throw new Error("Muse Code session host stopped");
-    const reply = new Promise<Record<string, unknown>>((resolve, reject) => {
-      this.requests.set(id, { resolve, reject });
-      this.handle.write(museRequest(id, method, params));
+  ): Effect.Effect<MuseRecord, unknown> {
+    return Effect.suspend(() => {
+      const reply = Deferred.makeUnsafe<MuseRecord, Error>();
+      this.requests.set(id, reply);
+      return this.write(museRequest(id, method, params)).pipe(
+        Effect.andThen(
+          this.waitFor(reply, {
+            timeoutMs: REQUEST_TIMEOUT_MS,
+            timeoutMessage: `Muse ${method} timed out`,
+          }),
+        ),
+        Effect.ensuring(Effect.sync(() => this.requests.delete(id))),
+      );
     });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        reply,
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`Muse ${method} timed out`)),
-            20_000,
-          );
-          timer.unref();
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-      this.requests.delete(id);
-    }
   }
 
-  async loginDevice(
+  /** Registers at once, because the notification can precede a response. */
+  expectNotification(
+    method: string,
+    timeout?: { timeoutMs: number; timeoutMessage: string },
+  ): Effect.Effect<MuseRecord, Error> {
+    const notification = Deferred.makeUnsafe<MuseRecord, Error>();
+    this.notifications.set(method, notification);
+    return this.waitFor(notification, timeout);
+  }
+
+  loginDevice(
     onVerification: (details: {
       verificationUrl: string;
       userCode: string;
     }) => void,
-  ): Promise<void> {
-    // Enroll before loginStart: completion may precede its response.
-    const completed = this.waitForNotification("account/loginCompleted");
-    void completed.catch(() => undefined);
-    const result = await this.request("account/loginStart", {
-      type: "deviceCode",
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const completed = this.expectNotification("account/loginCompleted");
+      const result = yield* this.request("account/loginStart", {
+        type: "deviceCode",
+      });
+      const verificationUrl = getString(result, "verificationUrl");
+      const userCode = getString(result, "userCode");
+      if (
+        !verificationUrl ||
+        !userCode ||
+        !URL.canParse(verificationUrl) ||
+        new URL(verificationUrl).protocol !== "https:"
+      )
+        return yield* Effect.fail(
+          new Error("Muse returned an invalid device sign-in response"),
+        );
+      yield* Effect.try({
+        try: () => onVerification({ verificationUrl, userCode }),
+        catch: (error) => error,
+      });
+      const outcome = yield* completed;
+      if (outcome.outcome !== "granted")
+        return yield* Effect.fail(
+          new Error(
+            getString(outcome, "message") ??
+              `Muse sign-in ${String(outcome.outcome)}`,
+          ),
+        );
+      const account = yield* this.request("account/read");
+      if (account.state !== "accountLogin")
+        return yield* Effect.fail(
+          new Error(
+            "Muse subscription login did not establish a browser session",
+          ),
+        );
     });
-    const verificationUrl = getString(result, "verificationUrl");
-    const userCode = getString(result, "userCode");
-    if (
-      !verificationUrl ||
-      !userCode ||
-      new URL(verificationUrl).protocol !== "https:"
-    )
-      throw new Error("Muse returned an invalid device sign-in response");
-    onVerification({ verificationUrl, userCode });
-    const outcome = await completed;
-    if (outcome.outcome !== "granted")
-      throw new Error(
-        getString(outcome, "message") ??
-          `Muse sign-in ${String(outcome.outcome)}`,
-      );
-    const account = await this.request("account/read");
-    if (account.state !== "accountLogin")
-      throw new Error(
-        "Muse subscription login did not establish a browser session",
-      );
   }
 
-  async waitForNotification(method: string): Promise<Record<string, unknown>> {
-    if (this.stopped) throw new Error("Muse Code session host stopped");
-    return new Promise((resolve, reject) => {
-      const listeners = this.notifications.get(method) ?? new Set();
-      listeners.add({ resolve, reject });
-      this.notifications.set(method, listeners);
+  private write(message: unknown): Effect.Effect<void, unknown> {
+    return Effect.try({
+      try: () => this.handle.write(message),
+      catch: (error) => error,
     });
   }
 
-  async close(): Promise<void> {
-    this.handle.cancel();
-    await this.handle.wait();
-    await this.reader;
+  private waitFor(
+    reply: PendingReply,
+    timeout?: { timeoutMs: number; timeoutMessage: string },
+  ): Effect.Effect<MuseRecord, Error> {
+    return Effect.raceAllFirst([
+      Deferred.await(reply),
+      Deferred.await(this.stopped),
+      ...(timeout
+        ? [
+            sleepUnrefEffect(timeout.timeoutMs).pipe(
+              Effect.andThen(Effect.fail(new Error(timeout.timeoutMessage))),
+            ),
+          ]
+        : []),
+    ]);
   }
 
-  private async read(): Promise<void> {
+  private read(): Effect.Effect<void> {
+    return Stream.fromAsyncIterable(this.handle.output, (error) => error).pipe(
+      Stream.runForEach((output) =>
+        Effect.sync(() => {
+          if (output.channel === "stdout") this.receive(output.line);
+        }),
+      ),
+      Effect.ignore,
+      Effect.ensuring(
+        Effect.sync(() =>
+          Deferred.doneUnsafe(
+            this.stopped,
+            Effect.fail(new Error("Muse Code session host stopped")),
+          ),
+        ),
+      ),
+    );
+  }
+
+  private receive(line: string): void {
+    let value: unknown;
     try {
-      for await (const output of this.handle.output) {
-        if (output.channel !== "stdout") continue;
-        let value: unknown;
-        try {
-          value = JSON.parse(output.line);
-        } catch {
-          continue;
-        }
-        const frame = getRecord(value);
-        const pending =
-          typeof frame.id === "string"
-            ? this.requests.get(frame.id)
-            : undefined;
-        if (pending) {
-          this.requests.delete(frame.id as string);
-          const error = getRecord(frame.error);
-          if (frame.error) {
-            pending.reject(
-              new Error(
-                error.code === -32601
-                  ? "This Muse Code runtime does not support the requested session API. Upgrade Muse Code."
-                  : (getString(error, "message") ??
-                      "Muse rejected the session request"),
-              ),
-            );
-          } else {
-            pending.resolve(getRecord(frame.result));
-          }
-        }
-        const method = getString(frame, "method");
-        if (method) {
-          for (const listener of this.notifications.get(method) ?? [])
-            listener.resolve(getRecord(frame.params));
-          this.notifications.delete(method);
-        }
-      }
-    } finally {
-      this.stopped = true;
-      const error = new Error("Muse Code session host stopped");
-      for (const pending of this.requests.values()) pending.reject(error);
-      for (const listeners of this.notifications.values())
-        for (const listener of listeners) listener.reject(error);
-      this.requests.clear();
-      this.notifications.clear();
+      value = JSON.parse(line);
+    } catch {
+      return;
+    }
+    const frame = getRecord(value);
+    const pending =
+      typeof frame.id === "string" ? this.requests.get(frame.id) : undefined;
+    if (pending) {
+      Deferred.doneUnsafe(
+        pending,
+        frame.error
+          ? Effect.fail(museRequestError(getRecord(frame.error)))
+          : Effect.succeed(getRecord(frame.result)),
+      );
+    }
+    const method = getString(frame, "method");
+    const notification = method ? this.notifications.get(method) : undefined;
+    if (method && notification) {
+      this.notifications.delete(method);
+      Deferred.doneUnsafe(
+        notification,
+        Effect.succeed(getRecord(frame.params)),
+      );
     }
   }
+}
+
+function museRequestError(error: MuseRecord): Error {
+  return new Error(
+    error.code === -32601
+      ? "This Muse Code runtime does not support the requested session API. Upgrade Muse Code."
+      : (getString(error, "message") ?? "Muse rejected the session request"),
+  );
 }
