@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchBackgroundRemoteInterface } from "../logic/types";
@@ -69,23 +71,36 @@ export const createSharedLinkRequests = (deps: {
     deps.services.cloudFunctions.callFunction("resolve-shared-invite", params),
   getSharedResource: async (params) =>
     deps.services.cloudFunctions.callFunction("get-shared-resource", params),
-  executeSharedSearch: async (params, signal) => {
-    const [user, response] = await Promise.all([
-      deps.services.auth.getCurrentUser(),
-      deps.services.cloudFunctions.callFunction(
-        "execute-shared-search",
-        params,
-        { signal },
+  executeSharedSearch: (params, signal) =>
+    runRpcRead(
+      Effect.all(
+        [
+          Effect.tryPromise({
+            try: () => deps.services.auth.getCurrentUser(),
+            catch: (error) => error,
+          }),
+          Effect.tryPromise({
+            try: (requestSignal) =>
+              deps.services.cloudFunctions.callFunction(
+                "execute-shared-search",
+                params,
+                { signal: requestSignal },
+              ),
+            catch: (error) => error,
+          }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map(([user, response]) => ({
+          ...response,
+          referencedTags: hydrateCompactTagEntities(
+            response.referencedTags,
+            user?.uid,
+          ),
+        })),
       ),
-    ]);
-    return {
-      ...response,
-      referencedTags: hydrateCompactTagEntities(
-        response.referencedTags,
-        user?.uid,
-      ),
-    };
-  },
+      signal,
+    ),
   getSharedSearchScope: async (params) =>
     deps.services.cloudFunctions.callFunction(
       "get-shared-search-scope",

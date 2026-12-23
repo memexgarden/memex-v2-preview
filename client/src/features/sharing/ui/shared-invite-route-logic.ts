@@ -317,8 +317,12 @@ export class SharedInviteRouteLogic extends Logic<
         buildAuthRedirectPath({ pathname, search: searchString }),
       );
     }
-    return cacheRead(() =>
-      this.deps.auth.ensureAnonymousUserForSharedInvite({ key }),
+    // The claim is a write, so a closed page or a new key does not stop it.
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => this.deps.auth.ensureAnonymousUserForSharedInvite({ key }),
+        catch: (error) => error,
+      }),
     ).pipe(
       Effect.map((claimed) =>
         buildResolvedSharedInvitePath({
@@ -342,9 +346,13 @@ export class SharedInviteRouteLogic extends Logic<
         });
       }
 
-      // A submitted claim finishes after the page closes, so it takes no signal.
-      const claimed = yield* cacheRead(() =>
-        search.claimSharedResourceInvite({ inviteId: resolved.inviteId }),
+      // The claim is a write, so a closed page or a new key does not stop it.
+      const claimed = yield* Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () =>
+            search.claimSharedResourceInvite({ inviteId: resolved.inviteId }),
+          catch: (error) => error,
+        }),
       );
       const claimedResource = yield* cacheRead(() =>
         search.getSharedResource({
