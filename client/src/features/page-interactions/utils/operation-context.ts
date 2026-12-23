@@ -21,6 +21,11 @@ export interface PageInteractionsBackgroundDeps extends BackgroundModuleDeps {
       annotationId: string;
       savedAt: number;
     }): Effect.Effect<void, unknown>;
+    removeDeletedDrafts(params: {
+      userId: string;
+      annotationIds: string[];
+      pageId?: string;
+    }): Effect.Effect<void, unknown>;
   };
   browser: PageInteractionsBrowserServiceInterface;
   recentlyUsedTagsStorage: RecentlyUsedTagsStorageInterface;

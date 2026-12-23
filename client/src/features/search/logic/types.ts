@@ -142,6 +142,7 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   ): Promise<ResolveSharedInviteOutput>;
   executeSharedSearch(
     params: ExecuteSharedSearchInput,
+    options?: RpcCallOptions,
   ): Promise<ExecuteSharedSearchOutput>;
   getSharedResource(
     params: GetSharedResourceInput,
@@ -151,18 +152,23 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   ): Promise<GetSharedSearchScopeOutput>;
   listSharedLibraryEntryLinks(
     params: ListSharedLibraryEntryLinksInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedLibraryEntryLinksOutput>;
   listSharedNoteSourcesForContent(
     params: ListSharedNoteSourcesForContentInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedNoteSourcesForContentOutput>;
   listSharedResourceGrants(
     params: ListSharedResourceGrantsInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedResourceGrantsOutput>;
   listSharedSearchLinks(
     params: ListSharedSearchLinksInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedSearchLinksOutput>;
   listVisitedSharedSearchLinks(
     params: ListVisitedSharedSearchLinksInput,
+    options?: RpcCallOptions,
   ): Promise<ListVisitedSharedSearchLinksOutput>;
   deleteSharedSearchLink(
     params: DeleteSharedSearchLinkInput,
@@ -191,9 +197,15 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   createView(params: CreateViewInput): Promise<CreateViewOutput>;
   updateView(params: UpdateViewInput): Promise<UpdateViewOutput>;
   deleteView(params: DeleteViewInput): Promise<DeleteViewOutput>;
-  getView(params: GetViewInput): Promise<GetViewOutput>;
+  getView(
+    params: GetViewInput,
+    options?: RpcCallOptions,
+  ): Promise<GetViewOutput>;
   joinView(params: JoinViewInput): Promise<JoinViewOutput>;
-  listViews(params: ListViewsInput): Promise<ListViewsOutput>;
+  listViews(
+    params: ListViewsInput,
+    options?: RpcCallOptions,
+  ): Promise<ListViewsOutput>;
   shareView(params: ShareViewInput): Promise<ShareViewOutput>;
   deleteSharedViewLink(
     params: DeleteSharedViewLinkInput,

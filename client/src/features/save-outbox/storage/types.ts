@@ -42,7 +42,8 @@ export interface SaveOutboxStorageInterface {
   listAnnotationRequests(params: {
     userId: string;
     publicOrigin: string;
-    annotationId: string;
+    /** Without it, the result has the saves of all notes. */
+    annotationId?: string;
   }): Effect.Effect<QueuedSaveRequest[], unknown>;
   enqueueSaveRequest(
     params: EnqueueSaveRequestParams,

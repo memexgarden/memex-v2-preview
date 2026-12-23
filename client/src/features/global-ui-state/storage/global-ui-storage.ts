@@ -100,12 +100,40 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     });
   }
 
+  removeDeletedDrafts(params: {
+    userId: string;
+    annotationIds: string[];
+    pageId?: string;
+  }): Effect.Effect<void, unknown> {
+    const { userId, annotationIds, pageId } = params;
+    return this.withDraftLock(
+      Effect.gen({ self: this }, function* () {
+        const drafts = yield* this.drafts();
+        const kept = drafts.filter(
+          (entry) =>
+            entry.noteEntity.user_id !== userId ||
+            !(
+              annotationIds.includes(entry.annotationId) ||
+              (pageId !== undefined &&
+                (entry.targetContentId === pageId ||
+                  entry.relatedContentIds?.includes(pageId)))
+            ),
+        );
+        if (kept.length < drafts.length) yield* this.storeDrafts(kept);
+      }),
+    );
+  }
+
   setUnsavedAnnotationSaves(
     value: UnsavedAnnotationSavesUpdate,
   ): Effect.Effect<void, unknown> {
+    return this.withDraftLock(this.mergeDrafts(value));
+  }
+
+  private withDraftLock(work: Effect.Effect<void, unknown>) {
     return Effect.acquireUseRelease(
       this.lockDrafts(),
-      () => Effect.uninterruptible(this.mergeDrafts(value)),
+      () => Effect.uninterruptible(work),
       (release) => Effect.sync(release),
     );
   }
@@ -141,14 +169,18 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
         if (!change.remove && others.some(isSameNote)) return;
         entries = change.remove ? others : [value.entries[0], ...others];
       }
-      yield* attempt(() =>
-        entries.length === 0
-          ? this.clearUnsavedAnnotationSaves()
-          : this.deps.storage.set({
-              [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: { entries },
-            }),
-      );
+      yield* this.storeDrafts(entries);
     });
+  }
+
+  private storeDrafts(entries: Draft[]): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      entries.length === 0
+        ? this.clearUnsavedAnnotationSaves()
+        : this.deps.storage.set({
+            [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: { entries },
+          }),
+    );
   }
 
   clearUnsavedAnnotationSaves(): Promise<void> {
