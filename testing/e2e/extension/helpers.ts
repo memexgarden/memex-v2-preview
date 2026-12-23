@@ -120,7 +120,38 @@ export class ExtensionHarness {
    */
   async openPage(browser: Browser, path: string): Promise<void> {
     const url = this.url(path);
-    // Find the active tab's DevTools target by a unique title.
+    const tab = await this.blankTab(browser);
+    await cdpSend(tab.webSocketDebuggerUrl, "Page.navigate", { url });
+    await browser.waitForURL(url);
+  }
+
+  /**
+   * Makes the active tab fail each read of one file of the extension, as a
+   * broken install would (prerequisite for the failure cases). It lasts, also
+   * over navigations of the tab, until `restore()`.
+   */
+  async failExtensionFile(
+    browser: Browser,
+    path: string,
+  ): Promise<{ restore(): void }> {
+    const tab = await this.blankTab(browser);
+    const session = await CdpConnection.open(tab.webSocketDebuggerUrl);
+    session.onEvent<{ requestId: string }>(
+      "Fetch.requestPaused",
+      ({ requestId }) =>
+        void session.send("Fetch.failRequest", {
+          requestId,
+          errorReason: "Failed",
+        }),
+    );
+    await session.send("Fetch.enable", {
+      patterns: [{ urlPattern: this.url(path) }],
+    });
+    return { restore: () => session.close() };
+  }
+
+  /** Empties the active tab and finds its DevTools target by a unique title. */
+  private async blankTab(browser: Browser): Promise<CdpTargetInfo> {
     await browser.goto("about:blank");
     const marker = `memex-e2e-tab-${randomUUID()}`;
     await browser.evaluate((title: string) => {
@@ -128,7 +159,7 @@ export class ExtensionHarness {
       return true;
     }, marker);
     const port = await this.devToolsPort();
-    const tab = await waitFor(
+    return waitFor(
       "the active tab",
       async () =>
         (await listTargets(port)).find(
@@ -136,8 +167,6 @@ export class ExtensionHarness {
         ),
       10_000,
     );
-    await cdpSend(tab.webSocketDebuggerUrl, "Page.navigate", { url });
-    await browser.waitForURL(url);
   }
 
   /**

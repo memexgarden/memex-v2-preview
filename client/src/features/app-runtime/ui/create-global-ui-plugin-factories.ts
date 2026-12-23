@@ -60,6 +60,7 @@ export function createGlobalUIPluginFactories(
             url,
           }),
         getGlobalState: () => ({
+          user: getHost().getState().user,
           currentContentEntity: getHost().getState().currentContentEntity,
           contentEntities: getHost().getState().contentEntities,
         }),

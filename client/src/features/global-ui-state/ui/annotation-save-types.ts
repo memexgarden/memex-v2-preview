@@ -48,6 +48,8 @@ export type SaveNoteToPageOptions = {
 };
 
 export type SaveNoteToPageRequest = {
+  ownerId: string;
+  isCurrent: () => boolean;
   note: JSONContent;
   targetContentId: ContentEntity["id"];
   pregeneratedId?: AnnotationEntity["id"];

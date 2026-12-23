@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ContentBodyHydrationOptions,
   ContentBodyRef,
@@ -12,6 +13,7 @@ export type ContentBodiesWorkflow = Pick<
 /** Stored page bodies. Another feature selects the methods that it uses. */
 export interface ContentBodyStorageInterface {
   readBody(ref: ContentBodyRef): Promise<string>;
+  readBodyEffect(ref: ContentBodyRef): Effect.Effect<string, unknown>;
   removeBodies(paths: string[]): Promise<void>;
   offloadMetadataBodies<T extends object>(
     contentEntityId: string,
@@ -21,8 +23,12 @@ export interface ContentBodyStorageInterface {
     target: T,
     options: ContentBodyHydrationOptions,
   ): Promise<T>;
+  hydrateBodiesEffect<T extends object>(
+    target: T,
+    options: ContentBodyHydrationOptions,
+  ): Effect.Effect<T, unknown>;
   hydrateManyBodies<T extends object>(
     targets: T[],
     options: ContentBodyHydrationOptions,
-  ): Promise<T[]>;
+  ): Effect.Effect<T[], unknown>;
 }

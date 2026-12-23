@@ -7,6 +7,9 @@
   "exports": {
     "./worker": "./src/server.ts"
   },
+  "dependencies": {
+    "effect": "4.2.1"
+  },
   "devDependencies": {
     "@app/common": "workspace:*"
   }

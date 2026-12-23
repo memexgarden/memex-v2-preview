@@ -58,3 +58,6 @@ fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:cu
 027cddfeffec1cdb519f6cf480f5db845562b51e:client/src/features/users/utils/settings-storage.unit.test.ts:generic-api-key:18
 78b5059881aac6459b9d6603cf777c2756b525ce:client/src/features/settings/ui/settings-global-plugin-writes.unit.test.ts:generic-api-key:88
 78b5059881aac6459b9d6603cf777c2756b525ce:client/src/features/settings/ui/settings-global-plugin-writes.unit.test.ts:generic-api-key:116
+
+# The name of a browser storage key in a test
+c7684d06b11b0e4f19321106281ccf803742bc52:client/src/features/global-ui-state/ui/global-ui-annotation-save.unit.test.ts:generic-api-key:110

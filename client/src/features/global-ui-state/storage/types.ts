@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -32,6 +33,17 @@ export type GlobalUIUnsavedAnnotationSavesStorage = {
   entries: GlobalUIUnsavedAnnotationSaveEntry[];
 };
 
+export type UnsavedAnnotationSavesUpdate =
+  GlobalUIUnsavedAnnotationSavesStorage & {
+    /** One changed draft. Without it, the entries replace all drafts. */
+    change?: {
+      userId: string;
+      annotationId: string;
+      savedAt: number;
+      remove: boolean;
+    };
+  };
+
 type GlobalUICachedBulkImportProgressItem = {
   processingRequestId: string;
   url: string;
@@ -64,7 +76,7 @@ export interface GlobalUIStorageInterface {
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(
-    value: GlobalUIUnsavedAnnotationSavesStorage,
-  ): Promise<void>;
+    value: UnsavedAnnotationSavesUpdate,
+  ): Effect.Effect<void, unknown>;
   clearUnsavedAnnotationSaves(): Promise<void>;
 }
