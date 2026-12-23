@@ -64,6 +64,7 @@ export class ObsidianRuntime {
   private contextValue: ObsidianRuntimeContextValue | null = null;
   private stateListeners = new Set<() => void>();
   private hostTheme: UITheme;
+  private hasReportedSessionFailure = false;
   readonly externalUrls: ObsidianExternalUrlServiceInterface;
 
   constructor(private readonly options: ObsidianRuntimeOptions) {
@@ -305,9 +306,13 @@ export class ObsidianRuntime {
     return new Notice(context);
   }
 
+  /**
+   * Reads the session for a sidebar page. Null means that the person is signed
+   * out. Undefined means that the read failed, which must not sign a page out.
+   */
   getAuthSessionEffect(
     signal?: AbortSignal,
-  ): Effect.Effect<AuthSessionPayload | null, unknown> {
+  ): Effect.Effect<AuthSessionPayload | null | undefined, unknown> {
     return Effect.gen({ self: this }, function* () {
       const context = yield* this.ensureContextEffect(signal);
       if (signal?.aborted) return yield* Effect.interrupt;
@@ -315,23 +320,36 @@ export class ObsidianRuntime {
         try: () => context.bgModules.auth.refreshIdToken(),
         catch: (error) => error,
       }).pipe(
-        Effect.catch((error) => {
-          // The read also rejects for a signed-out person, which is no failure.
-          if (
-            !signal?.aborted &&
-            context.globalLogic.state.hasAuthSession === true
-          )
-            this.reportSidebarError(
-              error,
-              "Memex could not refresh the sidebar session.",
-            );
-          return Effect.succeed(null);
-        }),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            this.hasReportedSessionFailure = false;
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            const { hasAuthSession } = context.globalLogic.state;
+            // The read also rejects for a signed-out person.
+            if (hasAuthSession === false) return null;
+            // Each state change reads again, so one failure reports once.
+            if (
+              hasAuthSession === true &&
+              !signal?.aborted &&
+              !this.hasReportedSessionFailure
+            ) {
+              this.hasReportedSessionFailure = true;
+              this.reportSidebarError(
+                error,
+                "Memex could not refresh the sidebar session.",
+              );
+            }
+            return undefined;
+          }),
+        ),
       );
     });
   }
 
-  getAuthSession(): Promise<AuthSessionPayload | null> {
+  getAuthSession(): Promise<AuthSessionPayload | null | undefined> {
     return runObsidianEffect(this.getAuthSessionEffect());
   }
 

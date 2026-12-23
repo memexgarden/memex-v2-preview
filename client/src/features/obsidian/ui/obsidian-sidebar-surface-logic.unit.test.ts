@@ -37,7 +37,7 @@ function createFakeRuntime(options?: {
   const listeners = new Set<() => void>();
   const globalState: {
     colorTheme: "light" | "dark";
-    hasAuthSession: boolean;
+    hasAuthSession: boolean | null;
     user: { id: string } | null;
   } = {
     colorTheme: "dark",
@@ -109,7 +109,7 @@ function createFakeRuntime(options?: {
   const setGlobalState = (
     patch: Partial<{
       colorTheme: "light" | "dark";
-      hasAuthSession: boolean;
+      hasAuthSession: boolean | null;
       user: { id: string } | null;
     }>,
   ) => {
@@ -129,6 +129,47 @@ function createFakeRuntime(options?: {
       globalListenerCount: listeners.size,
     }),
   };
+}
+
+async function openWithFailedRead(hasAuthSession: boolean | null) {
+  let refreshIdToken = async (): Promise<AuthSessionPayload> => {
+    throw new Error("Auth session lookup timed out");
+  };
+  const { runtime, setGlobalState } = createFakeRuntime({
+    refreshIdToken: () => refreshIdToken(),
+  });
+  setGlobalState({ hasAuthSession });
+  const report = vi
+    .spyOn(runtime, "reportSidebarError")
+    .mockImplementation((_error, context) => new Notice(context));
+  const logic = new ObsidianSidebarSurfaceLogic({
+    runtime,
+    initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
+  });
+  await logic.initialize();
+  const { posted, dispatchReady } = attachIframe(logic);
+  dispatchReady();
+  return {
+    logic,
+    posted,
+    report,
+    setGlobalState,
+    recover: () => {
+      refreshIdToken = async () => createAuthSession("recovered");
+    },
+    stop: async () => {
+      await logic.cleanup();
+      await runtime.dispose();
+    },
+  };
+}
+
+function sessions(posted: Array<{ message: MemexSidebarHostMessage }>) {
+  return posted.flatMap(({ message }) =>
+    message.type === "memex:host:auth-session"
+      ? [message.session?.accessToken ?? null]
+      : [],
+  );
 }
 
 function attachIframe(logic: ObsidianSidebarSurfaceLogic) {
@@ -357,40 +398,41 @@ describe("ObsidianSidebarSurfaceLogic", () => {
     await runtime.dispose();
   });
 
-  it.each([
-    { hasAuthSession: false, reports: 0 },
-    { hasAuthSession: true, reports: 1 },
-  ])(
-    "reports a failed session read $reports times when hasAuthSession is $hasAuthSession",
-    async ({ hasAuthSession, reports }) => {
-      const { runtime, setGlobalState } = createFakeRuntime({
-        refreshIdToken: async () => {
-          throw new Error("No user logged in");
-        },
-      });
-      setGlobalState({ hasAuthSession });
-      const report = vi
-        .spyOn(runtime, "reportSidebarError")
-        .mockImplementation((_error, context) => new Notice(context));
-      const logic = new ObsidianSidebarSurfaceLogic({
-        runtime,
-        initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
-      });
-      await logic.initialize();
-      const { posted, dispatchReady } = attachIframe(logic);
-      dispatchReady();
-      await vi.waitFor(() =>
-        expect(posted.map(({ message }) => message.type)).toEqual([
-          "memex:host:init",
-          "memex:host:auth-session",
-        ]),
-      );
-      expect(posted[1].message).toMatchObject({ session: null });
-      expect(report).toHaveBeenCalledTimes(reports);
-      await logic.cleanup();
-      await runtime.dispose();
-    },
-  );
+  it("sends an empty session to the page of a signed-out person without a report", async () => {
+    const { posted, report, stop } = await openWithFailedRead(false);
+    await vi.waitFor(() => expect(sessions(posted)).toEqual([null]));
+    expect(report).not.toHaveBeenCalled();
+    await stop();
+  });
+
+  it("does not sign the page out when the read fails, reports once and sends the session after the next change", async () => {
+    const { logic, posted, report, setGlobalState, recover, stop } =
+      await openWithFailedRead(true);
+    await vi.waitFor(() =>
+      expect(logic.state.initializeHostState).toBe("success"),
+    );
+    setGlobalState({ colorTheme: "light" });
+    await vi.waitFor(() => expect(logic.state.syncState).toBe("success"));
+    expect(sessions(posted)).toEqual([]);
+    expect(report).toHaveBeenCalledTimes(1);
+
+    recover();
+    setGlobalState({ colorTheme: "dark" });
+    await vi.waitFor(() => expect(sessions(posted)).toEqual(["recovered"]));
+    await stop();
+  });
+
+  it("waits for a known account state after a failed read, then signs a signed-out page out", async () => {
+    const { logic, posted, setGlobalState, stop } =
+      await openWithFailedRead(null);
+    await vi.waitFor(() =>
+      expect(logic.state.initializeHostState).toBe("success"),
+    );
+    expect(sessions(posted)).toEqual([]);
+    setGlobalState({ hasAuthSession: false });
+    await vi.waitFor(() => expect(sessions(posted)).toEqual([null]));
+    await stop();
+  });
 
   it("keeps the pending session and later theme changes when the iframe is ready before its load event", async () => {
     const gate = createDeferred<AuthSessionPayload | null>();

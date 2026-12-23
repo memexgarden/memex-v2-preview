@@ -54,9 +54,10 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
   private readonly syncStateRef: {
     current: {
       theme: "light" | "dark" | null;
-      authFingerprint: string | null;
+      /** Undefined until this page received its account state. */
+      authFingerprint: string | null | undefined;
     };
-  } = { current: { theme: null, authFingerprint: null } };
+  } = { current: { theme: null, authFingerprint: undefined } };
 
   constructor(deps: ObsidianSidebarSurfaceDeps) {
     super({
@@ -163,6 +164,10 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         hostEnvironment: "obsidian",
         featureFlags: FEATURE_FLAGS,
       });
+      this.syncStateRef.current = {
+        theme: colorTheme,
+        authFingerprint: undefined,
+      };
 
       const session = yield* this.deps.runtime.getAuthSessionEffect(signal);
       if (signal.aborted) return;
@@ -172,6 +177,8 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         current.hasAuthSession !== hasAuthSession
       )
         return;
+      // The page keeps its own session. The next state change reads again.
+      if (session === undefined) return;
       this.postHostMessage({
         type: "memex:host:auth-session",
         bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
@@ -179,7 +186,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
       });
 
       this.syncStateRef.current = {
-        theme: current.colorTheme,
+        ...this.syncStateRef.current,
         authFingerprint:
           session != null
             ? `${user?.id ?? ""}:${hasAuthSession === true}`
@@ -247,26 +254,24 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         };
       }
 
-      const authFingerprint =
-        runtimeState.hasAuthSession === true
-          ? `${runtimeState.user?.id ?? ""}:true`
-          : null;
+      // The account state is not known yet.
+      if (runtimeState.hasAuthSession == null) return;
+      const authFingerprint = runtimeState.hasAuthSession
+        ? `${runtimeState.user?.id ?? ""}:true`
+        : null;
+      if (authFingerprint === previousState.authFingerprint) return;
 
-      if (authFingerprint !== previousState.authFingerprint) {
-        const session =
-          runtimeState.hasAuthSession === true
-            ? yield* this.deps.runtime.getAuthSessionEffect(signal)
-            : null;
-        if (signal.aborted) return;
-        this.postHostMessage({
-          type: "memex:host:auth-session",
-          bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
-          session,
-        });
-      }
-
+      const session = runtimeState.hasAuthSession
+        ? yield* this.deps.runtime.getAuthSessionEffect(signal)
+        : null;
+      if (signal.aborted || session === undefined) return;
+      this.postHostMessage({
+        type: "memex:host:auth-session",
+        bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+        session,
+      });
       this.syncStateRef.current = {
-        theme: runtimeState.colorTheme,
+        ...this.syncStateRef.current,
         authFingerprint,
       };
     });
