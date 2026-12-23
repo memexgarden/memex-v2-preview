@@ -90,7 +90,6 @@ async function setup(options: AuthBackgroundTestOptions = {}) {
     announced: events.findLast((event) => event.type === "authStateChanged")
       ?.user?.id,
   });
-  /** Signs the second user in and waits until the background uses it. */
   const changeAccount = async () => {
     await signIn(second);
     outside.authListeners.send(second);

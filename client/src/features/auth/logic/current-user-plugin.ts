@@ -67,7 +67,6 @@ export class CurrentUserPlugin extends LogicPlugin<
     return cached && isCacheableUser(cached.user) ? cached.user : null;
   }
 
-  /** Takes the stored record, unless the signal of its account aborted. */
   restore(
     authUser: AuthUser,
     signal: AbortSignal,

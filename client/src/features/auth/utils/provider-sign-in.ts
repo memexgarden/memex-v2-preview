@@ -165,7 +165,6 @@ export function claimTwitterBotAccount(
   return Effect.runPromise(claimTwitterBotAccountEffect(context, params));
 }
 
-/** Claims the account, then loads the profile that the claim changed. */
 function claimTwitterBotAccountEffect(
   context: TwitterClaimContext,
   params: TwitterClaimInput,
