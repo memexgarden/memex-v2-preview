@@ -4,7 +4,7 @@ import {
   runBoundaryEffect,
 } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
-import { QdrantHttpError } from "../utils/qdrant-http-error";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import { record } from "../utils/qdrant-search-helpers";
 
 export interface QdrantConnection {

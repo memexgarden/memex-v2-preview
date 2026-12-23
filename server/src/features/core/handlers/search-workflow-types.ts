@@ -10,7 +10,7 @@ import type {
   JevSearchRerankLogicInterface,
   QdrantChunkIndexingLogicPluginInterface,
   SearchRerankLogicInterface,
-  SearchRetrievalLogicInterface,
+  SearchRetrievalInput,
   SearchContentApiLogicInterface,
 } from "../../search/logic/types";
 import type {
@@ -61,7 +61,7 @@ export type SearchWorkflow = {
     "getOrLoadRewrite" | "setRewrite" | "getOrLoadEmbedding" | "setEmbedding"
   >;
   directQdrantUserScopeEnabled: boolean;
-  retrieve: SearchRetrievalLogicInterface["execute"];
+  retrieve: (input: SearchRetrievalInput) => Promise<unknown>;
   classifyJev: JevSearchQueryClassificationLogicInterface["classify"];
   resolveNamedEntityAmbiguityJev: JevNamedEntityAmbiguityLogicInterface["resolve"];
   rerankJev: JevSearchRerankLogicInterface["rerank"];
