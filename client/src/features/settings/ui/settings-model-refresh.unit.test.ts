@@ -4,6 +4,7 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -104,9 +105,13 @@ async function openSettings() {
         event.type === "captureError" &&
         event.options?.context === "settings-ai-runtime-models-refresh-failed",
     );
-  const savedModels = async () =>
-    (await app.storage.user.getCurrentUserSettings(app.first.user.id))?.aiChat
-      .config.providerRuntime.connections.c1?.availableModels;
+  const savedModels = async () => {
+    const { rows } = await app.sql.query<{ models: AiRuntimeModel[] | null }>(
+      "select settings #> array[$2, 'providerRuntime', 'connections', 'c1', 'availableModels'] as models from public.user_profiles where id = $1",
+      [app.first.user.id, SETTINGS_CONFIG.aiChat.id],
+    );
+    return rows[0].models;
+  };
   return { app, logic, runtime, startRefresh, reports, savedModels };
 }
 
@@ -167,7 +172,7 @@ describe("SettingsLogic model refresh", () => {
     await refresh;
     await settled();
     expect(reports()).toEqual([]);
-    expect(await savedModels()).toBeUndefined();
+    expect(await savedModels()).toBeNull();
   });
 
   it("reports nothing when the connections fail after the page closes", async () => {

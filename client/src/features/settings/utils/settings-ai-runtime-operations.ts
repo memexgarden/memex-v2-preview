@@ -11,6 +11,7 @@ import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
   updateSettingConfig,
+  updateSettingConfigEffect,
   loadSettingsForSettingsRoute,
   showSavedMessage,
 } from "./settings-route-operations";
@@ -212,12 +213,8 @@ function saveRefreshedModels(
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
         const saved = yield* Effect.result(
-          Effect.tryPromise({
-            try: () =>
-              updateSettingConfig(ctx, SETTINGS_CONFIG.aiChat.id, {
-                providerRuntime,
-              }),
-            catch: toError,
+          updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+            providerRuntime,
           }),
         );
         if (Result.isSuccess(saved)) return;
