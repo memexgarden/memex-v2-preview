@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SettingsLogicState } from "../ui/logic-state";
@@ -40,7 +41,7 @@ export interface SettingsOperationContext {
   ) => Promise<Result>;
   executeTask: (
     name: TaskName<SettingsLogicState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
 }
 

@@ -175,7 +175,7 @@ export function createHighlightAnchoringFixture(
       },
       webExtension: {
         isCommandBridgeReady: () => true,
-        sendCommandBridgeMessage: async () => ({ status: "success" }),
+        sendCommandBridgeMessage: () => Effect.succeed({ status: "success" }),
       } as Dependencies["webExtension"],
       errorHandling: {
         events: { emitDetached: (event: unknown) => reports.push(event) },
