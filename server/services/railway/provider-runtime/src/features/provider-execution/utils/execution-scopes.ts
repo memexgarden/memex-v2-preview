@@ -2,7 +2,6 @@ import { Cause, Effect, Exit, Result, Scope } from "effect";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import {
   addSyncRuntimeFinalizer,
-  closeRuntimeScope,
   createRuntimeScope,
   forkInRuntimeScope,
   isRuntimeScopeClosed,
@@ -18,8 +17,6 @@ export interface ExecutionScopeRecord extends AdmittedExecution {
   readonly scope: Scope.Closeable;
   readonly sessionScope: Scope.Closeable;
   readonly run: Promise<void>;
-  stopDispatched: boolean;
-  clearStopTimer?: () => void;
 }
 
 interface SessionScopeEntry {
@@ -55,8 +52,6 @@ export class ExecutionScopeRegistry {
   private readonly executions = new Map<string, ExecutionScopeRecord>();
   private readonly sessions = new Map<string, SessionScopeEntry>();
   private readonly running = new Set<Promise<void>>();
-  private readonly fallbackStopDispatched = new Set<string>();
-  private readonly fallbackStopTimers = new Map<string, () => void>();
 
   constructor(processScope?: Scope.Scope) {
     this.coordinatorScope = createRuntimeScope({ parent: processScope });
@@ -111,8 +106,6 @@ export class ExecutionScopeRegistry {
     let sessionEntry!: SessionScopeEntry;
 
     addSyncRuntimeFinalizer(executionScope, () => {
-      record.clearStopTimer?.();
-      record.clearStopTimer = undefined;
       releaseCapacity();
       if (this.executions.get(execution.id) === record) {
         this.executions.delete(execution.id);
@@ -157,7 +150,6 @@ export class ExecutionScopeRegistry {
       scope: executionScope,
       sessionScope,
       run: done,
-      stopDispatched: false,
     };
     sessionEntry = {
       scope: sessionScope,
@@ -174,46 +166,13 @@ export class ExecutionScopeRegistry {
     return record;
   }
 
-  /**
-   * Ensures an explicit authorized Stop targets an execution at most once per
-   * active provider attempt and registers any grace-period timer for cleanup.
-   */
-  dispatchStopOnce(
-    executionId: string,
-    dispatch: () => (() => void) | undefined,
-  ): boolean {
-    const record = this.executions.get(executionId);
-    if (record) {
-      if (record.stopDispatched) return false;
-      record.stopDispatched = true;
-      record.clearStopTimer = dispatch();
-      return true;
-    }
-    if (this.fallbackStopDispatched.has(executionId)) return false;
-    this.fallbackStopDispatched.add(executionId);
-    const clearTimer = dispatch();
-    if (clearTimer) this.fallbackStopTimers.set(executionId, clearTimer);
-    return true;
+  awaitAllRunning(): Effect.Effect<void> {
+    return Effect.promise(() => Promise.allSettled(this.running)).pipe(
+      Effect.asVoid,
+    );
   }
 
-  resetAttemptStop(executionId: string, clearDispatched: boolean): void {
-    const record = this.executions.get(executionId);
-    if (record) {
-      record.clearStopTimer?.();
-      record.clearStopTimer = undefined;
-      if (clearDispatched) record.stopDispatched = false;
-      return;
-    }
-    this.fallbackStopTimers.get(executionId)?.();
-    this.fallbackStopTimers.delete(executionId);
-    if (clearDispatched) this.fallbackStopDispatched.delete(executionId);
-  }
-
-  async awaitAllRunning(): Promise<void> {
-    await Promise.allSettled(this.running);
-  }
-
-  close(): Promise<void> {
-    return closeRuntimeScope(this.coordinatorScope);
+  close(): Effect.Effect<void> {
+    return Scope.close(this.coordinatorScope, Exit.void);
   }
 }

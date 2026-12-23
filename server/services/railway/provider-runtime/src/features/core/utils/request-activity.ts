@@ -29,7 +29,10 @@ export function answerWithActivity(params: {
   request: IncomingMessage;
   response: ServerResponse;
   beginActive: () => () => void;
-  handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
+  handle: (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ) => Effect.Effect<void, unknown> | Promise<void>;
   processScope?: Scope.Scope;
 }): Promise<void> {
   const { request, response } = params;
@@ -57,9 +60,14 @@ export function answerWithActivity(params: {
   }
 
   return runRuntimeEffect(
-    Effect.tryPromise({
-      try: () => params.handle(request, response),
-      catch: (error) => error,
+    Effect.suspend(() => {
+      const outcome = params.handle(request, response);
+      return Effect.isEffect(outcome)
+        ? outcome
+        : Effect.tryPromise({
+            try: () => outcome,
+            catch: (error) => error,
+          });
     }).pipe(
       Effect.catch(() =>
         Effect.sync(() => {

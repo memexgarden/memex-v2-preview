@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "../../core/utils/common-runtime-values";
 import type {
@@ -93,6 +94,7 @@ export function runExecutionAttempt(
       let responseCompleted = false;
       let chatSaved = false;
       let retrying = false;
+      let pendingLaunch: Promise<unknown> | undefined;
       // What the chat gets when the attempt fails.
       let chatExecution = execution;
       let assistantText = "";
@@ -110,14 +112,21 @@ export function runExecutionAttempt(
       // Registered in reverse execution order (LIFO): final chat persistence,
       // then coordinator detach, then resource release.
       yield* Effect.addFinalizer(() =>
-        Effect.tryPromise({
-          try: () =>
-            releaseExecutionResources(deps.storage, {
-              executionId: execution.id,
-              sessionId: session.id,
-              resources,
-            }),
-          catch: (error) => error,
+        Effect.gen(function* () {
+          // Wait for an interrupted launch to settle before releasing resources
+          // so late-acquired homes, workspaces, leases, or processes are disposed.
+          if (pendingLaunch) {
+            yield* Effect.promise(() => pendingLaunch!.catch(() => undefined));
+          }
+          yield* Effect.tryPromise({
+            try: () =>
+              releaseExecutionResources(deps.storage, {
+                executionId: execution.id,
+                sessionId: session.id,
+                resources,
+              }),
+            catch: (error) => error,
+          });
         }).pipe(Effect.orDie),
       );
       yield* Effect.addFinalizer(() =>
@@ -200,8 +209,8 @@ export function runExecutionAttempt(
         answer = answerStream;
         const { active, provider, startedAt, timeoutMs } =
           yield* Effect.tryPromise({
-            try: () =>
-              launchProvider(deps, {
+            try: (effectSignal) => {
+              const launchPromise = launchProvider(deps, {
                 execution,
                 session,
                 stored,
@@ -224,8 +233,15 @@ export function runExecutionAttempt(
                 },
                 assertNotCancelled,
                 verifyConnection: () => control.verifyConnection(),
-                signal,
-              }),
+                signal: combineSignals(signal, effectSignal),
+              });
+              pendingLaunch = launchPromise;
+              return launchPromise.finally(() => {
+                if (pendingLaunch === launchPromise) {
+                  pendingLaunch = undefined;
+                }
+              });
+            },
             catch: (error) => error,
           });
         control.onProviderStarted(active);
@@ -235,7 +251,7 @@ export function runExecutionAttempt(
 
         const { terminalStatus, citationRepairRequested } =
           yield* Effect.tryPromise({
-            try: () =>
+            try: (effectSignal) =>
               readProviderOutput(active, {
                 turn,
                 answer: answerStream,
@@ -246,12 +262,12 @@ export function runExecutionAttempt(
                 takeTransportFailure: () =>
                   resources.mcpProxy?.takeTransportFailure(),
                 storage: deps.storage,
-                signal,
+                signal: combineSignals(signal, effectSignal),
               }),
             catch: (error) => error,
           });
         yield* Effect.tryPromise({
-          try: () =>
+          try: (effectSignal) =>
             assertProviderCompleted({
               process: active.process,
               terminalStatus,
@@ -259,7 +275,7 @@ export function runExecutionAttempt(
               latency,
               startedAt,
               timeoutMs,
-              signal,
+              signal: combineSignals(signal, effectSignal),
             }),
           catch: (error) => error,
         });
@@ -279,7 +295,7 @@ export function runExecutionAttempt(
         responseCompleted = true;
 
         const checkpoint = yield* Effect.tryPromise({
-          try: () =>
+          try: (effectSignal) =>
             saveExecutionCheckpoint(deps.storage, {
               execution,
               session,
@@ -291,7 +307,7 @@ export function runExecutionAttempt(
               latency,
               authenticationRetry,
               markSessionReady: params.markSessionReady,
-              signal,
+              signal: combineSignals(signal, effectSignal),
             }),
           catch: (error) => error,
         });

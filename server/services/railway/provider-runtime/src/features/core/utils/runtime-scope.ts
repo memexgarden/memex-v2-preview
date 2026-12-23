@@ -1,6 +1,5 @@
 import { Cause, Effect, Exit, Fiber, Result, Scope } from "effect";
 
-/** Creates a closeable Effect scope, optionally forked from a parent lifetime. */
 export function createRuntimeScope(params?: {
   parent?: Scope.Scope;
   strategy?: "sequential" | "parallel";
@@ -28,13 +27,6 @@ export function closeRuntimeScopeSync(
   Effect.runSync(Scope.close(scope, exit));
 }
 
-export function closeRuntimeScope(
-  scope: Scope.Closeable,
-  exit: Exit.Exit<unknown, unknown> = Exit.void,
-): Promise<void> {
-  return runRuntimeEffect(Scope.close(scope, exit));
-}
-
 function unwrapRuntimeExit<A, E>(exit: Exit.Exit<A, E>): A {
   if (Exit.isSuccess(exit)) return exit.value;
   const { cause } = exit;
@@ -45,7 +37,7 @@ function unwrapRuntimeExit<A, E>(exit: Exit.Exit<A, E>): A {
   throw Cause.squash(cause);
 }
 
-/** Runs an Effect at a runtime, HTTP, or process boundary and preserves expected errors and defects. */
+/** Preserves expected errors and defects instead of wrapping them in FiberFailure. */
 export async function runRuntimeEffect<A, E>(
   work: Effect.Effect<A, E>,
   options?: { signal?: AbortSignal },
@@ -54,15 +46,6 @@ export async function runRuntimeEffect<A, E>(
   return unwrapRuntimeExit(exit);
 }
 
-/** Runs an Effect at a boundary and returns its raw Exit so callers can inspect interruption. */
-export function runRuntimeEffectExit<A, E>(
-  work: Effect.Effect<A, E>,
-  options?: { signal?: AbortSignal },
-): Promise<Exit.Exit<A, E>> {
-  return Effect.runPromiseExit(work, options);
-}
-
-/** Forks detached background work inside an explicit Effect scope. */
 export function forkInRuntimeScope(
   scope: Scope.Scope,
   work: Effect.Effect<void, never>,

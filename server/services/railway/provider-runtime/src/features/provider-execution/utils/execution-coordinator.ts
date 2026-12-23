@@ -8,7 +8,6 @@ import type {
 } from "../../core/types";
 import {
   forkInRuntimeScope,
-  runRuntimeEffect,
   sleepUnrefEffect,
 } from "../../core/utils/runtime-scope";
 import {
@@ -53,6 +52,10 @@ const STOP_GRACE_PERIOD_MS = 5_000;
 
 export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
+  private readonly activeStops = new Map<
+    ActiveExecution,
+    { clearTimer?: () => void }
+  >();
   private readonly pendingCancellations = new Set<string>();
   private readonly conversationAdmissions = new Map<string, Promise<void>>();
   private readonly scopes: ExecutionScopeRegistry;
@@ -262,12 +265,14 @@ export class ExecutionCoordinator {
     return execution;
   }
 
-  async shutdown(): Promise<void> {
-    this.stopping = true;
-    this.credentials.shutdown();
-    for (const active of this.active.values()) active.process.cancel();
-    await this.scopes.awaitAllRunning();
-    await this.scopes.close();
+  shutdown(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.stopping = true;
+      this.credentials.shutdown();
+      for (const active of this.active.values()) active.process.cancel();
+      yield* this.scopes.awaitAllRunning();
+      yield* this.scopes.close();
+    });
   }
 
   cancelConnection(userId: string, connectionId: string): void {
@@ -393,20 +398,27 @@ export class ExecutionCoordinator {
     active: ActiveExecution,
     immediateCancel: boolean,
   ): void {
-    this.scopes.dispatchStopOnce(active.execution.id, () => {
+    let stop = this.activeStops.get(active);
+    if (!stop) {
       const command = active.protocol.encodeCancel(active.execution);
       if (command) active.process.write(command);
-      if (immediateCancel) {
-        active.process.cancel();
-        return undefined;
+      let clearTimer: (() => void) | undefined;
+      if (!immediateCancel) {
+        const timer = setTimeout(
+          () => active.process.cancel(),
+          STOP_GRACE_PERIOD_MS,
+        );
+        timer.unref();
+        clearTimer = () => clearTimeout(timer);
       }
-      const timer = setTimeout(
-        () => active.process.cancel(),
-        STOP_GRACE_PERIOD_MS,
-      );
-      timer.unref();
-      return () => clearTimeout(timer);
-    });
+      stop = { clearTimer };
+      this.activeStops.set(active, stop);
+    }
+    if (immediateCancel) {
+      stop.clearTimer?.();
+      stop.clearTimer = undefined;
+      active.process.cancel();
+    }
   }
 
   async approve(
@@ -441,33 +453,39 @@ export class ExecutionCoordinator {
     active.process.write(active.protocol.encodeApproval(decision));
   }
 
-  async cancel(userId: string, executionId: string): Promise<void> {
-    const active = this.active.get(executionId);
-    if (!active) {
-      const admitted = this.scopes.getExecution(executionId);
-      if (admitted && admitted.execution.userId !== userId) {
-        throw new Error("Active execution not found");
+  cancel(userId: string, executionId: string): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const active = this.active.get(executionId);
+      if (!active) {
+        const admitted = this.scopes.getExecution(executionId);
+        if (admitted && admitted.execution.userId !== userId) {
+          return yield* Effect.fail(new Error("Active execution not found"));
+        }
+        const execution = yield* Effect.tryPromise({
+          try: () => this.storage.getExecution(userId, executionId),
+          catch: (error) => error,
+        });
+        if (
+          [
+            "completed",
+            "failed",
+            "cancelled",
+            "interrupted",
+            "outcome_unknown",
+          ].includes(execution.status)
+        ) {
+          return yield* Effect.fail(new Error("Execution is already terminal"));
+        }
+        this.pendingCancellations.add(executionId);
+        return;
       }
-      const execution = await this.storage.getExecution(userId, executionId);
-      if (
-        [
-          "completed",
-          "failed",
-          "cancelled",
-          "interrupted",
-          "outcome_unknown",
-        ].includes(execution.status)
-      ) {
-        throw new Error("Execution is already terminal");
+      if (active.execution.userId !== userId) {
+        return yield* Effect.fail(new Error("Active execution not found"));
       }
+      // A successful provider result can still complete during the cancellation grace period.
       this.pendingCancellations.add(executionId);
-      return;
-    }
-    if (active.execution.userId !== userId)
-      throw new Error("Active execution not found");
-    // A successful provider result can still complete during the cancellation grace period.
-    this.pendingCancellations.add(executionId);
-    this.dispatchStopToActive(active, false);
+      this.dispatchStopToActive(active, false);
+    });
   }
 
   async steer(
@@ -496,16 +514,6 @@ export class ExecutionCoordinator {
     });
   }
 
-  private run(
-    admission: AdmittedExecution,
-    persistInitialChat: () => Promise<void>,
-    markSessionReady: () => void,
-  ): Promise<void> {
-    return runRuntimeEffect(
-      this.runEffect(admission, persistInitialChat, markSessionReady),
-    );
-  }
-
   private runEffect(
     admission: AdmittedExecution,
     persistInitialChat: () => Promise<void>,
@@ -529,8 +537,12 @@ export class ExecutionCoordinator {
       verifyConnection: () => this.verifyConnections([admission]),
       onProviderStarted: (active) => this.active.set(execution.id, active),
       onAttemptEnded: ({ retrying }) => {
-        this.active.delete(execution.id);
-        this.scopes.resetAttemptStop(execution.id, !retrying);
+        const active = this.active.get(execution.id);
+        if (active) {
+          this.activeStops.get(active)?.clearTimer?.();
+          this.activeStops.delete(active);
+          this.active.delete(execution.id);
+        }
         if (!retrying) this.pendingCancellations.delete(execution.id);
       },
     };

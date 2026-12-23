@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AiExecution } from "../../core/types";
 import type { ExecutionEventSink } from "./execution-event-writer";
 import {
@@ -90,7 +91,10 @@ export function runWithRetries(
         catch: (reason) => reason,
       });
       yield* Effect.tryPromise({
-        try: () => delay(delayMs, undefined, { signal }),
+        try: (effectSignal) =>
+          delay(delayMs, undefined, {
+            signal: combineSignals(signal, effectSignal),
+          }),
         catch: (reason) => reason,
       }).pipe(
         Effect.catch((reason) =>
