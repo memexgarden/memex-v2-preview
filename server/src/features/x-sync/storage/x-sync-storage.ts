@@ -4,6 +4,7 @@ import type {
 } from "@app/common/features/x-sync/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
+import { findUnfinishedImportFeed } from "../utils/x-import-state";
 import type { ConnectionRow, XSyncConnection } from "./types";
 
 const TOKEN_ENCRYPTION = {
@@ -24,6 +25,7 @@ type QueryBuilder = PromiseLike<DbResult<unknown>> & {
   update(values: unknown): QueryBuilder;
   delete(): QueryBuilder;
   eq(column: string, value: unknown): QueryBuilder;
+  neq(column: string, value: unknown): QueryBuilder;
   is(column: string, value: null): QueryBuilder;
   not(column: string, operator: string, value: unknown): QueryBuilder;
   lt(column: string, value: unknown): QueryBuilder;
@@ -78,6 +80,7 @@ export class XSyncStorage {
               { ...TOKEN_ENCRYPTION, secret: this.deps.encryptionKey },
             )
           : null,
+      enabled: row.enabled,
       status: row.status,
       likeSubscriptionId: row.like_subscription_id,
       ownWebhookId: row.own_webhook_id,
@@ -228,14 +231,21 @@ export class XSyncStorage {
     return row ? this.mapRow(row) : null;
   }
 
-  async claimImports(batchSize: number): Promise<XSyncConnection[]> {
-    const { data, error } = await this.db.rpc("claim_x_sync_imports", {
-      p_batch_size: batchSize,
-    });
-    assertNoError(error, "claim X sync imports");
-    return Promise.all(
-      ((data as ConnectionRow[] | null) ?? []).map((row) => this.mapRow(row)),
-    );
+  async listUnfinishedImportUserIds(params: {
+    since: string;
+  }): Promise<string[]> {
+    const { data, error } = await this.db
+      .from(TABLE)
+      .select("user_id, import_state")
+      .eq("enabled", true)
+      .neq("import_state", "{}")
+      .gte("updated_at", params.since);
+    assertNoError(error, "list unfinished X imports");
+    const rows =
+      (data as Pick<ConnectionRow, "user_id" | "import_state">[] | null) ?? [];
+    return rows
+      .filter((row) => findUnfinishedImportFeed(row.import_state))
+      .map((row) => row.user_id);
   }
 
   async saveRefreshToken(params: {
@@ -266,7 +276,8 @@ export class XSyncStorage {
           ? { last_folder_sync_at: params.folderSyncedAt }
           : {}),
       })
-      .eq("user_id", params.userId);
+      .eq("user_id", params.userId)
+      .eq("enabled", true);
     assertNoError(error, "complete X sync");
   }
 
@@ -292,8 +303,28 @@ export class XSyncStorage {
         last_error_message: params.errorMessage.slice(0, 500),
         lease_expires_at: null,
       })
-      .eq("user_id", params.userId);
+      .eq("user_id", params.userId)
+      // The reason why X sync is off must stay readable.
+      .eq("enabled", true);
     assertNoError(error, "record X sync failure");
+  }
+
+  async turnOff(params: {
+    userId: string;
+    errorMessage: string;
+    importState: XSyncImportState;
+  }): Promise<void> {
+    const { error } = await this.db
+      .from(TABLE)
+      .update({
+        enabled: false,
+        status: "failed",
+        last_error_message: params.errorMessage.slice(0, 500),
+        lease_expires_at: null,
+        import_state: params.importState,
+      })
+      .eq("user_id", params.userId);
+    assertNoError(error, "turn off X sync");
   }
 
   async touchActivity(params: {
@@ -328,6 +359,7 @@ export class XSyncStorage {
     const { data, error } = await this.db
       .from(TABLE)
       .select("*")
+      .eq("enabled", true)
       .is("paused_at", null)
       .lt("last_memex_active_at", cutoff)
       .limit(limit);
@@ -359,6 +391,7 @@ export class XSyncStorage {
     const { data, error } = await this.db
       .from(TABLE)
       .select("*")
+      .eq("enabled", true)
       .not("paused_at", "is", null)
       .order("last_memex_active_at", { ascending: false })
       .limit(limit);
@@ -379,14 +412,10 @@ export class XSyncStorage {
   async saveImportState(params: {
     userId: string;
     importState: XSyncImportState;
-    releaseLease?: boolean;
   }): Promise<void> {
     const { error } = await this.db
       .from(TABLE)
-      .update({
-        import_state: params.importState,
-        ...(params.releaseLease ? { import_lease_expires_at: null } : {}),
-      })
+      .update({ import_state: params.importState })
       .eq("user_id", params.userId);
     assertNoError(error, "save X import state");
   }

@@ -1,5 +1,6 @@
 import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
-import { getEnv } from "~/features/core/utils/env";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import { getEnv, isEmulator } from "~/features/core/utils/env";
 import { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
 import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
 import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
@@ -10,6 +11,7 @@ import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/pub
 import { XSyncLogic } from "~/features/x-sync/logic/x-sync-logic";
 import { type SaveXSyncBatch } from "~/features/x-sync/types";
 import { XSyncWebhookLogic } from "~/features/x-sync/logic/x-sync-webhook-logic";
+import { HttpXHistoryImportRunnerService } from "~/features/x-sync/services/http-x-history-import-runner-service";
 import { XSyncApiService } from "~/features/x-sync/services/x-sync-api-service";
 import { TwitterBotChapterReplyLogic } from "~/features/twitter-bot/logic/twitter-bot-chapter-reply-logic";
 import { TwitterBotMentionCommandLogic } from "~/features/twitter-bot/logic/twitter-bot-mention-command-logic";
@@ -195,6 +197,7 @@ export function createTwitterBotWorkflow({
 
 export interface XSyncConfig {
   api: Omit<ConstructorParameters<typeof XSyncApiService>[0], "fetch">;
+  importRunner: { serviceUrl: string; authToken: string };
   webhookId: string;
   webhookEndpoint: {
     publicOrigin: string;
@@ -210,14 +213,19 @@ function createXSyncDeps(
     services,
     twitterWorkflow,
   }: Pick<FunctionHandlerDeps, "storage" | "services" | "twitterWorkflow">,
-  apiConfig: XSyncConfig["api"],
+  config: Pick<XSyncConfig, "api" | "importRunner">,
 ) {
+  const fetch = globalThis.fetch.bind(globalThis);
   return {
     services: {
       logger: services.logger,
+      xHistoryImportRunner: new HttpXHistoryImportRunnerService({
+        fetch,
+        ...config.importRunner,
+      }),
       xSync: new XSyncApiService({
-        fetch: globalThis.fetch.bind(globalThis),
-        ...apiConfig,
+        fetch,
+        ...config.api,
       }),
     },
     storage: {
@@ -257,6 +265,12 @@ export function getLiveXSyncConfig(): XSyncConfig {
       consumerSecret: getEnv("X_API_SECRET_TOKEN"),
       bearerToken: getEnv("X_API_BEARER_TOKEN"),
     },
+    importRunner: {
+      serviceUrl:
+        getEnv("BACKGROUND_WORKERS_URL").trim() ||
+        (isEmulator() ? "http://127.0.0.1:8082" : ""),
+      authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN").trim(),
+    },
     webhookId: getEnv("X_SYNC_WEBHOOK_ID"),
     webhookEndpoint: {
       publicOrigin: getEnv("MEMEX_PUBLIC_ORIGIN"),
@@ -271,7 +285,7 @@ export function createXSyncWorkflow(config: XSyncConfig) {
   return {
     createLogic(deps: FunctionHandlerDeps) {
       const logic = new XSyncLogic({
-        ...createXSyncDeps(deps, config.api),
+        ...createXSyncDeps(deps, config),
         webhookId: config.webhookId,
         webhookBaseUrl: getXSyncWebhookBaseUrl(config.webhookEndpoint),
         isSelfHosted: config.isSelfHosted,
@@ -289,7 +303,7 @@ export function createXSyncWorkflow(config: XSyncConfig) {
         manage: (
           input: Parameters<XSyncLogic["manage"]>[0]["input"],
           userId: string | null,
-        ) => logic.manage({ input, userId, saveBatch }),
+        ) => runBoundaryEffect(logic.manage({ input, userId, saveBatch })),
         handleWebhookEvent: (
           event: Omit<
             Parameters<XSyncLogic["handleWebhookEvent"]>[0],
@@ -297,12 +311,14 @@ export function createXSyncWorkflow(config: XSyncConfig) {
           >,
         ) => logic.handleWebhookEvent({ ...event, saveBatch }),
         beforeOwnKeysChange: (userId: string) =>
-          logic.beforeOwnKeysChange(userId),
+          runBoundaryEffect(logic.beforeOwnKeysChange(userId)),
         afterOwnKeysChange: (userId: string) =>
-          logic.afterOwnKeysChange(userId),
+          runBoundaryEffect(logic.afterOwnKeysChange(userId)),
         sweep: (input: Parameters<XSyncLogic["sweep"]>[0]) =>
-          logic.sweep(input, saveBatch),
-        runImportStep: () => logic.runImportStep(saveBatch),
+          runBoundaryEffect(logic.sweep(input, saveBatch)),
+        listUnfinishedImportUserIds: () => logic.listUnfinishedImportUserIds(),
+        runImport: (input: Parameters<XSyncLogic["runImport"]>[0]) =>
+          logic.runImport(input, saveBatch),
       };
     },
     createWebhookLogic: (
@@ -310,6 +326,6 @@ export function createXSyncWorkflow(config: XSyncConfig) {
         FunctionHandlerDeps,
         "db" | "storage" | "services" | "twitterWorkflow"
       >,
-    ) => new XSyncWebhookLogic(createXSyncDeps(deps, config.api)),
+    ) => new XSyncWebhookLogic(createXSyncDeps(deps, config)),
   };
 }

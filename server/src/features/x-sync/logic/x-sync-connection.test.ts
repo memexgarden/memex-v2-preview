@@ -47,6 +47,7 @@ it("connects with the keys of Memex and listens for likes", async () => {
       "authMode": "memex",
       "canImport": false,
       "connected": true,
+      "enabled": true,
       "importState": {},
       "lastErrorMessage": null,
       "lastSuccessAt": null,
@@ -180,18 +181,15 @@ it("refuses an X account of another reader", async () => {
 it("needs a signed-in reader and saved own keys", async () => {
   const world = await createXSyncWorld();
 
-  await expect(
-    world.logic.manage({
-      input: { action: "status" },
-      userId: null,
-      saveBatch: world.save,
-    }),
-  ).rejects.toThrow("Authentication is required");
+  await expect(world.manageSignedOut({ action: "status" })).rejects.toThrow(
+    "Authentication is required",
+  );
   await expect(world.manage({ action: "connect-own-keys" })).rejects.toThrow(
     "Add your own X API keys first",
   );
   expect((await world.manage({ action: "status" })).status).toEqual({
     connected: false,
+    enabled: false,
     authMode: null,
     xUsername: null,
     status: null,
@@ -343,10 +341,14 @@ it("refuses own keys of a different X account", async () => {
 
   await world.logic.afterOwnKeysChange(world.userId);
 
-  expect(world.xWrites()).toEqual([]);
+  // The listener ends with the sync, because X bills each of its events.
+  expect(world.xWrites()).toEqual([
+    ["deleteSubscription", { subscriptionId: "subscription-9" }],
+  ]);
   expect(await world.connection()).toMatchObject({
     auth_mode: "memex",
-    like_subscription_id: "subscription-9",
+    like_subscription_id: null,
+    enabled: false,
     status: "failed",
     last_error_message: `Your X API keys belong to @reader_x, but X sync is connected to @${world.xUserId}. Disconnect X sync and connect again.`,
   });

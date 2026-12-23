@@ -17,6 +17,7 @@ export function XSyncRows({
   const status = state.xSyncStatus;
   const estimate = state.xSyncEstimate;
   const running = state.xSyncState === "running";
+  const isOff = status?.connected === true && !status.enabled;
   const importStates = Object.entries(status?.importState ?? {});
   const error = state.xSyncError ?? status?.lastErrorMessage;
   return (
@@ -30,9 +31,11 @@ export function XSyncRows({
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-medium">{"X sync"}</h3>
             <div className="text-sm text-muted-foreground">
-              {status?.connected
-                ? `Connected as @${status.xUsername}${status.authMode === "own_keys" ? " with your own X keys." : "."}`
-                : "Connect X to save new bookmarks, likes, retweets and your own posts automatically. Only items from after you connect are saved. Importing your history needs your own X keys."}
+              {isOff
+                ? `X sync for @${status.xUsername} is off. Reconnect X to turn it on again.`
+                : status?.connected
+                  ? `Connected as @${status.xUsername}${status.authMode === "own_keys" ? " with your own X keys." : "."}`
+                  : "Connect X to save new bookmarks, likes, retweets and your own posts automatically. Only items from after you connect are saved. Importing your history needs your own X keys."}
             </div>
             <div className="text-sm text-muted-foreground">
               {error ? (
@@ -45,6 +48,20 @@ export function XSyncRows({
           <div className="flex flex-wrap items-center gap-2">
             {
               <>
+                {isOff ? (
+                  <Button
+                    onClick={() =>
+                      void (status.authMode === "own_keys"
+                        ? logic.connectXSyncWithOwnKeys()
+                        : logic.connectXSync())
+                    }
+                    disabled={running}
+                    variant={"outline"}
+                    size={"sm"}
+                  >
+                    {"Reconnect X"}
+                  </Button>
+                ) : null}
                 {status?.connected ? (
                   <Button
                     onClick={() => void logic.disconnectXSync()}
@@ -154,6 +171,21 @@ export function XSyncRows({
                 </h3>
                 <div className="text-sm text-muted-foreground">{`${importState.status}, ${importState.processedCount.toLocaleString()} items${importState.errorMessage ? ` (${importState.errorMessage})` : ""}`}</div>
               </div>
+              {status?.canImport && importState.status === "failed" ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() =>
+                      void logic.startXSyncImport([feed as XSyncImportFeed])
+                    }
+                    disabled={running}
+                    variant={"outline"}
+                    size={"sm"}
+                    aria-label={`Continue import: ${X_SYNC_IMPORT_FEED_LABELS[feed as XSyncImportFeed]}`}
+                  >
+                    {"Continue import"}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </Field>
         </Fragment>
