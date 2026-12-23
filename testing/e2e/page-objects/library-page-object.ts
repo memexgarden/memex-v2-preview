@@ -76,6 +76,20 @@ export class LibraryPageObject {
     });
   }
 
+  async expandCard(title: string): Promise<void> {
+    await this.card(title)
+      .getByRole("button", { name: "Expand result card", exact: true })
+      .click();
+  }
+
+  /** Shows on an expanded card. */
+  collapseCardButton(title: string): Locator {
+    return this.card(title).getByRole("button", {
+      name: "Collapse result card",
+      exact: true,
+    });
+  }
+
   /** A command in the open card actions menu, such as "Tag" or "Delete". */
   menuItem(label: string): Locator {
     return this.#screen.getByRole("menuitem", {

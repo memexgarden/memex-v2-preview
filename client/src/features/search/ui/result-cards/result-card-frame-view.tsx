@@ -79,7 +79,6 @@ export const ResultCardFrameView = ({
   shouldRenderInlineMetadataFooter,
   metadataFooter,
   stickyMetadataFooter,
-  useOverlayCollapseControl,
   forceExpanded,
   shouldRenderExpandedMetadataFooter,
   expandedMetadataFooter,
@@ -316,7 +315,7 @@ export const ResultCardFrameView = ({
           shouldRenderInlineMetadataFooter={shouldRenderInlineMetadataFooter}
           metadataFooter={metadataFooter}
           stickyMetadataFooter={stickyMetadataFooter}
-          useOverlayCollapseControl={useOverlayCollapseControl}
+          isTouchDevice={isTouchDevice}
           forceExpanded={forceExpanded}
           isShrinkable={isShrinkable}
           shouldRenderExpandedMetadataFooter={

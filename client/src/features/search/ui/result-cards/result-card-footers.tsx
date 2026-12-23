@@ -196,6 +196,7 @@ export const deriveResultCardFooters = ({
     shouldRenderDatePillInMetadataFooterForList,
     hasMedia,
     tagsElement,
+    isTouchDevice,
     logic,
   });
   const renderedChildren =

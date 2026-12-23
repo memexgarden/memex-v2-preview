@@ -1474,6 +1474,10 @@
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/search/card-actions.e2e.ts"]
         },
+        "expand-card": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/search/expand-card.e2e.ts"]
+        },
         "bulk-select-and-act": {
           "status": "covered",
           "scenarios": [
