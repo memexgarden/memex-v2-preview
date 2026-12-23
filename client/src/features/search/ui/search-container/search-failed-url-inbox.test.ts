@@ -1,16 +1,14 @@
 import { expect, it, onTestFinished } from "vitest";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
-import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { SearchLogic } from "./logic";
+import { setupSearchApp } from "./test-search-app";
 
 const pageUrl = "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal";
 const shareKeyUrl = "memexShareKey";
 
 /** A signed-in dashboard with stored failed URLs in the real database. */
 async function setupInbox(urls: string[]) {
-  const app = await setupSharedReadApp();
-  const { sql } = app;
+  const app = await setupSearchApp();
+  const { sql, logic } = app;
   const userId = app.firstUser.id;
   for (const url of urls) {
     await sql.query(
@@ -20,25 +18,8 @@ async function setupInbox(urls: string[]) {
       [userId, url],
     );
   }
-  const logic = new SearchLogic({
-    services: app.uiServices,
-    bgModules: app.bgModules,
-    globalLogic: app.globalLogic,
-    initialInputs: {
-      globalState: app.globalLogic.state,
-      events: app.globalLogic.events,
-      uiCapabilities: createAppUICapabilities(),
-      displayContext: "dashboard",
-    },
-  });
-  onTestFinished(async () => {
-    await logic.cleanup();
-    // The Logic sends its last search telemetry in a later task.
-    await new Promise((resolve) => setTimeout(resolve));
-  });
   return {
     ...app,
-    logic,
     start: async () => {
       await logic.initialize();
       await expect
@@ -53,13 +34,7 @@ async function setupInbox(urls: string[]) {
       );
       return rows.map((row) => row.url);
     },
-    inboxErrors: () =>
-      app.capturedErrors.flatMap((event) =>
-        event.type === "captureError" &&
-        event.options?.context?.includes("failed-url-inbox")
-          ? [event.options.context]
-          : [],
-      ),
+    inboxErrors: () => app.reportsOf("failed-url-inbox"),
   };
 }
 
