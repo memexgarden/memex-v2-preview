@@ -64,7 +64,7 @@ import {
 } from "@/features/auth/services/mcp-app-session-service";
 import type { McpAppSessionServiceInterface } from "@/features/auth/services/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import { isReadOnlyDemoAccountError } from "@app/common/features/core/errors/read-only-demo-error";
+import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY } from "@app/common/features/search/utils";
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
 import {

@@ -1,4 +1,4 @@
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { ContentProcessingPendingError } from "~/features/content-processing/types";
 import { getErrorMessage } from "../../core/utils/error-message";

@@ -24,7 +24,7 @@ export type PassedHeads = Partial<Record<CiJobName, string>>;
 export const HOSTED_ONLY_REASON =
   "hosted only: CI runs it on the ready pull request";
 
-export interface EvidenceResult {
+interface EvidenceResult {
   status: "passed";
   sourceHead: string;
   runId: number;
@@ -100,12 +100,12 @@ export function writeSavedRecord<Name extends keyof CheckRecord["checks"]>({
   writeFileSync(file, JSON.stringify(base, null, 2) + "\n");
 }
 
-export interface PlannedCommand {
+interface PlannedCommand {
   args: string[];
   job?: CiJobName;
 }
 
-export interface SkippedJob {
+interface SkippedJob {
   job: CiJobName;
   command: string;
   /** Only the merged base branch changed the inputs since the last pass. */
@@ -114,7 +114,7 @@ export interface SkippedJob {
   hostedOnly?: boolean;
 }
 
-export interface LocalCiPlan {
+interface LocalCiPlan {
   hashes: CiInputHashes;
   commands: PlannedCommand[];
   skipped: SkippedJob[];
@@ -152,18 +152,6 @@ export function needsLiveStart(
   return changedFiles.some((file) =>
     matchesJobInput("liveStart", file, project),
   );
-}
-
-export function changedFilesFromMain(root: string): string[] | undefined {
-  const result = git({
-    root,
-    args: ["diff", "--name-only", "--no-renames", "origin/main...HEAD"],
-    allowFailure: true,
-  });
-  if (result.status !== 0) {
-    return undefined;
-  }
-  return result.stdout.split("\n").filter(Boolean);
 }
 
 export function hasProjectLocalCiScript(root: string): boolean {
@@ -261,10 +249,7 @@ function names(root: string, ...args: string[]): string[] | undefined {
  * conflict, stays, and so does each change of the branch's own commits, also
  * a revert or a deletion. Without a merge after `since`, each file stays.
  */
-export function ownChangesSince(
-  root: string,
-  since: string,
-): string[] | undefined {
+function ownChangesSince(root: string, since: string): string[] | undefined {
   if (
     git({
       root,
@@ -315,7 +300,7 @@ function baseInputHashes(root: string): CiInputHashes | undefined {
   return computeRepoInputHashes(root, "origin/main");
 }
 
-export function planLocalCi({
+function planLocalCi({
   root,
   passedInputs,
   passedHeads,

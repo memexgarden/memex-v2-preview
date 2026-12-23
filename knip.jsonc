@@ -45,10 +45,8 @@
         "scripts/install-vendor.ts",
         // `.agents/core/development/optional-feature.md` gives its commands.
         "scripts/optional-feature.ts",
-        // `scripts/instructions.test.ts` copies both files and runs the first,
-        // which starts the second by path.
+        // `scripts/instructions.test.ts` copies this file and runs it.
         "scripts/instructions.mjs",
-        "scripts/change.mjs",
         // Other scripts start these by path.
         "lint/run-oxlint.ts",
         "scripts/build-tools/sign-self-hosted-document.mjs",

@@ -6,11 +6,6 @@
         ".agents/hooks/check-branch-is-current.ts": {}
       }
     },
-    ".agents/hooks/format-edited-files.ts": {
-      "exports": {
-        "parsePatchTargetPaths": {}
-      }
-    },
     ".agents/hooks/guard-template-owned-files.ts": {
       "files": {
         ".agents/hooks/guard-template-owned-files.ts": {}
@@ -152,18 +147,6 @@
         "common/src/features/core/utils/change-envelope.ts": {}
       }
     },
-    "scripts/agent-review-script-findings.ts": {
-      "exports": {
-        "decisionFiles": {},
-        "newDocuments": {},
-        "planLines": {}
-      }
-    },
-    "scripts/black-box-report-snapshot.ts": {
-      "types": {
-        "FailedTest": {}
-      }
-    },
     "scripts/check-react-compiler.ts": {
       "files": {
         "scripts/check-react-compiler.ts": {}
@@ -179,49 +162,14 @@
         "scripts/dev/local-service-ports.mjs": {}
       }
     },
-    "scripts/pr-ready-checks.ts": {
-      "exports": {
-        "changedFilesFromMain": {},
-        "ownChangesSince": {},
-        "planLocalCi": {}
-      },
-      "types": {
-        "EvidenceResult": {},
-        "LocalCiPlan": {},
-        "PlannedCommand": {},
-        "SkippedJob": {}
-      }
-    },
-    "scripts/release-check.ts": {
-      "exports": {
-        "MILESTONE_LABEL": {},
-        "STEP_LABEL": {}
-      }
-    },
     "scripts/speed-chart/render-speed-chart.mjs": {
       "files": {
         "scripts/speed-chart/render-speed-chart.mjs": {}
       }
     },
-    "scripts/sync-template-common.ts": {
-      "exports": {
-        "targetFile": {}
-      }
-    },
-    "scripts/sync-template-roots.ts": {
-      "exports": {
-        "MOVED_ROOTS": {}
-      }
-    },
     "scripts/sync-template.mjs": {
       "files": {
         "scripts/sync-template.mjs": {}
-      }
-    },
-    "scripts/template-files.ts": {
-      "types": {
-        "CommitConflicts": {},
-        "SkippedCommit": {}
       }
     },
     "scripts/verify-publication.ts": {
@@ -327,11 +275,6 @@
     "testing/e2e/scripts/verify-youtube-screenshot-note-storage.ts": {
       "files": {
         "testing/e2e/scripts/verify-youtube-screenshot-note-storage.ts": {}
-      }
-    },
-    "testing/performance/project.mjs": {
-      "exports": {
-        "pathspecs": {}
       }
     }
   }

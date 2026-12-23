@@ -95,10 +95,9 @@ The client has no harness with a real backend. Use one of these:
 
 ## External boundary mocking checklist
 
-Mock these when needed:
+`backend.callFunction()` runs the handler in the server process of the namespace. A mock in the test process, such as `vi.spyOn(globalThis, "fetch")`, does not reach it, and the handler calls the real provider.
 
-- `globalThis.fetch` for third-party page fetches
-- provider/service calls (OpenRouter, AssemblyAI, etc.)
+To fake a third-party page or a provider (OpenRouter, AssemblyAI, etc.), test the Service in the test process and give it a test `fetch`. Example: `server/src/features/auth/services/auth-service.test.ts`. `createExternalHttpReplay()` in `server/src/features/core/tests/external-http-replay.ts` makes such a `fetch` from recorded responses.
 
 Do not mock:
 
