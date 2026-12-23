@@ -46,13 +46,12 @@ async function setup() {
       }
       return { entities: [] };
     }
-    const target = input as DeleteContentEntityInput;
+    const target = input as Extract<
+      DeleteContentEntityInput,
+      { kind: "annotation" | "selector" }
+    >;
     const id =
-      target.kind === "annotation"
-        ? target.annotationId
-        : target.kind === "selector"
-          ? target.selectorId
-          : target.pageId;
+      target.kind === "annotation" ? target.annotationId : target.selectorId;
     await server.beforeDelete(id);
     stored.delete(id);
     return {};
