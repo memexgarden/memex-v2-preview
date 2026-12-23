@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import type { IosExportServiceInterface } from "./features/ios-preview/types";
+import type { IosExportServiceInterface } from "@/features/ios-preview/types";
 
 interface WebsiteDependencies {
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;

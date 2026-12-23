@@ -5,7 +5,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { Tile } from "@/features/core/ui/project-registry/tile/tile";
 import { CheckIcon, CopyIcon } from "@/features/icons/ui";
 import { SourceIcon } from "@/features/core/ui/components/source-icon";
-import { useWebsiteDependencies } from "../../../website-dependencies";
+import { useWebsiteDependencies } from "@/features/core/ui/website-dependencies";
 import {
   ConnectAgentLogic,
   installPrompt,

@@ -8,8 +8,8 @@ import type {
   DirectComparisonYouTubeEvidenceSection,
   DirectComparisonFAQSection,
 } from "./types";
-import { createBreadcrumbSchema } from "../../utils/seo-schemas";
-import { getWebsiteUrl } from "../../site-config";
+import { createBreadcrumbSchema } from "@/features/core/utils/website/seo-schemas";
+import { getWebsiteUrl } from "@/features/core/utils/website/site-config";
 const getComparisonPath = (slug: string) => `/compare/${slug}`;
 const toAbsoluteUrl = (url: string) =>
   url.startsWith("https://") || url.startsWith("http://")
