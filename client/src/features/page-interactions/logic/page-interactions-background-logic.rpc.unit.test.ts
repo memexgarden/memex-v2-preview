@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
+import {
+  json,
+  setUpCloudFunctionsService,
+} from "@/features/cloud-functions/services/test-fixtures/cloud-functions-service-setup";
+import type { CommonClientServices } from "@/features/core/live/services/types";
 import { createOutbox } from "./test-save-outbox";
 import type { PageInteractionsEvent } from "./types";
 import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
@@ -9,7 +15,7 @@ import { lazyBackgroundModule } from "@/features/core/live/background-worker/laz
 
 const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
 
-function make() {
+function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
   const getTab = vi.fn(async (id: number) => ({
     id,
     url: "https://x.com/a/status/12345",
@@ -50,7 +56,7 @@ function make() {
           accessToken: "t",
         }),
       },
-      cloudFunctions: { callFunction, call: callFunction },
+      cloudFunctions: cloudFunctions ?? { callFunction, call: callFunction },
       errorHandling: { captureError },
       runtimeConfig: { publicOrigin: "o" },
       contentChangesRealtime: { start, stop },
@@ -151,6 +157,93 @@ function viaPort(module: any, disconnect?: AbortSignal) {
     });
 }
 describe("PageInteractionsBackgroundLogic save outbox", () => {
+  it("keeps a failed receipt with its owner on a session-independent transport", async () => {
+    const transport = new TestCloudFunctionsService();
+    const { logic, getCurrentUser, getCurrentSession, user, outbox } =
+      make(transport);
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt" as const,
+    };
+    const failure = new Error("offline");
+    transport.setMockResponse("save-content-entity", async () => {
+      getCurrentUser.mockResolvedValue(null);
+      throw failure;
+    });
+
+    await expect(logic.saveContentEntity(payload)).rejects.toBe(failure);
+
+    expect(getCurrentSession).not.toHaveBeenCalled();
+    expect(outbox.rows()).toMatchObject([
+      { userId: user.uid, payload, attemptCount: 0 },
+    ]);
+    await logic.cleanup();
+  });
+
+  it("rejects a stale account before a session-independent save", async () => {
+    const transport = new TestCloudFunctionsService();
+    const { logic, getCurrentUser, user, outbox } = make(transport);
+    const submit = vi.fn();
+    transport.setMockResponse("save-content-entity", submit);
+    getCurrentUser.mockResolvedValue(null);
+
+    await expect(
+      logic.saveContentEntity({
+        data: { url: "https://example.com/a" },
+        expectedUserId: user.uid,
+      }),
+    ).rejects.toMatchObject({ errorCode: "ACCOUNT_CHANGED" });
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(outbox.rows()).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("propagates a session lookup failure before sending or queuing a save", async () => {
+    const { logic, getCurrentSession, callFunction, outbox } = make();
+    const failure = new Error("session unavailable");
+    getCurrentSession.mockRejectedValueOnce(failure);
+
+    await expect(
+      logic.saveContentEntity({
+        data: { url: "https://example.com/a" },
+        responseMode: "receipt",
+      }),
+    ).rejects.toBe(failure);
+
+    expect(callFunction).not.toHaveBeenCalled();
+    expect(outbox.rows()).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("keeps a rejected live receipt pinned to its original session", async () => {
+    const { service, authorizations, requests } = setUpCloudFunctionsService({
+      signedIn: true,
+      replies: [() => json({ message: "Invalid JWT" }, 401)],
+    });
+    const { logic, getCurrentSession, user, outbox } = make(service);
+    const session = { accessToken: "owner-token" };
+    getCurrentSession.mockResolvedValueOnce(session);
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt" as const,
+    };
+
+    await expect(logic.saveContentEntity(payload)).rejects.toThrow(
+      "Invalid JWT",
+    );
+
+    expect(getCurrentSession).toHaveBeenCalledExactlyOnceWith({
+      userId: user.uid,
+    });
+    expect(authorizations()).toEqual([`Bearer ${session.accessToken}`]);
+    expect(await requests[0].json()).toEqual(payload);
+    expect(outbox.rows()).toMatchObject([
+      { userId: user.uid, payload, attemptCount: 0 },
+    ]);
+    await logic.cleanup();
+  });
+
   it("keeps a failed save with its owner while another save finishes", async () => {
     const { logic, callFunction, getCurrentUser, user, outbox } = make();
     const failure = new Error("offline");
