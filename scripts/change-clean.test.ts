@@ -66,7 +66,7 @@ test("clean removes only finished worktrees", async (t) => {
   writeFileSync(path.join(finished, ".data/database"), "data");
   writeFileSync(
     path.join(finished, ".env"),
-    "PORT=2\nDATABASE_URL=postgresql://127.0.0.1:5433/app\nBETTER_AUTH_SECRET=other\n",
+    "PORT=2\nHOST=localhost\nDATABASE_URL=postgresql://127.0.0.1:5433/app\nBETTER_AUTH_SECRET=other\n",
   );
   const kept = {
     unmerged: add("unmerged", { merge: false }),

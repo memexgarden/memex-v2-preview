@@ -55,10 +55,11 @@ function destinations(main: string): string[] {
   }
   // `origin/HEAD` is the default branch of the remote. Without a remote, HEAD
   // is the branch of the main checkout.
-  const prefix = hasRemote ? "refs/remotes/origin/" : "";
-  const found = ["HEAD", "main", "master", "develop"]
-    .map((name) => `${prefix}${name}`)
-    .filter((ref) => succeeds(main, "rev-parse", "--verify", "--quiet", ref));
+  const prefix = hasRemote ? "refs/remotes/origin" : "refs/heads";
+  const found = [
+    hasRemote ? `${prefix}/HEAD` : "HEAD",
+    ...["main", "master", "develop"].map((name) => `${prefix}/${name}`),
+  ].filter((ref) => succeeds(main, "rev-parse", "--verify", "--quiet", ref));
   if (found.length === 0) {
     throw new Error(
       "Cannot find the default branch of origin. Run git remote set-head origin --auto.",
@@ -139,12 +140,14 @@ function isDisposable(file: string, name: string, value: string): boolean {
   if (name === "BETTER_AUTH_SECRET") {
     return path.basename(file) === ".env";
   }
+  const localHosts = ["localhost", "127.0.0.1", "::1", "[::1]"];
   return value
     .split(",")
     .every(
       (address) =>
-        URL.canParse(address) &&
-        ["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname),
+        localHosts.includes(address) ||
+        (URL.canParse(address) &&
+          localHosts.includes(new URL(address).hostname)),
     );
 }
 
