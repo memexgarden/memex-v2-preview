@@ -14,10 +14,11 @@ export class TutorialBackgroundLogic extends LogicWithRPC<
   TutorialBackgroundEvent,
   TutorialBackgroundRemoteInterface
 > {
-  remoteInterface: TutorialBackgroundRemoteInterface = {
-    events: this.events,
-    setupTutorialSession: this.setupTutorialSession.bind(this),
-  };
+  remoteInterface: TutorialBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      events: this.events,
+      setupTutorialSession: this.setupTutorialSession,
+    });
 
   constructor(deps: Deps) {
     super({ deps, initialState: {} });

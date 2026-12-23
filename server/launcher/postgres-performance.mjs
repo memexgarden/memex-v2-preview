@@ -19,6 +19,12 @@ const POSTGRES_PERFORMANCE_FLAGS = [
   ["postgres.jit", "jit", (v) => (v ? "on" : "off")],
 ];
 
+// For stacks with little data, such as the E2E namespaces: Postgres recycles at
+// least five segments, which is 80 MB with the default 16 MB segments.
+export function smallWal(env) {
+  return env?.MEMEX_LAUNCHER_SMALL_WAL?.trim() === "true";
+}
+
 function parseOptionalPositiveInt(env, key) {
   const raw = typeof env?.[key] === "string" ? env[key].trim() : "";
   if (!raw) return null;
@@ -84,6 +90,10 @@ export function applyPostgresPerformanceArgs(
       realtimeReplicaPool,
     });
   }
+
+  // Twice the default segment size, the least that Postgres accepts for a
+  // cluster that was made without small segments.
+  if (smallWal(env)) args = setPostgresConfigArg(args, "max_wal_size", "32MB");
 
   for (const [id, key, format] of POSTGRES_PERFORMANCE_FLAGS) {
     if (values[id] !== undefined) {
