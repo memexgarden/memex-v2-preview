@@ -1,8 +1,5 @@
 import { Deferred, Effect } from "effect";
-import {
-  runRuntimeEffect,
-  sleepUnrefEffect,
-} from "../../core/utils/runtime-scope";
+import { sleepUnrefEffect } from "../../core/utils/runtime-scope";
 
 const STEERING_RESPONSE_TIMEOUT_MS = 10_000;
 
@@ -24,22 +21,22 @@ export class CodexSteering {
     this.turnStarted = Deferred.makeUnsafe<void, Error>();
   }
 
-  waitForTurn(): Promise<void> {
-    return runRuntimeEffect(
-      this.waitFor(this.turnStarted, "Codex did not become ready for steering"),
+  waitForTurn(): Effect.Effect<void, Error> {
+    return this.waitFor(
+      this.turnStarted,
+      "Codex did not become ready for steering",
     );
   }
 
-  waitForResponse(requestId: string): Promise<void> {
+  /** Registers the request at once, so that no early answer is lost. */
+  waitForResponse(requestId: string): Effect.Effect<void, Error> {
     const response = Deferred.makeUnsafe<void, Error>();
     this.responses.set(requestId, response);
-    return runRuntimeEffect(
-      this.waitFor(
-        response,
-        "Codex did not acknowledge the steering message",
-      ).pipe(
-        Effect.ensuring(Effect.sync(() => this.responses.delete(requestId))),
-      ),
+    return this.waitFor(
+      response,
+      "Codex did not acknowledge the steering message",
+    ).pipe(
+      Effect.ensuring(Effect.sync(() => this.responses.delete(requestId))),
     );
   }
 

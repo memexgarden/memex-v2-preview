@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { Effect } from "effect";
 import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
 } from "../../core/utils/record-fields";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { isProviderWebSearchEnabled } from "./provider-runtime-adapter";
 import type {
   AiExecutionApprovalDecision,
@@ -369,27 +371,35 @@ export class CodexProtocolSession implements ProviderProtocolSession {
     };
   }
 
-  async prepareSteer(text: string) {
-    if (!this.turnId) await this.steering.waitForTurn();
-    if (!this.threadId || !this.turnId) {
-      throw new Error("Codex steering is not ready");
-    }
-    const requestId = `steer:${this.turnId}:${randomUUID()}`;
-    const accepted = this.steering.waitForResponse(requestId);
-    void accepted.catch(() => undefined);
-    return {
-      command: {
-        jsonrpc: "2.0",
-        id: requestId,
-        method: "turn/steer",
-        params: {
-          threadId: this.threadId,
-          expectedTurnId: this.turnId,
-          input: [{ type: "text", text }],
+  prepareSteer(text: string) {
+    return runRuntimeEffect(this.prepareSteerEffect(text));
+  }
+
+  private prepareSteerEffect(text: string) {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.turnId) yield* this.steering.waitForTurn();
+      if (!this.threadId || !this.turnId) {
+        return yield* Effect.fail(new Error("Codex steering is not ready"));
+      }
+      const requestId = `steer:${this.turnId}:${randomUUID()}`;
+      const accepted = runRuntimeEffect(
+        this.steering.waitForResponse(requestId),
+      );
+      void accepted.catch(() => undefined);
+      return {
+        command: {
+          jsonrpc: "2.0",
+          id: requestId,
+          method: "turn/steer",
+          params: {
+            threadId: this.threadId,
+            expectedTurnId: this.turnId,
+            input: [{ type: "text", text }],
+          },
         },
-      },
-      accepted,
-    };
+        accepted,
+      };
+    });
   }
 
   close(): void {
