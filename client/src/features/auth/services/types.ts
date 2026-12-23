@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AuthSecondFactorChallenge,
   AuthSecondFactorVerification,
@@ -161,8 +162,9 @@ export interface ChatgptLoginStatus {
 export interface ChatgptLoginServiceInterface {
   resume(capturedHash?: string): boolean;
   start(): Promise<ChatgptLoginStatus>;
-  getStatus(): Promise<ChatgptLoginStatus>;
-  complete(): Promise<void>;
+  getStatus(): Effect.Effect<ChatgptLoginStatus, unknown>;
+  /** Interruption or a cancel drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
   cancel(): Promise<void>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
@@ -183,9 +185,10 @@ export interface ClaudeLoginStatus {
 export interface ClaudeLoginServiceInterface {
   resume(capturedHash?: string): boolean;
   start(): Promise<ClaudeLoginStatus>;
-  getStatus(): Promise<ClaudeLoginStatus>;
+  getStatus(): Effect.Effect<ClaudeLoginStatus, unknown>;
   submitCode(code: string): Promise<ClaudeLoginStatus>;
-  complete(): Promise<void>;
+  /** Interruption or a cancel drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
   cancel(): Promise<void>;
   open(url: string): void;
 }
@@ -206,8 +209,9 @@ export interface GrokLoginStatus {
 export interface GrokLoginServiceInterface {
   resume(capturedHash?: string): boolean;
   start(): Promise<GrokLoginStatus>;
-  getStatus(): Promise<GrokLoginStatus>;
-  complete(): Promise<void>;
+  getStatus(): Effect.Effect<GrokLoginStatus, unknown>;
+  /** Interruption or a cancel drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
   cancel(): Promise<void>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }

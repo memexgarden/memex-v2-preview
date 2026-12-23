@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
@@ -23,11 +24,11 @@ export async function runGrokLogin({
     pendingOAuthProvider: "grok",
     error: null,
   });
-  const update = async (status: GrokLoginStatus): Promise<void> => {
-    if (operation !== run.operation) return;
+  const update = (status: GrokLoginStatus): Effect.Effect<void, unknown> => {
+    if (operation !== run.operation) return Effect.void;
     setState({ grokPairing: status });
     if (status.status === "completed") {
-      await service.complete();
+      return service.complete();
     } else if (["failed", "expired", "cancelled"].includes(status.status)) {
       setState({
         isLoading: false,
@@ -36,9 +37,10 @@ export async function runGrokLogin({
     } else {
       run.pollTimer = setTimeout(() => {
         if (getSignal().aborted) return;
-        void service.getStatus().then(update).catch(failed);
+        void settle(service.getStatus());
       }, 2000);
     }
+    return Effect.void;
   };
   const failed = (error: unknown) => {
     if (getSignal().aborted || operation !== run.operation) return;
@@ -48,11 +50,16 @@ export async function runGrokLogin({
       error: formatAuthError(error),
     });
   };
-  try {
-    await update(await service.start());
-  } catch (error) {
-    failed(error);
-  }
+  const settle = (read: Effect.Effect<GrokLoginStatus, unknown>) =>
+    Effect.runPromise(read.pipe(Effect.flatMap((status) => update(status))), {
+      signal: getSignal(),
+    }).catch(failed);
+  await settle(
+    Effect.tryPromise({
+      try: () => service.start(),
+      catch: (error) => error,
+    }),
+  );
 }
 
 export async function copyGrokCode({

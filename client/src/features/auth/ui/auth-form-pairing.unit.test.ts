@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthPageLogicDependencies } from "./logic-types";
@@ -22,9 +23,11 @@ function createLoginService() {
   return {
     resume: vi.fn(() => true),
     start: vi.fn(async (): Promise<PairingStatus> => WAITING),
-    getStatus: vi.fn(async (): Promise<PairingStatus> => WAITING),
+    getStatus: vi.fn((): Effect.Effect<PairingStatus, unknown> =>
+      Effect.succeed(WAITING),
+    ),
     submitCode: vi.fn(async (): Promise<PairingStatus> => WAITING),
-    complete: vi.fn(async () => {}),
+    complete: vi.fn(() => Effect.void),
     cancel: vi.fn(async () => {}),
     copyAndOpen: vi.fn(async () => {}),
     open: vi.fn(),
@@ -107,7 +110,9 @@ describe.each(PROVIDERS)(
       await vi.advanceTimersByTimeAsync(1);
       expect(service.getStatus).toHaveBeenCalledTimes(1);
 
-      service.getStatus.mockResolvedValueOnce({ status: "completed" });
+      service.getStatus.mockReturnValueOnce(
+        Effect.succeed({ status: "completed" }),
+      );
       await vi.advanceTimersByTimeAsync(POLL_MS);
       expect(service.complete).toHaveBeenCalledOnce();
       expect(logic.state.isLoading).toBe(true);
@@ -138,7 +143,7 @@ describe.each(PROVIDERS)(
 
     it("shows a failed card when a status request fails", async () => {
       const service = createLoginService();
-      service.getStatus.mockRejectedValueOnce(new Error("Offline"));
+      service.getStatus.mockReturnValueOnce(Effect.fail(new Error("Offline")));
       const { logic } = setup(service);
 
       await logic.initialize();
@@ -154,7 +159,9 @@ describe.each(PROVIDERS)(
     it("closes the card at once on cancel, and ignores the running request", async () => {
       const service = createLoginService();
       const status = deferred<PairingStatus>();
-      service.getStatus.mockReturnValueOnce(status.promise);
+      service.getStatus.mockReturnValueOnce(
+        Effect.promise(() => status.promise),
+      );
       const { logic } = setup(service);
       await logic.initialize();
       await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -227,6 +234,25 @@ describe.each(PROVIDERS)(
       await flush();
 
       expect(service.complete).not.toHaveBeenCalled();
+    });
+
+    it("interrupts a running status read when the page closes", async () => {
+      const service = createLoginService();
+      let read: AbortSignal | undefined;
+      service.getStatus.mockReturnValueOnce(
+        Effect.promise((signal) => {
+          read = signal;
+          return new Promise<PairingStatus>(() => {});
+        }),
+      );
+      const { logic } = setup(service);
+      await logic.initialize();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(read?.aborted).toBe(false);
+
+      await logic.cleanup();
+      await flush();
+      expect(read?.aborted).toBe(true);
     });
 
     it("polls again after the same Logic restarts", async () => {

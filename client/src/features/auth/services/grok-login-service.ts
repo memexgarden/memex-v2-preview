@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
@@ -8,6 +10,8 @@ export class GrokLoginService implements GrokLoginServiceInterface {
   private login: {
     id: string;
     secret: string;
+    /** Aborts on cancel, so a status read or a redirect cannot follow it. */
+    cancelled: AbortController;
   } | null = null;
   constructor(private readonly deps: { origin: string }) {}
   /** Reads the login from the page URL, or from a hash captured elsewhere (the sign-in frame). */
@@ -35,20 +39,35 @@ export class GrokLoginService implements GrokLoginServiceInterface {
     this.login = {
       id: id!,
       secret: secret!,
+      cancelled: new AbortController(),
     };
     return true;
   }
-  start = () => this.request<GrokLoginStatus>("start");
-  getStatus = () => this.request<GrokLoginStatus>();
-  async complete(): Promise<void> {
-    const result = await this.request<{
-      redirect: string;
-    }>("continue");
-    window.location.assign(result.redirect);
-  }
+  start = () => this.request<GrokLoginStatus>({ action: "start" });
+  getStatus = () =>
+    Effect.tryPromise({
+      try: (signal) =>
+        this.request<GrokLoginStatus>({
+          signal: this.login
+            ? combineSignals(signal, this.login.cancelled.signal)
+            : signal,
+        }),
+      catch: (error) => error,
+    });
+  /** The server keeps an accepted completion; only the redirect can be dropped. */
+  complete = () =>
+    Effect.gen({ self: this }, function* () {
+      const cancelled = this.login?.cancelled.signal;
+      const { redirect } = yield* Effect.tryPromise({
+        try: () => this.request<{ redirect: string }>({ action: "continue" }),
+        catch: (error) => error,
+      }).pipe(Effect.uninterruptible);
+      if (!cancelled?.aborted) window.location.assign(redirect);
+    });
   async cancel(): Promise<void> {
+    this.login?.cancelled.abort();
     try {
-      if (this.login) await this.request("cancel");
+      if (this.login) await this.request({ action: "cancel" });
     } finally {
       this.login = null;
     }
@@ -72,8 +91,15 @@ export class GrokLoginService implements GrokLoginServiceInterface {
     window.open(url, "_blank", "noopener,noreferrer");
     await copied;
   }
-  private async request<T>(action?: string): Promise<T> {
+  private async request<T>({
+    action,
+    signal,
+  }: {
+    action?: string;
+    signal?: AbortSignal;
+  }): Promise<T> {
     if (!this.login) throw new Error("Start Grok sign-in again.");
+    const timeout = AbortSignal.timeout(15_000);
     const response = await fetch(
       `${this.deps.origin}/identity/grok/login?id=${encodeURIComponent(this.login.id)}`,
       {
@@ -92,7 +118,7 @@ export class GrokLoginService implements GrokLoginServiceInterface {
             })
           : undefined,
         cache: "no-store",
-        signal: AbortSignal.timeout(15_000),
+        signal: signal ? combineSignals(signal, timeout) : timeout,
       },
     );
     const data = await response.json();
