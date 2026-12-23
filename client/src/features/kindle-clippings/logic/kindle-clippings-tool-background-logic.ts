@@ -1,4 +1,5 @@
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { KindleClippingsToolStorageInterface } from "../storage/kindle-clippings-tool-storage";
 import type {
@@ -33,7 +34,12 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
   }
 
   getLastSuccessfulParseTime(): Promise<number | null> {
-    return this.deps.kindleClippingsStorage.getLastSuccessfulParseTime();
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.kindleClippingsStorage.getLastSuccessfulParseTime(),
+        signal,
+      ),
+    );
   }
 
   storeLastSuccessfulParseTime(timestamp: number): Promise<void> {
@@ -43,7 +49,9 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
   }
 
   getLastImportState() {
-    return this.deps.kindleClippingsStorage.getLastImportState();
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.deps.kindleClippingsStorage.getLastImportState(), signal),
+    );
   }
 
   saveLastImportState(
@@ -59,7 +67,12 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
   }
 
   getLastManualImportStartedAt() {
-    return this.deps.kindleClippingsStorage.getLastManualImportStartedAt();
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.kindleClippingsStorage.getLastManualImportStartedAt(),
+        signal,
+      ),
+    );
   }
 
   saveLastManualImportStartedAt(startedAt: number) {
