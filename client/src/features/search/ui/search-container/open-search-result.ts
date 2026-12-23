@@ -233,13 +233,9 @@ export const createExtensionPageOpener = ({
   }
   return (url) =>
     Effect.gen(function* () {
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          webExtension.sendCommandBridgeMessage({
-            type: MEMEX_EXTENSION_COMMANDS.openPageWithSidebar,
-            url,
-          }),
-        catch: (error) => error,
+      const response = yield* webExtension.sendCommandBridgeMessage({
+        type: MEMEX_EXTENSION_COMMANDS.openPageWithSidebar,
+        url,
       });
       if (response.status !== "success") {
         return yield* Effect.fail(

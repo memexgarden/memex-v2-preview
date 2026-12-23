@@ -1,120 +1,143 @@
+import { Cause, Effect, Exit } from "effect";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import type { ConnectProviderSubscription } from "../logic/types";
 import type { AiRuntimeSubscriptionCeremony } from "../services/types";
 
-export const connectProviderSubscription: ConnectProviderSubscription = (
-  params,
-) => {
-  let isCancelled = false;
+function attempt<A>(run: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}
+
+export const connectProviderSubscription: ConnectProviderSubscription = ({
+  aiExecutions,
+  provider,
+  onSubscriptionRequired,
+  onCeremonyUpdate,
+}) => {
+  const cancellation = new AbortController();
+  const { signal } = cancellation;
   let activeCeremonyId: string | null = null;
 
+  const cancelCeremony = (ceremonyId: string) =>
+    attempt(() => aiExecutions.cancelSubscription(ceremonyId)).pipe(
+      Effect.ignore,
+    );
+
   const cancel = (): void => {
-    if (isCancelled) return;
-    isCancelled = true;
-
-    if (activeCeremonyId) {
-      void params.aiExecutions
-        .cancelSubscription(activeCeremonyId)
-        .catch(() => undefined);
-    }
+    if (signal.aborted) return;
+    cancellation.abort();
+    if (activeCeremonyId) Effect.runFork(cancelCeremony(activeCeremonyId));
   };
 
-  const validateConnection = async (
-    connection: AiRuntimeConnection,
-  ): Promise<AiRuntimeConnection> => {
-    const validated = await params.aiExecutions.validateConnection(
-      connection.id,
-    );
-    if (validated.status !== "connected") {
-      throw new Error(
-        validated.error ?? "The subscription connection could not be verified.",
+  const showCeremony = (ceremony: AiRuntimeSubscriptionCeremony): void => {
+    if (!signal.aborted) onCeremonyUpdate?.(ceremony);
+  };
+
+  const validateConnection = (connection: AiRuntimeConnection) =>
+    Effect.gen(function* () {
+      const validated = yield* attempt(() =>
+        aiExecutions.validateConnection(connection.id),
       );
-    }
-    return validated;
-  };
-
-  const result = (async (): Promise<AiRuntimeConnection | null> => {
-    const existingSubscriptions = (
-      await params.aiExecutions.listConnections()
-    ).filter(
-      (connection) =>
-        connection.provider === params.provider &&
-        connection.authMode === "subscription" &&
-        connection.status === "connected",
-    );
-
-    for (const existingSubscription of existingSubscriptions) {
-      if (isCancelled) return null;
-      try {
-        return await validateConnection(existingSubscription);
-      } catch {
-        // Try the next saved subscription before asking the user to log in.
-      }
-    }
-
-    if (isCancelled) return null;
-    params.onSubscriptionRequired?.();
-
-    let ceremony: AiRuntimeSubscriptionCeremony | null = null;
-    try {
-      ceremony = await params.aiExecutions.startSubscription({
-        provider: params.provider,
-      });
-      activeCeremonyId = ceremony.id;
-      if (isCancelled) {
-        await params.aiExecutions
-          .cancelSubscription(ceremony.id)
-          .catch(() => undefined);
-        return null;
-      }
-      params.onCeremonyUpdate?.(ceremony);
-
-      let latestCeremony = ceremony;
-      for await (const update of params.aiExecutions.streamSubscription(
-        ceremony.id,
-        { timeoutMs: 0 },
-      )) {
-        if (isCancelled) return null;
-        latestCeremony = update;
-        params.onCeremonyUpdate?.(update);
-      }
-
-      if (latestCeremony.status !== "completed" || !latestCeremony.connection) {
-        throw new Error(
-          latestCeremony.error ??
-            "The subscription connection ended before sign-in completed.",
+      if (validated.status !== "connected") {
+        return yield* Effect.fail(
+          new Error(
+            validated.error ??
+              "The subscription connection could not be verified.",
+          ),
         );
       }
-      if (isCancelled) return null;
+      return validated;
+    });
 
-      activeCeremonyId = null;
-      return await validateConnection(latestCeremony.connection);
-    } catch (error) {
-      if (isCancelled) return null;
-
-      let resolvedError = error;
-      if (ceremony) {
-        try {
-          const reconciled = await params.aiExecutions.getSubscription(
-            ceremony.id,
-          );
-          if (isCancelled) return null;
-          params.onCeremonyUpdate?.(reconciled);
-          if (reconciled.status === "completed" && reconciled.connection) {
-            activeCeremonyId = null;
-            return await validateConnection(reconciled.connection);
-          }
-          if (reconciled.error) {
-            resolvedError = new Error(reconciled.error);
-          }
-        } catch {
-          // Preserve the original subscription error if reconciliation fails.
-        }
-      }
-
-      throw resolvedError;
+  // The server owns an accepted sign-in, so a cancel must reach it by ID.
+  const startCeremony = Effect.gen(function* () {
+    const ceremony = yield* attempt(() =>
+      aiExecutions.startSubscription({ provider }),
+    );
+    if (signal.aborted) {
+      yield* cancelCeremony(ceremony.id);
+    } else {
+      activeCeremonyId = ceremony.id;
     }
-  })();
+    return ceremony;
+  }).pipe(Effect.uninterruptible);
+
+  const followCeremony = (ceremony: AiRuntimeSubscriptionCeremony) =>
+    Effect.gen(function* () {
+      showCeremony(ceremony);
+      let latest = ceremony;
+      const updates = aiExecutions.streamSubscription(ceremony.id, {
+        timeoutMs: 0,
+        signal,
+      });
+      while (true) {
+        const update = yield* attempt(() => updates.next());
+        if (update.done) break;
+        latest = update.value;
+        showCeremony(latest);
+      }
+      if (latest.status !== "completed" || !latest.connection) {
+        return yield* Effect.fail(
+          new Error(
+            latest.error ??
+              "The subscription connection ended before sign-in completed.",
+          ),
+        );
+      }
+      activeCeremonyId = null;
+      return yield* validateConnection(latest.connection);
+    });
+
+  const reconcileCeremony = (ceremonyId: string, streamError: unknown) =>
+    Effect.gen(function* () {
+      let failure = streamError;
+      const connection = yield* Effect.gen(function* () {
+        const reconciled = yield* attempt(() =>
+          aiExecutions.getSubscription(ceremonyId, { signal }),
+        );
+        showCeremony(reconciled);
+        if (reconciled.status === "completed" && reconciled.connection) {
+          activeCeremonyId = null;
+          return yield* validateConnection(reconciled.connection);
+        }
+        if (reconciled.error) failure = new Error(reconciled.error);
+        return null;
+        // Preserve the original subscription error if reconciliation fails.
+      }).pipe(Effect.catch(() => Effect.succeed(null)));
+      return connection ?? (yield* Effect.fail(failure));
+    });
+
+  const connect = Effect.gen(function* () {
+    const connections = yield* attempt(() =>
+      // A lone signal reads as call data, so the default timeout goes with it.
+      aiExecutions.listConnections({ signal, timeoutMs: undefined }),
+    );
+    for (const connection of connections) {
+      if (
+        connection.provider !== provider ||
+        connection.authMode !== "subscription" ||
+        connection.status !== "connected"
+      ) {
+        continue;
+      }
+      // Try the next saved subscription before asking the user to log in.
+      const saved = yield* validateConnection(connection).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      if (saved) return saved;
+    }
+
+    onSubscriptionRequired?.();
+    const ceremony = yield* startCeremony;
+    return yield* followCeremony(ceremony).pipe(
+      Effect.catch((error) => reconcileCeremony(ceremony.id, error)),
+    );
+  });
+
+  const result = Effect.runPromiseExit(connect, { signal }).then((exit) => {
+    if (signal.aborted) return null;
+    if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+    return exit.value;
+  });
 
   return { result, cancel };
 };
