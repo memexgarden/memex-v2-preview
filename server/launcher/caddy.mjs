@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -118,26 +120,36 @@ export function applySelfHostedGatewayProxy(gateway, config, serverPort) {
   };
 
   const originalBeforeStart = gateway.beforeStart;
-  gateway.beforeStart = async () => {
-    if (originalBeforeStart) {
-      await originalBeforeStart();
-    }
-    await mkdir(caddyDataDir, { recursive: true, mode: 0o700 });
-    await mkdir(caddyConfigDir, { recursive: true, mode: 0o700 });
-    await mkdir(path.dirname(mergedCaddyfile), {
-      recursive: true,
-      mode: 0o700,
+  gateway.beforeStart = () =>
+    Effect.gen(function* () {
+      if (originalBeforeStart) {
+        yield* originalBeforeStart();
+      }
+      yield* io(() => mkdir(caddyDataDir, { recursive: true, mode: 0o700 }));
+      yield* io(() => mkdir(caddyConfigDir, { recursive: true, mode: 0o700 }));
+      yield* io(() =>
+        mkdir(path.dirname(mergedCaddyfile), {
+          recursive: true,
+          mode: 0o700,
+        }),
+      );
+      const [gatewaySource, proxySource] = yield* Effect.all(
+        [
+          io((signal) =>
+            readFile(baseGatewayCaddyfile, { encoding: "utf8", signal }),
+          ),
+          io((signal) =>
+            readFile(proxyCaddyfile, { encoding: "utf8", signal }),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const merged = [
+        SELF_HOSTED_MERGED_GLOBAL_OPTIONS.trimEnd(),
+        stripLeadingGlobalOptions(gatewaySource).trimEnd(),
+        stripLeadingGlobalOptions(proxySource).trimEnd(),
+        "",
+      ].join("\n\n");
+      yield* io(() => writeFile(mergedCaddyfile, merged, { mode: 0o600 }));
     });
-    const [gatewaySource, proxySource] = await Promise.all([
-      readFile(baseGatewayCaddyfile, "utf8"),
-      readFile(proxyCaddyfile, "utf8"),
-    ]);
-    const merged = [
-      SELF_HOSTED_MERGED_GLOBAL_OPTIONS.trimEnd(),
-      stripLeadingGlobalOptions(gatewaySource).trimEnd(),
-      stripLeadingGlobalOptions(proxySource).trimEnd(),
-      "",
-    ].join("\n\n");
-    await writeFile(mergedCaddyfile, merged, { mode: 0o600 });
-  };
 }

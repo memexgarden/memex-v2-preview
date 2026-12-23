@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { requestJson, resolveTestStack } from "../../core/tests/index";
 
-// Default ports of the launcher (server/launcher/config.mjs DEFAULT_PORTS).
+// Default ports of the launcher (server/launcher/launcher-ports.mjs DEFAULT_PORTS).
 const DEFAULT_GATEWAY_PORT = 54321;
 const DEFAULT_WORKERS_PORT = 8082;
 

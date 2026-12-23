@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { bundleLauncher } from "./bundle-launcher.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -507,32 +509,10 @@ if (!developmentBuild) {
     );
   }
 
-  // Stage the native launcher and its pinned program manifest so the
-  // self-hosted release tarball is self-contained without Docker images.
-  const launcherSourceDir = path.join(repoRoot, "server/launcher");
   const launcherOutputDir = path.join(outputDirectory, "launcher");
-  await mkdir(launcherOutputDir, { recursive: true });
-  for (const entry of await readdir(launcherSourceDir, {
-    withFileTypes: true,
-  })) {
-    if (!entry.isFile()) continue;
-    if (entry.name.endsWith(".test.mjs") || entry.name.endsWith(".test.js")) {
-      continue;
-    }
-    if (
-      entry.name.endsWith(".mjs") ||
-      entry.name.endsWith(".sh") ||
-      entry.name === "manifest.json" ||
-      entry.name === "performance-profiles.json"
-    ) {
-      await copyFile(
-        path.join(launcherSourceDir, entry.name),
-        path.join(launcherOutputDir, entry.name),
-      );
-    }
-  }
+  await Effect.runPromise(bundleLauncher(launcherOutputDir));
   const launcherManifestRaw = await readFile(
-    path.join(launcherSourceDir, "manifest.json"),
+    path.join(launcherOutputDir, "manifest.json"),
     "utf8",
   );
   const launcherManifest = JSON.parse(launcherManifestRaw);
