@@ -230,9 +230,11 @@ export class NotesListLogic extends Logic<
     this.setState({
       loadedAccess: canRestoreFromCache
         ? notesAccess(this.currentInputs)
-        : accessChanged
-          ? null
-          : this.state.loadedAccess,
+        : !accessChanged &&
+            this.state.loadedAccess?.contentEntityId ===
+              this.currentInputs.contentEntityId
+          ? this.state.loadedAccess
+          : null,
       restoreUnsavedNotesState: "running",
       restoreUnsavedNotesError: null,
       notesLoadState: "pristine",

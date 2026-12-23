@@ -226,6 +226,23 @@ it.each(["finishes", "fails"])(
   },
 );
 
+it("shows the cached own notes of the next page while its shared source loads", async () => {
+  const { logic, globalLogic, holdNext, receive, ...app } =
+    await setupNotesList();
+  await logic.initialize();
+  const next = await seedOwnNote(app);
+  await globalLogic.loadNotesForContentId(next.page, true, null);
+  const read = holdNext(OWN_NOTES);
+  receive({
+    contentEntityId: next.page,
+    sourceContext: { sharedResourceId: crypto.randomUUID() },
+  });
+  await read.reached;
+  await logic.selectMyNotes();
+  expect(logic.state.loadedAccess?.contentEntityId).toBe(next.page);
+  expect(logic.state.selectedSource).toEqual({ type: "my" });
+});
+
 it("shows the page again when the first read of a public link fails", async () => {
   const { logic, cloud } = await setupNotesList({
     signedOut: true,

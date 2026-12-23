@@ -170,6 +170,18 @@ it("finishes a signed-in read when the viewer learns the public link of the page
   );
 });
 
+it("discards a signed-in read of the cached public link after the link changes", async () => {
+  const { globalLogic, cloud, page, noteIds } = await setupOwnPage();
+  const reads = holdCloudCalls(cloud, "get-references-for-content-id");
+  globalLogic.activateViewerContent(page, { publicToken: crypto.randomUUID() });
+  const reader = globalLogic.loadNotesForContentId(page, true);
+  const { reply } = await reads.next();
+  globalLogic.activateViewerContent(page, { publicToken: crypto.randomUUID() });
+  reply.resolve(withNote());
+  await reader;
+  expect(noteIds()).toBeUndefined();
+});
+
 it("keeps a submitted note when the reader opens another public link", async () => {
   const { globalLogic, cloud, note, page, noteIds } = await setupOwnPage();
   globalLogic.addContentEntitiesToCache([buildSavedPage(page)]);

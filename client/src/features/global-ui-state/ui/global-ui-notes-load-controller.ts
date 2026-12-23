@@ -218,7 +218,8 @@ export class GlobalUINotesLoadController {
     const { user, hasAuthSession } = this.state;
     const cachedToken = this.state.publicTokenByContentEntityId[contentId];
     const usesCachedToken =
-      publicToken === undefined && !user && !hasAuthSession;
+      publicToken === undefined &&
+      (cachedToken !== undefined || (!user && !hasAuthSession));
     const access: NoteReadAccess = {
       userId: user?.id,
       hasAuthSession,
