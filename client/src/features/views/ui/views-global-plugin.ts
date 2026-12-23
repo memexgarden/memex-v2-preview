@@ -56,7 +56,7 @@ export class ViewsGlobalPlugin extends LogicPlugin<
     loadState: TaskState,
     loadError: string | null = null,
   ): void {
-    if (loadState === "pristine") this.loadViewsPromise = null;
+    if (loadState !== "running") this.loadViewsPromise = null;
     this.setState({ views, loadState, loadError });
   }
 
@@ -131,20 +131,14 @@ export class ViewsGlobalPlugin extends LogicPlugin<
             this.deps.loadLibraryResourcesIntoGlobalCache(options),
           ),
         );
-        if (this.loadViewsPromise !== loadPromise) {
-          return yield* Effect.fail(
-            Result.isFailure(result)
-              ? result.failure
-              : new DOMException("Library changed", "AbortError"),
-          );
-        }
         if (Result.isSuccess(result)) {
           const resources = result.success;
           const output = {
             views: resources.views,
             tagEntities: resources.tags,
           };
-          if (signal.aborted) return output;
+          if (signal.aborted || this.loadViewsPromise !== loadPromise)
+            return output;
           this.cacheReferencedTags(output.tagEntities);
 
           this.setState({
@@ -156,6 +150,8 @@ export class ViewsGlobalPlugin extends LogicPlugin<
           return output;
         }
         const error = result.failure;
+        if (this.loadViewsPromise !== loadPromise)
+          return yield* Effect.fail(error);
         if (error instanceof Error && error.name === "AbortError")
           return yield* Effect.fail(error);
         if (this.isExpectedLoggedOutLoadError(error)) {

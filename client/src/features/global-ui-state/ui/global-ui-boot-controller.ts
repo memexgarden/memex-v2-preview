@@ -54,6 +54,9 @@ export class GlobalUIBootController {
   }
 
   private libraryRead: PendingCacheRead<LibraryResourceSnapshot> | null = null;
+  private readonly activeLibraryReads = new Set<
+    PendingCacheRead<LibraryResourceSnapshot>
+  >();
   deferredBootBundleReleased = false;
   private deferredBootBundlePending = false;
   private deferredBootBundleCachedUserId: string | null = null;
@@ -64,8 +67,7 @@ export class GlobalUIBootController {
 
   /** Drops the deferred boot work and releases its waiters on cleanup. */
   cleanUp(): void {
-    this.libraryRead?.cancel();
-    this.libraryRead = null;
+    this.cancelLibraryReads();
     this.deferredBootBundlePending = false;
     this.deferredLibraryResourcesPending = false;
     this.deferredBootBundleCachedUserId = null;
@@ -332,9 +334,14 @@ export class GlobalUIBootController {
     }
   }
 
-  resetLibrary(): void {
-    this.libraryRead?.cancel();
+  private cancelLibraryReads() {
+    for (const read of this.activeLibraryReads) read.cancel();
+    this.activeLibraryReads.clear();
     this.libraryRead = null;
+  }
+
+  resetLibrary(): void {
+    this.cancelLibraryReads();
     this.applyLibraryResourceSnapshot(
       { views: [], tags: [], tagFolders: [], tagsIncluded: true },
       "pristine",
@@ -361,9 +368,7 @@ export class GlobalUIBootController {
           return this.getCurrentLibraryResourceSnapshot();
         }
 
-        if (options.force) {
-          this.libraryRead?.cancel();
-        } else {
+        if (!options.force) {
           while (this.libraryRead) {
             const pending = this.libraryRead;
             const snapshot = yield* cacheRead(() => pending.promise);
@@ -395,12 +400,21 @@ export class GlobalUIBootController {
           this.releaseDeferredBootBundle({ triggeredByLibraryLoad: true });
         }
 
-        const read = startCacheRead(
-          this.readLibrary({ userId, full, force: !!options.force }),
+        // A forced refresh replaces the publisher. Previous readers still own
+        // their wait until the account changes or the Logic stops.
+        const read: PendingCacheRead<LibraryResourceSnapshot> = startCacheRead(
+          this.readLibrary({
+            userId,
+            full,
+            force: !!options.force,
+            current: () => this.libraryRead === read,
+          }),
           owner,
         );
+        this.activeLibraryReads.add(read);
         this.libraryRead = read;
         read.promise = read.promise.finally(() => {
+          this.activeLibraryReads.delete(read);
           if (this.libraryRead === read) this.libraryRead = null;
         });
         return yield* cacheRead(() => read.promise);
@@ -413,10 +427,12 @@ export class GlobalUIBootController {
     userId,
     full,
     force,
+    current,
   }: {
     userId: string;
     full: boolean;
     force: boolean;
+    current(): boolean;
   }) {
     const existing = this.getCurrentLibraryResourceSnapshot();
     let readingBundle = !force;
@@ -430,7 +446,7 @@ export class GlobalUIBootController {
       readingBundle = false;
       let resources = bundle?.libraryResources;
       if (resources && full && resources.tagsIncluded === false) {
-        this.applyLibraryResourceSnapshot(resources, "success");
+        if (current()) this.applyLibraryResourceSnapshot(resources, "success");
         resources = undefined;
       }
       resources ??= yield* cacheRead(() =>
@@ -438,11 +454,12 @@ export class GlobalUIBootController {
           scope: { type: "currentUser" },
         }),
       );
-      this.applyLibraryResourceSnapshot(resources, "success");
+      if (current()) this.applyLibraryResourceSnapshot(resources, "success");
       return resources;
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          if (!current()) return;
           const message =
             error instanceof Error ? error.message : String(error);
           this.applyLibraryResourceSnapshot(

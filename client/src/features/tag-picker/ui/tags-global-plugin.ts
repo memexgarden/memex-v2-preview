@@ -72,7 +72,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
   }
 
   setCachedLibraryTags(snapshot: Partial<TagsGlobalLogicPluginState>): void {
-    if (snapshot.loadState === "pristine") this.loadAllTagsPromise = null;
+    if (snapshot.loadState && snapshot.loadState !== "running")
+      this.loadAllTagsPromise = null;
     const next: Partial<TagsGlobalLogicPluginState> = { ...snapshot };
     if (
       snapshot.loadState !== undefined &&
@@ -472,16 +473,11 @@ export class TagsGlobalPlugin extends LogicPlugin<
             }),
           ),
         );
-        if (this.loadAllTagsPromise !== loadPromise) {
-          return yield* Effect.fail(
-            Result.isFailure(result)
-              ? result.failure
-              : new DOMException("Library changed", "AbortError"),
-          );
-        }
         if (Result.isSuccess(result)) {
           const resources = result.success;
           const library = buildTagLibrary(resources);
+          if (this.loadAllTagsPromise !== loadPromise)
+            return Object.values(library.tagEntities);
 
           this.setState({
             loadState: "success",
@@ -494,6 +490,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
           return Object.values(library.tagEntities);
         }
         const error = result.failure;
+        if (this.loadAllTagsPromise !== loadPromise)
+          return yield* Effect.fail(error);
         if (error instanceof Error && error.name === "AbortError")
           return yield* Effect.fail(error);
         if (isExpectedLoggedOutLoadError(error)) {
