@@ -444,9 +444,10 @@ export class AgentPluginSetupLogic extends Logic<
           while (!signal.aborted) {
             const settings = yield* Effect.tryPromise({
               try: () =>
-                this.currentInputs.context.bgModules.settings.refreshSettings({
-                  afterPending: true,
-                }),
+                this.currentInputs.context.bgModules.settings.refreshSettings(
+                  { afterPending: true },
+                  { signal },
+                ),
               catch: (error) => error,
             });
             if (signal.aborted) return;

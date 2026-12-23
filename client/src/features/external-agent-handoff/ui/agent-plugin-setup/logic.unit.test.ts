@@ -1,74 +1,68 @@
 // @vitest-environment happy-dom
 import { expect, it, onTestFinished, vi } from "vitest";
-import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
+import type { RpcContext } from "@/features/web-extension-rpc/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import type { ConnectProviderSubscription } from "@/features/ai-runtime/logic/types";
+import {
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+import {
+  CAPTURED_CEREMONY_ID,
+  CAPTURED_CONNECTION_ID,
+  CAPTURED_EXECUTION_ID,
+  makeJsonResponse,
+  sampleCeremony,
+  sampleConnection,
+  sampleExecution,
+  setupLazyRpcHarness,
+} from "@/features/ai-runtime/logic/test-provider-runtime-rpc-harness";
+import { connectProviderSubscription } from "@/features/ai-runtime/utils/connect-provider-subscription";
 import { AgentPluginSetupLogic } from "./logic";
 
-// Local account and execution from the provider runtime citation-repair capture.
-const userId = "7f762a88-88b2-443a-8e35-ec70faf3d39c";
-const executionId = "3bc0bac7-ff27-421b-8e87-7e9e81bcaa25";
+const CEREMONY_PATH = `/connections/subscription/${CAPTURED_CEREMONY_ID}`;
 
 async function setup() {
-  const listeners = new Set<() => void>();
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
-  const user = { id: userId };
-  const globalState: { user: typeof user | null } = { user };
-  const emitDetached = vi.fn();
-  const updateSettingConfig = vi.fn().mockResolvedValue(undefined);
-  const refreshSettings = vi.fn().mockResolvedValue({});
-  const submitSubscriptionCode = vi.fn().mockResolvedValue(undefined);
-  const startExecution = vi
-    .fn()
-    .mockResolvedValue({ id: executionId, status: "running" });
-  const next = vi.fn(() => new Promise<never>(() => {}));
-  const release = vi.fn().mockResolvedValue({ done: true });
-  const streamExecution = vi.fn<
-    ExtUIContextType["bgModules"]["aiExecutions"]["streamExecution"]
-  >(() => ({
-    [Symbol.asyncIterator]() {
-      return this;
-    },
-    next,
-    return: release,
-  }));
-  type Modules = ExtUIContextType["bgModules"];
-  type Global = ExtUIContextType["globalLogic"];
-  const context: {
-    globalState: typeof globalState;
-    globalLogic: Pick<Global, "subscribe"> & {
-      plugins: {
-        settings: Pick<Global["plugins"]["settings"], "updateSettingConfig">;
-      };
-    };
-    bgModules: {
-      settings: Pick<Modules["settings"], "refreshSettings">;
-      aiExecutions: Pick<
-        Modules["aiExecutions"],
-        "startExecution" | "streamExecution" | "submitSubscriptionCode"
-      >;
-      errorHandling: {
-        events: Pick<Modules["errorHandling"]["events"], "emitDetached">;
-      };
-    };
+  const settingsWrite = Promise.withResolvers<void>();
+  const settingsReads: AbortSignal[] = [];
+  const { rpcClient, calls } = setupLazyRpcHarness();
+  const { globalLogic, bgModules, services, capturedErrors } =
+    await setupGlobalUILogicTest({
+      initialUser: buildTestUser(),
+      remote: {
+        settings: {
+          updateSettings: async (settings: unknown) => {
+            await settingsWrite.promise;
+            return settings;
+          },
+          refreshSettings(this: { rpcContext: RpcContext }) {
+            settingsReads.push(this.rpcContext.signal);
+            return new Promise(() => {});
+          },
+        },
+      },
+    });
+  const context: Pick<
+    ExtUIContextType,
+    "services" | "globalLogic" | "globalState"
+  > & {
+    bgModules: Pick<
+      ExtUIContextType["bgModules"],
+      "settings" | "errorHandling" | "aiExecutions"
+    >;
   } = {
-    globalState,
-    globalLogic: { subscribe, plugins: { settings: { updateSettingConfig } } },
+    services,
+    globalLogic,
+    get globalState() {
+      return globalLogic.state;
+    },
     bgModules: {
-      settings: { refreshSettings },
-      aiExecutions: { startExecution, streamExecution, submitSubscriptionCode },
-      errorHandling: { events: { emitDetached } },
+      settings: bgModules.settings,
+      errorHandling: bgModules.errorHandling,
+      aiExecutions: rpcClient.aiExecutions,
     },
   };
   const onConnected = vi.fn();
-  const result = Promise.withResolvers<AiRuntimeConnection | null>();
-  const cancel = vi.fn();
-  const connectProviderSubscription = vi.fn<ConnectProviderSubscription>(
-    () => ({ result: result.promise, cancel }),
-  );
   const logic = new AgentPluginSetupLogic({
     initialInputs: {
       context: context as ExtUIContextType,
@@ -78,112 +72,135 @@ async function setup() {
     connectProviderSubscription,
   });
   await logic.initialize();
-  onTestFinished(async () => {
-    await logic.cleanup();
-    vi.restoreAllMocks();
-  });
-  function signOut() {
-    globalState.user = null;
-    for (const listener of listeners) listener();
+  onTestFinished(() => logic.cleanup());
+
+  const sent = (path: string) => calls.filter(({ url }) => url.endsWith(path));
+  async function request(path: string) {
+    await vi.waitFor(() => expect(sent(path)).not.toHaveLength(0));
+    return sent(path).at(-1)!;
   }
-  function connect() {
-    result.resolve({ userId } as AiRuntimeConnection);
+  async function answer(path: string, body: unknown, status?: number) {
+    (await request(path)).resolve(makeJsonResponse(body, status));
+  }
+  async function connectSavedAccount(provider: AiRuntimeProvider) {
+    const connection = {
+      ...sampleConnection(),
+      provider,
+      authMode: "subscription",
+    };
+    await answer("/connections", { connections: [connection] });
+    await answer(`/connections/${CAPTURED_CONNECTION_ID}/validate`, {
+      connection,
+    });
+  }
+  async function startSignIn() {
+    logic.selectAgentPlugin("claude");
+    await answer("/connections", { connections: [] });
+    await answer("/connections/subscription/start", {
+      ceremony: sampleCeremony(),
+    });
+    await request(CEREMONY_PATH);
+  }
+  /** Opens the web app of the agent and returns its reserved tab. */
+  async function openWebApp() {
+    logic.selectAgentPlugin("claude");
+    await connectSavedAccount("claude");
+    await vi.waitFor(() => expect(logic.state.step).toBe("choose-destination"));
+    const tab = window.open("about:blank")!;
+    // happy-dom has no setter for `opener`, but browsers do.
+    Object.defineProperty(tab, "opener", { value: window, writable: true });
+    // The agent's web app is an external site.
+    vi.spyOn(tab.location, "replace").mockImplementation(() => {});
+    const open = vi.spyOn(window, "open").mockReturnValueOnce(tab);
+    onTestFinished(() => open.mockRestore());
+    logic.connectWebApp();
+    return tab;
   }
   return {
     logic,
-    signOut,
-    connect,
-    cancel,
     onConnected,
-    emitDetached,
-    streamExecution,
-    next,
-    release,
-    connectProviderSubscription,
-    submitSubscriptionCode,
-    updateSettingConfig,
-    refreshSettings,
+    capturedErrors,
+    settingsWrite,
+    settingsReads,
+    sent,
+    request,
+    answer,
+    connectSavedAccount,
+    startSignIn,
+    openWebApp,
+    changeAccount: () =>
+      globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" })),
   };
 }
 
-it("discards an old account's pending subscription", async () => {
+it("cancels an old account's pending sign-in", async () => {
   const t = await setup();
-  t.logic.selectAgentPlugin("claude");
-  t.signOut();
-  t.connect();
-  await t.connectProviderSubscription.mock.results[0].value.result;
-  expect(t.cancel).toHaveBeenCalledOnce();
+  await t.startSignIn();
+  t.changeAccount();
+  await t.request(`${CEREMONY_PATH}/cancel`);
   expect(t.logic.state.step).toBe("select-provider");
+  expect(t.logic.state.selectedAgentPlugin).toBeNull();
 });
 
 it("Back releases a pending Grok stream without cancelling the execution", async () => {
   const t = await setup();
   t.logic.selectAgentPlugin("grok");
-  t.connect();
-  await vi.waitFor(() => expect(t.next).toHaveBeenCalledOnce());
+  await t.connectSavedAccount("grok");
+  await t.answer("/executions", { execution: sampleExecution() });
+  const stream = await t.request(`/executions/${CAPTURED_EXECUTION_ID}/stream`);
+  expect(stream.signal?.aborted).toBe(false);
   t.logic.returnToDestinationSelection();
-  await vi.waitFor(() => expect(t.release).toHaveBeenCalledOnce());
-  expect(t.streamExecution.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  await vi.waitFor(() => expect(stream.signal?.aborted).toBe(true));
+  expect(t.sent("/cancel")).toHaveLength(0);
   expect(t.onConnected).not.toHaveBeenCalled();
 });
 
-it("reports subscription errors and preserves the retry step", async () => {
+it("reports a failed sign-in once and lets the user retry", async () => {
   const t = await setup();
-  const error = new Error("The subscription connection could not be verified.");
-  t.connectProviderSubscription.mockImplementationOnce(() => ({
-    result: Promise.reject(error),
-    cancel: t.cancel,
-  }));
+  const error = "Subscription not found";
   t.logic.selectAgentPlugin("claude");
-  await vi.waitFor(() =>
-    expect(t.logic.state.connectionError).toBe(error.message),
-  );
-  expect(t.emitDetached).toHaveBeenCalledOnce();
+  await t.answer("/connections", { connections: [] });
+  await t.answer("/connections/subscription/start", { error }, 404);
+  await vi.waitFor(() => expect(t.logic.state.connectionError).toBe(error));
+  expect(t.capturedErrors).toHaveLength(1);
   expect(t.logic.state.step).toBe("oauth-code");
+  t.logic.retryLogin();
+  await vi.waitFor(() => expect(t.sent("/connections")).toHaveLength(2));
+  expect(t.logic.state.connectionError).toBeNull();
 });
 
-it("finishes one submitted code after teardown without cancelling sign-in", async () => {
+it("finishes one submitted code after teardown without cancelling the sign-in", async () => {
   const t = await setup();
-  const write = Promise.withResolvers<void>();
-  t.submitSubscriptionCode.mockReturnValue(write.promise);
-  t.logic.selectAgentPlugin("claude");
-  const now = new Date().toISOString();
-  t.connectProviderSubscription.mock.calls[0][0].onCeremonyUpdate?.({
-    id: crypto.randomUUID(),
-    provider: "claude",
-    status: "waiting_for_user",
-    createdAt: now,
-    updatedAt: now,
-  });
+  await t.startSignIn();
   t.logic.setClaudeAuthorizationCode(crypto.randomUUID());
   const submitted = t.logic.submitClaudeAuthorizationCode();
   await t.logic.submitClaudeAuthorizationCode();
+  const code = await t.request(`${CEREMONY_PATH}/code`);
   await t.logic.cleanup();
-  write.resolve();
+  expect(code.signal).toBeUndefined();
+  code.resolve(makeJsonResponse({}));
   await submitted;
-  t.connect();
-  expect(t.submitSubscriptionCode).toHaveBeenCalledOnce();
-  expect(t.cancel).not.toHaveBeenCalled();
-  expect(t.onConnected).not.toHaveBeenCalled();
+  expect(t.sent("/code")).toHaveLength(1);
+  expect(t.sent("/cancel")).toHaveLength(0);
 });
 
 it("closes the reserved tab when the account changes during a preference write", async () => {
   const t = await setup();
-  const write = Promise.withResolvers<void>();
-  t.updateSettingConfig.mockReturnValue(write.promise);
-  const tab = window.open("about:blank")!;
-  Object.defineProperty(tab, "opener", { value: null, writable: true });
-  vi.spyOn(tab.location, "replace").mockImplementation(() => {});
-  const close = vi.spyOn(tab, "close");
-  const open = vi.spyOn(window, "open").mockReturnValue(tab);
-  t.logic.selectAgentPlugin("claude");
-  t.connect();
-  await vi.waitFor(() => expect(t.logic.state.step).toBe("choose-destination"));
-  t.logic.connectWebApp();
-  expect(open).toHaveBeenCalledOnce();
-  t.signOut();
-  write.resolve();
-  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
-  expect(t.refreshSettings).not.toHaveBeenCalled();
+  const tab = await t.openWebApp();
+  expect(tab.closed).toBe(false);
+  t.changeAccount();
+  t.settingsWrite.resolve();
+  await vi.waitFor(() => expect(tab.closed).toBe(true));
+  expect(t.settingsReads).toHaveLength(0);
   expect(t.onConnected).not.toHaveBeenCalled();
+});
+
+it("Back cancels the settings read that waits for the plugin", async () => {
+  const t = await setup();
+  await t.openWebApp();
+  t.settingsWrite.resolve();
+  await vi.waitFor(() => expect(t.settingsReads).toHaveLength(1));
+  expect(t.settingsReads[0].aborted).toBe(false);
+  t.logic.returnToDestinationSelection();
+  await vi.waitFor(() => expect(t.settingsReads[0].aborted).toBe(true));
 });
