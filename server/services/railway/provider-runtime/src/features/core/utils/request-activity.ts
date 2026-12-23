@@ -69,7 +69,7 @@ export function answerWithActivity(params: {
             catch: (error) => error,
           });
     }).pipe(
-      Effect.catch(() =>
+      Effect.catchCause(() =>
         Effect.sync(() => {
           response.destroy();
         }),

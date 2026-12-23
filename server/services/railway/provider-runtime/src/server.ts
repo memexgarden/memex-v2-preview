@@ -1,4 +1,4 @@
-import { Effect, Exit, Scope } from "effect";
+import { Cause, Effect, Exit, Scope } from "effect";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
@@ -168,8 +168,9 @@ function handleRequest(
 
       writeJson(response, 404, { error: "Not found" }, corsHeaders());
     }).pipe(
-      Effect.catch((error) =>
+      Effect.catchCause((cause) =>
         Effect.sync(() => {
+          const error = Cause.squash(cause);
           if (error instanceof ReadOnlyDemoAccountError) {
             writeJson(
               response,
