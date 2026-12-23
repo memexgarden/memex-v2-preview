@@ -123,10 +123,10 @@ export function listenToKindleImportStatus(
   });
 }
 
-async function refreshKindleImportStatus(
+function refreshKindleImportStatus(
   core: StatusRequestCore &
     Pick<ActionBarKindleImportCore, "deps" | "statusUser" | "getSignal">,
-): Promise<void> {
+): void {
   const signal = core.getSignal();
   const userId = core.deps.globalLogic.state.user?.id;
   if (!userId) {
@@ -136,13 +136,16 @@ async function refreshKindleImportStatus(
   if (requestSignal.aborted) {
     return;
   }
+  // The answer belongs to this account and to the latest read.
+  const isReplaced = () =>
+    requestSignal.aborted || core.deps.globalLogic.state.user?.id !== userId;
   core.statusUser.id = userId;
   core.setState({
     kindleImportStatusState: "running",
     kindleImportStatusError: null,
   });
 
-  const outcome = await runTask({
+  void runTask({
     name: "kindleImportStatus",
     signal: requestSignal,
     deps: core.deps,
@@ -151,46 +154,38 @@ async function refreshKindleImportStatus(
         try: () => core.deps.bgModules.kindleImport.getStatus(),
         catch: (error) => error,
       }).pipe(
-        Effect.map((status) => {
-          if (
-            !requestSignal.aborted &&
-            core.deps.globalLogic.state.user?.id === userId
-          )
-            applyKindleImportStatus(core, status);
-        }),
+        Effect.flatMap((status) =>
+          Effect.try({
+            try: () => {
+              if (signal.aborted || isReplaced()) return;
+              applyKindleImportStatus(core, status);
+              core.setState({
+                kindleImportStatusState: "success",
+                kindleImportStatusError: null,
+              });
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted || isReplaced()) return;
+            core.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "Failed to read the Kindle import status",
+                errorClass: "yellow",
+              },
+            });
+            core.setState({
+              kindleImportStatusState: "error",
+              kindleImportStatusError:
+                error instanceof Error ? error.message : String(error),
+            });
+          }),
+        ),
       ),
-  });
-
-  if (
-    signal.aborted ||
-    requestSignal.aborted ||
-    core.deps.globalLogic.state.user?.id !== userId ||
-    outcome.kind === "interrupted"
-  ) {
-    return;
-  }
-
-  if (outcome.kind === "success") {
-    core.setState({
-      kindleImportStatusState: "success",
-      kindleImportStatusError: null,
-    });
-    return;
-  }
-
-  const error =
-    outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-  core.deps.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "Failed to read the Kindle import status",
-      errorClass: "yellow",
-    },
-  });
-  core.setState({
-    kindleImportStatusState: "error",
-    kindleImportStatusError: outcome.message,
   });
 }
 
@@ -225,7 +220,7 @@ export function readKindleImportStateForUser(
     }),
   });
   if (isKindleImportEnabled) {
-    void refreshKindleImportStatus(core);
+    refreshKindleImportStatus(core);
   }
 }
 

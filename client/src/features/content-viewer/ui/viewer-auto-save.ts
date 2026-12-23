@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
   buildViewerSaveData,
@@ -112,8 +114,8 @@ async function saveCurrentPdf(deps: ViewerAutoSaveDeps): Promise<void> {
   await deps.getContext().globalLogic.saveCurrentPage?.();
 }
 
-/** `signal` aborts when the page closes. */
-async function loadSavedEntityNotes({
+/** Loads the notes of a saved document. `signal` aborts when the page closes. */
+function loadSavedEntityNotes({
   deps,
   contentEntityId,
   documentSignal,
@@ -124,17 +126,30 @@ async function loadSavedEntityNotes({
   /** Also aborts when the saved document replaces the unsaved one. */
   documentSignal: AbortSignal;
   signal: AbortSignal;
-}): Promise<void> {
-  try {
-    await deps.getContext().globalLogic.loadNotesForContentId(contentEntityId);
-    if (signal.aborted || documentSignal.aborted) return;
-    deps.getContext().events.emitDetached({ type: "rerenderHighlights" });
-  } catch (error) {
-    if (signal.aborted) return;
-    deps
-      .getContext()
-      .services.logger.error("Error loading viewer notes", { error });
-  }
+}): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      deps.getContext().globalLogic.loadNotesForContentId(contentEntityId),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap(() =>
+      Effect.try({
+        try: () => {
+          if (signal.aborted || documentSignal.aborted) return;
+          deps.getContext().events.emitDetached({ type: "rerenderHighlights" });
+        },
+        catch: (error) => error,
+      }),
+    ),
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        deps
+          .getContext()
+          .services.logger.error("Error loading viewer notes", { error });
+      }),
+    ),
+  );
 }
 
 async function saveViewerEntity({
@@ -165,11 +180,17 @@ async function saveViewerEntity({
   globalLogic.activateViewerContent(currentContentEntityId, {
     readyForStorageOps: true,
   });
-  void loadSavedEntityNotes({
-    deps,
-    contentEntityId: currentContentEntityId,
-    documentSignal: signal,
+  void runTask({
+    name: "loadSavedEntityNotes",
     signal: deps.pageSignal,
+    deps: deps.getContext(),
+    task: () =>
+      loadSavedEntityNotes({
+        deps,
+        contentEntityId: currentContentEntityId,
+        documentSignal: signal,
+        signal: deps.pageSignal,
+      }),
   });
 
   deps.rememberLoadedDocument({ entityId: savedEntity.id, sourceUrl });
