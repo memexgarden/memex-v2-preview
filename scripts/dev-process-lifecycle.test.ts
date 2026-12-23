@@ -283,6 +283,50 @@ test("detached children exit when their launcher is killed with SIGKILL", async 
   }
 });
 
+test("a process that ignores SIGTERM is killed after its group leader has exited", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "memex-lifecycle-group-"));
+  const pidFile = path.join(dir, "member.pid");
+  const lifecycle = createDevProcessLifecycle({
+    env: { [KEEP_AFTER_SESSION_ENV]: "1" },
+  });
+  let memberPid = 0;
+
+  try {
+    const leader = spawn(
+      "/bin/sh",
+      [
+        "-c",
+        `(trap '' TERM; sh -c 'echo $PPID' > "$1"; while :; do sleep 1; done) & wait`,
+        "leader",
+        pidFile,
+      ],
+      { detached: true, stdio: "ignore" },
+    );
+    lifecycle.trackChild(leader);
+    const readPid = () => {
+      try {
+        return Number(readFileSync(pidFile, "utf8"));
+      } catch {
+        return 0;
+      }
+    };
+    assert.equal(await waitUntil(() => readPid() > 0), true);
+    memberPid = readPid();
+
+    const leaderExit = new Promise((resolve) => leader.once("exit", resolve));
+    lifecycle.terminateAll("SIGTERM");
+    await leaderExit;
+    assert.equal(isPidAlive(memberPid), true);
+
+    lifecycle.terminateAll("SIGKILL");
+    assert.equal(await waitUntil(() => !isPidAlive(memberPid)), true);
+  } finally {
+    lifecycle.disarm();
+    forceKill(memberPid);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("launcher and children exit when session owner exits, but survive intermediate shell exit", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "memex-lifecycle-owner-"));
   const stateFile = path.join(dir, "state.json");

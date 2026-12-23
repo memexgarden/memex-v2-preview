@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync } from "node:fs";
 import process from "node:process";
 import { logFilePath } from "./supervisor.mjs";
 
@@ -10,6 +10,10 @@ export async function tailServiceLogs({
   lines = 80,
 }) {
   const logPath = logFilePath(config, serviceName);
+  if (follow) {
+    // A sleeping service creates its log only when it first wakes.
+    closeSync(openSync(logPath, "a", 0o600));
+  }
   if (!existsSync(logPath)) {
     throw new Error(`No log file found for "${serviceName}" at ${logPath}`);
   }

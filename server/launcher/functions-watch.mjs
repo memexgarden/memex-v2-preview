@@ -28,12 +28,12 @@ export async function runFunctionsWatch({ config, flags }) {
   );
   // Without idle sleep `node --watch` restarts these two on a new bundle.
   if (!shouldWatchLocalRuntime(config)) {
+    const runtimeRoot =
+      config.env.MEMEX_RUNTIME_ROOT?.trim() ||
+      path.join(config.repoRoot, "dist/server/self-hosted");
     for (const serviceName of ["workers", "provider-runtime"]) {
       watchedServices.set(
-        path.join(
-          config.repoRoot,
-          `dist/server/self-hosted/runtime/${serviceName}.js`,
-        ),
+        path.join(runtimeRoot, `runtime/${serviceName}.js`),
         serviceName,
       );
     }

@@ -8,6 +8,7 @@ const execFileAsync = promisify(execFile);
 
 export const KEEP_AFTER_SESSION_ENV = "MEMEX_DEV_KEEP_AFTER_SESSION";
 const DEFAULT_CHECK_INTERVAL_MS = 20_000;
+const GROUP_CHECK_INTERVAL_MS = 1_000;
 const MAX_ANCESTOR_HOPS = 32;
 
 const SHELL_NAMES = new Set([
@@ -359,15 +360,16 @@ export function findSessionOwner({
   return null;
 }
 
-function terminateManagedChild(child, signal, detached = true) {
-  if (
-    !child?.pid ||
-    child.killed ||
-    child.exitCode !== null ||
-    child.signalCode !== null
-  ) {
-    return;
+function isGroupAlive(pid) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
   }
+}
+
+function terminateManagedChild(child, signal, detached) {
   if (detached) {
     try {
       process.kill(-child.pid, signal);
@@ -375,6 +377,9 @@ function terminateManagedChild(child, signal, detached = true) {
     } catch {
       // Fall back to signaling the direct child PID below.
     }
+  }
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
   }
   try {
     child.kill(signal);
@@ -439,16 +444,26 @@ export function createDevProcessLifecycle({
       return child;
     }
     const entry = `${detached ? "pg" : "pid"}:${child.pid}`;
-    tracked.set(child, { detached, entry });
+    tracked.set(child, { detached });
     ensureGuardian();
     writeGuardian(`add ${entry}`);
+    const untrack = () => {
+      tracked.delete(child);
+      writeGuardian(`del ${entry}`);
+    };
     child.once("exit", () => {
-      const record = tracked.get(child);
-      if (!record) {
+      if (!detached || !isGroupAlive(child.pid)) {
+        untrack();
         return;
       }
-      tracked.delete(child);
-      writeGuardian(`del ${record.entry}`);
+      // The group outlives its leader. Drop it soon after its last process
+      // exits, because the system can then give its ID to another process.
+      const groupTimer = setInterval(() => {
+        if (isGroupAlive(child.pid)) return;
+        clearInterval(groupTimer);
+        untrack();
+      }, GROUP_CHECK_INTERVAL_MS);
+      groupTimer.unref();
     });
     return child;
   };
@@ -523,7 +538,6 @@ export function createDevProcessLifecycle({
   return {
     owner,
     trackChild,
-    terminateChild: terminateManagedChild,
     terminateAll,
     disarm,
   };
