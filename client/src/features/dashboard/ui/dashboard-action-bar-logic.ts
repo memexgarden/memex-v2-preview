@@ -95,6 +95,7 @@ export class DashboardActionBarLogic extends Logic<
   private readonly kindleImport: ActionBarKindleImportCore = {
     deps: this.deps,
     statusUser: { id: null },
+    getSignal: () => this.signal,
     getStatusRequest: () => this.kindleImportStatusRequest,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
