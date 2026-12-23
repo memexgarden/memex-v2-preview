@@ -170,12 +170,19 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     try {
       const settings =
         user && !user.settings ? await this.deps.settings.getSettings() : null;
-      if (signal.aborted) return;
+      // A later load replaced this one, for example after an account change.
+      if (
+        signal.aborted ||
+        settingsRefreshAttempt !== this.settingsRefreshAttempt
+      ) {
+        return;
+      }
       await this.syncFromUserProfile(
         user,
         user?.settings ? undefined : settings,
       );
     } catch (error) {
+      if (settingsRefreshAttempt !== this.settingsRefreshAttempt) return;
       if (!signal.aborted) {
         this.setState({
           settingsLoadState: "error",

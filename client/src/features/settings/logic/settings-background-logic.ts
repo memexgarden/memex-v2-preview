@@ -459,12 +459,15 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   async getLocalSetting(key: string): Promise<unknown> {
     return this.deps.localSettingsStorage.get(key);
   }
-  async generateMcpApiKey(): Promise<{
+  async generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
     apiKey: string;
   }> {
     const user = await this.deps.services.auth.getCurrentUser();
     if (!user) {
       throw new Error("No current user");
+    }
+    if (options && options.expectedUserId !== user.uid) {
+      throw new Error("The account changed before the new MCP API key.");
     }
     const apiKey = generateUUID();
     const settings =
