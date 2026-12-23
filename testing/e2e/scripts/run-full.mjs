@@ -35,7 +35,7 @@
 //   E2E_FULL_IOS_SIMULATORS (comma-separated UDIDs, default one), E2E_FULL_ANDROID_SERIAL,
 //   E2E_FULL_ANDROID_AVD.
 
-import { addIdleSleep, overridesMarker } from "./namespace-performance.mjs";
+import { addIdleSleep, overridesMarker } from "./namespace-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createBrowserSlotPool } from "./run-full-browser-slots.mjs";
 import { createHash } from "node:crypto";
@@ -236,7 +236,7 @@ function launcherStamp(ns) {
     ...[
       "scripts/dev/local-functions-env.mjs",
       "server/services/railway/auth/credential.mjs",
-      "testing/e2e/scripts/namespace-performance.mjs",
+      "testing/e2e/scripts/namespace-overrides.mjs",
       nsTool,
     ].map((file) => path.join(repoRoot, file)),
   ];
