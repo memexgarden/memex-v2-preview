@@ -1,6 +1,6 @@
 import { Suspense, lazy, type FC, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { ScrollToTop } from "../features/navigation/ui/scroll-to-top";
+import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,

@@ -84,8 +84,8 @@ const setupSignInProvider =
     : null;
 
 if (isSignUpProvider(setupSignInProvider)) {
-  void import("./features/get-started/ui/self-hosted-setup/verify-sign-in").then(
-    ({ renderVerifySignIn }) => renderVerifySignIn(setupSignInProvider),
+  void import("./setup-sign-in-check").then(({ renderVerifySignIn }) =>
+    renderVerifySignIn(setupSignInProvider),
   );
 } else if (typeof window !== "undefined") {
   // Start RPCs and load the platform and dashboard in parallel with the app.

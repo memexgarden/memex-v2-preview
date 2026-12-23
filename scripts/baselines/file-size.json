@@ -90,8 +90,6 @@
   "client/touchpoints/self-hosting/README.md": 42954,
   "client/touchpoints/self-hosting/ops/runner.mjs": 41035,
   "client/touchpoints/self-hosting/railway/railway.ts": 58929,
-  "client/touchpoints/web/features/auth/ui/oauth-connector-consent.test.ts": 20429,
-  "client/touchpoints/web/features/get-started/ui/logic.ts": 26428,
   "client/touchpoints/web/web-app-inner-logic.ts": 21362,
   "client/touchpoints/web/website/features/highlight-animator/ui/index.tsx": 30940,
   "client/touchpoints/web/website/features/highlight-animator/ui/logic.ts": 80982,
