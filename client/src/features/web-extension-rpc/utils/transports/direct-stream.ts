@@ -7,12 +7,10 @@ export function directStream({
   source,
   signal,
   finish,
-  complete,
 }: {
   source: AsyncIterable<unknown>;
   signal: AbortSignal;
   finish: () => void;
-  complete: () => void;
 }): AsyncIterableIterator<unknown> {
   const iterator = source[Symbol.asyncIterator]();
   const waiting = new AbortController();
@@ -22,18 +20,18 @@ export function directStream({
   let pending: Promise<IteratorResult<unknown>> | undefined;
   let returning: Promise<IteratorResult<unknown>> | undefined;
 
-  function end(release: () => void) {
+  function end() {
     if (closed) return;
     closed = true;
     signal.removeEventListener("abort", onAbort);
-    release();
+    finish();
   }
 
   function close(value?: unknown) {
     if (returning) return returning;
     if (closed) return Promise.resolve(done);
     const read = pending;
-    end(finish);
+    end();
     returning = Effect.runPromise(
       Effect.tryPromise({
         try: () => {
@@ -97,7 +95,7 @@ export function directStream({
       ).then(
         (result) => {
           if (pending === read) pending = undefined;
-          if (result.done) end(complete);
+          if (result.done) end();
           else if (cancelled) throw getRpcAbortError(signal);
           else if (closed) return done;
           return result;
@@ -108,7 +106,7 @@ export function directStream({
             if (!cancelled) return done;
             throw getRpcAbortError(signal);
           }
-          end(finish);
+          end();
           throw error;
         },
       );

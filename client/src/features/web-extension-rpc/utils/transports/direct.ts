@@ -70,13 +70,13 @@ export class DirectRpcTransport implements RpcTransport {
     const signal = sources.length
       ? combineSignals(...sources, lifetime.signal)
       : lifetime.signal;
-    const release = () => {
-      signal.removeEventListener("abort", release);
-      this.activeReads.delete(lifetime);
-    };
     if (sources.length) {
       this.activeReads.add(lifetime);
-      signal.addEventListener("abort", release, { once: true });
+      signal.addEventListener(
+        "abort",
+        () => this.activeReads.delete(lifetime),
+        { once: true },
+      );
     }
     const finish = () => {
       if (this.activeReads.delete(lifetime)) lifetime.abort();
@@ -88,13 +88,7 @@ export class DirectRpcTransport implements RpcTransport {
     };
     const openStream = (source: AsyncIterable<unknown>) => {
       this.activeReads.add(lifetime);
-      return directStream({
-        source,
-        signal,
-        finish,
-        // On natural completion a sole caller still owns its downstream signal.
-        complete: sources.length === 1 && options?.signal ? release : finish,
-      });
+      return directStream({ source, signal, finish });
     };
 
     // Direct methods can return an iterator synchronously. Awaiting the

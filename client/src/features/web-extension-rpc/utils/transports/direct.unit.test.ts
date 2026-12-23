@@ -6,6 +6,7 @@ import {
   resultsEvent,
 } from "@/features/search/logic/test-search-background-module";
 import type { SearchBackgroundRemoteInterface } from "@/features/search/logic/types";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { createRpcClient, createRpcServer } from "../web-extension-rpc";
 import { DirectRpcTransport } from "./direct";
 
@@ -73,9 +74,40 @@ describe("direct search RPC with a caller signal and no default signal", () => {
     expect(streamCalls[1].options.signal.aborted).toBe(true);
     expect(streamCalls[0].options.signal.aborted).toBe(false);
     expect(caller.signal.aborted).toBe(false);
-    await collect(other);
-    expect(streamCalls[0].options.signal.aborted).toBe(false);
     caller.abort();
+    await expect(other.next()).rejects.toBe(caller.signal.reason);
     expect(streamCalls[0].options.signal.aborted).toBe(true);
   });
+
+  it.each(["immediate", "promised"] as const)(
+    "releases every caller listener after %s streams end",
+    async (kind) => {
+      const transport = new DirectRpcTransport();
+      const events = new EventEmitter<unknown>();
+      const remoteInterface = {
+        events,
+        stream() {
+          const source = fromEvents([resultsEvent()])();
+          return kind === "promised" ? Promise.resolve(source) : source;
+        },
+      };
+      onTestFinished(
+        createRpcServer(transport, { search: { events, remoteInterface } }),
+      );
+      const client = createRpcClient<{ search: typeof remoteInterface }>(
+        transport,
+      );
+      const caller = new AbortController();
+      const add = vi.spyOn(caller.signal, "addEventListener");
+      const remove = vi.spyOn(caller.signal, "removeEventListener");
+      const search = client.search({ signal: caller.signal });
+      for (let i = 0; i < 8; i++) {
+        await collect(await search.stream());
+      }
+      expect(caller.signal.aborted).toBe(false);
+      expect(add.mock.calls.length - remove.mock.calls.length).toBe(0);
+      transport.destroy();
+      expect(caller.signal.aborted).toBe(false);
+    },
+  );
 });
