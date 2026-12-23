@@ -8,12 +8,17 @@ import {
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import type {
   TagsGlobalLogicPluginState,
   TagFolder,
 } from "@/features/tag-picker/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
+
+function emptyLibrary(): LibraryResourceSnapshot {
+  return { views: [], tags: [], tagFolders: [], tagsIncluded: true };
+}
 
 type GlobalUIBootControllerDeps = Pick<
   GlobalUIPartDeps,
@@ -342,10 +347,7 @@ export class GlobalUIBootController {
 
   resetLibrary(): void {
     this.cancelLibraryReads();
-    this.applyLibraryResourceSnapshot(
-      { views: [], tags: [], tagFolders: [], tagsIncluded: true },
-      "pristine",
-    );
+    this.applyLibraryResourceSnapshot(emptyLibrary(), "pristine");
   }
 
   loadLibraryResourcesIntoGlobalCache = (
@@ -382,12 +384,7 @@ export class GlobalUIBootController {
           typeof this.deps.bgModules.libraryResources?.listResources !==
             "function"
         ) {
-          const empty = {
-            views: [],
-            tags: [],
-            tagFolders: [],
-            tagsIncluded: true,
-          };
+          const empty = emptyLibrary();
           this.applyLibraryResourceSnapshot(empty, "success");
           return empty;
         }
@@ -454,9 +451,18 @@ export class GlobalUIBootController {
           scope: { type: "currentUser" },
         }),
       );
-      if (current()) this.applyLibraryResourceSnapshot(resources, "success");
       return resources;
     }).pipe(
+      // Publish the signed-out result before either plugin settles its wait.
+      Effect.catchIf(isExpectedLoggedOutLoadError, () =>
+        Effect.succeed(emptyLibrary()),
+      ),
+      Effect.tap((resources) =>
+        Effect.sync(() => {
+          if (current())
+            this.applyLibraryResourceSnapshot(resources, "success");
+        }),
+      ),
       Effect.tapError((error) =>
         Effect.sync(() => {
           if (!current()) return;

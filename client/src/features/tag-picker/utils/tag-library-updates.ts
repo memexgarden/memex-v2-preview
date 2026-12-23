@@ -30,18 +30,6 @@ function areTagEntitiesEqual(
   );
 }
 
-export function isExpectedLoggedOutLoadError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-
-  return (
-    error.message.includes("User is not authenticated") ||
-    error.message.includes("Authentication required") ||
-    error.message.includes("User ID is required")
-  );
-}
-
 export function normalizeTagId(id?: string | null): string | undefined {
   if (!id) {
     return undefined;

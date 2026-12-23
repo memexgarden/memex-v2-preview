@@ -200,6 +200,36 @@ it("does not reuse a loaded library for a different account", async () => {
   );
 });
 
+it("loads empty tags and views when the library reports a signed-out session", async () => {
+  const { globalLogic, holdNext, capturedErrors } = await setupSharedReadApp();
+  const gate = holdNext("list_library_resources");
+  const { tags, views } = globalLogic.plugins;
+  const messages: string[] = [];
+  const stop = globalLogic.events.listen((event) => {
+    if (event.type === "showError") messages.push(event.message);
+  });
+  const reads = Promise.allSettled([
+    tags.loadAllTagsIntoCache(),
+    views.loadViewsIntoCache(),
+  ]);
+  await gate.reached;
+  gate.fail(new Error("User is not authenticated"));
+  expect(await reads).toEqual([
+    { status: "fulfilled", value: [] },
+    { status: "fulfilled", value: { views: [], tagEntities: [] } },
+  ]);
+  expect(tags.state).toMatchObject({
+    loadState: "success",
+    foldersLoadState: "success",
+    loadError: null,
+    foldersLoadError: null,
+  });
+  expect(views.state).toMatchObject({ loadState: "success", loadError: null });
+  stop();
+  expect(messages).toEqual([]);
+  expect(capturedErrors).toHaveLength(0);
+});
+
 it("releases tag and view requests on sign-out without reporting an interruption", async () => {
   const { globalLogic, holdNext, capturedErrors } = await setupSharedReadApp();
   const gate = holdNext("list_library_resources");

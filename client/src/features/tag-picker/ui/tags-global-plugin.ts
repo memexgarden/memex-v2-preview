@@ -1,5 +1,6 @@
 import { Effect, Result } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { createReader } from "@/features/core/logic/global-reader";
@@ -29,7 +30,6 @@ import {
   buildTagLibrary,
   deleteFromTagLibrary,
   getRootFolderId,
-  isExpectedLoggedOutLoadError,
   mergeTagEntities,
   moveInTagFolders,
   normalizeTagId,

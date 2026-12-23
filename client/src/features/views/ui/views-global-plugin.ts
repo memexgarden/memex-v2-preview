@@ -1,5 +1,6 @@
 import { Effect, Result } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { createReader } from "@/features/core/logic/global-reader";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
@@ -67,18 +68,6 @@ export class ViewsGlobalPlugin extends LogicPlugin<
       views,
     });
   };
-
-  private isExpectedLoggedOutLoadError(error: unknown): boolean {
-    if (!(error instanceof Error)) {
-      return false;
-    }
-
-    return (
-      error.message.includes("User is not authenticated") ||
-      error.message.includes("Authentication required") ||
-      error.message.includes("User ID is required")
-    );
-  }
 
   private getReferencedTagEntities(views: ViewListItem[]): TagEntity[] {
     const tagEntities = this.deps.getTagsState().tagEntities;
@@ -154,7 +143,7 @@ export class ViewsGlobalPlugin extends LogicPlugin<
           return yield* Effect.fail(error);
         if (error instanceof Error && error.name === "AbortError")
           return yield* Effect.fail(error);
-        if (this.isExpectedLoggedOutLoadError(error)) {
+        if (isExpectedLoggedOutLoadError(error)) {
           // Without a user there are no views.
           const emptyOutput = { views: [], tagEntities: [] };
           if (signal.aborted) return emptyOutput;
