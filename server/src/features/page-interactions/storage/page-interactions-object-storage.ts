@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { BackendObjectStorageServiceInterface } from "../../core/services/types";
+import type { BackendObjectStorageServiceInterface } from "../../object-storage/types";
 
 // PDF sources and other page objects in Memex object storage.
 export class PageInteractionsObjectStorage {

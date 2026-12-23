@@ -4,7 +4,7 @@ import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodi
 import type { Json } from "@app/common/features/core/database/database.types";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
-import { BackendObjectStorageService } from "../../core/services/backend-object-storage-service";
+import { BackendObjectStorageService } from "../../core/live/backend-object-storage-service";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";

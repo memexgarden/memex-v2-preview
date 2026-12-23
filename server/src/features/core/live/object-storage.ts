@@ -1,4 +1,4 @@
-import { BackendObjectStorageService } from "../services/backend-object-storage-service";
+import { BackendObjectStorageService } from "./backend-object-storage-service";
 import { resolveApiRouting } from "../utils/api-routing";
 import { getEnv, requireEnv } from "../utils/env";
 

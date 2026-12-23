@@ -12,7 +12,7 @@ import {
   buildContentBodyObjectPath,
   CONTENT_BODY_CONTENT_TYPES,
 } from "@app/common/features/content-bodies/utils/content-body-metadata";
-import type { BackendObjectStorageServiceInterface } from "../../core/services/types";
+import type { BackendObjectStorageServiceInterface } from "../../object-storage/types";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentBodyStorageInterface } from "../types";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { BackendObjectStorageService } from "../../core/services/backend-object-storage-service";
+import { BackendObjectStorageService } from "../../core/live/backend-object-storage-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createTestBackend } from "../../core/tests/api";

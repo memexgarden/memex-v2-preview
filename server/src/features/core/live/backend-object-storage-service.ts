@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
-import type { BackendObjectStorageServiceInterface } from "./types";
+import type { BackendObjectStorageServiceInterface } from "../../object-storage/types";
 
 type ObjectStorageOptions = ConstructorParameters<
   typeof ObjectStorageService

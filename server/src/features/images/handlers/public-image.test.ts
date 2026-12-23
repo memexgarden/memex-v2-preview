@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { BackendObjectStorageService } from "../../core/services/backend-object-storage-service";
+import { BackendObjectStorageService } from "../../core/live/backend-object-storage-service";
 import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import type { BackendDatabase } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
