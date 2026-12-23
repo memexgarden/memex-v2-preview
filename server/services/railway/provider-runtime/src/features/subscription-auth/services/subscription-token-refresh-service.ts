@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,6 @@ import {
   replaceClaudeOAuthCredential,
   restoreNativeHomeBundle,
 } from "../../core/utils/native-home-bundle";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { InvalidSubscriptionCredentialError } from "../../provider-state/types";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type {
@@ -102,15 +102,22 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
     },
   ) {}
 
-  async refresh(params: SubscriptionTokenRefreshInput): Promise<string> {
+  refresh(
+    params: SubscriptionTokenRefreshInput,
+  ): Effect.Effect<string, unknown> {
     if (params.provider === "claude") {
-      return this.refreshClaude(params.credential, params.signal);
+      return Effect.tryPromise({
+        try: () => this.refreshClaude(params.credential, params.signal),
+        catch: (error) => error,
+      });
     }
     if (params.provider === "codex") {
       return this.refreshCodex(params.credential, params.signal);
     }
-    throw new Error(
-      `${params.provider} does not support pre-run OAuth token refresh`,
+    return Effect.fail(
+      new Error(
+        `${params.provider} does not support pre-run OAuth token refresh`,
+      ),
     );
   }
 
@@ -198,58 +205,86 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
     });
   }
 
-  private async refreshCodex(
+  private refreshCodex(
     serialized: string,
     signal?: AbortSignal,
-  ): Promise<string> {
-    if (!this.deps.processes || !this.deps.codexCommand) {
-      throw new Error(
-        "Codex pre-run OAuth refresh requires a configured Codex process executor",
+  ): Effect.Effect<string, unknown> {
+    const { processes, codexCommand } = this.deps;
+    if (!processes || !codexCommand) {
+      return Effect.fail(
+        new Error(
+          "Codex pre-run OAuth refresh requires a configured Codex process executor",
+        ),
       );
     }
-    const nativeHome = await mkdtemp(join(tmpdir(), "memex-codex-refresh-"));
-    try {
-      await restoreNativeHomeBundle(serialized, nativeHome);
-      const timeout = AbortSignal.timeout(CODEX_REFRESH_TIMEOUT_MS);
-      const processSignal = AbortSignal.any([
-        timeout,
-        ...(signal ? [signal] : []),
-      ]);
-      const handle = await this.deps.processes.start({
-        command: this.deps.codexCommand,
-        args: ["app-server", "-c", 'cli_auth_credentials_store="file"'],
-        cwd: nativeHome,
-        env: {
-          HOME: nativeHome,
-          CODEX_HOME: nativeHome,
-        },
-        signal: processSignal,
-        initialMessages: [
-          {
-            jsonrpc: "2.0",
-            id: "refresh-initialize",
-            method: "initialize",
-            params: {
-              clientInfo: {
-                name: "memex-provider-runtime",
-                version: "0.0.1",
-              },
+    return Effect.acquireUseRelease(
+      Effect.tryPromise({
+        try: () => mkdtemp(join(tmpdir(), "memex-codex-refresh-")),
+        catch: (error) => error,
+      }),
+      (nativeHome) =>
+        Effect.tryPromise({
+          try: () =>
+            this.runCodexRefresh({
+              processes,
+              codexCommand,
+              serialized,
+              nativeHome,
+              signal,
+            }),
+          catch: (error) => error,
+        }).pipe(Effect.andThen(captureCodexCredential(serialized, nativeHome))),
+      (nativeHome) =>
+        Effect.tryPromise({
+          try: () => rm(nativeHome, { recursive: true, force: true }),
+          catch: (error) => error,
+        }),
+    );
+  }
+
+  private async runCodexRefresh(params: {
+    processes: ProcessExecutor;
+    codexCommand: string;
+    serialized: string;
+    nativeHome: string;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    const { nativeHome, signal } = params;
+    await restoreNativeHomeBundle(params.serialized, nativeHome);
+    const timeout = AbortSignal.timeout(CODEX_REFRESH_TIMEOUT_MS);
+    const processSignal = AbortSignal.any([
+      timeout,
+      ...(signal ? [signal] : []),
+    ]);
+    const handle = await params.processes.start({
+      command: params.codexCommand,
+      args: ["app-server", "-c", 'cli_auth_credentials_store="file"'],
+      cwd: nativeHome,
+      env: {
+        HOME: nativeHome,
+        CODEX_HOME: nativeHome,
+      },
+      signal: processSignal,
+      initialMessages: [
+        {
+          jsonrpc: "2.0",
+          id: "refresh-initialize",
+          method: "initialize",
+          params: {
+            clientInfo: {
+              name: "memex-provider-runtime",
+              version: "0.0.1",
             },
           },
-        ],
-      });
-      try {
-        await this.readCodexRefresh(handle);
-        processSignal.throwIfAborted();
-      } finally {
-        handle.cancel();
-        await handle.wait().catch(() => undefined);
-      }
-      return await runRuntimeEffect(
-        captureCodexCredential(serialized, nativeHome),
-      );
+        },
+      ],
+    });
+    try {
+      await this.readCodexRefresh(handle);
+      processSignal.throwIfAborted();
     } finally {
-      await rm(nativeHome, { recursive: true, force: true });
+      handle.cancel();
+      await handle.wait().catch(() => undefined);
     }
   }
 

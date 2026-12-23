@@ -60,7 +60,6 @@ function readBundle(serialized: string): NativeHomeBundle {
   return bundle;
 }
 
-/** Reads the file of a provider tool, and lets `update` put it in the bundle. */
 function captureCredentialFile(params: {
   provider: string;
   path: string;
