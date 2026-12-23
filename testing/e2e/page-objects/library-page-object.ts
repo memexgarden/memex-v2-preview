@@ -305,6 +305,13 @@ export class LibraryPageObject {
       .click();
   }
 
+  /** A message in the notification area, such as a failed delete. */
+  notification(text: string): Locator {
+    return this.#screen
+      .getByRole("region", { name: "Notifications" })
+      .getByText(text, { exact: true });
+  }
+
   /** The confirmation that a delete asks for, such as "Delete items". */
   get deleteConfirmation(): Locator {
     return this.#screen.getByRole("alertdialog");
