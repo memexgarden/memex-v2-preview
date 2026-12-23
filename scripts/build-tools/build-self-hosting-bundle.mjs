@@ -1,4 +1,5 @@
-import { build } from "esbuild";
+import { Effect } from "effect";
+import { bundleLauncher } from "./bundle-launcher.mjs";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -75,40 +76,8 @@ async function copyFilteredFiles(sourceDir, targetDir, predicate) {
 await rm(outputRoot, { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 
-// Each entry must keep its own import.meta.url and import.meta.main. Only
-// package dependencies can move into shared chunks.
-const launcherDir = path.join(repoRoot, "server/launcher");
-const launcherOutput = path.join(outputRoot, "server/launcher");
-const entryPoints = (await readdir(launcherDir))
-  .filter((name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"))
-  .map((name) => path.join(launcherDir, name));
-await build({
-  entryPoints,
-  outdir: launcherOutput,
-  outExtension: { ".js": ".mjs" },
-  platform: "node",
-  format: "esm",
-  target: "node24",
-  bundle: true,
-  splitting: true,
-  plugins: [
-    {
-      name: "keep-launcher-paths",
-      setup(context) {
-        context.onResolve({ filter: /^\.\.?\// }, ({ resolveDir, path }) => {
-          if (resolveDir === launcherDir) return { path, external: true };
-        });
-      },
-    },
-  ],
-});
-await copyFilteredFiles(
-  launcherDir,
-  launcherOutput,
-  (name) =>
-    name.endsWith(".sh") ||
-    name === "manifest.json" ||
-    name === "performance-profiles.json",
+await Effect.runPromise(
+  bundleLauncher(path.join(outputRoot, "server/launcher")),
 );
 const launcherManifestRaw = await readFile(
   path.join(outputRoot, "server/launcher/manifest.json"),
