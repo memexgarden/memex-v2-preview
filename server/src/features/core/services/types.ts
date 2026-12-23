@@ -28,18 +28,18 @@ export interface InternalCallCloudFunctionOptions {
   headers?: Record<string, string>;
 }
 
-/**
- * Sends one request hop to already-validated addresses. Runtimes that can bind
- * a connection to those addresses install one with
- * `setSafeOutboundTransport`; elsewhere `fetch` resolves the name again, and
- * only a network egress rule stops DNS rebinding.
- */
 export type SafeOutboundTransportEffect = (
   url: URL,
   init: RequestInit,
   addresses: readonly string[],
 ) => Effect.Effect<Response, unknown>;
 
+/**
+ * Sends one request hop to already-validated addresses. Runtimes that can bind
+ * a connection to those addresses install one with
+ * `setSafeOutboundTransport`; elsewhere `fetch` resolves the name again, and
+ * only a network egress rule stops DNS rebinding.
+ */
 export type SafeOutboundTransport = ((
   url: URL,
   init: RequestInit,
