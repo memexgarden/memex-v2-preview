@@ -14,6 +14,7 @@ import {
   isAbortSignal,
 } from "../web-extension-rpc";
 import {
+  isRpcResponseError,
   MISSING_RECEIVER_MESSAGE,
   RPC_CALL_PORT_NAME,
   RpcReceiverUnavailableError,
@@ -35,6 +36,7 @@ function getRpcTransportErrorMessage(error: unknown): string {
 }
 
 export function isFatalRpcRuntimeChannelError(error: unknown): boolean {
+  if (isRpcResponseError(error)) return false;
   const message = getRpcTransportErrorMessage(error).toLowerCase();
   return FATAL_RUNTIME_CHANNEL_ERROR_PATTERNS.some((pattern) =>
     message.includes(pattern),
@@ -180,6 +182,10 @@ export class WebExtensionRpcTransport implements RpcTransport {
     caller?.addEventListener("abort", abort, { once: true });
 
     let current: ReturnType<typeof startWebExtensionRpcCallAttempt> | undefined;
+    const report = (error: unknown) => {
+      this.maybeOpenRuntimeChannelCircuit(error, options);
+      this.options.onError?.(error, { moduleName, methodName });
+    };
     const requestEffect = Effect.gen({ self: this }, function* () {
       for (let attempt = 0; ; attempt++) {
         const outcome = yield* Effect.result(
@@ -196,6 +202,7 @@ export class WebExtensionRpcTransport implements RpcTransport {
                   DEFAULT_TIMEOUT_MS,
                 trace: (phase, data) => this.trace(phase, data),
                 onStreamEnd: finish,
+                onStreamError: report,
               });
               return current.promise;
             },
@@ -221,8 +228,7 @@ export class WebExtensionRpcTransport implements RpcTransport {
         const undelivered =
           !current?.sent || err instanceof RpcReceiverUnavailableError;
         if (!undelivered || !transient || attempt >= maxRetries) {
-          this.maybeOpenRuntimeChannelCircuit(err, options);
-          this.options.onError?.(err, { moduleName, methodName });
+          report(err);
           return yield* Effect.fail(err);
         }
         this.trace("attempt:retrying", {

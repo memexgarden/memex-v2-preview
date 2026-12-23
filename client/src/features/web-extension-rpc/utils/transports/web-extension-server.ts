@@ -106,6 +106,16 @@ export function createWebExtensionRpcServerListener(params: {
       };
 
       let iterator: AsyncIterator<unknown> | undefined;
+      let pending: Promise<unknown> | undefined;
+      const waitFor = <T>(start: () => Promise<T>) =>
+        Effect.tryPromise({
+          try: () => {
+            const work = start();
+            pending = work;
+            return work;
+          },
+          catch: (error) => error,
+        });
       const respond = Effect.gen(function* () {
         const rpcContext: RpcContext = {
           callingTabId: port.sender?.tab?.id,
@@ -113,10 +123,9 @@ export function createWebExtensionRpcServerListener(params: {
         };
         const receiver = Object.create(module);
         receiver.rpcContext = rpcContext;
-        const result = yield* Effect.tryPromise({
-          try: () => Promise.resolve(method.apply(receiver, args)),
-          catch: (error) => error,
-        });
+        const result = yield* waitFor(() =>
+          Promise.resolve(method.apply(receiver, args)),
+        );
         if (
           !result ||
           typeof result !== "object" ||
@@ -130,10 +139,7 @@ export function createWebExtensionRpcServerListener(params: {
         ]();
         iterator = stream;
         while (true) {
-          const step = yield* Effect.tryPromise({
-            try: () => stream.next(),
-            catch: (error) => error,
-          });
+          const step = yield* waitFor(() => stream.next());
           if (step.done) {
             iterator = undefined;
             send({ stream: true, done: true });
@@ -158,15 +164,23 @@ export function createWebExtensionRpcServerListener(params: {
             }),
           ).catch(report);
         }
-        if (Cause.hasInterruptsOnly(exit.cause)) return;
+        if (Cause.hasInterruptsOnly(exit.cause)) {
+          // Disconnect interrupts the wait. A submitted write can still fail.
+          void pending?.catch(report);
+          return;
+        }
         const error = Cause.squash(exit.cause);
-        report(error);
-        if (!signal.aborted) {
-          try {
-            send(serializeRpcError(error));
-          } catch (sendError) {
-            report(sendError);
-          }
+        if (signal.aborted) {
+          report(error);
+          return;
+        }
+        // The caller reports delivered failures. Only this side can report
+        // the original failure when the response cannot be sent.
+        try {
+          send(serializeRpcError(error));
+        } catch (sendError) {
+          report(error);
+          report(sendError);
         }
       });
     };

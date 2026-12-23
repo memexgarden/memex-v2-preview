@@ -8,6 +8,12 @@ export const MISSING_RECEIVER_MESSAGE = "could not establish connection";
 
 export class RpcReceiverUnavailableError extends Error {}
 
+// A remote method can describe a broken connection on a healthy RPC port.
+const responseErrors = new WeakSet<Error>();
+export function isRpcResponseError(error: unknown): boolean {
+  return error instanceof Error && responseErrors.has(error);
+}
+
 interface WebExtensionRpcCallAttempt {
   promise: Promise<unknown>;
   /** False when the request provably never left this context. */
@@ -25,6 +31,7 @@ export function startWebExtensionRpcCallAttempt({
   timeoutMs,
   trace,
   onStreamEnd,
+  onStreamError,
 }: {
   request: RpcRequest;
   attempt: number;
@@ -35,6 +42,7 @@ export function startWebExtensionRpcCallAttempt({
   timeoutMs: number;
   trace: WebExtensionRpcTraceFn;
   onStreamEnd: () => void;
+  onStreamError: (error: Error) => void;
 }): WebExtensionRpcCallAttempt {
   const { id, moduleName, methodName } = request;
   trace("attempt:start", {
@@ -140,9 +148,12 @@ export function startWebExtensionRpcCallAttempt({
         attempt,
         timeoutMs,
       });
-      handleError(
+      const timeout = new Error(
         `RPC call timeout: ${moduleName}.${methodName} (${timeoutMs}ms)`,
       );
+      // Keep the timeout classification local when callers serialize the error.
+      Object.defineProperty(timeout, "code", { value: "ETIMEDOUT" });
+      handleError(timeout);
     }, timeoutMs);
   };
 
@@ -165,25 +176,13 @@ export function startWebExtensionRpcCallAttempt({
     }
   };
 
-  const handleError = (
-    incomingError:
-      | string
-      | Error
-      | {
-          message: string;
-          errorCode?: string;
-        },
-  ) => {
+  const handleError = (incomingError: string | Error) => {
     if (hasError || isDone) return;
     hasError = true;
     const err =
-      incomingError instanceof Error ||
-      (typeof DOMException !== "undefined" &&
-        incomingError instanceof DOMException)
-        ? incomingError
-        : typeof incomingError === "string"
-          ? new Error(incomingError)
-          : deserializeRpcError(incomingError);
+      typeof incomingError === "string"
+        ? new Error(incomingError)
+        : incomingError;
     error = err;
     trace("attempt:error", {
       id,
@@ -198,6 +197,9 @@ export function startWebExtensionRpcCallAttempt({
       reject(err);
     }
     cleanup();
+    // Once the first chunk resolves the call, subsequent failures cannot
+    // reach the request's rejection handler.
+    if (resolvedFirst && !signal?.aborted) onStreamError(err);
   };
 
   const onAbort = () => {
@@ -251,7 +253,9 @@ export function startWebExtensionRpcCallAttempt({
     });
 
     if (response.error) {
-      handleError(response.error);
+      const remote = deserializeRpcError(response.error);
+      responseErrors.add(remote);
+      handleError(remote);
       return;
     }
 
