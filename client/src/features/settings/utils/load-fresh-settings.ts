@@ -74,7 +74,9 @@ export function loadFreshSettings({
         ),
         Effect.result(connections),
         Effect.result(
-          cacheRead(() => deps.storage.user.getCurrentUserSettings(userId)),
+          cacheRead((signal) =>
+            deps.storage.user.getCurrentUserSettings(userId, { signal }),
+          ),
         ),
       ],
       { concurrency: "unbounded" },
