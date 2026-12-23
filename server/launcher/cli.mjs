@@ -44,9 +44,9 @@ import {
   getServicesStatus,
   startServices,
   stopServices,
-  tailServiceLogs,
   waitForReady,
 } from "./supervisor.mjs";
+import { showServiceLogs } from "./tail-service-logs.mjs";
 
 const CLI_PATH = fileURLToPath(import.meta.url);
 
@@ -789,12 +789,10 @@ async function main() {
     if (!rawServiceName) {
       throw new Error("Usage: logs <service> [--follow] [--lines N]");
     }
-    const serviceName = normalizeServiceTarget(rawServiceName);
-    await tailServiceLogs({
+    await showServiceLogs({
       config,
-      serviceName,
-      follow: flags.follow === true,
-      lines: typeof flags.lines === "string" ? Number(flags.lines) : 80,
+      serviceName: normalizeServiceTarget(rawServiceName),
+      flags,
     });
     return;
   }

@@ -5,7 +5,8 @@ import { loadLauncherConfig } from "./config.mjs";
 import { shouldWatchLocalRuntime } from "./idle-sleep.mjs";
 import { applyRuntimeModeOverrides } from "./service-overrides.mjs";
 import { buildServiceRegistry } from "./services.mjs";
-import { startServices, stopServices, tailServiceLogs } from "./supervisor.mjs";
+import { startServices, stopServices } from "./supervisor.mjs";
+import { tailServiceLogs } from "./tail-service-logs.mjs";
 
 export async function runFunctionsWatch({ config, flags }) {
   const corePaths = [

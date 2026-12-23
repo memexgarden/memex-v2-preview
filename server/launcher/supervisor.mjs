@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createWriteStream, existsSync } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -1124,22 +1124,4 @@ export async function getServicesStatus({ config, registry }) {
   }
 
   return rows;
-}
-
-export async function tailServiceLogs({
-  config,
-  serviceName,
-  follow = false,
-  lines = 80,
-}) {
-  const logPath = logFilePath(config, serviceName);
-  if (!existsSync(logPath)) {
-    throw new Error(`No log file found for "${serviceName}" at ${logPath}`);
-  }
-  const args = ["-n", String(lines), ...(follow ? ["-f"] : []), logPath];
-  const child = spawn("tail", args, { stdio: "inherit" });
-  await new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", resolve);
-  });
 }
