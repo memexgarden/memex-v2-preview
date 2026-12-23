@@ -88,6 +88,8 @@ test("namespaces that start at the same time do not break the shared data", asyn
     assert.equal(await restoreSnapshot({ home, directory }), true);
     assert.ok(existsSync(path.join(home, cluster, "PG_VERSION")));
   };
+  // A process that stopped without a cleanup must not block the others.
+  mkdirSync(`${path.dirname(directory)}.lock`);
   await Promise.all([save(), save(), ...[0, 1].map(restore), save()]);
 });
 
