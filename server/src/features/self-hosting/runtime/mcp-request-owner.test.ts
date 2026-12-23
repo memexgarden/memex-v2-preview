@@ -66,19 +66,38 @@ it.each([
   },
 );
 
-it("starts no step of a read when the caller leaves during sign-in", async () => {
-  const { requests, send, sendAndLeaveDuring, toRequest } = await setup();
-  const search = toRequest(toolCall("read_action", "tags.search", {}));
-  const isTagQuery = (path: string) => path.endsWith("/user_tags");
+it.each([
+  { title: "tag list", actionId: "tags.search", input: {} },
+  {
+    title: "search",
+    actionId: "library.search",
+    input: { query: "notes", searchMode: "lexical", enableRerank: false },
+  },
+  { title: "list of shared links", actionId: "sharing.list_links", input: {} },
+])(
+  "starts no step of a $title when the caller leaves during sign-in",
+  async ({ actionId, input }) => {
+    const { requests, send, sendAndLeaveDuring, toRequest } = await setup();
+    const read = toRequest(toolCall("read_action", actionId, input));
 
-  await sendAndLeaveDuring(search, SIGN_IN);
-  // A complete request takes longer than the rest of the released one.
-  const response = await send(search);
+    const complete = async () => {
+      const start = requests.length;
+      const response = await send(read);
+      expect(response.status).toBe(200);
+      const { result } = await response.json();
+      expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+      return requests.slice(start);
+    };
 
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
-    jsonrpc: "2.0",
-    result: { structuredContent: { output: { tags: [] } } },
-  });
-  expect(requests.filter(isTagQuery)).toHaveLength(1);
-});
+    await sendAndLeaveDuring(read, SIGN_IN);
+    // A complete request takes longer than the rest of the released one.
+    await complete();
+    const beforeLast = requests.slice();
+    const steps = await complete();
+
+    const last = steps.at(-1)!;
+    const countLast = (paths: string[]) =>
+      paths.filter((path) => path === last).length;
+    expect(countLast(beforeLast)).toBe(countLast(steps));
+  },
+);
