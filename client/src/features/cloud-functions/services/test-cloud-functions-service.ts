@@ -12,8 +12,6 @@ import type {
 } from "@app/common/features/page-interactions/handlers/types";
 
 export class TestCloudFunctionsService implements CloudFunctionsServiceInterface {
-  readonly sessionMode = "independent";
-
   private mockResponses: Map<
     string,
     (data?: Record<string, unknown>) => Promise<unknown>

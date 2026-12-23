@@ -8,9 +8,6 @@ export interface CommonClientServiceDeps {
 
 export interface CommonClientServices {
   errorHandling: ErrorHandlingServiceInterface;
-  cloudFunctions: CloudFunctionsServiceInterface & {
-    /** Only transports that never read the browser session can opt out. */
-    readonly sessionMode?: "bound" | "independent";
-  };
+  cloudFunctions: CloudFunctionsServiceInterface;
   auth: AuthServiceInterface;
 }

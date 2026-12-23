@@ -31,7 +31,10 @@ function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
   );
   const user = { uid: "u" };
   const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
-  const getCurrentSession = vi.fn(async () => ({ accessToken: "t" }));
+  const session = { accessToken: "t" };
+  const getCurrentSession = vi.fn(
+    async (): Promise<typeof session | null> => session,
+  );
   const captureError = vi.fn();
   const outbox = createOutbox();
   const upsert = vi.fn(async (..._a: any[]) => undefined);
@@ -107,6 +110,7 @@ function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
     getCurrentUser,
     user,
     getCurrentSession,
+    session,
     captureError,
     outbox,
     getTab,
@@ -157,9 +161,10 @@ function viaPort(module: any, disconnect?: AbortSignal) {
     });
 }
 describe("PageInteractionsBackgroundLogic save outbox", () => {
-  it("keeps a failed receipt with its owner on a session-independent transport", async () => {
+  it("uses the owner session and keeps a failed receipt after sign-out", async () => {
     const transport = new TestCloudFunctionsService();
-    const { logic, getCurrentUser, getCurrentSession, user, outbox } =
+    const submit = vi.spyOn(transport, "callFunction");
+    const { logic, getCurrentUser, getCurrentSession, session, user, outbox } =
       make(transport);
     const payload = {
       data: { url: "https://example.com/a" },
@@ -173,19 +178,28 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
 
     await expect(logic.saveContentEntity(payload)).rejects.toBe(failure);
 
-    expect(getCurrentSession).not.toHaveBeenCalled();
+    expect(getCurrentSession).toHaveBeenCalledExactlyOnceWith({
+      userId: user.uid,
+    });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      "save-content-entity",
+      payload,
+      { accessToken: session.accessToken },
+    );
     expect(outbox.rows()).toMatchObject([
       { userId: user.uid, payload, attemptCount: 0 },
     ]);
     await logic.cleanup();
   });
 
-  it("rejects a stale account before a session-independent save", async () => {
+  it("rejects a stale account before submitting a save", async () => {
     const transport = new TestCloudFunctionsService();
-    const { logic, getCurrentUser, user, outbox } = make(transport);
+    const { logic, getCurrentUser, getCurrentSession, user, outbox } =
+      make(transport);
     const submit = vi.fn();
     transport.setMockResponse("save-content-entity", submit);
     getCurrentUser.mockResolvedValue(null);
+    getCurrentSession.mockResolvedValueOnce(null);
 
     await expect(
       logic.saveContentEntity({

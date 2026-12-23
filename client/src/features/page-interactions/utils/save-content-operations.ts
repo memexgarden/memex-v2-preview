@@ -48,35 +48,27 @@ function submitSave<Input extends SaveContentFunctionInput>(
 ) {
   return Effect.gen(function* () {
     const { deps } = ctx;
-    const { auth, cloudFunctions } = deps.services;
-    const sessionBound = cloudFunctions.sessionMode !== "independent";
-    // A scoped session lookup also checks the owner. Without a session,
-    // verify that account directly before dispatch.
     const userId =
-      sessionBound && options.expectedUserId !== undefined
-        ? options.expectedUserId
-        : yield* Effect.tryPromise({
-            try: () => requireCurrentUserId(deps, options.expectedUserId),
-            catch: (error) => error,
-          });
-    let credentials: { accessToken: string } | undefined;
-    if (sessionBound) {
-      const session = yield* Effect.tryPromise({
-        try: () => auth.getCurrentSession({ userId }),
+      options.expectedUserId ??
+      (yield* Effect.tryPromise({
+        try: () => requireCurrentUserId(deps),
         catch: (error) => error,
-      });
-      credentials = yield* Effect.try({
-        try: () => ({ accessToken: requireCurrentAccountAccessToken(session) }),
-        catch: (error) => error,
-      });
-    }
+      }));
+    const session = yield* Effect.tryPromise({
+      try: () => deps.services.auth.getCurrentSession({ userId }),
+      catch: (error) => error,
+    });
+    const accessToken = yield* Effect.try({
+      try: () => requireCurrentAccountAccessToken(session),
+      catch: (error) => error,
+    });
     const reply = yield* Effect.result(
       Effect.tryPromise({
         try: () =>
-          cloudFunctions.callFunction(
+          deps.services.cloudFunctions.callFunction(
             "save-content-entity",
             payload,
-            credentials,
+            { accessToken },
           ),
         catch: (error) => error,
       }),
