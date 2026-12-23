@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { abortReadTransaction } from "@/features/core/storage/abort-read-transaction";
+
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 
 class IndexedDbUnavailableError extends Error {
@@ -146,21 +149,40 @@ export class IndexedDbAdapter {
     );
   }
 
-  async get<T>(storeName: string, key: IDBValidKey): Promise<T | null> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).get(key);
-    const result = await IndexedDbAdapter.requestToPromise<T | undefined>(
-      request,
-    );
-    return result ?? null;
+  private readStore<T>(
+    storeName: string,
+    read: (store: IDBObjectStore, signal: AbortSignal) => PromiseLike<T>,
+  ): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Opening a connection can be shared with another read or a write.
+      const db = yield* Effect.tryPromise({
+        try: () => this.open(),
+        catch: (error) => error,
+      });
+      return yield* Effect.tryPromise({
+        try: (signal) => {
+          const transaction = db.transaction(storeName, "readonly");
+          abortReadTransaction(transaction, signal);
+          return read(transaction.objectStore(storeName), signal);
+        },
+        catch: (error) => error,
+      });
+    });
   }
 
-  async getAll<T>(storeName: string): Promise<T[]> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).getAll();
-    return IndexedDbAdapter.requestToPromise<T[]>(request);
+  get<T>(
+    storeName: string,
+    key: IDBValidKey,
+  ): Effect.Effect<T | null, unknown> {
+    return this.readStore(storeName, (store) =>
+      IndexedDbAdapter.requestToPromise<T | undefined>(store.get(key)),
+    ).pipe(Effect.map((value) => value ?? null));
+  }
+
+  getAll<T>(storeName: string): Effect.Effect<T[], unknown> {
+    return this.readStore(storeName, (store) =>
+      IndexedDbAdapter.requestToPromise<T[]>(store.getAll()),
+    );
   }
 
   async put<T>(
@@ -207,48 +229,51 @@ export class IndexedDbAdapter {
     await IndexedDbAdapter.transactionDone(transaction);
   }
 
-  async count(storeName: string): Promise<number> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).count();
-    return IndexedDbAdapter.requestToPromise<number>(request);
+  count(storeName: string): Effect.Effect<number, unknown> {
+    return this.readStore(storeName, (store) =>
+      IndexedDbAdapter.requestToPromise(store.count()),
+    );
   }
 
-  async getAllFromIndex<T>(options: IndexedDbIndexCursorOptions): Promise<T[]> {
-    const db = await this.open();
-    const transaction = db.transaction(options.storeName, "readonly");
-    const index = transaction
-      .objectStore(options.storeName)
-      .index(options.indexName);
-    const request = index.openCursor(options.query ?? null, options.direction);
-    const results: T[] = [];
-
-    return new Promise<T[]>((resolve, reject) => {
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor || results.length >= (options.limit ?? Infinity)) {
-          resolve(results);
-          return;
-        }
-        results.push(cursor.value as T);
-        cursor.continue();
-      };
-      request.onerror = () => {
-        reject(request.error ?? new Error("IndexedDB cursor failed"));
-      };
-      transaction.onabort = () => {
-        reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
-      };
+  getAllFromIndex<T>(
+    options: IndexedDbIndexCursorOptions,
+  ): Effect.Effect<T[], unknown> {
+    return this.readStore(options.storeName, (store, signal) => {
+      const index = store.index(options.indexName);
+      const request = index.openCursor(
+        options.query ?? null,
+        options.direction,
+      );
+      const results: T[] = [];
+      return new Promise<T[]>((resolve, reject) => {
+        request.onsuccess = () => {
+          if (signal.aborted) return;
+          const cursor = request.result;
+          if (!cursor || results.length >= (options.limit ?? Infinity)) {
+            resolve(results);
+            return;
+          }
+          results.push(cursor.value as T);
+          cursor.continue();
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error("IndexedDB cursor failed"));
+        };
+        store.transaction.onabort = () => {
+          reject(
+            store.transaction.error ??
+              new Error("IndexedDB transaction aborted"),
+          );
+        };
+      });
     });
   }
 
-  async getFirstFromIndex<T>(
+  getFirstFromIndex<T>(
     options: Omit<IndexedDbIndexCursorOptions, "limit">,
-  ): Promise<T | null> {
-    const results = await this.getAllFromIndex<T>({
-      ...options,
-      limit: 1,
-    });
-    return results[0] ?? null;
+  ): Effect.Effect<T | null, unknown> {
+    return this.getAllFromIndex<T>({ ...options, limit: 1 }).pipe(
+      Effect.map((results) => results[0] ?? null),
+    );
   }
 }

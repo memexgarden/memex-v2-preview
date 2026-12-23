@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
@@ -75,7 +77,7 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     getThread: this.getThread.bind(this),
     getThreads: this.getThreads,
     deleteThread: this.deleteThread.bind(this),
-    isDebugAskAIEnabled: this.isDebugAskAIEnabled.bind(this),
+    isDebugAskAIEnabled: this.isDebugAskAIEnabled,
     prepareProviderRuntimeReferences:
       this.prepareProviderRuntimeReferences.bind(this),
     events: this.events,
@@ -138,9 +140,15 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     ];
   }
 
-  async isDebugAskAIEnabled(): Promise<boolean> {
-    const value = await this.deps.preferencesStorage.readDebugAskAIFlag();
-    return value === true || value === "true";
+  isDebugAskAIEnabled(): Promise<boolean> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.preferencesStorage
+          .readDebugAskAIFlag()
+          .pipe(Effect.map((value) => value === true || value === "true")),
+        signal,
+      ),
+    );
   }
 
   async prepareProviderRuntimeReferences(

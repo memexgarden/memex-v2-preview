@@ -74,3 +74,32 @@ describe("BackendSentryService and MEMEX_DISABLE_SENTRY", () => {
     expect(sdk.captured).toEqual([error]);
   });
 });
+
+it("shares a lazy initialization failure and lets later reports create one client", async () => {
+  vi.stubEnv("MEMEX_DISABLE_SENTRY", "");
+  const failure = new Error("Sentry initialization failed");
+  const getEnvironment = vi
+    .fn(() => "development")
+    .mockImplementationOnce(() => {
+      throw failure;
+    });
+  const service = new BackendSentryService({
+    dsn: "https://public@sentry.invalid/1",
+    isEnabled: () => true,
+    getEnvironment,
+  });
+  const report = (error: Error) =>
+    service.captureExceptionAndFlush(error, { context: "test" });
+  expect(getEnvironment).not.toHaveBeenCalled();
+  const errors = [new Error("first"), new Error("second")];
+  const failed = await Promise.allSettled(errors.map(report));
+  for (const result of failed) {
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") expect(result.reason).toBe(failure);
+  }
+  expect(getEnvironment).toHaveBeenCalledOnce();
+  expect(sdk.captured).toHaveLength(0);
+  expect(await Promise.all(errors.map(report))).toEqual([true, true]);
+  expect(sdk.clients).toHaveLength(1);
+  expect(sdk.captured).toEqual(errors);
+});

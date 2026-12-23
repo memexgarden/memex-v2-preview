@@ -1,3 +1,5 @@
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { getPersonalPageStatusEffect } from "../utils/get-personal-page-status";
 import type {
   SaveContentForCurrentAccount,
   PageInteractionsBackgroundRemoteInterface,
@@ -79,7 +81,6 @@ import { openPageAndScrollToSelector } from "../utils/open-page-and-scroll-to-se
 import {
   getCurrentWindowTabImportPreview,
   getHtmlFromTab,
-  getPersonalPageStatus,
   openHelpPage,
   openPageWithSidebar,
   scrollToSelector,
@@ -300,7 +301,11 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
   scrollToSelector = bindOperation(this.ops, scrollToSelector);
   openHelpPage = bindOperation(this.ops, openHelpPage);
   openPageWithSidebar = bindOperation(this.ops, openPageWithSidebar);
-  getPersonalPageStatus = bindOperation(this.ops, getPersonalPageStatus);
+  getPersonalPageStatus(params: { externalId: string; normalizedUrl: string }) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(getPersonalPageStatusEffect(this.deps, params), signal),
+    );
+  }
   getCurrentWindowTabImportPreview = bindOperation(
     this.ops,
     getCurrentWindowTabImportPreview,
@@ -499,12 +504,14 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     return saveContentEntity(this.ops, input);
   }
 
-  async getPreferredSummaryChunkContext(params: { contentEntityId: string }) {
+  getPreferredSummaryChunkContext(params: { contentEntityId: string }) {
     return this.withRpcReadSignal((signal) =>
-      this.deps.storage.pageInteractions.getPreferredSummaryChunkContext({
-        ...params,
+      runRpcRead(
+        this.deps.storage.pageInteractions.getPreferredSummaryChunkContext(
+          params,
+        ),
         signal,
-      }),
+      ),
     );
   }
   private recordTagUsage(tagId: string): Promise<void> {
