@@ -170,6 +170,7 @@ export class GetStartedPageLogic extends Logic<
   private nextEffect(): Effect.Effect<void, unknown> {
     let failureLog: string | null = null;
     let showsSetupError = true;
+    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
       const { currentQuestionPage, questionnaire } = this.state;
       const { onboardingPath, stepId, currentUser } = this.view;
@@ -213,7 +214,7 @@ export class GetStartedPageLogic extends Logic<
         );
         if (this.view.currentUser?.id !== currentUser?.id) return;
         this.hasUnsavedQuestionnaireChanges = false;
-        if (this.view.extensionInstalled) {
+        if (this.view.extensionInstalled && !signal.aborted) {
           this.currentInputs.navigate(buildLandingDemoPricingPath(), {
             replace: true,
           });
@@ -242,6 +243,7 @@ export class GetStartedPageLogic extends Logic<
       this.hasUnsavedQuestionnaireChanges = false;
       const tutorialUrl = this.view.getExtensionTutorialUrl(savedPath);
       if (tutorialUrl != null) {
+        if (signal.aborted) return;
         window.location.assign(tutorialUrl);
         return;
       }
