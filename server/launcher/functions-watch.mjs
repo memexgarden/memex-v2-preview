@@ -46,8 +46,6 @@ const reloadServices = Effect.fnUntraced(function* ({
   });
 });
 
-// `reload` returns the Effect that restarts the given services. The returned
-// `cleanup` stops watching, and `settled` waits for a restart in progress.
 export function watchServiceBundles({ config, reload }) {
   const corePaths = [
     path.join(config.repoRoot, "server/functions/functions.json"),
