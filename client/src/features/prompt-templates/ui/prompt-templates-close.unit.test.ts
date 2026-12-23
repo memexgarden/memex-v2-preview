@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { PromptTemplatesLogic } from "./prompt-templates-logic";
@@ -18,7 +19,10 @@ async function setupTemplateList() {
         globalLogic,
         services: app.uiServices,
         storage: {} as never,
-        initialInputs: {},
+        initialInputs: {
+          events: globalLogic.events,
+          uiCapabilities: createAppUICapabilities(),
+        },
       }),
   );
   return {
