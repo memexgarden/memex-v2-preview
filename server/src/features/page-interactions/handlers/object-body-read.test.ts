@@ -4,7 +4,7 @@ import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodi
 import type { Json } from "@app/common/features/core/database/database.types";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
-import { BackendObjectStorageService } from "../../core/live/backend-object-storage-service";
+import { createBackendObjectStorage } from "../../core/live/object-storage";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";
@@ -59,7 +59,7 @@ async function setup(
   const uploadedTargets: Array<{ bucket: string; path: string }> = [];
   const createdEntityIds: string[] = [];
   const release = Promise.withResolvers<void>();
-  const adminStorage = new BackendObjectStorageService({
+  const adminStorage = createBackendObjectStorage({
     publicOrigin: backend.stack.baseUrl,
     serviceKey: backend.stack.serviceRoleKey,
     fetch: withMemexApiRequests(fetch, [backend.stack.baseUrl]),
@@ -93,7 +93,7 @@ async function setup(
   let audioFetchCalls = 0;
   const gatewayFetch = withMemexApiRequests(fetch, [backend.stack.baseUrl]);
 
-  const objectStorage = new BackendObjectStorageService({
+  const objectStorage = createBackendObjectStorage({
     publicOrigin: backend.stack.baseUrl,
     serviceKey: backend.stack.serviceRoleKey,
     fetch: async (input, init) => {
