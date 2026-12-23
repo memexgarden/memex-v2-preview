@@ -324,13 +324,19 @@ export class GetStartedPageLogic extends Logic<
   };
 
   handleContinueMobileApp = async (): Promise<void> => {
-    return this.tasks.run("continueMobileApp", async () => {
-      const path = this.view.onboardingPath;
+    return this.tasks.run("continueMobileApp", () =>
+      Effect.runPromise(this.continueMobileAppEffect()),
+    );
+  };
+
+  private continueMobileAppEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { onboardingPath: path, currentUser } = this.view;
       if (!path || this.view.stepId !== "mobile-app-share") return;
 
       if (
         this.view.currentOnboardingStepId !== "mobile-app-share" ||
-        !this.view.currentUser
+        !currentUser
       ) {
         this.navigateToOnboardingStep(this.view.nextStepId);
         return;
@@ -341,10 +347,8 @@ export class GetStartedPageLogic extends Logic<
         "mobile-app-share",
         new Date().toISOString(),
       );
-      await this.currentInputs.context.bgModules.onboarding.saveCurrentOnboardingPath(
-        nextPath,
-      );
-      this.pathSaver.updateLocalUser({ onboardingPath: nextPath });
+      yield* tryStep(() => this.pathSaver.save(nextPath, currentUser.id));
+      if (this.view.currentUser?.id !== currentUser.id) return;
       this.navigateToOnboardingStep(
         getNextOnboardingStepId(
           nextPath,
@@ -353,7 +357,7 @@ export class GetStartedPageLogic extends Logic<
         ),
       );
     });
-  };
+  }
 
   handleContinueIntegrations = async (): Promise<void> => {
     return this.tasks.run("continueIntegrations", () =>
@@ -375,12 +379,14 @@ export class GetStartedPageLogic extends Logic<
         this.view.currentOnboardingStepId === "integrations-handoff" &&
         this.view.currentUser
       ) {
+        const userId = this.view.currentUser.id;
         const nextPath = completeOnboardingStep(
           path,
           "integrations-handoff",
           new Date().toISOString(),
         );
-        yield* tryStep(() => this.pathSaver.save(nextPath));
+        yield* tryStep(() => this.pathSaver.save(nextPath, userId));
+        if (this.view.currentUser?.id !== userId) return;
       }
 
       yield* this.completeOnboardingAndOpenDashboardEffect();
@@ -452,8 +458,11 @@ export class GetStartedPageLogic extends Logic<
         try {
           const startedPath =
             await this.currentInputs.context.bgModules.onboarding.startExtensionTutorial();
-          if (startedPath != null && this.view.currentUser?.id === user.id) {
-            this.pathSaver.updateLocalUser({ onboardingPath: startedPath });
+          if (startedPath != null) {
+            this.pathSaver.updateLocalUser({
+              userId: user.id,
+              onboardingPath: startedPath,
+            });
           }
         } catch (error) {
           this.extensionTutorialStartedForUserId = null;
@@ -556,11 +565,14 @@ export class GetStartedPageLogic extends Logic<
     unknown
   > {
     return Effect.gen({ self: this }, function* () {
+      const userId = this.view.currentUser?.id;
       const result = yield* tryStep(() =>
         this.currentInputs.context.bgModules.onboarding.completeCurrentOnboarding(),
       );
-      if (result != null) {
+      if (this.view.currentUser?.id !== userId) return;
+      if (result != null && userId != null) {
         this.pathSaver.updateLocalUser({
+          userId,
           onboardingPath: result.path,
           entitlements: result.entitlements,
         });
