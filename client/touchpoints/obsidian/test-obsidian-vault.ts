@@ -67,9 +67,7 @@ export function createTestVault() {
       return contents.get(file.path) ?? "";
     },
     process: async (file, transform) => {
-      const text = transform(contents.get(file.path) ?? "");
-      contents.set(file.path, text);
-      return text;
+      contents.set(file.path, transform(contents.get(file.path) ?? ""));
     },
     on: (_name: string, callback: never) => {
       const ref: EventRef = {};
