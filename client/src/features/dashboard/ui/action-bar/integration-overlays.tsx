@@ -37,6 +37,7 @@ export const DashboardKindleInstallOverlay = (props: {
         {...dialogOverlay0.popupProps}
         {...dialogOverlay0.focusProps}
         aria-label={"Install Kindle importer"}
+        aria-labelledby={undefined}
         showCloseButton={false}
         bottomStickOnMobile={false}
         className="w-full max-w-lg"
