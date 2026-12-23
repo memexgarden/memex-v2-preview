@@ -69,7 +69,7 @@ import { createInstanceAuthRequest } from "../../auth/utils/instance-auth";
 import { resolveApiRouting } from "../utils/api-routing";
 import { ContentEnrichmentService } from "../../content-enrichment/services/content-enrichment-service";
 import { UsersService } from "../../users/services/users-service";
-import { FetchPageInteractionsService } from "../../page-interactions/services/fetch-page-interactions-service";
+import { createPageInteractionsService } from "./create-page-interactions-service";
 import {
   createFirebaseIdToken,
   createServiceAccountAccessToken,
@@ -129,7 +129,7 @@ export function createBackendServices(options?: {
   const safeOutboundRequests = new SafeOutboundRequestService(
     globalThis.fetch.bind(globalThis),
   );
-  const pageInteractions = new FetchPageInteractionsService({
+  const pageInteractions = createPageInteractionsService({
     fetch: globalThis.fetch.bind(globalThis),
     logger,
     firecrawl: readFirecrawlConfig(),

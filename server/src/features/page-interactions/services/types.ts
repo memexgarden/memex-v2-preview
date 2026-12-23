@@ -1,4 +1,5 @@
-import type { FetchedPublicUrlContent } from "../types";
+import type { Effect } from "effect";
+import type { FetchedPublicUrlContent, WebFetchFailedError } from "../types";
 
 export interface PageInteractionsServiceInterface {
   fetchPdfSource(params: {
@@ -22,6 +23,16 @@ export interface PageInteractionsServiceInterface {
     options?: { waitForMs?: number; maxAgeMs?: number },
   ): Promise<FetchedPublicUrlContent>;
   fetchRedirectResponse(url: string): Promise<Response>;
+}
+
+export interface FetchPageInteractionsServiceInterface extends Omit<
+  PageInteractionsServiceInterface,
+  "fetchFirecrawlWebContent"
+> {
+  fetchFirecrawlWebContentEffect(
+    url: string,
+    options?: { waitForMs?: number; maxAgeMs?: number },
+  ): Effect.Effect<FetchedPublicUrlContent, WebFetchFailedError>;
 }
 
 export type SaveContentBulkImportRunnerTriggerInput = {

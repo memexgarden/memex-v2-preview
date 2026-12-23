@@ -159,6 +159,7 @@ export type ContentProcessingOperations = {
     timeoutMs?: number;
     pollIntervalMs?: number;
     stopWhenCanonicalChunksReady?: boolean;
+    signal?: AbortSignal;
   }) => Promise<void>;
 };
 
