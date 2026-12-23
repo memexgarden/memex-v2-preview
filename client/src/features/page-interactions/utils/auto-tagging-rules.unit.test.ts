@@ -66,14 +66,7 @@ describe("auto-tagging reads", () => {
   );
 
   it("stops the database query of a rule read with its caller", async () => {
-    const { caller, context, receiver } = setupOperations();
-    const query = vi.fn<typeof fetch>(() => new Promise(() => {}));
-    context.deps.storage.pageInteractions = new PageInteractionsStorage({
-      storage: createClient<CommonDatabase>("http://127.0.0.1:54321", "key", {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { fetch: query },
-      }),
-    });
+    const { caller, query, context, receiver } = setupOperations();
     const read = bindOperation(context, getAutoTaggingRules).call(receiver);
     await vi.waitFor(() => expect(query).toHaveBeenCalledOnce());
     const signal = query.mock.calls[0][1]?.signal;
