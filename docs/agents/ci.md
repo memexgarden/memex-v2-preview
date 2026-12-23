@@ -121,8 +121,9 @@ with own models.
 ## Merge rules
 
 Two rulesets protect `main`. "main: checks" requires a pull request, and the
-checks "CI passed" and "Gitleaks" from GitHub Actions on a branch that is up to
-date with `main`. It blocks force pushes and deletion. Nobody can bypass it.
+checks "CI passed" and "Gitleaks" from GitHub Actions on its last commit. The
+branch does not have to be up to date with `main`, so pull requests do not wait
+for each other. It blocks force pushes and deletion. Nobody can bypass it.
 
 "main: review" requires the approval of a person who can write to the
 repository. Only the organization owners, the maintainers, can write to it. A
