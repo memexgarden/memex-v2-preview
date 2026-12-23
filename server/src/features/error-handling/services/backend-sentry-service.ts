@@ -1,7 +1,6 @@
 import type { BrowserClient } from "@sentry/browser";
 import { Deferred, Effect } from "effect";
 import {
-  privateSentryEvent,
   reportableFailure,
   runDetachedReport,
 } from "@app/common/features/error-handling/utils/failure-report";
@@ -10,6 +9,7 @@ import {
   runBoundaryEffect,
 } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
+import { backendSentryEvent } from "../utils/backend-sentry-event";
 import type {
   BackendSentryCaptureOptions,
   BackendSentryServiceInterface,
@@ -104,7 +104,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
               transport: makeFetchTransport,
               stackParser: defaultStackParser,
               integrations: [],
-              beforeSend: privateSentryEvent,
+              beforeSend: backendSentryEvent,
             }),
         ),
         Effect.onError(() =>
