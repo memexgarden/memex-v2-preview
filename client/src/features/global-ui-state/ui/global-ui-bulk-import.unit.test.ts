@@ -120,6 +120,28 @@ describe("global UI bulk import progress", () => {
     });
   });
 
+  it("removes a stored job that has already finished", async () => {
+    const [job] = cachedJob.jobs;
+    const test = setupBulkImportTest({
+      cachedState: {
+        ...cachedJob,
+        jobs: [
+          {
+            ...job,
+            items: job.items.map((item) => ({ ...item, status: "failed" })),
+          },
+        ],
+      },
+    });
+    const { globalLogic } = await setupGlobalUILogicTest({
+      remote: test.remote,
+    });
+
+    await globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+
+    await vi.waitFor(() => expect(test.cacheClears).toHaveLength(1));
+  });
+
   it("marks a stored item as failed when the background does not know it", async () => {
     const test = setupBulkImportTest({
       cachedState: cachedJob,

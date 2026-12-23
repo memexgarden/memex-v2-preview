@@ -184,7 +184,10 @@ export class GlobalUIBulkImportCacheController {
             ),
           );
           processingRequestIds = [...items.keys()];
-          if (!processingRequestIds.length) return;
+          if (!processingRequestIds.length) {
+            this.persistSaveContentBulkImportProgressCache();
+            return;
+          }
           this.deps.setSaveContentBulkImportPollState({
             requestIds: processingRequestIds,
             pollState: "running",
