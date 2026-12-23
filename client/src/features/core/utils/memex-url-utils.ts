@@ -29,7 +29,7 @@ export function isTunnelMemexHostname(hostname: string): boolean {
   return TUNNEL_MEMEX_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
 }
 
-export function isKnownMemexHostname(hostname: string): boolean {
+function isKnownMemexHostname(hostname: string): boolean {
   let runtimeHostname: string | null = null;
   try {
     runtimeHostname = new URL(getClientPublicEndpoints().publicOrigin).hostname;

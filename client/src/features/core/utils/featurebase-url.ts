@@ -1,6 +1,6 @@
-export const FEATUREBASE_HELP_URL = "https://help.memex.garden/";
+const FEATUREBASE_HELP_URL = "https://help.memex.garden/";
 /** The Featurebase board for bug reports and feature requests: a plain page, with no chat. */
-export const FEATUREBASE_FEEDBACK_URL = "https://feedback.memex.garden/";
+const FEATUREBASE_FEEDBACK_URL = "https://feedback.memex.garden/";
 
 export function hasFeaturebaseJwtToken(jwtToken?: string | null): boolean {
   return typeof jwtToken === "string" && jwtToken.trim().length > 0;

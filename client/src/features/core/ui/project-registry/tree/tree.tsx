@@ -19,7 +19,7 @@ export function Tree({
 }
 
 /** One empty 16 px column for each level of depth. `TreeItem` and `TreeGroup` use it for their indent. */
-export function TreeIndent({
+function TreeIndent({
   depth,
   columnClassName = "w-4",
 }: {

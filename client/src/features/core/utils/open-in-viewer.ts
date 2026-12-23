@@ -37,7 +37,7 @@ export function getPreservedMobileViewerSearch(search: string): string {
   return queryString.length > 0 ? `?${queryString}` : "";
 }
 
-export function canOpenContentInViewer(
+function canOpenContentInViewer(
   entity: Pick<ContentEntity, "type">,
   runtimeConfig: ImageUrlRuntimeConfig,
 ): boolean {
@@ -102,21 +102,6 @@ export function isMobileDashboardViewerUrl(url: string): boolean {
       parsed.pathname.replace(/\/$/, "") === "/dashboard" &&
       parsed.searchParams.get(MOBILE_DASHBOARD_VIEWER_QUERY_PARAM) === "1"
     );
-  } catch {
-    return false;
-  }
-}
-
-export function isViewerRouteUrl(url: string): boolean {
-  try {
-    const parsed = new URL(
-      url,
-      typeof window === "undefined"
-        ? "https://memex.garden"
-        : window.location.origin,
-    );
-    const pathname = parsed.pathname.replace(/\/$/, "");
-    return pathname === "/read" || pathname.startsWith("/read/");
   } catch {
     return false;
   }

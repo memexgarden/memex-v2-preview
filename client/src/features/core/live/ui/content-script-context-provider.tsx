@@ -11,7 +11,7 @@ import {
 } from "@/features/core/live/ui/context-provider";
 import type { ContentScriptGlobalUILogic } from "../../../global-ui-state/ui/content-script-global-ui-logic";
 
-export const CSContext = createContext<CSContextType | null>(null);
+const CSContext = createContext<CSContextType | null>(null);
 
 export type CSContextProviderProps = PropsWithChildren<
   Pick<CSContextType, "shadowRoot">
@@ -63,7 +63,3 @@ export const CSContextProvider: FC<CSContextProviderProps> = ({
     </CSContext.Provider>
   );
 };
-
-export function useCSContext(): CSContextType {
-  return useUIContext<ContentScriptGlobalUILogic>() as CSContextType;
-}

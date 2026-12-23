@@ -25,9 +25,6 @@ export type AnnotationExportFormat = "markdown" | "html" | "rich-text";
 
 const ANNOTATION_EXPORT_SEPARATOR = "=========";
 
-export const getAnnotationExportSeparator = (): string =>
-  ANNOTATION_EXPORT_SEPARATOR;
-
 export const resolveAnnotationReferenceEntityFromCache = (params: {
   cache: Record<string, ContentEntity>;
   annotationId: string;
