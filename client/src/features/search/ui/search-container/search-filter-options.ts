@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type {
@@ -6,8 +9,6 @@ import type {
 } from "./search-logic-types";
 import type {
   NamedEntityFilterOption,
-  NamedEntityFilterCursor,
-  NamedEntityFilterOptionsPage,
   NamedEntityFeedbackType,
 } from "@app/common/features/named-entities/types";
 import {
@@ -31,10 +32,6 @@ export interface SearchFilterOptionsContext extends Pick<
     | "hasLoadedNamedEntityFilterOptions"
     | "hasStartedDomainFilterLoad"
     | "initialSearchSettled"
-    | "latestNamedEntityFilterSearchRequestId"
-    | "latestWebDomainFilterSearchRequestId"
-    | "pendingNamedEntityFilterSearchTimeout"
-    | "pendingWebDomainFilterSearchTimeout"
     | "userRequestedFilterDataEarly"
   >;
   readonly applySearchFilterUpdates: (
@@ -48,10 +45,77 @@ export interface SearchFilterOptionsContext extends Pick<
   ) => Promise<void>;
 }
 
+const DOMAIN_FILTER_PAGE_SIZE = 50;
+const DOMAIN_FILTER_SEARCH_DEBOUNCE_MS = 200;
+
 /** Loads, searches and merges the named entity and web domain filter options. */
 export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
   /** The search scope changed since the named entity options last loaded. */
   let namedEntityFilterOptionsStale = false;
+  // Each filter has its own request, so one filter never cancels the other.
+  const namedEntityRequest = new LatestRequest(ctx.getSignal);
+  const domainRequest = new LatestRequest(ctx.getSignal);
+  let pendingNamedEntitySearch: ReturnType<typeof setTimeout> | undefined;
+  let pendingDomainSearch: ReturnType<typeof setTimeout> | undefined;
+
+  const cancelNamedEntityRead = (): void => {
+    clearTimeout(pendingNamedEntitySearch);
+    namedEntityRequest.cancel();
+  };
+
+  const cancelDomainRead = (): void => {
+    clearTimeout(pendingDomainSearch);
+    domainRequest.cancel();
+  };
+
+  const cancelFilterOptionReads = (): void => {
+    cancelNamedEntityRead();
+    cancelDomainRead();
+  };
+
+  /**
+   * Reads one page of options and applies it. Returns the failure of a read
+   * that is still the newest of its filter. A superseded read applies and
+   * reports nothing.
+   */
+  const readFilterOptions = async <Page>({
+    name,
+    signal,
+    read,
+    apply,
+  }: {
+    name: string;
+    signal: AbortSignal;
+    read: () => Promise<Page>;
+    apply: (page: Page) => void;
+  }): Promise<{ error: unknown } | null> => {
+    const outcome = await runTask({
+      name,
+      signal,
+      deps: ctx.deps,
+      task: () =>
+        Effect.tryPromise({ try: read, catch: (error) => error }).pipe(
+          Effect.flatMap((page) =>
+            signal.aborted ? Effect.interrupt : Effect.sync(() => apply(page)),
+          ),
+        ),
+    });
+    if (
+      signal.aborted ||
+      outcome.kind === "success" ||
+      outcome.kind === "interrupted"
+    ) {
+      return null;
+    }
+    const error =
+      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+    ctx.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: `${name}-load-failed`, errorClass: "yellow" },
+    });
+    return { error };
+  };
 
   const getSelectedNamedEntityFilterOptions = (): NamedEntityFilterOption[] => {
     if (ctx.getState().selectedNamedEntityIds.length === 0) {
@@ -104,76 +168,67 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
       return;
     }
     namedEntityFilterOptionsStale = false;
-    void loadNamedEntityFilterOptions({ query: "" });
+    // One character shows only the selected options until the text is longer.
+    if (!isNamedEntityQueryTooShort()) {
+      void loadNamedEntityFilterOptions();
+    }
   };
 
-  const loadNamedEntityFilterOptions = async (params: {
-    query: string;
-    cursor?: NamedEntityFilterCursor;
-    append?: boolean;
-  }): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (signal.aborted || ctx.getInputs().sharedSearchScope) {
+  const getNamedEntityQuery = (): string =>
+    ctx.getState().namedEntityFilterQuery.trim();
+
+  const isNamedEntityQueryTooShort = (): boolean => {
+    const { length } = getNamedEntityQuery();
+    return length > 0 && length < NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH;
+  };
+
+  /** Loads the options for the text that the filter shows. */
+  const loadNamedEntityFilterOptions = async ({
+    append = false,
+  } = {}): Promise<void> => {
+    if (ctx.getSignal().aborted || ctx.getInputs().sharedSearchScope) {
       return;
     }
-    const getNamedEntityFilterOptions =
-      ctx.deps.bgModules.search.getNamedEntityFilterOptions;
-    if (typeof getNamedEntityFilterOptions !== "function") {
+    const { search } = ctx.deps.bgModules;
+    if (typeof search.getNamedEntityFilterOptions !== "function") {
       return;
     }
 
-    const requestId = ++ctx.runtime.latestNamedEntityFilterSearchRequestId;
-    let page: NamedEntityFilterOptionsPage;
-    try {
-      page = await getNamedEntityFilterOptions({
-        query: params.query,
-        limit: 50,
-        cursor: params.cursor,
-      });
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-named-entity-filter-options-load-failed",
-          errorClass: "yellow",
-        },
-      });
-      if (requestId !== ctx.runtime.latestNamedEntityFilterSearchRequestId) {
-        return;
-      }
-      if (params.append) {
-        throw error;
-      }
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load named entities",
-      });
+    cancelNamedEntityRead();
+    const signal = namedEntityRequest.start();
+    const cursor = append ? ctx.getState().namedEntityFilterCursor : undefined;
+    const failure = await readFilterOptions({
+      name: "search-named-entity-filter-options",
+      signal,
+      read: () =>
+        search.getNamedEntityFilterOptions(
+          { query: getNamedEntityQuery(), limit: 50, cursor },
+          { signal },
+        ),
+      apply: (page) => {
+        ctx.runtime.hasLoadedNamedEntityFilterOptions = true;
+        ctx.setState({
+          namedEntityFilterOptions: append
+            ? mergeNamedEntityFilterOptions([
+                ...ctx.getState().namedEntityFilterOptions,
+                ...page.options,
+              ])
+            : mergeSelectedNamedEntityFilterOptions(page.options),
+          namedEntityFilterHasMore: page.hasMore,
+          namedEntityFilterCursor: page.nextCursor,
+        });
+      },
+    });
+    if (failure == null || signal.aborted) {
       return;
     }
-    if (
-      signal.aborted ||
-      requestId !== ctx.runtime.latestNamedEntityFilterSearchRequestId
-    ) {
-      return;
+    if (append) {
+      throw failure.error;
     }
-    ctx.runtime.hasLoadedNamedEntityFilterOptions = true;
-
-    const nextOptions = params.append
-      ? mergeNamedEntityFilterOptions([
-          ...ctx.getState().namedEntityFilterOptions,
-          ...page.options,
-        ])
-      : mergeSelectedNamedEntityFilterOptions(page.options);
-
-    ctx.setState({
-      namedEntityFilterOptions: nextOptions,
-      namedEntityFilterHasMore: page.hasMore,
-      namedEntityFilterCursor: page.nextCursor,
+    ctx.getInputs().events.emitDetached({
+      type: "showError",
+      errorCategory: "yellow",
+      message: "Could not load named entities",
     });
   };
 
@@ -183,77 +238,55 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
     return [...new Map(options.map((option) => [option.id, option])).values()];
   };
 
-  const scheduleNamedEntityFilterSearch = (query: string): void => {
-    if (ctx.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingNamedEntityFilterSearchTimeout);
-    }
-
-    ctx.runtime.pendingNamedEntityFilterSearchTimeout = setTimeout(() => {
-      ctx.runtime.pendingNamedEntityFilterSearchTimeout = null;
-      void loadNamedEntityFilterOptions({ query });
-    }, NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS);
-  };
-
-  const loadWebDomainFilterOptions = async (
-    query: string,
+  /** Loads the domains for the text that the filter shows. */
+  const loadWebDomainFilterOptions = async ({
     append = false,
-  ): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (signal.aborted || ctx.getInputs().sharedSearchScope) {
+  } = {}): Promise<void> => {
+    if (ctx.getSignal().aborted || ctx.getInputs().sharedSearchScope) {
       return;
     }
     ctx.runtime.hasStartedDomainFilterLoad = true;
-    const requestId = ++ctx.runtime.latestWebDomainFilterSearchRequestId;
-    const offset = append ? ctx.getState().domainFilterOptions.length : 0;
-    const pageSize = 50;
+    cancelDomainRead();
+    const signal = domainRequest.start();
+    const { domainFilterOptions, domainFilterQuery } = ctx.getState();
     ctx.setState({
       domainFiltersLoadState: "running",
       domainFiltersLoadError: null,
     });
-    let options: string[];
-    try {
-      options = await ctx.deps.bgModules.search.getWebDomainFilterOptions({
-        query,
-        limit: pageSize + 1,
-        offset,
-      });
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-domain-filter-options-load-failed",
-          errorClass: "yellow",
-        },
-      });
-      if (requestId === ctx.runtime.latestWebDomainFilterSearchRequestId) {
+    const failure = await readFilterOptions({
+      name: "search-domain-filter-options",
+      signal,
+      read: () =>
+        ctx.deps.bgModules.search.getWebDomainFilterOptions(
+          {
+            query: domainFilterQuery.trim(),
+            limit: DOMAIN_FILTER_PAGE_SIZE + 1,
+            offset: append ? domainFilterOptions.length : 0,
+          },
+          { signal },
+        ),
+      apply: (options) => {
+        const page = options.slice(0, DOMAIN_FILTER_PAGE_SIZE);
         ctx.setState({
-          domainFiltersLoadState: "error",
-          domainFiltersLoadError: "Could not load domains",
+          domainFilterOptions: append
+            ? [...ctx.getState().domainFilterOptions, ...page]
+            : page,
+          domainFilterHasMore: options.length > DOMAIN_FILTER_PAGE_SIZE,
+          domainFiltersLoadState: "success",
         });
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Could not load domains",
-        });
-      }
-      return;
-    }
-    if (
-      signal.aborted ||
-      requestId !== ctx.runtime.latestWebDomainFilterSearchRequestId
-    ) {
+      },
+    });
+    if (failure == null || signal.aborted) {
       return;
     }
     ctx.setState({
-      domainFilterOptions: append
-        ? [...ctx.getState().domainFilterOptions, ...options.slice(0, pageSize)]
-        : options.slice(0, pageSize),
-      domainFilterHasMore: options.length > pageSize,
-      domainFiltersLoadState: "success",
+      domainFiltersLoadState: "error",
+      domainFiltersLoadError: "Could not load domains",
+    });
+    ctx.getInputs().events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not load domains",
     });
   };
 
@@ -265,15 +298,12 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
     ) {
       return;
     }
-    await loadWebDomainFilterOptions(
-      ctx.getState().domainFilterQuery.trim(),
-      true,
-    );
+    await loadWebDomainFilterOptions({ append: true });
   };
 
   const setDomainFilterQuery = (query: string) => {
     ctx.runtime.hasStartedDomainFilterLoad = true;
-    ctx.runtime.latestWebDomainFilterSearchRequestId += 1;
+    cancelDomainRead();
     const normalizedQuery = query.trim().toLowerCase();
     ctx.setState({
       domainFilterQuery: query,
@@ -286,13 +316,10 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
           domain.includes(normalizedQuery),
         ),
     });
-    if (ctx.runtime.pendingWebDomainFilterSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingWebDomainFilterSearchTimeout);
-    }
-    ctx.runtime.pendingWebDomainFilterSearchTimeout = setTimeout(() => {
-      ctx.runtime.pendingWebDomainFilterSearchTimeout = null;
-      void loadWebDomainFilterOptions(query.trim());
-    }, 200);
+    pendingDomainSearch = setTimeout(
+      () => void loadWebDomainFilterOptions(),
+      DOMAIN_FILTER_SEARCH_DEBOUNCE_MS,
+    );
   };
 
   const toggleDomainFilter = async (domain: string) => {
@@ -308,30 +335,47 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
   const setNamedEntityFilterQuery = (query: string) => {
     ctx.runtime.userRequestedFilterDataEarly = true;
     namedEntityFilterOptionsStale = false;
-    ctx.runtime.latestNamedEntityFilterSearchRequestId += 1;
+    cancelNamedEntityRead();
+    // The cursor belongs to the previous text.
     ctx.setState({
       namedEntityFilterQuery: query,
+      namedEntityFilterHasMore: false,
+      namedEntityFilterCursor: undefined,
+      loadMoreNamedEntityFiltersState: "pristine",
       loadMoreNamedEntityFiltersError: null,
     });
 
-    const trimmedQuery = query.trim();
-    if (trimmedQuery.length < NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH) {
-      if (ctx.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-        clearTimeout(ctx.runtime.pendingNamedEntityFilterSearchTimeout);
-        ctx.runtime.pendingNamedEntityFilterSearchTimeout = null;
-      }
-      ctx.setState({
-        namedEntityFilterOptions: getSelectedNamedEntityFilterOptions(),
-        namedEntityFilterHasMore: false,
-        namedEntityFilterCursor: undefined,
-      });
-      if (trimmedQuery.length === 0) {
-        void loadNamedEntityFilterOptions({ query: "" });
-      }
+    if (getNamedEntityQuery().length >= NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH) {
+      pendingNamedEntitySearch = setTimeout(
+        () => void loadNamedEntityFilterOptions(),
+        NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS,
+      );
       return;
     }
+    ctx.setState({
+      namedEntityFilterOptions: getSelectedNamedEntityFilterOptions(),
+    });
+    if (!isNamedEntityQueryTooShort()) {
+      void loadNamedEntityFilterOptions();
+    }
+  };
 
-    scheduleNamedEntityFilterSearch(trimmedQuery);
+  /** Drops the options of the previous account and loads those of the new one. */
+  const reloadFilterOptionsForAccount = (): void => {
+    cancelFilterOptionReads();
+    ctx.setState({
+      namedEntityFilterOptions: [],
+      namedEntityFilterHasMore: false,
+      namedEntityFilterCursor: undefined,
+      loadMoreNamedEntityFiltersState: "pristine",
+      loadMoreNamedEntityFiltersError: null,
+      domainFilterOptions: [],
+      domainFilterHasMore: false,
+    });
+    requestNamedEntityFilterOptions();
+    if (ctx.runtime.hasStartedDomainFilterLoad) {
+      void loadWebDomainFilterOptions();
+    }
   };
 
   const toggleNamedEntityId = async (namedEntityId: string) => {
@@ -355,11 +399,7 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
     }
 
     await ctx.executeTask("loadMoreNamedEntityFilters", () =>
-      loadNamedEntityFilterOptions({
-        query: ctx.getState().namedEntityFilterQuery.trim(),
-        cursor: ctx.getState().namedEntityFilterCursor,
-        append: true,
-      }),
+      loadNamedEntityFilterOptions({ append: true }),
     );
   };
 
@@ -373,6 +413,8 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
   };
 
   return {
+    cancelFilterOptionReads,
+    reloadFilterOptionsForAccount,
     requestNamedEntityFilterOptions,
     loadNamedEntityFilterOptionsWhenVisible,
     loadWebDomainFilterOptions,
