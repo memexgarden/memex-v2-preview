@@ -25,12 +25,7 @@ import {
   copyReaderContentEffect,
 } from "./reader-sidebar-actions";
 import {
-  stopTranscriptionWatch,
-  TranscriptionWatchCancelledError,
-  type TranscriptionWatchHandle,
-} from "./transcription-job-watch";
-import {
-  showPostVideoTranscript,
+  showPostVideoTranscriptEffect,
   type PostVideoContentTranscriptDeps,
 } from "./post-video-transcript";
 import { getYoutubeTranscriptState } from "../utils/youtube-transcript-state";
@@ -77,7 +72,6 @@ export class ReaderSidebarLogic extends Logic<
   private connectionSignal = this.signal;
   private videoTimeRequest = new LatestRequest(this.connectionSignal);
   private seekRequest = new LatestRequest(this.connectionSignal);
-  private transcriptionWatch: TranscriptionWatchHandle = { cancel: null };
 
   constructor(
     deps: ReaderSidebarLogicDeps & {
@@ -181,7 +175,6 @@ export class ReaderSidebarLogic extends Logic<
       this.activePageVideoElement = null;
       this.lastSeekTime = null;
       this.contentRequest.cancel();
-      stopTranscriptionWatch(this.transcriptionWatch);
       this.setState(getReaderContentResetState(content, contentKey));
     }
 
@@ -201,7 +194,6 @@ export class ReaderSidebarLogic extends Logic<
     this.ready = false;
     this.contentRequest.cancel();
     this.connectionRequest.cancel();
-    stopTranscriptionWatch(this.transcriptionWatch);
     this.stopVideoTimePolling();
     this.activePageVideoElement = null;
     this.unsubscribeUIEvents?.();
@@ -270,15 +262,11 @@ export class ReaderSidebarLogic extends Logic<
         content.type === "twitter-video-transcript" ||
         content.type === "social-video-transcript"
       ) {
-        yield* Effect.tryPromise({
-          try: () =>
-            showPostVideoTranscript(
-              this.postVideoTranscriptDeps(signal),
-              content,
-              contentKey,
-            ),
-          catch: (error) => error,
-        });
+        yield* showPostVideoTranscriptEffect(
+          this.postVideoTranscriptDeps(signal),
+          content,
+          contentKey,
+        );
         return;
       }
 
@@ -305,11 +293,7 @@ export class ReaderSidebarLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (
-            signal.aborted ||
-            error instanceof TranscriptionWatchCancelledError ||
-            this.state.contentKey !== contentKey
-          ) {
+          if (signal.aborted || this.state.contentKey !== contentKey) {
             return;
           }
           if (content.type === "youtube-transcript") {
@@ -414,7 +398,6 @@ export class ReaderSidebarLogic extends Logic<
       errorHandling: this.deps.api.background.errorHandling,
       globalLogic: this.deps.globalLogic,
       getEvents: () => this.currentInputs.events,
-      handle: this.transcriptionWatch,
       getState: () => this.state,
       setState: (patch) => this.setState(patch),
       setActivePageVideoElement: (element) => {

@@ -4,13 +4,19 @@ import secondVideo from "../../../../../server/database/seed/object-storage/cont
 import youtubeTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/05748175-a66b-5466-953d-69a9803c324f/transcript/da9f6b5454a8c616a34752d7f60090f3579dd0ca92005b72b469d41385ca2ddf.json";
 import { YoutubeTranscriptBackgroundLogic } from "@/features/youtube/logic/youtube-transcript-background-logic";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
+import { setupGlobalUILogicTest } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import {
+  TWEET_URL,
   YOUTUBE_ENTITY,
   YOUTUBE_URL,
   YOUTUBE_VIDEO_ID,
   youtubeResult,
 } from "./test-reader-sidebar-fixtures";
-import { createReaderSidebar, waitUntil } from "./test-reader-sidebar";
+import {
+  createReaderSidebar,
+  jobStatus,
+  waitUntil,
+} from "./test-reader-sidebar";
 
 const YOUTUBE_TRANSCRIPT = youtubeTranscriptJson.en;
 // Second seeded YouTube video from landing-demo-diverse-library.sql.
@@ -23,7 +29,9 @@ async function openReader() {
   } as never);
   await youtube.initialize();
   onTestFinished(() => youtube.cleanup());
+  const { globalLogic } = await setupGlobalUILogicTest();
   const sidebar = createReaderSidebar({
+    globalLogic,
     readerContent: {
       type: "youtube-transcript",
       videoId: YOUTUBE_VIDEO_ID,
@@ -37,7 +45,7 @@ async function openReader() {
       setPagePlaybackRate: youtube.setPagePlaybackRate.bind(youtube),
     },
   });
-  return { ...sidebar, callFunction };
+  return { ...sidebar, globalLogic, callFunction };
 }
 
 describe("ReaderSidebarLogic Effect reads and Rule W writes", () => {
@@ -53,9 +61,7 @@ describe("ReaderSidebarLogic Effect reads and Rule W writes", () => {
     pending.resolve(youtubeResult(YOUTUBE_TRANSCRIPT));
     await init.catch(() => undefined);
 
-    expect(
-      sidebar.globalLogic.addContentEntitiesToCache,
-    ).not.toHaveBeenCalled();
+    expect(sidebar.globalLogic.state.contentEntities).toEqual({});
     expect(sidebar.eventsOfType("contentViewerEntityUpdated")).toEqual([]);
   });
 
@@ -99,7 +105,9 @@ describe("ReaderSidebarLogic Effect reads and Rule W writes", () => {
     await Promise.resolve();
 
     expect(sidebar.logic.state.showTranscript).toBe("success");
-    expect(sidebar.globalState.currentContentEntity).toBe(secondEntity.id);
+    expect(sidebar.globalLogic.state.currentContentEntity).toBe(
+      secondEntity.id,
+    );
     expect(
       sidebar.logic.state.transcript?.map((s) => s.text).join(" "),
     ).toContain(secondTranscript[0].text);
@@ -193,11 +201,37 @@ describe("ReaderSidebarLogic Effect reads and Rule W writes", () => {
       sidebar.logic.addTranscriptSegmentsAsReferences([second]),
     ]);
 
-    const texts = Object.values(sidebar.globalState.contentEntities).map(
+    const texts = Object.values(sidebar.globalLogic.state.contentEntities).map(
       (entity) => ("text" in entity ? entity.text : null),
     );
     expect(texts).toEqual(expect.arrayContaining([first.text, second.text]));
     expect(sidebar.eventsOfType("editorCommandRequested")).toHaveLength(2);
+  });
+
+  it("ends the transcription job watch when the reader closes", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    sidebar.job.status = jobStatus("job-1");
+    const init = sidebar.logic.initialize();
+    const { getContentProcessingJobStatus } = sidebar.pageInteractions;
+    await waitUntil(() => getContentProcessingJobStatus.mock.calls.length > 0);
+
+    await sidebar.logic.cleanup();
+    await init.catch(() => undefined);
+    await sidebar.pageInteractionEvents.emit({
+      type: "contentProcessingTranscriptionProgressChanged",
+      subscriptionId: sidebar.lastSubscriptionId() ?? "",
+      jobId: "job-1",
+    });
+
+    expect(getContentProcessingJobStatus).toHaveBeenCalledTimes(1);
+    expect(
+      sidebar.pageInteractions.unsubscribeFromContentProcessingRealtime,
+    ).toHaveBeenCalledWith({ subscriptionId: sidebar.lastSubscriptionId() });
+    expect(sidebar.logic.state.error).toBeNull();
+    expect(sidebar.capturedErrors).toEqual([]);
   });
 
   it.each(["close", "switch"])(

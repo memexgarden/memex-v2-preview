@@ -11,7 +11,10 @@ import type {
   FetchTranscriptResult,
 } from "@/features/youtube/logic/types";
 import { ClipboardService } from "@/features/ui-environment/services/clipboard-service";
-import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
 import type { ReaderSidebarContent } from "../types";
 import { ReaderSidebarLogic } from "./reader-sidebar-logic";
 
@@ -51,6 +54,11 @@ export function createReaderSidebar(
   options: {
     readerContent?: ReaderSidebarContent;
     youtubeTranscripts?: YoutubeTranscriptBackgroundRemoteInterface;
+    /** The real global UI Logic, for tests of what the reader stores in it. */
+    globalLogic?: Pick<
+      ExtUIContextType["globalLogic"],
+      "state" | "addContentEntitiesToCache" | "setCurrentContentEntity"
+    >;
     contentEntities?: ContentEntity[];
     currentContentEntityId?: string;
   } = {},
@@ -167,7 +175,7 @@ export function createReaderSidebar(
     },
     services: { clipboard, video },
     storage: {},
-    globalLogic,
+    globalLogic: options.globalLogic ?? globalLogic,
     initialInputs: {
       events,
       readerContent: options.readerContent,
