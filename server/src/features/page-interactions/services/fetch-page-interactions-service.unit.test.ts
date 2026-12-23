@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { backendLogger } from "../../core/live/backend-logger";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { OutboundRequestBlockedError } from "../../core/utils/outbound-request-safety";
 import { FetchPageInteractionsService } from "./fetch-page-interactions-service";
 
 it("reports an outbound header timeout as a PDF gateway timeout", async () => {
@@ -107,4 +108,23 @@ it("holds a Firecrawl place during the wait that the provider asks for", async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("sends no refused destination to Firecrawl", async () => {
+  const scrape = vi.fn(async () => new Response());
+  const service = new FetchPageInteractionsService({
+    fetch: scrape,
+    logger: backendLogger,
+    firecrawl: { apiKey: "key", baseUrl: "https://f.test", maxConcurrency: 1 },
+    fetchOutboundResponse: async () => {
+      throw new OutboundRequestBlockedError();
+    },
+  });
+
+  await expect(
+    runBoundaryEffect(
+      service.fetchFirecrawlWebContentEffect("https://example.com/"),
+    ),
+  ).rejects.toThrow("Blocked outbound destination");
+  expect(scrape).not.toHaveBeenCalled();
 });

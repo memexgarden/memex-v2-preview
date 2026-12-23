@@ -251,17 +251,27 @@ export class FetchPageInteractionsService implements FetchPageInteractionsServic
   // redirect hop, so the chain is walked with the same checks a local fetch
   // gets. Other failures don't stop the submission: they are what the
   // provider is there for.
-  private async assertFirecrawlDestination(url: string): Promise<void> {
-    try {
-      const response = await this.deps.fetchOutboundResponse(url, {
-        allowedProtocols: ["http:", "https:"],
-        ignoreConfiguredPrivateHosts: true,
-        timeoutMs: REDIRECT_RESOLUTION_TIMEOUT_MS,
-      });
-      await response.body?.cancel().catch(() => undefined);
-    } catch (error) {
-      if (error instanceof OutboundRequestBlockedError) throw error;
-    }
+  private assertFirecrawlDestination(
+    url: string,
+  ): Effect.Effect<void, OutboundRequestBlockedError> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await this.deps.fetchOutboundResponse(url, {
+          allowedProtocols: ["http:", "https:"],
+          ignoreConfiguredPrivateHosts: true,
+          signal,
+          timeoutMs: REDIRECT_RESOLUTION_TIMEOUT_MS,
+        });
+        await response.body?.cancel().catch(() => undefined);
+      },
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        error instanceof OutboundRequestBlockedError
+          ? Effect.fail(error)
+          : Effect.void,
+      ),
+    );
   }
 
   fetchFirecrawlWebContentEffect(
@@ -325,15 +335,7 @@ export class FetchPageInteractionsService implements FetchPageInteractionsServic
   }): Effect.Effect<Response, unknown> {
     return Effect.gen({ self: this }, function* () {
       for (let attempt = 0; ; attempt += 1) {
-        const response = yield* Effect.tryPromise({
-          try: (signal) =>
-            this.fetchFirecrawlScrape({
-              ...params,
-              signal,
-              timeoutMs: FIRECRAWL_SCRAPE_TIMEOUT_MS,
-            }),
-          catch: (error) => error,
-        });
+        const response = yield* this.fetchFirecrawlScrape(params);
         if (
           response.ok ||
           !FIRECRAWL_RETRYABLE_STATUSES.has(response.status) ||
@@ -358,40 +360,46 @@ export class FetchPageInteractionsService implements FetchPageInteractionsServic
     });
   }
 
-  private async fetchFirecrawlScrape(params: {
+  private fetchFirecrawlScrape(params: {
     url: string;
     apiKey: string;
     baseUrl: string;
-    timeoutMs: number;
-    signal: AbortSignal;
     waitForMs?: number;
     maxAgeMs?: number;
-  }): Promise<Response> {
-    await this.assertFirecrawlDestination(params.url);
-    return this.deps.fetch(`${params.baseUrl.replace(/\/$/, "")}/v2/scrape`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${params.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        url: params.url,
-        formats: ["rawHtml"],
-        onlyMainContent: false,
-        proxy: "auto",
-        blockAds: true,
-        removeBase64Images: true,
-        timeout: params.timeoutMs,
-        ...(params.waitForMs !== undefined
-          ? { waitFor: params.waitForMs }
-          : {}),
-        ...(params.maxAgeMs !== undefined ? { maxAge: params.maxAgeMs } : {}),
+  }): Effect.Effect<Response, unknown> {
+    return Effect.andThen(
+      this.assertFirecrawlDestination(params.url),
+      Effect.tryPromise({
+        try: (signal) =>
+          this.deps.fetch(`${params.baseUrl.replace(/\/$/, "")}/v2/scrape`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${params.apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              url: params.url,
+              formats: ["rawHtml"],
+              onlyMainContent: false,
+              proxy: "auto",
+              blockAds: true,
+              removeBase64Images: true,
+              timeout: FIRECRAWL_SCRAPE_TIMEOUT_MS,
+              ...(params.waitForMs !== undefined
+                ? { waitFor: params.waitForMs }
+                : {}),
+              ...(params.maxAgeMs !== undefined
+                ? { maxAge: params.maxAgeMs }
+                : {}),
+            }),
+            signal: AbortSignal.any([
+              signal,
+              AbortSignal.timeout(FIRECRAWL_SCRAPE_TIMEOUT_MS),
+            ]),
+          }),
+        catch: (error) => error,
       }),
-      signal: AbortSignal.any([
-        params.signal,
-        AbortSignal.timeout(params.timeoutMs),
-      ]),
-    });
+    );
   }
 
   async fetchRedirectResponse(url: string): Promise<Response> {
