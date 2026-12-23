@@ -6,7 +6,7 @@ import {
   OverlayBadge,
   OverlayButton,
 } from "@/features/core/ui/project-registry/overlay-button/overlay-button";
-import { SAVE_FEATURE_PREVIEW_IMAGE_URL } from "./website/features/landing-page/ui/preview-image-urls";
+import { SAVE_FEATURE_PREVIEW_IMAGE_URL } from "@/features/landing-page/ui/preview-image-urls";
 import { ComponentPatterns, Pattern } from "./component-patterns";
 import { ComponentLibraryPage } from "@/features/component-library/ui/component-library-page";
 import { LazyTooltipExamples } from "@/features/core/ui/components/lazy-tooltip/examples";

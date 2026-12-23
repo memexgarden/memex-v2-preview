@@ -13,7 +13,7 @@ import {
 } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { Location, NavigateFunction } from "react-router-dom";
 import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
-import { API_DOCS_URL } from "@/features/help/utils/docs-url";
+import { API_DOCS_URL } from "@/features/core/utils/docs-url";
 import {
   ANDROID_PLAY_STORE_URL,
   IOS_APP_STORE_URL,

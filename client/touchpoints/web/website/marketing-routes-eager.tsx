@@ -4,11 +4,11 @@ import { ScrollToTop } from "../features/navigation/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,
-} from "./features/landing-page-chrome/ui";
+} from "@/features/landing-page/ui/chrome";
 import { COMPARISON_PAGE_CONFIGS } from "./route-manifest";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
 import type { ComparisonPageConfig } from "./features/comparison/types";
-import { LandingPage } from "./features/landing-page/ui";
+import { LandingPageRoute } from "./landing-page-route";
 import { DynamicComparisonPage } from "./features/comparison/ui/dynamic-page";
 import { DynamicDirectComparisonPage } from "./features/direct-comparison/ui";
 import { PrivacyPage } from "./features/legal/ui/privacy";
@@ -58,7 +58,7 @@ export const EagerMarketingRouteTree: FC = () => (
           element={<Navigate to={redirect.to} replace />}
         />
       ))}
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<LandingPageRoute />} />
       <Route
         path="/compare/:slug"
         element={

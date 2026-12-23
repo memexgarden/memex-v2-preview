@@ -1,4 +1,8 @@
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
+import {
+  HERO_PREVIEW_SLUG,
+  LANDING_DEMO_WEB_SOURCE_URL,
+  LANDING_DEMO_YOUTUBE_VIDEO_ID,
+} from "@/features/demo-mode/types";
 import { LANDING_DEMO_DEFAULT_SLUG } from "@app/common/features/demo-mode/types";
 import meditationsOnMolochHtml from "./demo-pages/meditations-on-moloch.html?raw";
 import landingYoutubeHtml from "./demo-pages/landing-youtube.html?raw";
@@ -7,13 +11,10 @@ const LANDING_DEMO_WEB_CONTENT_IDS = new Set([
   "2e662ff2-5b94-5e7c-b3c7-9e7823d2cd49",
   "74b0e7df-d2a7-51c4-8ed3-cb66f2b47f0f",
 ]);
-export const LANDING_DEMO_WEB_SOURCE_URL =
-  "https://www.slatestarcodexabridged.com/Meditations-On-Moloch";
 const LANDING_DEMO_YOUTUBE_CONTENT_IDS = new Set([
   "8c1c50bc-9c32-5105-9782-fbde8d0db227",
   "aa8974e1-936a-5f44-a8f3-c4b5c9df5dc8",
 ]);
-export const LANDING_DEMO_YOUTUBE_VIDEO_ID = "jM-b5-uD6jU";
 const LANDING_DEMO_YOUTUBE_SOURCE_URL = `https://www.youtube.com/watch?v=${LANDING_DEMO_YOUTUBE_VIDEO_ID}`;
 
 export function getStaticDemoWebViewerHtml(params: {

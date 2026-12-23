@@ -7,7 +7,7 @@ import { ANONYMOUS_LANDING_DEMO_QUERY_PARAM } from "@app/common/features/demo-mo
 import {
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
-} from "./website/features/landing-demo-toast/types";
+} from "@/features/landing-page/utils/demo-toast";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {

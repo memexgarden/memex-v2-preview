@@ -82,9 +82,7 @@ export const DashboardRoute: FC<{ dashboardBoot?: DashboardBoot }> = ({
     />
   );
 };
-const CardPreview = lazy(
-  () => import("./website/features/landing-page/ui/library-examples"),
-);
+const CardPreview = lazy(() => import("./website/library-examples"));
 const DashboardPage: FC<{
   context: OptionsContextType;
   Dashboard: DashboardComponent;

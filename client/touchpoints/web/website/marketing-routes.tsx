@@ -4,9 +4,9 @@ import { ScrollToTop } from "../features/navigation/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,
-} from "./features/landing-page-chrome/ui";
+} from "@/features/landing-page/ui/chrome";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
-import { LandingPage } from "./features/landing-page/ui";
+import { LandingPageRoute } from "./landing-page-route";
 export { MarketingProviders } from "./marketing-providers";
 
 const DynamicComparisonPage = lazy(() =>
@@ -103,7 +103,7 @@ export const MarketingRouteTree: FC = () => (
           element={<Navigate to={redirect.to} replace />}
         />
       ))}
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<LandingPageRoute />} />
       <Route
         path="/compare/:slug"
         element={

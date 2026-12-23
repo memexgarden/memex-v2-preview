@@ -2,6 +2,7 @@ import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { createPublicFrontendApp } from "./create-public-frontend-app";
 import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/services/background-sentry-error-handling-service";
+import { hasStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
 import { ClipboardService } from "@/features/ui-environment/services/clipboard-service";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
@@ -64,6 +65,7 @@ export function createPublicWebsiteRuntime(
     marketingUIContext,
     website: {
       errorHandling: new BackgroundSentryErrorHandlingService({ logger }),
+      hasStoredSession: hasStoredWebSessionHint,
       iosExport,
       marketingImage,
       landingDemoWebAppOrigin:

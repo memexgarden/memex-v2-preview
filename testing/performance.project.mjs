@@ -11,7 +11,7 @@ const frame = '[role="article"]';
 // The files that build the demo library: preview-pages.ts and the files it
 // loads data from. A change to one is a new dataset. Rendering files, such as
 // card-preview.ts, stay out, so their changes are compared with the baseline.
-const demo = "client/touchpoints/web/website/features/landing-page";
+const demo = "client/src/features/landing-page/utils";
 const demoData = [
   "demo-content.ts",
   "preview-assets.ts",

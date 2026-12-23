@@ -15,12 +15,12 @@ import { loadDashboardModule } from "./frontend-app";
 import {
   LANDING_DEMO_CLOSE_OVERLAY_LAST_BACK_ACTION,
   LANDING_DEMO_CLOSE_OVERLAY_MESSAGE_TYPE,
-} from "./website/features/landing-page/demo-overlay-constants";
+} from "@/features/landing-page/utils/demo-overlay-constants";
 import {
   LandingDemoToast,
   LandingDemoToastProvider,
   getLandingDemoToastFromSearch,
-} from "./website/features/landing-demo-toast/ui";
+} from "@/features/landing-page/ui/demo-toast";
 import { getDemoModeFromSearch } from "@/features/demo-mode/utils/config";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ReadRouteLogic } from "./website-entry-logic";
