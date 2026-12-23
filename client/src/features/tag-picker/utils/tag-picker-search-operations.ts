@@ -1,4 +1,4 @@
-import { runCacheRead } from "@/features/core/utils/cache-read";
+import { runCacheRead, waitForAbort } from "@/features/core/utils/cache-read";
 import { Cause, Effect, Exit } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { getVisibleNodes } from "../ui/visible-nodes";
@@ -20,16 +20,6 @@ type TagPickerSearchOperationsDeps = Pick<
 const TAG_PICKER_SERVER_PAGE_SIZE = 50;
 const TAG_PICKER_SERVER_SEARCH_DEBOUNCE_MS = 200;
 const TAG_PICKER_SCROLL_LOAD_MORE_THRESHOLD_PX = 64;
-
-/** Ends when the signal aborts. */
-function waitForAbort(signal: AbortSignal): Effect.Effect<void> {
-  return Effect.callback<void>((resume) => {
-    const abort = () => resume(Effect.void);
-    if (signal.aborted) return abort();
-    signal.addEventListener("abort", abort, { once: true });
-    return Effect.sync(() => signal.removeEventListener("abort", abort));
-  });
-}
 
 /** Loads a page of tags. A newer search, an account change or a closed picker stops it. */
 export function loadServerTags(
