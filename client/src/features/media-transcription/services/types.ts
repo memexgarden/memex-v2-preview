@@ -5,7 +5,7 @@ export interface AudioExtractionServiceInterface {
   getServerTranscriptionUrl(
     videoElement: HTMLVideoElement,
     metadata?: VideoMetadata,
-  ): Promise<string | null>;
+  ): Effect.Effect<string | null, unknown>;
   extractAudioFromVideo(
     videoElement: HTMLVideoElement,
     options?: { signal?: AbortSignal },

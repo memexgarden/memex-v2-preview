@@ -1,5 +1,6 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { hasNotesAccessChanged } from "../utils/notes-list-state";
 import { NotesListLogic } from "./notes-list-logic";
 import { type NotesListProps } from "../utils/logic-types";
 import { NotesListViewLogic } from "./notes-list-view-logic";
@@ -103,6 +104,10 @@ export function useNotesListLogics(props: Props) {
     contentEntityId: props.contentEntityId,
     sourceContext: props.sourceContext,
     forceLoadRequestKey: props.forceLoadRequestKey,
+    currentUserId,
+    hasAuthSession,
+    cachedPublicToken:
+      globalState.publicTokenByContentEntityId[resolvedContentEntityId],
   };
   const { logic, state } = useLogic({
     LogicClass: NotesListLogic,
@@ -114,10 +119,17 @@ export function useNotesListLogics(props: Props) {
     },
     inputs: ownedLogicInputs7,
   });
+  // A render can see new inputs before the Logic starts the next read.
+  const canDisplayNotes =
+    state.loadedAccess != null &&
+    state.loadedAccess.contentEntityId === props.contentEntityId &&
+    !hasNotesAccessChanged(state.loadedAccess, ownedLogicInputs7);
   return {
     context,
     canUseNamedEntityIndexing,
-    referencesByContentEntityId,
+    referencesByContentEntityId: canDisplayNotes
+      ? referencesByContentEntityId
+      : {},
     notesLoadStateByContentEntityId,
     notesCacheState,
     contentEntities,

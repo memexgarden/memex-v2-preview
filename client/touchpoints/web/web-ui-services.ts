@@ -91,8 +91,14 @@ export function setupWebUIServices(
         }),
     },
     audioExtraction: {
-      getServerTranscriptionUrl: async (...args) =>
-        (await audio()).getServerTranscriptionUrl(...args),
+      getServerTranscriptionUrl: (...args) =>
+        Effect.gen(function* () {
+          const service = yield* Effect.tryPromise({
+            try: () => audio(),
+            catch: (error) => error,
+          });
+          return yield* service.getServerTranscriptionUrl(...args);
+        }),
       extractAudioFromVideo: (...args) =>
         Effect.gen(function* () {
           if (args[1]?.signal?.aborted)
