@@ -49,6 +49,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
 > {
   private memexLogoUrl: string;
   private uiEvents?: EventEmitter<ExtUIEvent>;
+  private pendingLogoError = false;
   private globalReader?: VideoSummaryGlobalReader;
   private memexLogoSvgPromise: Promise<SVGSVGElement | null> | null = null;
   private unsubscribeEvents: (() => void) | null = null;
@@ -67,6 +68,17 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     this.uiEvents = events;
     this.globalReader = globalReader;
     this.listenToUiEvents();
+    this.showPendingLogoError();
+  }
+
+  private showPendingLogoError(): void {
+    if (!this.pendingLogoError || !this.uiEvents || this.signal.aborted) return;
+    this.pendingLogoError = false;
+    this.uiEvents.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not load the Memex video button logo.",
+    });
   }
 
   private listenToUiEvents(): void {
@@ -113,6 +125,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
 
   protected override async onInitialize(): Promise<void> {
     this.memexLogoSvgPromise = null;
+    this.registerCleanup(() => {
+      this.pendingLogoError = false;
+    });
     this.listenToUiEvents();
     if (!this.shouldRun()) {
       return;
@@ -515,11 +530,8 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           errorClass: "yellow",
         },
       });
-      this.uiEvents?.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load the Memex video button logo.",
-      });
+      this.pendingLogoError = true;
+      this.showPendingLogoError();
     }
     return logo;
   }

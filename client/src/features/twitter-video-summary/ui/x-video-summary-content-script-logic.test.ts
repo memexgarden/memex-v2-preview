@@ -35,6 +35,7 @@ const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fi
 const page = { id: "row-1", type: "twitter", external_id: "11" };
 
 async function start({
+  attachOnStart = true,
   loadLogo = () => Promise.resolve(LOGO),
   storedPage,
   userId = "reader",
@@ -44,6 +45,7 @@ async function start({
   target = document,
   supportsCss = () => true,
 }: {
+  attachOnStart?: boolean;
   loadLogo?: (signal?: AbortSignal) => Promise<string>;
   storedPage?: object;
   userId?: string | null;
@@ -89,16 +91,27 @@ async function start({
   } as unknown as ConstructorParameters<
     typeof XVideoSummaryContentScriptLogic
   >[0];
-  const { logic } = await setupLogicTest({}, () => {
-    const created = new XVideoSummaryContentScriptLogic(deps);
+  const attach = (created: XVideoSummaryContentScriptLogic) =>
     created.attachEvents(events, {
       getUserId: () => userId ?? undefined,
       getHighlightColor: () => color,
       cacheEntities: (entities) => cached.push(...entities),
     });
+  const { logic } = await setupLogicTest({}, () => {
+    const created = new XVideoSummaryContentScriptLogic(deps);
+    if (attachOnStart) attach(created);
     return created;
   });
-  return { logic, events, emitted, reported, cached, tracked, logoLoads };
+  return {
+    logic,
+    events,
+    emitted,
+    reported,
+    cached,
+    tracked,
+    logoLoads,
+    attach,
+  };
 }
 
 const types = (events: Record<string, unknown>[]) =>
@@ -592,4 +605,41 @@ it("reports one active logo failure for all waiting buttons", async () => {
   await settle();
   expect(reported).toEqual([expect.objectContaining({ error })]);
   expect(types(emitted)).toEqual(["showError"]);
+});
+
+it("shows an early logo failure once when UI events attach", async () => {
+  post(1);
+  post(2);
+  const error = new Error("Logo unavailable");
+  const { logic, attach, reported, emitted } = await start({
+    attachOnStart: false,
+    loadLogo: () => Promise.reject(error),
+  });
+  await settle();
+  expect(reported).toEqual([expect.objectContaining({ error })]);
+  expect(emitted).toEqual([]);
+  attach(logic);
+  attach(logic);
+  await settle();
+  expect(emitted).toEqual([
+    expect.objectContaining({ type: "showError", errorCategory: "red" }),
+  ]);
+  expect(reported).toHaveLength(1);
+});
+
+it("discards an early logo failure when the session stops", async () => {
+  post(1);
+  const { logic, attach, reported, emitted } = await start({
+    attachOnStart: false,
+    loadLogo: () => Promise.reject(new Error("Logo unavailable")),
+  });
+  await settle();
+  expect(reported).toHaveLength(1);
+  const cleanup = logic.cleanup();
+  attach(logic);
+  await cleanup;
+  await logic.initialize();
+  attach(logic);
+  await settle();
+  expect(emitted).toEqual([]);
 });
