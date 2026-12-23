@@ -40,7 +40,6 @@ export interface SettingsSearchItemsParams {
   /** The phone app has no keyboard shortcuts and no in-page sidebar. */
   isPhoneApp: boolean;
 }
-/** Settings of keyboard shortcuts and of the in-page sidebar. */
 function getDesktopSettingsSearchItems(
   settings: UserSettings,
 ): SettingsSearchItem[] {

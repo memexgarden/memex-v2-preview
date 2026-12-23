@@ -6,7 +6,6 @@ type PageScopeInputs = {
   selectedContentScope: SearchLogicState["selectedContentScope"];
 };
 
-/** True while the search covers only the page that is open. */
 export function isSearchingCurrentPage({
   pageScopeContentEntityId,
   selectedContentScope,
