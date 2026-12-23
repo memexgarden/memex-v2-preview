@@ -28,17 +28,13 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
   MediaTranscriptionBackgroundEvent,
   MediaTranscriptionBackgroundRemoteInterface
 > {
-  remoteInterface: MediaTranscriptionBackgroundRemoteInterface = {
-    events: this.events,
-    transcribeMedia: (
-      audioBase64: string | null,
-      metadata: VideoMetadata,
-      identifiers: string[],
-      audioUrl?: string,
-    ) => this.transcribeMedia(audioBase64, metadata, identifiers, audioUrl),
-    processVoiceInput: (input) => this.processVoiceInput(input),
-    findExistingTranscription: this.findExistingTranscription,
-  };
+  remoteInterface: MediaTranscriptionBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      events: this.events,
+      transcribeMedia: this.transcribeMedia,
+      processVoiceInput: this.processVoiceInput,
+      findExistingTranscription: this.findExistingTranscription,
+    });
 
   constructor(deps: Deps) {
     super({ deps, initialState: {} });

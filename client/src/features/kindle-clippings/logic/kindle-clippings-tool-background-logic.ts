@@ -16,44 +16,55 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
   KindleClippingsToolBackgroundEvent,
   KindleClippingsToolBackgroundRemoteInterface
 > {
-  remoteInterface: KindleClippingsToolBackgroundRemoteInterface = {
-    getLastSuccessfulParseTime: () => this.getLastSuccessfulParseTime(),
-    storeLastSuccessfulParseTime: (timestamp) =>
-      this.storeLastSuccessfulParseTime(timestamp),
-    getLastImportState: () => this.getLastImportState(),
-    saveLastImportState: (state) => this.saveLastImportState(state),
-    deleteLastImportState: () => this.deleteLastImportState(),
-    getLastManualImportStartedAt: () => this.getLastManualImportStartedAt(),
-    saveLastManualImportStartedAt: (startedAt) =>
-      this.saveLastManualImportStartedAt(startedAt),
-    events: this.events,
-  };
+  remoteInterface: KindleClippingsToolBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      getLastSuccessfulParseTime: this.getLastSuccessfulParseTime,
+      storeLastSuccessfulParseTime: this.storeLastSuccessfulParseTime,
+      getLastImportState: this.getLastImportState,
+      saveLastImportState: this.saveLastImportState,
+      deleteLastImportState: this.deleteLastImportState,
+      getLastManualImportStartedAt: this.getLastManualImportStartedAt,
+      saveLastManualImportStartedAt: this.saveLastManualImportStartedAt,
+      events: this.events,
+    });
 
   constructor(deps: KindleClippingsToolBackgroundDeps) {
     super({ deps, initialState: {} });
   }
 
-  getLastSuccessfulParseTime = (): Promise<number | null> =>
-    this.deps.kindleClippingsStorage.getLastSuccessfulParseTime();
+  getLastSuccessfulParseTime(): Promise<number | null> {
+    return this.deps.kindleClippingsStorage.getLastSuccessfulParseTime();
+  }
 
-  storeLastSuccessfulParseTime = (timestamp: number): Promise<void> =>
-    this.deps.kindleClippingsStorage.storeLastSuccessfulParseTime(timestamp);
+  storeLastSuccessfulParseTime(timestamp: number): Promise<void> {
+    return this.deps.kindleClippingsStorage.storeLastSuccessfulParseTime(
+      timestamp,
+    );
+  }
 
-  getLastImportState = () =>
-    this.deps.kindleClippingsStorage.getLastImportState();
+  getLastImportState() {
+    return this.deps.kindleClippingsStorage.getLastImportState();
+  }
 
-  saveLastImportState = (
+  saveLastImportState(
     state: Parameters<
       KindleClippingsToolStorageInterface["saveLastImportState"]
     >[0],
-  ) => this.deps.kindleClippingsStorage.saveLastImportState(state);
+  ) {
+    return this.deps.kindleClippingsStorage.saveLastImportState(state);
+  }
 
-  deleteLastImportState = () =>
-    this.deps.kindleClippingsStorage.deleteLastImportState();
+  deleteLastImportState() {
+    return this.deps.kindleClippingsStorage.deleteLastImportState();
+  }
 
-  getLastManualImportStartedAt = () =>
-    this.deps.kindleClippingsStorage.getLastManualImportStartedAt();
+  getLastManualImportStartedAt() {
+    return this.deps.kindleClippingsStorage.getLastManualImportStartedAt();
+  }
 
-  saveLastManualImportStartedAt = (startedAt: number) =>
-    this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(startedAt);
+  saveLastManualImportStartedAt(startedAt: number) {
+    return this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(
+      startedAt,
+    );
+  }
 }

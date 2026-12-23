@@ -6,6 +6,25 @@ import { combineSignals } from "@app/common/features/core/utils/combine-signals"
 import type { RpcContext } from "@/features/web-extension-rpc/types";
 import type { LogicWithRPCInterface, RemotelyCallableInterface } from "./types";
 
+function bindRemoteInterface<T extends object>(logic: object, methods: T): T {
+  return Object.fromEntries(
+    Object.entries(methods).map(([key, value]) => {
+      if (typeof value !== "function") {
+        return [key, value];
+      }
+      return [
+        key,
+        function (
+          this: { rpcContext?: RpcContext } | undefined,
+          ...args: unknown[]
+        ) {
+          return Reflect.apply(value, this?.rpcContext ? this : logic, args);
+        },
+      ];
+    }),
+  ) as T;
+}
+
 /** Template-core RPC base: one deps argument, explicit input methods, no props channel. */
 export abstract class LogicWithRPC<
   Deps,
@@ -31,17 +50,54 @@ export abstract class LogicWithRPC<
   ): Promise<T> {
     const rpcContextSignal = this.rpcContext?.signal;
     if (!rpcContextSignal) {
+      this.signal.throwIfAborted();
       return read(this.signal);
     }
 
     const lifetime = new AbortController();
     try {
-      return await read(
-        combineSignals(this.signal, rpcContextSignal, lifetime.signal),
+      const signal = combineSignals(
+        this.signal,
+        rpcContextSignal,
+        lifetime.signal,
       );
+      signal.throwIfAborted();
+      return await read(signal);
     } finally {
       lifetime.abort();
     }
+  }
+
+  protected async *withRpcReadStream<T>(
+    read: (signal: AbortSignal) => AsyncIterable<T>,
+  ): AsyncIterableIterator<T> {
+    const rpcContextSignal = this.rpcContext?.signal;
+    if (!rpcContextSignal) {
+      this.signal.throwIfAborted();
+      yield* read(this.signal);
+      return;
+    }
+
+    const lifetime = new AbortController();
+    try {
+      const signal = combineSignals(
+        this.signal,
+        rpcContextSignal,
+        lifetime.signal,
+      );
+      signal.throwIfAborted();
+      yield* read(signal);
+    } finally {
+      lifetime.abort();
+    }
+  }
+
+  /**
+   * Bind remote methods so direct calls keep this Logic instance while RPC
+   * calls keep the per-call receiver (with `rpcContext`).
+   */
+  protected createRemoteInterface(methods: RemoteInterface): RemoteInterface {
+    return bindRemoteInterface(this, methods);
   }
 
   abstract remoteInterface: RemoteInterface;

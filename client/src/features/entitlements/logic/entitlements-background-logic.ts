@@ -247,48 +247,50 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
     await this.deps.checkoutTabs.open(this.pricingUrl);
   }
 
-  async waitForCheckoutSuccess(context?: { tabId?: number }) {
+  waitForCheckoutSuccess(context?: { tabId?: number }) {
     const originalTabId = context?.tabId;
-    const signal = this.rpcSignal;
-    signal.throwIfAborted();
     const { checkoutTabs } = this.deps;
 
-    try {
-      const tabId = await new Promise<number>((resolve, reject) => {
-        const cleanup = () => {
-          checkoutTabs.removeUpdateListener(listener);
-          signal.removeEventListener("abort", onAbort);
-        };
-        const onAbort = () => {
-          cleanup();
-          reject(signal.reason);
-        };
-        const listener = (tabId: number, changeInfo: { url?: string }) => {
-          if (changeInfo.url?.startsWith(this.redirectUrl)) {
+    return this.withRpcReadSignal(async (signal) => {
+      signal.throwIfAborted();
+
+      try {
+        const tabId = await new Promise<number>((resolve, reject) => {
+          const cleanup = () => {
+            checkoutTabs.removeUpdateListener(listener);
+            signal.removeEventListener("abort", onAbort);
+          };
+          const onAbort = () => {
             cleanup();
-            resolve(tabId);
-          }
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-        checkoutTabs.addUpdateListener(listener);
-      });
-      signal.throwIfAborted();
-      await checkoutTabs.close(tabId);
-      signal.throwIfAborted();
-      const [upgradeTab] = await checkoutTabs.findByUrl(this.pricingUrl);
-      signal.throwIfAborted();
-      const returnTabId = upgradeTab?.id ?? originalTabId;
-      if (returnTabId != null) {
-        await checkoutTabs.activate(returnTabId);
-      }
-    } catch (error) {
-      if (!signal.aborted) {
-        this.deps.services.errorHandling.captureError(error, {
-          context: "entitlements:wait-for-checkout-success",
-          errorClass: "yellow",
+            reject(signal.reason);
+          };
+          const listener = (tabId: number, changeInfo: { url?: string }) => {
+            if (changeInfo.url?.startsWith(this.redirectUrl)) {
+              cleanup();
+              resolve(tabId);
+            }
+          };
+          signal.addEventListener("abort", onAbort, { once: true });
+          checkoutTabs.addUpdateListener(listener);
         });
+        signal.throwIfAborted();
+        await checkoutTabs.close(tabId);
+        signal.throwIfAborted();
+        const [upgradeTab] = await checkoutTabs.findByUrl(this.pricingUrl);
+        signal.throwIfAborted();
+        const returnTabId = upgradeTab?.id ?? originalTabId;
+        if (returnTabId != null) {
+          await checkoutTabs.activate(returnTabId);
+        }
+      } catch (error) {
+        if (!signal.aborted) {
+          this.deps.services.errorHandling.captureError(error, {
+            context: "entitlements:wait-for-checkout-success",
+            errorClass: "yellow",
+          });
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
   }
 }
