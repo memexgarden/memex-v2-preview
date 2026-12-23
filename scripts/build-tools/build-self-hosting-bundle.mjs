@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { bundleLauncher } from "./bundle-launcher.mjs";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -74,18 +76,8 @@ async function copyFilteredFiles(sourceDir, targetDir, predicate) {
 await rm(outputRoot, { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 
-// 1. Ship the native launcher and pinned manifest (single binary/runtime source
-// of truth across macOS, Linux VPS, and Railway).
-await copyFilteredFiles(
-  path.join(repoRoot, "server/launcher"),
-  path.join(outputRoot, "server/launcher"),
-  (name) =>
-    !name.endsWith(".test.mjs") &&
-    !name.endsWith(".test.js") &&
-    (name.endsWith(".mjs") ||
-      name.endsWith(".sh") ||
-      name === "manifest.json" ||
-      name === "performance-profiles.json"),
+await Effect.runPromise(
+  bundleLauncher(path.join(outputRoot, "server/launcher")),
 );
 const launcherManifestRaw = await readFile(
   path.join(outputRoot, "server/launcher/manifest.json"),

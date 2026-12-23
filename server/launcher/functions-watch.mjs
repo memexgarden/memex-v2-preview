@@ -1,12 +1,17 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { unwatchFile, watchFile } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { loadLauncherConfig } from "./config.mjs";
+import { loadLauncherConfigEffect } from "./config.mjs";
 import { applyRuntimeModeOverrides } from "./service-overrides.mjs";
 import { buildServiceRegistry } from "./services.mjs";
 import { startServices, stopServices, tailServiceLogs } from "./supervisor.mjs";
 
-export async function runFunctionsWatch({ config, flags }) {
+export const runFunctionsWatch = Effect.fnUntraced(function* ({
+  config,
+  flags,
+}) {
   const functionServices = ["core"];
   const watchedPaths = [
     path.join(config.repoRoot, "server/functions/functions.json"),
@@ -31,41 +36,45 @@ export async function runFunctionsWatch({ config, flags }) {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       reloadChain = reloadChain
-        .then(async () => {
-          if (stopped) return;
-          process.stdout.write(
-            "[launcher] Reloading local functions services after bundle/config change...\n",
-          );
-          const freshConfig = await loadLauncherConfig({
-            repoRoot: config.repoRoot,
-            mode: config.mode,
-            homeDir: config.homeDir,
-            cacheDir: config.cacheDir,
-            dataDir: config.dataDir,
-            stateDir: config.stateDir,
-            envFile:
-              typeof flags["env-file"] === "string"
-                ? flags["env-file"]
-                : undefined,
-            portOffset: config.portOffset,
-          });
-          const freshRegistry = await applyRuntimeModeOverrides(
-            await buildServiceRegistry(freshConfig),
-            freshConfig,
-          );
-          await stopServices({
-            config: freshConfig,
-            registry: freshRegistry,
-            targets: functionServices,
-          });
-          await startServices({
-            config: freshConfig,
-            registry: freshRegistry,
-            targets: functionServices,
-            foreground: false,
-            noDeps: true,
-          });
-        })
+        .then(() =>
+          Effect.runPromise(
+            Effect.gen(function* () {
+              if (stopped) return;
+              process.stdout.write(
+                "[launcher] Reloading local functions services after bundle/config change...\n",
+              );
+              const freshConfig = yield* loadLauncherConfigEffect({
+                repoRoot: config.repoRoot,
+                mode: config.mode,
+                homeDir: config.homeDir,
+                cacheDir: config.cacheDir,
+                dataDir: config.dataDir,
+                stateDir: config.stateDir,
+                envFile:
+                  typeof flags["env-file"] === "string"
+                    ? flags["env-file"]
+                    : undefined,
+                portOffset: config.portOffset,
+              });
+              const freshRegistry = yield* applyRuntimeModeOverrides(
+                yield* buildServiceRegistry(freshConfig),
+                freshConfig,
+              );
+              yield* stopServices({
+                config: freshConfig,
+                registry: freshRegistry,
+                targets: functionServices,
+              });
+              yield* startServices({
+                config: freshConfig,
+                registry: freshRegistry,
+                targets: functionServices,
+                foreground: false,
+                noDeps: true,
+              });
+            }),
+          ),
+        )
         .catch((error) => {
           process.stderr.write(
             `[launcher] Functions reload failed: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -92,19 +101,16 @@ export async function runFunctionsWatch({ config, flags }) {
   process.once("SIGINT", cleanup);
   process.once("SIGTERM", cleanup);
 
-  try {
-    await Promise.all(
-      functionServices.map((serviceName) =>
-        tailServiceLogs({
-          config,
-          serviceName,
-          follow: true,
-          lines: 40,
-        }),
-      ),
-    );
-  } finally {
-    cleanup();
-    await reloadChain;
-  }
-}
+  yield* Effect.ensuring(
+    Effect.forEach(
+      functionServices,
+      (serviceName) =>
+        tailServiceLogs({ config, serviceName, follow: true, lines: 40 }),
+      { concurrency: "unbounded", discard: true },
+    ),
+    Effect.gen(function* () {
+      cleanup();
+      yield* io(() => reloadChain);
+    }),
+  );
+});

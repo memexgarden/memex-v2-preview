@@ -10,10 +10,11 @@ cp server/services/railway/memex-front/{Dockerfile,railway.json} "$stage/"
 rsync -aR --exclude=node_modules --exclude='.env*' --exclude='*.map' --exclude='*.test.*' --exclude='*.spec.*' --exclude=__tests__ \
     package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json patches config common \
     client/package.json client/touchpoints/{mobile,sdk}/package.json \
-    server/{package.json,tsconfig.json,src,launcher,database,scripts/database,scripts/dev/seed-landing-demo-search.ts,functions/functions.json} \
+    server/{package.json,tsconfig.json,src,database,scripts/database,scripts/dev/seed-landing-demo-search.ts,functions/functions.json} \
     server/services/cloudflare/{edge-router,web-static-assets}/package.json \
     server/services/railway/{memex-front,auth,storage-gateway,provider-runtime/package.json,rest-gateway,qdrant,realtime} \
     scripts/dev/{local-functions-env,local-web-origin}.mjs dist/server/self-hosted "$stage/"
+cp -R dist/server/self-hosted/launcher "$stage/server/launcher"
 # Object keys have no extension. Give Caddy the media type without a running image worker.
 images=server/database/seed/object-storage/images/images
 while IFS= read -r -d '' file; do
