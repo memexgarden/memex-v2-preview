@@ -74,7 +74,14 @@ export function setupCoreBackgroundModules(
     isWebApp: Boolean(import.meta.env.VITE_IS_WEB_APP),
     isObsidian: Boolean(import.meta.env.VITE_IS_OBSIDIAN),
   });
-  const pageInteractions = createPageInteractionsBackground(deps);
+  const globalUIStorage = new GlobalUIStorage({
+    storage: deps.webExtAPIs.storage.local,
+    locks: navigator.locks,
+  });
+  const pageInteractions = createPageInteractionsBackground({
+    ...deps,
+    annotationBackups: globalUIStorage,
+  });
   const localSettingsStorage = new SettingsLocalStorage({
     storage: deps.webExtAPIs.storage.local,
     originLocalStorage:
@@ -349,9 +356,7 @@ export function setupCoreBackgroundModules(
     }),
     globalUI: new GlobalUIBackgroundLogic({
       ...deps,
-      globalUIStorage: new GlobalUIStorage({
-        storage: deps.webExtAPIs.storage.local,
-      }),
+      globalUIStorage,
     }),
     kindleClippingsTool: lazyBackgroundModule(
       errorHandling,

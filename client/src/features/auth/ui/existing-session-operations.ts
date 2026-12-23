@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   formatAuthError,
   isAuthSessionMissing,
@@ -10,7 +12,7 @@ import type {
 } from "./logic-types";
 
 /** Finishes the sign-in page for a user who has a session, after the extension sync. */
-export async function completeExistingSession({
+export function completeExistingSessionEffect({
   isRecoveryMode,
   signal,
   getInputs,
@@ -22,13 +24,18 @@ export async function completeExistingSession({
   getInputs: () => Pick<AuthPageLogicDependencies, "authService" | "preflight">;
   setState: (updates: Partial<AuthPageLogicState>) => void;
   setSuccessAndClose: (params: AuthSuccessPayload) => void;
-}): Promise<void> {
-  try {
-    if (!getInputs().authService.getCurrentUser) {
+}): Effect.Effect<void, Error> {
+  return Effect.gen(function* () {
+    const { authService, preflight } = getInputs();
+    const readUser = () =>
+      Effect.tryPromise({
+        try: () => authService.getCurrentUser!(),
+        catch: (error) => error,
+      });
+    if (!authService.getCurrentUser) {
       return;
     }
 
-    const { preflight } = getInputs();
     const hasInstalledExtension = preflight?.hasInstalledExtension === true;
     let didExtensionSyncComplete = false;
     const extensionSyncPromise =
@@ -38,20 +45,28 @@ export async function completeExistingSession({
           })
         : null;
 
-    let user = await getInputs().authService.getCurrentUser!();
+    // A listener may supersede this wait before the extension finishes.
+    extensionSyncPromise?.catch(() => undefined);
+    let user = yield* readUser();
+    if (signal.aborted) return;
 
     if (extensionSyncPromise) {
       if (!didExtensionSyncComplete) {
         setState({ preflightStage: "syncing-extension" });
       }
 
-      await extensionSyncPromise;
+      yield* Effect.tryPromise({
+        try: () => extensionSyncPromise,
+        catch: (error) => error,
+      });
 
       if (!user) {
         if (signal.aborted) return;
-        user = await getInputs().authService.getCurrentUser!();
+        user = yield* readUser();
       }
     }
+
+    if (signal.aborted) return;
 
     if (user?.isAnonymous && !isRecoveryMode) {
       setState({
@@ -63,16 +78,106 @@ export async function completeExistingSession({
 
     if (user && !isRecoveryMode) {
       setState({ preflightStage: "completing-existing-session" });
-      setSuccessAndClose({
-        isNewUser: isRecentlyCreatedAuthUser(user),
+      yield* Effect.try({
+        try: () =>
+          setSuccessAndClose({ isNewUser: isRecentlyCreatedAuthUser(user) }),
+        catch: (error) => error,
       });
     }
-  } catch (e) {
-    if (!isAuthSessionMissing(e)) {
-      setState({ error: formatAuthError(e) });
-      throw new Error(formatAuthError(e));
-    }
-  } finally {
-    setState({ preflightStage: "ready" });
+  }).pipe(
+    Effect.catch((error) => {
+      if (signal.aborted || isAuthSessionMissing(error)) {
+        return Effect.void;
+      }
+      const message = formatAuthError(error);
+      setState({ error: message });
+      return Effect.fail(new Error(message));
+    }),
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (!signal.aborted) {
+          setState({ preflightStage: "ready" });
+        }
+      }),
+    ),
+  );
+}
+
+/**
+ * Listens for preflight auth-session changes and scopes each session lookup to
+ * the latest event and owner run so sign-out or cleanup discards stale reads.
+ */
+export function subscribePreflightAuthState({
+  isRecoveryMode,
+  signal,
+  initialRead,
+  reportError,
+  getInputs,
+  setState,
+  setSuccessAndClose,
+}: {
+  isRecoveryMode: boolean;
+  signal: AbortSignal;
+  initialRead: AbortController;
+  reportError: (error: unknown) => void;
+  getInputs: () => Pick<AuthPageLogicDependencies, "authService" | "preflight">;
+  setState: (updates: Partial<AuthPageLogicState>) => void;
+  setSuccessAndClose: (params: AuthSuccessPayload) => void;
+}): (() => void) | undefined {
+  const sessionReads = new LatestRequest(signal);
+  const unsubscribe = getInputs().preflight?.subscribeAuthState?.(
+    (hasAuthSession) => {
+      if (signal.aborted) {
+        return;
+      }
+      initialRead.abort();
+      sessionReads.cancel();
+      if (!hasAuthSession || isRecoveryMode) {
+        return;
+      }
+
+      const { authService } = getInputs();
+      if (!authService.getCurrentUser) {
+        return;
+      }
+
+      const readSignal = sessionReads.start();
+      const read = Effect.tryPromise({
+        try: () => authService.getCurrentUser!(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tap((user) =>
+          Effect.try({
+            try: () => {
+              if (!user || readSignal.aborted) {
+                return;
+              }
+              setSuccessAndClose({
+                isNewUser: isRecentlyCreatedAuthUser(user),
+              });
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (readSignal.aborted || isAuthSessionMissing(error)) {
+              return;
+            }
+            reportError(error);
+            setState({ error: formatAuthError(error) });
+          }),
+        ),
+        Effect.ignore,
+      );
+      void Effect.runPromiseExit(read, { signal: readSignal });
+    },
+  );
+  if (!unsubscribe) {
+    return undefined;
   }
+  return () => {
+    sessionReads.cancel();
+    unsubscribe();
+  };
 }

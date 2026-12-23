@@ -39,9 +39,14 @@ export type EnqueueSaveRequestParams = SaveOutboxOperation & {
 };
 
 export interface SaveOutboxStorageInterface {
+  listAnnotationRequests(params: {
+    userId: string;
+    publicOrigin: string;
+    annotationId: string;
+  }): Effect.Effect<QueuedSaveRequest[], unknown>;
   enqueueSaveRequest(
     params: EnqueueSaveRequestParams,
-  ): Promise<QueuedSaveRequest>;
+  ): Effect.Effect<QueuedSaveRequest, unknown>;
   listDueSaveRequests(params: {
     userId: string;
     publicOrigin: string;
@@ -52,11 +57,15 @@ export interface SaveOutboxStorageInterface {
   markSaveRequestFailed(params: {
     id: string;
     errorMessage: string;
+    throwOnError?: boolean;
     now: number;
     nextRetryAt: number;
     payload?: SaveContentFunctionInput;
-  }): Promise<void>;
-  deleteSaveRequest(id: string): Promise<void>;
+  }): Effect.Effect<void, unknown>;
+  deleteSaveRequest(
+    id: string,
+    throwOnError?: boolean,
+  ): Effect.Effect<void, unknown>;
   /**
    * Passes each queued content save of the user to `rewrite` and stores the
    * result, all in one transaction. Null deletes the save, and the same payload
@@ -68,5 +77,5 @@ export interface SaveOutboxStorageInterface {
     rewrite: (
       payload: SaveContentFunctionInput,
     ) => SaveContentFunctionInput | null;
-  }): Effect.Effect<void>;
+  }): Effect.Effect<void, unknown>;
 }

@@ -1,5 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ThemeType } from "@/features/ui-theme/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -102,6 +105,7 @@ export class WebDocumentRendererLogic extends Logic<
   };
 
   private iframeElement: HTMLIFrameElement | null = null;
+  private bridgeRequest = new LatestRequest(this.signal);
   private hasReportedReady = false;
   private ready = false;
   private pageBridge: ViewerLivePageBridge | null = null;
@@ -275,6 +279,8 @@ export class WebDocumentRendererLogic extends Logic<
   };
 
   protected override async onInitialize(): Promise<void> {
+    this.bridgeRequest.cancel();
+    this.bridgeRequest = new LatestRequest(this.signal);
     this.signal.addEventListener("abort", () => this.clearDocumentResources(), {
       once: true,
     });
@@ -463,40 +469,14 @@ export class WebDocumentRendererLogic extends Logic<
       }
     };
     this.cleanupPageBridge = cleanupBridge;
+    const bridgeSignal = this.bridgeRequest.start();
 
-    void bridge
-      .start()
-      .then(() => {
-        if (this.signal.aborted || this.pageBridge !== bridge) {
-          return;
-        }
-
-        this.setState({ connectState: "success" });
-        this.reportDocumentRendered();
-      })
-      .catch((error) => {
-        if (this.signal.aborted || this.pageBridge !== bridge) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : String(error);
-        this.setState({
-          connectState: "error",
-          connectError: message,
-        });
-        this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "web-viewer:page-bridge-start",
-            errorClass: "yellow",
-          },
-        });
-        this.currentInputs.context.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Could not connect viewer tools to this page.",
-        });
-      });
+    void runTask({
+      name: "connectPageBridge",
+      signal: bridgeSignal,
+      deps: { services: this.currentInputs.context.services },
+      task: () => this.startPageBridgeEffect(bridge, bridgeSignal),
+    });
 
     if (
       this.liveProxyFrameUrl != null &&
@@ -511,7 +491,54 @@ export class WebDocumentRendererLogic extends Logic<
     }
   }
 
+  private startPageBridgeEffect(
+    bridge: ViewerLivePageBridge,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.tryPromise({
+        try: () => bridge.start(),
+        catch: (error) => error,
+      });
+      if (signal.aborted || this.pageBridge !== bridge) {
+        return;
+      }
+      this.setState({ connectState: "success" });
+      this.reportDocumentRendered();
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted || this.pageBridge !== bridge) {
+            return;
+          }
+          const message =
+            error instanceof Error ? error.message : String(error);
+          this.setState({
+            connectState: "error",
+            connectError: message,
+          });
+          this.currentInputs.context.bgModules.errorHandling.events.emitDetached(
+            {
+              type: "captureError",
+              error,
+              options: {
+                context: "web-viewer:page-bridge-start",
+                errorClass: "yellow",
+              },
+            },
+          );
+          this.currentInputs.context.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Could not connect viewer tools to this page.",
+          });
+        }),
+      ),
+    );
+  }
+
   private clearPageBridge() {
+    this.bridgeRequest.cancel();
     this.cleanupPageBridge?.();
     this.cleanupPageBridge = null;
     this.pageBridge = null;

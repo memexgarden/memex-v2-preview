@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { locks } from "node:worker_threads";
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
@@ -10,6 +11,7 @@ import { setupBackgroundTestServices } from "@/features/core/live/services/backg
 import { setupStorage } from "@/features/core/live/storage";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { TagAttachTargetNotReadyError } from "./tag-attach-retry";
@@ -56,6 +58,10 @@ function setup() {
     ...browser,
     services,
     storage: setupStorage({ database: createDatabaseService(db) }),
+    annotationBackups: new GlobalUIStorage({
+      storage: browser.webExtAPIs.storage.local,
+      locks,
+    }),
   });
   onTestFinished(() => logic.cleanup());
   vi.useFakeTimers();

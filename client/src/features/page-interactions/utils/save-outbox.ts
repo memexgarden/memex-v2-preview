@@ -3,9 +3,11 @@ import type { PageInteractionsEvent } from "../logic/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
+import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
+  SaveContentItemInput,
 } from "@app/common/features/page-interactions/handlers/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import { normalizeFailureMessage } from "./normalize-failure-message";
@@ -50,6 +52,54 @@ function reportFailure(
     error instanceof Error ? error : new Error(String(error)),
     { context, errorClass: "yellow" },
   );
+}
+
+/**
+ * Replaces the queued revisions of a note before the new one is sent. A
+ * cleanup that fails later can then only repeat the newest text. The delay
+ * keeps the replay away from the running save.
+ */
+export function stageAnnotationRevision(
+  deps: PageInteractionsBackgroundDeps,
+  params: { payload: SaveContentItemInput; userId: string },
+) {
+  return Effect.suspend(() => {
+    const now = Date.now();
+    return deps.storage.saveOutbox.enqueueSaveRequest({
+      ...params,
+      functionName: "save-content-entity",
+      publicOrigin: deps.services.runtimeConfig.publicOrigin,
+      source: "direct-save",
+      now,
+      attemptCount: 0,
+      nextRetryAt: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
+    });
+  });
+}
+
+export function clearSavedAnnotation(
+  deps: PageInteractionsBackgroundDeps,
+  id: string,
+) {
+  const context = "page-interactions:clear-note-outbox";
+  const outbox = deps.storage.saveOutbox;
+  return Effect.gen(function* () {
+    const deleted = yield* Effect.result(outbox.deleteSaveRequest(id, true));
+    if (Result.isSuccess(deleted)) return;
+    reportFailure(deps, context, deleted.failure);
+    // Another device can edit the note before the replay repeats this text.
+    const stopped = yield* Effect.result(
+      outbox.markSaveRequestFailed({
+        id,
+        now: Date.now(),
+        nextRetryAt: SAVE_OUTBOX_STOPPED_RETRYING_AT,
+        errorMessage: "Already saved",
+        throwOnError: true,
+      }),
+    );
+    if (Result.isFailure(stopped))
+      reportFailure(deps, context, stopped.failure);
+  });
 }
 
 export function publishSaveEvents({
@@ -101,7 +151,7 @@ export function enqueueFailedSaveRequest(
   // Replaying would fail the same way until the user adds credits.
   if (isSaveCreditsErrorCode(params.errorCode)) return Effect.void;
 
-  return tryAsync(() => {
+  return Effect.suspend(() => {
     const now = Date.now();
     return deps.storage.saveOutbox.enqueueSaveRequest({
       functionName: "save-content-entity",
@@ -171,6 +221,29 @@ function readSaveReply(
   }
 }
 
+export function withAnnotationWrite<A>(
+  deps: PageInteractionsBackgroundDeps,
+  key: { userId: string; annotationId: string },
+  work: (rows: QueuedSaveRequest[]) => Effect.Effect<A, unknown>,
+) {
+  const publicOrigin = deps.services.runtimeConfig.publicOrigin;
+  const name = JSON.stringify([
+    "annotation",
+    publicOrigin,
+    key.userId,
+    key.annotationId,
+  ]);
+  return tryAsync(() =>
+    deps.annotationLocks.request(name, () =>
+      Effect.runPromise(
+        deps.storage.saveOutbox
+          .listAnnotationRequests({ ...key, publicOrigin })
+          .pipe(Effect.flatMap(work)),
+      ),
+    ),
+  );
+}
+
 function replayQueuedSaveRequests({
   ctx,
   signal,
@@ -197,76 +270,124 @@ function replayQueuedSaveRequests({
     );
 
     for (const request of requests) {
-      const session = yield* tryAsync(() =>
-        services.auth.getCurrentSession({
-          userId: request.userId,
-        }),
-      );
-      if (!session?.accessToken) break;
-      const options = { accessToken: session.accessToken };
-      const reply = yield* Effect.result(
-        tryAsync<unknown>(() =>
-          request.functionName === "upload-image"
-            ? services.cloudFunctions.call<void>(
-                "upload-image",
-                {
-                  ...request.payload,
-                  skipContentEntitySave: true,
-                },
-                options,
-              )
-            : services.cloudFunctions.callFunction(
-                request.functionName,
-                request.payload,
-                options,
-              ),
-        ),
-      );
-      const events: PageInteractionsEvent[] = [];
-      let failure:
-        { error: unknown; remainingBatch?: SaveContentBatchInput } | undefined;
-      if (Result.isFailure(reply)) {
-        const error = reply.failure;
-        const rejectedImage =
-          request.functionName === "upload-image" &&
-          isRejectedCloudRequest(error);
-        if (
-          !rejectedImage &&
-          !isSaveCreditsErrorCode(getSaveErrorCode(error))
-        ) {
-          failure = { error };
-        }
-      } else if (request.functionName === "save-content-entity") {
-        failure = readSaveReply(request.payload, reply.success, events);
-      }
+      const data =
+        request.functionName === "save-content-entity" &&
+        "data" in request.payload
+          ? request.payload.data
+          : undefined;
+      const annotationId =
+        data && "type" in data && data.type === "annotation"
+          ? data.id
+          : undefined;
+      const replay = () =>
+        Effect.gen(function* () {
+          const session = yield* tryAsync(() =>
+            services.auth.getCurrentSession({
+              userId: request.userId,
+            }),
+          );
+          if (!session?.accessToken) return false;
+          const options = { accessToken: session.accessToken };
+          const reply = yield* Effect.result(
+            tryAsync<unknown>(() =>
+              request.functionName === "upload-image"
+                ? services.cloudFunctions.call<void>(
+                    "upload-image",
+                    {
+                      ...request.payload,
+                      skipContentEntitySave: true,
+                    },
+                    options,
+                  )
+                : services.cloudFunctions.callFunction(
+                    request.functionName,
+                    request.payload,
+                    options,
+                  ),
+            ),
+          );
+          const events: PageInteractionsEvent[] = [];
+          let failure:
+            | { error: unknown; remainingBatch?: SaveContentBatchInput }
+            | undefined;
+          if (Result.isFailure(reply)) {
+            const error = reply.failure;
+            const rejectedImage =
+              request.functionName === "upload-image" &&
+              isRejectedCloudRequest(error);
+            if (
+              !rejectedImage &&
+              !isSaveCreditsErrorCode(getSaveErrorCode(error))
+            ) {
+              failure = { error };
+            }
+          } else if (request.functionName === "save-content-entity") {
+            const { payload } = request;
+            // A malformed answer counts as a failure, or this row would be sent
+            // again after each lease and stop the rows after it.
+            const read = yield* Effect.result(
+              Effect.try({
+                try: () => readSaveReply(payload, reply.success, events),
+                catch: (error) => error,
+              }),
+            );
+            failure = Result.isFailure(read)
+              ? { error: read.failure }
+              : read.success;
+          }
 
-      if (failure) {
-        const { error, remainingBatch } = failure;
-        const failedAt = Date.now();
-        // Asset bytes exist only on this device. Back off to hourly
-        // retries so a prolonged outage cannot exhaust the save budget.
-        const nextRetryAt =
-          request.functionName === "upload-image"
-            ? failedAt +
-              SAVE_OUTBOX_RETRY_INTERVAL_MS *
-                Math.min(12, 2 ** request.attemptCount)
-            : request.attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
-              ? SAVE_OUTBOX_STOPPED_RETRYING_AT
-              : failedAt;
-        yield* tryAsync(() =>
-          storage.saveOutbox.markSaveRequestFailed({
-            id: request.id,
-            errorMessage: normalizeFailureMessage(error),
-            payload: remainingBatch,
-            now: failedAt,
-            nextRetryAt,
-          }),
-        );
-        reportFailure(ctx.deps, REPLAY_CONTEXT, error);
-      } else {
-        yield* tryAsync(() => storage.saveOutbox.deleteSaveRequest(request.id));
-      }
-      yield* publishSaveEvents({ ctx, signal, userId, events });
+          if (failure) {
+            const { error, remainingBatch } = failure;
+            const failedAt = Date.now();
+            // Asset bytes exist only on this device. Back off to hourly
+            // retries so a prolonged outage cannot exhaust the save budget.
+            const nextRetryAt =
+              request.functionName === "upload-image"
+                ? failedAt +
+                  SAVE_OUTBOX_RETRY_INTERVAL_MS *
+                    Math.min(12, 2 ** request.attemptCount)
+                : request.attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
+                  ? SAVE_OUTBOX_STOPPED_RETRYING_AT
+                  : failedAt;
+            yield* storage.saveOutbox.markSaveRequestFailed({
+              id: request.id,
+              errorMessage: normalizeFailureMessage(error),
+              payload: remainingBatch,
+              now: failedAt,
+              nextRetryAt,
+            });
+            reportFailure(ctx.deps, REPLAY_CONTEXT, error);
+          } else {
+            if (annotationId && !Result.isFailure(reply)) {
+              yield* ctx.deps.annotationBackups.removeDraft({
+                userId,
+                annotationId,
+                savedAt: request.createdAt,
+              });
+            }
+            yield* storage.saveOutbox.deleteSaveRequest(request.id);
+          }
+          yield* publishSaveEvents({ ctx, signal, userId, events });
+          return true;
+        });
+      const keepGoing = yield* annotationId
+        ? withAnnotationWrite(ctx.deps, { userId, annotationId }, (rows) => {
+            if (rows[0]?.id === request.id) {
+              if (rows[0].attemptCount !== request.attemptCount)
+                return Effect.succeed(true);
+              return Effect.gen(function* () {
+                for (const older of rows.slice(1)) {
+                  yield* storage.saveOutbox.deleteSaveRequest(older.id, true);
+                }
+                return yield* replay();
+              });
+            }
+            return storage.saveOutbox
+              .deleteSaveRequest(request.id, true)
+              .pipe(Effect.as(true));
+          })
+        : replay();
+      if (!keepGoing) break;
     }
     if (requests.length) {
       yield* publishSaveEvents({

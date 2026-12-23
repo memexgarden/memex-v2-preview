@@ -432,6 +432,9 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   updateSelector(params: { selector: SelectorEntity }): Promise<void>;
   saveContentEntity(entity: ContentEntity): Promise<SavedContentEntityWithJob>;
   saveAnnotationWithRelationships(params: {
+    expectedUserId?: string;
+    draftSavedAt?: number;
+    retrySavedAt?: number;
     annotationId: string;
     annotationMetadata: Record<string, unknown>;
     relatedContentIds?: string[];

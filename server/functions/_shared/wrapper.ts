@@ -5,7 +5,7 @@ import type { WrapperOptions } from "./wrapper-options.ts";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client.ts";
-import { createObjectStorageService } from "~/features/core/live/object-storage.ts";
+import { createObjectStorageAccess } from "~/features/core/live/object-storage.ts";
 import type { Database as EdgeDatabase } from "@app/common/features/core/database/database.types.ts";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config.ts";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types.ts";
@@ -246,9 +246,9 @@ function createEdgeRuntimeDeps({
     localPublicImageFunctionBaseUrl: apiUrl,
   });
   const getServerTimestamp = () => Date.now();
-  const objectStorage = createObjectStorageService(fetch);
+  const objects = createObjectStorageAccess(fetch);
   const createStorage = (client: SupabaseClient<EdgeDatabase>) =>
-    createEdgeStorage(client, objectStorage, getServerTimestamp);
+    createEdgeStorage(client, objects, getServerTimestamp);
   const storage = createStorage(db);
 
   return createServices({ fixtureBundleId, db }).then((edgeServices) => {
@@ -365,9 +365,11 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
       > = (name, input, invokeOptions) =>
         invokeHostedFunction({
           name,
-          owner: shouldCancelHandlerOnDisconnect(request, options)
-            ? request.signal
-            : undefined,
+          owner:
+            invokeOptions?.signal ??
+            (shouldCancelHandlerOnDisconnect(request, options)
+              ? request.signal
+              : undefined),
           invoke: () =>
             services.cloudFunctions.invoke(name, input, {
               headers: getForwardedFunctionInvokeHeaders({

@@ -16,6 +16,7 @@ import { ThreadHistoryPlugin } from "@/features/ai-chat/ui/thread-history-plugin
 import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
 import { setupStorage } from "@/features/core/live/storage";
@@ -306,7 +307,13 @@ function setupHarness(mode: "direct" | "extension" = "direct") {
     storage: setupStorage({ database: createDatabaseService(db) }),
     ...rpc,
   };
-  const pageInteractions = createPageInteractionsBackground(deps);
+  const pageInteractions = createPageInteractionsBackground({
+    ...deps,
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
+  });
   const aiChat = new AgentChatBackgroundLogic({
     ...deps,
     preferencesStorage: new AgentChatPreferencesStorage({

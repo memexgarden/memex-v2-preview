@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -16,12 +17,23 @@ function getWritableSelectedSharedReferenceCacheKey(
     : undefined;
 }
 
+function isSamePage(saved: ContentEntity, current: ContentEntity | null) {
+  return (
+    current != null &&
+    (current.id === saved.id ||
+      (saved.external_id != null && current.external_id === saved.external_id))
+  );
+}
+
+const submit = <A>(write: () => Promise<A>) =>
+  Effect.tryPromise({ try: write, catch: (error) => error });
+
 /**
  * Saves the content of the active editor as a new or edited note: as a
  * reply of an annotation, into the writable shared source, or as the
  * user's own note. Returns the note id, or nothing when no note is saved.
  */
-export async function saveNotesListNote(
+export function saveNotesListNote(
   core: Pick<
     NotesListOperationCore,
     | "deps"
@@ -34,145 +46,180 @@ export async function saveNotesListNote(
     | "getWritableSelectedSharedResourceId"
     | "getSelectedReferenceCacheKey"
     | "setEditMode"
+    | "sharedSourceSelection"
+    | "selectSource"
   >,
   props: {
     id?: string;
     onNewNoteId?: (noteId: AnnotationEntity["id"]) => void;
     saveAsPrivate?: boolean;
   },
-): Promise<AnnotationEntity["id"] | undefined> {
-  const contentEntity = core.resolveContentEntity(
-    core.getInputs().contentEntityId,
-  );
-
+): Effect.Effect<AnnotationEntity["id"] | undefined, unknown> {
+  const submittedContentId = core.getInputs().contentEntityId;
+  const choiceAtSubmit = core.sharedSourceSelection.readerChoice;
+  const contentEntity = core.resolveContentEntity(submittedContentId);
   if (!contentEntity) {
-    throw new Error("No content data found");
+    return Effect.fail(new Error("No content data found"));
   }
 
-  const exists =
-    (contentEntity as ContentEntity & { unsaved?: boolean }).unsaved === false;
+  return Effect.gen(function* () {
+    const signal = core.getSignal();
 
-  if (contentEntity.type === "web" && !exists) {
-    const isAllowed = core.deps.globalLogic.isActionAllowed({
-      showPricingModal: true,
-    });
-    if (!isAllowed) {
-      return;
+    const exists =
+      (contentEntity as ContentEntity & { unsaved?: boolean }).unsaved ===
+      false;
+
+    if (contentEntity.type === "web" && !exists) {
+      const isAllowed = core.deps.globalLogic.isActionAllowed({
+        showPricingModal: true,
+      });
+      if (!isAllowed) {
+        return;
+      }
     }
-  }
-  const selectedSharedResourceIdForSave =
-    contentEntity.type === "annotation"
-      ? undefined
-      : core.getSelectedSharedResourceId();
-  const selectedSharedSourceForSave =
-    selectedSharedResourceIdForSave != null
-      ? core.getSelectedSharedNoteSource()
-      : undefined;
-  const shouldSaveLocallyFromReadOnlySharedSource =
-    selectedSharedResourceIdForSave != null &&
-    selectedSharedSourceForSave?.currentUserRole === "viewer";
-  if (shouldSaveLocallyFromReadOnlySharedSource) {
-    core.setState({
-      selectedSource: { type: "my" },
-      selectedSharedSourceNotesLoadState: "pristine",
-    });
-  }
-  const sharedResourceIdForSave =
-    shouldSaveLocallyFromReadOnlySharedSource ||
-    contentEntity.type === "annotation"
-      ? undefined
-      : core.getWritableSelectedSharedResourceId();
-  const sharedReferenceCacheKeyForSave =
-    contentEntity.type === "annotation"
-      ? undefined
-      : getWritableSelectedSharedReferenceCacheKey(core);
-  const referenceCacheKeyForSave =
-    contentEntity.type === "annotation"
-      ? contentEntity.id
-      : sharedReferenceCacheKeyForSave != null
-        ? sharedReferenceCacheKeyForSave
+    const selectedSharedResourceIdForSave =
+      contentEntity.type === "annotation"
+        ? undefined
+        : core.getSelectedSharedResourceId();
+    const selectedSharedSourceForSave =
+      selectedSharedResourceIdForSave != null
+        ? core.getSelectedSharedNoteSource()
         : undefined;
-  let existingId: string | undefined;
-  let noteId = props.id;
-  if (props.id) {
-    core.setEditMode(props.id, "view");
-    existingId = core.deps.globalLogic.state.contentEntities?.[props.id]?.id;
-  } else {
-    noteId = await core.deps.globalLogic.generateContentId("annotation");
-    props.onNewNoteId?.(noteId);
-  }
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note save reads the editor content also after the notes list closes.
-  const activeEditorId = core.deps.globalLogic.getActiveEditor();
-  const content = activeEditorId?.getEditorJSONState();
-  const isEmpty = activeEditorId?.isEmpty();
-  if (isEmpty) {
-    return;
-  }
-  if (!content) {
-    return;
-  }
-
-  if (activeEditorId?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
-    activeEditorId?.clearContent();
-  }
-
-  const isAnnotationReply = contentEntity.type === "annotation";
-
-  if (isAnnotationReply) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
-    await core.deps.globalLogic.saveNoteToPage(
-      content,
-      contentEntity.id,
-      noteId,
-      !!existingId,
-      {
-        referenceCacheKey: referenceCacheKeyForSave,
-        skipAutoSourceReference: true,
-        ...(props.saveAsPrivate === true ? { private: true } : {}),
-      },
-    );
-  } else if (
-    sharedResourceIdForSave != null ||
-    referenceCacheKeyForSave != null
-  ) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
-    await core.deps.globalLogic.saveNoteToPage(
-      content,
-      contentEntity.id,
-      noteId,
-      !!existingId,
-      {
-        sharedResourceId: sharedResourceIdForSave,
-        referenceCacheKey: referenceCacheKeyForSave,
-        ...(props.saveAsPrivate === true ? { private: true } : {}),
-      },
-    );
-    if (sharedResourceIdForSave != null) {
+    const shouldSaveLocallyFromReadOnlySharedSource =
+      selectedSharedResourceIdForSave != null &&
+      selectedSharedSourceForSave?.currentUserRole === "viewer";
+    if (shouldSaveLocallyFromReadOnlySharedSource) {
       core.setState({
-        selectedSource: {
-          type: "sharedResource",
-          sharedResourceId: sharedResourceIdForSave,
-        },
+        selectedSource: { type: "my" },
+        selectedSharedSourceNotesLoadState: "pristine",
       });
     }
-  } else {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
-    await core.deps.globalLogic.saveNoteToPage(
-      content,
-      contentEntity.id,
-      noteId,
-      !!existingId,
-      props.saveAsPrivate === true ? { private: true } : undefined,
-    );
-  }
-  if (core.getSignal().aborted) return noteId;
-  core.deps.globalLogic.setActiveEditorId(null);
+    const sharedResourceIdForSave =
+      shouldSaveLocallyFromReadOnlySharedSource ||
+      contentEntity.type === "annotation"
+        ? undefined
+        : core.getWritableSelectedSharedResourceId();
+    const sharedReferenceCacheKeyForSave =
+      contentEntity.type === "annotation"
+        ? undefined
+        : getWritableSelectedSharedReferenceCacheKey(core);
+    const referenceCacheKeyForSave =
+      contentEntity.type === "annotation"
+        ? contentEntity.id
+        : sharedReferenceCacheKeyForSave != null
+          ? sharedReferenceCacheKeyForSave
+          : undefined;
+    let existingId: string | undefined;
+    let noteId = props.id;
+    if (props.id) {
+      core.setEditMode(props.id, "view");
+      existingId = core.deps.globalLogic.state.contentEntities?.[props.id]?.id;
+    } else {
+      noteId = yield* submit(() =>
+        core.deps.globalLogic.generateContentId("annotation"),
+      );
+      props.onNewNoteId?.(noteId);
+    }
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note save reads the editor content also after the notes list closes.
+    const activeEditorId = core.deps.globalLogic.getActiveEditor();
+    const content = activeEditorId?.getEditorJSONState();
+    const isEmpty = activeEditorId?.isEmpty();
+    if (isEmpty) {
+      return;
+    }
+    if (!content) {
+      return;
+    }
 
-  const editor = core.deps.globalLogic.getEditor(DEFAULT_NOTES_EDITOR_ID);
-  if (editor) {
-    editor.focus();
-  }
-  return noteId;
+    if (activeEditorId?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
+      activeEditorId?.clearContent();
+    }
+
+    const isAnnotationReply = contentEntity.type === "annotation";
+
+    if (isAnnotationReply) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
+      yield* submit(() =>
+        core.deps.globalLogic.saveNoteToPage(
+          content,
+          contentEntity.id,
+          noteId,
+          !!existingId,
+          {
+            referenceCacheKey: referenceCacheKeyForSave,
+            skipAutoSourceReference: true,
+            ...(props.saveAsPrivate === true ? { private: true } : {}),
+          },
+        ),
+      );
+    } else if (
+      sharedResourceIdForSave != null ||
+      referenceCacheKeyForSave != null
+    ) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
+      yield* submit(() =>
+        core.deps.globalLogic.saveNoteToPage(
+          content,
+          contentEntity.id,
+          noteId,
+          !!existingId,
+          {
+            sharedResourceId: sharedResourceIdForSave,
+            referenceCacheKey: referenceCacheKeyForSave,
+            ...(props.saveAsPrivate === true ? { private: true } : {}),
+          },
+        ),
+      );
+    } else {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
+      yield* submit(() =>
+        core.deps.globalLogic.saveNoteToPage(
+          content,
+          contentEntity.id,
+          noteId,
+          !!existingId,
+          props.saveAsPrivate === true ? { private: true } : undefined,
+        ),
+      );
+    }
+    // The reader can open other content or restart the list while the save runs.
+    if (signal.aborted) return noteId;
+    const currentId = core.getInputs().contentEntityId;
+    if (currentId !== submittedContentId) {
+      const current = core.resolveContentEntity(currentId);
+      if (!isSamePage(contentEntity, current)) return noteId;
+      // The first save can give the page a new ID, which resets the selection.
+      const { readerChoice } = core.sharedSourceSelection;
+      if (
+        readerChoice !== choiceAtSubmit &&
+        readerChoice?.contentEntityId === submittedContentId
+      ) {
+        // The load shows its own error, and the saved note does not wait for it.
+        yield* Effect.forkDetach(
+          Effect.promise(() => core.selectSource(readerChoice.source)),
+          { startImmediately: true },
+        );
+        if (signal.aborted) return noteId;
+      } else if (
+        sharedResourceIdForSave != null &&
+        readerChoice?.contentEntityId !== currentId
+      ) {
+        core.setState({
+          selectedSource: {
+            type: "sharedResource",
+            sharedResourceId: sharedResourceIdForSave,
+          },
+        });
+      }
+    }
+    core.deps.globalLogic.setActiveEditorId(null);
+
+    const editor = core.deps.globalLogic.getEditor(DEFAULT_NOTES_EDITOR_ID);
+    if (editor) {
+      editor.focus();
+    }
+    return noteId;
+  });
 }
 
 /**

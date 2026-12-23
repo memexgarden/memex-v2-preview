@@ -10,11 +10,11 @@ export class TestAudioExtractionService implements AudioExtractionServiceInterfa
     this.serverTranscriptionUrl = url;
   }
 
-  async getServerTranscriptionUrl(
+  getServerTranscriptionUrl(
     _videoElement: HTMLVideoElement,
     _metadata?: VideoMetadata,
-  ): Promise<string | null> {
-    return this.serverTranscriptionUrl;
+  ): Effect.Effect<string | null, unknown> {
+    return Effect.sync(() => this.serverTranscriptionUrl);
   }
 
   private extractionResult: {

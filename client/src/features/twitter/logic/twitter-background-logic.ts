@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import {
   TwitterBackgroundRemoteInterface,
@@ -28,30 +30,44 @@ export class TwitterBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  async fetchTweetById(tweetId: string): Promise<TweetContentEntity | null> {
-    const id = tweetId.trim();
+  fetchTweetById(tweetId: string): Promise<TweetContentEntity | null> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.fetchTweetByIdEffect(tweetId.trim()), signal),
+    );
+  }
 
-    const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
-    if (!userId) {
-      return null;
-    }
+  private fetchTweetByIdEffect(
+    tweetId: string,
+  ): Effect.Effect<TweetContentEntity | null, unknown> {
+    const { services, storage } = this.deps;
+    return Effect.gen(function* () {
+      const user = yield* Effect.tryPromise({
+        try: () => services.auth.getCurrentUser(),
+        catch: (error) => error,
+      });
+      const userId = user?.uid;
+      if (!userId) {
+        return null;
+      }
 
-    const cached =
-      (await this.deps.storage.pageInteractions.getContentEntityByExternalId(
-        id,
-        userId,
-      )) as TweetContentEntity | null;
-    if (cached) {
-      return cached;
-    }
+      const saved = yield* Effect.tryPromise({
+        try: () =>
+          storage.pageInteractions.getContentEntityByExternalId(
+            tweetId,
+            userId,
+          ),
+        catch: (error) => error,
+      });
+      if (saved) {
+        return saved as TweetContentEntity;
+      }
 
-    const result = await this.deps.services.cloudFunctions.fetchTweet({
-      tweetId: id,
+      // The server saves the post in this call, so a submitted call finishes.
+      const tweet = yield* Effect.tryPromise({
+        try: () => services.cloudFunctions.fetchTweet({ tweetId }),
+        catch: (error) => error,
+      });
+      return tweet || null;
     });
-    if (result) {
-      return result;
-    }
-
-    return null;
   }
 }

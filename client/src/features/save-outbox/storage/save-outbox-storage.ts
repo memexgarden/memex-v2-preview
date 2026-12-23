@@ -8,6 +8,16 @@ import type {
 
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+function annotationIdOf(row: QueuedSaveRequest) {
+  if (row.functionName !== "save-content-entity" || !("data" in row.payload))
+    return;
+  const { data } = row.payload;
+  return "type" in data && data.type === "annotation" ? data.id : undefined;
+}
+
 export class SaveOutboxStorage implements SaveOutboxStorageInterface {
   private dbName = "save-outbox";
   private storeName = "queued-save-requests";
@@ -61,45 +71,101 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     });
   }
 
-  async enqueueSaveRequest(
-    params: EnqueueSaveRequestParams,
-  ): Promise<QueuedSaveRequest> {
-    const { now, ...operation } = params;
-    const request: QueuedSaveRequest = {
-      ...operation,
-      // A reference image is content-addressed. A repeat failure should
-      // refresh its bytes, never enqueue a second copy of the same asset.
-      id:
-        operation.functionName === "upload-image"
-          ? JSON.stringify([
-              operation.publicOrigin,
-              operation.userId,
-              operation.functionName,
-              operation.payload.id,
-            ])
-          : generateUUID(),
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const db = await this.getDB();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(this.storeName, "readwrite");
-      const store = transaction.objectStore(this.storeName);
-      store.put(request);
-
-      transaction.oncomplete = () => {
-        resolve();
-      };
-
-      transaction.onabort = () => {
-        reject(
-          transaction.error ?? new Error("Save outbox transaction was aborted"),
-        );
-      };
+  /** Runs one transaction. A thrown or aborted transaction is a failure. */
+  private transact<A>(
+    mode: IDBTransactionMode,
+    run: (store: IDBObjectStore) => () => A,
+  ): Effect.Effect<A, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const db = yield* attempt(() => this.getDB());
+      return yield* attempt(
+        () =>
+          new Promise<A>((resolve, reject) => {
+            const transaction = db.transaction(this.storeName, mode);
+            const read = run(transaction.objectStore(this.storeName));
+            transaction.oncomplete = () => resolve(read());
+            transaction.onabort = () =>
+              reject(
+                transaction.error ??
+                  new Error("Save outbox transaction was aborted"),
+              );
+          }),
+      );
     });
+  }
 
-    return request;
+  private logFailure(message: string, throwOnError: boolean) {
+    return Effect.catch((error: unknown) =>
+      throwOnError
+        ? Effect.fail(error)
+        : Effect.sync(() => {
+            if (!this.isIndexedDBUnavailableError(error))
+              console.error(message, error);
+          }),
+    );
+  }
+
+  enqueueSaveRequest(
+    params: EnqueueSaveRequestParams,
+  ): Effect.Effect<QueuedSaveRequest, unknown> {
+    return Effect.suspend(() => {
+      const { now, ...operation } = params;
+      const request: QueuedSaveRequest = {
+        ...operation,
+        // A reference image is content-addressed. A repeat failure should
+        // refresh its bytes, never enqueue a second copy of the same asset.
+        id:
+          operation.functionName === "upload-image"
+            ? JSON.stringify([
+                operation.publicOrigin,
+                operation.userId,
+                operation.functionName,
+                operation.payload.id,
+              ])
+            : generateUUID(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      return this.transact("readwrite", (store) => {
+        const annotationId = annotationIdOf(request);
+        if (annotationId) {
+          // Retire the old revision in the same transaction as its replacement.
+          const read = store.index("userId").getAll(request.userId);
+          read.onsuccess = () => {
+            for (const row of read.result as QueuedSaveRequest[]) {
+              if (
+                (row.publicOrigin == null ||
+                  row.publicOrigin === request.publicOrigin) &&
+                annotationIdOf(row) === annotationId
+              )
+                store.delete(row.id);
+            }
+            store.put(request);
+          };
+        } else store.put(request);
+        return () => request;
+      });
+    });
+  }
+
+  listAnnotationRequests(
+    params: Parameters<SaveOutboxStorageInterface["listAnnotationRequests"]>[0],
+  ): Effect.Effect<QueuedSaveRequest[], unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.getIndexedDB()) return Effect.succeed([]);
+      return this.transact("readonly", (store) => {
+        const read = store.index("userId").getAll(params.userId);
+        return () =>
+          (read.result as QueuedSaveRequest[])
+            .filter(
+              (row) =>
+                (row.publicOrigin == null ||
+                  row.publicOrigin === params.publicOrigin) &&
+                annotationIdOf(row) === params.annotationId,
+            )
+            .sort((a, b) => b.createdAt - a.createdAt);
+      });
+    });
   }
 
   async listDueSaveRequests(
@@ -138,110 +204,72 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     }
   }
 
-  async markSaveRequestFailed(
+  markSaveRequestFailed(
     params: Parameters<SaveOutboxStorageInterface["markSaveRequestFailed"]>[0],
-  ): Promise<void> {
-    try {
-      const db = await this.getDB();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const getRequest = store.get(params.id);
-
-        getRequest.onsuccess = () => {
-          const existing = getRequest.result as QueuedSaveRequest | undefined;
-          if (!existing) {
-            resolve();
-            return;
-          }
-
-          if (
-            existing.functionName === "save-content-entity" &&
-            params.payload
-          ) {
-            existing.payload = params.payload;
-          }
-          store.put({
-            ...existing,
-            attemptCount: existing.attemptCount + 1,
-            updatedAt: params.now,
-            nextRetryAt: params.nextRetryAt,
-            lastErrorMessage: params.errorMessage,
-          } satisfies QueuedSaveRequest);
-        };
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = () => {
-          reject(transaction.error);
-        };
-      });
-    } catch (error) {
-      if (!this.isIndexedDBUnavailableError(error)) {
-        console.error("Failed to update queued save request:", error);
-      }
-    }
+  ): Effect.Effect<void, unknown> {
+    return this.transact("readwrite", (store) => {
+      const read = store.get(params.id);
+      read.onsuccess = () => {
+        const existing = read.result as QueuedSaveRequest | undefined;
+        if (!existing) return;
+        if (existing.functionName === "save-content-entity" && params.payload) {
+          existing.payload = params.payload;
+        }
+        store.put({
+          ...existing,
+          attemptCount: existing.attemptCount + 1,
+          updatedAt: params.now,
+          nextRetryAt: params.nextRetryAt,
+          lastErrorMessage: params.errorMessage,
+        } satisfies QueuedSaveRequest);
+      };
+      return () => undefined;
+    }).pipe(
+      this.logFailure(
+        "Failed to update queued save request:",
+        params.throwOnError ?? false,
+      ),
+    );
   }
 
-  async deleteSaveRequest(id: string): Promise<void> {
-    try {
-      const db = await this.getDB();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        store.delete(id);
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = () => {
-          reject(transaction.error);
-        };
-      });
-    } catch (error) {
-      if (!this.isIndexedDBUnavailableError(error)) {
-        console.error("Failed to delete queued save request:", error);
-      }
-    }
+  deleteSaveRequest(
+    id: string,
+    throwOnError = false,
+  ): Effect.Effect<void, unknown> {
+    return this.transact("readwrite", (store) => {
+      store.delete(id);
+      return () => undefined;
+    }).pipe(
+      this.logFailure("Failed to delete queued save request:", throwOnError),
+    );
   }
 
   rewriteContentSaves(
     params: Parameters<SaveOutboxStorageInterface["rewriteContentSaves"]>[0],
-  ): Effect.Effect<void> {
-    return Effect.gen({ self: this }, function* () {
-      if (this.deps.getIndexedDB() == null) return;
-      const db = yield* Effect.promise(() => this.getDB());
-      yield* Effect.promise(
-        () =>
-          new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction(this.storeName, "readwrite");
-            const store = transaction.objectStore(this.storeName);
-            const request = store.index("userId").getAll(params.userId);
-            request.onsuccess = () => {
-              const entries: QueuedSaveRequest[] = request.result;
-              for (const entry of entries) {
-                if (
-                  entry.functionName !== "save-content-entity" ||
-                  (entry.publicOrigin != null &&
-                    entry.publicOrigin !== params.publicOrigin)
-                ) {
-                  continue;
-                }
-                const payload = params.rewrite(entry.payload);
-                if (payload == null) {
-                  store.delete(entry.id);
-                } else if (payload !== entry.payload) {
-                  store.put({ ...entry, payload });
-                }
-              }
-            };
-            transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error);
-          }),
-      );
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.getIndexedDB()) return Effect.void;
+      return this.transact("readwrite", (store) => {
+        const read = store.index("userId").getAll(params.userId);
+        read.onsuccess = () => {
+          for (const entry of read.result as QueuedSaveRequest[]) {
+            if (
+              entry.functionName !== "save-content-entity" ||
+              (entry.publicOrigin != null &&
+                entry.publicOrigin !== params.publicOrigin)
+            ) {
+              continue;
+            }
+            const payload = params.rewrite(entry.payload);
+            if (payload == null) {
+              store.delete(entry.id);
+            } else if (payload !== entry.payload) {
+              store.put({ ...entry, payload });
+            }
+          }
+        };
+        return () => undefined;
+      });
     });
   }
 }

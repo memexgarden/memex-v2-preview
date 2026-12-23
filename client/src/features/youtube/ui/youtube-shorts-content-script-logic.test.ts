@@ -17,6 +17,7 @@ import { TestCloudFunctionsService } from "@/features/cloud-functions/services/t
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { createPageScope } from "@/features/mobile-sidebar-page/utils/page-bridge/page-scope";
@@ -240,7 +241,13 @@ async function setupShortsPage(
   errorHandling.events.listen((event) => {
     capturedErrors.push(event);
   });
-  const pageInteractions = createPageInteractionsBackground(deps);
+  const pageInteractions = createPageInteractionsBackground({
+    ...deps,
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
+  });
   const settings = new SettingsBackgroundLogic({
     ...deps,
     localSettingsStorage: new SettingsLocalStorage({
