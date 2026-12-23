@@ -14,6 +14,10 @@ declare const connect: (getIndexedDB?: () => IDBFactory | undefined) => {
   background: { cleanup(): Promise<void> };
 };
 declare const state: Omit<StoredKindleClippingsImportState, "id">;
+/** The stored rows, read from IndexedDB without the Storage. */
+declare const rows: () => Promise<
+  { id: string; savedAt?: number; startedAt?: number }[]
+>;
 
 let browser: Browser;
 let script: string;
@@ -42,13 +46,25 @@ beforeAll(async () => {
           return { client: createRpcClient(transport), logger, background };
         };
         const state = {
-          savedAt: 1, sourceText: "clippings", filename: null, format: "csv",
+          savedAt: Date.now(), sourceText: "", filename: null, format: "csv",
           shouldEnrich: false, dateFilterFromPreset: "beginning",
           dateFilterToPreset: "today", lastSuccessfulParseAt: null,
           parsed: { books: [], highlights: [], rawBlockCount: 0, parsedBlockCount: 0 }, bookMetadata: [],
           selectedBookKey: null, query: "", notice: null,
         };
-        Object.assign(globalThis, { connect, state });
+        const rows = () => new Promise((resolve, reject) => {
+          const opened = indexedDB.open("kindle-clippings-tool-import-state");
+          opened.onerror = () => reject(opened.error);
+          opened.onsuccess = () => {
+            const query = opened.result.transaction("imports").objectStore("imports").getAll();
+            query.onerror = () => reject(query.error);
+            query.onsuccess = () => {
+              opened.result.close();
+              resolve(query.result);
+            };
+          };
+        });
+        Object.assign(globalThis, { connect, state, rows });
       `,
     },
     tsconfig: new URL("../../../../tsconfig.json", import.meta.url).pathname,
@@ -80,6 +96,7 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
     const { client, logger } = connect();
     await client.kindle.saveLastImportState(state);
     await client.kindle.saveLastManualImportStartedAt(7);
+    const before = await rows();
     const transaction = IDBDatabase.prototype.transaction;
     const aborted: string[] = [];
     const rejected: boolean[] = [];
@@ -108,7 +125,8 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
       aborted,
       rejected,
       errors: logger.entries.length,
-      sourceText: (await client.kindle.getLastImportState())?.sourceText,
+      ids: before.map(({ id }) => id),
+      intact: JSON.stringify(await rows()) === JSON.stringify(before),
       startedAt: await client.kindle.getLastManualImportStartedAt(),
     };
   });
@@ -116,7 +134,8 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
     aborted: ["readonly", "readonly"],
     rejected: [true, true],
     errors: 0,
-    sourceText: "clippings",
+    ids: ["last-import", "last-manual-import-started-at"],
+    intact: true,
     startedAt: 7,
   });
 });
@@ -132,13 +151,14 @@ test("a closed background stops a read and finishes an accepted save", async () 
     const save = client.kindle.saveLastImportState(state);
     await background.cleanup();
     await save;
-    const next = connect();
     return {
       read: await read,
-      sourceText: (await next.client.kindle.getLastImportState())?.sourceText,
+      saved: (await rows()).some(
+        ({ id, savedAt }) => id === "last-import" && savedAt === state.savedAt,
+      ),
     };
   });
-  expect(result).toEqual({ read: "stopped", sourceText: "clippings" });
+  expect(result).toEqual({ read: "stopped", saved: true });
 });
 
 test("a viewer does not wait for a slow parse time read", async () => {
