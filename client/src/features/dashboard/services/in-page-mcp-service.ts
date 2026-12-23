@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ExecuteMemexActionOutput,
   MemexActionId,
@@ -7,6 +8,7 @@ import {
   type WebMcpToolDefinition,
   type WebMcpToolResult,
 } from "@/features/webmcp/services/types";
+import { runPageTool } from "../utils/run-page-tool";
 import type {
   DashboardInPageMcpHandlers,
   InPageMcpServiceDeps,
@@ -49,8 +51,13 @@ const asRecord = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
+type DashboardMcpTarget = Awaited<
+  ReturnType<InPageMcpService["compileTarget"]>
+>;
+
 export class InPageMcpService implements InPageMcpServiceInterface {
   private api: DashboardInPageMcpApi | null = null;
+  private mounted: AbortController | null = null;
 
   constructor(private readonly deps: InPageMcpServiceDeps) {}
 
@@ -72,45 +79,14 @@ export class InPageMcpService implements InPageMcpServiceInterface {
         inputSchema: gateway.jsonSchema,
       }));
 
-    const callTool = async (
-      name: string,
-      args: Record<string, unknown>,
-    ): Promise<WebMcpToolResult> => {
-      const target = await getTarget();
-      // A tool can close the dashboard itself, so check only before it runs.
-      if (this.api !== api) {
-        throw new Error("The Memex dashboard closed before the tool ran");
-      }
-      if (name === "discover_actions") {
-        const request = typeof args.request === "string" ? args.request : "";
-        const maxActions =
-          typeof args.maxActions === "number" ? args.maxActions : undefined;
-        return toWebMcpToolResult({
-          actions: target.discoverActions({
-            request,
-            maxActions,
-          }),
-        });
-      }
-
-      if (name === "read_action" || name === "write_action") {
-        if (typeof args.actionId !== "string") {
-          throw new Error(`${name} requires actionId`);
-        }
-        return toWebMcpToolResult(
-          await target.executeAction(
-            {
-              toolName: name,
-              actionId: args.actionId as MemexActionId,
-              input: asRecord(args.input),
-            },
-            this.deps.handlers,
-          ),
-        );
-      }
-
-      throw new Error(`Unknown dashboard MCP tool: ${name}`);
-    };
+    const mounted = new AbortController();
+    this.mounted = mounted;
+    const callTool = (name: string, args: Record<string, unknown>) =>
+      runPageTool({
+        signal: mounted.signal,
+        load: Effect.tryPromise({ try: getTarget, catch: (error) => error }),
+        execute: (target) => this.executeTool({ target, name, args }),
+      });
 
     const request = async (
       rpcRequest: JsonRpcRequest,
@@ -160,16 +136,15 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       }
     };
 
-    const api: DashboardInPageMcpApi = Object.freeze({
+    this.api = Object.freeze({
       transport: "in-page-json-rpc-2.0" as const,
       lifecycle: "dashboard-mounted" as const,
       request,
     });
-    this.api = api;
     Object.defineProperty(this.deps.window, "memexDashboardMcp", {
       configurable: true,
       enumerable: true,
-      value: api,
+      value: this.api,
       writable: false,
     });
 
@@ -184,12 +159,61 @@ export class InPageMcpService implements InPageMcpServiceInterface {
     ) {
       return [];
     }
+    const api = this.api;
     const toolDefinitions = await getToolDefinitions();
     if (this.api !== api) return [];
     return toolDefinitions.map((tool) => ({
       ...tool,
       execute: (input) => callTool(tool.name, input),
     }));
+  }
+
+  private executeTool({
+    target,
+    name,
+    args,
+  }: {
+    target: DashboardMcpTarget;
+    name: string;
+    args: Record<string, unknown>;
+  }): Effect.Effect<WebMcpToolResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (name === "discover_actions") {
+        const request = typeof args.request === "string" ? args.request : "";
+        const maxActions =
+          typeof args.maxActions === "number" ? args.maxActions : undefined;
+        return toWebMcpToolResult({
+          actions: target.discoverActions({
+            request,
+            maxActions,
+          }),
+        });
+      }
+
+      if (name === "read_action" || name === "write_action") {
+        const { actionId } = args;
+        if (typeof actionId !== "string") {
+          return yield* Effect.fail(new Error(`${name} requires actionId`));
+        }
+        const output = yield* Effect.tryPromise({
+          try: async () =>
+            target.executeAction(
+              {
+                toolName: name,
+                actionId: actionId as MemexActionId,
+                input: asRecord(args.input),
+              },
+              this.deps.handlers,
+            ),
+          catch: (error) => error,
+        });
+        return toWebMcpToolResult(output);
+      }
+
+      return yield* Effect.fail(
+        new Error(`Unknown dashboard MCP tool: ${name}`),
+      );
+    });
   }
 
   private async compileTarget() {
@@ -238,6 +262,8 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       delete scopedWindow.memexDashboardMcp;
     }
     this.api = null;
+    this.mounted?.abort();
+    this.mounted = null;
   }
 
   private readonly handleDocumentRequest = (event: Event): void => {

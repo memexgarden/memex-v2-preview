@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { InPageMcpService } from "./in-page-mcp-service";
 
 interface JsonRpcAnswer {
@@ -16,7 +16,7 @@ async function setup() {
     openSettings: vi.fn(() => ({ visibleSurface: "settings" })),
   };
   const service = new InPageMcpService({ document, window, handlers });
-  await service.mount();
+  const tools = await service.mount();
   const { memexDashboardMcp } = window as unknown as {
     memexDashboardMcp: { request(request: unknown): Promise<JsonRpcAnswer> };
   };
@@ -30,7 +30,7 @@ async function setup() {
         arguments: { actionId: "dashboard.open_settings", input: {} },
       },
     });
-  return { service, handlers, openSettings };
+  return { service, handlers, openSettings, tools };
 }
 
 it("does not run a tool whose dashboard closed while the tools loaded", async () => {
@@ -57,4 +57,22 @@ it("reports the success of a tool that closes the dashboard", async () => {
     status: "completed",
     output: { visibleSurface: "settings" },
   });
+});
+
+it("refuses a tool that the browser still holds after the close", async () => {
+  Object.defineProperty(document, "modelContext", {
+    configurable: true,
+    value: {},
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(document, "modelContext");
+  });
+  const { service, handlers, tools } = await setup();
+  const readAction = tools.find(({ name }) => name === "read_action");
+  service.unmount();
+
+  await expect(
+    readAction?.execute({ actionId: "dashboard.open_settings", input: {} }),
+  ).rejects.toThrow("The Memex dashboard closed before the tool ran");
+  expect(handlers.openSettings).not.toHaveBeenCalled();
 });
