@@ -250,7 +250,6 @@ async function runScenario<
     coordinator["runEffect"](
       { execution, session, authority: new AbortController() },
       async () => undefined,
-      () => undefined,
     ),
   );
   await processStarted;
