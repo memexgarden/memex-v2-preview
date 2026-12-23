@@ -38,6 +38,15 @@
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
+        // `check-coss.ts` and `check-vendor.ts` tell the person to run these.
+        "scripts/install-coss.ts",
+        "scripts/install-vendor.ts",
+        // `.agents/core/development/optional-feature.md` gives its commands.
+        "scripts/optional-feature.ts",
+        // `scripts/instructions.test.ts` copies both files and runs the first,
+        // which starts the second by path.
+        "scripts/instructions.mjs",
+        "scripts/change.mjs",
         // Other scripts start these by path.
         "lint/run-oxlint.ts",
         "scripts/build-tools/sign-self-hosted-document.mjs",
@@ -180,6 +189,14 @@
     },
   },
   "ignoreIssues": {
+    // The template owns these files. Its own tests, scripts and app shell use
+    // the exports, and Memex does not have those callers.
+    "client/src/features/core/logic/keep-unchanged.ts": ["exports"],
+    "client/src/features/core/ui/global-logic-provider.tsx": ["exports"],
+    "scripts/agent-review-fixtures.ts": ["exports"],
+    "scripts/agent-review-local-fixture.ts": ["exports"],
+    "scripts/pr-ship-fixture.ts": ["exports"],
+    "scripts/ui-screens-store.ts": ["exports"],
     // The test gives import and require calls to the plugin as strings.
     "client/build-config/in-page-runtimes/mobile-chunk-loader-plugin.test.ts": [
       "unresolved",

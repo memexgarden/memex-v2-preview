@@ -45,12 +45,6 @@
         "client/src/features/core/live/setup-onboarding-offer.ts": {}
       }
     },
-    "client/src/features/core/logic/keep-unchanged.ts": {
-      "exports": {
-        "mergeById": {},
-        "removeIds": {}
-      }
-    },
     "client/src/features/core/ui/components/feature-flag/index.tsx": {
       "exports": {
         "FeatureFlagGate": {},
@@ -63,12 +57,6 @@
     "client/src/features/core/ui/error-fallbacks.tsx": {
       "files": {
         "client/src/features/core/ui/error-fallbacks.tsx": {}
-      }
-    },
-    "client/src/features/core/ui/global-logic-provider.tsx": {
-      "exports": {
-        "useGlobalPlugin": {},
-        "useResetGlobalData": {}
       }
     },
     "client/src/features/core/ui/keep-alive-outlet.tsx": {
@@ -432,35 +420,6 @@
         "supabase": {}
       }
     },
-    "scripts/agent-review-fixtures.ts": {
-      "exports": {
-        "EVENTS": {},
-        "ISSUE_URL": {},
-        "MASTER_GET": {},
-        "MASTER_PATCH": {},
-        "MASTER_URL": {},
-        "NOT_SET_UP": {},
-        "POSTED": {},
-        "PROJECT_RULES": {},
-        "REVIEW_POST": {},
-        "SUMMARY_URL": {},
-        "decode": {},
-        "earlierOf": {},
-        "editsAnswer": {},
-        "encode": {},
-        "inputOf": {},
-        "scriptFiles": {},
-        "versions": {}
-      }
-    },
-    "scripts/agent-review-local-fixture.ts": {
-      "exports": {
-        "LOGIN": {},
-        "PULLS": {},
-        "callOf": {},
-        "pullAnswer": {}
-      }
-    },
     "scripts/agent-review-script-findings.ts": {
       "exports": {
         "decisionFiles": {},
@@ -471,11 +430,6 @@
     "scripts/black-box-report-snapshot.ts": {
       "types": {
         "FailedTest": {}
-      }
-    },
-    "scripts/change.mjs": {
-      "files": {
-        "scripts/change.mjs": {}
       }
     },
     "scripts/check-react-compiler.ts": {
@@ -503,36 +457,6 @@
         "chokidar": {}
       }
     },
-    "scripts/e2e-mutate.ts": {
-      "files": {
-        "scripts/e2e-mutate.ts": {}
-      }
-    },
-    "scripts/e2e-proof.ts": {
-      "files": {
-        "scripts/e2e-proof.ts": {}
-      }
-    },
-    "scripts/install-coss.ts": {
-      "files": {
-        "scripts/install-coss.ts": {}
-      }
-    },
-    "scripts/install-vendor.ts": {
-      "files": {
-        "scripts/install-vendor.ts": {}
-      }
-    },
-    "scripts/instructions.mjs": {
-      "files": {
-        "scripts/instructions.mjs": {}
-      }
-    },
-    "scripts/optional-feature.ts": {
-      "files": {
-        "scripts/optional-feature.ts": {}
-      }
-    },
     "scripts/pr-ready-checks.ts": {
       "exports": {
         "changedFilesFromMain": {},
@@ -544,12 +468,6 @@
         "LocalCiPlan": {},
         "PlannedCommand": {},
         "SkippedJob": {}
-      }
-    },
-    "scripts/pr-ship-fixture.ts": {
-      "exports": {
-        "BODY": {},
-        "TITLE": {}
       }
     },
     "scripts/release-check.ts": {
@@ -582,17 +500,6 @@
       "types": {
         "CommitConflicts": {},
         "SkippedCommit": {}
-      }
-    },
-    "scripts/ui-registry.ts": {
-      "exports": {
-        "licenseUrl": {}
-      }
-    },
-    "scripts/ui-screens-store.ts": {
-      "exports": {
-        "containsCommit": {},
-        "pruneStores": {}
       }
     },
     "scripts/verify-publication.ts": {
