@@ -9,6 +9,10 @@ import type {
 
 const SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY =
   "dashboardSaveContentBulkImportProgressJobs:v1";
+function progressKey(userId?: string): string {
+  return `${SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY}:${userId ?? "signed-out"}`;
+}
+
 const ASK_AI_DEBUG_STORAGE_KEY = "__MEMEX_DEBUG_ASK_AI";
 const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
   "memex-unsaved-annotation-saves-v1";
@@ -27,26 +31,32 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     private readonly deps: { storage: BrowserStorageArea; locks: LockManager },
   ) {}
 
-  getSaveContentBulkImportProgressCache(): Promise<unknown> {
-    return this.deps.storage
-      .get(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY)
-      .then(
-        (values) => values[SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY] ?? null,
-      );
+  getSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<unknown, unknown> {
+    const { storage } = this.deps;
+    const key = progressKey(userId);
+    // Old versions stored the progress without an account, so no account gets it.
+    const oldKey = SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY;
+    return Effect.gen(function* () {
+      const values = yield* attempt(() => storage.get([key, oldKey]));
+      if (values[oldKey] != null) yield* attempt(() => storage.remove(oldKey));
+      return values[key] ?? null;
+    });
   }
 
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
-  ): Promise<void> {
-    return this.deps.storage.set({
-      [SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY]: value,
-    });
+  ): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      this.deps.storage.set({ [progressKey(value.userId)]: value }),
+    );
   }
 
-  clearSaveContentBulkImportProgressCache(): Promise<void> {
-    return this.deps.storage.remove(
-      SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY,
-    );
+  clearSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<void, unknown> {
+    return attempt(() => this.deps.storage.remove(progressKey(userId)));
   }
 
   async getAskAiDebugPreference(): Promise<boolean> {

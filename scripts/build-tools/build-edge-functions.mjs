@@ -12,6 +12,7 @@ import {
   routeEntrypoint,
   routeEntrySource,
 } from "../edge-functions/entrypoint.mjs";
+import { npmDependency } from "../edge-functions/runtime-dependencies.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -89,17 +90,41 @@ for (const name of requested) {
   if (!Object.hasOwn(configuredFunctions, name))
     throw new Error(`Unknown cloud function: ${name}`);
 }
-const compiler = new EdgeDependencyCompiler({ root, functionsRoot, entries });
+let compiler = new EdgeDependencyCompiler({ root, functionsRoot, entries });
 // Pins the npm specifiers that the Node functions build resolves.
 const importMap = JSON.parse(
   await readFile(path.join(functionsRoot, "import-map.json"), "utf8"),
 ).imports;
 const summaries = [];
-// esbuild compiles in its own process, so several functions compile at once.
-const compileConcurrency = 8;
-async function compileEntry(entry) {
+// esbuild uses several cores for one function, so a few at once are enough.
+const compileConcurrency = 4;
+const escapePattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// tsconfig.json maps these two. esbuild resolves them itself, because a
+// callback for each application import takes longer than the bundling.
+const packageFilter =
+  /^(?:[^./~@]|~[^/]|@(?:[^a]|a[^p]|ap[^p]|app[^/]|app\/[^c]))/;
+const installedVersions = new Map();
+function installedVersion(packageName) {
+  if (!installedVersions.has(packageName))
+    installedVersions.set(
+      packageName,
+      readFile(
+        path.join(root, "node_modules", packageName, "package.json"),
+        "utf8",
+      ).then((text) => JSON.parse(text).version),
+    );
+  return installedVersions.get(packageName);
+}
+async function compileEntry({ entry, profile, templates }) {
   const name = path.basename(path.dirname(entry));
-  const profile = compiler.analyze(entry);
+  // The npm specifiers behind each package import in the output.
+  const specifiers = new Map();
+  const external = (specifier) => {
+    const { path: importPath } = npmDependency(specifier);
+    const known = specifiers.get(importPath) ?? new Set();
+    specifiers.set(importPath, known.add(specifier));
+    return { path: importPath, external: true };
+  };
   let specialize = true;
   const options = {
     absWorkingDir: root,
@@ -115,6 +140,7 @@ async function compileEntry(entry) {
     treeShaking: true,
     minifySyntax: true,
     minifyWhitespace: !local,
+    charset: "utf8",
     minifyIdentifiers: !local,
     keepNames: !local,
     define: {
@@ -130,47 +156,41 @@ async function compileEntry(entry) {
       {
         name: "edge-dependency-profile",
         setup(plugin) {
-          plugin.onLoad({ filter: /\.ts$/ }, (args) => {
-            if (!specialize) return undefined;
-            const kind = Object.keys(compiler.sources).find(
-              (key) => compiler.sources[key].fileName === args.path,
-            );
-            if (!kind) return undefined;
-            return {
-              contents: compiler.specialize(kind, profile),
-              loader: "ts",
-              resolveDir: path.dirname(args.path),
-            };
-          });
-          plugin.onResolve(
-            { filter: /^(?:npm:)?@supabase\/supabase-js(?:@2)?$/ },
-            () => ({ path: databaseClientPackage, external: true }),
+          const templatePattern = [...templates.keys()]
+            .map(escapePattern)
+            .join("|");
+          plugin.onLoad(
+            { filter: new RegExp(`^(?:${templatePattern})$`) },
+            (args) =>
+              specialize
+                ? {
+                    contents: templates.get(args.path),
+                    loader: "ts",
+                    resolveDir: path.dirname(args.path),
+                  }
+                : undefined,
           );
-          plugin.onResolve(
-            { filter: /^(node:|npm:|jsr:|https?:)/ },
-            (args) => ({ path: args.path, external: true }),
-          );
-          plugin.onResolve({ filter: /^[^./]/ }, async (args) => {
+          plugin.onResolve({ filter: packageFilter }, async (args) => {
+            if (args.kind === "entry-point") return undefined;
+            if (/^(?:npm:)?@supabase\/supabase-js(?:@2)?$/.test(args.path))
+              return external(databaseClientPackage);
+            if (args.path.startsWith("npm:")) return external(args.path);
+            if (args.path.startsWith("node:"))
+              return { path: args.path, external: true };
+            if (/^(?:jsr:|https?:)/.test(args.path))
+              throw new Error("Unresolved external dependency: " + args.path);
             const mapped = importMap[args.path];
-            if (mapped && /^(npm:|jsr:|https?:)/.test(mapped))
-              return { path: mapped, external: true };
-            if (/^(?:~|@app\/common)\//.test(args.path)) return undefined;
+            if (mapped?.startsWith("npm:")) return external(mapped);
             const packageName = args.path.startsWith("@")
               ? args.path.split("/").slice(0, 2).join("/")
               : args.path.split("/")[0];
-            // Existing installed packages are pinned in emitted npm
-            // specifiers. A missing package remains a build error.
-            const installed = JSON.parse(
-              await readFile(
-                path.join(root, "node_modules", packageName, "package.json"),
-                "utf8",
-              ),
-            );
+            // dependencies.json pins the installed version. A missing package
+            // remains a build error.
+            const version = await installedVersion(packageName);
             require.resolve(args.path);
-            return {
-              path: `npm:${packageName}@${installed.version}${args.path.slice(packageName.length)}`,
-              external: true,
-            };
+            return external(
+              `npm:${packageName}@${version}${args.path.slice(packageName.length)}`,
+            );
           });
         },
       },
@@ -178,21 +198,30 @@ async function compileEntry(entry) {
   };
   const result = await build(options);
   const output = result.outputFiles[0];
+  const [outputMeta] = Object.values(result.metafile.outputs);
+  // The functions server calls the default export of each module.
+  if (!outputMeta.exports.includes("default"))
+    throw new Error("Expected a default export handler in " + entry);
+  // Only imports that are left in the output need an installed package.
+  const dependencies = {};
+  for (const { path: importPath } of outputMeta.imports) {
+    for (const specifier of specifiers.get(importPath) ?? []) {
+      const { name: packageName, pin } = npmDependency(specifier, true);
+      if (dependencies[packageName] && dependencies[packageName] !== pin)
+        throw new Error("Conflicting versions of " + packageName);
+      dependencies[packageName] = pin;
+    }
+  }
   const summary = {
     name,
     ...profile,
     bytes: output.contents.byteLength,
-    inputs: Object.entries(
-      result.metafile.outputs[Object.keys(result.metafile.outputs)[0]].inputs,
-    )
+    dependencies,
+    inputs: Object.entries(outputMeta.inputs)
       .filter(([, value]) => value.bytesInOutput > 0)
       .map(([file]) => file)
       .sort(),
-    externalImports: result.metafile.outputs[
-      Object.keys(result.metafile.outputs)[0]
-    ].imports
-      .map((item) => item.path)
-      .sort(),
+    externalImports: outputMeta.imports.map((item) => item.path).sort(),
   };
   if (compare) {
     specialize = false;
@@ -235,7 +264,12 @@ if (analyzeOnly) {
     );
   }
 } else {
-  const queue = [...selectedEntries];
+  const queue = selectedEntries.map((entry) => {
+    const profile = compiler.analyze(entry);
+    return { entry, profile, templates: compiler.templates(profile) };
+  });
+  // The program takes several hundred MB. Free it before esbuild starts.
+  compiler = undefined;
   await Promise.all(
     Array.from(
       { length: Math.min(compileConcurrency, queue.length) },

@@ -1,3 +1,4 @@
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
@@ -79,10 +80,12 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   private unsubscribeSettingsListener: (() => void) | null = null;
   private unsubscribeAiExecutionsListener: (() => void) | null = null;
 
-  async loadXSyncStatus(): Promise<void> {
-    await loadXSyncStatus({
+  private readonly xSyncRead = new LatestRequest(() => this.signal);
+
+  loadXSyncStatus(): Promise<void> {
+    return loadXSyncStatus({
       deps: this.deps,
-      signal: this.signal,
+      signal: this.xSyncRead.start(),
       setState: (update) => this.setState(update),
     });
   }
