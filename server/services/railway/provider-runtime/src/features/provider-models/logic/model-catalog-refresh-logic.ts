@@ -2,9 +2,11 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { ProviderRuntimeLogicProps } from "../../core/types";
 import type {
+  AiIqCatalog,
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
+import { enrichModelCapabilities } from "@app/common/features/core/utils/ai/ai-model-capability-policy";
 import {
   cachedModelCatalog,
   cachedModels,
@@ -19,6 +21,7 @@ type Account = { userId: string; connectionId: string };
 type CatalogSnapshot = {
   checkedAt: string;
   models: ModelPrice[];
+  capabilities: AiIqCatalog | null;
 };
 
 interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
@@ -29,9 +32,9 @@ interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
 
 /**
  * Discovers each connection's own models from its provider, with the user's
- * credential, and serves them from the connection's cache, with the prices of
- * the shared OpenRouter models. On an installation without those the models
- * have no price. Discovery runs when
+ * credential, and serves them from the connection's cache, priced and
+ * classified from the shared OpenRouter and AI IQ catalogs. On an installation
+ * without those catalogs the models have no price and no class. Discovery runs when
  * an account is linked, when a connection has no cached list yet, and when the
  * user asks for a refresh; never on a schedule.
  */
@@ -106,6 +109,16 @@ export class ModelCatalogRefreshLogic extends Logic<
     throw new ModelCatalogPendingError();
   }
 
+  /**
+   * The models cached on a connection that is not connected right now, for
+   * example to classify a saved model while its account needs reconnecting.
+   */
+  async listCached(connection: AiRuntimeConnection): Promise<AiRuntimeModel[]> {
+    if (connection.provider === "openrouter") return [];
+    const models = cachedModels(connection);
+    return models ? this.enrich(models) : [];
+  }
+
   async initializeConnection(account: Account): Promise<void> {
     const connection = await this.deps.storage.aiRuntime.getConnection(
       account.userId,
@@ -134,12 +147,19 @@ export class ModelCatalogRefreshLogic extends Logic<
 
   private async enrich(models: AiRuntimeModel[]): Promise<AiRuntimeModel[]> {
     const snapshot = await this.getSnapshot();
-    return priceAccountModels(models, snapshot.models, snapshot.checkedAt);
+    const priced = priceAccountModels(
+      models,
+      snapshot.models,
+      snapshot.checkedAt,
+    );
+    return snapshot.capabilities
+      ? enrichModelCapabilities(priced, snapshot.capabilities)
+      : priced;
   }
 
   /**
-   * The stored OpenRouter prices, read from the database again after a day. An
-   * empty list is read again on the next call, so its first refresh shows at once.
+   * Prices and AI IQ classifications, read again once a day. A missing catalog
+   * is read again on the next call, so its first refresh shows at once.
    */
   private getSnapshot(): Promise<CatalogSnapshot> {
     const checkedAt = new Date().toISOString();
@@ -151,15 +171,20 @@ export class ModelCatalogRefreshLogic extends Logic<
     ) {
       const entry: NonNullable<ModelCatalogRefreshLogic["snapshot"]> = {
         checkedOn,
-        promise: this.deps.storage.providerModelCatalog
-          .listPriceRows(
+        promise: Promise.all([
+          this.deps.storage.providerModelCatalog
+            .listPriceRows(
+              combineSignals(this.abort.signal, AbortSignal.timeout(20_000)),
+            )
+            .then(parseModelPrices),
+          this.deps.storage.providerModelCatalog.readCapabilities(
             combineSignals(this.abort.signal, AbortSignal.timeout(20_000)),
-          )
-          .then((rows) => {
-            const models = parseModelPrices(rows);
-            const snapshot = { checkedAt, models };
+          ),
+        ])
+          .then(([models, capabilities]) => {
+            const snapshot = { checkedAt, models, capabilities };
             this.lastSnapshot = snapshot;
-            if (!models.length) entry.retryAfter = Date.now();
+            if (!models.length || !capabilities) entry.retryAfter = Date.now();
             return snapshot;
           })
           .catch((error) => {

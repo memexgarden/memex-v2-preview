@@ -65,6 +65,8 @@
         "./features/core/utils/agent-actions/agent-action-mcp-runtime-tools": "./src/features/core/utils/agent-actions/agent-action-mcp-runtime-tools.ts",
         "./features/core/utils/agent-actions/agent-run-bridge": "./src/features/core/utils/agent-actions/agent-run-bridge.ts",
         "./features/core/utils/ai/ai-chat-settings": "./src/features/core/utils/ai/ai-chat-settings.ts",
+        "./features/core/utils/ai/ai-iq-catalog": "./src/features/core/utils/ai/ai-iq-catalog.ts",
+        "./features/core/utils/ai/ai-model-capability-policy": "./src/features/core/utils/ai/ai-model-capability-policy.ts",
         "./features/core/utils/ai/ai-provider-connection-summaries": "./src/features/core/utils/ai/ai-provider-connection-summaries.ts",
         "./features/core/utils/ai/ai-runtime-citations": "./src/features/core/utils/ai/ai-runtime-citations.ts",
         "./features/core/utils/ai/ai-runtime-model-catalog": "./src/features/core/utils/ai/ai-runtime-model-catalog.ts",

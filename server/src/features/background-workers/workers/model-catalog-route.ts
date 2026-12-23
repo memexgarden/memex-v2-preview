@@ -10,7 +10,7 @@ import {
 
 const LOCK_NAME = "memex-background-worker:model-catalog-refresh";
 
-type RefreshOpenRouterModels = (params: {
+type RefreshModelCatalogs = (params: {
   userId: string;
 }) => Promise<{ acquired: boolean }>;
 
@@ -21,7 +21,7 @@ type RefreshOpenRouterModels = (params: {
  */
 async function loadModelCatalogRefresh(
   captureException: CaptureBackgroundWorkerException,
-): Promise<RefreshOpenRouterModels> {
+): Promise<RefreshModelCatalogs> {
   const {
     createWorkerDatabaseClient,
     createWorkerFunctionDeps,
@@ -41,7 +41,7 @@ async function loadModelCatalogRefresh(
         }),
       job: () =>
         runBoundaryEffect(
-          deps.aiModelCatalogWorkflow.refreshOpenRouterModels({
+          deps.aiModelCatalogWorkflow.refreshCatalogs({
             userId,
             refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
           }),
@@ -52,12 +52,12 @@ async function loadModelCatalogRefresh(
 /** Answers `POST /internal/model-catalog/refresh` when the refresh has ended. */
 export function createModelCatalogRefreshRoute(deps: {
   captureException: CaptureBackgroundWorkerException;
-  loadRefresh?: () => Promise<RefreshOpenRouterModels>;
+  loadRefresh?: () => Promise<RefreshModelCatalogs>;
 }) {
   const loadRefresh =
     deps.loadRefresh ?? (() => loadModelCatalogRefresh(deps.captureException));
-  let refresh: RefreshOpenRouterModels | undefined;
-  let active: ReturnType<RefreshOpenRouterModels> | null = null;
+  let refresh: RefreshModelCatalogs | undefined;
+  let active: ReturnType<RefreshModelCatalogs> | null = null;
 
   async function start(userId: string) {
     refresh ??= await loadRefresh();

@@ -19,7 +19,11 @@ import type {
   AiRuntimeTaskSelectionContext,
 } from "../../provider-state/types";
 import { resolveModelThinkingLevel } from "../utils/model-thinking-level";
-import { automaticBackgroundModelId } from "../utils/automatic-background-model";
+import {
+  defaultBackgroundModel,
+  equivalentBackgroundModel,
+  modelCapability,
+} from "@app/common/features/core/utils/ai/ai-model-capability-policy";
 import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { resolveCatalogModel } from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 
@@ -46,6 +50,10 @@ interface TaskSelectionLogicDeps {
     /** Required for OpenRouter, whose shared catalog is never listed in full. */
     modelIds?: string[];
   }) => Promise<AiRuntimeModel[]>;
+  /** The cached models of a connection that is not connected right now. */
+  listCachedConnectionModels: (
+    connection: AiRuntimeConnection,
+  ) => Promise<AiRuntimeModel[]>;
 }
 
 /** Resolves every task's provider/model choice through the user's linked accounts. */
@@ -131,7 +139,8 @@ export class TaskSelectionLogic extends Logic<
     const suitsTask = (connection: AiRuntimeConnection) =>
       (params.taskKind !== "auto_tagging" ||
         connection.authMode === "subscription") &&
-      // Background work runs on the user's own provider accounts.
+      // OpenRouter models carry no AI IQ classification, which
+      // automatic background model selection requires.
       !(backgroundTask && connection.provider === "openrouter");
     // Storage lists connections newest first, without revoked ones.
     const findUnavailableConnection = (provider?: AiRuntimeProvider) =>
@@ -279,27 +288,46 @@ export class TaskSelectionLogic extends Logic<
           unavailable?.id,
         );
       }
-      // Background work runs on the automatic model of another connected
-      // provider until the chosen provider is reconnected; the saved
-      // choice stays as it is.
-      const candidate = connected[0];
-      const fallbackModelId = automaticBackgroundModelId(
-        await this.deps.listConnectionModels({
-          userId: params.userId,
-          connectionId: candidate.id,
-          connection: candidate,
-        }),
+      // Background work runs on the closest AI IQ tier of another
+      // connected provider until the chosen provider is reconnected;
+      // the saved choice stays as it is.
+      const savedCapability =
+        modelId &&
+        modelId !== AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID &&
+        unavailable
+          ? modelCapability(
+              resolveCatalogModel(
+                await this.deps.listCachedConnectionModels(unavailable),
+                modelId,
+              ),
+            )
+          : undefined;
+      for (const candidate of connected) {
+        const fallback = equivalentBackgroundModel(
+          await this.deps.listConnectionModels({
+            userId: params.userId,
+            connectionId: candidate.id,
+            connection: candidate,
+          }),
+          savedCapability ? Number(savedCapability.providerTier) : undefined,
+        );
+        if (!fallback) continue;
+        // oxlint-disable-next-line no-console -- Structured model selection telemetry.
+        console.info("Background task uses a fallback model", {
+          taskKind: params.taskKind,
+          unavailableProvider: provider,
+          unavailableModel: modelId,
+          fallbackProvider: candidate.provider,
+          fallbackModel: fallback.id,
+        });
+        await persistPreference();
+        return { connection: candidate, modelId: fallback.id };
+      }
+      throw new AiConnectionUnavailableError(
+        unavailableMessage,
+        provider,
+        unavailable?.id,
       );
-      // oxlint-disable-next-line no-console -- Structured model selection telemetry.
-      console.info("Background task uses a fallback model", {
-        taskKind: params.taskKind,
-        unavailableProvider: provider,
-        unavailableModel: modelId,
-        fallbackProvider: candidate.provider,
-        fallbackModel: fallbackModelId,
-      });
-      await persistPreference();
-      return { connection: candidate, modelId: fallbackModelId };
     }
 
     let connection = eligible[0];
@@ -357,12 +385,35 @@ export class TaskSelectionLogic extends Logic<
         connectionId: connection.id,
         connection,
       });
-      // Also when the provider no longer offers the saved model.
       if (
-        selectedModelId === AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID ||
-        !resolveCatalogModel(models, selectedModelId)
-      )
-        selectedModelId = automaticBackgroundModelId(models);
+        connection.provider === "grok" ||
+        !modelId ||
+        modelId === AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID
+      ) {
+        const automatic = defaultBackgroundModel(models);
+        if (!automatic)
+          throw new Error(
+            "The model catalog has no eligible AI IQ classified background model. Refresh the OpenRouter models in the model picker.",
+          );
+        selectedModelId = automatic.id;
+      } else {
+        const model = models.find(
+          (candidate) => candidate.id === selectedModelId,
+        );
+        const capability = modelCapability(model);
+        // The provider no longer offers the saved model: run on its
+        // automatic background default instead.
+        const replacement = model ? undefined : defaultBackgroundModel(models);
+        if (replacement) selectedModelId = replacement.id;
+        else if (!capability)
+          throw new Error(
+            "The selected background model has no AI IQ classification. Choose a classified model or use the automatic default.",
+          );
+        else if (capability.providerTier === 0)
+          throw new Error(
+            "Flagship models cannot be used for auto-tagging or indexing summaries. Choose a lower-tier model or use the automatic default.",
+          );
+      }
     }
     await persistPreference();
     return {

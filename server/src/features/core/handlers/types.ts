@@ -342,7 +342,7 @@ export type FunctionHandlerDeps = {
   aiProviderGatewayWorkflow: Pick<AiProviderGatewayLogicInterface, "dispatch">;
   aiModelCatalogWorkflow: Pick<
     AIModelCatalogLogicInterface,
-    "requestRefresh" | "refreshOpenRouterModels"
+    "requestRefresh" | "refreshCatalogs"
   >;
   annotationEnrichmentWorkflow: Pick<
     AnnotationEnrichmentLogicInterface,

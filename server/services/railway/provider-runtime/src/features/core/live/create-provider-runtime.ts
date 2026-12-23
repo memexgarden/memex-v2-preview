@@ -144,6 +144,8 @@ export function createProviderRuntime(
   const taskSelection = new TaskSelectionLogic({
     storage,
     listConnectionModels: listConnectionModelsForUser,
+    listCachedConnectionModels: (connection) =>
+      modelCatalogRefresh.listCached(connection),
   });
   const executionRequests = new ExecutionRequestLogic({
     storage,

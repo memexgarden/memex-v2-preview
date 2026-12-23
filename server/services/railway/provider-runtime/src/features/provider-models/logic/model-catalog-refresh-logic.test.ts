@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
-import capture from "./__fixtures__/openrouter-model-capture.json" with { type: "json" };
+import capture from "./__fixtures__/shared-catalogs-capture.json" with { type: "json" };
 import { ModelCatalogRefreshLogic } from "./model-catalog-refresh-logic";
 
-const { openRouterModel } = capture;
+const { openRouterModel, aiIqCatalog } = capture;
 
-it("lists an account's models without the shared OpenRouter models, and prices them after the first refresh", async () => {
+it("lists an account's models without the shared catalogs, and prices them after the first refresh", async () => {
   const connection = {
     id: "connection-1",
     userId: "user-1",
@@ -51,6 +51,7 @@ it("lists an account's models without the shared OpenRouter models, and prices t
                 },
               ]
             : [],
+        readCapabilities: async () => (isFilled ? aiIqCatalog : null),
       },
     } as unknown as ConstructorParameters<
       typeof ModelCatalogRefreshLogic
@@ -65,6 +66,7 @@ it("lists an account's models without the shared OpenRouter models, and prices t
   const [unpriced] = await list();
   expect(unpriced).toMatchObject({ id: "claude-opus-5.5" });
   expect(unpriced?.metadata).not.toHaveProperty("priceScore");
+  expect(unpriced?.metadata).not.toHaveProperty("aiIq");
 
   isFilled = true;
   const [priced] = await list();
@@ -72,5 +74,6 @@ it("lists an account's models without the shared OpenRouter models, and prices t
     priceCatalogModelId: "anthropic/claude-opus-5.5",
     inputPricePerMillion: 4,
     outputPricePerMillion: 20,
+    aiIq: { modelId: "opus-5.5", providerTier: -1 },
   });
 });

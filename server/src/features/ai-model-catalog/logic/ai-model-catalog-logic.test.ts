@@ -7,7 +7,7 @@ type Deps = ConstructorParameters<typeof AIModelCatalogLogic>[0];
 function setup(state: {
   hasInstanceKey?: boolean;
   userKey?: string;
-  hasModels?: boolean;
+  hasCatalogs?: boolean;
 }) {
   const workerRefreshes: string[] = [];
   const usedKeys: Array<string | undefined> = [];
@@ -20,6 +20,7 @@ function setup(state: {
           return [];
         },
       },
+      aiIq: { listModels: async () => ({}) },
       modelCatalogWorker: {
         refresh: ({ userId }: { userId: string }) =>
           Effect.sync(() => void workerRefreshes.push(userId)),
@@ -27,7 +28,8 @@ function setup(state: {
     },
     storage: {
       aiModelCatalog: {
-        hasOpenRouterModels: async () => state.hasModels === true,
+        hasModelCatalogs: async () => state.hasCatalogs === true,
+        replaceAiIqCatalog: async () => {},
         replaceOpenRouterModels: async () => 0,
       },
       openRouterCredentials: {
@@ -56,10 +58,10 @@ describe("AIModelCatalogLogic", () => {
     expect(workerRefreshes).toEqual(refreshed ? ["user-1"] : []);
   });
 
-  it("fills only a missing list, but a refresh always runs", async () => {
+  it("fills only missing catalogs, but a refresh always runs", async () => {
     const { logic, workerRefreshes } = setup({
       hasInstanceKey: true,
-      hasModels: true,
+      hasCatalogs: true,
     });
     const request = (onlyIfMissing: boolean) =>
       Effect.runPromise(
@@ -74,16 +76,16 @@ describe("AIModelCatalogLogic", () => {
   it("asks OpenRouter with the user's key only when the instance has none", async () => {
     const refresh = { userId: "user-1", refreshedAt: "2026-12-23T00:00:00Z" };
     const own = setup({ userKey: "user-key" });
-    await Effect.runPromise(own.logic.refreshOpenRouterModels(refresh));
+    await Effect.runPromise(own.logic.refreshCatalogs(refresh));
     expect(own.usedKeys).toEqual(["user-key"]);
 
     const instance = setup({ userKey: "user-key", hasInstanceKey: true });
-    await Effect.runPromise(instance.logic.refreshOpenRouterModels(refresh));
+    await Effect.runPromise(instance.logic.refreshCatalogs(refresh));
     expect(instance.usedKeys).toEqual([undefined]);
 
     const none = setup({});
     await expect(
-      Effect.runPromise(none.logic.refreshOpenRouterModels(refresh)),
+      Effect.runPromise(none.logic.refreshCatalogs(refresh)),
     ).rejects.toThrow("Connect OpenRouter");
     expect(none.usedKeys).toEqual([]);
   });

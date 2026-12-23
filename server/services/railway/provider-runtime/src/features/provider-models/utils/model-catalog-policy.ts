@@ -10,6 +10,13 @@ import {
   type ModelPrice,
 } from "../storage/provider-model-catalog-storage";
 
+function priceScore(model: ModelPrice): number | undefined {
+  return typeof model.inputPerMillion === "number" &&
+    typeof model.outputPerMillion === "number"
+    ? model.inputPerMillion + model.outputPerMillion
+    : undefined;
+}
+
 export function cachedModelCatalog(
   connection: AiRuntimeConnection,
 ): AiRuntimeJsonObject {
@@ -49,7 +56,7 @@ export function priceAccountModels(
   refreshedAt: string,
 ): AiRuntimeModel[] {
   prices = prices.filter((model) => model.isAvailable);
-  return models.map((model): AiRuntimeModel => {
+  const priced = models.map((model): AiRuntimeModel => {
     const metadata = { ...model.metadata };
     for (const key of [
       "priceSource",
@@ -59,6 +66,8 @@ export function priceAccountModels(
       "inputPricePerMillion",
       "outputPricePerMillion",
       "priceScore",
+      "powerTier",
+      "powerTierSource",
     ])
       delete metadata[key];
     const unpriced = { ...model, metadata };
@@ -120,6 +129,29 @@ export function priceAccountModels(
         supportedReasoningEfforts:
           model.metadata?.supportedReasoningEfforts ??
           match.supportedReasoningEfforts,
+      },
+    };
+  });
+  const scores = [
+    ...new Set(
+      prices.flatMap((model) => {
+        const score = priceScore(model);
+        return score == null ? [] : [score];
+      }),
+    ),
+  ].sort((a, b) => a - b);
+  return priced.map((model) => {
+    const score = model.metadata?.priceScore;
+    if (typeof score !== "number") return model;
+    const rank =
+      scores.length <= 1 ? 0 : scores.indexOf(score) / (scores.length - 1);
+    return {
+      ...model,
+      metadata: {
+        ...model.metadata,
+        powerTier:
+          rank < 1 / 3 ? "budget" : rank < 2 / 3 ? "balanced" : "premium",
+        powerTierSource: "catalog_price_proxy",
       },
     };
   });
