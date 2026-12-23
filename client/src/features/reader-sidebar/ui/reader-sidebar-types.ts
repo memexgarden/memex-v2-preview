@@ -1,6 +1,6 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import type { TranscriptionProgressStage } from "@app/common/features/media-transcription/transcription-progress";
+import type { TranscriptionProgressStage } from "@app/common/features/media-transcription/types";
 import type { ReaderSidebarContent } from "../types";
 
 export interface ReaderSidebarLogicState {

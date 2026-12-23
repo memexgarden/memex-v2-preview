@@ -5,7 +5,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/features/core/ui/coss/input-group";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 /** The search field that replaces the label of the My Library and Views rows. */
 export const RowSearchField = (props: {

@@ -1,14 +1,15 @@
 import type {
   UpdateUserProfileInput,
   UpdateUserProfileOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import {
   DEFAULT_USER_PROFILE_SOCIAL_LINKS,
   type UserDoc,
   type UserProfileSocialLinks,
 } from "@app/common/features/users/types";
-import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
-import type { BackendStorageModules } from "~/storage/types";
+import { isLifetimeBillingPlan } from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { BackendStorageModules } from "~/features/core/types";
 
 function normalizeDisplayName(displayName: unknown): string | null {
   if (typeof displayName !== "string") {
@@ -82,12 +83,17 @@ function normalizeSocialLinks(
   };
 }
 
-export class UpdateUserProfileLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "user">;
-    },
-  ) {}
+type UpdateUserProfileDeps = {
+  storage: Pick<BackendStorageModules, "user">;
+};
+
+export class UpdateUserProfileLogic extends Logic<
+  UpdateUserProfileDeps,
+  Record<string, never>
+> {
+  constructor(deps: UpdateUserProfileDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     input,

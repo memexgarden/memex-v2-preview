@@ -9,3 +9,8 @@ export interface ShellThemeStorageInterface {
     colorThemePreference: ShellColorThemePreference,
   ): Promise<void>;
 }
+
+export interface StoredShellTheme {
+  colorTheme: ShellColorTheme | null;
+  colorThemePreference: ShellColorThemePreference | null;
+}

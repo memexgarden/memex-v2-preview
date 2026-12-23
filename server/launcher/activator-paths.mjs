@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -27,14 +29,16 @@ export function isPidAlive(pid) {
   }
 }
 
-export async function readActivatorState(config) {
+export const readActivatorState = Effect.fnUntraced(function* (config) {
   const pidFile = activatorPidFilePath(config);
-  const record = await readJson(pidFile, null);
+  const record = yield* readJson(pidFile, null);
   if (!record) return null;
   if (!isPidAlive(record.pid)) {
-    await rm(pidFile, { force: true }).catch(() => {});
-    await rm(activatorSpecPath(config), { force: true }).catch(() => {});
+    yield* Effect.ignore(io(() => rm(pidFile, { force: true })));
+    yield* Effect.ignore(
+      io(() => rm(activatorSpecPath(config), { force: true })),
+    );
     return null;
   }
   return record;
-}
+});

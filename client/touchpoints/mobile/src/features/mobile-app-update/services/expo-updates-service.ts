@@ -3,25 +3,27 @@ import type { ExpoUpdatesServiceInterface, ExpoUpdatesSnapshot } from "./types";
 
 export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
   constructor(
-    private readonly updates: typeof ExpoUpdates,
-    private readonly isDevelopment: boolean,
+    private readonly deps: {
+      updates: typeof ExpoUpdates;
+      isDevelopment: boolean;
+    },
   ) {}
 
   isAvailable(): boolean {
     return (
-      !this.isDevelopment &&
-      this.updates.isEnabled &&
-      !this.updates.isEmergencyLaunch
+      !this.deps.isDevelopment &&
+      this.deps.updates.isEnabled &&
+      !this.deps.updates.isEmergencyLaunch
     );
   }
 
   async checkForUpdate(): Promise<{ isAvailable: boolean }> {
-    const result = await this.updates.checkForUpdateAsync();
+    const result = await this.deps.updates.checkForUpdateAsync();
     return { isAvailable: result.isAvailable };
   }
 
   async fetchUpdate(): Promise<{ isNew: boolean }> {
-    const result = await this.updates.fetchUpdateAsync();
+    const result = await this.deps.updates.fetchUpdateAsync();
     return { isNew: result.isNew };
   }
 
@@ -29,7 +31,7 @@ export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
     backgroundColor: string;
     spinnerColor: string;
   }): Promise<void> {
-    await this.updates.reloadAsync({
+    await this.deps.updates.reloadAsync({
       reloadScreenOptions: {
         backgroundColor: params.backgroundColor,
         fade: true,

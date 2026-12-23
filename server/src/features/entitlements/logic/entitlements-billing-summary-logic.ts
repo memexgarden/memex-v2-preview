@@ -3,22 +3,22 @@ import type {
   CurrentBillingSummary,
 } from "@app/common/features/entitlements/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
-import type { BackendLogicProps } from "../../../functions/types";
+import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   buildAvailablePlans,
-  type BillingCatalogConfig,
   resolveAvailablePlanById,
   resolveBillingPlanByPriceId,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 import {
   isLifetimeBillingPlan,
   PAYG_BILLING_PLAN_ID,
-} from "@app/common/features/entitlements/plan-catalog";
-import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import { isFreeTrialActive } from "@app/common/features/entitlements/free-trial";
+import { isFreeTrialActive } from "@app/common/features/core/utils/billing/free-trial";
+import type { BillingCatalogConfig } from "../types";
 
 function buildTrialSummary(
   manageUrl: string,

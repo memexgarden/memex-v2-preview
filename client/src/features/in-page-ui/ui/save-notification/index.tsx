@@ -12,35 +12,23 @@ import { Suspense, type CSSProperties, type FC } from "react";
 import { OverlayDialog } from "@/features/core/ui/components/overlay-dialog";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { Button } from "@/features/core/ui/coss/button";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
-import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { KeyboardShortcut } from "@app/common/features/users/types";
-
-import type {
-  SaveNotificationState,
-  SaveNotificationTagPickerState,
-} from "@/features/global-ui-state/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import type { SaveNotificationState } from "@/features/global-ui-state/types";
+import type { SaveNotificationProps } from "../../types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   SAVE_NOTIFICATION_TAG_PICKER_Z_INDEX,
   SaveNotificationLogic,
 } from "./save-notification-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CheckIcon, CircleAlertIcon, TagIcon, XIcon } from "@/features/icons";
-
-export interface SaveNotificationProps {
-  notification?: SaveNotificationState;
-  onClose?: () => void;
-  onAddCredits?: () => void;
-  tagPicker?: SaveNotificationTagPickerState;
-  onAddTag?: () => void;
-  onTagSelected?: (tag: TagEntity) => void;
-  onCloseTagPicker?: () => void;
-  onInteractionChange?: (kind: "hover" | "focus", active: boolean) => void;
-  tagShortcut?: KeyboardShortcut;
-}
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  TagIcon,
+  XIcon,
+} from "@/features/icons/ui";
 
 type NotificationCopy = {
   icon: IconSource;

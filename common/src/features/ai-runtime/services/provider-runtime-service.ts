@@ -1,4 +1,10 @@
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import type {
+  ApiKeyConnectionRequest,
+  ProviderRuntimeServiceInterface,
+  AiRuntimeConnection,
+  AiRuntimeModel,
+} from "../types";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -6,13 +12,8 @@ import type {
   AiRuntimeTaskKind,
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
-} from "../executions";
-import { AiConnectionUnavailableError } from "../errors";
-import type {
-  AiRuntimeConnection,
-  AiRuntimeModel,
-  AiRuntimeProvider,
-} from "../providers";
+} from "./types";
+import { AiConnectionUnavailableError } from "@app/common/features/core/utils/ai-connection-errors";
 
 const SUMMARY_ADMISSION_TIMEOUT_MS = 120_000;
 
@@ -31,106 +32,6 @@ async function waitForAdmissionRetry(delayMs: number, signal: AbortSignal) {
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
   });
-}
-
-export interface OpenRouterBillingCredential {
-  ciphertext: string;
-  iv: string;
-  keyHint: string;
-}
-
-type ApiKeyConnectionRequest = {
-  userId: string;
-  apiKey: string;
-} & (
-  | { provider: "openrouter"; billingCredential: OpenRouterBillingCredential }
-  | {
-      provider: Exclude<AiRuntimeProvider, "openrouter">;
-      billingCredential?: never;
-    }
-);
-
-export interface ProviderRuntimeServiceInterface {
-  resolveTaskSelectionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    taskKind: AiRuntimeTaskKind;
-    connectionId?: string;
-    modelId?: string;
-  }): Promise<AiRuntimeTaskSelection>;
-  listConnectionsForUser(params: {
-    userId: string;
-    userJwt?: string;
-  }): Promise<AiRuntimeConnection[]>;
-  createApiKeyConnectionForUser(
-    params: ApiKeyConnectionRequest,
-  ): Promise<AiRuntimeConnection>;
-  revokeConnectionForUser(params: {
-    userId: string;
-    connectionId: string;
-  }): Promise<void>;
-  listConnectionModelsForUser?(params: {
-    userId: string;
-    userJwt?: string;
-    connectionId: string;
-    signal?: AbortSignal;
-  }): Promise<AiRuntimeModel[]>;
-  executeTaskForUser(params: {
-    userId: string;
-    userJwt?: string;
-    request: AiExecutionStartRequest;
-    signal?: AbortSignal;
-  }): Promise<AsyncIterable<AiExecutionEvent>>;
-  replayExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-    afterSequence: number;
-    signal?: AbortSignal;
-  }): Promise<AsyncIterable<AiExecutionEvent>>;
-  cancelExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-  }): Promise<void>;
-  steerExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-    text: string;
-  }): Promise<void>;
-  getExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-  }): Promise<AiExecution | null>;
-  startExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    request: AiExecutionStartRequest;
-  }): Promise<AiExecution>;
-  getTaskPreferenceForUser(params: {
-    userId: string;
-    userJwt?: string;
-    taskKind: AiRuntimeTaskKind;
-  }): Promise<AiRuntimeTaskPreference | null>;
-  updateTaskPreferenceForUser(params: {
-    userId: string;
-    userJwt?: string;
-    taskKind: AiRuntimeTaskKind;
-    connectionId: string | null;
-    modelId?: string | null;
-    betaEnabled: boolean;
-  }): Promise<AiRuntimeTaskPreference>;
-}
-
-export function requireProviderRuntimeService(services: {
-  providerRuntime?: ProviderRuntimeServiceInterface;
-}): ProviderRuntimeServiceInterface {
-  if (!services.providerRuntime) {
-    throw new Error("Provider runtime service is not configured");
-  }
-  return services.providerRuntime;
 }
 
 function normalizeServiceUrl(serviceUrl: string): string {
@@ -217,17 +118,17 @@ async function* readNdjsonStream<T>(
   }
 }
 
+interface ProviderRuntimeServiceDeps {
+  serviceUrl?: string;
+  internalToken?: string;
+  fetch?: typeof fetch;
+}
+
 export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
-  constructor(
-    private readonly config: {
-      serviceUrl?: string;
-      internalToken?: string;
-      fetch?: typeof fetch;
-    },
-  ) {}
+  constructor(private readonly deps: ProviderRuntimeServiceDeps) {}
 
   private getServiceUrl(): string {
-    const serviceUrl = this.config.serviceUrl?.trim();
+    const serviceUrl = this.deps.serviceUrl?.trim();
     if (!serviceUrl) {
       throw new Error("Provider runtime service URL is not configured");
     }
@@ -238,7 +139,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userId: string;
     userJwt?: string;
   }): Record<string, string> {
-    const internalToken = this.config.internalToken?.trim();
+    const internalToken = this.deps.internalToken?.trim();
     if (!internalToken) {
       throw new Error("Provider runtime internal token is not configured");
     }
@@ -256,7 +157,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userId: string;
     userJwt?: string;
   }): Promise<AiRuntimeConnection[]> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/connections`,
       { method: "GET", headers: this.getHeaders(params) },
     );
@@ -270,7 +171,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
   async createApiKeyConnectionForUser(
     params: ApiKeyConnectionRequest,
   ): Promise<AiRuntimeConnection> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/connections/api-key`,
       {
         method: "POST",
@@ -294,7 +195,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userId: string;
     connectionId: string;
   }): Promise<void> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/connections/${encodeURIComponent(
         params.connectionId,
       )}`,
@@ -309,7 +210,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     connectionId: string;
     signal?: AbortSignal;
   }): Promise<AiRuntimeModel[]> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/connections/${encodeURIComponent(
         params.connectionId,
       )}/models`,
@@ -335,7 +236,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
         "Provider runtime request user does not match the authenticated user",
       );
     }
-    const fetchImpl = this.config.fetch ?? fetch;
+    const fetchImpl = this.deps.fetch ?? fetch;
     const summary = params.request.taskKind === "content_summary";
     const admissionTimeout = summary
       ? AbortSignal.timeout(SUMMARY_ADMISSION_TIMEOUT_MS)
@@ -466,7 +367,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
         "Provider runtime replay sequence must be a non-negative integer",
       );
     }
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/executions/${encodeURIComponent(
         params.executionId,
       )}/stream?after=${params.afterSequence}`,
@@ -488,7 +389,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userJwt?: string;
     executionId: string;
   }): Promise<void> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/executions/${encodeURIComponent(
         params.executionId,
       )}/cancel`,
@@ -510,7 +411,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     if (!text) {
       throw new Error("Provider steering text is required");
     }
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/executions/${encodeURIComponent(
         params.executionId,
       )}/steer`,
@@ -528,7 +429,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userJwt?: string;
     executionId: string;
   }): Promise<AiExecution | null> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/executions/${encodeURIComponent(
         params.executionId,
       )}`,
@@ -550,7 +451,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
         "Provider runtime request user does not match the authenticated user",
       );
     }
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/executions`,
       {
         method: "POST",
@@ -576,7 +477,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     if (params.connectionId)
       url.searchParams.set("connectionId", params.connectionId);
     if (params.modelId) url.searchParams.set("modelId", params.modelId);
-    const response = await (this.config.fetch ?? fetch)(url.toString(), {
+    const response = await (this.deps.fetch ?? fetch)(url.toString(), {
       method: "GET",
       headers: this.getHeaders(params),
     });
@@ -592,7 +493,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userJwt?: string;
     taskKind: AiRuntimeTaskKind;
   }): Promise<AiRuntimeTaskPreference | null> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/preferences/${encodeURIComponent(
         params.taskKind,
       )}`,
@@ -613,7 +514,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     modelId?: string | null;
     betaEnabled: boolean;
   }): Promise<AiRuntimeTaskPreference> {
-    const response = await (this.config.fetch ?? fetch)(
+    const response = await (this.deps.fetch ?? fetch)(
       `${this.getServiceUrl()}/preferences/${encodeURIComponent(
         params.taskKind,
       )}`,

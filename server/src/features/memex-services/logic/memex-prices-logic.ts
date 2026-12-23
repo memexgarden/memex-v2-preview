@@ -1,9 +1,8 @@
 import { Deferred, Effect } from "effect";
-import {
-  MEMEX_PRICES,
-  type MemexPrices,
-} from "@app/common/features/memex-services/prices";
-import type { MemexPricesService } from "../services/memex-prices-service";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { MEMEX_PRICES } from "@app/common/features/core/utils/billing/memex-services-prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
+import type { MemexPricesServiceInterface } from "../types";
 
 // memex.garden changes its prices rarely; an hour old list is current enough
 // and keeps a busy server from asking on each page view.
@@ -12,16 +11,21 @@ const FETCH_TIMEOUT_MS = 10_000;
 
 type Dependencies = {
   /** Null on memex.garden, which answers with its own prices. */
-  memexGarden: Pick<MemexPricesService, "fetchPrices"> | null;
+  memexGarden: MemexPricesServiceInterface | null;
   now: () => number;
 };
 
 /** The prices of memex.garden's services, as memex.garden publishes them. */
-export class MemexPricesLogic {
+export class MemexPricesLogic extends Logic<
+  Dependencies,
+  Record<string, never>
+> {
   private cached: { prices: MemexPrices; at: number } | null = null;
   private pending: Deferred.Deferred<MemexPrices, Error> | null = null;
 
-  constructor(private readonly deps: Dependencies) {}
+  constructor(deps: Dependencies) {
+    super({ deps, initialState: {} });
+  }
 
   read(): Effect.Effect<MemexPrices, Error> {
     return Effect.suspend(() => {

@@ -1,6 +1,6 @@
 export type LegacyMigrationPreflight = "available" | "already_linked";
 
-export type SelfServeMigrationRunStatus =
+type SelfServeMigrationRunStatus =
   "queued" | "running" | "finalizing" | "completed" | "failed";
 
 export interface SelfServeMigrationStatus {

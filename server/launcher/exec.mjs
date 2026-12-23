@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Buffer } from "node:buffer";
 import { assertRuntimeAccess } from "./service-access.mjs";
 import { writeSync } from "node:fs";
@@ -28,7 +29,7 @@ export function shellQuote(value) {
   return `'${str.replace(/'/g, "'\\''")}'`;
 }
 
-export function isValidShellEnvName(name) {
+function isValidShellEnvName(name) {
   return typeof name === "string" && SHELL_ENV_NAME_RE.test(name);
 }
 
@@ -79,7 +80,7 @@ export function stripExecInternalArgs(rawArgs, valueFlags) {
   return forwarded;
 }
 
-export function formatExecScript({
+function formatExecScript({
   command,
   args = [],
   cwd = null,
@@ -128,7 +129,7 @@ export function formatExecScript({
   return `${lines.join("\n")}\n`;
 }
 
-export async function prepareServiceExecPlan({
+export const prepareServiceExecPlan = Effect.fnUntraced(function* ({
   config,
   service,
   rawTarget,
@@ -162,16 +163,18 @@ export async function prepareServiceExecPlan({
   const inheritedEnv = { ...process.env };
   const socketActivationFds = detectSocketActivationFds(inheritedEnv, execPid);
   if (socketActivationFds > MAX_SAFE_SOCKET_ACTIVATION_FDS) {
-    throw new Error(
-      `Cannot exec "${service.name}": LISTEN_FDS=${socketActivationFds} exceeds wrapper limit (${MAX_SAFE_SOCKET_ACTIVATION_FDS}) and would collide with wrapper fds 8/9.`,
+    return yield* Effect.fail(
+      new Error(
+        `Cannot exec "${service.name}": LISTEN_FDS=${socketActivationFds} exceeds wrapper limit (${MAX_SAFE_SOCKET_ACTIVATION_FDS}) and would collide with wrapper fds 8/9.`,
+      ),
     );
   }
 
   if (socketActivationFds === 0) {
-    await assertServicePortsAvailable(service, config);
+    yield* assertServicePortsAvailable(service, config);
   }
   if (service.beforeStart) {
-    await service.beforeStart();
+    yield* service.beforeStart();
   }
 
   const childEnv = buildChildEnv(service.env);
@@ -192,4 +195,4 @@ export async function prepareServiceExecPlan({
     targetEnv: childEnv,
     socketActivationFds,
   });
-}
+});

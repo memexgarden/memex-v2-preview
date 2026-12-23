@@ -6,8 +6,8 @@ export type TypeSafeJson =
   | { readonly [key: string]: TypeSafeJson }
   | readonly TypeSafeJson[];
 
-export type TypeSafeEntry = Exclude<TypeSafeJson, number | boolean>;
-export type TypeSafeState = Exclude<TypeSafeEntry, null>;
+type TypeSafeEntry = Exclude<TypeSafeJson, number | boolean>;
+type TypeSafeState = Exclude<TypeSafeEntry, null>;
 
 export type TypeSafeQuestion =
   | {
@@ -28,23 +28,25 @@ export type TypeSafeQuestion =
 
 export type TypeSafeQuestions = Readonly<Record<string, TypeSafeQuestion>>;
 
-export type TypeSafeAnswer<Q extends TypeSafeQuestion = TypeSafeQuestion> =
-  Q extends { type: "choice"; criteria: infer C }
+type TypeSafeAnswer<Q extends TypeSafeQuestion = TypeSafeQuestion> = Q extends {
+  type: "choice";
+  criteria: infer C;
+}
+  ? {
+      type: "choice";
+      choice: Extract<keyof C, string>;
+      probabilities: Record<Extract<keyof C, string>, number>;
+      confidence: number;
+    }
+  : Q extends { type: "score" }
     ? {
-        type: "choice";
-        choice: Extract<keyof C, string>;
-        probabilities: Record<Extract<keyof C, string>, number>;
+        type: "score";
+        score: number;
+        legend: Record<string, TypeSafeEntry>;
+        probabilities: Record<string, number>;
         confidence: number;
       }
-    : Q extends { type: "score" }
-      ? {
-          type: "score";
-          score: number;
-          legend: Record<string, TypeSafeEntry>;
-          probabilities: Record<string, number>;
-          confidence: number;
-        }
-      : { type: "noul"; noul: number };
+    : { type: "noul"; noul: number };
 
 export interface TypeSafeEvaluation<Q extends TypeSafeQuestions> {
   model: string;
@@ -68,5 +70,3 @@ export interface TypeSafeServiceInterface {
     options: TypeSafeEvaluateOptions<Q>,
   ): Promise<TypeSafeEvaluation<Q>>;
 }
-
-export { DEFAULT_TYPESAFE_MODEL } from "../types";

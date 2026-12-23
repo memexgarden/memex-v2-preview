@@ -20,8 +20,7 @@ export const X_SYNC_BOOKMARK_IMPORT_LIMIT = 800;
 export type XSyncAuthMode = "memex" | "own_keys";
 export type XSyncInteraction = "like" | "bookmark" | "retweet";
 
-export type XSyncImportFeedStatus =
-  "queued" | "running" | "completed" | "failed";
+type XSyncImportFeedStatus = "queued" | "running" | "completed" | "failed";
 
 export interface XSyncImportFeedState {
   status: XSyncImportFeedStatus;
@@ -46,7 +45,7 @@ export interface XSyncStatus {
   canImport: boolean;
 }
 
-export interface XSyncImportEstimateItem {
+interface XSyncImportEstimateItem {
   feed: XSyncImportFeed;
   count: number;
   isUpperLimit: boolean;

@@ -1,14 +1,14 @@
-import { captureBackendSentryException } from "../../../runtime/core/process-error-handler";
-import { NAMED_ENTITY_TAXONOMY_INSTRUCTIONS } from "@app/common/features/named-entities/definition";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import {
+  NAMED_ENTITY_TAXONOMY_INSTRUCTIONS,
   getNamedEntityExtractionCertaintyRank,
   isNamedEntityExtractionCertainty,
   normalizeNamedEntityText,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
-import { getContentProcessingBillingContext } from "../../../functions/utils/content-processing-billing-context";
-import type { BackendServicesModules } from "../../../services/types";
-import { createOpenRouterChatModelConfig } from "../../../utils/open-router-model-config";
+import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
+import type { BackendServicesModules } from "../../core/types";
+import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { ExtractedMention, ExtractionUnit } from "../types";
 
 const NAMED_ENTITY_EXTRACTION_MODEL = "qwen/qwen3.5-flash-02-23";

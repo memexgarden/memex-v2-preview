@@ -1,12 +1,18 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ClaimSharedResourceInviteInput,
   ClaimSharedResourceInviteOutput,
 } from "@app/common/features/sharing/types";
-import type { FunctionHandlerDeps } from "~/functions/types";
-import { normalizeInviteEmail } from "../utils";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { normalizeInviteEmail } from "../utils/sharing-utils";
 
-export class ClaimSharedResourceInviteLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class ClaimSharedResourceInviteLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: ClaimSharedResourceInviteInput;

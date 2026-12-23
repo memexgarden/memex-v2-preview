@@ -16,7 +16,7 @@ import {
  * mobile bars. Other sizes keep the stock Button size for a glass button
  * that floats over content elsewhere.
  */
-export type GlassButtonSize =
+type GlassButtonSize =
   "top-bar" | "bottom-bar" | "icon" | "sm" | "icon-xs" | "xs";
 
 export interface GlassButtonProps extends Omit<

@@ -7,7 +7,7 @@ import {
 } from "react";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { CheckIcon, PlusIcon } from "@/features/icons";
+import { CheckIcon, PlusIcon } from "@/features/icons/ui";
 
 /**
  * The results' selection, as the search selection controller gives it. A card

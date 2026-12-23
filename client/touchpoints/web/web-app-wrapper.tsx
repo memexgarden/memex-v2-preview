@@ -5,10 +5,10 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import type { FC } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
-import { OptionsContextProvider } from "@/options-script/context-provider";
+import { ExtUIContextProvider } from "@/features/core/live/ui/context-provider";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
 import { WebApp } from "./app";
-import { setupOnboardingOfferBackground } from "@/features/entitlements/background/setup-onboarding-offer";
+import { setupOnboardingOfferBackground } from "@/features/core/live/setup-onboarding-offer";
 import { WebAppWrapperLogic } from "./web-app-wrapper-logic";
 const createOnboardingOfferBackground = () =>
   setupOnboardingOfferBackground(window);

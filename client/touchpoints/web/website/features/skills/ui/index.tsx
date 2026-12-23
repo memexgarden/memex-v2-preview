@@ -20,17 +20,15 @@ import { getWebsiteUrl } from "../../../site-config";
 import { SEOMeta } from "../../page-head/ui/seo";
 import { useWebsiteDependencies } from "../../../website-dependencies";
 import type { SkillMetadata } from "../types";
-import { FeaturedSkillsPreviewScrollLogic } from "./featured-skills-preview-scroll-logic";
-import { FeaturedSkillsSectionLogic } from "./featured-skills-section-logic";
 import { SkillDetailPageLogic } from "./skill-detail-page-logic";
 import { SkillsOverviewPageLogic } from "./skills-overview-page-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { createSkillFaqSchema } from "./skill-faq-schema";
 import { getSkillPath, SkillCard } from "./skill-card";
 
@@ -46,136 +44,6 @@ const skillDetailTabs: Array<{ id: "how-to-use" | "skill"; label: string }> = [
   { id: "how-to-use", label: "How to use" },
   { id: "skill", label: "Skill" },
 ];
-
-export const LandingSkillsPreviewContent: FC = () => {
-  const { state } = useLogic({
-    LogicClass: FeaturedSkillsSectionLogic,
-    deps: {},
-  });
-  const websiteInputs1: ConstructorParameters<
-    typeof FeaturedSkillsPreviewScrollLogic
-  >[0]["initialInputs"] = { refreshKey: state.skills.length };
-  const { logic: previewScroll, state: previewScrollState } = useLogic({
-    LogicClass: FeaturedSkillsPreviewScrollLogic,
-    deps: {},
-    inputs: websiteInputs1,
-  });
-  const openWebsitePath = (path: string) => {
-    window.location.assign(path);
-  };
-  const { setScroller } = previewScroll;
-
-  return (
-    <div className="relative flex items-center justify-center w-full max-w-295 h-full mx-auto">
-      <div
-        className={cn(
-          "absolute top-0 left-0 right-0 flex items-start justify-between gap-8 max-md:right-auto max-md:flex-col max-md:max-w-xl",
-          undefined,
-        )}
-      >
-        <div className="max-w-prose">
-          <span
-            className={cn(
-              "wrap-normal m-0 max-w-full wrap-anywhere",
-              undefined,
-            )}
-          >
-            Use cases for Memex
-          </span>
-          <span
-            className={cn(
-              "wrap-normal max-w-prose mt-4 mr-0 mb-0 ml-0 wrap-anywhere",
-              undefined,
-            )}
-          >
-            Discover skills and plugins for Claude, Openclaw, ChatGPT or your
-            favourite agents to tap into your Memex second brain
-          </span>
-        </div>
-        {state.skills.length > 0 ? (
-          <Button
-            onClick={() => openWebsitePath("/skills")}
-            variant={"outline"}
-            size={"default"}
-          >
-            <ChevronRightIcon className="shrink-0" />
-            {"Browse all skills"}
-          </Button>
-        ) : null}
-      </div>
-      <div
-        className={cn(
-          "relative w-full min-w-0 m-auto max-sm:absolute max-sm:right-auto max-sm:bottom-6 max-sm:left-1/2 max-sm:w-screen max-sm:m-0 max-sm:px-6",
-          undefined,
-        )}
-      >
-        <div
-          ref={setScroller}
-          className={cn("flex flex-nowrap gap-4 overflow-x-auto", undefined)}
-        >
-          {state.loadState === "error" ? (
-            <Empty
-              className={cn("block items-stretch justify-normal", undefined)}
-            >
-              Skills could not be loaded.
-            </Empty>
-          ) : null}
-          {state.loadState === "pristine" || state.loadState === "running" ? (
-            <div
-              className={cn(
-                "flex items-center justify-center w-full min-h-59",
-                undefined,
-              )}
-            >
-              <Spinner role={"status"} aria-label={"Loading"} />
-            </div>
-          ) : null}
-          {state.loadState === "success" && state.skills.length === 0 ? (
-            <Empty>
-              <EmptyDescription>
-                No featured skills are available.
-              </EmptyDescription>
-            </Empty>
-          ) : null}
-          {state.skills.map((skill) => (
-            <SkillCard
-              key={skill.id}
-              skill={skill}
-              tagsBelowDescription
-              onInstall={(skillId) => openWebsitePath(getSkillPath(skillId))}
-            />
-          ))}
-        </div>
-        {previewScrollState.canScrollLeft ? (
-          <div className="absolute top-0 bottom-0 flex items-center w-18 p-3 pointer-events-none left-0 justify-start">
-            <Button
-              onClick={() => previewScroll.scrollByDirection("left")}
-              className={cn("w-11 h-11 pointer-events-auto", undefined)}
-              variant={"outline"}
-              size={"icon-sm"}
-              aria-label={"Scroll skills left"}
-            >
-              <ChevronLeftIcon className="shrink-0" />
-            </Button>
-          </div>
-        ) : null}
-        {previewScrollState.canScrollRight ? (
-          <div className="absolute top-0 bottom-0 flex items-center w-18 p-3 pointer-events-none right-0 justify-end">
-            <Button
-              onClick={() => previewScroll.scrollByDirection("right")}
-              className={cn("w-11 h-11 pointer-events-auto", undefined)}
-              variant={"outline"}
-              size={"icon-sm"}
-              aria-label={"Scroll skills right"}
-            >
-              <ChevronRightIcon className="shrink-0" />
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-};
 
 export const SkillsOverviewPage: FC = () => {
   const navigate = useNavigate();
@@ -527,5 +395,3 @@ export const SkillDetailPage: FC = () => {
     </main>
   );
 };
-
-export default SkillsOverviewPage;

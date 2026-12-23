@@ -1,3 +1,8 @@
+import type {
+  RevenueCatCustomerState,
+  RevenueCatServiceInterface,
+} from "./types";
+
 interface RevenueCatCustomerInfoResponse {
   subscriber?: {
     original_app_user_id?: string | null;
@@ -25,24 +30,13 @@ interface RevenueCatCustomerInfoResponse {
   };
 }
 
-export interface RevenueCatCustomerState {
-  originalAppUserId: string | null;
-  hasActiveAppStoreEntitlement: boolean;
-  hasActiveMobileEntitlement: boolean;
-  activeMobileProductIds: string[];
-}
-
-export interface RevenueCatServiceInterface {
-  getCustomerState(appUserId: string): Promise<RevenueCatCustomerState>;
-}
-
 export class RevenueCatService implements RevenueCatServiceInterface {
-  constructor(private config: { apiKey: string }) {}
+  constructor(private readonly deps: { apiKey: string }) {}
 
   private get headers() {
     return {
       Accept: "application/json",
-      Authorization: `Bearer ${this.config.apiKey}`,
+      Authorization: `Bearer ${this.deps.apiKey}`,
     };
   }
 

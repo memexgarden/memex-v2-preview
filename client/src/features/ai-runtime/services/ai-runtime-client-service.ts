@@ -1,17 +1,18 @@
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   AiExecution,
   AiExecutionEvent,
   AiExecutionStartRequest,
-  AiRuntimeConnection,
-  AiRuntimeModel,
   AiRuntimeTaskKind,
   AiRuntimeTaskSelection,
-} from "@app/common/features/ai-runtime";
-import { isProviderRuntimeEnabled } from "@/setup/api-url";
-import { isEmulator } from "@/utils/env";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
-import { sleep } from "@/utils/sleep";
+} from "@app/common/features/ai-runtime/services/types";
+import type {
+  AiRuntimeConnection,
+  AiRuntimeModel,
+} from "@app/common/features/ai-runtime/types";
+import { isProviderRuntimeEnabled } from "@/features/core/utils/api-url";
+import { sleep } from "@/features/core/utils/sleep";
+import { AiRuntimeConfigurationError } from "../utils/ai-runtime-configuration-error";
 import type {
   AiRuntimeApprovalDecisionInput,
   AiRuntimeClientOptions,
@@ -22,15 +23,6 @@ import type {
   StartAiRuntimeSubscriptionInput,
   UpdateAiRuntimeTaskPreferenceInput,
 } from "./types";
-
-const DEFAULT_LOCAL_PROVIDER_RUNTIME_URL = "http://127.0.0.1:18084";
-
-export class AiRuntimeConfigurationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "AiRuntimeConfigurationError";
-  }
-}
 
 export interface AiRuntimeClientDeps {
   baseUrl?: string;
@@ -127,7 +119,7 @@ async function* readNdjsonStream<T>(
   }
 }
 
-export class AiRuntimeClient implements AiRuntimeServiceInterface {
+export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   private readonly baseUrl?: string;
   private readonly fetchImpl: typeof fetch;
 
@@ -489,36 +481,10 @@ export class AiRuntimeClient implements AiRuntimeServiceInterface {
   }
 }
 
-export function createAiRuntimeClient(params: {
-  getAccessToken: () => Promise<string | undefined>;
-  refreshAccessToken?: () => Promise<string | undefined>;
-  fetch?: typeof fetch;
-  baseUrl?: string;
-  runtimeConfig: import("@app/common/services/runtime-config").RuntimeConfig;
-}): AiRuntimeClient {
-  const configuredBaseUrl =
-    params.baseUrl ??
-    resolveMemexApiUrl(params.runtimeConfig.publicOrigin, "provider");
-  const baseUrl =
-    configuredBaseUrl?.trim() ||
-    (isEmulator(params.runtimeConfig)
-      ? DEFAULT_LOCAL_PROVIDER_RUNTIME_URL
-      : undefined);
-
-  return new AiRuntimeClient({
-    baseUrl: baseUrl?.trim() || undefined,
-    getAccessToken: params.getAccessToken,
-    refreshAccessToken: params.refreshAccessToken,
-    fetch: params.fetch,
-  });
-}
-
 export type {
   AiRuntimeApprovalDecisionInput,
   AiRuntimeClientOptions,
-  AiRuntimeServiceInterface,
   AiRuntimeSubscriptionCeremony,
-  AiRuntimeSubscriptionCeremonyStatus,
   AiRuntimeTaskPreference,
   CreateAiRuntimeApiKeyConnectionInput,
   StartAiRuntimeSubscriptionInput,

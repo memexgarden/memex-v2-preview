@@ -48,26 +48,13 @@
       "name": "chart",
       "type": "registry:ui",
       "title": "Chart",
-      "description": "BarChart (horizontal bars, one row for each category with its name on the left), LineChart and RangeLineChart (lines on a numeric x-axis with a band around each, optional single values as dots) on the shadcn chart, h-64 tall at any width (a height class replaces it): series colours from --chart-1 to --chart-5, a value axis that shows each tick, the coss tooltip look, a legend, and value and category formatters.",
+      "description": "BarChart (horizontal bars, one row for each category with its name on the left) and RangeLineChart (lines on a numeric x-axis with a band around each, optional single values as dots) on the shadcn chart, h-64 tall at any width (a height class replaces it): series colours from --chart-1 to --chart-5, a value axis that shows each tick, the coss tooltip look, a legend, and value and category formatters.",
       "dependencies": ["recharts@3.8.0"],
       "registryDependencies": ["@shadcn/chart"],
       "files": [
         {
           "path": "client/src/features/core/ui/project-registry/chart/chart.tsx",
           "type": "registry:ui"
-        }
-      ]
-    },
-    {
-      "name": "chart-examples",
-      "type": "registry:example",
-      "title": "Chart examples",
-      "description": "The /components gallery section for BarChart and LineChart.",
-      "registryDependencies": ["chart", "@coss/card"],
-      "files": [
-        {
-          "path": "client/src/features/core/ui/project-registry/chart/examples.tsx",
-          "type": "registry:example"
         }
       ]
     },

@@ -1,4 +1,4 @@
-import type { AppIcon } from "@/features/icons";
+import type { AppIcon } from "@/features/icons/ui";
 
 export type IconKeys =
   | "adobePDF"
@@ -110,4 +110,13 @@ export interface IconsServiceInterface {
   initialize(): Promise<void>;
   getIconURL(icon: IconKeys): string;
   getAllIconURLs(): Record<IconKeys, string | null>;
+}
+
+/** What the icons Service needs to load remote icons in the mobile app. */
+export interface MobileAssetProxy {
+  fetchMobileProxiedAssetDataUri(url: string): Promise<string | null>;
+  getMobileProxiedAssetDataUri(url: string): string | null;
+  getMobileProxiedAssetsVersion(): number;
+  shouldProxyMobileAssetUrl(url: string): boolean;
+  subscribeToMobileProxiedAssets(listener: () => void): () => void;
 }

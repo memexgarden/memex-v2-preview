@@ -1,4 +1,4 @@
-import type { SearchResultGridNavigationItem } from "./logic";
+import type { SearchResultGridNavigationItem } from "./search-logic-types";
 
 export function areStringArraysEqual(left: string[], right: string[]): boolean {
   if (left.length !== right.length) {

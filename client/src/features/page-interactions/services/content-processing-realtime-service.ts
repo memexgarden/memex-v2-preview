@@ -1,54 +1,17 @@
-import type { CommonClientServiceDeps } from "@/services/types";
-import { isRealtimeEnabled } from "@/setup/api-url";
+import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
+import { isRealtimeEnabled } from "@/features/core/utils/api-url";
 import {
   getRealtimeSession,
   loadRealtime,
-} from "@/setup/realtime-subscription";
+} from "@/features/core/live/setup/realtime-subscription";
 import type { RealtimeChannel } from "@supabase/realtime-js";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-
-export type ContentProcessingStageStatus =
-  "pending" | "running" | "completed" | "failed" | "skipped";
-
-export type ContentProcessingOverallStatus =
-  "queued" | "running" | "completed" | "failed";
-
-export type ContentProcessingRealtimeChange = {
-  subscriptionId: string;
-  jobId: string;
-  contentEntityId: string | null;
-  fetchStatus: ContentProcessingStageStatus;
-  enrichmentStatus: ContentProcessingStageStatus;
-  indexingStatus: ContentProcessingStageStatus;
-  autoTaggingStatus: ContentProcessingStageStatus;
-  overallStatus: ContentProcessingOverallStatus;
-};
-
-export type ContentProcessingRealtimeReady = {
-  subscriptionId: string;
-  jobId: string;
-};
-
-export type ContentProcessingRealtimeError = ContentProcessingRealtimeReady & {
-  error: Error;
-};
-
-export interface ContentProcessingRealtimeServiceInterface {
-  subscribe(params: {
-    subscriptionId: string;
-    jobId: string;
-    onReady(ready: ContentProcessingRealtimeReady): void;
-    onChange(change: ContentProcessingRealtimeChange): void;
-    onError(error: ContentProcessingRealtimeError): void;
-    /**
-     * Called when the transcription server reports progress for the job.
-     * Carries no data; read it with
-     * `getContentProcessingTranscriptionProgress`.
-     */
-    onTranscriptionProgress?(update: ContentProcessingRealtimeReady): void;
-  }): void;
-  unsubscribe(subscriptionId: string): void;
-}
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import type {
+  ContentProcessingOverallStatus,
+  ContentProcessingRealtimeChange,
+  ContentProcessingRealtimeServiceInterface,
+  ContentProcessingStageStatus,
+} from "./types";
 
 type RealtimeSubscription = Parameters<
   ContentProcessingRealtimeServiceInterface["subscribe"]

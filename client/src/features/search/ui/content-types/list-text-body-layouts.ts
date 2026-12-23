@@ -1,9 +1,7 @@
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/top-level-helpers";
+import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/result-card-match-snippets";
 import {
   RESULT_CARD_TEXT_BODY_HORIZONTAL_INSET_PX,
   type ResultCardTextBodyLayout,
@@ -62,7 +60,7 @@ export const describeListRowLineTextBody = (
  * own (profiles, videos, PDF abstracts): that element clips its overflow, so
  * the text body never overflows.
  */
-export const describeListRowClippedTextBody = (
+const describeListRowClippedTextBody = (
   params: SnippetParams,
 ): ResultCardTextBodyLayout | null =>
   hasSnippets(params) ? null : { kind: "never-clamped" };

@@ -1,4 +1,4 @@
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { ViewerResolution } from "./page-model";
 
 export function getDocumentRendererKey(resolution: ViewerResolution): string {

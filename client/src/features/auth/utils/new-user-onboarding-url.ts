@@ -1,6 +1,6 @@
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/ui/mobile-oauth-bridge";
-import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/onboarding/constants";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
+import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import {
   getSafePostAuthNextPath,

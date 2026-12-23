@@ -1,4 +1,4 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { Checkbox } from "@/features/core/ui/coss/checkbox";
 import { Button } from "@/features/core/ui/coss/button";
 import { Alert } from "@/features/core/ui/coss/alert";
@@ -11,7 +11,7 @@ import {
   OverlayEnvironment,
 } from "@/features/core/ui/components/overlay";
 
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { SelfHostingUpdateOverlayLogic } from "./self-hosting-update-overlay-logic";
 export interface SelfHostingUpdateOverlayProps {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;

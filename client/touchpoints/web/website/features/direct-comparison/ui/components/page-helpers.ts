@@ -10,7 +10,7 @@ import {
   ImageIcon,
   RssIcon,
   type AppIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export const DIRECT_COMPARISON_CONTENT_ICONS: Record<
   DirectComparisonContentIcon,
@@ -81,3 +81,6 @@ export const normalizeComparisonValueToSupportValue = (
   }
   return value;
 };
+
+// Reviewed: RX-04
+export const SECTION_STYLE = { paddingBlock: "3rem" };

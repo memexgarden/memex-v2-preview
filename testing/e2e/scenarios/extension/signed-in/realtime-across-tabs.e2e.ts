@@ -15,7 +15,7 @@ const STATUS_PAGES =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status";
 
 // The in-page UI follows content changes only while its sidebar is open
-// (content-script-logic.ts shouldSubscribeToContentChanges), so tab A has
+// (content-script-global-ui-logic.ts shouldSubscribeToContentChanges), so tab A has
 // its sidebar open, as a person reading the page's notes would.
 test("a page saved in one tab shows as saved in the open sidebar of another tab of the same page, without a reload", async ({
   browser,

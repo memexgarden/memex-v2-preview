@@ -1,5 +1,5 @@
-import type { UploadImageInput } from "@app/common/features/images/functions/types";
-import type { SaveContentFunctionInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { UploadImageInput } from "@app/common/features/images/types";
+import type { SaveContentFunctionInput } from "@app/common/features/page-interactions/handlers/types";
 
 type SaveOutboxOperation =
   | {
@@ -14,9 +14,9 @@ type SaveOutboxOperation =
       publicOrigin: string;
     };
 
-export type SaveOutboxFunctionName = SaveOutboxOperation["functionName"];
+type SaveOutboxFunctionName = SaveOutboxOperation["functionName"];
 
-export type SaveOutboxSource = "direct-save" | "batch-save" | "replay";
+type SaveOutboxSource = "direct-save" | "batch-save" | "replay";
 
 export type QueuedSaveRequest = SaveOutboxOperation & {
   id: string;

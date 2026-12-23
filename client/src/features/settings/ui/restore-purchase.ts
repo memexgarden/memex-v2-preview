@@ -1,6 +1,6 @@
 import type { UserDoc } from "@app/common/features/users/types";
-import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
+import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/types";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 export function shouldShowIOSRestorePurchase(params: {
   user: UserDoc | null;
   windowObject?: Window;

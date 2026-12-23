@@ -2,20 +2,20 @@ import type { ComponentProps } from "react";
 import {
   useUICapabilities,
   type ExtUICapabilities,
-} from "@/ui-scripts/ui-capabilities";
-import { resolveUserLibraryIdByAnyId } from "@/ui-scripts/content-entity-cache";
+} from "@/features/core/live/ui/ui-capabilities";
+import { resolveUserLibraryIdByAnyId } from "@/features/core/utils/content-entity-cache";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardLogic } from "../dashboard-logic";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import { FrozenDashboardSurface } from "../frozen-dashboard-surface";
 import {
   DashboardSurfacePane,
   type DashboardSurfacePlacement,
 } from "./dashboard-surface-pane";
-import { ChevronLeftIcon } from "@/features/icons";
+import { ChevronLeftIcon } from "@/features/icons/ui";
 
 type NotesSidebarSurfaceProps = ComponentProps<
   ExtUICapabilities["dashboard"]["NotesSidebarSurface"]

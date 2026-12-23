@@ -1,9 +1,9 @@
+import { parseAiIqCatalog } from "@app/common/features/core/utils/ai/ai-iq-catalog";
 import {
   AI_IQ_MODELS_URL,
-  parseAiIqCatalog,
-} from "@app/common/features/ai-runtime/model-capabilities";
+  type AiIqCatalog,
+} from "@app/common/features/ai-runtime/types";
 
-import type { AiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
 import type { AiIqServiceInterface } from "../types";
 
 export class AiIqService implements AiIqServiceInterface {

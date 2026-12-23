@@ -1,21 +1,14 @@
 import { Card, CardPanel, CardTitle } from "@/features/core/ui/coss/card";
-import { Tile } from "@/features/core/ui/project-registry/tile/tile";
-import Icon from "@/features/icons/icon";
-import {
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-} from "@/features/core/ui/coss/tabs";
+import Icon from "@/features/core/ui/components/icon";
 
 import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding/download-target";
-import { useThemeState } from "@/features/ui-theme/provider";
+} from "@/features/onboarding/types";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 export { Capabilities } from "./capabilities";
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 
 function Preview() {
   const { isDark } = useThemeState();
@@ -106,50 +99,5 @@ export function Capture() {
       </div>
       <InstallCards />
     </>
-  );
-}
-
-const workflows = [
-  [
-    "Writing",
-    "Start with Decouple Media’s video on nuclear waste and the IAEA guide to small modular reactors.",
-    "Outline an article about how reactor size affects waste storage. Show me which questions these two sources leave open.",
-    "A first draft with sources you can check.",
-  ],
-  [
-    "Outreach",
-    "Start with the interview about how Duolingo reignited user growth.",
-    "Draft a question for the growth team about which experiment they would repeat with a smaller budget.",
-    "An introduction with a real reason to talk.",
-  ],
-  [
-    "Code",
-    "Start with the paper Generative Agents and its description of memory retrieval.",
-    "Sketch a retrieval function that balances recency, importance and relevance. Cite the section behind each choice.",
-    "A design decision grounded in prior research.",
-  ],
-];
-export function Workflows() {
-  return (
-    <Tabs defaultValue="Writing" className="mx-auto max-w-3xl items-center">
-      <TabsList className="mb-4" aria-label="Research workflows">
-        {workflows.map(([title]) => (
-          <TabsTab key={title} value={title}>
-            {title}
-          </TabsTab>
-        ))}
-      </TabsList>
-      {workflows.map(([title, input, prompt, outcome]) => (
-        <TabsPanel key={title} value={title} className="w-full">
-          <Tile className="flex flex-col text-center">
-            <p className="text-muted-foreground">{input}</p>
-            <blockquote className="text-balance text-xl font-medium sm:text-2xl">
-              “{prompt}”
-            </blockquote>
-            <p>{outcome}</p>
-          </Tile>
-        </TabsPanel>
-      ))}
-    </Tabs>
   );
 }

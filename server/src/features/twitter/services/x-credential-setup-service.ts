@@ -2,8 +2,8 @@ import { z } from "zod";
 import type {
   XCredentialSetupEnvelope,
   XCredentialSetupSaveInput,
-} from "@app/common/features/twitter/credential-setup";
-import { decryptToken, encryptToken } from "../../../utils/token-encryption";
+} from "@app/common/features/twitter/utils/credential-setup";
+import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 import type { XCredentialSetupServiceInterface } from "./types";
 
 const SETUP_LIFETIME_MS = 10 * 60 * 1000;
@@ -36,7 +36,7 @@ function decodeBase64(value: string): ArrayBuffer {
 }
 
 export class XCredentialSetupService implements XCredentialSetupServiceInterface {
-  constructor(private readonly encryptionKey: string) {}
+  constructor(private readonly deps: { encryptionKey: string }) {}
 
   async prepare(userId: string): Promise<XCredentialSetupEnvelope> {
     const keyPair = await crypto.subtle.generateKey(
@@ -56,7 +56,7 @@ export class XCredentialSetupService implements XCredentialSetupServiceInterface
         privateKey,
       }),
       ...SETUP_ENCRYPTION,
-      secret: this.encryptionKey,
+      secret: this.deps.encryptionKey,
     });
     return {
       setupToken: btoa(JSON.stringify(ticket)),
@@ -79,7 +79,7 @@ export class XCredentialSetupService implements XCredentialSetupServiceInterface
         JSON.parse(
           await decryptToken(encryptedTicket, {
             ...SETUP_ENCRYPTION,
-            secret: this.encryptionKey,
+            secret: this.deps.encryptionKey,
           }),
         ),
       );

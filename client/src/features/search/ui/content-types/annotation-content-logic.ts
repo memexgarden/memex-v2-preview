@@ -3,7 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 const POST_PAINT_FALLBACK_DELAY_MS = 120;
 const EDITOR_DISPLAY_READY_COUNT = 1;
 
-export const scheduleOnNextFrame = (callback: () => void): (() => void) => {
+const scheduleOnNextFrame = (callback: () => void): (() => void) => {
   if (typeof window === "undefined") {
     callback();
     return () => {};
@@ -23,7 +23,7 @@ export const scheduleOnNextFrame = (callback: () => void): (() => void) => {
   return () => cancelFrame(frameHandle);
 };
 
-export const scheduleAfterFrame = (callback: () => void): (() => void) => {
+const scheduleAfterFrame = (callback: () => void): (() => void) => {
   if (typeof window === "undefined") {
     callback();
     return () => {};

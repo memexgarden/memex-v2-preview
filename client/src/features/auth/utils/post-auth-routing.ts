@@ -1,8 +1,8 @@
 import type { OnboardingRuntimeContext } from "@app/common/features/onboarding/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/onboarding/constants";
-import { normalizeOnboardingPath } from "@app/common/features/onboarding/utils";
-import { isKindleImportAuthIntent } from "@/features/kindle-import-routing/auth-intent";
+import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { normalizeOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
+import { isKindleImportAuthIntent } from "@/features/kindle-import-routing/utils/auth-intent";
 import { withPostAuthNextPath } from "./post-auth-path";
 const POST_AUTH_USER_REFRESH_ATTEMPTS = 5;
 const POST_AUTH_USER_REFRESH_DELAY_MS = 150;

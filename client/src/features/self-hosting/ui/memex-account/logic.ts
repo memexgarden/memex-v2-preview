@@ -4,23 +4,18 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   formatAiSearchEstimate,
   formatEmbeddingPrice,
-  type MemexPrices,
-} from "@app/common/features/memex-services/prices";
-import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
-import {
-  getSelfHostedCreditPriceItems,
-  type CreditPriceItem,
-} from "@/features/entitlements/ui/credit-price-rows";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
+} from "@app/common/features/core/utils/billing/memex-services-prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
+import type { InstanceMemexServices } from "@app/common/features/self-hosting/utils/feature-settings";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../../services/types";
-import type { FeatureSettingsReader } from "../../types";
-import type { AdminActionMessage } from "../self-hosting-admin-logic";
-import { MemexGardenFramePlugin } from "./frame-plugin";
+import type { AdminActionMessage, FeatureSettingsReader } from "../../types";
+import { MemexGardenFramePlugin } from "./memex-garden-frame-plugin";
 
 type Inputs = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -37,7 +32,7 @@ export type MemexAccountState = {
   loadError: string | null;
   /** memex.garden's prices, as this server reads them there. Null until they have loaded. */
   prices: {
-    items: readonly CreditPriceItem[];
+    list: MemexPrices;
     /** What a credit pack buys in AI search. */
     estimate: string;
     embeddingPrice: string;
@@ -75,7 +70,7 @@ export class MemexAccountLogic extends Logic<
   Dependencies,
   MemexAccountState,
   never,
-  { confirmation: ConfirmationDialogLogic; frame: MemexGardenFramePlugin }
+  { confirmation: ConfirmationDialogPlugin; frame: MemexGardenFramePlugin }
 > {
   private releaseHold: (() => void) | null = null;
   private releasePricesHold: (() => void) | null = null;
@@ -84,7 +79,7 @@ export class MemexAccountLogic extends Logic<
     super({
       deps,
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
         frame: ({ adminUpdate, errorHandling }) =>
           new MemexGardenFramePlugin({ adminUpdate, errorHandling }),
       },
@@ -369,7 +364,7 @@ function cachedPrices(
   let shown = shownPrices.get(prices);
   if (!shown) {
     shown = {
-      items: getSelfHostedCreditPriceItems(prices),
+      list: prices,
       estimate: formatAiSearchEstimate(prices),
       embeddingPrice: formatEmbeddingPrice(prices),
     };

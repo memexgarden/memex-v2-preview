@@ -2,7 +2,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import {
   LANDING_DEMO_WEB_SOURCE_URL,
   LANDING_DEMO_YOUTUBE_VIDEO_ID,
-} from "@/features/content-viewer/backends/web/demo-pages";
+} from "@/features/content-viewer/utils/demo-pages";
 import tiktokTranscript from "./tiktok-transcript.json";
 import type { PreviewEntityBuilderContext } from "./preview-pages-context";
 

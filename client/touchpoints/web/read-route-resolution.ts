@@ -1,9 +1,9 @@
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   SharedLinkUrlMode,
   SharedLinkUrlTarget,
-} from "@app/common/features/sharing/shared-link-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
 
 function getContentReferenceIds(entity: ContentEntity): string[] {
   if (!("reference_content_ids" in entity)) {

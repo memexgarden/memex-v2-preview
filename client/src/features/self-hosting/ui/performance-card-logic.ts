@@ -1,6 +1,6 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   MemexPerformanceCatalogue,
   MemexPerformanceOperationResult,
@@ -10,7 +10,7 @@ import type {
   MemexPerformanceSettingValue,
   MemexPerformanceSettingsDocument,
   MemexPerformanceStatusResponse,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 import {
   buildNumericInputText,
   buildValuesFromPreset,
@@ -18,10 +18,10 @@ import {
   isAbortError,
   validateNumericSetting,
 } from "./performance-card-draft";
-import { LatestRequest } from "@/features/cancellation/latest-request";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
 
 const PENDING_POLL_INTERVAL_MS = 3_000;
@@ -155,7 +155,7 @@ export class PerformanceCardLogic extends Logic<
   PerformanceCardDependencies,
   PerformanceCardState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly publicOrigin = getMemexWebRuntimeConfig()?.publicOrigin;
   private loadRequest = new LatestRequest(this.signal);
@@ -182,7 +182,7 @@ export class PerformanceCardLogic extends Logic<
         fieldErrors: {},
       },
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
     });
   }
@@ -418,10 +418,10 @@ export class PerformanceCardLogic extends Logic<
       values: { ...draftValues },
     };
 
-    // User write: let the PUT finish even if the view unmounts (Rule W).
     await this.executeTask("apply", async () => {
       try {
         const session = await this.currentInputs.auth.refreshIdToken();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user applied these settings, so the save finishes after the view closes.
         const response = await this.deps.adminUpdate.savePerformance({
           publicOrigin,
           accessToken: session.accessToken,

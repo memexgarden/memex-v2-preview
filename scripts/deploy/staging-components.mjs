@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stagingRevision } from "./staging-revision.mjs";
 
-export const STAGING_PROTOCOL_VERSION = 1;
+const STAGING_PROTOCOL_VERSION = 1;
 export const STAGING_ARTIFACT_SCHEMA_VERSION = 1;
 export const COMPONENT_NAMES = [
   "web",
@@ -164,6 +164,8 @@ export const COMPONENT_SPECS = {
       "client/touchpoints/mobile/package.json",
       "client/touchpoints/sdk/package.json",
       "client/touchpoints/self-hosting/runtime-dependencies/package.json",
+      "server/services/cloudflare/edge-router/package.json",
+      "server/services/cloudflare/web-static-assets/package.json",
       "server/services/railway/provider-runtime/package.json",
       "server/services/railway/auth/package.json",
       "server/services/railway/auth/pnpm-lock.yaml",
@@ -289,18 +291,6 @@ export async function hashSpec(
   return hash.digest("hex");
 }
 
-export async function listEnabledFunctionSlugs(repoRoot = defaultRepoRoot) {
-  const raw = await readFile(
-    path.join(repoRoot, "server/functions/functions.json"),
-    "utf8",
-  );
-  const parsed = JSON.parse(raw);
-  return Object.entries(parsed.functions ?? {})
-    .filter(([, cfg]) => cfg.enabled !== false)
-    .map(([slug]) => slug)
-    .sort();
-}
-
 async function computeFunctionSlugHashes(
   repoRoot,
   { ref = null, indexFile } = {},
@@ -332,7 +322,7 @@ async function computeFunctionSlugHashes(
   return slugHashes;
 }
 
-export async function readMigrationLedger(repoRoot = defaultRepoRoot) {
+async function readMigrationLedger(repoRoot = defaultRepoRoot) {
   const migrationsDir = path.join(repoRoot, "server/database/migrations");
   const files = (await readdir(migrationsDir))
     .filter((name) => name.endsWith(".sql"))
@@ -446,126 +436,5 @@ async function collectInputs(repoRoot, ref, indexFile) {
     },
     migrationLedger: migrationInfo?.ledger ?? null,
     migrationCount: migrationInfo?.entries.length ?? null,
-  };
-}
-
-export function planStagingDeploy({ local, remote, flags = {} }) {
-  const restoreCheckpoint = flags.restore ?? null;
-  const clean = Boolean(flags.clean);
-  const forceFull = Boolean(flags.full);
-
-  let mode = "incremental";
-  let modeReason = "persistent staging infrastructure is compatible";
-  if (forceFull) {
-    mode = "infra";
-    modeReason = "explicit --full deploy requested";
-  } else if (!remote) {
-    mode = "infra";
-    modeReason =
-      "staging container does not report incremental staging-state.json yet (initial rollout)";
-  } else if (remote.protocolVersion !== STAGING_PROTOCOL_VERSION) {
-    mode = "infra";
-    modeReason = `staging protocol changed (${remote.protocolVersion ?? "none"} -> ${STAGING_PROTOCOL_VERSION})`;
-  } else if (remote.infraHash !== local.infraHash) {
-    mode = "infra";
-    modeReason = "staging infrastructure or dependency lockfiles changed";
-  }
-
-  const remoteComponents = remote?.components ?? {};
-  const changedComponents =
-    mode === "infra"
-      ? [...COMPONENT_NAMES]
-      : COMPONENT_NAMES.filter(
-          (name) => remoteComponents[name] !== local.componentHashes[name],
-        );
-
-  let functionDelta = { full: false, changedSlugs: [], removedSlugs: [] };
-  if (changedComponents.includes("functions")) {
-    if (
-      mode === "incremental" &&
-      remote?.functionsSharedHash === local.functionsSharedHash &&
-      remote?.functionSlugHashes &&
-      typeof remote.functionSlugHashes === "object"
-    ) {
-      const changedSlugs = Object.keys(local.functionSlugHashes)
-        .filter(
-          (slug) =>
-            remote.functionSlugHashes[slug] !== local.functionSlugHashes[slug],
-        )
-        .sort();
-      const removedSlugs = Object.keys(remote.functionSlugHashes)
-        .filter((slug) => !(slug in local.functionSlugHashes))
-        .sort();
-      functionDelta = {
-        full: false,
-        changedSlugs,
-        removedSlugs,
-      };
-    } else {
-      functionDelta = { full: true, changedSlugs: [], removedSlugs: [] };
-    }
-  }
-
-  let dbAction = "warm";
-  let dbReason = "keep existing warm database running";
-  if (restoreCheckpoint) {
-    dbAction = "restore";
-    dbReason = `restore immutable checkpoint ${restoreCheckpoint}`;
-  } else if (clean) {
-    dbAction = "clean";
-    dbReason = "restore pristine working copy from immutable checkpoint";
-  } else if (remote?.migrationLedger && local.migrationLedger) {
-    if (remote.migrationLedger === local.migrationLedger) {
-      dbAction = "warm";
-      dbReason = "migration history unchanged; keep warm database running";
-    } else if (local.migrationLedger.startsWith(remote.migrationLedger)) {
-      dbAction = "migrate";
-      dbReason =
-        "forward-only migrations; publish immutable checkpoint and apply to warm database";
-    } else {
-      dbAction = "divergent";
-      dbReason =
-        "migration history diverged; restore matching immutable checkpoint";
-    }
-  } else if (changedComponents.includes("migrations")) {
-    dbAction = "migrate";
-    dbReason = "migrations changed; reconcile against live database ledger";
-  }
-
-  const expectedServicesToRestart = [];
-  if (
-    mode === "infra" ||
-    ["restore", "clean", "divergent"].includes(dbAction)
-  ) {
-    expectedServicesToRestart.push("all");
-  } else {
-    const needsCore = ["runtime", "functions", "auth", "storageGateway"].some(
-      (name) => changedComponents.includes(name),
-    );
-    if (needsCore) expectedServicesToRestart.push("core");
-    if (changedComponents.includes("runtime")) {
-      expectedServicesToRestart.push("workers?", "provider-runtime?");
-    }
-    if (changedComponents.includes("restGateway")) {
-      expectedServicesToRestart.push("gateway");
-    }
-  }
-
-  const noOp =
-    mode === "incremental" &&
-    changedComponents.length === 0 &&
-    dbAction === "warm" &&
-    remote?.revision === local.revision;
-
-  return {
-    mode,
-    modeReason,
-    changedComponents,
-    functionDelta,
-    dbAction,
-    dbReason,
-    restoreCheckpoint,
-    expectedServicesToRestart,
-    noOp,
   };
 }

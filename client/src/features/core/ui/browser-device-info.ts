@@ -1,1 +1,1 @@
-export * from "./device-info";
+export * from "../utils/device-info";

@@ -2,12 +2,12 @@ import type {
   AnnotationEntity,
   ChatThreadEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import {
   getChatMessageText,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+} from "@app/common/features/ai-chat/types";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 
 const EMPTY_DOC: JSONContent = { type: "doc", content: [] };
 const MAX_DEBUG_DEPTH = 4;
@@ -130,12 +130,4 @@ const toDebugSnapshot = (
     objectResult.__truncated_keys__ = entries.length - MAX_DEBUG_KEYS;
   }
   return objectResult;
-};
-
-export const getEntityDebugString = (entity: unknown): string => {
-  try {
-    return JSON.stringify(toDebugSnapshot(entity)) ?? "";
-  } catch {
-    return "[Debug serialization failed]";
-  }
 };

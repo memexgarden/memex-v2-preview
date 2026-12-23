@@ -1,11 +1,12 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import type { QdrantNamedEntitiesSyncStorageInterface } from "../storage/qdrant-named-entities-sync-storage";
 import type {
-  QdrantAliasPointPayload,
-  QdrantNamedEntityAliasRecord,
   QdrantNamedEntitiesStorageInterface,
-} from "../storage/qdrant-named-entities-storage";
+  QdrantNamedEntityAliasRecord,
+} from "../storage/types";
+import type { QdrantAliasPointPayload } from "../types";
 
 const DEFAULT_QUEUE_BATCH_SIZE = 500;
 const MAX_QUEUE_BATCH_SIZE = 1000;
@@ -14,7 +15,7 @@ const MAX_BACKFILL_PAGE_SIZE = 1000;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type CaptureBackendSentryException = (
+type CaptureBackendSentryException = (
   error: unknown,
   options: BackendSentryCaptureOptions,
 ) => void;
@@ -94,16 +95,21 @@ function validatePageSize(
   return value;
 }
 
-export class QdrantNamedEntitiesSyncLogic {
-  constructor(
-    private readonly deps: {
-      storage: QdrantNamedEntitiesSyncStorageInterface;
-      qdrant: QdrantNamedEntitiesStorageInterface;
-      captureBackendSentryException?: CaptureBackendSentryException;
-    },
-  ) {}
+interface QdrantNamedEntitiesSyncLogicProps {
+  storage: QdrantNamedEntitiesSyncStorageInterface;
+  qdrant: QdrantNamedEntitiesStorageInterface;
+  captureBackendSentryException?: CaptureBackendSentryException;
+}
 
-  async initialize(): Promise<void> {
+export class QdrantNamedEntitiesSyncLogic extends Logic<
+  QdrantNamedEntitiesSyncLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: QdrantNamedEntitiesSyncLogicProps) {
+    super({ deps, initialState: {} });
+  }
+
+  protected async onInitialize(): Promise<void> {
     try {
       await this.deps.qdrant.ensureCollection();
     } catch (error) {

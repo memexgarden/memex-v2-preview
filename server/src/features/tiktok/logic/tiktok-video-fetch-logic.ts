@@ -1,26 +1,24 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
   TiktokContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { getTiktokMediaAssetPath } from "../utils/asset-paths";
 import { parseWebVttTranscript } from "../utils/parse-webvtt-transcript";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type {
   TiktokVideoFetchDeps,
   GetTiktokVideoCoreDataOptions,
 } from "../types";
 import {
   extractPrimaryTiktokVideoEntry,
-  extractTiktokImageMediaEntries,
-  extractTiktokVideoThumbnailEntries,
   normalizeTiktokMediaEntries,
-} from "@app/common/features/tiktok/utils/media";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+} from "@app/common/features/core/utils/social-media/tiktok-media";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 type TiktokApiObject = Record<string, unknown>;
 
@@ -237,23 +235,15 @@ function getTiktokMediaEntryKey(entry: SocialPostMediaEntry): string | null {
   );
 }
 
-export function needsTiktokMediaAnalysis(
-  entity: Partial<TiktokContentEntity> | null | undefined,
-): boolean {
-  if (!entity) {
-    return false;
+type TiktokVideoFetchLogicDeps = TiktokVideoFetchDeps & { isEmulator: boolean };
+
+export class TiktokVideoFetchLogic extends Logic<
+  TiktokVideoFetchLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: TiktokVideoFetchLogicDeps) {
+    super({ deps, initialState: {} });
   }
-
-  return [
-    ...extractTiktokImageMediaEntries(entity),
-    ...extractTiktokVideoThumbnailEntries(entity),
-  ].some((image) => !asString(image.description));
-}
-
-export class TiktokVideoFetchLogic {
-  constructor(
-    private readonly deps: TiktokVideoFetchDeps & { isEmulator: boolean },
-  ) {}
 
   private async uploadRemoteAsset(params: {
     sourceUrl: string;

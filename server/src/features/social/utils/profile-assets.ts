@@ -1,17 +1,13 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   normalizeSocialAccountHandle,
   type SocialAvatarNetwork,
-} from "@app/common/features/social/utils/profile-assets";
+} from "@app/common/features/social-media/utils/profile-assets";
 import {
-  SocialLogic,
-  type SocialImageAssetProcessing,
-} from "../logic/social-logic";
-
-export {
-  getSocialAvatarAssetPath,
-  normalizeSocialAccountHandle,
-} from "@app/common/features/social/utils/profile-assets";
+  uploadRemoteImageAssetFromSources,
+  type RemoteImageAssetDeps,
+} from "./remote-image-assets";
+import type { SocialImageAssetProcessing } from "../types";
 
 export function buildUnavatarUrl(params: {
   network: SocialAvatarNetwork;
@@ -28,10 +24,10 @@ export function buildUnavatarUrl(params: {
   return `https://unavatar.io/${provider}/${encodeURIComponent(normalizedHandle)}`;
 }
 
-function createSocialLogic(
+function remoteImageAssetDeps(
   deps: Pick<FunctionHandlerDeps, "services" | "storage">,
-): SocialLogic {
-  return new SocialLogic(deps.services.social, deps.storage.social);
+): RemoteImageAssetDeps {
+  return { service: deps.services.social, storage: deps.storage.social };
 }
 
 export async function hasStoredImageAssetPath(params: {
@@ -39,16 +35,7 @@ export async function hasStoredImageAssetPath(params: {
   assetPath: string;
   contentType?: string;
 }): Promise<boolean> {
-  return createSocialLogic(params.deps).hasStoredImageAssetPath(params);
-}
-
-export async function uploadRemoteProfileImageAsset(params: {
-  deps: Pick<FunctionHandlerDeps, "services" | "storage">;
-  sourceUrl: string;
-  assetPath: string;
-  processing?: SocialImageAssetProcessing;
-}): Promise<{ bytes: Uint8Array; contentType: string }> {
-  return createSocialLogic(params.deps).uploadRemoteProfileImageAsset(params);
+  return params.deps.storage.social.hasImageAsset(params);
 }
 
 export async function uploadRemoteProfileImageAssetFromSources(params: {
@@ -61,7 +48,8 @@ export async function uploadRemoteProfileImageAssetFromSources(params: {
   contentType: string;
   sourceUrl: string;
 }> {
-  return createSocialLogic(
-    params.deps,
-  ).uploadRemoteProfileImageAssetFromSources(params);
+  return uploadRemoteImageAssetFromSources(
+    remoteImageAssetDeps(params.deps),
+    params,
+  );
 }

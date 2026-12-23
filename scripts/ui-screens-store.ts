@@ -118,7 +118,7 @@ export async function addToStore(
 }
 
 /** Whether `commit` contains `base`; false when either is unknown. */
-export function containsCommit(root: string, commit: string, base: string) {
+function containsCommit(root: string, commit: string, base: string) {
   return (
     spawnSync("git", ["merge-base", "--is-ancestor", base, commit], {
       cwd: root,

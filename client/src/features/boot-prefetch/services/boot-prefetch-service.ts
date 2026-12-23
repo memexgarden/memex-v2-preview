@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   BootPrefetchFailureReporter,
@@ -5,19 +7,14 @@ import type {
   BootPrefetchServiceInterface,
 } from "./types";
 
-export const BOOT_PREFETCH_ENTRY_TTL_MS = 60_000;
-
-type BootPrefetchOutcome =
-  | { status: "pending" }
-  | { status: "succeeded" }
-  | { status: "failed"; error: unknown };
+const BOOT_PREFETCH_ENTRY_TTL_MS = 60_000;
 
 type BootPrefetchEntry = {
   slot: string;
   onStartOrAdopt?: () => void;
   controller: AbortController;
-  response: Promise<Response>;
-  outcome: BootPrefetchOutcome;
+  response?: Response;
+  readers: Set<(result: Effect.Effect<Response, unknown>) => void>;
   expiryTimer: ReturnType<typeof setTimeout>;
 };
 
@@ -33,7 +30,7 @@ export interface Deps {
  * a stream (a non-string body or a Request with a body) or that has no
  * absolute URL; such a request never matches a boot request.
  */
-export function getBootPrefetchRequestKey(
+function getBootPrefetchRequestKey(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): string | null {
@@ -126,35 +123,59 @@ export class BootPrefetchService implements BootPrefetchServiceInterface {
     }
 
     const controller = new AbortController();
-    const response = (async () =>
-      this.deps.fetch(url, { ...init, signal: controller.signal }))();
     const entry: BootPrefetchEntry = {
       slot,
       onStartOrAdopt,
       controller,
-      response,
-      outcome: { status: "pending" },
+      readers: new Set(),
       expiryTimer: setTimeout(
         () => this.expire(key, entry),
         BOOT_PREFETCH_ENTRY_TTL_MS,
       ),
     };
-    response.then(
-      (result) => {
-        entry.outcome = result.ok
-          ? { status: "succeeded" }
-          : {
-              status: "failed",
-              error: new Error(
-                `Boot prefetch request failed with HTTP ${result.status}`,
-              ),
-            };
+    this.entries.set(key, entry);
+    void runCacheRead(
+      cacheRead(() =>
+        this.deps.fetch(url, { ...init, signal: controller.signal }),
+      ),
+      controller.signal,
+    ).then(
+      (response) => {
+        if (this.entries.get(key) !== entry) return;
+        if (entry.readers.size === 0 && response.ok) {
+          entry.response = response;
+          return;
+        }
+        this.remove(key, entry);
+        if (entry.readers.size === 0) {
+          controller.abort();
+          this.reportFailure(
+            new Error(
+              `Boot prefetch request failed with HTTP ${response.status}`,
+            ),
+            slot,
+          );
+          return;
+        }
+        // Each fetch consumer must be able to drain its own body.
+        const readers = [...entry.readers];
+        for (const [index, resume] of readers.entries()) {
+          resume(
+            index === readers.length - 1
+              ? Effect.succeed(response)
+              : Effect.try({
+                  try: () => response.clone(),
+                  catch: (error) => error,
+                }),
+          );
+        }
       },
       (error: unknown) => {
-        entry.outcome = { status: "failed", error };
+        if (this.entries.get(key) !== entry) return;
+        this.remove(key, entry);
+        this.fail(entry, error);
       },
     );
-    this.entries.set(key, entry);
     onStartOrAdopt?.();
   }
 
@@ -183,15 +204,20 @@ export class BootPrefetchService implements BootPrefetchServiceInterface {
         return next(input, init);
       }
 
-      this.entries.delete(key);
-      clearTimeout(entry.expiryTimer);
       entry.onStartOrAdopt?.();
-      signal?.addEventListener(
-        "abort",
-        () => entry.controller.abort(signal.reason),
-        { once: true },
+      if (entry.response) {
+        this.remove(key, entry);
+        return Promise.resolve(entry.response);
+      }
+      return runCacheRead(
+        Effect.callback<Response, unknown>((resume) => {
+          entry.readers.add(resume);
+          return Effect.sync(() => {
+            entry.readers.delete(resume);
+          });
+        }),
+        signal,
       );
-      return entry.response;
     };
   }
 
@@ -216,22 +242,30 @@ export class BootPrefetchService implements BootPrefetchServiceInterface {
     }
   }
 
-  private expire(key: string, entry: BootPrefetchEntry): void {
-    if (this.entries.get(key) !== entry) {
-      return;
-    }
-
+  private remove(key: string, entry: BootPrefetchEntry): void {
     this.entries.delete(key);
+    clearTimeout(entry.expiryTimer);
+  }
+
+  private fail(entry: BootPrefetchEntry, error: unknown): void {
+    if (entry.readers.size === 0) {
+      this.reportFailure(error, entry.slot);
+    } else {
+      for (const resume of entry.readers) resume(Effect.fail(error));
+    }
+  }
+
+  private expire(key: string, entry: BootPrefetchEntry): void {
+    if (this.entries.get(key) !== entry) return;
+    this.remove(key, entry);
     entry.controller.abort();
-    if (entry.outcome.status === "pending") {
-      this.reportFailure(
+    if (!entry.response) {
+      this.fail(
+        entry,
         new Error(
           `Boot prefetch request was still in flight after ${BOOT_PREFETCH_ENTRY_TTL_MS} ms`,
         ),
-        entry.slot,
       );
-    } else if (entry.outcome.status === "failed") {
-      this.reportFailure(entry.outcome.error, entry.slot);
     } else {
       this.deps.logger.warn(
         "The app sent no identical request for the boot response",

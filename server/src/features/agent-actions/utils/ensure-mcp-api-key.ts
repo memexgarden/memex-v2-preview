@@ -1,0 +1,50 @@
+import { Effect } from "effect";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import {
+  SETTINGS_CONFIG,
+  type UserDoc,
+} from "@app/common/features/users/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { UsersAccountLogic } from "~/features/users/types";
+
+export function ensureMcpApiKeyEffect(
+  userId: string,
+  users: Pick<UsersAccountLogic, "getUserEffect" | "updateUser">,
+): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const user = yield* users.getUserEffect(userId);
+    const baseSettings = user?.settings ?? SETTINGS_CONFIG;
+    const baseMcpServer =
+      user?.settings?.mcpServer ?? SETTINGS_CONFIG.mcpServer;
+    const existingApiKey = baseMcpServer.config.apiKey;
+    if (existingApiKey) {
+      return existingApiKey;
+    }
+
+    const apiKey = generateUUID();
+
+    const nextSettings: UserDoc["settings"] = {
+      ...baseSettings,
+      mcpServer: {
+        ...baseMcpServer,
+        config: {
+          ...baseMcpServer.config,
+          apiKey,
+        },
+      },
+    };
+
+    yield* Effect.tryPromise({
+      try: () => users.updateUser(userId, { settings: nextSettings }),
+      catch: (error) => error,
+    });
+    return apiKey;
+  });
+}
+
+export function ensureMcpApiKey(
+  userId: string,
+  users: Pick<UsersAccountLogic, "getUserEffect" | "updateUser">,
+): Promise<string> {
+  return runBoundaryEffect(ensureMcpApiKeyEffect(userId, users));
+}

@@ -4,15 +4,15 @@ import {
   MEMEX_OFFSCREEN_LATEX_RENDER,
   type LatexRenderResponseMessage,
   type OffscreenLatexRenderMessage,
-} from "@/utils/latex-renderer/extension-messages";
-import { startOffscreenAuth } from "@/features/auth/offscreen-runtime";
-import { WebExtensionService } from "@/features/web-extension-api/services";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+} from "@/features/core/utils/latex-renderer/extension-messages";
+import { startOffscreenAuth } from "@/features/auth/utils/offscreen-runtime";
+import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import {
   MEMEX_OFFSCREEN_AUTH_START,
   type OffscreenAuthStartMessage,
   type OffscreenAuthStartResponse,
-} from "@/features/auth/offscreen-messages";
+} from "@/features/auth/utils/offscreen-messages";
 
 const runtimeConfig = createAppRuntimeConfig();
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
@@ -30,7 +30,7 @@ chrome.runtime.onMessage.addListener(
       startOffscreenAuth({
         provider: message.provider,
         scopes: message.scopes ?? null,
-        webExtension: new WebExtensionService(chrome.runtime),
+        webExtension: new WebExtensionService({ runtime: chrome.runtime }),
         runtimeConfig,
         logger,
       });

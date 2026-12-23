@@ -1,4 +1,4 @@
-export const RESULT_CARD_EDITABLE_KEY_TARGET_SELECTOR = [
+const RESULT_CARD_EDITABLE_KEY_TARGET_SELECTOR = [
   "input",
   "textarea",
   "select",
@@ -26,7 +26,7 @@ export const isKeyboardEventFromMenuItem = (
   );
 };
 
-export const normalizeShortcutKey = (value: string): string => {
+const normalizeShortcutKey = (value: string): string => {
   if (value === " ") {
     return "space";
   }
@@ -40,7 +40,7 @@ export const normalizeShortcutKey = (value: string): string => {
   return key;
 };
 
-export const isShortcutModifier = (value: string): boolean =>
+const isShortcutModifier = (value: string): boolean =>
   [
     "cmd",
     "command",

@@ -7,8 +7,9 @@
  *
  * Keep this chunk small: no React, UI runtime, zod, app storage or Sentry.
  */
-import { buildCurrentUserBootBundleRpcArgs } from "@app/common/features/users";
-import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/logic/constants";
+import { Effect } from "effect";
+import { buildCurrentUserBootBundleRpcArgs } from "@app/common/features/users/utils/current-user-boot-bundle";
+import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/utils/search-constants";
 import { EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY } from "@app/common/features/search/utils";
 import {
   buildPreparedSearchRequestBase,
@@ -32,13 +33,13 @@ import {
   buildSearchRetrievalRpcPayload,
   canonicalizeSearchFilters,
   type SearchRetrievalRpcName,
-} from "@app/common/features/search/utils/retrieval-rpc-payload";
+} from "@app/common/features/core/utils/search/search-retrieval-rpc-payload";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,
-} from "@/features/cloud-functions/services/function-request";
+} from "@/features/cloud-functions/utils/function-request";
 import { getMcpAppConnection } from "@/features/auth/services/mcp-app-session-service";
-import { getDashboardHistoryRouteState } from "@/features/dashboard/history-state";
+import { getDashboardHistoryRouteState } from "@/features/dashboard/utils/history-state";
 import {
   getDashboardRouteFromUrlPathname,
   getDashboardThreadRouteRequestFromCurrentUrl,
@@ -47,20 +48,20 @@ import {
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
   getDefaultDashboardStateCache,
-} from "@/features/dashboard/state-cache";
-import { DashboardStorage } from "@/features/dashboard/storage";
+} from "@/features/dashboard/utils/state-cache";
+import { DashboardStorage } from "@/features/dashboard/storage/dashboard-storage";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
-import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage";
-import { getRuntimeIndexedDBFactory } from "@/features/app-runtime/indexed-db";
-import { DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID } from "@app/common/features/prompt-templates/storage";
-import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/constants";
-import { WebChromeLocalStorageAdapter } from "@/features/local-storage/storage/chrome-local";
-import { bootPrefetch } from "@/setup/boot-prefetch";
-import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";
-import { getWebFunctionRequestHeaders } from "@/setup/function-request-headers";
-import { readStoredWebSessionHint } from "@/setup/web-session-hint";
-import { getPublishableKey } from "@/setup/api-url";
+import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage/prompt-templates-indexed-db-storage";
+import { getRuntimeIndexedDBFactory } from "@/features/core/live/indexed-db";
+import { DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID } from "@app/common/features/prompt-templates/storage/prompt-templates-storage";
+import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/types";
+import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
+import { bootPrefetch } from "@/features/core/live/setup/boot-prefetch";
+import { MEMEX_API_KEY_HEADER } from "@app/common/features/core/utils/public-endpoints";
+import { getWebFunctionRequestHeaders } from "@/features/cloud-functions/utils/function-request-headers";
+import { readStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
+import { getPublishableKey } from "@/features/core/utils/api-url";
 import { isPlainDashboardBootSearch } from "./dashboard-boot-route";
 
 type DashboardBootUrls = Record<SearchRetrievalRpcName, string> & {
@@ -83,7 +84,7 @@ const SESSION_REFRESH_MARGIN_MS = 90_000;
 function getWebStorageArea(): BrowserStorageArea {
   return (
     (globalThis as { chrome?: typeof chrome }).chrome?.storage?.local ??
-    new WebChromeLocalStorageAdapter(window.localStorage)
+    new WebChromeLocalStorage({ storage: window.localStorage })
   );
 }
 
@@ -145,7 +146,7 @@ async function prefetchDashboardSearch(
   isCurrentSession: () => boolean,
 ): Promise<void> {
   const storageArea = getWebStorageArea();
-  const dashboardStorage = new DashboardStorage(storageArea);
+  const dashboardStorage = new DashboardStorage({ storageArea });
   const record = await dashboardStorage.readBootSearchRecord();
   if (record != null && record.userId !== session.userId) {
     return;
@@ -162,7 +163,10 @@ async function prefetchDashboardSearch(
     return;
   }
 
-  const settings = new SettingsLocalStorage(storageArea, window.localStorage);
+  const settings = new SettingsLocalStorage({
+    storage: storageArea,
+    originLocalStorage: window.localStorage,
+  });
   const params = await withExperimentalCoverageRanking(
     record?.params ?? buildDefaultLibrarySearch(),
     async () =>
@@ -243,88 +247,92 @@ async function prefetchDashboardSearch(
 
 /**
  * Sends the Ask route's first reads exactly as the app sends them: the
- * settings refresh (`SettingsBackground.loadFreshSettings`) and the prompt
- * template load and sync (`PromptTemplatesBackground`).
+ * settings refresh (`SettingsBackgroundLogic.loadFreshSettings`) and the prompt
+ * template load and sync (`PromptTemplatesBackgroundLogic`).
  */
-async function prefetchAskData(
+function prefetchAskData(
   session: DashboardBootSession,
   urls: DashboardBootUrls,
   isCurrentSession: () => boolean,
-): Promise<void> {
-  if (!isCurrentSession()) {
-    return;
-  }
-  bootPrefetch.prefetch({
-    slot: "current-user-settings",
-    url: urls.currentUserSettings,
-    init: {
-      method: "POST",
-      headers: buildStreamFunctionRequestHeaders({
-        functionRequestHeaders: filterFunctionRequestHeaders(
-          getWebFunctionRequestHeaders(),
-        ),
-        anonKey: getPublishableKey(),
-        accessToken: session.accessToken,
-        omitApiKey: false,
-      }),
-      body: JSON.stringify({}),
-    },
-  });
-  bootPrefetch.prefetch({
-    slot: "current-user-account-settings",
-    url: urls.memex_get_current_user_settings,
-    init: {
-      method: "POST",
-      headers: getPostgrestRpcHeaders(session.accessToken),
-      body: JSON.stringify({
-        p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
-      }),
-    },
-  });
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    if (!isCurrentSession()) {
+      return;
+    }
+    bootPrefetch.prefetch({
+      slot: "current-user-settings",
+      url: urls.currentUserSettings,
+      init: {
+        method: "POST",
+        headers: buildStreamFunctionRequestHeaders({
+          functionRequestHeaders: filterFunctionRequestHeaders(
+            getWebFunctionRequestHeaders(),
+          ),
+          anonKey: getPublishableKey(),
+          accessToken: session.accessToken,
+          omitApiKey: false,
+        }),
+        body: JSON.stringify({}),
+      },
+    });
+    bootPrefetch.prefetch({
+      slot: "current-user-account-settings",
+      url: urls.memex_get_current_user_settings,
+      init: {
+        method: "POST",
+        headers: getPostgrestRpcHeaders(session.accessToken),
+        body: JSON.stringify({
+          p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+        }),
+      },
+    });
 
-  // An open thread shows its messages, not the templates.
-  if (getDashboardThreadRouteRequestFromCurrentUrl("agent-chat") != null) {
-    return;
-  }
-  const mirror = new PromptTemplatesIndexedDbStorage({
-    getIndexedDBFactory: getRuntimeIndexedDBFactory,
-  });
-  const cached = await mirror.getPromptTemplates(session.userId, {
-    collectionId: DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
-  });
-  // With cached templates the app syncs the rows changed since the newest
-  // one; without, it reads them all.
-  const localMaxUpdatedAt =
-    cached.length > 0 ? await mirror.getMaxUpdatedAt(session.userId) : 0;
-  if (!isCurrentSession()) {
-    return;
-  }
-  const url = new URL(urls.promptTemplates);
-  url.searchParams.set(
-    "select",
-    "id,user_id,data,created_at,updated_at,deleted_at",
-  );
-  url.searchParams.append("user_id", `eq.${session.userId}`);
-  if (localMaxUpdatedAt > 0) {
-    url.searchParams.append(
-      "updated_at",
-      `gt.${new Date(localMaxUpdatedAt).toISOString()}`,
+    // An open thread shows its messages, not the templates.
+    if (getDashboardThreadRouteRequestFromCurrentUrl("agent-chat") != null) {
+      return;
+    }
+    const mirror = new PromptTemplatesIndexedDbStorage({
+      getIndexedDBFactory: getRuntimeIndexedDBFactory,
+    });
+    const cached = yield* mirror.getPromptTemplates(session.userId, {
+      collectionId: DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
+    });
+    if (!isCurrentSession()) return;
+    // With cached templates the app syncs the rows changed since the newest
+    // one; without, it reads them all.
+    const localMaxUpdatedAt =
+      cached.length > 0 ? yield* mirror.getMaxUpdatedAt(session.userId) : 0;
+    if (!isCurrentSession()) {
+      return;
+    }
+    const url = new URL(urls.promptTemplates);
+    url.searchParams.set(
+      "select",
+      "id,user_id,data,created_at,updated_at,deleted_at",
     );
-    url.searchParams.set("order", "updated_at.asc");
-  }
-  bootPrefetch.prefetch({
-    slot: "prompt-templates",
-    url: url.href,
-    init: {
-      method: "GET",
-      headers: getPostgrestReadHeaders(session.accessToken),
-    },
+    url.searchParams.append("user_id", `eq.${session.userId}`);
+    if (localMaxUpdatedAt > 0) {
+      url.searchParams.append(
+        "updated_at",
+        `gt.${new Date(localMaxUpdatedAt).toISOString()}`,
+      );
+      url.searchParams.set("order", "updated_at.asc");
+    }
+    bootPrefetch.prefetch({
+      slot: "prompt-templates",
+      url: url.href,
+      init: {
+        method: "GET",
+        headers: getPostgrestReadHeaders(session.accessToken),
+      },
+    });
   });
 }
 
 async function getDashboardBootSession(): Promise<DashboardBootSession | null> {
   // The shared auth client refreshes an expired token for the whole app.
-  const { getMemexAuthClient } = await import("@/setup/database-client");
+  const { getMemexAuthClient } =
+    await import("@/features/core/live/setup/database-client");
   const session = await getMemexAuthClient().getSession();
   return session == null
     ? null
@@ -396,11 +404,11 @@ export async function runDashboardBoot(
   }
   // The Ask route shows no search, so it sends the Ask reads instead.
   if (isAskRoute) {
-    await prefetchAskData(session, urls, isCurrentSession).catch(
-      (askError: unknown) => {
-        bootPrefetch.reportFailure(askError, "ask-data");
-      },
-    );
+    await Effect.runPromise(
+      prefetchAskData(session, urls, isCurrentSession),
+    ).catch((askError: unknown) => {
+      bootPrefetch.reportFailure(askError, "ask-data");
+    });
     return;
   }
   await prefetchDashboardSearch(session, urls, isCurrentSession).catch(

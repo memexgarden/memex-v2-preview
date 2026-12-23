@@ -18,7 +18,7 @@ import {
 import { LOCKFILE, holds, list, read, root } from "./sync-template-common.ts";
 import type { TemplatePaths } from "./sync-template-common.ts";
 
-export const MOVED_ROOTS = [
+const MOVED_ROOTS = [
   { from: "frontend", to: "client" },
   { from: "backend", to: "server" },
 ];

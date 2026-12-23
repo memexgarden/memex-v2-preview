@@ -1,13 +1,19 @@
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/types";
+import { Logic } from "@app/common/features/core/logic/logic";
 
 type PageInteractionsStorage = BackendStorageModules["pageInteractions"];
 
-export class ContentEntityPersistenceLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractions">;
-    },
-  ) {}
+type ContentEntityPersistenceLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractions">;
+};
+
+export class ContentEntityPersistenceLogic extends Logic<
+  ContentEntityPersistenceLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ContentEntityPersistenceLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   saveContentEntity(
     ...args: Parameters<PageInteractionsStorage["saveContentEntity"]>

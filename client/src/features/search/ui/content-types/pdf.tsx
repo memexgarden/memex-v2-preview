@@ -8,19 +8,23 @@ import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { PdfContentEntity } from "@app/common/features/page-interactions/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
-import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
-import { getPdfIngestionStatus } from "../result-cards/utils/top-level-helpers";
+import { getPdfIngestionStatus } from "../result-cards/utils/pdf-ingestion-status";
 import { RowMediaPlaceholder } from "./annotation";
 import { ResultCardMediaSkeleton } from "./result-card-skeletons";
-import { ResultCardTitleRow, WebMetadataLine } from "./web";
+import { ResultCardTitleRow, WebMetadataLine } from "./web-metadata-line";
 import { ImageWithLoading } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describePdfTextBodyForView } from "./list-text-body-layouts";
-import { FileTextIcon } from "@/features/icons";
+import { FileTextIcon } from "@/features/icons/ui";
 
 const MAX_VISIBLE_MATCH_SNIPPETS = 3;
 const mergeSnippetTimestampsFromChunkMatches = (params: {
@@ -127,7 +131,7 @@ type ShrinkableTextBodyRenderProps = {
   isPreviewCollapsed?: boolean;
   collapsedTextLines?: number;
 };
-export const PDFContent = ({
+const PDFContent = ({
   entity,
   snippets = [],
   chunkMatches,

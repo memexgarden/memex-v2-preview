@@ -34,6 +34,5 @@
       "answer": "AI often defaults to complete sentences, stiff transitions, and maximum politeness. This skill tells the agent to match the audience, use natural connectors, allow fragments where appropriate, and learn the register from your Memex examples."
     }
   ],
-  "tags": ["marketing", "writing"],
-  "featured": true
+  "tags": ["marketing", "writing"]
 }

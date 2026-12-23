@@ -2,7 +2,7 @@ import type { FC } from "react";
 import { ComparisonTool, ComparisonToolLocale } from "../../types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Card } from "@/features/core/ui/coss/card";
-import { CheckIcon, PlusIcon, StarIcon, XIcon } from "@/features/icons";
+import { CheckIcon, PlusIcon, StarIcon, XIcon } from "@/features/icons/ui";
 
 interface Props {
   tool: ComparisonTool;

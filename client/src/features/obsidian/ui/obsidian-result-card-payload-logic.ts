@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { parseMemexResultCardPayload } from "../result-card-format";
+import { parseMemexResultCardPayload } from "../utils/result-card-format";
 
 export class ObsidianResultCardPayloadLogic extends Logic<
   { source: string },

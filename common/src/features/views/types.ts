@@ -11,7 +11,7 @@ import type {
   SharedResourceGrantListItem,
   SharedResourceGrantRole,
 } from "../sharing/types";
-import type { PublicUserProfile } from "../users/cloud-functions/types";
+import type { PublicUserProfile } from "../users/handlers/types";
 
 export type ViewExpressionOperator = "AND" | "OR";
 

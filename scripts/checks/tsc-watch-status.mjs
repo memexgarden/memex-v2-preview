@@ -22,7 +22,7 @@ export function canonicalTsconfigPath(tsconfig) {
   }
 }
 
-export function tscWatchStatusPath(tsconfig) {
+function tscWatchStatusPath(tsconfig) {
   const key = canonicalTsconfigPath(tsconfig)
     .replace(/[^a-zA-Z0-9._-]+/g, "_")
     .replace(/^_+/, "");

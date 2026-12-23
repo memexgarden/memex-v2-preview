@@ -1,7 +1,7 @@
 import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
-} from "@/features/auth/services/grok-login-types";
+} from "@/features/auth/services/types";
 
 /** Browser transport for a single, server-owned Grok login ceremony. */
 export class GrokLoginService implements GrokLoginServiceInterface {
@@ -9,7 +9,7 @@ export class GrokLoginService implements GrokLoginServiceInterface {
     id: string;
     secret: string;
   } | null = null;
-  constructor(private readonly origin: string) {}
+  constructor(private readonly deps: { origin: string }) {}
   /** Reads the login from the page URL, or from a hash captured elsewhere (the sign-in frame). */
   resume(capturedHash?: string): boolean {
     if (this.login && capturedHash == null) return true;
@@ -75,7 +75,7 @@ export class GrokLoginService implements GrokLoginServiceInterface {
   private async request<T>(action?: string): Promise<T> {
     if (!this.login) throw new Error("Start Grok sign-in again.");
     const response = await fetch(
-      `${this.origin}/identity/grok/login?id=${encodeURIComponent(this.login.id)}`,
+      `${this.deps.origin}/identity/grok/login?id=${encodeURIComponent(this.login.id)}`,
       {
         method: action ? "POST" : "GET",
         headers: {

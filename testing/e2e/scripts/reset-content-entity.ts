@@ -5,8 +5,8 @@ import path from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 
-import { getContentIdForUrl } from "../../../common/src/features/page-interactions/utils.ts";
-import { assertLocalTestTarget } from "../../../common/src/features/testing/database.ts";
+import { getContentIdForUrl } from "../../../common/src/features/core/utils/content/content-entity-utils.ts";
+import { assertLocalTestTarget } from "../../../common/src/features/testing/utils/database.ts";
 import { PersistenceVerificationStorage } from "./persistence-verification-storage.ts";
 
 const type = requiredArgument("content-type");

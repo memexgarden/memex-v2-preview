@@ -1,5 +1,5 @@
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import { DBDocument } from "@app/common/storage/types";
+import { DBDocument } from "@app/common/features/core/database/types";
 
 export type FolderMemberType = "folder" | "tag" | "view";
 

@@ -1,18 +1,21 @@
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/types";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE } from "@/features/mobile-browser/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type {
   ContentEntity,
   ImageContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import type { VideoPlayer, VideoService } from "../../video/types";
-import { getViewerUrlForContentEntity } from "@/utils/open-in-viewer";
-import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
+import { getViewerUrlForContentEntity } from "@/features/core/utils/open-in-viewer";
+import { getCanonicalContentEntityId } from "@/features/core/utils/content-entity-cache";
 
 type ReferenceNavigationEvent = Extract<
   ExtUIEvent,
@@ -71,7 +74,7 @@ export function createReferenceMediaNavigation(
   };
 }
 
-export { buildInlineYoutubeEmbedUrl } from "@app/common/utils/url-utils/youtube-url";
+export { buildInlineYoutubeEmbedUrl } from "@app/common/features/social-media/utils/youtube-url";
 
 // Reference navigation helpers shared by the editor pill components and their
 // UI Logic classes.

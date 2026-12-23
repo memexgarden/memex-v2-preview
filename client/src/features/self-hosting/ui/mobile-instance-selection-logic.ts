@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   getMemexInstanceDisplayName,
   normalizeMemexInstanceOriginInput,
-} from "@app/common/features/self-hosting/endpoints";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+} from "@app/common/features/core/utils/public-endpoints";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import type { MobileInstanceBridgeServiceInterface } from "../types";
 import {
   MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE,
@@ -20,7 +20,7 @@ type Dependencies = {
 };
 
 /** What the auth screen offers: connect a self-hosted instance, or go back to the shell's default deployment. */
-export type MobileInstanceSelectionOffer =
+type MobileInstanceSelectionOffer =
   { kind: "connect" } | { kind: "default"; label: string };
 
 export interface MobileInstanceSelectionLogicState {

@@ -1,13 +1,12 @@
-import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/query-params";
+import {
+  AUTH_PATH,
+  NEXT_PATH_PARAM,
+  PENDING_CHECKOUT_OFFER_PARAM,
+} from "../types";
+import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/utils/query-params";
 
-const AUTH_PATH = "/auth";
 const DASHBOARD_PATH = "/dashboard";
-const NEXT_PATH_PARAM = "next";
-export const POST_AUTH_FLOW_PARAM = "flow";
-export const POST_AUTH_FLOW_RETAIN_READER_NOTES = "retain-reader-notes";
-export { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/query-params";
-export const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
-const ONBOARDING_OFFER_CHECKOUT_VALUE = "onboarding";
+const POST_AUTH_FLOW_PARAM = "flow";
 const AUTH_CONTROL_PARAM_NAMES = [
   "mode",
   "requestId",
@@ -37,46 +36,6 @@ function normalizeTwitterHandle(
   }
   const normalized = value.trim().replace(/^@+/, "").toLowerCase();
   return normalized.length > 0 ? normalized : null;
-}
-export function buildAuthPath(search?: string): string {
-  const params = new URLSearchParams(search ?? "");
-  const nextSearch = params.toString();
-  return `${AUTH_PATH}${nextSearch ? `?${nextSearch}` : ""}`;
-}
-export function buildAuthRedirectPath(params: {
-  pathname: string;
-  search?: string;
-  checkoutVariantId?: string;
-  applyOnboardingOfferDiscount?: boolean;
-}): string {
-  const nextParams = new URLSearchParams(params.search ?? "");
-  if (params.checkoutVariantId) {
-    nextParams.set(PENDING_CHECKOUT_VARIANT_PARAM, params.checkoutVariantId);
-  }
-  if (params.applyOnboardingOfferDiscount) {
-    nextParams.set(
-      PENDING_CHECKOUT_OFFER_PARAM,
-      ONBOARDING_OFFER_CHECKOUT_VALUE,
-    );
-  }
-  const nextPath = `${params.pathname}${nextParams.toString() ? `?${nextParams.toString()}` : ""}`;
-  const authParams = new URLSearchParams();
-  authParams.set(NEXT_PATH_PARAM, nextPath);
-  return `${AUTH_PATH}?${authParams.toString()}`;
-}
-export function buildRetainReaderNotesAuthPath(params: {
-  returnPath: string;
-}): string {
-  const authParams = new URLSearchParams();
-  authParams.set(POST_AUTH_FLOW_PARAM, POST_AUTH_FLOW_RETAIN_READER_NOTES);
-  authParams.set(NEXT_PATH_PARAM, params.returnPath);
-  return `${AUTH_PATH}?${authParams.toString()}`;
-}
-export function isRetainReaderNotesPostAuthFlow(search?: string): boolean {
-  return (
-    new URLSearchParams(search ?? "").get(POST_AUTH_FLOW_PARAM) ===
-    POST_AUTH_FLOW_RETAIN_READER_NOTES
-  );
 }
 export function getPostAuthPath(params: {
   search?: string;
@@ -129,14 +88,6 @@ export function buildPostAuthFallbackPath(search?: string): string {
 }
 export function getPendingCheckoutVariantId(search?: string): string | null {
   return new URLSearchParams(search ?? "").get(PENDING_CHECKOUT_VARIANT_PARAM);
-}
-export function getPendingCheckoutAppliesOnboardingOfferDiscount(
-  search?: string,
-): boolean {
-  return (
-    new URLSearchParams(search ?? "").get(PENDING_CHECKOUT_OFFER_PARAM) ===
-    ONBOARDING_OFFER_CHECKOUT_VALUE
-  );
 }
 export function extractTwitterPreviewHandleFromPostAuthPath(
   path: string | null | undefined,

@@ -31,4 +31,4 @@ rules. For new functionality read [Add a feature](add-feature.md). For UI
 read [UI design](ui-design.md) and [performance](../review/ui-performance-checklist.md).
 For optional modules read [optional features](optional-feature.md).
 To remove the example use `.agents/core/example/remove-example.md` while
-the example exists. For upstream updates read [template sync](sync-template.md).
+the example exists. For upstream updates read [template sync](sync-source.md).

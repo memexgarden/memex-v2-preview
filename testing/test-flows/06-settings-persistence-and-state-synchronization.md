@@ -2,14 +2,14 @@
 
 ### Coverage model
 
-Settings tests must prove the complete propagation contract, not only that a control changes or a storage method is called:
+Settings tests must prove the complete propagation contract, not only a control change or a storage call:
 
 1. **Interaction layer:** a settings control produces the correct typed setting update and immediate local UI state.
 2. **Persistence layer:** the update is serialized to the correct device-local, origin-local, or account-scoped store and can be read back after the writer is gone.
 3. **Synchronization layer:** an accepted update or external storage change updates the owning global state exactly once and reaches every subscribed runtime that shares that setting's scope.
 4. **Application layer:** consumers apply the new value to behavior, not merely to a settings object.
 
-Keep interaction tests fast by stopping at the settings/background interface. Test serialization, durable storage, background events, global-state hydration, and subscriber propagation separately. Retain a small real-browser suite that crosses all boundaries.
+Keep interaction tests fast: stop at the settings/background interface. Test serialization, durable storage, background events, global-state hydration, and subscriber propagation separately. Keep a small real-browser suite across all boundaries.
 
 ```text
 settings control
@@ -22,11 +22,11 @@ settings control
     -> every in-scope subscriber applies the value
 ```
 
-The persisted value is the authority after a successful write. A locally optimistic value must be reconciled with the returned normalized value, rolled back or marked failed when persistence fails, and must never overwrite a newer external value through a write-back loop.
+The persisted value is the authority after a successful write. A locally optimistic value must be reconciled with the returned normalized value, rolled back or marked failed when persistence fails, and never overwrite a newer external value through a write-back loop.
 
 ### Exhaustive settings registry
 
-Build a test registry from the production settings definitions rather than maintaining a hand-selected list. Every `SETTINGS_CONFIG` entry and every separately keyed local preference must map to exactly one registry row. CI should fail when a production setting has no row or a stale row refers to a removed setting.
+Build a test registry from the production settings definitions, not a hand-selected list. Every `SETTINGS_CONFIG` entry and separately keyed local preference maps to one registry row. CI fails when a production setting has no row or a row refers to a removed setting.
 
 Each row must record:
 
@@ -54,7 +54,7 @@ Do not infer scope from a setting's UI location. An account setting shown in a l
 | Tab                    | tab-scoped background/UI state                          | all consumers in that tab                                                                                        | other tabs and devices                                | resets unless explicitly persisted                          |
 | Origin-local           | `window.localStorage` for that origin                   | same-origin documents receiving the production notification path                                                 | extension origins, other browser profiles, or devices | survives an origin reload                                   |
 | Browser profile/device | `chrome.storage.local` through the owning storage class | dashboard, options, content scripts, and background contexts in the same profile when declared as consumers      | another profile/device or account-only consumers      | survives extension-context restart                          |
-| Authenticated account  | persisted user settings through `SettingsBackground`    | every active runtime for that signed-in user through `settingsChanged`, plus a fresh session/device after reload | another user, signed-out state, or local-only keys    | survives sign-out/sign-in and a fresh authenticated session |
+| Authenticated account  | persisted user settings via `SettingsBackgroundLogic`   | every active runtime for that signed-in user through `settingsChanged`, plus a fresh session/device after reload | another user, signed-out state, or local-only keys    | survives sign-out/sign-in and a fresh authenticated session |
 
 For settings mirrored into more than one store, identify the canonical authority and test the reconciliation order explicitly. Theme is an important sentinel because account product-theme settings are also normalized into a local bootstrap value, while UI theme preference has local bootstrap storage behavior.
 
@@ -121,18 +121,18 @@ The fast settings-control tests stop at `updateSettingConfig` and assert the com
 
 ### Storage-change and cross-runtime synchronization
 
-| ID            | Scenario                                                                                       | Required result                                                                                                                                        | Status  |
-| ------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `SET-SYNC-01` | Account setting is changed in one active runtime                                               | `SettingsBackground` emits one `settingsChanged` event after persistence; every listener for that user backfills/normalizes and applies the same value | Planned |
-| `SET-SYNC-02` | An in-scope device/origin key changes outside the mounted UI                                   | The production storage-change adapter updates the owning global state exactly once and active consumers apply the new value without reload             | Planned |
-| `SET-SYNC-03` | Open dashboard/options plus two supported content-script tabs, then change a shared preference | Every declared same-profile consumer updates; a newly opened tab starts with the same value                                                            | Planned |
-| `SET-SYNC-04` | Change a local-only preference                                                                 | Only consumers in the registry's declared local scope update; no account update or unrelated runtime event is emitted                                  | Planned |
-| `SET-SYNC-05` | Storage event contains several keys or an unrelated key                                        | Relevant keys are applied from one consistent snapshot; unrelated keys and storage areas are ignored                                                   | Planned |
-| `SET-SYNC-06` | Storage reports deletion with `oldValue` and no `newValue`                                     | Global state applies the canonical reset/default behavior and consumers do not retain stale state                                                      | Planned |
-| `SET-SYNC-07` | Existing global state is newer than a delayed notification                                     | Revision/order policy prevents regression to stale state; all consumers converge on the winner                                                         | Planned |
-| `SET-SYNC-08` | Initialize, clean up, and reinitialize settings/global logic                                   | Listeners are installed once, removed on cleanup, rebound to the current user, and a single change causes a single transition                          | Planned |
-| `SET-SYNC-09` | One subscriber throws or unmounts during propagation                                           | Other subscribers still receive the update; failure is observable and stale listeners are removed                                                      | Planned |
-| `SET-SYNC-10` | Setting changes on another authenticated device/session                                        | Next refresh/realtime event, according to the production contract, updates this session without crossing user boundaries                               | Planned |
+| ID            | Scenario                                                                                       | Required result                                                                                                                                  | Status  |
+| ------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `SET-SYNC-01` | Account setting is changed in one active runtime                                               | `SettingsBackgroundLogic` emits one `settingsChanged` event after persistence; every listener for that user backfills, normalizes and applies it | Planned |
+| `SET-SYNC-02` | An in-scope device/origin key changes outside the mounted UI                                   | The production storage-change adapter updates the owning global state exactly once and active consumers apply the new value without reload       | Planned |
+| `SET-SYNC-03` | Open dashboard/options plus two supported content-script tabs, then change a shared preference | Every declared same-profile consumer updates; a newly opened tab starts with the same value                                                      | Planned |
+| `SET-SYNC-04` | Change a local-only preference                                                                 | Only consumers in the registry's declared local scope update; no account update or unrelated runtime event is emitted                            | Planned |
+| `SET-SYNC-05` | Storage event contains several keys or an unrelated key                                        | Relevant keys are applied from one consistent snapshot; unrelated keys and storage areas are ignored                                             | Planned |
+| `SET-SYNC-06` | Storage reports deletion with `oldValue` and no `newValue`                                     | Global state applies the canonical reset/default behavior and consumers do not retain stale state                                                | Planned |
+| `SET-SYNC-07` | Existing global state is newer than a delayed notification                                     | Revision/order policy prevents regression to stale state; all consumers converge on the winner                                                   | Planned |
+| `SET-SYNC-08` | Initialize, clean up, and reinitialize settings/global logic                                   | Listeners are installed once, removed on cleanup, rebound to the current user, and a single change causes a single transition                    | Planned |
+| `SET-SYNC-09` | One subscriber throws or unmounts during propagation                                           | Other subscribers still receive the update; failure is observable and stale listeners are removed                                                | Planned |
+| `SET-SYNC-10` | Setting changes on another authenticated device/session                                        | Next refresh/realtime event, according to the production contract, updates this session without crossing user boundaries                         | Planned |
 
 `SET-SYNC-02` is a required product contract, not an assumption that `chrome.storage.onChanged` is already wired everywhere. The current inventory did not find a direct production `chrome.storage.onChanged` listener. When implementation begins, either link the existing notification adapter that owns this behavior or record the missing adapter as an infrastructure gap before marking the scenario covered.
 
@@ -164,4 +164,4 @@ Use declarative selectors on each settings control and applied consumer: `data-t
 - dedicated secret-leak assertions for events, caches, logs, snapshots, and browser-accessible storage
 - an exhaustive action-policy matrix builder derived from `SPECIAL_TAG_TYPES` and `INSTAGRAM_SAVE_TYPES`, shared by settings, X, Instagram, and browser suites
 
-Current implementation anchors are `client/src/features/settings/background/index.ts` (`SettingsBackground` persistence and `settingsChanged` events), `client/src/features/settings/logic-plugin/index.ts` (`SettingsGlobalLogicPlugin` hydration and global-state updates), `client/src/features/settings/ui/logic.ts` (X/Instagram settings toggles), `client/src/features/settings/storage/local-settings.ts` (`chrome.storage.local` settings), `common/src/features/users/settings-storage.ts` (account-setting serialization/hydration/sanitization), `common/src/features/page-interactions/constants.ts` (exhaustive interaction types), `client/src/features/twitter/ui/logic.ts` and `client/src/features/instagram/ui/logic.ts` (settings gates), both site content scripts (native-action detection), `client/src/features/global-ui-state/ui/base-logic.ts` (global state and mirrored theme handling), and the other feature-specific preference/storage classes listed in the registry above. Existing focused tests cover pieces of these classes; the registry and scenario IDs define the missing exhaustive, cross-store, cross-context contract.
+Current implementation anchors are `client/src/features/settings/logic/settings-background-logic.ts` (`SettingsBackgroundLogic` persistence and `settingsChanged` events), `SettingsGlobalLogicPlugin` (hydration and global-state updates), `client/src/features/settings/ui/logic.ts` (X/Instagram settings toggles), `client/src/features/settings/storage/local-settings.ts` (`chrome.storage.local` settings), `common/src/features/users/` (account-setting serialization/hydration/sanitization), `common/src/features/content-tags/types.ts` (exhaustive interaction types), `client/src/features/twitter/ui/logic.ts` and `client/src/features/instagram/ui/logic.ts` (settings gates), both site content scripts (native-action detection), `BaseGlobalUILogic` (global state and mirrored theme handling), and the other feature-specific preference/storage classes listed in the registry above. Focused tests cover pieces of these classes; the registry and scenario IDs define the missing exhaustive, cross-store, cross-context contract.

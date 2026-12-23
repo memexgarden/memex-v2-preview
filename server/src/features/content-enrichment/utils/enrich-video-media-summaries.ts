@@ -7,20 +7,14 @@ import {
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedValue,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
-import type { BackendStorageModules } from "../../../storage/types";
-import type { ContentSummaryWorkflow } from "../../../functions/types";
-import { formatTranscriptForSummary } from "../../../utils/transcript-summary-references";
+} from "@app/common/features/core/utils/content/localized-metadata";
+import type { BackendStorageModules } from "../../core/types";
+import type { ContentSummaryWorkflow } from "../../core/handlers/content-enrichment-workflow-types";
+import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
+import type { VideoMediaSummaryEnrichmentResult } from "../types";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 
 type VideoSummaryCarrier = Extract<MediaEntry, { type: "video" }>;
-
-export type VideoMediaSummaryEnrichmentResult<TMedia extends { type: string }> =
-  {
-    media: TMedia[];
-    updated: boolean;
-    missingSummaries: boolean;
-  };
 
 function hasTranscriptWithoutSummary(
   entry: VideoSummaryCarrier,

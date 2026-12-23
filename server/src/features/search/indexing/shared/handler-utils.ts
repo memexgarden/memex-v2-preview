@@ -3,19 +3,20 @@ import type {
   IndexingHandlerResult,
   PendingEmbedding,
 } from "./types";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
-import { triggerRegisteredFunctionBestEffort } from "../../../../functions/internal-invoke";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
+import { triggerRegisteredFunctionBestEffort } from "../../../core/utils/internal-function-invocation";
 import {
   buildEmbeddingGenerationIssue,
   insertPendingEmbeddings,
 } from "./embeddings";
-import { syncAndEmbedContentEntity } from "../../logic/content-entity-embedding-logic";
+import { syncAndEmbedContentEntityEffect } from "../../logic/content-entity-embedding-logic";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import {
   persistSelectorChunks,
   type PersistSelectorChunksResult,
-  type SelectorChunkSpec,
 } from "./selector-chunks";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import type { SelectorChunkSpec } from "../../types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 
 const DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE = 25;
 const DEFAULT_PDF_EMBEDDING_MAX_ATTEMPTS = 5;
@@ -216,19 +217,21 @@ export async function runStandardIndexingHandler(
       }
 
       const { embeddingUpdated: entityEmbeddingUpdated } =
-        await syncAndEmbedContentEntity({
-          deps: context.deps,
-          entityId: context.row.id,
-          billingUserId:
-            context.processingUserId ??
-            context.deps.userId ??
-            context.effectiveUserId,
-          embedPendingChunks: shouldQueueContentEmbeddingJobs,
-          deleteStaleWhenEmpty: persistedSelectorChunks?.hadPriorIndexRows,
-          batchSize: params.batchSize,
-          concurrency: params.concurrency,
-          errorLabel: params.embeddingErrorLabel,
-        });
+        await runBoundaryEffect(
+          syncAndEmbedContentEntityEffect({
+            deps: context.deps,
+            entityId: context.row.id,
+            billingUserId:
+              context.processingUserId ??
+              context.deps.userId ??
+              context.effectiveUserId,
+            embedPendingChunks: shouldQueueContentEmbeddingJobs,
+            deleteStaleWhenEmpty: persistedSelectorChunks?.hadPriorIndexRows,
+            batchSize: params.batchSize,
+            concurrency: params.concurrency,
+            errorLabel: params.embeddingErrorLabel,
+          }),
+        );
 
       return {
         ftsUpdated: false,
@@ -238,17 +241,19 @@ export async function runStandardIndexingHandler(
   }
 
   if (persistedSelectorChunks != null) {
-    await syncAndEmbedContentEntity({
-      deps: context.deps,
-      entityId: context.row.id,
-      billingUserId:
-        context.processingUserId ??
-        context.deps.userId ??
-        context.effectiveUserId,
-      embedPendingChunks: false,
-      deleteStaleWhenEmpty: persistedSelectorChunks.hadPriorIndexRows,
-      errorLabel: params.embeddingErrorLabel,
-    });
+    await runBoundaryEffect(
+      syncAndEmbedContentEntityEffect({
+        deps: context.deps,
+        entityId: context.row.id,
+        billingUserId:
+          context.processingUserId ??
+          context.deps.userId ??
+          context.effectiveUserId,
+        embedPendingChunks: false,
+        deleteStaleWhenEmpty: persistedSelectorChunks.hadPriorIndexRows,
+        errorLabel: params.embeddingErrorLabel,
+      }),
+    );
   }
 
   const skipEmbeddings = context.skipEmbedding;

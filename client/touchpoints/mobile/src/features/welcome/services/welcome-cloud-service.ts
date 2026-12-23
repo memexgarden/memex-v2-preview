@@ -1,42 +1,17 @@
-import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { base64ToDataUrl } from "@app/common/utils/blob-utils";
+} from "@app/common/features/page-interactions/handlers/types";
+import { base64ToDataUrl } from "@app/common/features/core/utils/blob-utils";
 import {
   buildNativeSaveContentEntityRequestBody,
   buildNativeSaveImageUrlRequestBody,
 } from "../utils/native-save-content-entity-request";
-
-export interface WelcomeCloudSaveParams {
-  url: string;
-  functionsUrl: string;
-  publishableKey: string;
-  authSession: AuthSessionPayload;
-  timeoutMs?: number;
-}
-
-export interface WelcomeCloudImageResult {
-  kind: "image";
-  value: string;
-  fileName?: string;
-  mimeType: string;
-}
-
-export interface WelcomeCloudServiceInterface {
-  savePageAnnotation(
-    params: Omit<WelcomeCloudSaveParams, "url">,
-    body: SaveContentInput,
-  ): Promise<SaveContentOutput>;
-  saveContentEntity(params: WelcomeCloudSaveParams): Promise<{
-    ok: true;
-    processingRequestId: string;
-  }>;
-  saveSharedImageUrl(
-    params: WelcomeCloudSaveParams,
-  ): Promise<WelcomeCloudImageResult | null>;
-}
+import type {
+  WelcomeCloudImageResult,
+  WelcomeCloudSaveParams,
+  WelcomeCloudServiceInterface,
+} from "./types";
 
 function buildFunctionUrl(
   functionsUrl: string,
@@ -78,7 +53,7 @@ async function readError(response: Response): Promise<{
 }
 
 export class WelcomeCloudService implements WelcomeCloudServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async savePageAnnotation(
     params: Omit<WelcomeCloudSaveParams, "url">,
@@ -181,7 +156,7 @@ export class WelcomeCloudService implements WelcomeCloudServiceInterface {
     if (anonKey && !anonKey.startsWith("mx_publishable_")) {
       headers["x-memex-key"] = anonKey;
     }
-    const response = await this.fetch(
+    const response = await this.deps.fetch(
       buildFunctionUrl(params.functionsUrl, functionName),
       {
         method: "POST",

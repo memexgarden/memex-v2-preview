@@ -3,9 +3,8 @@ import type { AgentCreateUserInput, AgentCreateUserOutput } from "../types";
 import type {
   BackendLogicProps,
   UserInitializationWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
-import { ensureMcpApiKey } from "../../users/logic/ensure-mcp-api-key";
 
 export const AGENT_CREATE_USER_RECOVERY_HINT =
   "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings.";
@@ -19,8 +18,13 @@ function getString(value: unknown): string | undefined {
 }
 
 type AgentCreateUserDeps = BackendLogicProps<never, "authAdmin"> & {
-  users: Pick<UsersAccountLogic, "getUser" | "getUserByEmail" | "updateUser">;
+  users: Pick<
+    UsersAccountLogic,
+    "getUserEffect" | "getUserByEmail" | "updateUser"
+  >;
   getServerTimestamp: () => number;
+  /** Reads the MCP API key of the user, or makes one. */
+  ensureMcpApiKey: (userId: string) => Promise<string>;
   initializeUser: (
     input: Omit<
       Parameters<UserInitializationWorkflow["initializeUser"]>[0],
@@ -138,7 +142,7 @@ export class AgentCreateUserLogic extends Logic<
       picture: targetUserPicture,
     });
 
-    const apiKey = await ensureMcpApiKey(createdAuthUser.id, users);
+    const apiKey = await this.deps.ensureMcpApiKey(createdAuthUser.id);
 
     return {
       userId: createdAuthUser.id,

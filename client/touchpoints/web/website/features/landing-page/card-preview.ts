@@ -1,10 +1,10 @@
 import { Effect } from "effect";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
-import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/config";
+import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { DEMO_MODE_QUERY_PARAM } from "@app/common/features/demo-mode/types";
 
-import { DEFAULT_UI_THEME_PREFERENCE } from "@/utils/ui-theme-bootstrap";
+import { DEFAULT_UI_THEME_PREFERENCE } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 export type CardLayout = "capture" | "agents";
 export function getCardPreview(search: string): CardLayout | null {
@@ -33,14 +33,14 @@ export function getPreviewMode(
   } as const;
 }
 
-export function loadDemoContextEffect(
+function loadDemoContextEffect(
   demoMode: DemoModeConfig,
   modules: BackgroundModuleRemoteInterfaces,
   usePreviewLibrary: boolean,
 ) {
   return Effect.gen(function* () {
     const { createDemoContext } = yield* Effect.tryPromise({
-      try: () => import("@/features/app-runtime/create-demo-context"),
+      try: () => import("@/features/core/live/create-demo-context"),
       catch: (error) => error,
     });
     const previewLibrary = usePreviewLibrary

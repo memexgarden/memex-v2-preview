@@ -52,6 +52,33 @@ function resolveChunkSpecifier(fromChunkId: string, specifier: string) {
 }
 
 /**
+ * Whether the final code of a chunk still names another chunk. Rolldown lists a
+ * dynamic import in `dynamicImports` also after it removed its unused caller.
+ */
+const namesChunk = (chunk: Pick<Rollup.OutputChunk, "code">, id: string) =>
+  chunk.code.includes(posix.basename(id));
+
+/** The chunks that the entry can load, through static and dynamic imports. */
+function reachableChunkIds(
+  chunks: Rollup.OutputChunk[],
+  entryChunkId: string,
+): Set<string> {
+  const byId = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const reached = new Set<string>();
+  const open = [entryChunkId];
+  for (let id = open.pop(); id !== undefined; id = open.pop()) {
+    const chunk = byId.get(id);
+    if (!chunk || reached.has(id)) continue;
+    reached.add(id);
+    open.push(
+      ...chunk.imports,
+      ...chunk.dynamicImports.filter((targetId) => namesChunk(chunk, targetId)),
+    );
+  }
+  return reached;
+}
+
+/**
  * Rewrites the dynamic chunk imports of one chunk. Throws when a dynamic
  * import of the chunk was not rewritten, so the drawer never ships a
  * `require` of a chunk the registry would not have.
@@ -82,6 +109,7 @@ export function rewriteDynamicChunkImports(
   const missed = Array.from(new Set(chunk.dynamicImports)).filter(
     (targetId) =>
       !rewritten.has(targetId) &&
+      namesChunk(chunk, targetId) &&
       targetId !== chunk.fileName &&
       !chunk.imports.includes(targetId),
   );
@@ -94,7 +122,7 @@ export function rewriteDynamicChunkImports(
 }
 
 /** Wraps chunk code as a classic script that registers with the registry. */
-export function wrapChunkCode(params: {
+function wrapChunkCode(params: {
   chunkId: string;
   code: string;
   entry?: { staticGraph: Record<string, string[]>; mainExport?: string };
@@ -121,17 +149,22 @@ export function transformChunkBundle(
     namedChunks?: Record<string, string>;
   },
 ): SidebarRuntimeDrawerBuildMeta {
-  const chunks = Object.values(bundle).filter(
+  const builtChunks = Object.values(bundle).filter(
     (output): output is Rollup.OutputChunk => output.type === "chunk",
   );
-  const entries = chunks.filter((chunk) => chunk.isEntry);
+  const entries = builtChunks.filter((chunk) => chunk.isEntry);
   if (entries.length !== 1) {
     throw new Error(
       `[mobile-chunk-loader] expected one entry chunk, got ${entries.length}`,
     );
   }
   const entryChunkId = entries[0].fileName;
-  const chunkIds = new Set(chunks.map((chunk) => chunk.fileName));
+  // Nothing can load the other chunks, so the app does not ship them.
+  const chunkIds = reachableChunkIds(builtChunks, entryChunkId);
+  for (const chunk of builtChunks) {
+    if (!chunkIds.has(chunk.fileName)) delete bundle[chunk.fileName];
+  }
+  const chunks = builtChunks.filter((chunk) => chunkIds.has(chunk.fileName));
   const sharedModuleIds = new Set(options.sharedModuleIds);
 
   const staticGraph: Record<string, string[]> = {};
@@ -185,7 +218,7 @@ export function transformChunkBundle(
   return {
     entryChunkId,
     staticGraph,
-    chunks: Array.from(chunkIds),
+    chunks: chunks.map((chunk) => chunk.fileName),
     ...(options.namedChunks ? { namedChunkIds } : {}),
   };
 }

@@ -97,7 +97,7 @@ export async function loadProject() {
 }
 
 // The registration, its baseline and the runner always count as inputs.
-export const pathspecs = (project) => [
+const pathspecs = (project) => [
   ...project.paths.include,
   project.files.registration,
   project.files.baseline,

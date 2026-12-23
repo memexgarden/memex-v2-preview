@@ -239,10 +239,10 @@ Fixtures (`fixtures.ts`):
   namespace is destroyed (set `E2E_DELETE_ACCOUNTS=1` to delete them); accounts
   created with an explicit fixed `email` (such as `E2E_ADMIN_EMAIL`) and
   accounts on external `E2E_BASE_URL` stacks are always deleted in teardown.
-- `accounts.seeded(preset)` (or `seededAccount(preset)`) returns a shared
+- `accounts.seeded(preset)` returns a shared
   read-only seeded account and its pre-built pages, tags and views for
   read-only scenarios. Never mutate a seeded account in a test.
-- `accounts.copy(preset, options)` (or `copyAccount(preset, options)`) creates
+- `accounts.copy(preset, options)` creates
   a fresh account and copies library rows (and optionally tags) from a seeded
   preset without re-fetching URLs, then drains the namespace's
   `qdrant-search-sync` worker so search sees the copied pages immediately.
@@ -257,8 +257,7 @@ Fixtures (`fixtures.ts`):
   `readChatThread()` and `readUserSettings()`.
 - Prerequisite helpers through application APIs, never for the action under
   test: `savePage()` / `savePages()` (real public URLs), `tagContent()`,
-  `createView()`, `addNote()`, `enablePrivateBetaFeature()`,
-  `markOnboardingComplete()` and others. Add a new one as a new export.
+  `createView()`, `addNote()`, `enablePrivateBetaFeature()` and others. Add a new one as a new export.
 
 Nothing resets the database, so a new account is the isolation. A new
 account's reads can include seeded public rows: filter by id or compare before
@@ -377,7 +376,7 @@ pnpm exec agent-device daemon stop   # afterwards
 Server tests use the same namespaces. `createTestBackend()`
 (`server/src/features/core/tests/api.ts`) attaches to a running namespace,
 makes fresh confirmed users per test and deletes them in `close()`. It never
-wipes the database (do not use the legacy `setupBackendTest`).
+wipes the database.
 
 ```sh
 pnpm run e2e:ns up backend --port-offset <N>

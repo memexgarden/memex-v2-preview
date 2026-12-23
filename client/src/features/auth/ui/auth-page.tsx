@@ -1,11 +1,10 @@
 import { AuthPage as CommonAuthPage } from "@/features/auth/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   AuthPageLogic,
   type AuthPageLogicDependencies,
 } from "./auth-page-logic";
-export type { AuthPageLogicDependencies } from "./auth-page-logic";
 interface AuthPageProps<T = ExtUIEvent> extends AuthPageLogicDependencies<T> {}
 export default function AuthPage<T = ExtUIEvent>(props: AuthPageProps<T>) {
   const { MobileInstanceSelection, ThemePreferenceSwitch } =
@@ -17,6 +16,7 @@ export default function AuthPage<T = ExtUIEvent>(props: AuthPageProps<T>) {
       themePreference: props.globalLogic.themePreferenceReader,
       bgModules: props.bgModules,
       storage: props.storage,
+      subscriptionLogins: props.subscriptionLogins,
     },
     inputs: props,
   });

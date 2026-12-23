@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 import type { ResolvedImageCandidateChange } from "@/features/image-support/types";
 
 export interface SearchImageCandidate {

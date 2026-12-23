@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { getContentIdForUrl } from "../../../common/src/features/page-interactions/utils.ts";
-import { isPersistedContentEntityType } from "../../../common/src/features/page-interactions/content-entity-types.ts";
+import { getContentIdForUrl } from "../../../common/src/features/core/utils/content/content-entity-utils.ts";
+import { isPersistedContentEntityType } from "../../../common/src/features/content-entity-types/types.ts";
 import { PersistenceVerificationStorage } from "./persistence-verification-storage.ts";
 
 const sourceUrl = requiredArgument("source-url");

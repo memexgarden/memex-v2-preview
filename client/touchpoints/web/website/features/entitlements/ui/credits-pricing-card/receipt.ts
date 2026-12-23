@@ -2,7 +2,7 @@ import {
   formatUsageBalanceUsd,
   usageMicrosToUsd,
   usdToUsageMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/usage-balance";
 import type { CreditsPricingStop } from "./logic";
 
 const eraseMs = 45;

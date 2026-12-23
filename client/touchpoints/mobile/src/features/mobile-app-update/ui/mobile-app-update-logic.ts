@@ -1,8 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import type { Services } from "~/services/types";
-import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/background/types";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { Services } from "~/features/core/types";
+import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/types";
 import type {
   NativeAppUpdateCheckResult,
   NativeAppUpdateServiceInterface,
@@ -13,7 +13,7 @@ import type {
   ExpoUpdatesServiceInterface,
   ExpoUpdatesSnapshot,
   MobileSystemUIServiceInterface,
-} from "../services";
+} from "../services/types";
 import { deriveMobileAppUpdateViewState } from "./view-state";
 import type { MobileAppUpdateViewState } from "./view-state";
 
@@ -55,7 +55,7 @@ function compareNativeAppVersions(
   return 0;
 }
 
-export type NativeAppUpdateAvailableState = Extract<
+type NativeAppUpdateAvailableState = Extract<
   NativeAppUpdateCheckResult,
   { status: "available" }
 >;
@@ -105,7 +105,7 @@ export class MobileAppUpdateLogic extends Logic<
   MobileAppUpdateLogicDeps & { initialInputs: MobileAppUpdateLogicProps },
   MobileAppUpdateState
 > {
-  private readonly systemUIRequest = new LatestRequest(this.signal);
+  private readonly systemUIRequest = new LatestRequest(() => this.signal);
   private lastNativeAppUpdateCheckStartedAt = -Infinity;
   private lastManualCheckStartedAt = -Infinity;
   private isCheckingForUpdate = false;

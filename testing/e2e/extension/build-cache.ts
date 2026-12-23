@@ -34,7 +34,7 @@ export interface ExtensionBuildTarget {
   publishableKey: string;
 }
 
-export function extensionBuildRoot(repoRoot: string): string {
+function extensionBuildRoot(repoRoot: string): string {
   return resolve(repoRoot, ".cache/e2e/_build/ext");
 }
 

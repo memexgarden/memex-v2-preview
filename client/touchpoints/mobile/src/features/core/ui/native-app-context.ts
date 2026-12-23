@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type {
   GlobalUILogic,
   GlobalUIState,
 } from "~/features/global-ui-state/types";
-import type { AppDependencies } from "~/setup/types";
+import type { AppDependencies } from "~/features/core/types";
 
 export const AppDependenciesContext = createContext<AppDependencies | null>(
   null,
@@ -16,7 +16,7 @@ export interface AppContextType extends AppDependencies {
   globalState: GlobalUIState;
 }
 
-export function useAppDependencies(): AppDependencies {
+function useAppDependencies(): AppDependencies {
   const deps = useContext(AppDependenciesContext);
   if (!deps)
     throw new Error("useAppDependencies must be used within an AppProvider");

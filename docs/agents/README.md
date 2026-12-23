@@ -16,6 +16,8 @@ documents in `project/` belong to Memex alone (`personOnly` in
   reverses everywhere (RX-01 to RX-03).
 - [Review exceptions](project/review-exceptions.md): the places in the code
   that break a UI or React rule on purpose (RX-04 to RX-12).
+- [Server layout](project/server-layout.md): where server and provider runtime
+  code lives, the entry points and the extra roles in `lint.project.json`.
 
 - [Code architecture](code-architecture.md): the layers, the class roles, and
   where code belongs. Read before changing code in any workspace.

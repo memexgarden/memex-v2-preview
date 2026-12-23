@@ -1,8 +1,6 @@
-import {
-  memexSocialProviderModeSchema,
-  type MemexSocialOperation,
-} from "@app/common/features/self-hosting/providers";
-import { getSocialContentProviderCapabilities } from "../../src/features/social-content/services/index";
+import { memexSocialProviderModeSchema } from "@app/common/features/self-hosting/utils/providers";
+import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
+import { getSocialContentProviderCapabilities } from "../../src/features/social-content/types";
 
 const SELECTABLE_PROVIDER_MODES = memexSocialProviderModeSchema.options.filter(
   (mode) => mode !== "disabled",

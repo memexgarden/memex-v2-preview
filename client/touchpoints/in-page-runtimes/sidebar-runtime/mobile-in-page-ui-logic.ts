@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { MobilePageHelperChromeState } from "../page-helper/bridge";
-import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/page-helper/types";
+import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
 import {
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
   MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE,

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -6,8 +7,8 @@ import type {
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { hydrateUnloadedTranscripts } from "../../../utils/hydrate-content-entity-bodies";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { hydrateUnloadedTranscripts } from "../../core/utils/hydrate-content-entity-bodies";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import { getPreferredNumber } from "../utils/get-preferred-number";
 import { getPreferredString } from "../utils/get-preferred-string";
@@ -84,8 +85,13 @@ type SaveContentEnrichmentDeps = {
   ) => boolean;
 };
 
-export class SaveContentEnrichmentLogic {
-  constructor(private readonly deps: SaveContentEnrichmentDeps) {}
+export class SaveContentEnrichmentLogic extends Logic<
+  SaveContentEnrichmentDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentEnrichmentDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async invokeEnrichContentFunction(
     params: SaveContentEnrichmentInput & {

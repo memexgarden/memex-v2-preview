@@ -1,4 +1,4 @@
-import type { SafeOutboundRequestServiceInterface } from "~/services/safe-outbound-request-service.ts";
+import type { SafeOutboundRequestServiceInterface } from "~/features/core/services/types.ts";
 
 export type ResolveShortUrlInput = {
   url?: string;

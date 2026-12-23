@@ -4,7 +4,7 @@ import {
   areContentEmbeddingsDisabled,
   logContentEmbeddingsDisabledOnce,
 } from "../indexing/shared/embeddings";
-import { getContentEmbeddingConcurrency } from "./content-embedding-concurrency";
+import { getContentEmbeddingConcurrency } from "../utils/content-embedding-concurrency";
 
 export interface ContentIndexingStartupResumeResult {
   unfinishedRequestCount: number;

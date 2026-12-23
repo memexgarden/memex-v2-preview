@@ -3,7 +3,7 @@ import { createContext, useContext, useImperativeHandle, useRef } from "react";
 import * as Coss from "@/features/core/ui/coss/select";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ResponsivePopupLogic } from "../responsive-menu/logic";
 import {
   dataAttributes,
@@ -13,7 +13,7 @@ import {
   type ResponsiveSurfaceProps,
   useMenuIsMobile,
 } from "../responsive-menu/surface";
-import { CheckIcon } from "@/features/icons";
+import { CheckIcon } from "@/features/icons/ui";
 
 const { SelectPrimitive: Primitive } = Coss;
 
@@ -258,14 +258,4 @@ export function SelectItem({
   );
 }
 
-export {
-  SelectButton,
-  SelectValue,
-  SelectGroup,
-  SelectGroupLabel,
-  SelectLabel,
-  SelectSeparator,
-  SelectPrimitive,
-  selectTriggerVariants,
-} from "@/features/core/ui/coss/select";
-export { SelectPopup as SelectContent };
+export { SelectButton, SelectValue } from "@/features/core/ui/coss/select";

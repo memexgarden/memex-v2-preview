@@ -4,7 +4,7 @@ import {
   type ComponentProps,
   type CSSProperties,
 } from "react";
-import { useLogicState } from "../../../logic/use-logic-state.js";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "../../../logic/use-logic.js";
 import {
   DialogClose,

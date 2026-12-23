@@ -17,3 +17,10 @@ export interface NotesListSourceContext {
 export type NotesSidebarSection = "notes" | "namedEntities";
 
 export type AnnotationRelatedAnnotationsFilter = "replies" | "quotes";
+
+export const DEFAULT_NOTES_EDITOR_ID = "notes-list-new";
+
+export type {
+  Props as NotesListProps,
+  NotesSidebarSurfaceProps,
+} from "./ui/notes-list-props";

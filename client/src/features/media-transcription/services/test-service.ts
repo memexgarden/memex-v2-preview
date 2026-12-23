@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
-import type { AudioExtractionServiceInterface } from "./index";
+import type { AudioExtractionServiceInterface } from "./types";
 
 export class TestAudioExtractionService implements AudioExtractionServiceInterface {
   private serverTranscriptionUrl: string | null =
@@ -37,16 +38,22 @@ export class TestAudioExtractionService implements AudioExtractionServiceInterfa
     this.extractionResult = result;
   }
 
-  async extractAudioFromVideo(
+  extractAudioFromVideo(
     _videoElement: HTMLVideoElement,
     options?: { signal?: AbortSignal },
-  ): Promise<{
-    audioBlob: Blob;
-    audioUrl: string;
-    duration: number;
-    directUrl?: string;
-  }> {
-    options?.signal?.throwIfAborted();
-    return this.extractionResult;
+  ): Effect.Effect<
+    {
+      audioBlob: Blob;
+      audioUrl: string;
+      duration: number;
+      directUrl?: string;
+    },
+    unknown
+  > {
+    return Effect.suspend(() =>
+      options?.signal?.aborted
+        ? Effect.fail(options.signal.reason)
+        : Effect.succeed(this.extractionResult),
+    );
   }
 }

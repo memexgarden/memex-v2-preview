@@ -3,7 +3,7 @@ import { SEARCH_FILTER_CONTENT_TYPES } from "@app/common/features/search/types";
 import type { ViewExpression } from "@app/common/features/views/types";
 import { DEFAULT_TAG_FILTER_MATCH_MODE } from "./tag-filter-match-mode";
 import type { TagFilterMatchMode } from "./tag-filter-match-mode";
-import type { SearchLogicState } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 
 export const DEFAULT_DASHBOARD_EXCLUDED_CONTENT_TYPES: ContentType[] = [
   "annotation",

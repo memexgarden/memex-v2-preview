@@ -1,10 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { getPreservedMobileViewerSearch } from "@/utils/open-in-viewer";
+import { getPreservedMobileViewerSearch } from "@/features/core/utils/open-in-viewer";
 import {
   buildSharedExternalUrlPath,
   buildSharedReadPath,
-} from "@app/common/features/sharing/shared-link-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
 
 export function normalizeWebsiteToolUrl(value: string): string | null {
   const trimmedValue = value.trim();
@@ -32,7 +32,7 @@ export function normalizeWebsiteToolUrl(value: string): string | null {
   }
 }
 
-export function buildWebsiteToolViewerUrl(input: {
+function buildWebsiteToolViewerUrl(input: {
   url: string;
   search?: string;
 }): string {

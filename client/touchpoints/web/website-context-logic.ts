@@ -1,5 +1,5 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 /**
  * Loads the code that a route renders. Setup loads it next to the platform,
@@ -9,7 +9,7 @@ import type { OptionsContextType } from "@/options-script/types";
  */
 export type WebAppRouteModuleLoader<RouteModule> = () => Promise<RouteModule>;
 
-export interface LoadedWebAppRouteModule<RouteModule> {
+interface LoadedWebAppRouteModule<RouteModule> {
   load: WebAppRouteModuleLoader<RouteModule>;
   module: RouteModule;
 }

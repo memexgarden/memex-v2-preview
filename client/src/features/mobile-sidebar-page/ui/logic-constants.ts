@@ -1,6 +1,4 @@
 export const PAGE_SCOPE_WAIT_MS = 15_000;
-/** A page UI event and the sidebar command the app sends for it. */
-export const PAGE_INTENT_COMMAND_WINDOW_MS = 3_000;
 /** A command whose surface did not show by then closes the panel again. */
 export const COMMAND_SURFACE_TIMEOUT_MS = 2_000;
 /** The same while the sidebar's code still loads. */

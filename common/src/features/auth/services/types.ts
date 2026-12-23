@@ -59,11 +59,11 @@ export interface OAuthRequestOptions {
   skipGoogleYoutubeAutoImport?: boolean;
 }
 
-export type AuthSignupContext = {
+type AuthSignupContext = {
   clientTimeZone?: string | null;
 };
 
-export type AnonymousSignInOptions = {
+type AnonymousSignInOptions = {
   userMetadata?: Record<string, string | number | boolean | null>;
 };
 
@@ -112,9 +112,3 @@ export interface AuthServiceInterface {
 }
 
 export type AuthMethod = "login" | "signup";
-
-export interface OAuthPayload {
-  accessToken: string | null;
-  idToken: string | null;
-  secret: string | null;
-}

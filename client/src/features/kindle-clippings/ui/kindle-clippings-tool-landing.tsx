@@ -1,10 +1,10 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { Textarea } from "@/features/core/ui/coss/textarea";
 import { Button } from "@/features/core/ui/coss/button";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { useId, type FC } from "react";
 import { Checkbox } from "@/features/core/ui/coss/checkbox";
 import {
@@ -17,11 +17,11 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/features/core/ui/coss/segmented-control";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { KindleClippingsOutputFormat } from "@app/common/features/kindle-clippings/types";
-import { SearchFilterDateTimeField } from "@/features/search/ui/search-container/date-time-picker";
+import { SearchFilterDateTimeField } from "@/features/core/ui/components/date-time-picker/index";
 import {
   KindleClippingsToolLandingLogic,
   type KindleClippingsToolLandingLogicDependencies,
@@ -29,7 +29,7 @@ import {
 import { KindleResultsSkeleton } from "@/features/kindle-clippings/ui/kindle-results-toolbar";
 import { KindleResultsViewer } from "./kindle-results-viewer";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CalendarIcon, ClockIcon } from "@/features/icons";
+import { CalendarIcon, ClockIcon } from "@/features/icons/ui";
 
 export { KindleResultsViewer } from "./kindle-results-viewer";
 

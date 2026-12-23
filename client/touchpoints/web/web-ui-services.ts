@@ -1,10 +1,12 @@
+import { Effect } from "effect";
 import type {
   UIServices,
   UIServicesDeps,
-} from "@/services/content-script/types";
-import { buildSharedUIServices } from "@/services/content-script/shared-ui-services";
-import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";
-import type { VoiceCaptureServiceInterface } from "@/features/voice-input/services";
+} from "@/features/core/live/services/content-script/types";
+import { buildSharedUIServices } from "@/features/core/live/services/content-script/shared-ui-services";
+import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
+import { getFunctionsUrl, getApiUrl } from "@/features/core/utils/api-url";
+import type { VoiceCaptureServiceInterface } from "@/features/voice-input/types";
 
 function loadOnce<T>(factory: () => Promise<T>) {
   let pending: Promise<T> | undefined;
@@ -27,7 +29,7 @@ export function setupWebUIServices(
 ): UIServices {
   const deps: UIServicesDeps = { ...input, getServices: () => services };
   const shared = buildSharedUIServices(deps);
-  const bridgeDeps = { webExtension: shared.webExtension };
+  const bridgeDeps = getImportBridgeDeps(shared.webExtension);
   const video = loadOnce(async () => {
     const { VideoService } =
       await import("@/features/video/services/video-service");
@@ -44,7 +46,7 @@ export function setupWebUIServices(
   });
   const audio = loadOnce(async () => {
     const { AudioExtractionService } =
-      await import("@/features/media-transcription/services");
+      await import("@/features/media-transcription/services/audio-extraction-service");
     return new AudioExtractionService({
       bgModules: deps.bgModules,
       logger: shared.logger,
@@ -52,7 +54,7 @@ export function setupWebUIServices(
   });
   const kindle = loadOnce(async () => {
     const { KindleImportBridgeService } =
-      await import("@/features/kindle-import/services/import-bridge");
+      await import("@/features/kindle-import/services/kindle-import-bridge-service");
     return new KindleImportBridgeService(bridgeDeps);
   });
   const substack = loadOnce(async () => {
@@ -64,7 +66,7 @@ export function setupWebUIServices(
   let releaseGeneration = 0;
   const voice = loadOnce(async () => {
     const { VoiceCaptureService } =
-      await import("@/features/voice-input/services");
+      await import("@/features/voice-input/services/voice-capture-service");
     recorder = new VoiceCaptureService();
     return recorder;
   });
@@ -84,8 +86,16 @@ export function setupWebUIServices(
     audioExtraction: {
       getServerTranscriptionUrl: async (...args) =>
         (await audio()).getServerTranscriptionUrl(...args),
-      extractAudioFromVideo: async (element) =>
-        (await audio()).extractAudioFromVideo(element),
+      extractAudioFromVideo: (...args) =>
+        Effect.gen(function* () {
+          if (args[1]?.signal?.aborted)
+            return yield* Effect.fail(args[1].signal.reason);
+          const service = yield* Effect.tryPromise({
+            try: () => audio(),
+            catch: (error) => error,
+          });
+          return yield* service.extractAudioFromVideo(...args);
+        }),
     },
     kindleImportBridge: {
       canUseDirectExtensionRuntime: () => false,
@@ -102,14 +112,22 @@ export function setupWebUIServices(
     voiceCapture: {
       hasMicrophoneAccess: () => navigator.mediaDevices?.getUserMedia != null,
       hasRecordingSupport: () => typeof MediaRecorder !== "undefined",
-      async start(params) {
-        const generation = releaseGeneration;
-        const service = await voice();
-        if (generation !== releaseGeneration) {
-          throw new DOMException("Recording was canceled.", "AbortError");
-        }
-        await service.start(params);
-      },
+      start: (params) =>
+        Effect.gen(function* () {
+          if (params.signal?.aborted)
+            return yield* Effect.fail(params.signal.reason);
+          const generation = releaseGeneration;
+          const service = yield* Effect.tryPromise({
+            try: () => voice(),
+            catch: (error) => error,
+          });
+          if (generation !== releaseGeneration) {
+            return yield* Effect.fail(
+              new DOMException("Recording was canceled.", "AbortError"),
+            );
+          }
+          yield* service.start(params);
+        }),
       stop: async () => (await voice()).stop(),
       release() {
         releaseGeneration++;

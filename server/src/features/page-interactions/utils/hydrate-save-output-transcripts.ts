@@ -4,7 +4,7 @@ import type {
   SaveContentOutput,
 } from "./save-content-entity-shared";
 
-import { hydrateUnloadedTranscripts } from "../../../utils/hydrate-content-entity-bodies";
+import { hydrateUnloadedTranscripts } from "../../core/utils/hydrate-content-entity-bodies";
 
 // Save responses carry media transcripts as they did while transcripts were
 // stored inline in metadata: entities built from stored rows get their

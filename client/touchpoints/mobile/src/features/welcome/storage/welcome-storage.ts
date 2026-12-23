@@ -1,4 +1,9 @@
-import { parseQueue, upgradeV1Entry, type QueuedLinkSave } from "./save-queue";
+import { parseQueue, upgradeV1Entry } from "./link-save-queue-storage";
+import type {
+  QueuedLinkSave,
+  WelcomeAsyncStorage,
+  WelcomeStorageInterface,
+} from "./types";
 
 const QUEUE_KEY = "memex:mobile-link-save-queue:v2";
 // v1 entries name their backend `supabaseUrl`. Early hosted builds stored the
@@ -11,39 +16,21 @@ const MOBILE_SHARE_WINDOW_KEY = "__MEMEX_MOBILE_PENDING_SHARE__";
 const WEB_UI_THEME_STORAGE_KEY = "memex-ext-ui-theme";
 const WEB_UI_THEME_FALLBACK_STORAGE_KEY = "ui-theme";
 
-export const MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY =
+const MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY =
   "memex-mobile-action-sidebar-visible-v1";
 
-export interface WelcomeAsyncStorage {
-  getItem(key: string): Promise<string | null>;
-  setItem(key: string, value: string): Promise<void>;
-  removeItem(key: string): Promise<void>;
-}
-
-export interface WelcomeStorageInterface {
-  getMobileActionSidebarVisibility(): Promise<boolean | null>;
-  setMobileActionSidebarVisibility(isVisible: boolean): Promise<void>;
-  readLinkSaveQueue(): Promise<QueuedLinkSave[]>;
-  writeLinkSaveQueue(items: QueuedLinkSave[]): Promise<void>;
-  buildPreloadStorageStatements(params: {
-    sharedPayload?: unknown;
-    colorThemePreference: "light" | "dark" | "system";
-  }): string;
-  buildSharePayloadInjectionScript(params: { sharedPayload: unknown }): string;
-}
-
 export class WelcomeStorage implements WelcomeStorageInterface {
-  constructor(private readonly asyncStorage: WelcomeAsyncStorage) {}
+  constructor(private readonly deps: { asyncStorage: WelcomeAsyncStorage }) {}
 
   async getMobileActionSidebarVisibility(): Promise<boolean | null> {
-    const storedValue = await this.asyncStorage.getItem(
+    const storedValue = await this.deps.asyncStorage.getItem(
       MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY,
     );
     return storedValue == null ? null : storedValue !== "false";
   }
 
   async setMobileActionSidebarVisibility(isVisible: boolean): Promise<void> {
-    await this.asyncStorage.setItem(
+    await this.deps.asyncStorage.setItem(
       MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY,
       String(isVisible),
     );
@@ -51,18 +38,18 @@ export class WelcomeStorage implements WelcomeStorageInterface {
 
   async readLinkSaveQueue(): Promise<QueuedLinkSave[]> {
     await this.moveV1Entries();
-    return parseQueue(await this.asyncStorage.getItem(QUEUE_KEY));
+    return parseQueue(await this.deps.asyncStorage.getItem(QUEUE_KEY));
   }
 
   writeLinkSaveQueue(items: QueuedLinkSave[]): Promise<void> {
-    return this.asyncStorage.setItem(QUEUE_KEY, JSON.stringify(items));
+    return this.deps.asyncStorage.setItem(QUEUE_KEY, JSON.stringify(items));
   }
 
   private async moveV1Entries(): Promise<void> {
-    const raw = await this.asyncStorage.getItem(V1_QUEUE_KEY);
+    const raw = await this.deps.asyncStorage.getItem(V1_QUEUE_KEY);
     if (raw == null) return;
     const moved = parseQueue(raw, upgradeV1Entry);
-    const current = parseQueue(await this.asyncStorage.getItem(QUEUE_KEY));
+    const current = parseQueue(await this.deps.asyncStorage.getItem(QUEUE_KEY));
     // A run that wrote v2 but could not remove v1 runs again.
     const currentIds = new Set(current.map((item) => item.id));
     await this.writeLinkSaveQueue([
@@ -70,7 +57,7 @@ export class WelcomeStorage implements WelcomeStorageInterface {
       ...current,
     ]);
     // Last, so that a failure above keeps the v1 entries.
-    await this.asyncStorage.removeItem(V1_QUEUE_KEY);
+    await this.deps.asyncStorage.removeItem(V1_QUEUE_KEY);
   }
 
   buildPreloadStorageStatements(params: {

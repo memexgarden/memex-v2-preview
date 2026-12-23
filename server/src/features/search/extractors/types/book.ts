@@ -1,4 +1,7 @@
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 
 function joinStringList(value: unknown): string {
   return Array.isArray(value)

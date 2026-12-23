@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { SearchPersistenceBackgroundRemoteInterface } from "../../background/types";
+import type { SearchPersistenceBackgroundRemoteInterface } from "../../logic/types";
 
 const EMPTY_SELECTED_CONTENT_IDS: string[] = [];
 const EMPTY_SELECTED_CONTENT_ID_SET = new Set<string>();

@@ -1,11 +1,17 @@
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/types";
+import { Logic } from "@app/common/features/core/logic/logic";
 
-export class ContentBodiesLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "contentBodies">;
-    },
-  ) {}
+type ContentBodiesLogicDeps = {
+  storage: Pick<BackendStorageModules, "contentBodies">;
+};
+
+export class ContentBodiesLogic extends Logic<
+  ContentBodiesLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ContentBodiesLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   offloadMetadataBodies<T extends object>(
     contentEntityId: string,

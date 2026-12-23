@@ -1,9 +1,9 @@
-import type { FrameRect, PageFrameSize } from "./logic";
+import type { FrameRect, PageFrameSize } from "./animator-types";
 
-export const MIN_SPEED_DURATION_MS = 700;
-export const MAX_SPEED_DURATION_MS = 3600;
-export const DEFAULT_EXPORT_LONG_EDGE = 1080;
-export const MOBILE_VIDEO_ASPECT_RATIO = 9 / 16;
+const MIN_SPEED_DURATION_MS = 700;
+const MAX_SPEED_DURATION_MS = 3600;
+const DEFAULT_EXPORT_LONG_EDGE = 1080;
+const MOBILE_VIDEO_ASPECT_RATIO = 9 / 16;
 
 export function createFrameId(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -134,4 +134,15 @@ export function getFrameExportSize(
     width: Math.max(320, Math.round(frameWidthPx * scale)),
     height: Math.max(240, Math.round(frameHeightPx * scale)),
   };
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

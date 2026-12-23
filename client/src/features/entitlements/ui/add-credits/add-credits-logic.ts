@@ -3,23 +3,23 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   APP_STORE_CREDIT_PACKS,
   BILLING_PLAN_CATALOG,
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import {
   CREDIT_PACK_PLAN_IDS,
-} from "@app/common/features/entitlements/plan-catalog";
-import type {
-  CreditPackPlanId,
-  SavedCard,
+  type CreditPackPlanId,
+  type SavedCard,
 } from "@app/common/features/entitlements/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import {
   getTotalUsageBalanceMicros,
   usageMicrosToCredits,
-} from "@app/common/features/entitlements/utils/usage-balance";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+} from "@app/common/features/core/utils/billing/usage-balance";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { isMobileAppWebView } from "@/features/entitlements/ui/upgrade-flow";
 import type {
   BaseGlobalUILogicType,
   ExtUIContextType,
-} from "@/ui-scripts/types";
+} from "@/features/core/live/ui/types";
 
 const CHECKOUT_POLL_INTERVAL_MS = 2_000;
 const CHECKOUT_WAIT_TIMEOUT_MS = 15 * 60 * 1000;
@@ -69,8 +69,7 @@ function getCreditPackOptions(isNativePurchase: boolean): CreditPackOption[] {
  * - `waiting`: the payment runs, or the Stripe tab is open.
  * - `success`: the credits were added.
  */
-export type AddCreditsStep =
-  "packs" | "confirm" | "checkout" | "waiting" | "success";
+type AddCreditsStep = "packs" | "confirm" | "checkout" | "waiting" | "success";
 
 export interface AddCreditsLogicState {
   step: AddCreditsStep;
@@ -88,7 +87,7 @@ export interface AddCreditsLogicState {
   usageBalanceMicros: number | null;
 }
 
-export interface AddCreditsLogicInputs {
+interface AddCreditsLogicInputs {
   /** Leaves the Add Credits view for the menu. */
   onBack?: () => void;
   onPaid?: () => void;
@@ -307,6 +306,7 @@ export class AddCreditsLogic extends Logic<
   }
 
   private async waitForCheckoutPayment(): Promise<void> {
+    const signal = this.signal;
     const waitId = ++this.checkoutWaitId;
     this.setState({ step: "waiting", waitingFor: "checkout" });
     const startedAt = Date.now();
@@ -325,6 +325,7 @@ export class AddCreditsLogic extends Logic<
         entitlements =
           await this.deps.bgModules.entitlements.getFreshEntitlements();
       } catch (error) {
+        if (signal.aborted) return;
         // A failed read is retried on the next poll.
         this.deps.services.logger.warn(
           "Failed to read credits after checkout",
@@ -353,6 +354,7 @@ export class AddCreditsLogic extends Logic<
 
   /** The app's store sheet is the confirm step; this view shows loading and success. */
   private async buyInMobileApp(): Promise<void> {
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("purchase", async () => {
       this.setState({ step: "waiting", waitingFor: "payment" });
       const previousMicros = getTotalUsageBalanceMicros(
@@ -380,6 +382,7 @@ export class AddCreditsLogic extends Logic<
 
       const startedAt = Date.now();
       while (Date.now() - startedAt < NATIVE_PURCHASE_WAIT_TIMEOUT_MS) {
+        if (this.signal.aborted) return;
         let entitlements: UsageEntitlement | null;
         try {
           entitlements =
@@ -392,6 +395,7 @@ export class AddCreditsLogic extends Logic<
           );
         }
         if (getTotalUsageBalanceMicros(entitlements) > previousMicros) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user bought these credits, so the new balance is stored also when the view closes during the read.
           await this.deps.globalLogic.syncEntitlementsState(entitlements);
           if (this.signal.aborted) return;
           this.showSuccess(entitlements);
@@ -400,8 +404,8 @@ export class AddCreditsLogic extends Logic<
         await new Promise<void>((resolve) =>
           this.deps.window.setTimeout(resolve, CHECKOUT_POLL_INTERVAL_MS),
         );
-        if (this.signal.aborted) return;
       }
+      if (this.signal.aborted) return;
 
       const error = new Error(
         "Your purchase went through, but the credits have not arrived yet. They will appear shortly.",

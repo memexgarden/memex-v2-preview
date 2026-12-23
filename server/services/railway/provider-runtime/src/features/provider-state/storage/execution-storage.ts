@@ -1,0 +1,187 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type {
+  AiRuntimeEncryptedConnectionCredential,
+  ConnectionCapabilities,
+  CreateExecutionParams,
+  UpdateExecutionParams,
+  StartExecutionAttemptParams,
+  IssueMcpTokenParams,
+} from "../types";
+import {
+  type DatabaseRow,
+  requiredData,
+  mapEncryptedConnectionCredential,
+  mapExecution,
+} from "../utils/ai-runtime-rows";
+
+export async function getExecutionIfExists(
+  db: SupabaseClient,
+  userId: string,
+  executionId: string,
+  capabilities: ConnectionCapabilities,
+) {
+  const { data, error } = await db
+    .from("ai_runtime_executions")
+    .select("*")
+    .eq("id", executionId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? mapExecution(data, capabilities) : undefined;
+}
+
+export async function createExecution(
+  db: SupabaseClient,
+  params: CreateExecutionParams,
+) {
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("ai_runtime_executions")
+    .insert({
+      id: params.request.executionId,
+      user_id: params.request.userId,
+      connection_id: params.connection.id,
+      session_id: params.session.id,
+      task_kind: params.request.taskKind,
+      status: "queued",
+      expected_state_generation:
+        params.request.expectedStateGeneration ??
+        params.session.stateGeneration,
+      // Audit/input snapshot only. Durable thread source context must
+      // come from content relationships, never this request payload.
+      input: params.request,
+      policy_snapshot: {
+        toolPolicy: params.request.toolPolicy,
+        mcpPolicy: params.request.mcpPolicy,
+      },
+      runtime_version: params.connection.capabilities.runtimeVersion,
+      adapter_version: params.connection.capabilities.adapterVersion,
+    })
+    .select("*")
+    .single();
+  const execution = mapExecution(
+    requiredData(data, error),
+    params.connection.capabilities,
+  );
+  return { ...execution, createdAt: execution.createdAt || now };
+}
+
+export async function getExecution(
+  db: SupabaseClient,
+  userId: string,
+  executionId: string,
+  options: { includeLastEventSequence?: boolean } = {},
+) {
+  const { data, error } = await db
+    .from("ai_runtime_executions")
+    .select("*, ai_runtime_connections(capabilities)")
+    .eq("id", executionId)
+    .eq("user_id", userId)
+    .single();
+  const row = requiredData(data, error);
+  const connection = row.ai_runtime_connections as DatabaseRow | undefined;
+  const execution = mapExecution(
+    row,
+    (connection?.capabilities ?? {}) as ConnectionCapabilities,
+  );
+  if (options.includeLastEventSequence === false) return execution;
+  const { data: latestEvent, error: latestEventError } = await db
+    .from("ai_runtime_events")
+    .select("sequence")
+    .eq("execution_id", executionId)
+    .eq("user_id", userId)
+    .order("sequence", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latestEventError) throw new Error(latestEventError.message);
+  return {
+    ...execution,
+    lastEventSequence: Number(latestEvent?.sequence ?? 0),
+  };
+}
+
+export async function updateExecution(
+  db: SupabaseClient,
+  params: UpdateExecutionParams,
+): Promise<void> {
+  const terminal = [
+    "completed",
+    "failed",
+    "cancelled",
+    "interrupted",
+    "outcome_unknown",
+  ].includes(params.status);
+  const update = db
+    .from("ai_runtime_executions")
+    .update({
+      status: params.status,
+      error: params.error,
+      result: params.result,
+      started_at:
+        params.status === "running" ? new Date().toISOString() : undefined,
+      completed_at: terminal ? new Date().toISOString() : undefined,
+    })
+    .eq("id", params.executionId)
+    .eq("user_id", params.userId)
+    .neq("status", "interrupted");
+  if (params.expectedStatuses) {
+    const { data, error } = await update
+      .in("status", params.expectedStatuses)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("Execution status changed");
+    return;
+  }
+  const { error } = await update;
+  if (error) throw new Error(error.message);
+}
+
+export async function startExecutionAttempt(
+  db: SupabaseClient,
+  params: StartExecutionAttemptParams,
+): Promise<AiRuntimeEncryptedConnectionCredential> {
+  const { data, error } = await db
+    .rpc("start_ai_runtime_execution_attempt", {
+      p_user_id: params.userId,
+      p_connection_id: params.connectionId,
+      p_session_id: params.sessionId,
+      p_execution_id: params.executionId,
+      p_expected_generation: params.expectedGeneration,
+      p_lease_token: params.leaseToken,
+    })
+    .single<DatabaseRow>();
+  return mapEncryptedConnectionCredential(requiredData(data, error));
+}
+
+export async function issueMcpToken(
+  db: SupabaseClient,
+  params: IssueMcpTokenParams,
+): Promise<string> {
+  const token = `memex_run_${randomBytes(32).toString("base64url")}`;
+  const tokenHash = createHash("sha256").update(token).digest("base64url");
+  const { error } = await db.from("ai_runtime_mcp_tokens").insert({
+    token_hash: tokenHash,
+    execution_id: params.execution.id,
+    user_id: params.execution.userId,
+    scopes: params.scopes,
+    expires_at: new Date(
+      Date.now() + (params.ttlMs ?? 60 * 60_000),
+    ).toISOString(),
+  });
+  if (error) throw new Error(error.message);
+  return token;
+}
+
+export async function revokeMcpTokens(
+  db: SupabaseClient,
+  executionId: string,
+): Promise<void> {
+  const { error } = await db
+    .from("ai_runtime_mcp_tokens")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("execution_id", executionId)
+    .is("revoked_at", null);
+  if (error) throw new Error(error.message);
+}

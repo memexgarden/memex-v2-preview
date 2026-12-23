@@ -1,20 +1,28 @@
 import type { Effect } from "effect";
 import type {
+  ContentApiMode,
   FetchedSocialContent,
+  GetContentOutput,
   ProviderResponseRecording,
 } from "@app/common/features/content-api/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { toRumbleChannelEntity } from "../rumble/utils/to-rumble-channel-entity";
-import type { GetContentLogic } from "./logic/get-content-logic";
-import type { ReplayMemexGardenContentLogic } from "./logic/replay-memex-garden-content-logic";
-import type { ContentFetchStorage } from "./storage/content-fetch-storage";
-import type { MemexPricesLogic } from "../memex-services/logic/memex-prices-logic";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { RumbleChannelData } from "../rumble/types";
+import type { ContentFetchStorageInterface } from "./storage/types";
 
 type Entity = Partial<ContentEntity>;
-type RumbleChannel = Parameters<typeof toRumbleChannelEntity>[0];
+
+export type GetContentParams = {
+  userId: string;
+  url: string;
+  mode: ContentApiMode;
+  signal: AbortSignal;
+  invokeRegisteredFunction?: FunctionHandlerDeps["invokeRegisteredFunction"];
+};
 
 export type FetchSocialContentDependencies = {
-  storage: Pick<ContentFetchStorage, "save">;
+  storage: Pick<ContentFetchStorageInterface, "save">;
   // A self-hosted server does not charge its own users, as for saves.
   selfHosted: boolean;
   billing: {
@@ -85,7 +93,7 @@ export type FetchSocialContentDependencies = {
     getRumbleVideoSaveData: (
       url: string,
     ) => Promise<Entity & { author_url?: string | null }>;
-    fetchRumbleChannel: (channelUrl: string) => Promise<RumbleChannel>;
+    fetchRumbleChannel: (channelUrl: string) => Promise<RumbleChannelData>;
   };
 };
 
@@ -96,7 +104,15 @@ export type ContentApiWorkflow = {
       url: string;
     }) => Effect.Effect<FetchedSocialContent, unknown>;
   };
-  getContent: GetContentLogic;
-  memexGardenContent: ReplayMemexGardenContentLogic;
-  prices: MemexPricesLogic;
+  getContent: {
+    execute(params: GetContentParams): Effect.Effect<GetContentOutput, unknown>;
+  };
+  memexGardenContent: {
+    execute<T>(params: {
+      urls: string[];
+      signal: AbortSignal;
+      run: () => Promise<T>;
+    }): Effect.Effect<T, unknown>;
+  };
+  prices: { read(): Effect.Effect<MemexPrices, Error> };
 };

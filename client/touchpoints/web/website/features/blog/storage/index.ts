@@ -1,5 +1,5 @@
 import { BlogPost } from "@app/common/features/blog/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 
 export type { BlogPost };
 

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ObsidianRuntime } from "../../../../touchpoints/obsidian/runtime";
 import type { ObsidianSidebarSurfaceProps } from "../../../../touchpoints/obsidian/sidebar-surface";
 import type { ObsidianSidebarBridgeConnection } from "../types";
@@ -8,7 +8,7 @@ import {
   OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
   getObsidianSidebarEmbedUrl,
   type MemexSidebarHostMessage,
-} from "@/features/obsidian/sidebar-iframe-bridge";
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
 
 const FEATURE_FLAGS = {
   localMarkdownRendering: true,

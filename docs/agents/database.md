@@ -21,7 +21,7 @@ Use this file for backend code, edge functions, background workers, schema work,
 - Edge function shape: [Writing code, Edge functions](../for-agents-internal/writing-code.mdx#edge-functions).
 - Class roles and backend function handlers: [Architecture](code-architecture.md).
 - Save, enrichment, indexing or embeddings: [`server/src/features/AGENTS.md`](../../server/src/features/AGENTS.md).
-- Background worker runners: [`server/src/runtime/background-workers/AGENTS.md`](../../server/src/runtime/background-workers/AGENTS.md).
+- Background worker runners: [`server/src/features/background-workers/AGENTS.md`](../../server/src/features/background-workers/AGENTS.md).
 - Deployments of functions, migrations or Railway services: [deployments](../for-agents-internal/deployments/AGENTS.md).
 
 ## Migrations

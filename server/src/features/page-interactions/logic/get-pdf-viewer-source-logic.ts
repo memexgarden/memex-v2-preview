@@ -1,31 +1,10 @@
-import type {
-  GetPdfViewerSourceInput,
-  GetPdfViewerSourceOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { isPublicSharedResourceAccessMode } from "../../../utils/sharing-access";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { GetPdfViewerSourceOutput } from "@app/common/features/page-interactions/handlers/types";
+import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
+import type { BackendStorageModules } from "../../core/types";
+import type { PdfViewerSourceOperation } from "./types";
+import { Logic } from "@app/common/features/core/logic/logic";
 
 const PDF_SOURCE_SIGNED_URL_TTL_SECONDS = 10 * 60;
-
-type PdfViewerSourceOperation = {
-  input: GetPdfViewerSourceInput;
-  userId: string | null;
-  resolvePublicSharedAccessContext: (
-    publicToken: string,
-  ) => ReturnType<
-    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContext"]
-  >;
-  isContentIdWithinSharedLibraryEntryReadScope: (
-    input: Omit<
-      Parameters<
-        FunctionHandlerDeps["sharingAccessWorkflow"]["isContentIdWithinSharedLibraryEntryReadScope"]
-      >[0],
-      "deps"
-    >,
-  ) => Promise<boolean>;
-  getPublicStorageUrl: (signedUrl: string) => string | null;
-};
 
 async function resolvePdfViewerSourceReadContext(
   params: PdfViewerSourceOperation,
@@ -123,16 +102,21 @@ async function resolvePdfViewerSourceReadContext(
   };
 }
 
-export class GetPdfViewerSourceLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<
-        BackendStorageModules,
-        "pageInteractions" | "pageInteractionObjects" | "sharing"
-      >;
-      sourceStorageBucket: string;
-    },
-  ) {}
+type GetPdfViewerSourceLogicDeps = {
+  storage: Pick<
+    BackendStorageModules,
+    "pageInteractions" | "pageInteractionObjects" | "sharing"
+  >;
+  sourceStorageBucket: string;
+};
+
+export class GetPdfViewerSourceLogic extends Logic<
+  GetPdfViewerSourceLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: GetPdfViewerSourceLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(
     params: PdfViewerSourceOperation,

@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ReferenceNodeViewEditor } from "../reference-node-view";
+import type { ReferenceNodeViewEditor } from "../utils/reference-node-view";
 
 export interface EverythingMemexPillLogicProps {
   editor: ReferenceNodeViewEditor;

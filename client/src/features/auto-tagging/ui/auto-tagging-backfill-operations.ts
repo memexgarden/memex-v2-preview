@@ -1,0 +1,121 @@
+import { Effect } from "effect";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { normalizeErrorMessage } from "./auto-tagging-manager-helpers";
+import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
+
+type BgModules = ExtUIContextType["bgModules"];
+
+interface BackfillDeps<
+  Method extends
+    "enqueueAutoTaggingBackfill" | "getAutoTaggingBackfillEstimate",
+> {
+  bgModules: Pick<BgModules, "errorHandling"> & {
+    pageInteractions: Pick<BgModules["pageInteractions"], Method>;
+  };
+}
+
+/**
+ * Counts the library items a full library backfill scans. The draft rule
+ * is not estimated: the backfill decides per item what it tags.
+ */
+export function countFullLibraryScanItems(
+  deps: BackfillDeps<"getAutoTaggingBackfillEstimate">,
+  params: {
+    signal: AbortSignal;
+    applyPatch: (
+      patch: Partial<
+        Pick<
+          AutoTaggingManagerState,
+          "errorMessage" | "fullLibraryScanCount" | "fullLibraryScanCountState"
+        >
+      >,
+    ) => void;
+  },
+): Effect.Effect<void, unknown> {
+  const { signal, applyPatch } = params;
+  return Effect.gen(function* () {
+    const { eligibleCount } = yield* Effect.tryPromise({
+      try: () =>
+        deps.bgModules.pageInteractions.getAutoTaggingBackfillEstimate({
+          target: { type: "library" },
+        }),
+      catch: (error) => error,
+    });
+    if (signal.aborted) return;
+    applyPatch({
+      fullLibraryScanCount: eligibleCount,
+      fullLibraryScanCountState: "ready",
+    });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "Auto-tagging full library scan count failed",
+            errorClass: "red",
+          },
+        });
+        applyPatch({
+          fullLibraryScanCountState: "error",
+          errorMessage: `Could not count the library items: ${normalizeErrorMessage(error)}`,
+        });
+      }),
+    ),
+  );
+}
+
+/**
+ * Applies a saved rule to the full library.
+ *
+ * Rule W: the user asked for the rule and its backfill in one step. When
+ * cleanup starts after the rule is saved, the backfill still starts and a
+ * failure is still reported, so there is no signal.
+ */
+export async function enqueueFullLibraryBackfill(
+  deps: BackfillDeps<"enqueueAutoTaggingBackfill">,
+  params: {
+    ruleId: string;
+    applyPatch: (
+      patch: Partial<
+        Pick<
+          AutoTaggingManagerState,
+          | "errorMessage"
+          | "isAiBackfillConfirmOpen"
+          | "isBackfillQueueOpen"
+          | "isModelSelectOpen"
+        >
+      >,
+    ) => void;
+  },
+): Promise<void> {
+  const { ruleId, applyPatch } = params;
+  try {
+    await deps.bgModules.pageInteractions.enqueueAutoTaggingBackfill({
+      rule_id: ruleId,
+      target: { type: "library" },
+    });
+    applyPatch({
+      isAiBackfillConfirmOpen: false,
+      isModelSelectOpen: false,
+      isBackfillQueueOpen: true,
+    });
+  } catch (error) {
+    deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "Auto-tagging full library backfill failed",
+        errorClass: "red",
+      },
+    });
+    applyPatch({
+      isAiBackfillConfirmOpen: false,
+      isModelSelectOpen: false,
+      errorMessage: `Saved the rule, but could not apply it to your library: ${normalizeErrorMessage(error)}`,
+    });
+    throw error;
+  }
+}

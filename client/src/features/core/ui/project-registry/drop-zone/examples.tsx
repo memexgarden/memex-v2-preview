@@ -7,7 +7,7 @@ import {
   CardTitle,
 } from "@/features/core/ui/coss/card";
 import { DropZone } from "@/features/core/ui/project-registry/drop-zone/drop-zone";
-import { FileTextIcon, SmartphoneIcon } from "@/features/icons";
+import { FileTextIcon, SmartphoneIcon } from "@/features/icons/ui";
 
 export function DropZoneExamples() {
   return (

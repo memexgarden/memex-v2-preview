@@ -1,6 +1,5 @@
-import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
-  OnboardingContentStepId,
   OnboardingPathDoc,
   OnboardingResolvedStep,
   OnboardingStepId,
@@ -9,40 +8,40 @@ import {
   completeOnboardingStep,
   finishOnboarding,
   getNextOnboardingStepId,
-  getOnboardingStepEntryUrl,
   hideOnboardingOverlay,
-  isOnboardingOverlayHidden,
   resumeOnboarding,
-} from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import {
-  isOnboardingLinkedInUrl,
-  isOnboardingMemexDomainUrl,
-  ONBOARDING_DASHBOARD_SEARCH_URL,
-  isOnboardingMemexWikipediaUrl,
-  isOnboardingRedditUrl,
-  isOnboardingTikTokUrl,
-  isOnboardingTwitterUrl,
   isOnboardingYoutubeUrl,
-} from "@app/common/features/onboarding/constants";
+  ONBOARDING_DASHBOARD_SEARCH_URL,
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
-  doesUrlMatchGenericOnboardingContentType,
-  isGenericOnboardingContentType,
-  resolveGenericOnboardingContentTypeFromUrl,
-} from "@app/common/features/onboarding/content-types";
-import { getOnboardingContentTypeForStepId } from "@app/common/features/onboarding/flow-definitions";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+  areSameCardAnchors,
+  getOverlayCardAnchors,
+} from "../utils/card-anchor-position";
+import {
+  hasPathChanged,
+  hasPersistedPauseChanged,
+} from "../utils/onboarding-path-changes";
+import {
+  doesCurrentPageMatchTutorialUrl,
+  getGetStartedSection,
+  getTutorialStepNavigationUrl,
+  getViewedSubstepIndex,
+  isTutorialStepId,
+  ONBOARDING_RUNTIME,
+  type TutorialStepId,
+} from "../utils/tutorial-pages";
+import {
+  createResumeOverlayState,
+  type ResumeOverlayLogicState,
+} from "./resume-overlay-state";
 
-export const ACTIVATION_INTRO_EXIT_DURATION_MS = 180;
+const ACTIVATION_INTRO_EXIT_DURATION_MS = 180;
 
-export const ONBOARDING_RUNTIME = {
-  platform: "desktop" as const,
-  extensionInstalled: true,
-};
-
-export type TutorialStepId = OnboardingContentStepId | "search";
-
-export interface OnboardingResumeOverlayLogicDependencies {
+export interface ResumeOverlayLogicDependencies {
   context: ExtUIContextType;
   browserWindow: Window | null;
   currentHref: string;
@@ -51,91 +50,26 @@ export interface OnboardingResumeOverlayLogicDependencies {
   hasNoActionableTutorialSteps: boolean;
 }
 
-export interface OnboardingResumeOverlayLogicState {
-  pauseState: TaskState;
-  pauseError: string | null;
-  resumeState: TaskState;
-  resumeError: string | null;
-  finishState: TaskState;
-  finishError: string | null;
-  nextState: TaskState;
-  nextError: string | null;
-  searchSubstepState: TaskState;
-  searchSubstepError: string | null;
-  completeState: TaskState;
-  completeError: string | null;
-  pausedOverride: boolean | null;
-  preferredStepId: TutorialStepId | null;
-  // The search step is shown one substep per card; null follows the first unfinished one.
-  viewedSearchSubstepIndex: number | null;
-  isCloseMenuOpen: boolean;
-  isActivationIntroSequenceActive: boolean;
-  youtubeSummarizeAnchor: OnboardingCardAnchorPosition | null;
-  dashboardSearchAnchor: OnboardingCardAnchorPosition | null;
-  closeButtonElement: HTMLButtonElement | null;
-}
-
-export interface OnboardingCardAnchorPosition {
-  left: number;
-  top?: number;
-  bottom?: number;
-}
-
-function isSameAnchorPosition(
-  a: OnboardingCardAnchorPosition | null,
-  b: OnboardingCardAnchorPosition | null,
-): boolean {
-  return a?.left === b?.left && a?.top === b?.top && a?.bottom === b?.bottom;
-}
-
-const YOUTUBE_SUMMARIZE_BUTTON_SELECTOR =
-  '[data-action-id="youtube-summarize"]';
-const DASHBOARD_SEARCH_INPUT_SELECTOR =
-  '[data-testid="dashboard-search-input-frame"]';
 const ANCHOR_LOOKUP_INTERVAL_MS = 500;
-const ANCHORED_CARD_WIDTH_PX = 360;
-const ANCHORED_CARD_EDGE_PX = 20;
-const ANCHORED_CARD_GAP_PX = 16;
 
-export class OnboardingResumeOverlayLogic extends Logic<
+export class ResumeOverlayLogic extends Logic<
   Record<never, never> & {
-    initialInputs: OnboardingResumeOverlayLogicDependencies;
+    initialInputs: ResumeOverlayLogicDependencies;
   },
-  OnboardingResumeOverlayLogicState
+  ResumeOverlayLogicState
 > {
   private activationIntroTimeoutId: number | null = null;
   private anchorLookupIntervalId: number | null = null;
 
   constructor(
     deps: Record<never, never> & {
-      initialInputs: OnboardingResumeOverlayLogicDependencies;
+      initialInputs: ResumeOverlayLogicDependencies;
     },
   ) {
     const props = deps.initialInputs;
     super({
       deps,
-      initialState: {
-        pauseState: "pristine",
-        pauseError: null,
-        resumeState: "pristine",
-        resumeError: null,
-        finishState: "pristine",
-        finishError: null,
-        nextState: "pristine",
-        nextError: null,
-        searchSubstepState: "pristine",
-        searchSubstepError: null,
-        completeState: "pristine",
-        completeError: null,
-        pausedOverride: null,
-        preferredStepId: null,
-        viewedSearchSubstepIndex: null,
-        isCloseMenuOpen: false,
-        isActivationIntroSequenceActive: props.isActivationIntroContext,
-        youtubeSummarizeAnchor: null,
-        dashboardSearchAnchor: null,
-        closeButtonElement: null,
-      },
+      initialState: createResumeOverlayState(props.isActivationIntroContext),
     });
   }
 
@@ -149,9 +83,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
     this.refreshOverlay();
   }
 
-  protected onInputsChange(
-    oldDeps: OnboardingResumeOverlayLogicDependencies,
-  ): void {
+  protected onInputsChange(oldDeps: ResumeOverlayLogicDependencies): void {
     const newDeps = this.currentInputs;
     if (
       oldDeps.currentHref === newDeps.currentHref &&
@@ -163,8 +95,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
       return;
     }
     const currentHrefChanged = oldDeps.currentHref !== newDeps.currentHref;
-    const pathChanged =
-      getPathSignature(oldDeps.path) !== getPathSignature(newDeps.path);
+    const pathChanged = hasPathChanged(oldDeps.path, newDeps.path);
     const activationContextChanged =
       oldDeps.isActivationIntroContext !== newDeps.isActivationIntroContext;
     const noActionableStepsChanged =
@@ -177,11 +108,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
         viewedSearchSubstepIndex: null,
       });
     }
-    const persistedPauseChanged =
-      oldDeps.path?.status !== newDeps.path?.status ||
-      (oldDeps.path != null && isOnboardingOverlayHidden(oldDeps.path)) !==
-        (newDeps.path != null && isOnboardingOverlayHidden(newDeps.path));
-    if (persistedPauseChanged) {
+    if (hasPersistedPauseChanged(oldDeps.path, newDeps.path)) {
       this.setState({ pausedOverride: null });
     }
 
@@ -238,31 +165,13 @@ export class OnboardingResumeOverlayLogic extends Logic<
       return;
     }
     const syncAnchors = () => {
-      const youtubeSummarizeAnchor = this.isYoutubeOnboardingPage
-        ? this.getAnchorPosition(
-            browserWindow,
-            YOUTUBE_SUMMARIZE_BUTTON_SELECTOR,
-            "above",
-          )
-        : null;
-      const dashboardSearchAnchor = this.isDashboardSearchPage
-        ? this.getAnchorPosition(
-            browserWindow,
-            DASHBOARD_SEARCH_INPUT_SELECTOR,
-            "below",
-          )
-        : null;
-      if (
-        !isSameAnchorPosition(
-          youtubeSummarizeAnchor,
-          this.state.youtubeSummarizeAnchor,
-        ) ||
-        !isSameAnchorPosition(
-          dashboardSearchAnchor,
-          this.state.dashboardSearchAnchor,
-        )
-      ) {
-        this.setState({ youtubeSummarizeAnchor, dashboardSearchAnchor });
+      const anchors = getOverlayCardAnchors({
+        browserWindow,
+        isYoutubeOnboardingPage: this.isYoutubeOnboardingPage,
+        isDashboardSearchPage: this.isDashboardSearchPage,
+      });
+      if (!areSameCardAnchors(anchors, this.state)) {
+        this.setState(anchors);
       }
     };
     syncAnchors();
@@ -270,39 +179,6 @@ export class OnboardingResumeOverlayLogic extends Logic<
       syncAnchors,
       ANCHOR_LOOKUP_INTERVAL_MS,
     );
-  }
-
-  private getAnchorPosition(
-    browserWindow: Window,
-    selector: string,
-    placement: "above" | "below",
-  ): OnboardingCardAnchorPosition | null {
-    const element = browserWindow.document.querySelector<HTMLElement>(selector);
-    const rect = element?.getBoundingClientRect();
-    if (
-      rect == null ||
-      rect.width === 0 ||
-      rect.height === 0 ||
-      rect.top >= browserWindow.innerHeight ||
-      rect.bottom <= 0
-    ) {
-      return null;
-    }
-    const centeredLeft =
-      rect.left + rect.width / 2 - ANCHORED_CARD_WIDTH_PX / 2;
-    const maxLeft =
-      browserWindow.innerWidth - ANCHORED_CARD_WIDTH_PX - ANCHORED_CARD_EDGE_PX;
-    const left = Math.round(
-      Math.max(ANCHORED_CARD_EDGE_PX, Math.min(centeredLeft, maxLeft)),
-    );
-    return placement === "above"
-      ? {
-          left,
-          bottom: Math.round(
-            browserWindow.innerHeight - rect.top + ANCHORED_CARD_GAP_PX,
-          ),
-        }
-      : { left, top: Math.round(rect.bottom + ANCHORED_CARD_GAP_PX) };
   }
 
   toggleCloseMenu = (): void => {
@@ -327,6 +203,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
         await this.persistPath(nextPath);
       } catch (error) {
         this.setState({ pausedOverride: null });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's pause is saved also after the overlay closes, so its failure is still logged.
         this.currentInputs.context.services.logger.error(
           "Failed to persist paused onboarding state",
           { error },
@@ -350,6 +227,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
           await this.persistPath(nextPath);
         } catch (error) {
           this.setState({ pausedOverride: null });
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's resume is saved also after the overlay closes, so its failure is still logged.
           this.currentInputs.context.services.logger.error(
             "Failed to persist resumed onboarding state",
             { error },
@@ -448,19 +326,11 @@ export class OnboardingResumeOverlayLogic extends Logic<
     step: OnboardingResolvedStep,
     viewedSearchSubstepIndex = this.state.viewedSearchSubstepIndex,
   ): number {
-    if (viewedSearchSubstepIndex != null) {
-      return Math.min(viewedSearchSubstepIndex, step.substeps.length - 1);
-    }
-    const firstUnfinishedIndex = step.substeps.findIndex(
-      (substep) => substep.status !== "completed",
-    );
-    return firstUnfinishedIndex >= 0
-      ? firstUnfinishedIndex
-      : step.substeps.length - 1;
+    return getViewedSubstepIndex(step.substeps, viewedSearchSubstepIndex);
   }
 
   nextSearchSubstep = async (
-    params: Parameters<OnboardingResumeOverlayLogic["next"]>[0],
+    params: Parameters<ResumeOverlayLogic["next"]>[0],
   ): Promise<void> => {
     const { path, displayStep } = params;
     if (path == null || displayStep == null) {
@@ -549,30 +419,13 @@ export class OnboardingResumeOverlayLogic extends Logic<
     }
 
     this.setState({ preferredStepId: targetStepId });
-    const targetUrl = getOnboardingStepEntryUrl(
+    const targetUrl = getTutorialStepNavigationUrl({
       path,
       targetStepId,
-      ONBOARDING_RUNTIME,
-    );
-    const targetContentType =
-      targetUrl == null
-        ? null
-        : resolveGenericOnboardingContentTypeFromUrl(targetUrl);
-    const currentContentType = resolveGenericOnboardingContentTypeFromUrl(
-      this.currentInputs.currentHref,
-    );
-    if (
-      targetUrl != null &&
-      ((targetContentType != null &&
-        currentContentType !== targetContentType) ||
-        !doesCurrentPageMatchTutorialUrl({
-          currentHref: this.currentInputs.currentHref,
-          tutorialUrl: targetUrl,
-        }))
-    ) {
-      this.getBrowserWindow().location.assign(
-        getOnboardingTutorialUrlForRuntime(targetUrl),
-      );
+      currentHref: this.currentInputs.currentHref,
+    });
+    if (targetUrl != null) {
+      this.getBrowserWindow().location.assign(targetUrl);
     }
   };
 
@@ -627,6 +480,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
         await onboarding.closeCurrentTab();
         return;
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tab close is the last step of the user's finish, so its failure is still logged after the overlay closes.
         this.currentInputs.context.services.logger.error(
           "Failed to close onboarding tab via RPC",
           { error },
@@ -646,12 +500,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
       return;
     }
 
-    const fragmentByStepId: Partial<Record<OnboardingStepId, string>> = {
-      "integrations-handoff": "integrations",
-      "mobile-app-share": "mobile-app",
-    };
-    const fragment =
-      targetStepId == null ? null : fragmentByStepId[targetStepId];
+    const fragment = getGetStartedSection(targetStepId);
     this.getBrowserWindow().location.assign(
       fragment
         ? `${getMemexUrl("/get-started")}#${fragment}`
@@ -673,12 +522,7 @@ export class OnboardingResumeOverlayLogic extends Logic<
       return;
     }
 
-    const fragmentByStepId: Partial<Record<OnboardingStepId, string>> = {
-      "integrations-handoff": "integrations",
-      "mobile-app-share": "mobile-app",
-    };
-    const fragment =
-      targetStepId == null ? null : fragmentByStepId[targetStepId];
+    const fragment = getGetStartedSection(targetStepId);
     if (fragment) {
       this.getBrowserWindow().location.assign(
         `${getMemexUrl("/get-started")}#${fragment}`,
@@ -747,101 +591,5 @@ export class OnboardingResumeOverlayLogic extends Logic<
       throw new Error("Onboarding resume overlay requires a browser window");
     }
     return this.currentInputs.browserWindow;
-  }
-}
-
-export function isTutorialStepId(
-  stepId: OnboardingStepId | null,
-): stepId is TutorialStepId {
-  return (
-    stepId != null &&
-    (getOnboardingContentTypeForStepId(stepId) != null || stepId === "search")
-  );
-}
-
-export function getOnboardingTutorialUrlForRuntime(url: string): string {
-  if (!isOnboardingMemexDomainUrl(url)) {
-    return url;
-  }
-  const parsedUrl = new URL(url);
-  return getMemexUrl(
-    `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`,
-  );
-}
-
-function getPathSignature(path: OnboardingPathDoc | null): string | null {
-  return path == null ? null : JSON.stringify(path);
-}
-
-export function doesCurrentPageMatchTutorialUrl(params: {
-  currentHref: string;
-  tutorialUrl: string | null;
-}): boolean {
-  if (!params.tutorialUrl) {
-    return false;
-  }
-
-  const genericContentType = resolveGenericOnboardingContentTypeFromUrl(
-    params.tutorialUrl,
-  );
-  if (
-    genericContentType != null &&
-    isGenericOnboardingContentType(genericContentType)
-  ) {
-    return doesUrlMatchGenericOnboardingContentType({
-      url: params.currentHref,
-      contentType: genericContentType,
-    });
-  }
-
-  const isDirectPrefixMatch = params.currentHref
-    .trim()
-    .toLowerCase()
-    .startsWith(params.tutorialUrl.trim().toLowerCase());
-  if (isDirectPrefixMatch) {
-    return true;
-  }
-
-  // Memex pages run on the runtime origin (e.g. localhost), so they match by path.
-  if (isOnboardingMemexDomainUrl(params.tutorialUrl)) {
-    return isSameMemexPagePath(params.currentHref, params.tutorialUrl);
-  }
-
-  if (isOnboardingMemexWikipediaUrl(params.tutorialUrl)) {
-    return isOnboardingMemexWikipediaUrl(params.currentHref);
-  }
-  if (isOnboardingYoutubeUrl(params.tutorialUrl)) {
-    return isOnboardingYoutubeUrl(params.currentHref);
-  }
-  if (isOnboardingTwitterUrl(params.tutorialUrl)) {
-    return isOnboardingTwitterUrl(params.currentHref);
-  }
-  if (isOnboardingRedditUrl(params.tutorialUrl)) {
-    return isOnboardingRedditUrl(params.currentHref);
-  }
-  if (isOnboardingTikTokUrl(params.tutorialUrl)) {
-    return isOnboardingTikTokUrl(params.currentHref);
-  }
-  if (isOnboardingLinkedInUrl(params.tutorialUrl)) {
-    return isOnboardingLinkedInUrl(params.currentHref);
-  }
-
-  return false;
-}
-
-function isSameMemexPagePath(
-  currentHref: string,
-  tutorialUrl: string,
-): boolean {
-  try {
-    const currentUrl = new URL(currentHref);
-    const runtimeUrl = new URL(getOnboardingTutorialUrlForRuntime(tutorialUrl));
-    return (
-      currentUrl.origin === runtimeUrl.origin &&
-      currentUrl.pathname.replace(/\/$/, "") ===
-        runtimeUrl.pathname.replace(/\/$/, "")
-    );
-  } catch {
-    return false;
   }
 }

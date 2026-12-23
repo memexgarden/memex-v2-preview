@@ -30,8 +30,8 @@ export function getMcpAppConnection(): McpAppConnection | null {
   return connection;
 }
 export class McpAppSessionService implements McpAppSessionServiceInterface {
-  constructor(private connection: McpAppConnection) {
-    window.name = `memex-mcp-app:${JSON.stringify(connection)}`;
+  constructor(private readonly deps: { connection: McpAppConnection }) {
+    window.name = `memex-mcp-app:${JSON.stringify(deps.connection)}`;
   }
   confirmAccount(currentUserId: string | null): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -42,9 +42,9 @@ export class McpAppSessionService implements McpAppSessionServiceInterface {
       const handleMessage = (event: MessageEvent) => {
         if (
           event.source !== window.parent ||
-          event.origin !== this.connection.parentOrigin ||
+          event.origin !== this.deps.connection.parentOrigin ||
           event.data?.type !== "MEMEX_MCP_APP_SESSION" ||
-          event.data?.nonce !== this.connection.nonce
+          event.data?.nonce !== this.deps.connection.nonce
         ) {
           return;
         }
@@ -63,9 +63,9 @@ export class McpAppSessionService implements McpAppSessionServiceInterface {
       window.parent.postMessage(
         {
           type: "MEMEX_MCP_APP_READY",
-          nonce: this.connection.nonce,
+          nonce: this.deps.connection.nonce,
         },
-        this.connection.parentOrigin,
+        this.deps.connection.parentOrigin,
       );
     });
   }
@@ -75,9 +75,9 @@ export class McpAppSessionService implements McpAppSessionServiceInterface {
     window.parent.postMessage(
       {
         type,
-        nonce: this.connection.nonce,
+        nonce: this.deps.connection.nonce,
       },
-      this.connection.parentOrigin,
+      this.deps.connection.parentOrigin,
     );
   }
 }

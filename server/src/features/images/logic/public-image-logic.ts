@@ -1,8 +1,9 @@
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { hashSecretToken } from "@app/common/utils/secret-token";
-import type { ImageRenderTransform } from "~/utils/image-url";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../../utils/sharing-access";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
+import type { ImageRenderTransform } from "~/features/core/utils/image-url";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../core/utils/sharing-access";
 import { isCanonicalStorageObjectSegment } from "../utils/storage-object-path";
 
 type StorageAsset = { bucket: string; path: string };
@@ -202,8 +203,13 @@ function buildAssetResponseHeaders(storedType: string): Headers {
   return headers;
 }
 
-export class PublicImageLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class PublicImageLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(): Promise<Response> {
     const { request } = this.deps;

@@ -1,7 +1,7 @@
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { ResultCardLogic } from "../result-cards/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import type { MouseEventHandler } from "react";
 import { Button } from "@/features/core/ui/coss/button";
@@ -12,8 +12,8 @@ import {
   CardTitle,
 } from "@/features/core/ui/coss/card";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 import { SocialAuthorHeader } from "./social-author-header";
 const getTwitterLegacyAvatarUrl = (
   authorHandle: string | null | undefined,

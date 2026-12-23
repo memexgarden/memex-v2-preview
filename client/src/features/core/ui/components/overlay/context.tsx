@@ -26,7 +26,7 @@ export const OverlayHoverBoundaryContext = createContext<{
  * their portal container and their surface (owned or injected) from it when
  * they open.
  */
-export const OverlayEnvironmentContext =
+const OverlayEnvironmentContext =
   createContext<OverlayEnvironmentAnchor | null>(null);
 
 /**

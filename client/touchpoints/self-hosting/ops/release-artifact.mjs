@@ -1,6 +1,6 @@
 /* global process */
 
-export function currentPlatformTag() {
+function currentPlatformTag() {
   if (
     !["darwin", "linux"].includes(process.platform) ||
     !["arm64", "x64"].includes(process.arch)

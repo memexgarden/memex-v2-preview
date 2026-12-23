@@ -1,5 +1,7 @@
 packages:
   - server/services/railway/provider-runtime
+  - server/services/cloudflare/edge-router
+  - server/services/cloudflare/web-static-assets
   - client
   - common
   - server
@@ -30,8 +32,8 @@ overrides:
   expo-share-intent>expo-linking: 58.0.17
   esbuild: 0.28.1
   joi: 17.13.4
-  # One KaTeX for the workspace: @tiptap/extension-mathematics would otherwise
-  # auto-install its 0.16 peer next to the 0.19 that client uses.
+  # One KaTeX for the workspace: micromark-extension-math would otherwise
+  # install its own 0.16 next to the 0.19 that client uses.
   katex: 0.19.1
   # react-native-css compiles with the lightningcss of @expo/metro-config. It
   # refuses 1.30.2, and 1.31 to 1.33 fail on custom properties of class

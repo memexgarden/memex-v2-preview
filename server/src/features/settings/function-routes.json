@@ -1,6 +1,6 @@
 {
   "get-current-user-settings": {
-    "source": "functions/get-current-user-settings.ts",
+    "source": "handlers/get-current-user-settings.ts",
     "handler": "getCurrentUserSettings",
     "options": "getCurrentUserSettingsOptions"
   }

@@ -21,7 +21,7 @@ interface CapturedCitedPageTurn {
 }
 
 /** A finished page chat whose answer cites passages of that page. */
-export interface CitedPageChatThread {
+interface CitedPageChatThread {
   id: string;
   title: string;
   pageId: string;

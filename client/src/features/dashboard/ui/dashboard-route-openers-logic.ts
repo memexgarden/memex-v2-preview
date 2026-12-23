@@ -2,12 +2,12 @@ import { getUntracked } from "proxy-compare";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import type { ViewsRouteOpenRequest } from "@/features/views/types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import type {
   DashboardNotesRequest,
   DashboardRouteRequest,
   DashboardSelectorNotesRequest,
-} from "../event-router";
+} from "../utils/event-router";
 import type {
   DashboardColumnActions,
   DashboardNavigationActions,
@@ -16,7 +16,7 @@ import type {
 
 export type DashboardSettingsInitialRoute = "main" | "billing";
 
-export interface DashboardRouteOpenersInputs {
+interface DashboardRouteOpenersInputs {
   dashboardContext: DashboardDisplayContext;
   shouldUseSingleRouteLayout: boolean;
   dashboard: Pick<

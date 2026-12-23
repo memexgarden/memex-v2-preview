@@ -1,6 +1,6 @@
 {
   "enrich-content": {
-    "source": "functions/enrich-content.ts",
+    "source": "handlers/enrich-content.ts",
     "handler": "enrichContent",
     "options": "enrichContentOptions"
   }

@@ -18,3 +18,11 @@ export interface LoggerServiceInterface {
   warn(message: string, fields?: LogFields): void;
   error(message: string, fields?: LogFields): void;
 }
+
+export interface CryptoServiceInterface {
+  randomBytes(length: number): Uint8Array;
+  digest(
+    algorithm: string,
+    data: ArrayBuffer | ArrayBufferView<ArrayBuffer>,
+  ): Promise<ArrayBuffer>;
+}

@@ -1,4 +1,4 @@
-export const SEARCH_WARM_UP_THROTTLE_MS = 2 * 60 * 1000;
+const SEARCH_WARM_UP_THROTTLE_MS = 2 * 60 * 1000;
 let lastDashboardSearchWarmUpAtMs = -Infinity;
 
 export function recordDashboardSearchActivity(): void {

@@ -1,12 +1,12 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { TwitterSaveType } from "@app/common/features/page-interactions/types";
+import type { TwitterSaveType } from "@app/common/features/content-tags/types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { XSyncSettingsStatus } from "@/features/settings/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 const ONBOARDING_SUBSTEP_BY_SAVE_TYPE: Partial<
   Record<TwitterSaveType, OnboardingSubstepId>
@@ -113,6 +113,7 @@ export class TwitterInteractionLogic extends Logic<
         saveRequest,
       });
       const receipt =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post on X, so the save finishes after cleanup.
         await this.deps.bgModules.pageInteractions.saveTweetFromFeed({
           url: params.url,
           saveType,
@@ -128,6 +129,7 @@ export class TwitterInteractionLogic extends Logic<
       });
       this.completeOnboardingSubstep(params);
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the user runs after cleanup, so its failure is still reported.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,

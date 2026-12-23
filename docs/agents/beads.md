@@ -1,6 +1,6 @@
 # Beads issue tracker
 
-Follow [Issue tracking](../../.agents/core/AGENTS.md#issue-tracking). Run
+Follow the [issue rules](#issue-rules). Run
 [Beads](https://github.com/gastownhall/beads) as `pnpm exec bd` (shortened below
 to `bd`).
 
@@ -16,11 +16,50 @@ and triggers no workflows. Anyone with push access can overwrite it. Never force
 push. Branch protection, secret checks and reviews exclude issues. Never include
 secrets or private data.
 
+## Issue rules
+
+These rules replace the instructions that beads prints. Never run bare `bd init` (it disables secret checks),
+`bd prime`, `bd setup`, `bd hooks` or `bd remember`. Use `pnpm run issues:init`
+for new projects or [join](#join-a-project-that-uses-beads)
+when the database is missing.
+
+- Run `pnpm exec bd dolt pull` before any other beads command each session.
+  After changes run `pnpm exec bd dolt push`.
+  Neither needs permission. If behind, pull and retry. Never use `bd dolt push --force`.
+- Keep secrets and private data out of issues. Beads is authoritative.
+  For GitHub mirrors use only `pnpm exec bd github sync --push-only` then
+  push Dolt again. Never run `bd github pull` or sync without `--push-only`.
+  Supply `GITHUB_TOKEN` through the environment. Never save `github.token` in tracked configuration.
+- Single-session tasks need no issue. For tracked work use `pnpm exec bd ready`,
+  `pnpm exec bd show <ID>` and `pnpm exec bd update <ID> --claim`.
+  Record step-specific choices with `--design`. Finish with
+  `pnpm exec bd close <ID> --reason="..."`.
+- File unrelated problems with actionable descriptions. Report IDs and
+  continue without fixing them unless asked. Priorities range from 0
+  (critical) to 4 (backlog).
+- For multiple sessions or pull requests create an epic and one actionable
+  child per step. Record dependencies. Do not write plan files.
+
+```sh
+pnpm exec bd create --title="..." --description="..." --type=bug --priority=2
+pnpm exec bd create --type=epic --title="..." --description="..."
+pnpm exec bd create --parent=<epic ID> --type=task --title="..." --description="..."
+pnpm exec bd dep add <step> <prerequisite>
+```
+
+File [release steps](#release-steps) in the same change
+for each deployment requirement. End the commit subject with the ID in
+parentheses. Give only their IDs in the handoff.
+
 ## The bd version
 
 Run `pnpm install` after sync and remove duplicate binaries from `PATH`. Root
 `package.json` pins `@beads/bd`. Older clients reject upgraded databases. A
 person reviews Renovate updates in the template. Projects get them by sync.
+Renovate keeps the version below 1.4.0. That release refuses each older database
+until a person runs a one-way migration, and every project has its own database.
+Agents must not run `bd migrate schema` or set `BD_ALLOW_MIGRATE`.
+
 `allowBuilds` in `pnpm-workspace.yaml` permits pinned `@beads/bd` to download
 about 50 MB from GitHub without checksum verification on each cache miss,
 including CI.

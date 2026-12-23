@@ -1,5 +1,5 @@
-import type { BackgroundModules } from "@/background-worker/types";
-import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
+import type { BackgroundModules } from "@/features/core/live/background-worker/types";
+import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
 
 async function initializeForCurrentUser(modules: BackgroundModules) {
   // Initialize auth first to ensure sync completes before other modules initialize

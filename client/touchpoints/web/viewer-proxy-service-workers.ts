@@ -1,1 +1,1 @@
-export { startViewerProxyServiceWorkerCleanup as unregisterViewerProxyServiceWorkers } from "@/features/app-runtime/start-viewer-proxy-service-worker-cleanup";
+export { startViewerProxyServiceWorkerCleanup as unregisterViewerProxyServiceWorkers } from "@/features/core/live/start-viewer-proxy-service-worker-cleanup";

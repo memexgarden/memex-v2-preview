@@ -1,1 +1,1 @@
-export * from "@app/common/features/auth/mobile-auth-state-bridge";
+export * from "@app/common/features/auth/utils/mobile-auth-state-bridge";

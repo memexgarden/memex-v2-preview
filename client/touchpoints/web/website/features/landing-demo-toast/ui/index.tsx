@@ -10,24 +10,18 @@ import type { FC } from "react";
 import {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-  LANDING_DEMO_TOAST_TITLE_FALLBACK,
   getLandingDemoToastFromSearch,
-  setLandingDemoToastSearchParams,
-  type LandingDemoToastConfig,
 } from "../index";
 import { LandingDemoToastProvider, useLandingDemoToastConfig } from "./context";
 import { LandingDemoToastLogic } from "./landing-demo-toast-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 export {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-  LANDING_DEMO_TOAST_TITLE_FALLBACK,
   LandingDemoToastProvider,
   getLandingDemoToastFromSearch,
-  setLandingDemoToastSearchParams,
-  type LandingDemoToastConfig,
 };
 export const LandingDemoToast: FC = () => {
   const config = useLandingDemoToastConfig();

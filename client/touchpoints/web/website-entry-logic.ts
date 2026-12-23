@@ -6,7 +6,6 @@ export { SharedDashboardResourceRouteLogic } from "./shared-dashboard-resource-r
 export { ViewRouteLogic } from "./view-route-logic";
 export {
   WebsiteContextLogic,
-  type LoadedWebAppRouteModule,
   type WebAppRouteModuleLoader,
   type WebsiteBootResult,
   type WebsiteContextLogicInputs,

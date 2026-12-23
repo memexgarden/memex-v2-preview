@@ -1,51 +1,51 @@
 {
   "agent-create-user": {
-    "source": "functions/agent-create-user.ts",
+    "source": "handlers/agent-create-user.ts",
     "handler": "agentCreateUser",
     "options": "agentCreateUserOptions"
   },
   "checkout": {
-    "source": "functions/checkout.ts",
+    "source": "handlers/checkout.ts",
     "handler": "checkout",
     "options": "checkoutOptions"
   },
   "create-billing-portal": {
-    "source": "functions/create-billing-portal.ts",
+    "source": "handlers/create-billing-portal.ts",
     "handler": "createBillingPortal",
     "options": "createBillingPortalOptions"
   },
   "get-available-plans": {
-    "source": "functions/get-available-plans.ts",
+    "source": "handlers/get-available-plans.ts",
     "handler": "getAvailablePlans",
     "options": "getAvailablePlansOptions"
   },
   "get-saved-card": {
-    "source": "functions/get-saved-card.ts",
+    "source": "handlers/get-saved-card.ts",
     "handler": "getSavedCard",
     "options": "getSavedCardOptions"
   },
   "open-checkout-link": {
-    "source": "functions/open-checkout-link.ts",
+    "source": "handlers/open-checkout-link.ts",
     "handler": "openCheckoutLink",
     "options": "openCheckoutLinkOptions"
   },
   "restore-ios-purchase": {
-    "source": "functions/restore-ios-purchase.ts",
+    "source": "handlers/restore-ios-purchase.ts",
     "handler": "restoreIOSPurchase",
     "options": "restoreIOSPurchaseOptions"
   },
   "revenuecat-webhook": {
-    "source": "functions/revenuecat-webhook.ts",
+    "source": "handlers/revenuecat-webhook.ts",
     "handler": "revenueCatWebhook",
     "options": "revenueCatWebhookOptions"
   },
   "stripe-webhook": {
-    "source": "functions/stripe-webhook.ts",
+    "source": "handlers/stripe-webhook.ts",
     "handler": "stripeWebhook",
     "options": "stripeWebhookOptions"
   },
   "sync-mobile-purchase": {
-    "source": "functions/sync-mobile-purchase.ts",
+    "source": "handlers/sync-mobile-purchase.ts",
     "handler": "syncMobilePurchase",
     "options": "syncMobilePurchaseOptions"
   }

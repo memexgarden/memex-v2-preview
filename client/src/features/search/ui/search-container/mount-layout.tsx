@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { SearchResultsScrollLogic } from "./search-results-scroll-logic";
 import { observeResize } from "@/features/core/logic/observe-resize";
-import { focusElementWithoutScroll } from "@/utils/focus-element-without-scroll";
+import { focusElementWithoutScroll } from "@/features/core/utils/focus-element-without-scroll";
 
 export function useResultsScroll(
   container: DomHost<HTMLDivElement>,

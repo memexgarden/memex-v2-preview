@@ -5,9 +5,9 @@ import { AlertDescription } from "@/features/core/ui/coss/alert";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
-import type { AuthBackgroundRemoteInterface } from "@/features/auth/background/types";
+import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import { MigrationStatusBannerLogic } from "./migration-status-banner-logic";
-import { CheckIcon, CircleAlertIcon, InfoIcon } from "@/features/icons";
+import { CheckIcon, CircleAlertIcon, InfoIcon } from "@/features/icons/ui";
 
 export function MigrationStatusBanner({
   auth,

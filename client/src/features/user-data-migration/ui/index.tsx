@@ -14,7 +14,7 @@ import { useId, type ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { MigrationWizardLogic } from "./migration-wizard-logic";
 
 export default function MigrationPage({

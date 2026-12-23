@@ -10,14 +10,14 @@ export interface NativeLinkingModule {
 }
 
 export class NativeLinkingService implements NativeLinkingServiceInterface {
-  constructor(private readonly linking: NativeLinkingModule) {}
+  constructor(private readonly deps: { linking: NativeLinkingModule }) {}
 
   getInitialUrl(): Promise<string | null> {
-    return this.linking.getInitialURL();
+    return this.deps.linking.getInitialURL();
   }
 
   subscribeToUrls(listener: (url: string) => void): () => void {
-    const subscription = this.linking.addEventListener("url", (event) => {
+    const subscription = this.deps.linking.addEventListener("url", (event) => {
       listener(event.url);
     });
     return () => {
@@ -26,6 +26,6 @@ export class NativeLinkingService implements NativeLinkingServiceInterface {
   }
 
   async openUrl(url: string): Promise<void> {
-    await this.linking.openURL(url);
+    await this.deps.linking.openURL(url);
   }
 }

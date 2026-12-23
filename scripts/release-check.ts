@@ -8,8 +8,8 @@
 import { spawnSync } from "node:child_process";
 import { fail, git } from "./template-files.ts";
 
-export const MILESTONE_LABEL = "release:next";
-export const STEP_LABEL = "release-step";
+const MILESTONE_LABEL = "release:next";
+const STEP_LABEL = "release-step";
 
 export interface Issue {
   id: string;

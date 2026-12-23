@@ -1,6 +1,6 @@
 import { forwardRef } from "react";
 import type { SettingsComponentHandle } from "@/features/settings/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { DashboardSettingsOverlayBodyLogic } from "./dashboard-settings-overlay-body-logic";
 

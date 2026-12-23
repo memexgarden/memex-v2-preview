@@ -1,51 +1,58 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   getMemexAction,
   getMemexActionByBinding,
-  MEMEX_MCP_SERVER_INFO,
-  MEMEX_MCP_SERVER_INSTRUCTIONS,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
+import { MEMEX_MCP_SERVER_INSTRUCTIONS } from "@app/common/features/core/utils/agent-actions/agent-action-mcp-runtime-tools";
+import { MEMEX_MCP_SERVER_INFO } from "@app/common/features/agent-actions/types";
 import {
   AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
-} from "@app/common/features/ai-runtime/sources";
-import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/entitlements/constants";
-import {
-  BILLING_PLAN_CATALOG,
-  isCreditPackPlanId,
-} from "@app/common/features/entitlements/plan-catalog";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+} from "@app/common/features/ai-runtime/types";
+import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
+import { BILLING_PLAN_CATALOG } from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   buildApiAuthContext,
   buildMcpAuthContext,
   ensureAuthenticatedMcpUser,
+} from "../utils/oauth";
+import {
   handleAuthorizationClientLookup,
-  handleAuthorizationComplete,
   handleAuthorizationRequest,
+} from "../utils/oauth-authorization-request";
+import { handleDynamicClientRegistration } from "../utils/oauth-client-registration";
+import {
   handleAuthorizationServerMetadata,
-  handleDynamicClientRegistration,
   handleProtectedResourceMetadata,
+  isProtectedResourceMetadataRequest,
+  resolveProtectedResourceMetadataContext,
+} from "../utils/oauth-discovery";
+import {
+  handleAuthorizationComplete,
   handleTokenExchange,
-  handleTokenRevocation,
+} from "../utils/oauth-grants";
+import {
   isAuthorizationServerMetadataRequest,
+  isAuthorizeClientRequest,
   isAuthorizeCompleteRequest,
   isAuthorizeDenyRequest,
-  isAuthorizeClientRequest,
   isAuthorizeRequest,
   isMcpResourceRequest,
-  isProtectedResourceMetadataRequest,
   isRegistrationRequest,
   isRevokeRequest,
   isTokenRequest,
-  resolveProtectedResourceMetadataContext,
-} from "../oauth";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import { registerMemexApp } from "../register-memex-app";
-import { registerMcpToolsFromCatalog } from "../register-tools-from-catalog";
-import { captureBackendSentryException } from "../../../runtime/core/process-error-handler";
+} from "../utils/oauth-request-paths";
+import { handleTokenRevocation } from "../utils/oauth-token-revocation";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { registerMemexApp } from "../utils/register-memex-app";
+import { registerMcpToolsFromCatalog } from "../utils/register-tools-from-catalog";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
 const MCP_INSUFFICIENT_CREDITS_ERROR =
   "Insufficient Usage balance for API request. Please top up.";
@@ -89,7 +96,7 @@ function createInsufficientCreditsPaymentLinkEffect(
   );
 }
 
-export function resolveSourceProtocolVersion(
+function resolveSourceProtocolVersion(
   request: Request,
   authType: string,
 ):
@@ -194,7 +201,7 @@ function extractMcpToolCallInfo(parsedBody: unknown): {
   return { isToolCall: false };
 }
 
-export function chargeMcpApiRequestEffect(params: {
+function chargeMcpApiRequestEffect(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   parsedBody: unknown;
@@ -273,7 +280,7 @@ export function chargeMcpApiRequestEffect(params: {
   });
 }
 
-export function chargeMcpApiRequest(params: {
+function chargeMcpApiRequest(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   parsedBody: unknown;
@@ -462,8 +469,13 @@ async function executeMcpServer(
 }
 
 /** Keeps HTTP handler composition thin while owning the MCP request workflow. */
-export class McpServerLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class McpServerLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute = (payload: unknown): Promise<Response> =>
     executeMcpServer(payload, this.deps);

@@ -10,11 +10,14 @@ export function createAliases({
   isExtensionBuild: boolean;
 }) {
   const latexRendererAlias = isExtensionBuild
-    ? resolve(clientDir, "src/utils/latex-renderer/extension-offscreen.ts")
-    : resolve(clientDir, "src/utils/latex-renderer/dynamic.ts");
+    ? resolve(
+        clientDir,
+        "src/features/core/live/latex-renderer/extension-offscreen.ts",
+      )
+    : resolve(clientDir, "src/features/core/live/latex-renderer/dynamic.ts");
   const alias: Alias[] = [
     {
-      find: /^@\/utils\/latex-renderer$/,
+      find: /^@\/features\/core\/live\/latex-renderer$/,
       replacement: latexRendererAlias,
     },
     { find: "@", replacement: resolve(clientDir, "src") },
@@ -30,16 +33,6 @@ export function createAliases({
     alias.push({
       find: "@sentry/browser",
       replacement: resolve(clientDir, "build-config/disabled-sentry.ts"),
-    });
-  }
-
-  if (isExtensionBuild) {
-    alias.push({
-      find: "@tiptap/extension-mathematics",
-      replacement: resolve(
-        clientDir,
-        "src/features/editor/extensions/offscreen-mathematics-extension.ts",
-      ),
     });
   }
 

@@ -1,10 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { copyTextToClipboard } from "@/utils/clipboard";
-import {
-  buildSerializedClipboardServiceSource,
-  type ClipboardServiceInterface,
-} from "@/services/clipboard";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
+import { buildSerializedClipboardServiceSource } from "../../utils/serialized-clipboard-service";
 
 export type XPostsExportFormat = "urls" | "embeds";
 
@@ -22,7 +20,7 @@ export function getNormalizedXPostCount(value: string): number {
   return Math.min(MAX_POST_COUNT, Math.max(MIN_POST_COUNT, parsedValue));
 }
 
-export function buildTopXPostsConsoleScript(input: {
+function buildTopXPostsConsoleScript(input: {
   postCount: number;
   format: XPostsExportFormat;
 }): string {

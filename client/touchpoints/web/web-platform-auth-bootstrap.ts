@@ -1,10 +1,10 @@
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
 import { storeOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
-import type { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
-import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
-import type { setupBackgroundModules } from "@/background-worker/modules";
-import type { setupBackgroundServices } from "@/services/background";
-import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
+import type { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
+import type { setupBackgroundModules } from "@/features/core/live/background-worker/modules";
+import type { setupBackgroundServices } from "@/features/core/live/services/background";
+import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
 import { initializeModules } from "./initialize-web-modules";
 import { isMobileDashboardWebView } from "./mobile-dashboard-offline-cache";
 import { SignedInCookieStorage } from "./signed-in-cookie-storage";

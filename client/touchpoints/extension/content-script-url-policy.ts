@@ -1,7 +1,3 @@
-export const DEFAULT_MANIFEST_EXCLUDED_CONTENT_SCRIPT_URL_PATTERNS = [
-  "https://accounts.google.com/v3/signin*",
-] as const;
-
 const DEFAULT_BLOCKED_CONTENT_SCRIPT_URLS = [
   {
     protocol: "https:",

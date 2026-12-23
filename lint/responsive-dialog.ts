@@ -6,7 +6,6 @@
 import path from "node:path";
 import { describeFile, importVisitors, resolveImport } from "./paths.ts";
 import type {
-  AstNode,
   CallExpression,
   ExportNamedDeclaration,
   ImportDeclaration,
@@ -51,7 +50,7 @@ export const responsiveDialog: Rule = {
       (entry) => entry.file === listedAs,
     );
     const isProduct =
-      !file.isTest &&
+      !file.isTestFile &&
       !file.inSrc.split("/").includes("tests") &&
       !SHARED_PARTS.test(file.inSrc);
     if (!isProduct && !isListed) {
@@ -116,11 +115,6 @@ export const responsiveDialog: Rule = {
             node.source.value,
             node.specifiers.map((specifier) => nameOf(specifier.local)),
           );
-        }
-      },
-      TSImportType(node: AstNode & { source?: AstNode }) {
-        if (typeof node.source?.value === "string") {
-          check(node, node.source.value, null);
         }
       },
       CallExpression(node: CallExpression) {

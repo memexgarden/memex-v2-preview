@@ -1,4 +1,5 @@
-import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import type {
   ImagesFetchedBase64Asset,
   ImagesServiceInterface,
@@ -14,7 +15,15 @@ const LOCAL_EDGE_HOSTS = new Set([
 const IMAGE_PROXY_CACHE_MAX_ENCODED_BYTES = 32 * 1024 * 1024;
 const IMAGE_PROXY_MAX_IN_FLIGHT_REQUESTS = 32;
 
-export class FetchImageProxyLogic {
+interface FetchImageProxyLogicProps {
+  images: ImagesServiceInterface;
+  functionsUrl: string;
+}
+
+export class FetchImageProxyLogic extends Logic<
+  FetchImageProxyLogicProps,
+  Record<string, never>
+> {
   private readonly imageProxyCache = new Map<
     string,
     ImagesFetchedBase64Asset & { expiresAt: number }
@@ -24,12 +33,9 @@ export class FetchImageProxyLogic {
     Promise<ImagesFetchedBase64Asset>
   >();
 
-  constructor(
-    private readonly deps: {
-      images: ImagesServiceInterface;
-      functionsUrl: string;
-    },
-  ) {}
+  constructor(deps: FetchImageProxyLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: FetchImageProxyInput;

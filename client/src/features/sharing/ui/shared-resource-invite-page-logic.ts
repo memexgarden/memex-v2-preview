@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { NavigateFunction } from "react-router-dom";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 interface SharedResourceInvitePageLogicDependencies {
   inviteId: string;

@@ -10,7 +10,7 @@ hash routes `#auth`, `#instances`, `#help`) and the mobile shell
 (`client/touchpoints/mobile/src/features/{welcome,auth,entitlements}`).
 
 Written 2026-12-08 for the Dec 2026 test round (Oliver approved implementation
-without a review stop). Mapping only; no tests written here.
+without a review stop). It maps tests and contains none.
 
 ## Facts the scenarios rest on (checked in code)
 
@@ -21,25 +21,23 @@ without a review stop). Mapping only; no tests written here.
   (`display_name`, `memex_handle`, `bio`).
 - Password length: Better Auth default 8–128 (`session-account.mjs:58`), so the
   boundary cases are 7 and 8 characters.
-- Password reset on localhost: Memex Auth has no email sender configured, so
+- Password reset on localhost: Memex Auth has no email sender, so
   `/recover` returns `email_delivery_disabled` "Password reset email is
   unavailable on this instance. Contact your Memex administrator."
-  (`server/services/railway/auth/sessions.mjs:200`). The success path cannot run
-  locally without an email sender.
+  (`sessions.mjs:200`). The success path needs an email sender.
 - All user settings (highlight colours, date format, shortcuts, in-page UI,
   integrations toggles, AI master prompt, feature flags, MCP API key, mobile
   app seen) persist in `user_profiles.settings` through
-  `SettingsBackground.updateSettings` →
-  `storage.user.setUserSettings` (`client/src/features/settings/background/index.ts:321,369`).
-  The MCP API key is `settings.mcpServer.config.apiKey`
-  (`settings/background/index.ts:718`). OpenRouter key and X developer
-  credentials go through cloud functions `manage-openrouter-key`,
-  `manage-x-developer-credentials`.
+  `SettingsBackgroundLogic.updateSettings` →
+  `storage.user.setUserSettings` (`client/src/features/settings/logic/settings-background-logic.ts`).
+  The MCP API key is `settings.mcpServer.config.apiKey`. The cloud functions
+  `manage-openrouter-key` and `manage-x-developer-credentials` store the
+  OpenRouter key and X developer credentials.
 - Theme is per browser origin: localStorage keys `memex-ext-ui-theme` and
-  `ui-theme` (`client/src/utils/ui-theme-bootstrap.ts:12-13`); not stored on
+  `ui-theme` (`ui-theme-bootstrap.ts:12-13`); not stored on
   the server.
 - Settings is a dashboard overlay route (`DashboardRoute 'settings'` with
-  optional `settingsSearchQuery`, `client/src/features/dashboard/event-router.ts`),
+  optional `settingsSearchQuery`, in the dashboard event router),
   opened from the account menu. Pages: General (empty, hidden), Appearance,
   Keyboard shortcuts, In-page UI, AI Models, MCP server, Integrations, Account,
   Billing, Search & activity, Beta Features
@@ -49,15 +47,15 @@ without a review stop). Mapping only; no tests written here.
 - The local launcher runs the self-hosted runtime (`MEMEX_SELF_HOSTED_RUNTIME:
 'native'`, `server/launcher/services.mjs:501`), so `/admin` and
   `/api/admin/*` exist on localhost. Admin access needs the user's email in
-  `MEMEX_ADMIN_EMAILS` (`server/src/features/self-hosting/admin-runtime.ts:83`).
-- Stripe: `server/.env.local` holds a Stripe test-mode key and webhook secret;
-  CI/test env files hold `dummy`. Whether an e2e namespace loads `.env.local`
-  is for the harness agent to confirm.
+  `MEMEX_ADMIN_EMAILS` (`runtime/admin-runtime.ts:83`).
+- Stripe: `server/.env.local` holds a test-mode key and webhook secret; CI/test
+  env files hold `dummy`. The harness agent confirms if an e2e namespace loads
+  `.env.local`.
 - Anonymous users are created by `ensureAnonymousUser` on the `/read`,
   `/summarize`, `/transcribe` tool routes, shared invites, and the extension
-  tutorial (`tutorial/background/index.ts:26`). The auth page then offers
+  tutorial (`TutorialBackgroundLogic`). The auth page then offers
   "Sign up to keep your notes".
-- Recent regressions worth a test: callbacks accepting sign-ins this browser
+- Recent regressions to test: callbacks accepting sign-ins this browser
   did not start (`a26748569`, `2c1822a47`), hosted popup origin (`df16cc3a9`),
   OAuth connector consent and denial (`9939a6956`), mobile auth
   (`bec6e6f03`), Beta Features visibility for admins (`8d99a4706`).
@@ -220,8 +218,8 @@ native mobile OAuth (`bec6e6f03`, recent churn) and the v1 migration screen.
 ### Workflow: native-mobile-sign-in
 
 - Intent: sign in from the mobile app with Google/Apple or email.
-- Entry point(s): mobile welcome screen (`client/touchpoints/mobile/src/features/welcome/ui/native-mobile-oauth.ts`).
-- Starting state: fresh app install in simulator.
+- Entry point: mobile welcome screen (`client/touchpoints/mobile/src/features/welcome/services/native-oauth-service.ts`).
+- Starting state: fresh install in simulator.
 - Steps: email path in the WebView; native provider path.
 - Acceptance: WebView dashboard shows the account; session synced into the WebView once.
 - Cases: cancel native sheet → no session; app restart keeps session.
@@ -278,20 +276,13 @@ Stability: stable for the questionnaire; unstable for the extension tutorial ste
 ### Workflow: extension-tutorial-steps
 
 - Intent: learn saving, tagging, highlighting and asking AI on real pages.
-- Entry point(s): onboarding "Next feature" → tutorial URL; extension step highlights (`common/src/features/onboarding/flow-definitions.ts`: save-page-web, tag-page-web, annotation-web-highlight, ask-ai-about-sections-web, summarize-youtube, save-tweet …).
+- Entry point(s): onboarding "Next feature" → tutorial URL; extension step highlights (`flow-definitions.ts` in `common`: save-page-web, tag-page-web, annotation-web-highlight, ask-ai-about-sections-web, summarize-youtube, save-tweet …).
 - Starting state: new account, extension installed.
 - Acceptance: each completed step disappears and is recorded in `onboarding_path.progress`; saved page row exists (overlaps add-content area).
 - Layer: black-box E2E (extension) for web page steps; social steps belong to the social area.
 - Real data needed: real public article and YouTube video; X/Reddit/TikTok/LinkedIn need logged-in sessions.
 - Blockers: social steps need third-party logins.
 - Priority: P1 (web page steps), P2 (social)
-
-### Workflow: mobile-onboarding
-
-- Intent: onboarding inside the mobile app (`client/touchpoints/web/features/mobile-onboarding/`, `onboarding/ui/mobile-onboarding-bridge.ts`).
-- Layer: black-box E2E (mobile runner).
-- Blockers: mobile runner.
-- Priority: P2
 
 ## users (client/src/features/users)
 
@@ -358,7 +349,7 @@ Stability: stable; Integrations X sync and Kindle parts are unstable (flagged fe
 
 ### Workflow: hide-scrollbars
 
-- Intent: hide scrollbars in the UI (`view-logic.ts:204`).
+- Intent: hide scrollbars in the UI (`SettingsViewLogic`).
 - Acceptance: persisted in `settings` (hideScrollbars), survives reload.
 - Layer: black-box E2E (web).
 - Priority: P2
@@ -535,7 +526,7 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 ### Workflow: stripe-webhook-credit-grant
 
 - Intent: paid packs turn into credits exactly once.
-- Entry point(s): `server/src/features/entitlements/functions/stripe-webhook.ts`.
+- Entry point(s): `server/src/features/entitlements/handlers/stripe-webhook.ts`.
 - Acceptance: signed real test-mode event → one funding lot + ledger entry; replay → no duplicate; bad signature → rejected.
 - Layer: backend entry / provider adapter replay (captured Stripe test events).
 - Real data needed: captured Stripe test-mode events.
@@ -565,13 +556,13 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 
 ### Workflow: onboarding-offer
 
-- Intent: discounted first purchase (`entitlements/background/onboarding-offer.ts`).
+- Intent: discounted first purchase (`OnboardingOfferBackgroundLogic`).
 - Blockers: Stripe coupon ids empty locally.
 - Priority: P2 (unstable)
 
 ## self-hosting (client/src/features/self-hosting)
 
-Surfaces: web `/admin` (`self-hosting/web/admin-page.tsx`) and `/auth/extension-pairing` (`self-hosting/web/extension-pairing-page.tsx`); extension options `#instances` "Memex servers" (`self-hosting/extension/backend-profiles-page.tsx`) and server-update notice; mobile welcome "Self-hosted instance" (`self-hosting/ui/mobile-instance-selection.tsx`).
+Surfaces: web `/admin` (`self-hosting/ui/admin-page.tsx`) and `/auth/extension-pairing` (`self-hosting/ui/extension-pairing-page.tsx`); extension options `#instances` "Memex servers" (`self-hosting/ui/backend-profiles-page.tsx`) and server-update notice; mobile welcome "Self-hosted instance" (`self-hosting/ui/mobile-instance-selection.tsx`).
 Stability: unstable for performance presets and update overlay (`d46503bf1`, `52cf09eac` recent); stable for server profiles and pairing.
 
 ### Workflow: extension-add-self-hosted-server
@@ -650,7 +641,7 @@ Stability: not-applicable (internal session markers; covered by session-restore 
 
 Stability: not-applicable (online listener service; covered by settings-save-failure).
 
-## feature-flags (client/src/features/feature-flags)
+## feature-flags (client core/ui/components)
 
 Stability: not-applicable (hook only; behaviour covered by settings beta-feature-flags).
 
@@ -731,190 +722,7 @@ Stability: not-applicable (host/device detection; covered by 390 px and mobile r
 
 ## black-box-coverage.json fragment
 
-```json
-{
-  "features": {
-    "auth": {
-      "workflows": {
-        "sign-up-email-password": { "status": "planned" },
-        "sign-in-email-password": { "status": "planned" },
-        "sign-out": { "status": "planned" },
-        "session-restore-and-signed-out-gate": { "status": "planned" },
-        "password-recovery": { "status": "planned" },
-        "anonymous-to-account-conversion": { "status": "planned" },
-        "reject-unrequested-sign-in-callback": { "status": "planned" },
-        "extension-session-link": { "status": "planned" },
-        "mcp-connector-oauth-consent": { "status": "planned" },
-        "social-oauth-sign-in": {
-          "status": "unstable",
-          "note": "needs real Google/Apple/X provider apps"
-        },
-        "ai-subscription-sign-in": {
-          "status": "unstable",
-          "note": "needs real ChatGPT/Claude/Grok accounts to complete"
-        },
-        "native-mobile-sign-in": {
-          "status": "unstable",
-          "note": "mobile runner and native provider accounts"
-        },
-        "v1-migration-screen": {
-          "status": "unstable",
-          "note": "needs Memex v1 source data"
-        }
-      }
-    },
-    "onboarding": {
-      "workflows": {
-        "new-user-get-started": { "status": "planned" },
-        "get-started-with-extension": { "status": "planned" },
-        "onboarding-resume-overlay": { "status": "planned" },
-        "extension-tutorial-steps": {
-          "status": "unstable",
-          "note": "social steps need third-party logins; flows deferred in a8c9770db"
-        },
-        "mobile-onboarding": { "status": "planned" }
-      }
-    },
-    "users": {
-      "status": "not-applicable",
-      "reason": "Internal current-user boot loader; covered by auth session-restore-and-signed-out-gate."
-    },
-    "user-profile": {
-      "workflows": {
-        "share-display-name-gate": { "status": "planned" }
-      }
-    },
-    "profile-card": {
-      "status": "not-applicable",
-      "reason": "Presentational card for profile content types; covered by search content-type scenarios."
-    },
-    "settings": {
-      "workflows": {
-        "open-and-search-settings": { "status": "planned" },
-        "appearance-highlight-colors": { "status": "planned" },
-        "appearance-date-format": { "status": "planned" },
-        "hide-scrollbars": { "status": "planned" },
-        "keyboard-shortcuts": { "status": "planned" },
-        "in-page-ui-settings": { "status": "planned" },
-        "blocklist": { "status": "planned" },
-        "ai-master-prompt": { "status": "planned" },
-        "ai-openrouter-api-key": { "status": "planned" },
-        "ai-provider-connections-and-model-choices": {
-          "status": "planned"
-        },
-        "mcp-api-key": { "status": "planned" },
-        "integrations-save-type-toggles": { "status": "planned" },
-        "x-sync-and-developer-credentials": {
-          "status": "unstable",
-          "note": "flagged; real X API keys"
-        },
-        "kindle-import": {
-          "status": "unstable",
-          "note": "flagged; needs Amazon session"
-        },
-        "beta-feature-flags": { "status": "planned" },
-        "search-activity-page": { "status": "planned" },
-        "delete-account": { "status": "planned" },
-        "settings-save-failure": { "status": "planned" }
-      }
-    },
-    "entitlements": {
-      "workflows": {
-        "billing-overview": { "status": "planned" },
-        "add-credits-new-card-checkout": { "status": "planned" },
-        "add-credits-saved-card": {
-          "status": "unstable",
-          "note": "needs Stripe test customer with saved card and webhook forwarding"
-        },
-        "billing-portal-manage": { "status": "planned" },
-        "pricing-overlay-and-checkout-route": {
-          "status": "unstable",
-          "note": "credits-only pricing rework pending"
-        },
-        "mobile-in-app-purchase-and-restore": {
-          "status": "unstable",
-          "note": "App Store/Play sandbox and RevenueCat; not localhost"
-        },
-        "onboarding-offer": {
-          "status": "unstable",
-          "note": "Stripe coupon not configured locally"
-        }
-      }
-    },
-    "self-hosting": {
-      "workflows": {
-        "extension-add-self-hosted-server": { "status": "planned" },
-        "extension-pairing-link": { "status": "planned" },
-        "instance-admin-page": { "status": "planned" },
-        "performance-preset": {
-          "status": "unstable",
-          "note": "recent churn; applying restarts services"
-        },
-        "server-update-required-notice": { "status": "planned" },
-        "server-update-overlay": {
-          "status": "unstable",
-          "note": "needs release channel"
-        },
-        "mobile-instance-selection": { "status": "planned" }
-      }
-    },
-    "admin": {
-      "status": "not-applicable",
-      "reason": "Removed in 67d6c7191; only empty folders remain."
-    },
-    "website-session": {
-      "status": "not-applicable",
-      "reason": "Internal redirect markers; covered by auth session and sign-in redirect cases."
-    },
-    "connection": {
-      "status": "not-applicable",
-      "reason": "Online listener service; covered by settings-save-failure."
-    },
-    "feature-flags": {
-      "status": "not-applicable",
-      "reason": "Hook only; covered by settings beta-feature-flags."
-    },
-    "permissions": {
-      "status": "not-applicable",
-      "reason": "Extension capability checks; covered by extension onboarding and self-hosted server scenarios."
-    },
-    "help": {
-      "workflows": {
-        "account-menu": { "status": "planned" },
-        "help-center": { "status": "planned" }
-      }
-    },
-    "tutorial": {
-      "status": "not-applicable",
-      "reason": "Background helper for the anonymous tutorial session; covered by onboarding extension-tutorial-steps."
-    },
-    "demo-mode": {
-      "status": "unstable",
-      "note": "landing demo owner content and id resolution not available locally"
-    },
-    "error-handling": {
-      "workflows": {
-        "route-load-failure-fallback": { "status": "planned" }
-      }
-    },
-    "ui-theme": {
-      "workflows": {
-        "theme-switch": { "status": "planned" }
-      }
-    },
-    "ui-environment": {
-      "status": "not-applicable",
-      "reason": "Host and device detection; covered by 390 px and mobile runs."
-    }
-  }
-}
-```
-
-Note: the boilerplate format has no `planned` status (only `covered` or
-`unstable` per workflow). Until scenarios exist, the coordinator should leave
-these workflows out of the committed manifest or mark them `unstable` with an
-issue id; `planned` is this round's working marker as the mapping brief asked.
-The boilerplate also requires an `issue` beads id on `unstable` items.
+Moved to [account-and-settings-black-box-fragment.md](./account-and-settings-black-box-fragment.md).
 
 ## Shared page objects and fixtures
 

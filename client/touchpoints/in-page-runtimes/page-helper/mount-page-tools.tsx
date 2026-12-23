@@ -1,13 +1,14 @@
 import { Component, type ReactNode } from "react";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import {
   getUIFrontendRuntime,
   UIFrontendAppProvider,
-} from "@/ui-scripts/frontend-app-runtime";
-import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+} from "@/features/core/live/ui/frontend-app-runtime";
+import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { createPageHelperBackground } from "./create-page-helper-background";
-import { createPageHelperUICapabilities } from "@/features/in-page-ui/page-helper/ui/ui-capabilities";
-import { fullScreenOverlayRegistry } from "@/features/app-runtime/full-screen-overlay-registry";
+import { createPageHelperUICapabilities } from "@/features/app-runtime/ui/page-helper-ui-capabilities";
+import { fullScreenOverlayRegistry } from "@/features/app-runtime/ui/full-screen-overlay-registry";
 import { LazyTagPicker } from "@/features/tag-picker/ui/lazy-picker";
 import {
   type Mount,
@@ -17,15 +18,15 @@ import {
   InPageUiRoot,
   type LinkedInPostTagPickerBridgeComponent,
 } from "@/features/in-page-ui/ui/root";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { setupContentScriptServicesWithLazySiteLogic } from "@/services/content-script/lazy-site-logic";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { setupContentScriptServicesWithLazySiteLogic } from "@/features/core/live/services/content-script/lazy-site-services";
 
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/page-helper/types";
-import type { RpcTransport } from "@/features/web-extension-rpc";
+import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
+import type { RpcTransport } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { MobilePageHelperHost } from "./bridge";
 
-export interface MountedPageTools {
+interface MountedPageTools {
   globalLogic: ContentScriptGlobalUILogic;
   cleanup(): Promise<void>;
 }
@@ -92,9 +93,10 @@ export async function mountPageHelperTools(
     runtimeConfig: createAppRuntimeConfig(),
     inlineIcons: options.inlineIcons,
   });
+  await services.siteLogics.initialize();
   await services.icons.initialize();
   if (!options.isCurrent()) {
-    services.youtubeShorts.dispose();
+    await services.siteLogics.cleanup();
     return;
   }
   // Without UI capabilities, shared highlights show static avatars instead
@@ -103,6 +105,7 @@ export async function mountPageHelperTools(
     services,
     bgModules,
     rpcTransport: options.transport,
+    createPluginFactories: createGlobalUIPluginFactories,
     pageHelperMode: true,
     initialInputs: {
       unmountContentScript: options.unmountContentScript,
@@ -153,12 +156,14 @@ export async function mountPageHelperTools(
         try {
           window.removeEventListener("load", rerenderHighlightsAfterLoad);
           detachBridge?.();
-          services.youtubeShorts.dispose();
           try {
             root.unmount();
           } finally {
             try {
-              await services.keyboardShortcuts.cleanup();
+              await Promise.all([
+                services.siteLogics.cleanup(),
+                services.keyboardShortcuts.cleanup(),
+              ]);
             } finally {
               await globalLogic.cleanup();
             }

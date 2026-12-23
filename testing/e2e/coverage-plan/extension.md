@@ -19,20 +19,20 @@ Source: `client/touchpoints/extension/manifest.json`.
 
 | Entry point | Exists? | Where | Drivable by Playwright as a user? |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Toolbar action click | yes, no popup | `features/onboarding/background/index.ts:645` `handleActionClick`: signed out → opens `/auth`; PDF tab → redirects to Memex reader; else `ui.toggleSidebar({forceOpen})` | **No.** Browser toolbar is native UI. Only reachable by dispatching from the service worker, which is not black-box. |
+| Toolbar action click | yes, no popup | `OnboardingBackgroundLogic.handleActionClick`: signed out → opens `/auth`; PDF tab → redirects to Memex reader; else `ui.toggleSidebar({forceOpen})` | **No.** Browser toolbar is native UI. Only reachable by dispatching from the service worker, which is not black-box. |
 | Popup | no | — | — |
 | Side panel | no | — | — |
 | Omnibox | no | — | — |
 | Options page | yes | `options.html` (`client/touchpoints/extension/options.tsx`): `#auth` (AuthPage), `#instances` (Memex servers), default Help page, permission prompt (`?permission=auto-update | video-transcription`), `#viewer?url=` redirect | Yes: `chrome-extension://<id>/options.html#…` |
-| Manifest `commands` | only `reload` (Ctrl/Cmd+Shift+E), dev builds only (`setupEasyExtReload`) | `onboarding/background/index.ts:900` | No (browser-level shortcut) and dev-only: out of scope. |
+| Manifest `commands` | only `reload` (Ctrl/Cmd+Shift+E), dev builds only (`setupEasyExtReload`) | `OnboardingBackgroundLogic` | No (browser-level shortcut) and dev-only: out of scope. |
 | In-page hotkeys | yes, content-script key handlers; defaults `common/src/features/users/types.ts:405-490`: Alt+S save, Alt+H highlight, Alt+A annotate, Alt+T tag, Alt+K ask AI, Alt+F search, Alt+N notes, Alt+G transcript, Alt+R recording (voice removed) | in-page UI / highlighting tooltip `handleShortcutTriggered` | Yes (`keyboard.press` on the host page). |
-| Context menus | `Add highlight`, `Add Note`, `Ask AI` (selection), `Save Image` (image/selection) at `onboarding/background/index.ts:981`; `Memex server settings` on the action (`self-hosting/extension/backend-profiles.ts:546`) | | **No.** Native context menus are not drivable; mark as integration-level (content-script RPC `contextMenu.*` handlers). |
+| Context menus | `Add highlight`, `Add Note`, `Ask AI` (selection), `Save Image` (image/selection) in `OnboardingBackgroundLogic`; `Memex server settings` on the action (`self-hosting/extension/backend-profiles.ts:546`) | | **No.** Native context menus are not drivable; mark as integration-level (content-script RPC `contextMenu.*` handlers). |
 | Content script on every page | ribbon trigger ("Open Memex actions"), action ribbon, sidebar, highlighting tooltip, save notification, error box, full-screen overlays | `content-script.tsx` → `content-script-ui.js` → `content-script-shared.ts:main` | Yes |
 | Site injections | YouTube action bar (`in-page-ui/ui/youtube-injections`), X, Instagram, TikTok, Facebook, LinkedIn, Reddit save hooks, X video summary, Kindle (read.amazon.com) | `content-script-shared.ts:520-560` | Partly; most need a logged-in third-party account (see each workflow). |
 | PDF | `pdf-probe.js` in all frames adds a "Memex" button to Chrome's PDF viewer toolbar (`browser-pdf-viewer/content-script/index.ts:279`) — the click handler only logs (dummy). Real PDF path = toolbar action on a PDF tab → Memex reader `/…?url=` (web app content-viewer). | | Toolbar button: drivable only if headless Chromium renders the PDF viewer (verify). Action click: not drivable. |
 | Memex web-app pages | content script mounts only bridges there: `#memex-installed` marker, command bridge, self-uninstall bridge, self-hosted pairing bridge | `content-script-shared.ts:208-270` | Indirectly (web app detects the extension). |
 | Install / update | `runtime.onInstalled` install → opens `/auth?<onboarding>=1`; update → `simulateUpdate`; old tabs show "Reload / Enable Auto Mode" notice (`in-page-ui/ui/sidebar/index.tsx:1414`) | | Install: yes (first launch of a fresh profile). Update: harness reloads the extension (`chrome.runtime.reload()` from the worker) as a prerequisite. |
-| Offscreen document | `offscreen-latex.html`: LaTeX render + OAuth start (`MEMEX_OFFSCREEN_AUTH_START`) | `offscreen-runtime/background/index.ts` | Not user-facing; covered through LaTeX/OAuth consumers. |
+| Offscreen document | `offscreen-latex.html`: LaTeX render + OAuth start (`MEMEX_OFFSCREEN_AUTH_START`) | `offscreen-runtime/utils/extension-offscreen-runtime.ts` | Not user-facing; covered through LaTeX/OAuth consumers. |
 
 ### Accessible-name gaps found (product fix needed before black-box tests)
 
@@ -123,7 +123,7 @@ Stability: stable for the desktop extension workflows below; the phone layout (`
 - Starting state: signed in, unsaved page.
 - Steps: open article → press Alt+S.
 - Acceptance: as save-page-from-ribbon (Saved state + action-scoped row).
-- Cases: main path; hotkey while focus is in a page text input does not save (editor detection, `keyboard-shortcuts/utils/editor-detection.ts`); disabled shortcut (settings) does nothing.
+- Cases: main path; hotkey while focus is in a page text input does not save (editor detection, `utils/editor-detection.ts`); disabled shortcut (settings) does nothing.
 - Layer: black-box E2E (extension)
 - Real data needed: Wikipedia `As_We_May_Think`.
 - Blockers: none.
@@ -233,7 +233,7 @@ Stability: stable for the desktop extension workflows below; the phone layout (`
 - Intent: every selection becomes a highlight automatically.
 - Entry point(s): ribbon "Auto-Highlighter" toggle + colour (`ui/sidebar/index.tsx:1215`), "Deactivate auto-highlighter".
 - Steps: enable → select text → highlight created without clicking; deactivate → selection shows the tooltip again.
-- Acceptance: visible highlight; selector row; setting state survives reload (`in-page-ui/storage/auto-mode.ts`).
+- Acceptance: visible highlight; selector row; setting state survives reload (`storage/auto-mode-storage.ts`).
 - Layer: black-box E2E (extension)
 - Priority: P2
 
@@ -363,7 +363,7 @@ Stability: stable for the desktop extension workflows below; the phone layout (`
 - Layer: UI Logic integration for most (they need hosted billing state); AI-provider-required is reachable black-box (no provider connected).
 - Priority: P2
 
-## context-sidebar (client/src/features/context-sidebar)
+## context-sidebar (client core/ui/components)
 
 Surfaces: extension (in-page sidebar shell), web (dashboard context sidebar)
 Stability: stable
@@ -384,7 +384,7 @@ Stability: stable (writes); 18 commits in 30 days, mostly realtime and storage m
 ### Workflow: offline-save-queued-and-replayed
 
 - Intent: a save while the backend is unreachable is not lost.
-- Entry point(s): any save; `enqueueFailedSaveRequest` → `saveOutbox` (IndexedDB) → replay on alarm or on `refreshForCurrentUser` (`page-interactions/background/index.ts:951-1066`).
+- Entry point(s): any save; `enqueueFailedSaveRequest` → `saveOutbox` (IndexedDB) → replay on alarm or on `refreshForCurrentUser` (`PageInteractionsBackgroundLogic`).
 - Starting state: signed in; fixture makes the namespace backend unreachable (pause its proxy) — prerequisite, not the tested action.
 - Steps: Save Page → error/queued state shown → backend back → restart the service worker (or wait for the alarm) .
 - Acceptance: visible error at the place of the save; after recovery, library row for the URL exists exactly once; outbox empty.
@@ -479,7 +479,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 - Acceptance: signed-in state shown; a Wikipedia page then shows the ribbon and Save works (row owned by that user); worker restart keeps the session.
 - Cases: wrong password error; unknown email; second-factor challenge if enabled for the account.
 - Layer: black-box E2E (extension)
-- Blockers: on localhost the web app (port 3002+offset) and the API are different origins, so the web↔extension sign-in link cookie is off (`auth/background/index.ts:2139-2152`); the "sign in on the web app and the extension follows" path is only testable when web and API share an origin. Google/Apple OAuth not runnable on localhost.
+- Blockers: on localhost the web app (port 3002+offset) and the API are different origins, so the web↔extension sign-in link cookie is off (`AuthBackgroundLogic`); the "sign in on the web app and the extension follows" path is only testable when web and API share an origin. Google/Apple OAuth not runnable on localhost.
 - Priority: P0
 
 ### Workflow: web-sign-in-syncs-extension
@@ -501,7 +501,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 ### Workflow: install-opens-onboarding
 
 - Intent: first install opens the get-started/auth page.
-- Entry point(s): `setupExtensionInstallAuthNavigation` (`onboarding/background/index.ts:42`).
+- Entry point(s): `setupExtensionInstallAuthNavigation` (`onboarding/logic/onboarding-background-logic.ts:42`).
 - Acceptance: a fresh persistent profile with the extension opens `/auth?<onboarding>=1` (or reuses an open get-started tab).
 - Layer: black-box E2E (extension)
 - Priority: P1
@@ -517,7 +517,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 ### Workflow: connect-self-hosted-server
 
 - Intent: point the extension at another Memex server.
-- Entry point(s): `options.html#instances` "Memex servers" (`self-hosting/extension/backend-profiles-page.tsx`): "Self-hosted Memex address", "Add server", per-server "Sign in", "Check", "Remove"; action context menu "Memex server settings" (not drivable).
+- Entry point(s): `options.html#instances` "Memex servers" (`self-hosting/ui/backend-profiles-page.tsx`): "Self-hosted Memex address", "Add server", per-server "Sign in", "Check", "Remove"; action context menu "Memex server settings" (not drivable).
 - Starting state: extension built for the default profile; a second local namespace stack running.
 - Steps: add the second namespace's address → Check → Sign in → save a page.
 - Acceptance: server listed and active; the saved row lands in the second namespace's database, not the first; Remove returns to the default.

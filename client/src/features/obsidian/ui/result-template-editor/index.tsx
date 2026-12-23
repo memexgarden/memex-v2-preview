@@ -1,6 +1,6 @@
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import { useSyncExternalStore } from "react";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { Radio, RadioGroup } from "@/features/core/ui/coss/radio-group";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
@@ -20,14 +20,14 @@ import {
 import type {
   ResultTemplateMetadata,
   ResultTemplateSettings,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 import {
   getMetadataPlaceholderDefinitions,
   mergePlaceholderDefinitions,
 } from "./placeholder-definitions";
 import { ResultTemplateEditorLogic } from "./result-template-editor-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { InfoIcon } from "@/features/icons";
+import { InfoIcon } from "@/features/icons/ui";
 
 const RESULT_TEMPLATE_PLACEHOLDER_MIME_TYPE =
   "application/x-memex-result-template-placeholder";

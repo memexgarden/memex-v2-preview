@@ -1,6 +1,6 @@
 {
   "provenance": {
-    "source": "Stripe test-mode API, GET /v1/charges/<id> with the product's Stripe-Version, for a payment made in server/src/features/entitlements/stripe-billing.test.ts",
+    "source": "Stripe test-mode API, GET /v1/charges/<id> with the product's Stripe-Version, for a payment made in server/src/features/entitlements/handlers/stripe-billing.test.ts",
     "provider": "stripe",
     "capturedAt": "2026-12-08T02:02:52.969Z",
     "redactions": [

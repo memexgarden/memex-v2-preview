@@ -1,7 +1,5 @@
-import {
-  type SaveContentInputInternal,
-  type SaveContentUrlInput,
-} from "./save-content-entity-shared";
+import { type SaveContentUrlInput } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export function getRequestedSaveTagsPayload(
   payload: SaveContentUrlInput,

@@ -1,4 +1,4 @@
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 
 // The database enum still holds retired values ('snapchat', 'audioRecording',
 // 'rssFeed'): Postgres can't drop an enum value in place.

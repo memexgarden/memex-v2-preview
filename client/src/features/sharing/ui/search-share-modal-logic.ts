@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 
-export interface SearchShareModalLogicDependencies {
+interface SearchShareModalLogicDependencies {
   onUpdateExistingLink: (params: {
     link: SharedSearchLinkListItem;
     title?: string;

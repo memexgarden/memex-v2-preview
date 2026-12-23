@@ -6,8 +6,8 @@ import {
   GlobeIcon,
   SettingsIcon,
   PuzzleIcon,
-} from "@/features/icons";
-import Icon from "@/features/icons/icon";
+} from "@/features/icons/ui";
+import Icon from "@/features/core/ui/components/icon";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { INTEGRATION_SERVICE_PILLS } from "./mcp-simulation-logic";
 import { StatementLogic } from "./statement-logic";
@@ -30,15 +30,6 @@ import { Capture, Capabilities } from "./research-showcase";
 import { ConnectAgent } from "./connect-agent";
 import { OpenSource, Pricing, useLandingPricing } from "./hosting";
 import { Button } from "@/features/core/ui/coss/button";
-export { getLandingDemoContentConfigForOrigin } from "../demo-content";
-export {
-  buildLandingDashboardDemoUrl,
-  buildLandingPdfDemoUrl,
-  buildLandingSidebarDemoUrl,
-  buildLandingWebDemoUrl,
-  buildLandingYoutubeDemoUrl,
-  getLandingDemoAppOrigin,
-} from "./demo-urls";
 
 function Statement() {
   const { logic } = useLogic({ LogicClass: StatementLogic, deps: {} });
@@ -406,4 +397,3 @@ export function LandingPage() {
     </main>
   );
 }
-export default LandingPage;

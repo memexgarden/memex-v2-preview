@@ -1,13 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
   InstanceSetupFeatures,
 } from "@/features/self-hosting/services/types";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import {
   SIGN_UP_PROVIDERS,
   SIGN_UP_PROVIDER_IDS,
@@ -31,7 +31,7 @@ const RESTART_TIMEOUT_MS = 5 * 60 * 1000;
  * steps, `restarting` while the services apply them, `personal` for the
  * normal get-started flow.
  */
-export type SetupPhase = "checking" | "setup" | "restarting" | "personal";
+type SetupPhase = "checking" | "setup" | "restarting" | "personal";
 
 type State = {
   phase: SetupPhase;
@@ -74,7 +74,7 @@ export class InstanceSetupLogic extends Logic<
   Dependencies,
   State,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly service: AdminUpdateServiceInterface | null;
   private readonly setupOrigin: string;
@@ -86,7 +86,7 @@ export class InstanceSetupLogic extends Logic<
     const service = setupOrigin ? deps.adminUpdate : null;
     super({
       deps,
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
       initialState: {
         // Hosted Memex renders the personal steps at once.
         phase: service ? "checking" : "personal",

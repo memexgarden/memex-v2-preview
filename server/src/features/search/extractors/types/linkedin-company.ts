@@ -1,4 +1,7 @@
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 
 const firstTrimmedString = (
   row: Record<string, unknown>,
@@ -14,7 +17,7 @@ const firstTrimmedString = (
   return "";
 };
 
-export function extractLinkedInCompanyFields(row: Record<string, unknown>): {
+function extractLinkedInCompanyFields(row: Record<string, unknown>): {
   name: string;
   slogan: string;
   about: string;

@@ -4,7 +4,7 @@ export const MEDIA_TRANSCRIPTION_SOURCE = "media-transcription";
 
 export type MediaTranscriptionReason = "insert" | "update";
 
-export type MediaTranscriptionSource = {
+type MediaTranscriptionSource = {
   type: "url";
   urls: string[];
 };

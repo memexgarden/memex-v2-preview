@@ -1,6 +1,10 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import {
+  deserializeRpcError,
+  serializeRpcError,
+} from "@app/common/features/core/utils/serialize-error";
+import {
   InitializationCancelledError,
   type TaskState,
 } from "@app/common/features/core/logic/logic";
@@ -10,7 +14,14 @@ import {
   PRODUCTION_LANDING_DEMO_OWNER_USER_ID,
 } from "@app/common/features/demo-mode/types";
 import { createApp } from "@/features/core/tests";
+import { createPublicFrontendApp } from "@/features/core/live/create-public-frontend-app";
+import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
+import {
+  CallbackErrorHandlingService,
+  type ErrorHandlingReport,
+} from "@/features/error-handling/services/callback-error-handling-service";
 import type { FrontendAuthService } from "@/features/core/types";
+import { withAuthTimeout } from "../utils/with-auth-timeout";
 import { AuthGlobalPlugin } from "./auth-global-plugin";
 
 type AuthListener = (user: AuthUser | null) => void;
@@ -38,7 +49,7 @@ const state = (
   loadSessionError,
 });
 
-function setupPlugin() {
+function setupPlugin(reports?: ErrorHandlingReport[]) {
   let active: AuthSub | null = null;
   let read = Promise.withResolvers<AuthUser | null>();
   let started = Promise.withResolvers<AuthSub>();
@@ -61,9 +72,19 @@ function setupPlugin() {
     }),
   };
   const app = createApp();
+  const host = new CallbackErrorHandlingService({
+    report: (report) => reports?.push(report),
+  });
+  const logger = reports
+    ? new DiagnosticLoggerService({
+        consoleLogger: app.services.logger,
+        captureError: host.captureError,
+        captureMessage: host.captureMessage,
+      })
+    : app.services.logger;
   const plugin = new AuthGlobalPlugin({
     ...app,
-    services: { ...app.services, auth },
+    services: { ...app.services, auth, logger },
   });
   onTestFinished(() => plugin.cleanup());
 
@@ -85,6 +106,48 @@ function setupPlugin() {
 }
 
 describe("AuthGlobalPlugin session lifecycle", () => {
+  it("starts signed out without a background API or auth service", async () => {
+    const { logger, runtimeConfig } = createApp().services;
+    const runtime = createPublicFrontendApp({ logger, runtimeConfig });
+    onTestFinished(() => runtime.dispose());
+    const plugin = new AuthGlobalPlugin(runtime.app);
+    onTestFinished(() => plugin.cleanup());
+    expect(runtime.app.api.background).toBeNull();
+    expect(runtime.app.services.auth).toBeNull();
+    await plugin.initialize();
+    expect(plugin.state).toEqual(state("success"));
+    expect(logger.entries).toEqual([]);
+  });
+
+  it("reports an active timeout once through the logger without a background API", async () => {
+    const reports: ErrorHandlingReport[] = [];
+    const { cancelRun, logger, plugin, startRun } = setupPlugin(reports);
+    const obsolete = await startRun();
+    await cancelRun(obsolete.initP);
+    obsolete.read.reject(AbortSignal.abort().reason);
+    const { initP, read } = await startRun();
+    const cause = await withAuthTimeout(
+      Promise.withResolvers<never>().promise,
+      "Auth session lookup",
+      0,
+    ).catch((error: unknown) => error);
+    const timeout = deserializeRpcError(serializeRpcError(cause).error);
+    read.reject(timeout);
+    await initP;
+    expect(plugin.state).toEqual(state("error", null, timeout.message));
+    expect(logger.entries).toHaveLength(1);
+    expect(logger.entries[0]?.fields?.error).toBe(timeout);
+    expect(timeout.cause).toBeUndefined();
+    expect(reports).toMatchObject([
+      {
+        type: "error",
+        context: "auth-global-plugin:load-session",
+        error: { name: "TimeoutError" },
+      },
+    ]);
+    expect(JSON.stringify(reports)).not.toContain(timeout.message);
+  });
+
   it.each([
     { label: "resolution after sign-out", next: null, ok: true },
     { label: "resolution after user change", next: prodUser, ok: true },

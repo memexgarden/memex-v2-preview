@@ -3,7 +3,7 @@ import {
   TWITTER_MAIN_WORLD_MESSAGE_SOURCE,
   type TwitterMetadataMessage,
   type TwitterPageTweetMetadata,
-} from "@/features/twitter/content-script/network-bridge";
+} from "@/features/twitter/utils/network-bridge";
 
 type RawRecord = Record<string, unknown>;
 

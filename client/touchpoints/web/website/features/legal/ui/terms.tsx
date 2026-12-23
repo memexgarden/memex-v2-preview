@@ -4,8 +4,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { SEOMeta } from "../../page-head/ui/seo";
 import { createBreadcrumbSchema } from "../../../utils/seo-schemas";
 import { getWebsiteUrl, SHARED_OG_IMAGE_URLS } from "../../../site-config";
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/ui/mobile-oauth-bridge";
-import { ArrowLeftIcon } from "@/features/icons";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
+import { ArrowLeftIcon } from "@/features/icons/ui";
 
 function getDashboardBackTarget(search: string): string {
   const currentParams = new URLSearchParams(search);

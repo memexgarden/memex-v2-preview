@@ -2,8 +2,8 @@ import type { FC, ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { ObsidianSidebarBridgeService } from "../services/bridge";
 import { ObsidianSidebarLogic } from "./logic";
 const bridgeService = new ObsidianSidebarBridgeService(window);
@@ -41,4 +41,3 @@ export const ObsidianHostedDashboardSurface: FC<{
     </div>
   );
 };
-export default ObsidianHostedDashboardSurface;

@@ -6,11 +6,11 @@ import { MessagePanel } from "@/features/core/ui/components/message-panel";
 import { AlertDescription } from "@/features/core/ui/coss/alert";
 import { Alert } from "@/features/core/ui/coss/alert";
 import type { FC } from "react";
-import { TranscriptDisplay } from "@/features/transcript-display/ui";
+import { TranscriptDisplay } from "@/features/core/ui/components/transcript-display";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   Menu,
   MenuPopup,
@@ -20,10 +20,8 @@ import {
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { ReaderSidebarContent } from "../types";
-import {
-  ReaderSidebarLogic,
-  getTranscriptionProgressView,
-} from "./reader-sidebar-logic";
+import { ReaderSidebarLogic } from "./reader-sidebar-logic";
+import { getTranscriptionProgressView } from "../utils/transcription-labels";
 
 import {
   Progress,
@@ -39,7 +37,7 @@ import {
   CopyIcon,
   TextIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 // The sidebar subscribes to the global state it shows, so callers do not pass it.
 export interface ReaderSidebarProps extends Omit<

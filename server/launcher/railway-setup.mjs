@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 /* global process, fetch, AbortSignal */
 import { Buffer } from "node:buffer";
 import { provisionServiceCredentials } from "./instance-credentials.mjs";
@@ -99,7 +101,7 @@ function isReadableLiteral(value) {
   return trimmed.length > 0 && !trimmed.includes("${{");
 }
 
-export function isVariableSet(existingVariables, key) {
+function isVariableSet(existingVariables, key) {
   if (!Object.prototype.hasOwnProperty.call(existingVariables, key)) {
     return false;
   }
@@ -110,7 +112,7 @@ export function isVariableSet(existingVariables, key) {
   return typeof value === "string" && value.trim() !== "";
 }
 
-export function diffMissingVariables(existingVariables, desiredVariables) {
+function diffMissingVariables(existingVariables, desiredVariables) {
   const missing = {};
   for (const [key, value] of Object.entries(desiredVariables)) {
     if (!isVariableSet(existingVariables, key)) {
@@ -158,39 +160,45 @@ function harvestSeedEnvironment(setupEnv, existingByService) {
   return seed;
 }
 
-export function createRailwaySetupClient({ token, apiUrl }) {
+function createRailwaySetupClient({ token, apiUrl }) {
   const endpoint = apiUrl?.trim() || DEFAULT_RAILWAY_API_URL;
   return {
-    async request(query, variables = {}) {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "project-access-token": token,
-        },
-        body: JSON.stringify({ query, variables }),
-        signal: AbortSignal.timeout(30_000),
-      });
+    request: Effect.fnUntraced(function* (query, variables = {}) {
+      const response = yield* io((signal) =>
+        fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "project-access-token": token,
+          },
+          body: JSON.stringify({ query, variables }),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+        }),
+      );
       if (!response.ok) {
-        throw new Error(
-          `Railway API returned ${response.status} ${response.statusText}`,
+        return yield* Effect.fail(
+          new Error(
+            `Railway API returned ${response.status} ${response.statusText}`,
+          ),
         );
       }
-      const result = await response.json();
+      const result = yield* io(() => response.json());
       if (result.errors?.length) {
-        throw new Error(
-          `Railway API rejected the operation: ${result.errors
-            .map((error) => error.message)
-            .join("; ")}`,
+        return yield* Effect.fail(
+          new Error(
+            `Railway API rejected the operation: ${result.errors
+              .map((error) => error.message)
+              .join("; ")}`,
+          ),
         );
       }
       return result.data;
-    },
+    }),
   };
 }
 
-async function loadProjectContext(client, env) {
-  const tokenData = await client.request(`
+const loadProjectContext = Effect.fnUntraced(function* (client, env) {
+  const tokenData = yield* client.request(`
         query MemexRailwaySetupProjectToken {
             projectToken {
                 projectId
@@ -201,25 +209,31 @@ async function loadProjectContext(client, env) {
   const projectId = tokenData?.projectToken?.projectId;
   const environmentId = tokenData?.projectToken?.environmentId;
   if (!projectId || !environmentId) {
-    throw new Error(
-      "MEMEX_RAILWAY_PROJECT_TOKEN must be a project token scoped to this Railway environment.",
+    return yield* Effect.fail(
+      new Error(
+        "MEMEX_RAILWAY_PROJECT_TOKEN must be a project token scoped to this Railway environment.",
+      ),
     );
   }
   if (env.RAILWAY_PROJECT_ID && env.RAILWAY_PROJECT_ID !== projectId) {
-    throw new Error(
-      "MEMEX_RAILWAY_PROJECT_TOKEN belongs to a different Railway project.",
+    return yield* Effect.fail(
+      new Error(
+        "MEMEX_RAILWAY_PROJECT_TOKEN belongs to a different Railway project.",
+      ),
     );
   }
   if (
     env.RAILWAY_ENVIRONMENT_ID &&
     env.RAILWAY_ENVIRONMENT_ID !== environmentId
   ) {
-    throw new Error(
-      "MEMEX_RAILWAY_PROJECT_TOKEN belongs to a different Railway environment.",
+    return yield* Effect.fail(
+      new Error(
+        "MEMEX_RAILWAY_PROJECT_TOKEN belongs to a different Railway environment.",
+      ),
     );
   }
 
-  const projectData = await client.request(
+  const projectData = yield* client.request(
     `
             query MemexRailwaySetupServices($projectId: String!) {
                 project(id: $projectId) {
@@ -240,14 +254,17 @@ async function loadProjectContext(client, env) {
     (edge) => edge.node,
   );
   if (!Array.isArray(services)) {
-    throw new Error("Railway project services could not be loaded.");
+    return yield* Effect.fail(
+      new Error("Railway project services could not be loaded."),
+    );
   }
   return { projectId, environmentId, services };
-}
+});
 
-async function loadServiceVariables(client, context, serviceId) {
-  const data = await client.request(
-    `
+const loadServiceVariables = Effect.fnUntraced(
+  function* (client, context, serviceId) {
+    const data = yield* client.request(
+      `
             query MemexRailwaySetupVariables(
                 $projectId: String!
                 $environmentId: String!
@@ -261,40 +278,44 @@ async function loadServiceVariables(client, context, serviceId) {
                 )
             }
         `,
-    {
-      projectId: context.projectId,
-      environmentId: context.environmentId,
-      serviceId,
-    },
-  );
-  return data?.variables ?? {};
-}
+      {
+        projectId: context.projectId,
+        environmentId: context.environmentId,
+        serviceId,
+      },
+    );
+    return data?.variables ?? {};
+  },
+);
 
-async function upsertServiceVariables(client, context, serviceId, variables) {
-  await client.request(
-    `
+const upsertServiceVariables = Effect.fnUntraced(
+  function* (client, context, serviceId, variables) {
+    yield* client.request(
+      `
             mutation MemexRailwaySetupVariableCollectionUpsert(
                 $input: VariableCollectionUpsertInput!
             ) {
                 variableCollectionUpsert(input: $input)
             }
         `,
-    {
-      input: {
-        projectId: context.projectId,
-        environmentId: context.environmentId,
-        serviceId,
-        variables,
-        replace: false,
-        skipDeploys: true,
+      {
+        input: {
+          projectId: context.projectId,
+          environmentId: context.environmentId,
+          serviceId,
+          variables,
+          replace: false,
+          skipDeploys: true,
+        },
       },
-    },
-  );
-}
+    );
+  },
+);
 
-async function triggerServiceDeploy(client, environmentId, serviceId) {
-  const data = await client.request(
-    `
+const triggerServiceDeploy = Effect.fnUntraced(
+  function* (client, environmentId, serviceId) {
+    const data = yield* client.request(
+      `
             mutation MemexRailwaySetupServiceDeploy(
                 $serviceId: String!
                 $environmentId: String!
@@ -305,12 +326,13 @@ async function triggerServiceDeploy(client, environmentId, serviceId) {
                 )
             }
         `,
-    { serviceId, environmentId },
-  );
-  return data?.serviceInstanceDeployV2 ?? null;
-}
+      { serviceId, environmentId },
+    );
+    return data?.serviceInstanceDeployV2 ?? null;
+  },
+);
 
-export async function runRailwaySetup({
+export const runRailwaySetup = Effect.fnUntraced(function* ({
   env = process.env,
   client = null,
   skipDeploys = false,
@@ -318,23 +340,27 @@ export async function runRailwaySetup({
 } = {}) {
   const jwtSecret = env.JWT_SECRET?.trim() || "";
   if (!jwtSecret || Buffer.byteLength(jwtSecret) < 32) {
-    throw new Error("Railway setup requires JWT_SECRET (at least 32 bytes).");
+    return yield* Effect.fail(
+      new Error("Railway setup requires JWT_SECRET (at least 32 bytes)."),
+    );
   }
   const token = env.MEMEX_RAILWAY_PROJECT_TOKEN?.trim() || "";
   if (!token) {
-    throw new Error(
-      "MEMEX_RAILWAY_PROJECT_TOKEN is not set. Create a Project Token in Railway Project Settings -> Tokens for this environment, set MEMEX_RAILWAY_PROJECT_TOKEN on the setup service, and redeploy.",
+    return yield* Effect.fail(
+      new Error(
+        "MEMEX_RAILWAY_PROJECT_TOKEN is not set. Create a Project Token in Railway Project Settings -> Tokens for this environment, set MEMEX_RAILWAY_PROJECT_TOKEN on the setup service, and redeploy.",
+      ),
     );
   }
 
-  const railwayClient =
-    client ??
-    createRailwaySetupClient({
-      token,
-      apiUrl: env.MEMEX_RAILWAY_API_URL,
-    });
+  const railwayClient = client
+    ? { request: (...args) => io(() => client.request(...args)) }
+    : createRailwaySetupClient({
+        token,
+        apiUrl: env.MEMEX_RAILWAY_API_URL,
+      });
 
-  const context = await loadProjectContext(railwayClient, env);
+  const context = yield* loadProjectContext(railwayClient, env);
   const servicesByName = new Map(
     context.services.map((service) => [service.name, service]),
   );
@@ -345,8 +371,10 @@ export async function runRailwaySetup({
     servicesByName.has("memex-storage-gateway") ||
     servicesByName.has("functions-always-on");
   if (!hasCombinedCore && !hasSplitCore) {
-    throw new Error(
-      "Railway project is missing memex-core (and has no split core services to provision).",
+    return yield* Effect.fail(
+      new Error(
+        "Railway project is missing memex-core (and has no split core services to provision).",
+      ),
     );
   }
   const combined = hasCombinedCore;
@@ -357,7 +385,7 @@ export async function runRailwaySetup({
 
   const existingByService = new Map();
   for (const service of targetServices) {
-    const existing = await loadServiceVariables(
+    const existing = yield* loadServiceVariables(
       railwayClient,
       context,
       service.id,
@@ -398,7 +426,7 @@ export async function runRailwaySetup({
     log(
       `${service.name}: writing ${missingKeys.length} variable(s) (${missingKeys.join(", ")})`,
     );
-    await upsertServiceVariables(railwayClient, context, service.id, missing);
+    yield* upsertServiceVariables(railwayClient, context, service.id, missing);
     updatedServices.push({ service, keys: missingKeys });
     totalVariablesWritten += missingKeys.length;
   }
@@ -406,7 +434,7 @@ export async function runRailwaySetup({
   const triggeredDeployments = [];
   if (!skipDeploys) {
     for (const { service } of updatedServices) {
-      const deploymentId = await triggerServiceDeploy(
+      const deploymentId = yield* triggerServiceDeploy(
         railwayClient,
         context.environmentId,
         service.id,
@@ -442,4 +470,4 @@ export async function runRailwaySetup({
     triggeredDeployments,
     totalVariablesWritten,
   };
-}
+});

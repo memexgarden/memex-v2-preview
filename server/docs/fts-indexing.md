@@ -7,11 +7,11 @@ Postgres `pgvector` (`content_search_chunks.embedding`), `pg_trgm`, `update_sear
 ## Architecture
 
 - **Function route:** `index-content` in `server/src/features/search/function-routes.json`
-- **Orchestration & finalization:** `server/src/features/search/logic/index-content.ts`
-- **Type dispatch & worker:** `server/src/features/search/logic/index-content-worker.ts` (`loadHandler`)
+- **Orchestration & finalization:** `server/src/features/search/handlers/index-content.ts`
+- **Type dispatch & worker:** `server/src/features/search/utils/index-content-worker.ts` (`loadHandler`)
 - **Per-type handlers:** `server/src/features/search/indexing/handlers/<type>.ts`
 - **Shared chunk/embedding helpers:** `server/src/features/search/indexing/shared/` (`handler-utils.ts`, `selector-chunks.ts`, `embeddings.ts`, `target.ts`)
-- **Qdrant indexing & sync:** `server/src/features/search/logic/qdrant-chunk-indexing-logic-plugin.ts`, `server/src/features/search/storage/qdrant.ts`, and background worker runner `server/src/runtime/background-workers/runners/qdrant-search-sync.ts`
+- **Qdrant indexing & sync:** `server/src/features/search/logic/qdrant-chunk-indexing-logic-plugin.ts`, `server/src/features/search/storage/qdrant-search-storage.ts`, and background worker runner `server/src/features/background-workers/workers/runners/qdrant-search-sync.ts`
 
 ### How content gets indexed
 
@@ -19,7 +19,7 @@ Postgres `pgvector` (`content_search_chunks.embedding`), `pg_trgm`, `update_sear
 2. `index-content` loads the `content_entities` row (`id`, `type`, `metadata`, `user_id`) and resolves the effective `user_id`.
 3. `index-content-worker.ts` dispatches to the content type's handler in `server/src/features/search/indexing/handlers/<type>.ts`.
 4. The handler persists canonical `content_search_chunks` (and selector anchors via `content_search_chunk_anchors` for chunked/anchored types) and marks pending embeddings.
-5. During indexing, `syncAndEmbedContentEntity` syncs lexical points to Qdrant before embedding eligible pending chunks. PDF embeddings use a separate `process-pdf-embeddings` job path. Qdrant points use `content_search_chunks.id` as their key. Embedding writes update `embedding_status`, `model_version`, and `embedding_updated_at` in Postgres.
+5. During indexing, `syncAndEmbedContentEntityEffect` syncs lexical points to Qdrant before embedding eligible pending chunks. PDF embeddings use a separate `process-pdf-embeddings` job path. Qdrant points use `content_search_chunks.id` as their key. Embedding writes update `embedding_status`, `model_version`, and `embedding_updated_at` in Postgres.
 
 For annotations, the handler compiles the annotation's TipTap content together with referenced selector text and referenced content titles (without duplicating referenced full web text or full video transcripts).
 
@@ -38,7 +38,7 @@ For annotations, the handler compiles the annotation's TipTap content together w
 
 - Chunk points store dense embeddings and lexical payloads keyed by `content_search_chunks.id`.
 - Named-entity alias matching and chat-history search also run through Qdrant collections rather than Postgres `to_tsvector` or `pg_trgm`.
-- `qdrant-search-sync` in `server/src/runtime/background-workers/runners/qdrant-search-sync.ts` keeps Qdrant synchronized with database changes.
+- `qdrant-search-sync` in `server/src/features/background-workers/workers/runners/qdrant-search-sync.ts` keeps Qdrant synchronized with database changes.
 
 ---
 
@@ -49,7 +49,7 @@ Follow [`docs/for-agents-internal/adding-content-types-checklist.mdx`](../../doc
 1. Add the entity type in `common/src/features/page-interactions/types.ts` (and URL detection / ID policy if applicable).
 2. Wire save and enrichment (`save-content-entity`, `enrich-content`).
 3. Create a handler in `server/src/features/search/indexing/handlers/<type>.ts` that emits canonical `content_search_chunks` (and `content_search_chunk_anchors` if chunked/anchored).
-4. Register the type in `loadHandler` in `server/src/features/search/logic/index-content-worker.ts`.
+4. Register the type in `loadHandler` in `server/src/features/search/utils/index-content-worker.ts`.
 
 ---
 

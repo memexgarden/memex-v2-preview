@@ -20,6 +20,8 @@
   ],
   "workspaces": {
     ".": {
+      // `scripts/checks/check-ui.mjs` gives the second configuration to oxlint.
+      "oxlint": [".oxlintrc.json", "scripts/checks/ui.oxlintrc.json"],
       "entry": [
         "e2e*.config.ts",
         "testing/e2e/*.config.ts",
@@ -30,11 +32,23 @@
         "scripts/build-tools/audit-website-seo.ts",
         "scripts/build-tools/build-self-hosting-bundle.mjs",
         "scripts/build-tools/build-website-seo.ts",
+        // `validate:release-version` in `package.json` and
+        // `package-{claude,obsidian}-plugin-download.sh` import this in a
+        // `node --eval` string.
+        "scripts/build-tools/release-version.mjs",
         "scripts/build-tools/finalize-hosted-app-web.ts",
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
+        // `check-coss.ts` and `check-vendor.ts` tell the person to run these.
+        "scripts/install-coss.ts",
+        "scripts/install-vendor.ts",
+        // `.agents/core/development/optional-feature.md` gives its commands.
+        "scripts/optional-feature.ts",
+        // `scripts/instructions.test.ts` copies this file and runs it.
+        "scripts/instructions.mjs",
         // Other scripts start these by path.
+        "lint/run-oxlint.ts",
         "scripts/build-tools/sign-self-hosted-document.mjs",
         "scripts/checks/tsc-watch-reporter.mjs",
         "scripts/dev/lint-on-save.mjs",
@@ -42,6 +56,9 @@
         "scripts/dev/memex-preview.mjs",
         "scripts/dev/run-local-dev-processes.mjs",
         "scripts/e2e-run.ts",
+        // `testing/e2e/pglite/project.ts` and `testing/performance/server.mjs`
+        // start it by path.
+        "testing/e2e/pglite/start-app.ts",
         "testing/e2e/extension/prepare.ts",
         "testing/e2e/mobile/scripts/{build-app,run-parallel}.mjs",
         // `run-parallel.mjs` gives this file to `mobile.config.ts` in
@@ -74,8 +91,7 @@
         "touchpoints/obsidian/main.tsx",
         // Replacements in `build-config/aliases.ts`.
         "build-config/disabled-sentry.ts",
-        "src/utils/latex-renderer/extension-offscreen.ts",
-        "src/features/editor/extensions/offscreen-mathematics-extension.ts",
+        "src/features/core/live/latex-renderer/extension-offscreen.ts",
         // The post-build steps copy these files or join them into one file.
         "public/runtime-config.js",
         "touchpoints/web/{app-shell-service-worker,mobile-dashboard-offline-service-worker}.js",
@@ -94,6 +110,8 @@
         "src/features/core/ui/coss/**/*.{ts,tsx}",
         "src/features/core/ui/vendor/**/*.{ts,tsx}",
         "src/features/core/ui/registry/**/*.{ts,tsx}",
+        // `ui-test-id-babel-plugin.mjs` injects an import of this file.
+        "src/features/core/ui/ui-test-id.ts",
       ],
       // Obsidian gives this module at run time. `src/types/obsidian.d.ts`
       // declares it.
@@ -101,32 +119,44 @@
     },
     "common": {},
     "server": {
+      // Private operator scripts, which are not in this repository, run in this
+      // package and import it.
+      "ignoreDependencies": ["google-auth-library"],
       "entry": [
         "functions/*/index.ts",
         "launcher/core.mjs",
+        // `railway.ts` of the self-hosting stack loads this with
+        // `createRequire`, and `ops/runner.mjs` loads the next one from the
+        // installed release.
+        "launcher/instance-credentials.mjs",
+        "launcher/performance.mjs",
         "services/railway/functions/server.mjs",
         "services/cloudflare/*/index.ts",
         // `build-self-hosted-runtime.mjs` bundles these entry points.
-        "src/runtime/core/{process-error-handler,idle-waker}.ts",
-        "src/runtime/background-workers/{index,pdf-document-renderer}.ts",
+        "src/features/core/errors/process-error-handler.ts",
+        "src/features/self-hosting/runtime/core-idle-waker.ts",
+        "src/features/background-workers/workers/pdf-document-renderer.ts",
         "scripts/database/migrate.mjs",
         // `database-copy/run.sh` and `launcher/prepare.mjs` run these.
         "scripts/database/cutover/index.mjs",
         "scripts/dev/seed-landing-demo-search.ts",
+        // Private operator scripts, which are not in this repository, import
+        // these two.
+        "scripts/utils/{database-url,require-social-content-provider}.ts",
         // The build generates the function entries from
         // `src/features/*/function-routes.json`, which Knip does not read.
         // Add a module here when such a route is its only user.
-        "src/functions/workflows.ts",
-        "src/features/agent-actions/functions/discover-actions.ts",
-        "src/features/ai-billing/functions/ai-provider-gateway.ts",
-        "src/features/ai-chat/functions/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",
-        "src/features/emoji-data/functions/proxy.ts",
-        "src/features/facebook/functions/enrich-facebook-content.ts",
-        "src/features/page-interactions/functions/{fetch-pdf-proxy,get-pdf-viewer-source}.ts",
-        "src/features/railway-monitoring/functions/railway-deployment-webhook.ts",
-        "src/features/twitter-bot/functions/{claim-twitter-bot-account,resolve-twitter-bot-dashboard-viewer,twitter-bot-webhook}.ts",
-        "src/features/x-sync/functions/index.ts",
-        "src/features/youtube/functions/enrich-youtube-content.ts",
+        "src/features/core/live/workflows.ts",
+        "src/features/agent-actions/handlers/discover-actions.ts",
+        "src/features/ai-billing/handlers/ai-provider-gateway.ts",
+        "src/features/ai-chat/handlers/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",
+        "src/features/emoji-data/handlers/proxy.ts",
+        "src/features/facebook/handlers/enrich-facebook-content.ts",
+        "src/features/page-interactions/handlers/{fetch-pdf-proxy,get-pdf-viewer-source}.ts",
+        "src/features/railway-monitoring/handlers/railway-deployment-webhook.ts",
+        "src/features/twitter-bot/handlers/{claim-twitter-bot-account,resolve-twitter-bot-dashboard-viewer,twitter-bot-webhook}.ts",
+        "src/features/x-sync/handlers/index.ts",
+        "src/features/youtube/handlers/enrich-youtube-content.ts",
       ],
     },
     "client/touchpoints/mobile": {
@@ -162,6 +192,14 @@
     },
   },
   "ignoreIssues": {
+    // The template owns these files. Its own tests, scripts and app shell use
+    // the exports, and Memex does not have those callers.
+    "client/src/features/core/logic/keep-unchanged.ts": ["exports"],
+    "client/src/features/core/ui/global-logic-provider.tsx": ["exports"],
+    "scripts/agent-review-fixtures.ts": ["exports"],
+    "scripts/agent-review-local-fixture.ts": ["exports"],
+    "scripts/pr-ship-fixture.ts": ["exports"],
+    "scripts/ui-screens-store.ts": ["exports"],
     // The test gives import and require calls to the plugin as strings.
     "client/build-config/in-page-runtimes/mobile-chunk-loader-plugin.test.ts": [
       "unresolved",

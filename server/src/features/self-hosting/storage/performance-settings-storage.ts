@@ -15,7 +15,7 @@ import {
   type MemexPerformancePendingRequest,
   type MemexPerformanceSettingsDocument,
   type MemexPerformanceSettingValue,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 
 const PERFORMANCE_REQUEST_PREFIX = "performance-request-";
 
@@ -29,7 +29,7 @@ const performanceOperationRequestSchema = z.object({
   restartServices: z.array(z.string().min(1)),
 });
 
-export type PerformanceOperationRequestDocument = z.infer<
+type PerformanceOperationRequestDocument = z.infer<
   typeof performanceOperationRequestSchema
 >;
 
@@ -70,13 +70,15 @@ export class PerformanceSettingsStorage {
   private writeQueue: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly settingsFilePath: string,
-    private readonly operationsDirectory: string,
+    private readonly deps: {
+      settingsFilePath: string;
+      operationsDirectory: string;
+    },
   ) {}
 
   async readCurrentSettings(): Promise<MemexPerformanceSettingsDocument | null> {
     try {
-      const raw = await readFile(this.settingsFilePath, "utf8");
+      const raw = await readFile(this.deps.settingsFilePath, "utf8");
       return memexPerformanceSettingsDocumentSchema.parse(JSON.parse(raw));
     } catch (error) {
       if (isEnoent(error)) return null;
@@ -86,7 +88,7 @@ export class PerformanceSettingsStorage {
 
   async listOperationEntries(): Promise<string[]> {
     try {
-      return await readdir(this.operationsDirectory);
+      return await readdir(this.deps.operationsDirectory);
     } catch (error) {
       if (isEnoent(error)) return [];
       throw error;
@@ -111,7 +113,7 @@ export class PerformanceSettingsStorage {
     const filename = pendingFiles[pendingFiles.length - 1];
     if (!filename) return null;
 
-    const filePath = path.join(this.operationsDirectory, filename);
+    const filePath = path.join(this.deps.operationsDirectory, filename);
     try {
       const raw = await readFile(filePath, "utf8");
       const parsed = performanceOperationRequestSchema.parse(JSON.parse(raw));
@@ -144,7 +146,7 @@ export class PerformanceSettingsStorage {
 
     const candidates = await Promise.all(
       finishedFiles.map(async (filename) => {
-        const filePath = path.join(this.operationsDirectory, filename);
+        const filePath = path.join(this.deps.operationsDirectory, filename);
         const fileStat = await stat(filePath).catch(() => null);
         if (!fileStat) return null;
 
@@ -170,7 +172,10 @@ export class PerformanceSettingsStorage {
 
         if (status === "failed") {
           const errorFilename = `${filename.slice(0, -".failed".length)}.error`;
-          const errorPath = path.join(this.operationsDirectory, errorFilename);
+          const errorPath = path.join(
+            this.deps.operationsDirectory,
+            errorFilename,
+          );
           try {
             const rawError = await readFile(errorPath, "utf8");
             const parsedError = operationErrorSchema.safeParse(
@@ -246,7 +251,7 @@ export class PerformanceSettingsStorage {
       restartServices: string[];
     };
   }): Promise<void> {
-    await writeJsonAtomically(this.settingsFilePath, params.settings);
+    await writeJsonAtomically(this.deps.settingsFilePath, params.settings);
 
     const operationPayload: PerformanceOperationRequestDocument = {
       requestId: params.operation.requestId,
@@ -258,7 +263,7 @@ export class PerformanceSettingsStorage {
       restartServices: params.operation.restartServices,
     };
     const operationPath = path.join(
-      this.operationsDirectory,
+      this.deps.operationsDirectory,
       `${PERFORMANCE_REQUEST_PREFIX}${params.operation.requestId}.json`,
     );
     await writeJsonAtomically(operationPath, operationPayload);

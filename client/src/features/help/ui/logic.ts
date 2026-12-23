@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 

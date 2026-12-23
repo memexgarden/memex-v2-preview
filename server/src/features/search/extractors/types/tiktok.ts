@@ -1,10 +1,13 @@
-import { extractTiktokVideoThumbnailEntries } from "@app/common/features/tiktok/utils/media";
+import { extractTiktokVideoThumbnailEntries } from "@app/common/features/core/utils/social-media/tiktok-media";
 import {
   extractTiktokVideoTranscriptGroups,
   flattenTiktokVideoTranscriptText,
-} from "@app/common/features/tiktok/utils/video-transcripts";
+} from "~/features/search/utils/tiktok-video-transcripts";
 import { selectPreferredSummaryText } from "../shared/localized";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import { packSocialTextIntoChunks } from "../shared/social-text-chunks";
 
 export function extractTiktokFtsText(row: Record<string, unknown>): string {
@@ -34,9 +37,7 @@ export function extractTiktokDescriptionText(
   return description.length > 0 ? packSocialTextIntoChunks(description) : [];
 }
 
-export function extractTiktokImageParagraphs(
-  row: Record<string, unknown>,
-): string[] {
+function extractTiktokImageParagraphs(row: Record<string, unknown>): string[] {
   return extractTiktokVideoThumbnailEntries(row)
     .map((entry) => entry.description?.trim() ?? "")
     .filter((description) => description.length > 0);

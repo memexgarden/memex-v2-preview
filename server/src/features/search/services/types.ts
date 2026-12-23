@@ -15,3 +15,20 @@ export interface LibraryInvalidationSession {
   ) => Promise<{ rows: Row[] }>;
   close(): Promise<void>;
 }
+
+export interface SearchServiceInterface {
+  executeSearchRpc(params: {
+    apiUrl: string;
+    rpcName: SearchRpcName;
+    apiKey: string;
+    authorizationHeader: string;
+    payload: Record<string, unknown>;
+  }): Promise<unknown>;
+}
+
+export type SearchRpcName =
+  | "lexical_search_v2"
+  | "hybrid_search_v2"
+  | "qdrant_hybrid_search_v1"
+  | "qdrant_rerank_candidates_v1"
+  | "qdrant_search_content_scope_v1";

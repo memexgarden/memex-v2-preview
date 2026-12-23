@@ -1,19 +1,19 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AnnotationEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
-import { LatestRequest } from "@/features/cancellation";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 
-export interface SavedPageLogicDeps {
+interface SavedPageLogicDeps {
   bridge: MobileSavedPageNativeBridgeServiceInterface;
 }
 
-export interface SavedPageLogicInputs {
+interface SavedPageLogicInputs {
   processingRequestId: string | null;
 }
 
@@ -48,7 +48,7 @@ export class SavedPageLogic extends Logic<
   SavedPageLogicDeps & { initialInputs: SavedPageLogicInputs },
   State,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly annotationId = generateUUID();
   private processingRequestId: string | null = null;
@@ -86,7 +86,7 @@ export class SavedPageLogic extends Logic<
         annotateState: "pristine",
         annotateError: null,
       },
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
     });
   }
 

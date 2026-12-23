@@ -1,14 +1,14 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { getPreservedMobileViewerSearch } from "@/utils/open-in-viewer";
+import { getPreservedMobileViewerSearch } from "@/features/core/utils/open-in-viewer";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
-import { isNativeTouchPresentation } from "@/features/ui-environment/host-environment";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { isNativeTouchPresentation } from "@/features/core/utils/host-environment";
 import { normalizeWebsiteToolUrl } from "./website-tool-landing-logic";
 
 const PDF_MIME_TYPE = "application/pdf";
 
-export function getPdfToolFileError(file: File | null): string | null {
+function getPdfToolFileError(file: File | null): string | null {
   if (!file) {
     return "Choose a PDF file.";
   }
@@ -19,7 +19,7 @@ export function getPdfToolFileError(file: File | null): string | null {
     : "Choose a PDF file to annotate.";
 }
 
-export function buildPdfToolViewerUrl(input: {
+function buildPdfToolViewerUrl(input: {
   contentId: string;
   search?: string;
   window?: Window;
@@ -146,7 +146,7 @@ export class PdfToolLandingLogic extends Logic<
         await context.bgModules.auth.ensureAnonymousUser();
         if (params.url) {
           const { importUrlToLibrary } =
-            await import("@/features/content-viewer/import-url-to-library");
+            await import("@/features/content-viewer/utils/import-url-to-library");
           const { libraryEntryId } = await importUrlToLibrary({
             url: params.url,
             pageInteractions: context.bgModules.pageInteractions,
@@ -157,7 +157,7 @@ export class PdfToolLandingLogic extends Logic<
         }
 
         const { importPdfToLibrary } =
-          await import("@/features/content-viewer/backends/pdf/import");
+          await import("@/features/core/utils/import-pdf-to-library");
         const importedEntity = await importPdfToLibrary({
           ...params,
           pageInteractions: context.bgModules.pageInteractions,

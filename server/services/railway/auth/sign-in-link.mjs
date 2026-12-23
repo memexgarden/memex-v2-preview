@@ -7,7 +7,7 @@ import {
   readOnlyDemoError,
 } from "./session-wire.mjs";
 
-// Paths, names and codes mirror common/src/features/auth/sign-in-link.ts,
+// Paths, names and codes mirror common/src/features/auth/utils/sign-in-link.ts,
 // which this image cannot import. Keep both in step.
 export const signInLinkPath = "/sign-in-link";
 export const signInLinkGrant = "one_time_token";

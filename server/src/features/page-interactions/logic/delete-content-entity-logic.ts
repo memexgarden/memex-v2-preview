@@ -1,12 +1,11 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   DeleteContentEntityInput,
   DeleteContentEntityOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type {
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "~/functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import type { PageInteractionsRuntimeWorkflow } from "~/features/core/handlers/page-interactions-workflow-types";
 
 const EMPTY_DELETE_RESULT: DeleteContentEntityOutput = {
   deletedAnnotationContentIds: [],
@@ -25,8 +24,13 @@ type DeleteContentEntityDeps = {
   >;
 };
 
-export class DeleteContentEntityLogic {
-  constructor(private readonly deps: DeleteContentEntityDeps) {}
+export class DeleteContentEntityLogic extends Logic<
+  DeleteContentEntityDeps,
+  Record<string, never>
+> {
+  constructor(deps: DeleteContentEntityDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     input,

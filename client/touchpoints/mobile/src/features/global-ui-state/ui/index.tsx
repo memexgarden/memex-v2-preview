@@ -5,13 +5,9 @@ import {
   AppDependenciesContext,
   GlobalLogicContext,
 } from "~/features/core/ui/native-app-context";
-import type { AppDependencies } from "~/setup/types";
+import type { AppDependencies } from "~/features/core/types";
 
-export {
-  useAppContext,
-  useAppDependencies,
-} from "~/features/core/ui/native-app-context";
-export type { AppContextType } from "../types";
+export { useAppContext } from "~/features/core/ui/native-app-context";
 
 export type Props = React.PropsWithChildren<{ dependencies: AppDependencies }>;
 

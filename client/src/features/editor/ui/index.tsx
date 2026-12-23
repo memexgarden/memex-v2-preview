@@ -1,14 +1,18 @@
 // Shared editor typography and chat geometry are ported from T3 Code 7ddc81d6,
 // apps/web/src/index.css and ComposerPromptEditorTiptap.tsx; the parent owns its shell.
-// Copyright (c) 2026 T3 Tools Inc., MIT; see ../agent-chat/ui/t3code.LICENSE.
+// Copyright (c) 2026 T3 Tools Inc., MIT; see ../../ai-chat/ui/t3code.LICENSE.
 import { forwardRef, useContext, useEffect, useImperativeHandle } from "react";
 import type { Content } from "@tiptap/react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { type MemexEditorLogicProps, MemexEditorLogic } from "../logic";
+import { MemexEditorLogic } from "./memex-editor-logic";
 import { useEditor, EditorContent } from "@tiptap/react";
-import type { MemexEditorProps, MemexEditorRef } from "../types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type {
+  MemexEditorLogicProps,
+  MemexEditorProps,
+  MemexEditorRef,
+} from "../types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   DepthContext,
   ExternalReferenceCountersContext,
@@ -16,8 +20,8 @@ import {
   MemexEditorRuntimeContext,
 } from "./contexts";
 import { MemexContentEntityResolverContext } from "./contexts";
-import { MentionPopup, TagPickerPopup } from "../suggestion-popups";
-import { getMemexEditorWrapperClassName } from "../editor-wrapper-class-name";
+import { MentionPopup, TagPickerPopup } from "./suggestion-popups";
+import { getMemexEditorWrapperClassName } from "../utils/editor-wrapper-class-name";
 import { RetainedEditorDocumentLogic } from "./retained-editor-document-logic";
 export {
   MemexReferenceChip,
@@ -30,7 +34,6 @@ export {
   type MemexReferenceChipState,
   type MemexReferenceChipViewProps,
 } from "./reference-chip-view";
-export { getSearchHighlightPattern } from "../extensions/search-highlight-extension";
 export type {
   ExternalReferenceSearchRequest,
   MemexEditorProps,

@@ -2,7 +2,7 @@ import {
   LANDING_DEMO_DEFAULT_SLUG,
   parseLandingDemoSessionResponse,
 } from "../../../../common/src/features/demo-mode/types";
-import { DEFAULT_SEARCH_LIMIT } from "../../../../common/src/features/search/logic/constants";
+import { DEFAULT_SEARCH_LIMIT } from "../../../../common/src/features/search/utils/search-constants";
 
 const sessionPath = "/api/v1/functions/create-landing-demo-session";
 const searchPath = "/api/v1/functions/stream-search";

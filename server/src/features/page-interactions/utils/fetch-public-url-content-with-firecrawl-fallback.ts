@@ -3,7 +3,7 @@ import type {
   WebFetchFailedError,
 } from "./save-content-entity-shared";
 
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 /**
  * Retrieves the page through Firecrawl after the origin copy failed. Firecrawl

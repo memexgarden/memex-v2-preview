@@ -1,5 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import type { LinkedXIdentityProfile } from "../types";
 
 export function normalizeText(value: unknown): string | null {

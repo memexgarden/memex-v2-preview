@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Logic } from "@app/common/features/core/logic/logic";
-import { useLogicState } from "./use-logic-state.js";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 afterEach(cleanup);
 

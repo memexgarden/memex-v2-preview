@@ -1,4 +1,4 @@
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { JSONContent } from "@tiptap/core";
 import { getContentEntityIdentityIds } from "./content-entity-cache";

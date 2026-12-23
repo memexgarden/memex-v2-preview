@@ -1,7 +1,7 @@
 import type { LogLevel } from "../services/types.js";
 
 /** Every log level, from least to most severe. */
-export const LOG_LEVELS = [
+const LOG_LEVELS = [
   "debug",
   "info",
   "warn",

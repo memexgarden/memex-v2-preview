@@ -2,7 +2,7 @@
 # committed), set the routes and the values below, then run
 # `pnpm run deploy:edge`. README.md describes each value.
 name = "memex-edge-router"
-main = "src/index.ts"
+main = "src/server.ts"
 compatibility_date = "2026-02-25"
 workers_dev = false
 

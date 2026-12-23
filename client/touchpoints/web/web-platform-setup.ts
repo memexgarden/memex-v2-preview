@@ -2,9 +2,11 @@ import {
   getPreviewMode,
   loadDemoContext,
 } from "./website/features/landing-page/card-preview";
-import { registerUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
+import { registerUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
+import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
-import { setupStorage } from "@/storage";
+import { setupStorage } from "@/features/core/live/storage";
 import {
   createPreviewDatabaseClient,
   getAnonymousLandingDemoDatabaseClient,
@@ -13,28 +15,32 @@ import {
   getApiUrl,
   getFunctionsUrl,
   getPublishableKey,
-} from "@/setup/database-client";
-import { bootPrefetch } from "@/setup/boot-prefetch";
-import { getWebFunctionRequestHeaders } from "@/setup/function-request-headers";
-import { createDatabaseService } from "@/storage/database-service";
-import { setupBackgroundServices } from "@/services/background";
-import { setupBackgroundModules } from "@/background-worker/modules";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { createRpcServer, createRpcClient } from "@/features/web-extension-rpc";
+} from "@/features/core/live/setup/database-client";
+import { bootPrefetch } from "@/features/core/live/setup/boot-prefetch";
+import { getWebFunctionRequestHeaders } from "@/features/cloud-functions/utils/function-request-headers";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
+import { setupBackgroundServices } from "@/features/core/live/services/background";
+import { setupBackgroundModules } from "@/features/core/live/background-worker/modules";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import {
+  createRpcServer,
+  createRpcClient,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { setupWebUIServices } from "./web-ui-services";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type {
   OptionsContextType,
   OptionsScriptRemoteInterface,
-} from "@/options-script/types";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+} from "@/features/core/live/options-script/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
-} from "@/utils/dashboard-load-benchmark";
+} from "@/features/core/utils/dashboard-load-benchmark";
 import {
   applyUIThemeToDocument,
   DEFAULT_UI_THEME_PREFERENCE,
@@ -42,23 +48,23 @@ import {
   UI_THEME_STORAGE_KEY,
   resolveUIThemePreference,
   type UIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { registerStaticWebFontRuntime } from "@/features/ui-theme/ui/font-loader";
-import { bindScrollbarPreference } from "@/features/ui-scrollbars/preference";
+import { bindScrollbarPreference } from "@/features/ui-scrollbars/utils/preference";
 import { getWebPlatformBaseUrl } from "./web-platform-base-url";
 import {
   LANDING_DEMO_DEFAULT_SLUG,
   type DemoModeConfig,
 } from "@app/common/features/demo-mode/types";
 import { storeOAuthRelayProviderTokenFromUrl } from "@/features/auth/utils/oauth-relay-provider-token";
-import { McpAppComposerService } from "@/features/chatgpt-composer/services";
+import { McpAppComposerService } from "@/features/chatgpt-composer/services/mcp-app-composer-service";
 import {
   getMcpAppConnection,
   McpAppSessionService,
 } from "@/features/auth/services/mcp-app-session-service";
 import type { McpAppSessionServiceInterface } from "@/features/auth/services/types";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import { isReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-only-error";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY } from "@app/common/features/search/utils";
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
 import {
@@ -224,7 +230,7 @@ async function createWebPlatformContext(
   });
   if (mcpAppConnection) {
     const sessionService: McpAppSessionServiceInterface =
-      new McpAppSessionService(mcpAppConnection);
+      new McpAppSessionService({ connection: mcpAppConnection });
     try {
       const currentUser = await bgServices.auth.getCurrentUser();
       await sessionService.confirmAccount(currentUser?.uid ?? null);
@@ -236,9 +242,9 @@ async function createWebPlatformContext(
   }
 
   if (demoMode && !usePreviewLibrary) {
-    const { LandingDemoSessionBackground } =
-      await import("@/features/demo-mode/background/landing-demo-session-background");
-    const landingDemoSession = new LandingDemoSessionBackground({
+    const { LandingDemoSessionBackgroundLogic } =
+      await import("@/features/demo-mode/logic/landing-demo-session-background-logic");
+    const landingDemoSession = new LandingDemoSessionBackgroundLogic({
       auth: bgServices.auth,
       cloudFunctions: bgServices.cloudFunctions,
     });
@@ -310,7 +316,7 @@ async function createWebPlatformContext(
   const modules = setupBackgroundModules({
     webExtAPIs: mockChrome,
     composerService: mcpAppConnection
-      ? new McpAppComposerService(mcpAppConnection)
+      ? new McpAppComposerService({ connection: mcpAppConnection })
       : undefined,
     services: bgServices,
     storage,
@@ -382,6 +388,7 @@ async function createWebPlatformContext(
     bgModules: bgModulesRpcClient,
     runtimeConfig: bgServices.runtimeConfig,
     inlineIcons: options?.inlineIcons,
+    adminUpdate: bgServices.adminUpdate,
   });
   // The icons service initializes synchronously.
   // Icon URLs fall back to their paths, so a failure is reported only.
@@ -404,9 +411,18 @@ async function createWebPlatformContext(
     storage,
     background: bgModulesRpcClient,
     auth: bootstrapAuth ? bgServices.auth : null,
-    logger: new DiagnosticLoggerService(bgServices.errorHandling),
+    logger: new DiagnosticLoggerService({
+      consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+      captureError: (error, options) =>
+        bgServices.errorHandling.captureError(error, options),
+      captureMessage: (message) =>
+        bgServices.errorHandling.captureMessage(message),
+    }),
     runtimeConfig: bgServices.runtimeConfig,
     browserFile: uiServices.browserFile,
+    adminUpdate: uiServices.adminUpdate,
+    createConnectInstanceApproval: (authStorage) =>
+      new ConnectInstanceApprovalBackgroundLogic({ storage: authStorage }),
   });
   const shouldDeferBootBundleUntilSearchSettled =
     options?.deferAuthBootstrap === true &&
@@ -432,6 +448,7 @@ async function createWebPlatformContext(
     services: uiServices,
     bgModules: bgModulesRpcClient,
     rpcTransport: bgToUiTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       initialTheme,
       initialThemePreference,

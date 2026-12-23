@@ -17,6 +17,11 @@
       "description": "The development database must run the PostgreSQL major version of production, 18.",
       "matchPackageNames": ["embedded-postgres"],
       "allowedVersions": "<19.0.0-0"
+    },
+    {
+      "description": "bd 1.4.0 needs a one-way migration of each project's issue database. docs/agents/beads.md explains it. Remove this rule with that migration.",
+      "matchPackageNames": ["@beads/bd"],
+      "allowedVersions": "<1.4.0"
     }
   ]
 }

@@ -1,4 +1,4 @@
-import type { ErrorHandlingReport } from "@/features/error-handling/services/callback";
+import type { ErrorHandlingReport } from "@/features/error-handling/services/callback-error-handling-service";
 import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
@@ -13,7 +13,7 @@ import type { SidebarRuntimeStage1Handoff } from "./stage-handoff";
  * What the app sets on the page before it injects the page helper. It holds
  * no session, key or backend address: the page is a third-party website.
  */
-export interface SidebarRuntimeConfig {
+interface SidebarRuntimeConfig {
   savedUrl?: string;
   runtimeVersion?: string;
 }

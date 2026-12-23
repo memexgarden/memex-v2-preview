@@ -11,8 +11,11 @@
  * The namespace's URLs and keys come from the launcher's own config loader,
  * so this file never derives ports itself.
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { RealtimeClient, type RealtimeChannel } from "@supabase/realtime-js";
+import {
+  createClient,
+  RealtimeClient,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,10 +24,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   MEMEX_API_KEY_HEADER,
   MEMEX_API_KEY_QUERY_PARAM,
-  MEMEX_PUBLIC_ENDPOINT_PATHS,
-} from "@app/common/features/self-hosting/endpoints";
-import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
-import type { BackendDatabase } from "~/types/database";
+} from "@app/common/features/core/utils/public-endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/types";
+import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
+import type { BackendDatabase } from "~/features/core/database/database";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -34,7 +37,7 @@ const developerHome = path.join(repoRoot, ".cache/native-backend");
 /** The developer's stack uses offset 0 and some processes on +100. */
 const MIN_TEST_PORT_OFFSET = 200;
 
-export const DEFAULT_TEST_NAMESPACE = "backend";
+const DEFAULT_TEST_NAMESPACE = "backend";
 
 /** URLs and credentials of one isolated launcher stack. */
 export interface TestStack {
@@ -383,5 +386,3 @@ export function createRealtimeClient(
   client.params = params;
   return client;
 }
-
-export type { RealtimeChannel };

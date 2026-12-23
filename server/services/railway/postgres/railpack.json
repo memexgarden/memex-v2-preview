@@ -2,7 +2,8 @@
   "$schema": "https://schema.railpack.com",
   "provider": "node",
   "packages": {
-    "node": "24"
+    "node": "24",
+    "pnpm": "12.26.0"
   },
   "steps": {
     "pgbackrest-runtime": {

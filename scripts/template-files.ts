@@ -10,13 +10,13 @@ export interface OwnPath {
   reason: string;
 }
 
-export interface SkippedCommit {
+interface SkippedCommit {
   commit: string;
   subject?: string | undefined;
   reason: string;
 }
 
-export interface CommitConflicts {
+interface CommitConflicts {
   commit: string;
   files: string[];
 }

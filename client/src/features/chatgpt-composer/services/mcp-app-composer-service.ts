@@ -5,8 +5,12 @@ import type {
   ComposerServiceInterface,
 } from "../types";
 
+interface McpAppComposerServiceDeps {
+  connection: McpAppConnection;
+}
+
 export class McpAppComposerService implements ComposerServiceInterface {
-  constructor(private connection: McpAppConnection) {}
+  constructor(private readonly deps: McpAppComposerServiceDeps) {}
 
   private request(
     method: "getContext" | "updateContext",
@@ -21,9 +25,9 @@ export class McpAppComposerService implements ComposerServiceInterface {
       const handleMessage = (event: MessageEvent) => {
         if (
           event.source !== window.parent ||
-          event.origin !== this.connection.parentOrigin ||
+          event.origin !== this.deps.connection.parentOrigin ||
           event.data?.type !== "MEMEX_MCP_COMPOSER_RESPONSE" ||
-          event.data?.nonce !== this.connection.nonce ||
+          event.data?.nonce !== this.deps.connection.nonce ||
           event.data?.id !== id
         ) {
           return;
@@ -47,12 +51,12 @@ export class McpAppComposerService implements ComposerServiceInterface {
       window.parent.postMessage(
         {
           type: "MEMEX_MCP_COMPOSER_REQUEST",
-          nonce: this.connection.nonce,
+          nonce: this.deps.connection.nonce,
           id,
           method,
           content,
         },
-        this.connection.parentOrigin,
+        this.deps.connection.parentOrigin,
       );
     });
   }

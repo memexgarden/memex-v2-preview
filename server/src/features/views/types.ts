@@ -4,11 +4,9 @@ import type {
   ShareViewInput,
   ShareViewOutput,
 } from "@app/common/features/views/types";
-import type {
-  FunctionHandlerDeps,
-  SearchWorkflow,
-} from "../../functions/types";
-import type { ViewsLogic } from "./logic";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { SearchWorkflow } from "../core/handlers/search-workflow-types";
+import type { ViewsLogic } from "./logic/views-logic";
 
 export interface ViewSearchContext {
   userId: string | null;
@@ -45,4 +43,14 @@ export type ViewsWorkflow = Pick<
     input: ExecuteViewSearchInput,
     context: FunctionHandlerDeps,
   ): Promise<ExecuteViewSearchOutput>;
+};
+
+export type ViewReadAccessCacheOperations = {
+  clearViewReadAccessCache: () => void;
+  invalidateViewReadAccessCache: (filter: ViewReadAccessCacheFilter) => void;
+};
+
+export type ViewReadAccessCacheFilter = {
+  viewId?: string;
+  userId?: string | null;
 };

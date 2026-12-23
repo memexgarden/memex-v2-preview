@@ -1,49 +1,47 @@
-import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import type { MemexSocialOperation } from "@app/common/features/self-hosting/providers";
-import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
-import type { RumbleServiceInterface } from "~/features/rumble/types";
-import type { ScraperServiceInterface } from "~/features/scrapers/types";
+import { Effect, Exit } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
-  YoutubeChannelServiceInterface,
   YoutubeChannelVideo,
   YoutubeChannelVideoPage,
-  YoutubeTranscriptServiceInterface,
 } from "~/features/youtube/types";
 import {
   SocialContentProviderError,
   type SocialContentProviderConfig,
-} from "./provider-config";
+} from "../utils/provider-config";
 import {
   asRecord,
-  firstString,
   nextProviderCursor,
   normalizeJsonPayload,
   youtubeUrl,
-} from "./payload-helpers";
-import { operationInput, memexProviderRequest } from "./requests";
-import { acquireThroughTape } from "./provider-response-tape";
-import { toRumbleVideoData, toRumbleChannelData } from "./rumble-payload";
+} from "../utils/payload-helpers";
+import { operationInput, memexProviderRequest } from "../utils/requests";
+import {
+  toRumbleVideoData,
+  toRumbleChannelData,
+} from "../utils/rumble-payload";
 import {
   youtubeChannelInput,
   normalizeYoutubeChannel,
   normalizeYoutubeChannelSearch,
   normalizeYoutubeChannelVideos,
-} from "./youtube-channel-payload";
+} from "../utils/youtube-channel-payload";
 import {
   normalizeYoutubeAudio,
   normalizeYoutubeVideo,
   normalizeTranscript,
-} from "./youtube-transcript-payload";
+} from "../utils/youtube-transcript-payload";
 
 import type {
+  ProviderResponseTape,
+  SocialContentPlatformServiceInterface,
   SocialContentProviderAcquireOptions,
-  SocialContentProviderServiceInterface,
 } from "../types";
 
 function mapHttpError(
   response: Response,
-  message: string,
+  operation: MemexSocialOperation,
 ): SocialContentProviderError {
   const retryAfter = Number(response.headers.get("retry-after") ?? "");
   const retryAfterSeconds =
@@ -58,7 +56,7 @@ function mapHttpError(
           : "provider_unavailable";
   return new SocialContentProviderError({
     code,
-    message,
+    message: `Social-content provider failed ${operation} (${response.status})`,
     retryAfterSeconds,
   });
 }
@@ -74,9 +72,7 @@ function unwrapProviderPayload(payload: unknown): unknown {
   if (envelope.success === false) {
     throw new SocialContentProviderError({
       code: "provider_unavailable",
-      message:
-        firstString(envelope, ["message", "error.message", "error"]) ??
-        "Social-content provider rejected the request",
+      message: "Social-content provider rejected the request",
     });
   }
   if (envelope.data != null) {
@@ -88,13 +84,21 @@ function unwrapProviderPayload(payload: unknown): unknown {
   return envelope.result ?? envelope;
 }
 
-export class SocialContentProviderService implements SocialContentProviderServiceInterface {
-  constructor(private readonly config: SocialContentProviderConfig) {}
+export class SocialContentProviderService implements SocialContentPlatformServiceInterface {
+  constructor(
+    private readonly deps: {
+      config: SocialContentProviderConfig;
+      responseTape: Pick<ProviderResponseTape, "acquireThroughTape">;
+    },
+  ) {}
 
-  fetchVideo: RumbleServiceInterface["fetchVideo"] = async (videoUrl) =>
-    toRumbleVideoData(await this.acquire("rumble-video", { url: videoUrl }));
+  fetchVideo: SocialContentPlatformServiceInterface["fetchVideo"] = async (
+    videoUrl,
+  ) => toRumbleVideoData(await this.acquire("rumble-video", { url: videoUrl }));
 
-  fetchChannel: RumbleServiceInterface["fetchChannel"] = async (channelUrl) =>
+  fetchChannel: SocialContentPlatformServiceInterface["fetchChannel"] = async (
+    channelUrl,
+  ) =>
     toRumbleChannelData(
       await this.acquire("rumble-channel", { url: channelUrl }),
     );
@@ -114,29 +118,26 @@ export class SocialContentProviderService implements SocialContentProviderServic
     };
   };
 
-  searchChannels: YoutubeChannelServiceInterface["searchChannels"] = async (
-    query,
-  ) =>
-    normalizeYoutubeChannelSearch(
-      await this.acquire("youtube-channel-search", { query }),
-    );
+  searchChannels: SocialContentPlatformServiceInterface["searchChannels"] =
+    async (query) =>
+      normalizeYoutubeChannelSearch(
+        await this.acquire("youtube-channel-search", { query }),
+      );
 
-  fetchChannelInfo: YoutubeChannelServiceInterface["fetchChannelInfo"] = async (
-    channelIdentifier,
-  ) =>
-    normalizeYoutubeChannel(
-      await this.acquire(
-        "youtube-channel",
-        youtubeChannelInput(channelIdentifier),
-      ),
-    );
+  fetchChannelInfo: SocialContentPlatformServiceInterface["fetchChannelInfo"] =
+    async (channelIdentifier) =>
+      normalizeYoutubeChannel(
+        await this.acquire(
+          "youtube-channel",
+          youtubeChannelInput(channelIdentifier),
+        ),
+      );
 
-  fetchChannelVideoPage: NonNullable<
-    YoutubeChannelServiceInterface["fetchChannelVideoPage"]
-  > = async (channelIdentifier, options = {}) =>
-    this.acquireChannelVideoPage(channelIdentifier, options.pageToken);
+  fetchChannelVideoPage: SocialContentPlatformServiceInterface["fetchChannelVideoPage"] =
+    async (channelIdentifier, options = {}) =>
+      this.acquireChannelVideoPage(channelIdentifier, options.pageToken);
 
-  fetchChannelVideos: YoutubeChannelServiceInterface["fetchChannelVideos"] =
+  fetchChannelVideos: SocialContentPlatformServiceInterface["fetchChannelVideos"] =
     async (channelIdentifier, options = {}) => {
       const videos: YoutubeChannelVideo[] = [];
       const seenVideoIds = new Set<string>();
@@ -180,17 +181,16 @@ export class SocialContentProviderService implements SocialContentProviderServic
       return videos;
     };
 
-  fetchVideoInfo: YoutubeTranscriptServiceInterface["fetchVideoInfo"] = async (
-    videoId,
-  ) =>
-    normalizeYoutubeVideo(
-      await this.acquire("youtube-video", {
-        url: youtubeUrl(videoId),
-      }),
-      videoId,
-    );
+  fetchVideoInfo: SocialContentPlatformServiceInterface["fetchVideoInfo"] =
+    async (videoId) =>
+      normalizeYoutubeVideo(
+        await this.acquire("youtube-video", {
+          url: youtubeUrl(videoId),
+        }),
+        videoId,
+      );
 
-  fetchTranscript: YoutubeTranscriptServiceInterface["fetchTranscript"] =
+  fetchTranscript: SocialContentPlatformServiceInterface["fetchTranscript"] =
     async (videoId, language) =>
       normalizeTranscript(
         await this.acquire("youtube-transcript", {
@@ -199,15 +199,16 @@ export class SocialContentProviderService implements SocialContentProviderServic
         }),
       );
 
-  fetchAudio: NonNullable<YoutubeTranscriptServiceInterface["fetchAudio"]> =
-    async (videoId) =>
-      normalizeYoutubeAudio(
-        await this.acquire("youtube-audio", {
-          url: youtubeUrl(videoId),
-        }),
-      );
+  fetchAudio: SocialContentPlatformServiceInterface["fetchAudio"] = async (
+    videoId,
+  ) =>
+    normalizeYoutubeAudio(
+      await this.acquire("youtube-audio", {
+        url: youtubeUrl(videoId),
+      }),
+    );
 
-  fetchJSON: ScraperServiceInterface["fetchJSON"] = async <T>(
+  fetchJSON: SocialContentPlatformServiceInterface["fetchJSON"] = async <T>(
     urlToScrape: string,
   ) =>
     normalizeJsonPayload<T>(
@@ -219,7 +220,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
     input: Record<string, string>,
     options?: SocialContentProviderAcquireOptions,
   ): Effect.Effect<unknown, unknown> {
-    return acquireThroughTape(operation, input, () =>
+    return this.deps.responseTape.acquireThroughTape(operation, input, () =>
       this.acquireLiveEffect(operation, input, options),
     );
   }
@@ -238,7 +239,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
     options?: SocialContentProviderAcquireOptions,
   ): Effect.Effect<unknown, SocialContentProviderError> {
     return Effect.gen({ self: this }, function* () {
-      if (this.config.source === "memex-garden") {
+      if (this.deps.config.source === "memex-garden") {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "not_configured",
@@ -247,7 +248,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
           }),
         );
       }
-      if (this.config.mode === "disabled" || !this.config.apiKey) {
+      if (this.deps.config.mode === "disabled" || !this.deps.config.apiKey) {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "not_configured",
@@ -255,7 +256,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
           }),
         );
       }
-      if (!this.config.operations.includes(operation)) {
+      if (!this.deps.config.operations.includes(operation)) {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "unsupported_operation",
@@ -264,19 +265,14 @@ export class SocialContentProviderService implements SocialContentProviderServic
         );
       }
 
+      // Let the boundary apply an already-aborted owner signal before fetch.
+      yield* Effect.yieldNow;
       return yield* Effect.acquireUseRelease(
-        Effect.sync(() => {
-          const controller = new AbortController();
-          const timeout = setTimeout(
-            () => controller.abort(),
-            this.config.requestTimeoutMs,
-          );
-          return { controller, timeout };
-        }),
-        ({ controller }) =>
+        Effect.sync(() => new AbortController()),
+        (controller) =>
           Effect.gen({ self: this }, function* () {
             const response =
-              this.config.mode === "socialcrawl"
+              this.deps.config.mode === "socialcrawl"
                 ? yield* this.fetchSocialCrawl(
                     operation,
                     input,
@@ -288,51 +284,30 @@ export class SocialContentProviderService implements SocialContentProviderServic
                     controller.signal,
                     options,
                   );
+            if (!response.ok) {
+              return yield* Effect.fail(mapHttpError(response, operation));
+            }
             const body = yield* Effect.tryPromise({
               try: () => response.text(),
               catch: (error) => error,
             });
-            if (!response.ok) {
-              return yield* Effect.fail(
-                mapHttpError(
-                  response,
-                  `Social-content provider failed ${operation} (${response.status}): ${body.slice(0, 300)}`,
-                ),
-              );
-            }
-
-            const parsed = yield* Effect.try({
-              try: () => JSON.parse(body),
-              catch: (error) =>
-                new SocialContentProviderError({
+            return yield* Effect.try({
+              try: () => unwrapProviderPayload(JSON.parse(body)),
+              catch: (error) => {
+                if (error instanceof SocialContentProviderError) return error;
+                // JSON.parse can quote private response text in the cause.
+                if (error instanceof SyntaxError)
+                  error.message = "Invalid JSON";
+                return new SocialContentProviderError({
                   code: "invalid_response",
                   message: `Social-content provider returned invalid JSON for ${operation}`,
                   cause: error,
-                }),
-            });
-            return yield* Effect.try({
-              try: () => unwrapProviderPayload(parsed),
-              catch: (error) =>
-                error instanceof SocialContentProviderError
-                  ? error
-                  : new SocialContentProviderError({
-                      code: "invalid_response",
-                      message: `Social-content provider returned invalid JSON for ${operation}`,
-                      cause: error,
-                    }),
+                });
+              },
             });
           }).pipe(
             Effect.mapError((error) => {
-              if (error instanceof SocialContentProviderError) {
-                return error;
-              }
-              if (error instanceof Error && error.name === "AbortError") {
-                return new SocialContentProviderError({
-                  code: "provider_unavailable",
-                  message: `Social-content provider timed out after ${this.config.requestTimeoutMs}ms`,
-                  cause: error,
-                });
-              }
+              if (error instanceof SocialContentProviderError) return error;
               return new SocialContentProviderError({
                 code: "provider_unavailable",
                 message: `Social-content provider request failed for ${operation}`,
@@ -340,7 +315,22 @@ export class SocialContentProviderService implements SocialContentProviderServic
               });
             }),
           ),
-        ({ timeout }) => Effect.sync(() => clearTimeout(timeout)),
+        (controller, exit) =>
+          Effect.sync(() => {
+            // The fetch Effect finishes at headers. Its body can still be open.
+            if (Exit.isFailure(exit)) controller.abort();
+          }),
+      ).pipe(
+        Effect.timeout(this.deps.config.requestTimeoutMs),
+        Effect.mapError((error) =>
+          error instanceof SocialContentProviderError
+            ? error
+            : new SocialContentProviderError({
+                code: "provider_unavailable",
+                message: `Social-content provider timed out after ${this.deps.config.requestTimeoutMs}ms`,
+                cause: error,
+              }),
+        ),
       );
     });
   }
@@ -354,7 +344,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
       const url = yield* Effect.try({
         try: () => {
           const route = operationInput(operation, input);
-          const nextUrl = new URL(route.path, `${this.config.baseUrl}/`);
+          const nextUrl = new URL(route.path, `${this.deps.config.baseUrl}/`);
           for (const [key, value] of Object.entries(route.query)) {
             if (value) {
               nextUrl.searchParams.set(key, value);
@@ -367,7 +357,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
       return yield* Effect.tryPromise({
         try: (effectSignal) =>
           fetch(url, {
-            headers: { "x-api-key": this.config.apiKey },
+            headers: { "x-api-key": this.deps.config.apiKey },
             signal: combineSignals(signal, effectSignal),
           }),
         catch: (error) => error,
@@ -382,7 +372,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
     options?: SocialContentProviderAcquireOptions,
   ): Effect.Effect<Response, unknown> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.config.baseUrl) {
+      if (!this.deps.config.baseUrl) {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "not_configured",
@@ -393,9 +383,9 @@ export class SocialContentProviderService implements SocialContentProviderServic
       const prepared = yield* Effect.try({
         try: () => {
           const request = memexProviderRequest(operation, input);
-          const requestBaseUrl = this.config.rapidApiHost
-            ? `https://${this.config.rapidApiHost}`
-            : this.config.baseUrl;
+          const requestBaseUrl = this.deps.config.rapidApiHost
+            ? `https://${this.deps.config.rapidApiHost}`
+            : this.deps.config.baseUrl;
           const url = new URL(request.path, `${requestBaseUrl}/`);
           for (const [key, value] of Object.entries(request.query ?? {})) {
             if (value) {
@@ -405,11 +395,11 @@ export class SocialContentProviderService implements SocialContentProviderServic
           const headers: Record<string, string> = {
             "idempotency-key": crypto.randomUUID(),
           };
-          if (this.config.rapidApiHost) {
-            headers["x-rapidapi-key"] = this.config.apiKey;
-            headers["x-rapidapi-host"] = this.config.rapidApiHost;
+          if (this.deps.config.rapidApiHost) {
+            headers["x-rapidapi-key"] = this.deps.config.apiKey;
+            headers["x-rapidapi-host"] = this.deps.config.rapidApiHost;
           } else {
-            headers.authorization = `Bearer ${this.config.apiKey}`;
+            headers.authorization = `Bearer ${this.deps.config.apiKey}`;
           }
           if (request.body) {
             headers["content-type"] = "application/json";

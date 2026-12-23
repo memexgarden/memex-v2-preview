@@ -6,7 +6,7 @@ import type {
 } from "react";
 import type { ButtonProps } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
 import {
   AudioLinesIcon,
@@ -22,7 +22,7 @@ import {
   PlusIcon,
   SquarePenIcon,
   Trash2Icon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import {
   ResultCardNotesActionLabel,
   type ResultCardNotesActionProps,

@@ -14,10 +14,10 @@ Use unit tests instead when logic can be proven in isolation.
 
 ## Prerequisites
 
-1. Start the local backend:
+1. Start an isolated backend namespace:
 
 ```bash
-pnpm run db:start
+pnpm run e2e:ns up backend --port-offset 200
 ```
 
 2. Make sure workspace checks pass before/after adding tests:
@@ -33,8 +33,8 @@ pnpm run lint:common
 ## Core rules
 
 1. Prefer real modules:
-   - backend tests: use `setupBackendTest`
-   - extension tests: use `setupWebExtensionTest`
+   - backend tests: use `createTestBackend()` from `server/src/features/core/tests/api.ts`
+   - extension tests: see [Web extension tests](#web-extension-tests)
 2. Mock only external boundaries (network APIs/providers), not core storage/background architecture.
 3. Keep assertions structured:
    - assert preconditions/state
@@ -48,110 +48,56 @@ pnpm run lint:common
 Template:
 
 ```ts
-import { describe, it, expect, vi } from "vitest";
-import { setupBackendTest } from "../../testing/setup";
-import { myFunction } from "./my-function";
+import { describe, it, expect, onTestFinished } from "vitest";
+import { createTestBackend } from "~/features/core/tests/api";
 
-describe("myFunction integration", () => {
+describe("my-function integration", () => {
   it("persists expected data", async () => {
-    const { callFunction, deps, testUser } = await setupBackendTest({
-      setupTestUser: true,
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    const user = await backend.createUser();
+
+    const before = await backend.db.query<{ id: string }>(
+      "select id from public.content_entities where user_id = $1",
+      [user.id],
+    );
+    expect(before.rows).toHaveLength(0);
+
+    const result = await backend.callFunction<{ ok: boolean }>("my-function", {
+      as: user,
+      body: { some: "input" },
     });
-    if (!testUser) {
-      throw new Error("Test user not found");
-    }
 
-    // Optional: mock external boundary only
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("<html><body>Hello</body></html>", { status: 200 }),
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ ok: true });
+
+    const after = await backend.db.query<{ id: string; type: string }>(
+      "select id, type from public.content_entities where user_id = $1",
+      [user.id],
     );
-
-    // Optional precondition assertion
-    const before = await deps.db
-      .from("content_entities")
-      .select("id")
-      .eq("user_id", testUser.id);
-    expect(before.error).toBeNull();
-    expect(before.data ?? []).toHaveLength(0);
-
-    const result = await callFunction(
-      myFunction,
-      { some: "input" },
-      { userId: testUser.id },
-    );
-
-    expect(result).toMatchObject({ ok: true });
-
-    const after = await deps.db
-      .from("content_entities")
-      .select("id,type")
-      .eq("user_id", testUser.id);
-    expect(after.error).toBeNull();
-    expect(after.data ?? []).toHaveLength(1);
+    expect(after.rows).toHaveLength(1);
   });
 });
 ```
 
-## Web extension integration pattern
+## Web extension tests
 
-Template:
+The client has no harness with a real backend. Use one of these:
 
-```ts
-import { describe, it, expect } from "vitest";
-import { setupWebExtensionTest } from "~/features/testing/setup";
-import { TEST_USER } from "@app/common/features/testing/constants";
-
-describe("feature integration", () => {
-  it("runs full background/storage flow", async () => {
-    const context = await setupWebExtensionTest({ setupTestUser: true });
-    const { scripts } = context;
-
-    // Authenticate default test user
-    try {
-      await scripts.background.services.auth.authWithEmailAndPassword(
-        TEST_USER.email,
-        TEST_USER.password,
-        "login",
-      );
-    } catch {
-      await scripts.background.services.auth.authWithEmailAndPassword(
-        TEST_USER.email,
-        TEST_USER.password,
-        "signup",
-      );
-    }
-
-    const result = await scripts.background.modules.pageInteractions.someAction(
-      {
-        input: "value",
-      },
-    );
-
-    expect(result).toBeTruthy();
-  });
-});
-```
+- For Logic and Background modules, use the service setups with test doubles: `setupBackgroundTestServices` in `client/src/features/core/live/services/background/test-background-services.ts` and `setupContentScriptTestServices` in `client/src/features/core/live/services/content-script/test-content-script-services.ts`. They need no backend.
+- For a full flow through the extension and the backend, write a scenario for `pnpm run test:e2e:extension`.
 
 ## Data setup and cleanup
 
-- `setupBackendTest` and `setupWebExtensionTest` call shared helpers from `@app/common/features/testing/database`.
-- By default they run managed test cleanup (`clearTestDatabaseData`) unless `skipDataWipe: true` is set.
-- The API URL check accepts `127.0.0.1` and `localhost`.
-- `setupTestUser: true` bootstraps/authenticates a reusable test user.
-- Managed cleanup deletes auth users with `user_metadata.memex_test_user === true`.
-- Cleanup checks shared `content_entities` linked to deleted test users and scans shared social roots for rows without library references. It deletes shared rows that have no remaining library references.
-- Use an email address reserved for tests. Test-user setup can mark an existing local account with that email for deletion during the next cleanup.
-- Accounts named `test_*` are not disposable unless they carry the explicit test marker.
-- Cleanup policy is forward-only (existing historical stale test accounts are not retroactively deleted by migration logic).
-
-Use `skipDataWipe` only for multi-step scenarios where test ordering is intentional.
+- `createTestBackend()` connects to an isolated namespace stack selected by `MEMEX_TEST_NAMESPACE` (default `backend`) and refuses the developer stack and non-loopback targets.
+- Each test creates fresh confirmed accounts with `backend.createUser()` instead of wiping the database.
+- `backend.close()` deletes only the accounts that the test created and closes the database pool and Realtime subscriptions.
 
 ## External boundary mocking checklist
 
-Mock these when needed:
+`backend.callFunction()` runs the handler in the server process of the namespace. A mock in the test process, such as `vi.spyOn(globalThis, "fetch")`, does not reach it, and the handler calls the real provider.
 
-- `globalThis.fetch` for third-party page fetches
-- provider/service calls (OpenRouter, AssemblyAI, etc.)
+To fake a third-party page or a provider (OpenRouter, AssemblyAI, etc.), test the Service in the test process and give it a test `fetch`. Example: `server/src/features/auth/services/auth-service.test.ts`. `createExternalHttpReplay()` in `server/src/features/core/tests/external-http-replay.ts` makes such a `fetch` from recorded responses.
 
 Do not mock:
 
@@ -175,7 +121,7 @@ For regressions, add assertions for previous bug conditions (for example wrong I
 Backend single file:
 
 ```bash
-pnpm run test:backend --run server/src/features/path/to/my-feature.test.ts
+cd server && MEMEX_TEST_NAMESPACE=backend pnpm exec vitest run src/features/path/to/my-feature.test.ts
 ```
 
 Extension single file:
@@ -184,4 +130,4 @@ Extension single file:
 pnpm run test:ext --run client/src/features/path/to/my-feature.test.ts
 ```
 
-If tests rely on the local backend, keep `pnpm run db:start` running while executing them.
+Keep the isolated namespace running while executing backend integration tests (`pnpm run e2e:ns up backend --port-offset 200`).

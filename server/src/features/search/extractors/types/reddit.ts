@@ -1,11 +1,13 @@
-import { extractRedditImageAnalysisDescriptions } from "@app/common/features/reddit/utils/image-analysis";
-import { extractRedditImageMediaEntries } from "@app/common/features/reddit/utils/media";
+import { extractRedditImageAnalysisDescriptions } from "~/features/search/utils/reddit-image-analysis";
 import {
   extractRedditVideoTranscriptGroups,
   flattenRedditVideoTranscriptText,
-} from "@app/common/features/reddit/utils/video-transcripts";
+} from "~/features/search/utils/reddit-video-transcripts";
 import { selectPreferredSummaryText } from "../shared/localized";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import { packSocialTextIntoChunks } from "../shared/social-text-chunks";
 
 export function extractRedditFtsText(row: Record<string, unknown>): string {
@@ -29,14 +31,6 @@ export function extractRedditTextParagraphs(
 ): string[] {
   const text = toTrimmedString(row.text);
   return text.length > 0 ? packSocialTextIntoChunks(text) : [];
-}
-
-export function extractRedditImageParagraphs(
-  row: Record<string, unknown>,
-): string[] {
-  return extractRedditImageMediaEntries(row.media ?? row)
-    .map((entry) => entry.description?.trim() ?? "")
-    .filter((description) => description.length > 0);
 }
 
 export function extractRedditVideoSummaryTexts(

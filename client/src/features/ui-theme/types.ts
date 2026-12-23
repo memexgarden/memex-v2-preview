@@ -1,8 +1,6 @@
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import type { IconKeys } from "../icons/types";
-
-export type MediaQueryBreakpoint = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import type { IconUrls } from "@/features/core/ui/icons-context";
 
 export type ThemeType = "light" | "dark";
 
@@ -13,18 +11,16 @@ export interface ThemeStateContextType {
   toggleTheme: () => void;
 }
 
-export type ThemeContextType = ThemeStateContextType;
-
 export type CssVariableTarget = Document | ShadowRoot | HTMLElement | null;
 
 export interface ThemeProviderProps {
   defaultTheme?: ThemeType;
   theme?: ThemeType;
-  icons?: Partial<Record<IconKeys, string | null>>;
+  icons?: IconUrls;
   cssVariableTarget?: CssVariableTarget;
 }
 
-export interface ThemeRoles {
+interface ThemeRoles {
   background: string;
   foreground: string;
   foregroundMuted: string;

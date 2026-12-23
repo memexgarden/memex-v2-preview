@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { NativeLinkingServiceInterface } from "../services";
+import type { NativeLinkingServiceInterface } from "../services/types";
 
 type CurrentAppUrlDeps = {
   nativeLinking: NativeLinkingServiceInterface;

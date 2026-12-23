@@ -3,8 +3,8 @@ import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export type PromptTemplateDefaults = Array<
   Omit<PromptTemplate, "id" | "orderPos">
@@ -51,7 +51,7 @@ export interface PromptTemplatesState {
   } | null;
 }
 
-export interface PromptTemplateDragRow {
+interface PromptTemplateDragRow {
   id: string;
   centerY: number;
   height: number;
@@ -65,7 +65,7 @@ export interface PromptTemplateDragSession {
   rows: PromptTemplateDragRow[];
 }
 
-export interface Dependencies extends ExtUIContextType {
+interface Dependencies extends ExtUIContextType {
   promptTemplateCollectionId?: PromptTemplateCollectionId;
   promptTemplateDefaults?: PromptTemplateDefaults;
   showTemplateSearch?: boolean;
@@ -73,7 +73,7 @@ export interface Dependencies extends ExtUIContextType {
   onDefaultTemplateChange?: (template: PromptTemplate | null) => void;
 }
 
-export type PromptTemplatesLogicIdentityDependencies = Pick<
+type PromptTemplatesLogicIdentityDependencies = Pick<
   Dependencies,
   "services" | "globalLogic" | "bgModules" | "storage"
 >;
@@ -81,6 +81,11 @@ export type PromptTemplatesLogicProps = Omit<
   Dependencies,
   keyof PromptTemplatesLogicIdentityDependencies | "globalState"
 >;
+
+export type PromptTemplatesLogicDeps =
+  PromptTemplatesLogicIdentityDependencies & {
+    initialInputs: PromptTemplatesLogicProps;
+  };
 
 /** Only `settings` is read, so render can pass a narrowly subscribed value. */
 export type SettingsPluginState = Pick<

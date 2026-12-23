@@ -4,12 +4,12 @@ import { useOverlay, type OverlayBindingOptions } from "../overlay";
 import { useOverlayEnvironment } from "../overlay/context";
 import { resolveOverlayPortalContainer } from "../overlay/environment";
 import { DrawerMenu } from "@/features/core/ui/coss/drawer";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/lazy";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui/lazy";
 import {
   getBrowserDeviceInfoSnapshot,
   subscribeToBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
-import { getDashboardViewState } from "@/utils/dashboard-view-state";
+} from "@/features/core/utils/device-info";
+import { getDashboardViewState } from "@/features/core/utils/dashboard-view-state";
 
 export function useMenuIsMobile(override?: boolean) {
   const deviceInfo = useSyncExternalStore(

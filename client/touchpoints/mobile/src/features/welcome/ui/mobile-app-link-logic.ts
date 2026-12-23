@@ -1,5 +1,5 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { NativeAppLinkServiceInterface } from "../services/native-app-links";
+import type { NativeAppLinkServiceInterface } from "../services/types";
 import type { WelcomeScreenSearchParams } from "./welcome-screen-state";
 
 export interface MobileAppLinkLogicDeps {

@@ -4,21 +4,16 @@ import {
   isDashboardRootPath,
   isDashboardRootTarget,
 } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
-import {
-  buildAuthPath,
-  buildAuthRedirectPath,
-} from "@/features/auth/utils/post-auth-path";
-import { isKindleImportAuthIntent } from "@/features/kindle-import/auth-intent";
-import {
-  getInactiveTwitterBotDashboardViewerState,
-  normalizeTwitterBotDashboardTid,
-  type TwitterBotDashboardViewerState,
-} from "@/features/twitter-bot/utils/dashboard-viewer";
-import { isAnonymousLandingDemoSearch } from "@/features/demo-mode/config";
-import { parseOAuthCallbackUrl } from "@/features/auth/services/oauth-callback";
+import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
+import { buildAuthPath, buildAuthRedirectPath } from "@/features/auth/types";
+import { isKindleImportAuthIntent } from "@/features/kindle-import-routing/utils/auth-intent";
+import { normalizeTwitterBotDashboardTid } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
+import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
+import { isAnonymousLandingDemoSearch } from "@/features/demo-mode/utils/config";
+import { parseOAuthCallbackUrl } from "@app/common/features/core/utils/instance/oauth-callback";
 import { getMcpAppConnection } from "@/features/auth/services/mcp-app-session-service";
-import { hasStoredWebSessionHint } from "@/setup/web-session-hint";
+import { hasStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
 import {
   DEMO_MODE_QUERY_PARAM,
   normalizeDemoSlug,
@@ -32,7 +27,7 @@ import type {
 
 const DASHBOARD_AUTH_REDIRECT_TTL_MS = 10000;
 
-export interface WebAppBootStateParams {
+interface WebAppBootStateParams {
   loadState: TaskState;
   hasAuthSession: boolean | null;
   user: UserDoc | null;
@@ -196,9 +191,7 @@ export function getDashboardRouteBoot(
   };
 }
 
-export function getWebAppBootState(
-  params: WebAppBootStateParams,
-): WebAppBootState {
+function getWebAppBootState(params: WebAppBootStateParams): WebAppBootState {
   // The dashboard shows no full-page loader: until it renders, it shows nothing.
   const showBlockingLoader = !isDashboardRootPath(params.pathname);
   if (params.loadState === "running" || params.loadState === "pristine") {

@@ -1,4 +1,4 @@
-import { SUBSTACK_IMPORT_START_MESSAGE_TYPE } from "../messages";
+import { SUBSTACK_IMPORT_START_MESSAGE_TYPE } from "../utils/messages";
 import type { SubstackImportBrowserServiceInterface } from "./types";
 
 export class SubstackImportBrowserService implements SubstackImportBrowserServiceInterface {

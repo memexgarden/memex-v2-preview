@@ -64,8 +64,6 @@ export const MARKETING_STATIC_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
       "client/touchpoints/web/index.html",
       "client/touchpoints/web/website/marketing-routes-eager.tsx",
       "client/touchpoints/web/website/features/landing-page/ui/index.tsx",
-      "client/touchpoints/web/website/features/landing-page/ui/content.ts",
-      "client/touchpoints/web/website/features/landing-page/ui/logic.ts",
     ],
   },
   {
@@ -287,7 +285,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     surface: "app",
     renderStrategy: "runtime-ssr",
     lastmodSources: [
-      "client/src/features/self-hosting/web/extension-pairing-page.tsx",
+      "client/src/features/self-hosting/ui/extension-pairing-page.tsx",
     ],
   },
   {

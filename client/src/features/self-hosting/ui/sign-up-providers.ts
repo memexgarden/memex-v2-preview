@@ -1,4 +1,4 @@
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 
 export const SETUP_SIGN_IN_CHECK_PARAM = "verifySignIn";
 

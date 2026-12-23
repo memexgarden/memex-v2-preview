@@ -2,7 +2,6 @@ import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-m
 import { Toolbar } from "@/features/core/ui/coss/toolbar";
 import { SelectionPortal } from "./selection-portal";
 
-import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import {
   Menu,
   MenuPopup,
@@ -18,24 +17,24 @@ import {
 } from "@/features/core/ui/components/overlay";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   DEFAULT_HIGHLIGHT_COLORS,
   SETTINGS_CONFIG,
   type ShortcutActionId,
 } from "@app/common/features/users/types";
 import { HighlightColorPicker } from "./highlight-color-picker";
+import { HighlightTooltipActionButtons } from "./highlight-tooltip-action-buttons";
+import { UndoHighlightTooltip } from "./undo-highlight-tooltip";
 import { HighlightingTooltipLogic } from "./logic";
 
 import { resolveCurrentContentEntity } from "./contracts";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { EllipsisIcon, Trash2Icon } from "@/features/icons";
-
-export { getHighlightingTooltipPlacement } from "./positioning";
+import { EllipsisIcon } from "@/features/icons/ui";
 
 export interface Props {
   portalRoot?: HTMLElement;
@@ -179,18 +178,6 @@ export const HighlightingTooltip = (props: Props) => {
   };
   const createHighlightKeys = getActionKeys("createHighlight");
   const createAnnotationKeys = getActionKeys("createAnnotation");
-  const deleteTooltip = (
-    <div className={"flex flex-col gap-1"}>
-      <div className={"flex items-center gap-2 whitespace-nowrap"}>
-        <KeyDisplay keys={["cmd", "z"]} />
-        <span>to undo last</span>
-      </div>
-      <div className={"flex items-center gap-2 whitespace-nowrap"}>
-        <KeyDisplay keys={["Backspace"]} />
-        <span>to delete this one</span>
-      </div>
-    </div>
-  );
   const moreMenuOverlay = useResponsiveOverlay({
     kind: "menu",
     isOpen: state.isMoreMenuOpen,
@@ -328,228 +315,15 @@ export const HighlightingTooltip = (props: Props) => {
                   portalRoot={props.portalRoot}
                   overlayId="highlight-color-picker"
                 />
-                {isPendingPdfImageSelection ? (
-                  <>
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={() => logic.createHighlight()}
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Highlight"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("createHighlight")}
-                    />
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={(e) =>
-                            logic.createHighlight({
-                              openEditor: !e.shiftKey,
-                              addToActiveEditor: e.shiftKey,
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Note"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("createAnnotation")}
-                    />
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={() =>
-                            logic.askAI({
-                              source: "highlight-tooltip",
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Ask"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("askAi")}
-                    />
-                  </>
-                ) : isDrawingSelector ? (
-                  <>
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={(e) =>
-                            logic.createHighlight({
-                              openEditor: !e.shiftKey,
-                              addToActiveEditor: e.shiftKey,
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Add Note"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("createAnnotation")}
-                    />
-                  </>
-                ) : isExistingHighlight ? (
-                  <>
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={(e) =>
-                            logic.createHighlight({
-                              openEditor: !e.shiftKey,
-                              addToActiveEditor: e.shiftKey,
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Add Note"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("createAnnotation")}
-                    />
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={() =>
-                            logic.askAI({
-                              source: "highlight-tooltip",
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Ask"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("askAi")}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={(e) =>
-                            logic.createHighlight({
-                              addToActiveEditor: e.shiftKey,
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Highlight"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("createHighlight")}
-                    />
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={(e) =>
-                            logic.createHighlight({
-                              openEditor: !e.shiftKey,
-                              addToActiveEditor: e.shiftKey,
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Note"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("createAnnotation")}
-                    />
-                    <LazyTooltip
-                      render={
-                        <ButtonComponent
-                          onClick={() =>
-                            logic.askAI({
-                              source: "highlight-tooltip",
-                            })
-                          }
-                          size={"xs"}
-                          variant="ghost"
-                        >
-                          {"Ask"}
-                        </ButtonComponent>
-                      }
-                      portalContainer={props.portalRoot}
-                      side="top"
-                      align="center"
-                      sideOffset={4}
-                      content={getActionTooltip("askAi")}
-                    />
-                  </>
-                )}
-                {canDeleteClickedSelector && (
-                  <LazyTooltip
-                    render={
-                      <ButtonComponent
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          void logic.deleteHighlight();
-                        }}
-                        onClick={(event) => {
-                          if (event.detail === 0) {
-                            event.stopPropagation();
-                            void logic.deleteHighlight();
-                          }
-                        }}
-                        aria-label={"Delete highlight"}
-                        size={"xs"}
-                        variant="ghost"
-                      >
-                        {<Trash2Icon size="16px" className="shrink-0" />}
-                      </ButtonComponent>
-                    }
-                    portalContainer={props.portalRoot}
-                    side="top"
-                    align="center"
-                    sideOffset={4}
-                    content={deleteTooltip}
-                  />
-                )}
+                <HighlightTooltipActionButtons
+                  logic={logic}
+                  portalRoot={props.portalRoot}
+                  getActionTooltip={getActionTooltip}
+                  isPendingPdfImageSelection={isPendingPdfImageSelection}
+                  isDrawingSelector={isDrawingSelector}
+                  isExistingHighlight={isExistingHighlight}
+                  canDeleteClickedSelector={canDeleteClickedSelector}
+                />
                 <ButtonComponent
                   ref={setMoreButtonRef}
                   size={"xs"}
@@ -603,29 +377,15 @@ export const HighlightingTooltip = (props: Props) => {
         </OverlayPortal>
       )}
       {state.isUndoTooltipVisible && (
-        <OverlayPortal overlay={undoOverlay} portal={SelectionPortal}>
-          <div
-            role="presentation"
-            className={"w-max pointer-events-auto"}
-            ref={setUndoPopupElement}
-            style={{
-              ...undoOverlay.themeStyle,
-              ...state.undoTooltipFloatingStyles,
-              zIndex: undoOverlay.zIndex,
-            }}
-            onMouseDown={stopUndoMouseDownPropagation}
-          >
-            <Alert role="status">
-              <AlertDescription>{`Undo ${state.pendingDeletes.length} highlight${state.pendingDeletes.length > 1 ? "s" : ""} (${state.undoCountdown}s)`}</AlertDescription>
-              <ButtonComponent
-                onClick={logic.executeImmediateDelete}
-                variant="ghost"
-              >
-                {"Delete immediately"}
-              </ButtonComponent>
-            </Alert>
-          </div>
-        </OverlayPortal>
+        <UndoHighlightTooltip
+          undoOverlay={undoOverlay}
+          setUndoPopupElement={setUndoPopupElement}
+          stopUndoMouseDownPropagation={stopUndoMouseDownPropagation}
+          undoTooltipFloatingStyles={state.undoTooltipFloatingStyles}
+          pendingDeleteCount={state.pendingDeletes.length}
+          undoCountdown={state.undoCountdown}
+          onDeleteImmediately={logic.executeImmediateDelete}
+        />
       )}
     </>
   );

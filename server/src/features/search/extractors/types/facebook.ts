@@ -1,6 +1,9 @@
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import type { SpeakerIdsMap } from "@app/common/features/page-interactions/types";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import {
   selectPreferredSummaryText,
   selectPreferredTranscriptSegments,
@@ -14,7 +17,7 @@ export type FacebookVideoTranscriptGroup = {
   speakerIds?: SpeakerIdsMap;
 };
 
-export function extractFacebookImageParagraphs(
+function extractFacebookImageParagraphs(
   row: Record<string, unknown>,
 ): string[] {
   const media = Array.isArray(row.media) ? row.media : [];

@@ -2,9 +2,9 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   getMcpSetupProvider,
   type McpSetupProviderId,
-} from "@/features/onboarding/mcp-setup-providers";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { getClientPublicEndpoints } from "@/setup/api-url";
+} from "@/features/onboarding/utils/mcp-setup-providers";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { getClientPublicEndpoints } from "@/features/core/utils/api-url";
 
 export interface McpSetupStepLogicDependencies {
   bgModules: Pick<ExtUIContextType["bgModules"], "settings">;

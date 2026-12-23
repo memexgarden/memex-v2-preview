@@ -1,194 +1,224 @@
-import {
-  PageInteractionsStorage as CommonPageInteractionsStorage,
-  type SearchRetrievalExecutor,
-} from "@app/common/features/page-interactions/storage";
 import type {
-  LinkedInContentEntity,
-  PdfContentEntity,
-  TweetContentEntity,
-} from "@app/common/features/page-interactions/types";
-import { toMetadataObject } from "../utils/to-metadata-object";
-import type { CommonStorageModuleDeps } from "@app/common/storage/types";
-import type { Database, Json } from "@app/common/storage/database.types";
-import { hasInlineContentBodies } from "@app/common/features/content-bodies/utils";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ContentBodyStorage } from "../../content-bodies/storage";
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
+import { isRecord } from "@app/common/features/page-interactions/utils/is-record";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import {
+  offloadContentBodies,
+  type PageBodyStorage,
+} from "../utils/offload-content-bodies";
+import * as contentProcessingRequests from "./content-processing-request-storage";
+import * as failureInbox from "./failure-inbox-storage";
+import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
+import * as storedEntities from "./stored-content-entity-storage";
+import type { ContentEntityRow } from "../types";
+import type {
+  CommonPageOperations,
+  PageInteractionsStorageInterface,
+  ContentEntityLookupRow,
+  ContentEntityInsert,
+  PdfIngestionJobInsert,
+  FailedUrlInboxInsert,
+} from "./types";
 
-type ContentEntityRow = Database["public"]["Tables"]["content_entities"]["Row"];
-type ContentEntityInsert =
-  Database["public"]["Tables"]["content_entities"]["Insert"];
-type ContentProcessingRequestRow =
-  Database["public"]["Tables"]["content_processing_requests"]["Row"];
-type PdfIngestionJobRow =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Row"];
-type PdfIngestionJobInsert =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Insert"];
-type FailedUrlInboxInsert =
-  Database["public"]["Tables"]["user_failed_url_inbox"]["Insert"];
-
-export type ContentEntityLookupRow = Pick<
-  ContentEntityRow,
-  "id" | "type" | "user_id" | "external_id"
->;
-
-export type StoredContentEntityRow = Pick<
-  ContentEntityRow,
-  | "id"
-  | "type"
-  | "external_id"
-  | "user_id"
-  | "metadata"
-  | "lifecycle_status"
-  | "created_at"
-  | "updated_at"
->;
-
-export type QueuedContentProcessingRequestRow = Pick<
-  ContentProcessingRequestRow,
-  "id" | "parent_request_id" | "user_id" | "original_payload"
->;
-
-export type MediaTranscriptionRequestStorageRow = Pick<
-  ContentProcessingRequestRow,
-  | "id"
-  | "source"
-  | "original_payload"
-  | "overall_status"
-  | "enrichment_status"
-  | "fetch_attempts"
-  | "created_at"
->;
-
-type MetadataRecord = Record<string, unknown>;
-type StoredEntityWithStatus<T> = T & { status?: string };
-type StoredQuotedEntity<T> = StoredEntityWithStatus<T> & {
-  external_id: ContentEntityRow["external_id"];
-};
-
-function isMetadataRecord(value: unknown): value is MetadataRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// Every write of `content_entities.metadata` from the server moves stored
-// page HTML, full text and media transcripts to object storage first, so
-// metadata only ever holds their references (see content-bodies/types).
-export class PageInteractionsStorage extends CommonPageInteractionsStorage {
+/**
+ * The page Storage of the backend. `common` supplies the operations that all
+ * runtimes have; its metadata writes come from
+ * `createContentEntityMetadataWrites`, so each metadata write of the server
+ * moves page bodies to object storage first.
+ */
+export class PageInteractionsStorage implements PageInteractionsStorageInterface {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    getServerTimestamp: () => number,
-    private readonly contentBodies: ContentBodyStorage,
-    searchRetrievalExecutor?: SearchRetrievalExecutor,
-  ) {
-    super(
-      {
-        storage: db,
-        getServerTimestamp,
-      } as CommonStorageModuleDeps,
-      searchRetrievalExecutor,
-    );
-    // `updateContentEntity` is an instance property of the common
-    // storage, so it is wrapped here instead of overridden.
-    const updateContentEntityRecord = this.updateContentEntity;
-    this.updateContentEntity = async (params) =>
-      updateContentEntityRecord({
-        ...params,
-        data: await this.offloadContentBodies(
-          params.contentEntityId,
-          params.data,
-        ),
-      });
-  }
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      common: CommonPageOperations;
+      contentBodies: PageBodyStorage;
+    },
+  ) {}
 
-  private async offloadContentBodies<T extends MetadataRecord>(
-    contentEntityId: string | null | undefined,
-    metadata: T,
-  ): Promise<T> {
-    // An absent transcript key is not a request to clear the stored one.
-    const withoutUndefinedTranscripts = Array.isArray(metadata.media)
-      ? {
-          ...metadata,
-          media: metadata.media.map((entry: unknown) => {
-            if (
-              !isMetadataRecord(entry) ||
-              !("transcript" in entry) ||
-              entry.transcript !== undefined
-            ) {
-              return entry;
-            }
-            const { transcript: _transcript, ...rest } = entry;
-            return rest;
-          }),
-        }
-      : metadata;
-    if (!hasInlineContentBodies(withoutUndefinedTranscripts)) {
-      return withoutUndefinedTranscripts;
-    }
-    if (!contentEntityId) {
-      throw new Error(
-        "Content bodies can only be stored for a content entity with a known id",
-      );
-    }
-    return this.contentBodies.offloadMetadataBodies(
-      contentEntityId,
-      withoutUndefinedTranscripts,
-    );
-  }
+  saveUserLibraryEntry: CommonPageOperations["saveUserLibraryEntry"] = (
+    ...args
+  ) => this.deps.common.saveUserLibraryEntry(...args);
 
-  override async createContentEntity(
-    params: Parameters<CommonPageInteractionsStorage["createContentEntity"]>[0],
-  ) {
-    return super.createContentEntity({
-      ...params,
-      metadata: params.metadata
-        ? await this.offloadContentBodies(params.id, params.metadata)
-        : params.metadata,
-    });
-  }
+  saveUserLibraryReference: CommonPageOperations["saveUserLibraryReference"] = (
+    ...args
+  ) => this.deps.common.saveUserLibraryReference(...args);
 
-  override async updateContentEntityMetadataRecord(
-    params: Parameters<
-      CommonPageInteractionsStorage["updateContentEntityMetadataRecord"]
-    >[0],
-  ): Promise<void> {
-    return super.updateContentEntityMetadataRecord({
-      ...params,
-      metadata: await this.offloadContentBodies(
-        params.contentEntityId,
-        params.metadata,
-      ),
-    });
-  }
+  upsertContentEntityRelationship: CommonPageOperations["upsertContentEntityRelationship"] =
+    (...args) => this.deps.common.upsertContentEntityRelationship(...args);
 
-  override async updateContentEntityMetadataPatch(params: {
-    contentEntityId: string;
-    patch: MetadataRecord;
-  }): Promise<void> {
-    return super.updateContentEntityMetadataPatch({
-      ...params,
-      patch: await this.offloadContentBodies(
-        params.contentEntityId,
-        params.patch,
-      ),
-    });
-  }
+  deletePageForUser: CommonPageOperations["deletePageForUser"] = (...args) =>
+    this.deps.common.deletePageForUser(...args);
 
-  override async patchContentEntityMediaEntry(params: {
-    contentEntityId: string;
-    mediaIndex: number;
-    patch: MetadataRecord;
-  }): Promise<void> {
-    const { media } = await this.offloadContentBodies(params.contentEntityId, {
-      media: [params.patch],
-    });
-    const patch = media[0] as MetadataRecord;
-    // The entry patch is merged into the stored entry, so a cleared
-    // transcript has to clear the stored reference explicitly.
-    if (params.patch.transcript !== undefined && !("transcript_ref" in patch)) {
-      patch.transcript_ref = null;
-    }
-    return super.patchContentEntityMediaEntry({ ...params, patch });
-  }
+  deleteAnnotationByContentId: CommonPageOperations["deleteAnnotationByContentId"] =
+    (...args) => this.deps.common.deleteAnnotationByContentId(...args);
+
+  deleteSelectorByContentId: CommonPageOperations["deleteSelectorByContentId"] =
+    (...args) => this.deps.common.deleteSelectorByContentId(...args);
+
+  saveContentEntity: CommonPageOperations["saveContentEntity"] = (...args) =>
+    this.deps.common.saveContentEntity(...args);
+
+  patchContentEntityMetadata: CommonPageOperations["patchContentEntityMetadata"] =
+    (...args) => this.deps.common.patchContentEntityMetadata(...args);
+
+  findOrdinaryTagsByNames: CommonPageOperations["findOrdinaryTagsByNames"] = (
+    ...args
+  ) => this.deps.common.findOrdinaryTagsByNames(...args);
+
+  getUserLibraryEntryIdForContentId: CommonPageOperations["getUserLibraryEntryIdForContentId"] =
+    (...args) => this.deps.common.getUserLibraryEntryIdForContentId(...args);
+
+  setUserSelectorColor: CommonPageOperations["setUserSelectorColor"] = (
+    ...args
+  ) => this.deps.common.setUserSelectorColor(...args);
+
+  updateContentEntity: CommonPageOperations["updateContentEntity"] = (
+    ...args
+  ) => this.deps.common.updateContentEntity(...args);
+
+  patchContentEntityMediaEntry: CommonPageOperations["patchContentEntityMediaEntry"] =
+    (...args) => this.deps.common.patchContentEntityMediaEntry(...args);
+
+  setContentEntityMetadataStatus: CommonPageOperations["setContentEntityMetadataStatus"] =
+    (...args) => this.deps.common.setContentEntityMetadataStatus(...args);
+
+  findLibraryEntryId: CommonPageOperations["findLibraryEntryId"] = (...args) =>
+    this.deps.common.findLibraryEntryId(...args);
+
+  lookupUserLibraryRowByAnyId: CommonPageOperations["lookupUserLibraryRowByAnyId"] =
+    (...args) => this.deps.common.lookupUserLibraryRowByAnyId(...args);
+
+  deleteUserLibraryLinksForContentIds: CommonPageOperations["deleteUserLibraryLinksForContentIds"] =
+    (...args) => this.deps.common.deleteUserLibraryLinksForContentIds(...args);
+
+  deleteRelationshipsForContentIds: CommonPageOperations["deleteRelationshipsForContentIds"] =
+    (...args) => this.deps.common.deleteRelationshipsForContentIds(...args);
+
+  deleteUserOwnedContentEntityRows: CommonPageOperations["deleteUserOwnedContentEntityRows"] =
+    (...args) => this.deps.common.deleteUserOwnedContentEntityRows(...args);
+
+  getUserOwnedSelectorIdsReferencedByAnnotation: CommonPageOperations["getUserOwnedSelectorIdsReferencedByAnnotation"] =
+    (...args) =>
+      this.deps.common.getUserOwnedSelectorIdsReferencedByAnnotation(...args);
+
+  getSearchChunkMatchContexts: CommonPageOperations["getSearchChunkMatchContexts"] =
+    (...args) => this.deps.common.getSearchChunkMatchContexts(...args);
+
+  getPdfSearchSnippets: CommonPageOperations["getPdfSearchSnippets"] = (
+    ...args
+  ) => this.deps.common.getPdfSearchSnippets(...args);
+
+  findContentInUserLibraryByExternalId: CommonPageOperations["findContentInUserLibraryByExternalId"] =
+    (...args) => this.deps.common.findContentInUserLibraryByExternalId(...args);
+
+  createTagEntity: CommonPageOperations["createTagEntity"] = (...args) =>
+    this.deps.common.createTagEntity(...args);
+
+  upsertExternalTagEntity: CommonPageOperations["upsertExternalTagEntity"] = (
+    ...args
+  ) => this.deps.common.upsertExternalTagEntity(...args);
+
+  deleteTagEntity: CommonPageOperations["deleteTagEntity"] = (...args) =>
+    this.deps.common.deleteTagEntity(...args);
+
+  updateTagEntity: CommonPageOperations["updateTagEntity"] = (...args) =>
+    this.deps.common.updateTagEntity(...args);
+
+  getAutoTaggingRules: CommonPageOperations["getAutoTaggingRules"] = (
+    ...args
+  ) => this.deps.common.getAutoTaggingRules(...args);
+
+  createAutoTaggingRuleEntity: CommonPageOperations["createAutoTaggingRuleEntity"] =
+    (...args) => this.deps.common.createAutoTaggingRuleEntity(...args);
+
+  getOrCreateSpecialTagByType: CommonPageOperations["getOrCreateSpecialTagByType"] =
+    (...args) => this.deps.common.getOrCreateSpecialTagByType(...args);
+
+  addTagRelationship: CommonPageOperations["addTagRelationship"] = (...args) =>
+    this.deps.common.addTagRelationship(...args);
+
+  addTagToContentEntity: CommonPageOperations["addTagToContentEntity"] = (
+    ...args
+  ) => this.deps.common.addTagToContentEntity(...args);
+
+  removeTagFromContentEntity: CommonPageOperations["removeTagFromContentEntity"] =
+    (...args) => this.deps.common.removeTagFromContentEntity(...args);
+
+  saveAnnotationWithRelationships: CommonPageOperations["saveAnnotationWithRelationships"] =
+    (...args) => this.deps.common.saveAnnotationWithRelationships(...args);
+
+  setAnnotationPrivate: CommonPageOperations["setAnnotationPrivate"] = (
+    ...args
+  ) => this.deps.common.setAnnotationPrivate(...args);
+
+  getPageAnnotationsForServiceUser: CommonPageOperations["getPageAnnotationsForServiceUser"] =
+    (...args) => this.deps.common.getPageAnnotationsForServiceUser(...args);
+
+  getReferencesForUserLibraryEntry: CommonPageOperations["getReferencesForUserLibraryEntry"] =
+    (...args) => this.deps.common.getReferencesForUserLibraryEntry(...args);
+
+  getReferencedContentForUserLibraryEntry: CommonPageOperations["getReferencedContentForUserLibraryEntry"] =
+    (...args) =>
+      this.deps.common.getReferencedContentForUserLibraryEntry(...args);
+
+  getAnnotationRelationshipsForContentIds: CommonPageOperations["getAnnotationRelationshipsForContentIds"] =
+    (...args) =>
+      this.deps.common.getAnnotationRelationshipsForContentIds(...args);
+
+  getContentEntityByExternalId: CommonPageOperations["getContentEntityByExternalId"] =
+    (...args) => this.deps.common.getContentEntityByExternalId(...args);
+
+  getContentEntityByUserLibraryId: CommonPageOperations["getContentEntityByUserLibraryId"] =
+    (...args) => this.deps.common.getContentEntityByUserLibraryId(...args);
+
+  getYoutubeTranscriptByExternalId: CommonPageOperations["getYoutubeTranscriptByExternalId"] =
+    (...args) => this.deps.common.getYoutubeTranscriptByExternalId(...args);
+
+  getContentEntitiesByIds: CommonPageOperations["getContentEntitiesByIds"] = (
+    ...args
+  ) => this.deps.common.getContentEntitiesByIds(...args);
+
+  getDirectContentEntitiesByIds: CommonPageOperations["getDirectContentEntitiesByIds"] =
+    (...args) => this.deps.common.getDirectContentEntitiesByIds(...args);
+
+  getTagEntities: CommonPageOperations["getTagEntities"] = (...args) =>
+    this.deps.common.getTagEntities(...args);
+
+  getTagIdsByName: CommonPageOperations["getTagIdsByName"] = (...args) =>
+    this.deps.common.getTagIdsByName(...args);
+
+  getAllTagEntities: CommonPageOperations["getAllTagEntities"] = (...args) =>
+    this.deps.common.getAllTagEntities(...args);
+
+  resolveNamedEntityScopedContentEntityIds: CommonPageOperations["resolveNamedEntityScopedContentEntityIds"] =
+    (...args) =>
+      this.deps.common.resolveNamedEntityScopedContentEntityIds(...args);
+
+  loadDirectSearchAnnotationReferences: CommonPageOperations["loadDirectSearchAnnotationReferences"] =
+    (...args) => this.deps.common.loadDirectSearchAnnotationReferences(...args);
+
+  loadDirectSearchResultNoteReferences: CommonPageOperations["loadDirectSearchResultNoteReferences"] =
+    (...args) => this.deps.common.loadDirectSearchResultNoteReferences(...args);
+
+  loadSearchExtraEntities: CommonPageOperations["loadSearchExtraEntities"] = (
+    ...args
+  ) => this.deps.common.loadSearchExtraEntities(...args);
+
+  lexicalSearch: CommonPageOperations["lexicalSearch"] = (...args) =>
+    this.deps.common.lexicalSearch(...args);
+
+  getScopedNamedEntityIds: CommonPageOperations["getScopedNamedEntityIds"] = (
+    ...args
+  ) => this.deps.common.getScopedNamedEntityIds(...args);
+
+  getNamedEntityQueryCandidates: CommonPageOperations["getNamedEntityQueryCandidates"] =
+    (...args) => this.deps.common.getNamedEntityQueryCandidates(...args);
+
+  hybridSearch: CommonPageOperations["hybridSearch"] = (...args) =>
+    this.deps.common.hybridSearch(...args);
 
   async assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
@@ -196,7 +226,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
     publicWebScope: string;
     userId: string;
   }): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .update({ user_id: params.userId })
       .eq("id", params.contentEntityId)
@@ -212,7 +242,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
   async getContentEntityLifecycleStatus(
     contentEntityId: string,
   ): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("lifecycle_status")
       .eq("id", contentEntityId)
@@ -225,7 +255,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
   async getContentEntityIdentity(
     contentEntityId: string,
   ): Promise<Pick<ContentEntityRow, "id" | "type"> | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type")
       .eq("id", contentEntityId)
@@ -236,7 +266,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
   }
 
   async contentEntityExists(contentEntityId: string): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id")
       .eq("id", contentEntityId)
@@ -249,7 +279,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
   async listContentEntityLookupRows(
     contentEntityIds: string[],
   ): Promise<ContentEntityLookupRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, user_id, external_id")
       .in("id", contentEntityIds);
@@ -258,140 +288,51 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
     return data ?? [];
   }
 
-  async getStoredContentEntity(params: {
+  getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];
     externalId?: string;
-  }): Promise<StoredContentEntityRow | null> {
-    let query = this.db
-      .from("content_entities")
-      .select(
-        "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
-      );
-
-    if (params.contentEntityId) {
-      query = query.eq("id", params.contentEntityId);
-    }
-    if (params.type) query = query.eq("type", params.type);
-    if (params.externalId) {
-      query = query.eq("external_id", params.externalId);
-    }
-
-    const { data, error } = await query.maybeSingle();
-    if (error) throw error;
-    return data;
+  }) {
+    return storedEntities.getStoredContentEntity(this.deps.db, params);
   }
 
-  async loadPdfContentEntity(
-    contentEntityId: string,
-  ): Promise<StoredEntityWithStatus<PdfContentEntity> | null> {
-    const data = await this.getStoredContentEntity({
-      contentEntityId,
-      type: "pdf",
-    });
-    if (!data) return null;
-
-    const metadata = toMetadataObject(data.metadata) as Omit<
-      PdfContentEntity,
-      "id" | "type" | "external_id" | "user_id" | "created_at" | "updated_at"
-    >;
-    return {
-      ...metadata,
-      status: data.lifecycle_status ?? undefined,
-      id: data.id,
-      type: "pdf",
-      external_id: data.external_id ?? undefined,
-      user_id: data.user_id ?? undefined,
-      created_at: Date.parse(data.created_at),
-      updated_at: Date.parse(data.updated_at),
-    };
+  loadPdfContentEntity(contentEntityId: string) {
+    return storedEntities.loadPdfContentEntity(this.deps.db, contentEntityId);
   }
 
-  async loadSharedTwitterContentEntity(
-    externalId: string,
-  ): Promise<StoredEntityWithStatus<TweetContentEntity> | null> {
-    const data = await this.getStoredContentEntity({
+  loadSharedTwitterContentEntity(externalId: string) {
+    return storedEntities.loadSharedTwitterContentEntity(
+      this.deps.db,
       externalId,
-      type: "twitter",
-    });
-    if (!data?.id) return null;
-
-    const metadata = toMetadataObject(data.metadata) as Omit<
-      TweetContentEntity,
-      "id" | "type"
-    >;
-    return {
-      ...metadata,
-      status: data.lifecycle_status ?? undefined,
-      id: data.id,
-      type: "twitter",
-    };
+    );
   }
 
-  async loadStoredQuotedLinkedInPost(
-    contentEntityId?: string,
-  ): Promise<StoredQuotedEntity<LinkedInContentEntity> | null> {
-    const id = contentEntityId?.trim();
-    if (!id) return null;
-
-    const data = await this.getStoredContentEntity({
-      contentEntityId: id,
-      type: "linkedin",
-    });
-    if (!data?.id) return null;
-
-    const metadata = toMetadataObject(data.metadata) as Omit<
-      LinkedInContentEntity,
-      "id" | "type" | "external_id"
-    >;
-    return {
-      ...metadata,
-      status: data.lifecycle_status ?? undefined,
-      id: data.id,
-      external_id: data.external_id,
-      type: "linkedin",
-    };
+  loadStoredQuotedLinkedInPost(contentEntityId?: string) {
+    return storedEntities.loadStoredQuotedLinkedInPost(
+      this.deps.db,
+      contentEntityId,
+    );
   }
 
-  async loadStoredQuotedTweet(
-    contentEntityId?: string,
-  ): Promise<StoredQuotedEntity<TweetContentEntity> | null> {
-    const id = contentEntityId?.trim();
-    if (!id) return null;
-
-    const data = await this.getStoredContentEntity({
-      contentEntityId: id,
-      type: "twitter",
-    });
-    if (!data?.id) return null;
-
-    const metadata = toMetadataObject(data.metadata) as Omit<
-      TweetContentEntity,
-      "id" | "type" | "external_id"
-    >;
-    return {
-      ...metadata,
-      status: data.lifecycle_status ?? undefined,
-      id: data.id,
-      external_id: data.external_id,
-      type: "twitter",
-    };
+  loadStoredQuotedTweet(contentEntityId?: string) {
+    return storedEntities.loadStoredQuotedTweet(this.deps.db, contentEntityId);
   }
 
   async upsertContentEntity(params: {
     row: ContentEntityInsert;
     ignoreDuplicates?: boolean;
   }): Promise<void> {
-    const row = isMetadataRecord(params.row.metadata)
+    const row = isRecord(params.row.metadata)
       ? {
           ...params.row,
-          metadata: (await this.offloadContentBodies(
-            params.row.id,
-            params.row.metadata,
-          )) as Json,
+          metadata: (await offloadContentBodies({
+            contentBodies: this.deps.contentBodies,
+            contentEntityId: params.row.id,
+            metadata: params.row.metadata,
+          })) as Json,
         }
       : params.row;
-    const { error } = await this.db.from("content_entities").upsert(row, {
+    const { error } = await this.deps.db.from("content_entities").upsert(row, {
       onConflict: "id",
       ...(params.ignoreDuplicates ? { ignoreDuplicates: true } : {}),
     });
@@ -403,7 +344,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
     userId: string;
     contentEntityId: string;
   }): Promise<{ id: string; content_id: string } | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_content_entities")
       .select("id, content_id")
       .eq("user_id", params.userId)
@@ -417,7 +358,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
   async listCanonicalSearchChunks(
     contentEntityId: string,
   ): Promise<Array<{ chunk_type: string; text: string }>> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_search_chunks")
       .select("chunk_type, text:chunk_text")
       .eq("content_entity_id", contentEntityId)
@@ -432,7 +373,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
   }
 
   async hasActiveLibraryAutoTaggingRule(userId: string): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_auto_tagging_rules")
       .select("id")
       .eq("user_id", userId)
@@ -443,277 +384,109 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
     return (data?.length ?? 0) > 0;
   }
 
-  async listBulkImportChildStatuses(
-    parentRequestId: string,
-    source: string,
-  ): Promise<
-    Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>
-  > {
-    const { data, error } = await this.db
-      .from("content_processing_requests")
-      .select("fetch_status,overall_status")
-      .eq("parent_request_id", parentRequestId)
-      .eq("source", source);
-
-    if (error) throw error;
-    return data ?? [];
+  listBulkImportChildStatuses(parentRequestId: string, source: string) {
+    return contentProcessingRequests.listBulkImportChildStatuses(
+      this.deps.db,
+      parentRequestId,
+      source,
+    );
   }
 
-  async listClaimableBulkImportItems(params: {
+  listClaimableBulkImportItems(params: {
     sources: string[];
     limit: number;
     parentRequestId?: string;
     staleCutoff: string;
-  }): Promise<QueuedContentProcessingRequestRow[]> {
-    const buildQuery = (status: "queued" | "running", limit: number) => {
-      let query = this.db
-        .from("content_processing_requests")
-        .select("id,parent_request_id,user_id,original_payload")
-        .in("source", params.sources)
-        .eq("overall_status", status)
-        .order("created_at", { ascending: true })
-        .limit(limit);
-
-      if (status === "running") {
-        query = query.or(
-          `fetch_started_at.lt.${params.staleCutoff},fetch_started_at.is.null`,
-        );
-      }
-      if (params.parentRequestId) {
-        query = query.eq("parent_request_id", params.parentRequestId);
-      }
-      return query;
-    };
-
-    const { data: queued, error: queuedError } = await buildQuery(
-      "queued",
-      params.limit,
+  }) {
+    return contentProcessingRequests.listClaimableBulkImportItems(
+      this.deps.db,
+      params,
     );
-    if (queuedError) throw queuedError;
-
-    const remaining = Math.max(params.limit - (queued?.length ?? 0), 0);
-    if (remaining === 0) return queued ?? [];
-
-    const { data: stale, error: staleError } = await buildQuery(
-      "running",
-      remaining,
-    );
-    if (staleError) throw staleError;
-    return [...(queued ?? []), ...(stale ?? [])];
   }
 
-  async claimBulkImportItem(params: {
+  claimBulkImportItem(params: {
     requestId: string;
     userId?: string;
     sources: string[];
     staleCutoff: string;
     patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-  }): Promise<QueuedContentProcessingRequestRow | null> {
-    const applyPatch = () => {
-      const query = this.db
-        .from("content_processing_requests")
-        .update(params.patch)
-        .eq("id", params.requestId)
-        .in("source", params.sources);
-
-      return params.userId === undefined
-        ? query
-        : query.eq("user_id", params.userId);
-    };
-
-    const { data: queued, error: queuedError } = await applyPatch()
-      .eq("overall_status", "queued")
-      .select("id,parent_request_id,user_id,original_payload")
-      .maybeSingle();
-    if (queuedError) throw queuedError;
-    if (queued) return queued;
-
-    const { data, error } = await applyPatch()
-      .eq("overall_status", "running")
-      .or(`fetch_started_at.lt.${params.staleCutoff},fetch_started_at.is.null`)
-      .select("id,parent_request_id,user_id,original_payload")
-      .maybeSingle();
-    if (error) throw error;
-    return data;
+  }) {
+    return contentProcessingRequests.claimBulkImportItem(this.deps.db, params);
   }
 
-  async listMediaTranscriptionRequests(params: {
+  listMediaTranscriptionRequests(params: {
     source: string;
     contentEntityId: string;
     userId?: string;
-  }): Promise<MediaTranscriptionRequestStorageRow[]> {
-    let query = this.db
-      .from("content_processing_requests")
-      .select(
-        "id, source, original_payload, overall_status, enrichment_status, fetch_attempts, created_at",
-      )
-      .eq("source", params.source)
-      .eq("content_entity_id", params.contentEntityId);
-
-    if (params.userId) query = query.eq("user_id", params.userId);
-
-    const { data, error } = await query;
-    if (error) throw error;
-    return data ?? [];
+  }) {
+    return contentProcessingRequests.listMediaTranscriptionRequests(
+      this.deps.db,
+      params,
+    );
   }
 
-  async claimMediaTranscriptionRequest(params: {
+  claimMediaTranscriptionRequest(params: {
     requestId: string;
     overallStatus: string;
     patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
     fetchAttempts: number;
     expectedUpdatedAt?: string;
-  }): Promise<boolean> {
-    let query = this.db
-      .from("content_processing_requests")
-      .update(params.patch)
-      .eq("id", params.requestId)
-      .eq("overall_status", params.overallStatus);
-
-    if (params.expectedUpdatedAt !== undefined) {
-      query = query
-        .eq("updated_at", params.expectedUpdatedAt)
-        .eq("fetch_attempts", params.fetchAttempts);
-    }
-
-    const { data, error } = await query.select("id").maybeSingle();
-    if (error) throw error;
-    return Boolean(data);
+  }) {
+    return contentProcessingRequests.claimMediaTranscriptionRequest(
+      this.deps.db,
+      params,
+    );
   }
 
-  async getLatestPdfIngestionSourcePath(
-    contentEntityId: string,
-  ): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("pdf_ingestion_jobs")
-      .select("source_storage_path")
-      .eq("content_entity_id", contentEntityId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) throw error;
-    return data?.source_storage_path ?? null;
+  getLatestPdfIngestionSourcePath(contentEntityId: string) {
+    return pdfIngestionJobs.getLatestPdfIngestionSourcePath(
+      this.deps.db,
+      contentEntityId,
+    );
   }
 
-  async findActivePdfIngestionJobId(
-    contentEntityId: string,
-  ): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("pdf_ingestion_jobs")
-      .select("id")
-      .eq("content_entity_id", contentEntityId)
-      .in("status", ["pending", "running"])
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) throw error;
-    return data?.id ?? null;
+  findActivePdfIngestionJobId(contentEntityId: string) {
+    return pdfIngestionJobs.findActivePdfIngestionJobId(
+      this.deps.db,
+      contentEntityId,
+    );
   }
 
-  async createPdfIngestionJob(row: PdfIngestionJobInsert): Promise<string> {
-    const { data, error } = await this.db
-      .from("pdf_ingestion_jobs")
-      .insert(row)
-      .select("id")
-      .single();
-
-    if (error) throw error;
-    if (!data?.id) throw new Error("Failed to create PDF ingestion job");
-    return data.id;
+  createPdfIngestionJob(row: PdfIngestionJobInsert) {
+    return pdfIngestionJobs.createPdfIngestionJob(this.deps.db, row);
   }
 
-  async getPdfIngestionIdentity(
-    jobId: string,
-  ): Promise<Pick<
-    PdfIngestionJobRow,
-    "content_entity_id" | "status" | "error_message" | "options"
-  > | null> {
-    const { data, error } = await this.db
-      .from("pdf_ingestion_jobs")
-      .select("content_entity_id, status, error_message, options")
-      .eq("id", jobId)
-      .maybeSingle();
-
-    if (error) throw error;
-    return data;
+  getPdfIngestionIdentity(jobId: string) {
+    return pdfIngestionJobs.getPdfIngestionIdentity(this.deps.db, jobId);
   }
 
-  async getFailureInboxContentEntity(
-    contentEntityId: string,
-  ): Promise<Pick<
-    ContentEntityRow,
-    "id" | "type" | "external_id" | "metadata" | "lifecycle_status"
-  > | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, type, external_id, metadata, lifecycle_status")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-
-    if (error) throw error;
-    return data;
+  getFailureInboxContentEntity(contentEntityId: string) {
+    return failureInbox.getFailureInboxContentEntity(
+      this.deps.db,
+      contentEntityId,
+    );
   }
 
-  async upsertFailureInboxEntry(entry: FailedUrlInboxInsert): Promise<void> {
-    if (entry.user_id) {
-      const { error } = await this.db
-        .from("user_failed_url_inbox")
-        .upsert(entry, { onConflict: "user_id,normalized_url" });
-      if (error) throw error;
-      return;
-    }
-
-    const { data: existing, error: lookupError } = await this.db
-      .from("user_failed_url_inbox")
-      .select("id")
-      .is("user_id", null)
-      .eq("normalized_url", entry.normalized_url)
-      .limit(1)
-      .maybeSingle();
-    if (lookupError) throw lookupError;
-
-    if (existing?.id) {
-      const { user_id: _userId, ...updates } = entry;
-      const { error } = await this.db
-        .from("user_failed_url_inbox")
-        .update(updates)
-        .eq("id", existing.id);
-      if (error) throw error;
-      return;
-    }
-
-    const { error } = await this.db.from("user_failed_url_inbox").insert(entry);
-    if (error) throw error;
+  upsertFailureInboxEntry(entry: FailedUrlInboxInsert) {
+    return failureInbox.upsertFailureInboxEntry(this.deps.db, entry);
   }
 
-  async deleteFailureInboxEntry(params: {
+  deleteFailureInboxEntry(params: {
     normalizedUrl: string;
     userId?: string | null;
-  }): Promise<void> {
-    let query = this.db
-      .from("user_failed_url_inbox")
-      .delete()
-      .eq("normalized_url", params.normalizedUrl);
-
-    if (params.userId) {
-      query = query.or(`user_id.eq.${params.userId},user_id.is.null`);
-    } else {
-      query = query.is("user_id", null);
-    }
-
-    await query;
+  }) {
+    return failureInbox.deleteFailureInboxEntry(this.deps.db, params);
   }
 
   async getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;
   }): Promise<string[]> {
-    const { data: relationshipRows, error: relationshipError } = await this.db
-      .from("content_entities_relationships")
-      .select("target_id")
-      .eq("source_id", params.threadId);
+    const { data: relationshipRows, error: relationshipError } =
+      await this.deps.db
+        .from("content_entities_relationships")
+        .select("target_id")
+        .eq("source_id", params.threadId);
 
     if (relationshipError) {
       throw relationshipError;
@@ -733,7 +506,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
       return [];
     }
 
-    const { data: selectorRows, error: selectorError } = await this.db
+    const { data: selectorRows, error: selectorError } = await this.deps.db
       .from("content_entities")
       .select("id, metadata")
       .in("id", targetIds)
@@ -747,8 +520,7 @@ export class PageInteractionsStorage extends CommonPageInteractionsStorage {
     return (selectorRows ?? [])
       .filter(
         (row) =>
-          isMetadataRecord(row.metadata) &&
-          row.metadata.selector_type === "summary",
+          isRecord(row.metadata) && row.metadata.selector_type === "summary",
       )
       .map((row) => row.id);
   }

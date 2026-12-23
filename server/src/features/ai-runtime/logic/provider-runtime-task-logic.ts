@@ -1,25 +1,31 @@
-import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime";
-import { AIProviderConnectionRequiredError } from "@app/common/features/ai-runtime";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime/services/types";
+import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import {
+  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/model-selection";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/providers";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { BackendServicesModules } from "../../../services/types";
-import { drainAiExecutionStream } from "../services";
+} from "@app/common/features/ai-runtime/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import type { BackendServicesModules } from "../../core/types";
+import { drainAiExecutionStream } from "@app/common/features/ai-runtime/utils/drain-ai-execution-stream";
 import type {
   ProviderRuntimeTaskInput,
   ProviderRuntimeTaskResult,
   ProviderRuntimeTaskWorkflow,
 } from "../types";
 
-export class ProviderRuntimeTaskLogic implements ProviderRuntimeTaskWorkflow {
-  constructor(
-    private readonly deps: {
-      services: Pick<BackendServicesModules, "providerRuntime">;
-    },
-  ) {}
+interface ProviderRuntimeTaskLogicDeps {
+  services: Pick<BackendServicesModules, "providerRuntime">;
+}
+
+export class ProviderRuntimeTaskLogic
+  extends Logic<ProviderRuntimeTaskLogicDeps, Record<string, never>>
+  implements ProviderRuntimeTaskWorkflow
+{
+  constructor(deps: ProviderRuntimeTaskLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   /**
    * Executes an AI feature through the user's connected provider. Connection

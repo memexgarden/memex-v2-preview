@@ -4,7 +4,7 @@ import {
   FileTextIcon,
   GlobeIcon,
   ImageIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import type { IconSource } from "@/features/icons/types";
 import triggerAvatar from "@/files/images/hero-preview/trigger.jpg";
 

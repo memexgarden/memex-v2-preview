@@ -1,19 +1,19 @@
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
-import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
-import { transcriptRefHasSegments } from "@app/common/features/content-bodies/utils";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
+import { extractTwitterVideoMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
+import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import type {
   ContentEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { ReaderSidebarContent } from "../types";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
+import { findCurrentTweetVideoElement } from "@/features/social-media/utils/current-tweet-video";
 import {
   findCurrentSocialPostVideoElement,
   isTranscribedSocialVideoPostType,
-} from "@/features/media-transcription/utils/social-post-video";
+} from "@/features/social-media/utils/social-post-video";
 import type { ReaderSidebarLogicDependencies } from "./reader-sidebar-logic";
 
 export function getFirstVideoTranscript(

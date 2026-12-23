@@ -1,49 +1,53 @@
 export const LAUNCHER_CACHE_DIR = "/app/.memex-programs";
 
+const installLauncher =
+  "pnpm --dir server/launcher install --frozen-lockfile --prod --ignore-workspace";
+
 export const railpackServiceSpecs = {
   setup: {
     railpackConfigPath: "server/services/railway/setup/railpack.json",
+    buildCommand: installLauncher,
     startCommand: "node server/launcher/cli.mjs setup --mode railway",
   },
   db: {
     railpackConfigPath: "server/services/railway/postgres/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install postgres --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install postgres --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh postgres --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   rest: {
     railpackConfigPath: "server/services/railway/rest/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install postgrest --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install postgrest --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh rest --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-gateway": {
     railpackConfigPath: "server/services/railway/rest-gateway/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install caddy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install caddy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh gateway --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   realtime: {
     railpackConfigPath: "server/services/railway/realtime/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install realtime caddy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install realtime caddy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh realtime --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   qdrant: {
     railpackConfigPath: "server/services/railway/qdrant/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install qdrant --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install qdrant --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh qdrant --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "object-storage": {
     railpackConfigPath: "server/services/railway/object-storage/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install versitygw --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install versitygw --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh object-storage --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-caddy": {
     railpackConfigPath:
       "server/services/railway/self-hosted-proxy/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install caddy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install caddy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `/bin/sh server/launcher/exec.sh public-proxy --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   migrate: {
     railpackConfigPath: "server/services/railway/migrate/railpack.json",
-    buildCommand: `node server/launcher/cli.mjs install realtime --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
+    buildCommand: `${installLauncher} && node server/launcher/cli.mjs install realtime --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
     startCommand: `node server/launcher/cli.mjs prepare --mode railway --skip-seed --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-core": {
@@ -89,8 +93,7 @@ export const railpackServiceSpecs = {
   },
   "memex-storage-gateway": {
     railpackConfigPath: "server/services/railway/storage-gateway/railpack.json",
-    buildCommand:
-      "pnpm --dir server/services/railway/storage-gateway install --frozen-lockfile --prod",
+    buildCommand: `${installLauncher} && pnpm --dir server/services/railway/storage-gateway install --frozen-lockfile --prod`,
     startCommand: `/bin/sh server/launcher/exec.sh storage-gateway --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-workers": {
@@ -101,8 +104,7 @@ export const railpackServiceSpecs = {
   },
   "memex-auth": {
     railpackConfigPath: "server/services/railway/auth/railpack.json",
-    buildCommand:
-      "pnpm --dir server/services/railway/auth install --frozen-lockfile --prod",
+    buildCommand: `${installLauncher} && pnpm --dir server/services/railway/auth install --frozen-lockfile --prod`,
     startCommand: `/bin/sh server/launcher/exec.sh auth --mode railway --cache-dir ${LAUNCHER_CACHE_DIR}`,
   },
   "memex-provider-runtime": {

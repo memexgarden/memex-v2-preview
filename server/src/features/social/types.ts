@@ -1,3 +1,6 @@
+import type { SocialAvatarNetwork } from "@app/common/features/social-media/utils/profile-assets";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+
 export type SocialRemoteImageAsset = {
   bytes: Uint8Array;
   contentType: string;
@@ -29,3 +32,34 @@ export interface SocialStorageInterface {
     transform: SocialImageAssetTransform;
   }): Promise<Uint8Array>;
 }
+
+export type SocialProfileAssetOperations = {
+  buildUnavatarUrl: (params: {
+    network: SocialAvatarNetwork;
+    handle: string;
+  }) => string;
+  getSocialAvatarAssetPath: (params: {
+    network: SocialAvatarNetwork;
+    handle: string;
+  }) => string;
+  hasStoredImageAssetPath: (params: {
+    deps: Pick<FunctionHandlerDeps, "services" | "storage">;
+    assetPath: string;
+    contentType?: string;
+  }) => Promise<boolean>;
+  uploadRemoteProfileImageAssetFromSources: (params: {
+    deps: Pick<FunctionHandlerDeps, "services" | "storage">;
+    sourceUrls: Array<string | undefined>;
+    assetPath: string;
+    processing?: SocialImageAssetProcessing;
+  }) => Promise<{
+    bytes: Uint8Array;
+    contentType: string;
+    sourceUrl: string;
+  }>;
+};
+
+export type SocialImageAssetProcessing = {
+  format: "webp";
+  transform?: SocialImageAssetTransform;
+};

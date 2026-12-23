@@ -1,17 +1,17 @@
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { SearchResultEntity } from "../search-container/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import { IconSource } from "@/features/icons/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchSnippet } from "../search-container/logic";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { SocialAuthorHeader } from "./social-author-header";
 const MAX_VISIBLE_MATCH_SNIPPETS = 3;
 const mergeSnippetTimestampsFromChunkMatches = (params: {

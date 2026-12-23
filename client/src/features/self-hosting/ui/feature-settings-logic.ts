@@ -2,20 +2,19 @@ import { Effect } from "effect";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/contracts";
+import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/types";
 import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,
-} from "@app/common/features/self-hosting/feature-settings";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+} from "@app/common/features/self-hosting/utils/feature-settings";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../services/types";
-import type { FeatureSettingsReader } from "../types";
+import type { AdminActionMessage, FeatureSettingsReader } from "../types";
 import type { ProviderCredentialsActions } from "./provider-credentials-dialog";
-import type { AdminActionMessage } from "./self-hosting-admin-logic";
 import { SIGN_UP_PROVIDERS, type SignUpProvider } from "./sign-up-providers";
 import { verifyProviderCredentialsEffect } from "./verify-provider-credentials";
 
@@ -74,7 +73,7 @@ export class FeatureSettingsLogic
     Dependencies,
     State,
     never,
-    { confirmation: ConfirmationDialogLogic }
+    { confirmation: ConfirmationDialogPlugin }
   >
   implements ProviderCredentialsActions
 {
@@ -84,7 +83,7 @@ export class FeatureSettingsLogic
   constructor(deps: Dependencies) {
     super({
       deps,
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
       initialState: {
         ...cachedFeatures(deps.features, deps.initialInputs.publicOrigin),
         error: null,

@@ -1,4 +1,5 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
   SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY,
@@ -8,63 +9,27 @@ import {
   type SaveContentBatchOutput,
   type SaveContentBatchResult,
   type SaveContentItemInput,
-  type SaveContentOutput,
   type SaveContentReceiptOutput,
 } from "../utils/save-content-entity-shared";
-import { assertQueuedSaveContentPayload } from "../utils/assert-queued-save-content-payload";
+import { assertQueuedSaveContentPayload } from "~/features/core/utils/assert-queued-save-content-payload";
 import { assertReceiptModeCanRun } from "../utils/assert-receipt-mode-can-run";
 import { claimQueuedSaveContentBulkImportItem } from "../utils/claim-queued-save-content-bulk-import-item";
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
-import type { SaveContentEntityWithProcessingRequestOperation } from "../utils/save-content-workflow-ports";
 import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save-task";
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
 import { triggerSaveContentBulkImportRunnerBestEffort } from "../utils/trigger-save-content-bulk-import-runner-best-effort";
-import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
+import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
-  createContentProcessingRequest,
-  createQueuedContentProcessingChild,
-  failCurrentContentProcessingStage,
-  markContentProcessingPipelineCompleted,
-  patchContentProcessingResult,
-} from "../../content-processing/logic/processing-requests";
-
-type ProcessingOperation<Operation extends (input: never) => unknown> = (
-  input: Omit<Parameters<Operation>[0], "deps">,
-) => ReturnType<Operation>;
-
-export type SaveBatchProcessingOperations = {
-  createRequest: ProcessingOperation<typeof createContentProcessingRequest>;
-  createQueuedChild: ProcessingOperation<
-    typeof createQueuedContentProcessingChild
-  >;
-  completePipeline: ProcessingOperation<
-    typeof markContentProcessingPipelineCompleted
-  >;
-  patchResult: ProcessingOperation<typeof patchContentProcessingResult>;
-  failStage: ProcessingOperation<typeof failCurrentContentProcessingStage>;
-};
-
-type QueueRuntime = Pick<
+  SaveContentEntityWithProcessingRequestOperation,
+  SaveBatchProcessingOperation,
   SaveBatchProcessingOperations,
-  "createRequest" | "createQueuedChild" | "patchResult"
-> & {
-  userId: FunctionHandlerDeps["userId"];
-};
-
-type SaveBatchItem = (
-  payload: SaveContentItemInput,
-) => Promise<Pick<SaveContentOutput, "entity" | "isNew">>;
-type SaveQueuedItem = (
-  input: Omit<
-    Parameters<SaveContentEntityWithProcessingRequestOperation>[0],
-    "deps"
-  > & {
-    userId: FunctionHandlerDeps["userId"];
-  },
-) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
+  SaveBatchQueueRuntime,
+  SaveBatchItem,
+  SaveQueuedItem,
+} from "./types";
 
 function getErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") {
@@ -75,20 +40,25 @@ function getErrorCode(error: unknown): string | undefined {
   return typeof errorCode === "string" ? errorCode : undefined;
 }
 
-export class SaveContentBatchLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "saveContentBulkImportRunner" | "logger" | "edgeRuntime"
-      >;
-    },
-  ) {}
+type SaveContentBatchLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "saveContentBulkImportRunner" | "logger" | "edgeRuntime"
+  >;
+};
+
+export class SaveContentBatchLogic extends Logic<
+  SaveContentBatchLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentBatchLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveContentEntityBatch(
     payload: SaveContentBatchInput,
-    runtime: QueueRuntime,
+    runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
   ): Promise<SaveContentBatchOutput> {
     if (shouldQueueSaveContentBatch(payload)) {
@@ -122,7 +92,7 @@ export class SaveContentBatchLogic {
 
   private async queueSaveContentBulkImportBatch(
     payload: SaveContentBatchInput,
-    runtime: QueueRuntime,
+    runtime: SaveBatchQueueRuntime,
   ): Promise<SaveContentBatchOutput> {
     const parentRequest = await runtime.createRequest({
       payload,

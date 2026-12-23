@@ -1,12 +1,15 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   normalizeNamedEntityText,
-  type NamedEntityFilterCursor,
   type NamedEntityFilterOption,
   type NamedEntityFilterOptionsPage,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
-import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
-import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
+import type { SearchNamedEntityFilterOptionsParams } from "../types";
+import type {
+  NamedEntitiesStorageInterface,
+  QdrantNamedEntitiesStorageInterface,
+} from "../storage/types";
 
 const VALID_KINDS = new Set<NamedEntityKind>([
   "person",
@@ -21,26 +24,24 @@ const VALID_KINDS = new Set<NamedEntityKind>([
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
-export interface SearchNamedEntityFilterOptionsParams {
-  userId: string;
-  query?: string;
-  limit?: number;
-  cursor?: NamedEntityFilterCursor;
+interface SearchNamedEntityFilterOptionsLogicProps {
+  namedEntities: Pick<
+    NamedEntitiesStorageInterface,
+    "getUserNamedEntityIds" | "getFilterOptions"
+  >;
+  qdrantNamedEntities?: Pick<
+    QdrantNamedEntitiesStorageInterface,
+    "matchFilterQuery"
+  >;
 }
 
-export class SearchNamedEntityFilterOptionsLogic {
-  constructor(
-    private readonly deps: {
-      namedEntities: Pick<
-        NamedEntitiesStorageInterface,
-        "getUserNamedEntityIds" | "getFilterOptions"
-      >;
-      qdrantNamedEntities?: Pick<
-        QdrantNamedEntitiesStorageInterface,
-        "matchFilterQuery"
-      >;
-    },
-  ) {}
+export class SearchNamedEntityFilterOptionsLogic extends Logic<
+  SearchNamedEntityFilterOptionsLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: SearchNamedEntityFilterOptionsLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(
     params: SearchNamedEntityFilterOptionsParams,

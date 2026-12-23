@@ -20,7 +20,7 @@ export type PostgresNotificationClientFactory = (config: {
   application_name: string;
 }) => PostgresNotificationClient;
 
-export interface NamedEntityIndexingServiceInterface {
+interface NamedEntityIndexingServiceInterface {
   subscribe(params: {
     channel: string;
     applicationName: string;
@@ -35,8 +35,10 @@ export class PostgresNamedEntityIndexingService implements NamedEntityIndexingSe
   private readonly clients = new Set<PostgresNotificationClient>();
 
   constructor(
-    private readonly createClient: PostgresNotificationClientFactory,
-    private readonly connectionString?: string,
+    private readonly deps: {
+      createClient: PostgresNotificationClientFactory;
+      connectionString?: string;
+    },
   ) {}
 
   async subscribe(params: {
@@ -46,8 +48,8 @@ export class PostgresNamedEntityIndexingService implements NamedEntityIndexingSe
     onError: (error: Error) => void;
     onEnd: () => void;
   }): Promise<void> {
-    const client = this.createClient({
-      connectionString: this.connectionString,
+    const client = this.deps.createClient({
+      connectionString: this.deps.connectionString,
       application_name: params.applicationName,
     });
     client.on("error", params.onError);

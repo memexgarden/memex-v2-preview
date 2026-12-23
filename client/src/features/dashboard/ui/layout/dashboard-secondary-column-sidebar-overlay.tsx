@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import { ContextSidebarShell } from "@/features/context-sidebar/ui";
-import type { ColumnType } from "../dashboard-logic";
+import { ContextSidebarShell } from "@/features/core/ui/components/context-sidebar";
+import type { ColumnType } from "../../utils/dashboard-persisted-layout";
 
 export function DashboardSecondaryColumnSidebarOverlay(props: {
   type: ColumnType;

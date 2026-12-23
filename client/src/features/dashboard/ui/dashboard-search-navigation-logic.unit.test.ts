@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   DashboardSearchNavigationLogic,
   type DashboardSearchNavigationDeps,

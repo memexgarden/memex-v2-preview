@@ -1,24 +1,12 @@
-export type SaveContentBulkImportQueuedItem = {
-  id: string;
-  parent_request_id: string | null;
-};
-
-export type SaveContentBulkImportItemOutcome = {
-  ok: true;
-  claimed?: boolean;
-  failed?: boolean;
-};
-
-export interface SaveContentBulkImportWorkerServiceInterface {
-  invokeQueuedItem(input: {
-    item: SaveContentBulkImportQueuedItem;
-    staleAfterMinutes: number;
-  }): Promise<SaveContentBulkImportItemOutcome>;
-}
+import type {
+  SaveContentBulkImportItemOutcome,
+  SaveContentBulkImportQueuedItem,
+  SaveContentBulkImportWorkerServiceInterface,
+} from "./types";
 
 export class SaveContentBulkImportWorkerService implements SaveContentBulkImportWorkerServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       functionUrl: string;
       serviceRoleKey: string;
       workerServiceToken: string;
@@ -30,13 +18,13 @@ export class SaveContentBulkImportWorkerService implements SaveContentBulkImport
     item: SaveContentBulkImportQueuedItem;
     staleAfterMinutes: number;
   }): Promise<SaveContentBulkImportItemOutcome> {
-    const response = await this.config.fetch(this.config.functionUrl, {
+    const response = await this.deps.fetch(this.deps.functionUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-memex-key": this.config.serviceRoleKey,
-        Authorization: `Bearer ${this.config.serviceRoleKey}`,
-        "x-background-worker-token": this.config.workerServiceToken,
+        "x-memex-key": this.deps.serviceRoleKey,
+        Authorization: `Bearer ${this.deps.serviceRoleKey}`,
+        "x-background-worker-token": this.deps.workerServiceToken,
       },
       body: JSON.stringify({
         action: "processQueuedSaveContentBulkImportItem",

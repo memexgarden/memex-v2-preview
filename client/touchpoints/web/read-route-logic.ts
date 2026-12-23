@@ -2,14 +2,14 @@ import type { NavigateFunction } from "react-router-dom";
 import {
   buildSharedReadPath,
   type SharedLinkUrlMode,
-} from "@app/common/features/sharing/shared-link-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
 import { ANONYMOUS_LANDING_DEMO_QUERY_PARAM } from "@app/common/features/demo-mode/types";
 import {
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
 } from "./website/features/landing-demo-toast/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
   resolveReadRouteTarget,
   type ReadRouteResolution,

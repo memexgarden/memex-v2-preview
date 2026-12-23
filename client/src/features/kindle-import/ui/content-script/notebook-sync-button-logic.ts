@@ -1,7 +1,7 @@
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { KindleImportStatus } from "@app/common/features/books/kindle-import";
+import type { KindleImportStatus } from "@app/common/features/books/types";
 import { forceKindleImportSync } from "../start-login-flow";
 import type { KindleNotebookSyncButtonProps } from "./notebook-sync-button";
 
@@ -9,7 +9,7 @@ const KINDLE_NOTEBOOK_LOGO_SELECTOR = 'img[alt="Kindle"]';
 const SYNC_BUTTON_HOST_ID = "memex-kindle-notebook-sync-button-host";
 const SYNC_BUTTON_CONTAINER_ID = "memex-kindle-notebook-sync-button-container";
 
-export interface KindleNotebookSyncButtonLogicState {
+export interface NotebookSyncButtonLogicState {
   shadowRoot: ShadowRoot | null;
   lastSyncAt: string | null;
   syncStatus: KindleImportStatus;
@@ -17,7 +17,7 @@ export interface KindleNotebookSyncButtonLogicState {
   requestSyncError: string | null;
 }
 
-export class KindleNotebookSyncButtonLogic extends Logic<
+export class NotebookSyncButtonLogic extends Logic<
   Pick<
     KindleNotebookSyncButtonProps & {
       browserWindow: Pick<typeof globalThis, "MutationObserver">;
@@ -33,7 +33,7 @@ export class KindleNotebookSyncButtonLogic extends Logic<
       "bgModules" | "browserWindow" | "document"
     >;
   },
-  KindleNotebookSyncButtonLogicState
+  NotebookSyncButtonLogicState
 > {
   private observer: MutationObserver | null = null;
 
@@ -149,6 +149,7 @@ export class KindleNotebookSyncButtonLogic extends Logic<
         bridgeService: this.currentInputs.bridgeService,
         marketplaceDomain: this.currentInputs.marketplaceDomain,
       }).catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so its failure is reported after cleanup.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

@@ -3,7 +3,6 @@ import { Kbd, KbdGroup } from "@/features/core/ui/coss/kbd";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
 import { KeyDisplayLogic } from "./logic";
-export { Kbd, KbdGroup } from "@/features/core/ui/coss/kbd";
 export interface KeyDisplayProps {
   keys: string[];
   className?: string;

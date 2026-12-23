@@ -44,8 +44,8 @@ testids, link behaviour and action semantics; never nest buttons.
   [the template's page rules](../agents/ui-components.md#pages-and-checks) say.
 - Never use `useState` in `index.tsx` or presentational components. State and logic always belong in the Logic file.
 - Use this example as the default reference for the render and UI Logic split:
-  [template-component-logic.ts](../../client/src/features/in-page-ui/ui/template-component/template-component-logic.ts)
-  [index.tsx](../../client/src/features/in-page-ui/ui/template-component/index.tsx)
+  [server-update-notice-logic.ts](../../client/src/features/self-hosting/ui/server-update-notice-logic.ts)
+  [server-update-notice.tsx](../../client/src/features/self-hosting/ui/server-update-notice.tsx)
 - For broader dependency rules, also check [Architecture](../agents/code-architecture.md).
 
 ## Logic ownership
@@ -76,7 +76,7 @@ to every component.
 
 Injected UI renders in a shadow root. Mount it through the shared shadow-DOM
 mount, which calls `attachUiStylesToShadowRoot` from
-`client/src/features/ui-theme/shadow-root-styles.ts`; content-viewer iframes use
+`client/src/features/ui-theme/utils/shadow-root-styles.ts`; content-viewer iframes use
 `attachUiStylesToDocument`. Do not add a separate stylesheet to a shadow root.
 That call applies the foundation sheet and every chunk utility sheet that has
 registered, including sheets of lazy chunks that load later.
@@ -105,7 +105,7 @@ How a chunk's sheet is delivered depends on the `BUILD_TARGET`, mapped in
   shadow roots on a host page, where no link reaches them. The sheet goes
   through the shadow-root transform and is appended to the chunk's code as a
   registration (`Symbol.for('memex.uiChunkSheets')`).
-  `ui-theme/shadow-root-styles.ts` applies every registered sheet to every
+  `ui-theme/utils/shadow-root-styles.ts` applies every registered sheet to every
   styled shadow root and document, including roots created before a lazy chunk
   loaded. The build must contain `shadow-root-styles.ts` for the sheets to be
   embedded.
@@ -180,7 +180,7 @@ The non-visual FullScreenOverlay registry lives in
 `client/src/features/global-ui-state/ui/full-screen-overlay/`. Keep registry
 close dispatch in the owner when rendering Dialog/Sheet/Drawer directly.
 
-Each UI Logic creates a fresh `ConfirmationDialogLogic` through its plugins
+Each UI Logic creates a fresh `ConfirmationDialogPlugin` through its plugins
 factory; subscribe with `useLogicState`, mount exactly one `ConfirmationDialog`
 and await `request(message): Promise<boolean>` instead of `window.confirm` or
 `window.alert`. Replacement, cancellation, dismissal, unmount and cleanup resolve

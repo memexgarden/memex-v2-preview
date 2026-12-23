@@ -1,12 +1,81 @@
-import type { Content, JSONContent } from "@tiptap/react";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { TaskState } from "@app/common/features/core/logic/logic";
+import type { Content, Editor, JSONContent } from "@tiptap/react";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
 } from "@/features/dashboard/types";
 import type { MemexReferenceActivation } from "./ui/contexts";
-import type { AddMentionOptions, MemexEditorLogicProps } from "./logic";
-import type { MemexReferenceStorageAttrs } from "./reference-utils";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { EditorCommandActions } from "./utils/editor-command-runner";
+import type { MemexReferenceStorageAttrs } from "./utils/reference-storage";
+
+export type MemexEditorDependencies = Pick<
+  ExtUIContextType,
+  "services" | "globalLogic" | "bgModules" | "storage"
+>;
+
+/** The runtime fields other than `events` are read live from the deps. */
+export interface MemexEditorLogicProps extends Pick<
+  ExtUIContextType,
+  "events"
+> {
+  commandActions: EditorCommandActions;
+  onConfirm: (options?: EditorConfirmEditOptions) => void;
+  onCancel: () => void;
+  content?: Content;
+  editorId: string;
+  type?: "user" | "assistant";
+  editable?: boolean;
+  onFocus?: () => void;
+  onEditorReady?: (editor: Editor) => void;
+  contentEntityResolver?: MemexContentEntityResolver;
+  onContentChanged?: (content: JSONContent) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  /** Focuses the document once the editor is ready. */
+  focusWhenReady?: boolean;
+  /** `focusWhenReady` only while nothing else on the page has focus. */
+  keepOtherFocus?: boolean;
+  placeholder?: string;
+  showPlaceholderWhenReadOnly?: boolean;
+  className?: string;
+  context?: "notes" | "agent-chat";
+  currentContentEntityId?: string;
+  editorState?: "default" | "search";
+  isStreaming?: boolean;
+  highlightQuery?: string;
+  referenceResolutionState?: "loading" | "settled";
+  assetUserId?: string;
+  onReferenceSearchStateChange?: (
+    request: ExternalReferenceSearchRequest | null,
+  ) => void;
+  onInitialDisplayReady?: () => void;
+}
+
+export type AddMentionOptions = {
+  replaceEmptyEditor?: boolean;
+  appendIfNotEditable?: boolean;
+};
+
+/** Where an open suggestion popup shows, and what the user typed for it. */
+export type EditorPopupState = {
+  isActive: boolean;
+  query: string;
+  position: { x: number; y: number };
+} | null;
+
+/** The state of the editor Logic that the component reads. */
+export interface MemexEditorState {
+  bootstrapEditorState: TaskState;
+  bootstrapEditorError: string | null;
+  isEditorReady: boolean;
+  pendingEdits: boolean;
+  initialContent?: Content;
+  mentionState: EditorPopupState;
+  tagPickerState: EditorPopupState;
+  isInitialCommandBootstrapComplete: boolean;
+  isInitialDocumentPaintReady: boolean;
+}
 
 export interface MemexEditorProps extends Omit<
   MemexEditorLogicProps,
@@ -64,6 +133,10 @@ export interface ExternalReferenceSearchRequest {
   onClose: () => void;
 }
 
-export type { MemexEditorWithRuntimeProps } from "./ui";
-export type { MemexEditorContext } from "./ui/contexts";
+export type {
+  MemexEditorContext,
+  MemexReferenceEmbedModeContext,
+} from "./ui/contexts";
 export type { MemexStaticContentProps } from "./ui/static-content";
+export type BuildReferenceRuntime =
+  typeof import("./utils/reference-utils").buildReferenceRuntime;
