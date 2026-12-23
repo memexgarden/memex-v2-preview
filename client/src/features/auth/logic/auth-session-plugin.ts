@@ -8,6 +8,8 @@ export class AuthSessionPlugin extends LogicPlugin<
   NoDeps,
   Record<string, never>
 > {
+  private account = new AbortController();
+  private readonly profileReads = new Map<string | null, AbortController>();
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private isInitialReadCompleted = false;
   private linkRun: Promise<void> | null = null;
@@ -20,8 +22,46 @@ export class AuthSessionPlugin extends LogicPlugin<
     return this.currentAuthUser;
   }
 
+  get accountSignal(): AbortSignal {
+    return this.account.signal;
+  }
+
+  /**
+   * For profile reads of one account. It aborts when the session gets another
+   * account, not when the session confirms this one.
+   */
+  profileSignal(userId: string | null): AbortSignal {
+    let read = this.profileReads.get(userId);
+    if (!read) {
+      read = new AbortController();
+      this.profileReads.set(userId, read);
+    }
+    return read.signal;
+  }
+
+  private invalidateReads(nextUserId?: string | null): void {
+    this.account.abort();
+    this.account = new AbortController();
+    for (const [userId, read] of this.profileReads) {
+      if (userId === nextUserId) continue;
+      this.profileReads.delete(userId);
+      read.abort();
+    }
+  }
+
   setAuthUser(authUser: AuthUser | null): void {
+    if (
+      this.currentAuthUser === undefined ||
+      this.currentAuthUser?.uid !== authUser?.uid
+    ) {
+      this.invalidateReads(authUser?.uid ?? null);
+    }
     this.currentAuthUser = authUser;
+  }
+
+  /** A failed read is no account change, so profile reads continue. */
+  failInitialRead(): void {
+    this.currentAuthUser = null;
   }
 
   get hasCompletedInitialRead(): boolean {
@@ -39,5 +79,12 @@ export class AuthSessionPlugin extends LogicPlugin<
 
   setInitialLinkRun(linkRun: Promise<void>): void {
     this.linkRun = linkRun;
+  }
+
+  reset(): void {
+    this.invalidateReads();
+    this.currentAuthUser = undefined;
+    this.isInitialReadCompleted = false;
+    this.linkRun = null;
   }
 }
