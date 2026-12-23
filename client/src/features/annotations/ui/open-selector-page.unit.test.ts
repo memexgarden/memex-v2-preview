@@ -1,81 +1,116 @@
-// @vitest-environment jsdom
-import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { setupLogicTest } from "@/features/core/tests/full-application";
-import {
-  createHighlightAnchoringFixture,
-  createTestSelector,
-  OTHER_PAGE,
-} from "./test-highlight-anchoring";
+import { MEMEX_EXTENSION_COMMAND_READY_ELEMENT_ID } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
+import { openSelectorPage } from "./open-selector-page";
+import { createTestSelector } from "./test-highlight-anchoring";
 
-const text = createTestSelector("other-text", {
-  target_id: OTHER_PAGE.id,
-  external_id: OTHER_PAGE.external_id,
-});
+const MESSAGE = "Could not open the page of the highlight.";
+const CONTEXT = "annotations:open-page-and-scroll-to-selector";
 
-const pageError = new Error("The page request failed");
-const reportOf = (error: Error) => ({
-  type: "captureError",
-  error,
-  options: {
-    context: "annotations:open-page-and-scroll-to-selector",
-    errorClass: "yellow",
-  },
-});
-const PAGE_MESSAGE = {
-  type: "showError",
-  errorCategory: "red",
-  message: "Could not open the page of the highlight.",
-};
-
-async function setup(options: { isWebApp: boolean; isBridgeReady: boolean }) {
-  const { createLogic, ...fixture } = createHighlightAnchoringFixture({
-    entities: [text],
-    isWebApp: options.isWebApp,
-    overrides: {
-      webExtension: {
-        isCommandBridgeReady: () => options.isBridgeReady,
-        sendCommandBridgeMessage: () =>
-          Effect.succeed({ status: "error", message: "No tab" } as never),
-      },
-      pageInteractions: {
-        updateSelector: async () => undefined as never,
-        openPageAndScrollToSelector: async () => {
-          throw pageError;
-        },
-        getContentEntities: async () => {
-          throw pageError;
-        },
-      },
-    },
+/** Opens a highlight whose page is not cached, with the real app and database. */
+async function setup(options: { isWebApp: boolean }) {
+  const app = await setupSharedReadApp();
+  const { globalLogic, bgModules, uiServices } = app;
+  const shown: string[] = [];
+  globalLogic.events.listen((event) => {
+    if (event.type === "showError") shown.push(event.message);
   });
-  const { logic } = await setupLogicTest({}, createLogic);
-  return { logic, ...fixture };
+  const openedUrls: string[] = [];
+  const pageId = crypto.randomUUID();
+  app.capturedErrors.length = 0;
+  const open = () =>
+    openSelectorPage({
+      deps: {
+        browser: { openInNewTab: (url) => void openedUrls.push(url) },
+        buildFlags: { isWebApp: options.isWebApp },
+        errorHandling: bgModules.errorHandling,
+        events: globalLogic.events,
+        pageInteractions: bgModules.pageInteractions,
+        runtimeConfig: createAppRuntimeConfig(),
+        services: { logger: uiServices.logger },
+        webExtension: new WebExtensionService({
+          runtime: app.webExtAPIs.runtime,
+          windowObject: window,
+        }),
+      },
+      getContentEntities: () => globalLogic.state.contentEntities,
+      selector: createTestSelector(crypto.randomUUID(), { target_id: pageId }),
+      signal: new AbortController().signal,
+    });
+  return {
+    ...app,
+    open,
+    pageId,
+    shown,
+    openedUrls,
+    captured: () =>
+      app.capturedErrors.flatMap((event) =>
+        event.type === "captureError"
+          ? [
+              {
+                context: event.options?.context,
+                message: (event.error as Error).message,
+              },
+            ]
+          : [],
+      ),
+  };
 }
 
 describe("the page of a highlight that does not open", () => {
-  it.each([
-    { name: "in the extension", isWebApp: false },
-    { name: "in the web app without the extension", isWebApp: true },
-  ])("shows and captures the error $name", async ({ isWebApp }) => {
-    const test = await setup({ isWebApp, isBridgeReady: false });
+  it("shows and captures the error in the extension", async () => {
+    const app = await setup({ isWebApp: false });
 
-    await test.logic.anchorAndScrollToSelector(text.id);
+    await app.open();
 
-    expect(test.reports).toEqual([reportOf(pageError)]);
-    expect(test.events).toEqual([PAGE_MESSAGE]);
-    expect(test.browser.openedUrls).toEqual([]);
-  });
+    expect(app.shown).toEqual([MESSAGE]);
+    expect(app.captured()).toEqual([
+      {
+        context: CONTEXT,
+        message: `Content entity not found for contentId: ${app.pageId}`,
+      },
+    ]);
+    expect(app.openedUrls).toEqual([]);
+  }, 30_000);
+
+  it("shows and captures the error in the web app without the extension", async () => {
+    const app = await setup({ isWebApp: true });
+    const read = app.holdNext("get_content_entities");
+
+    const opening = app.open();
+    await read.reached;
+    read.fail(new Error("The page request failed"));
+    await opening;
+
+    expect(app.shown).toEqual([MESSAGE]);
+    expect(app.captured()).toEqual([
+      {
+        context: CONTEXT,
+        message: expect.stringContaining("The page request failed"),
+      },
+    ]);
+    expect(app.openedUrls).toEqual([]);
+  }, 30_000);
 
   it("shows and captures the error of the link that replaces the extension", async () => {
-    const test = await setup({ isWebApp: true, isBridgeReady: true });
+    const app = await setup({ isWebApp: true });
+    // The page says that the extension is ready, but nothing answers there.
+    const ready = document.createElement("meta");
+    ready.id = MEMEX_EXTENSION_COMMAND_READY_ELEMENT_ID;
+    document.head.append(ready);
+    const read = app.holdNext("get_content_entities");
 
-    await test.logic.anchorAndScrollToSelector(text.id);
+    await app.open();
+    await read.reached;
+    read.fail(new Error("The page request failed"));
 
-    await vi.waitFor(() => expect(test.events).toEqual([PAGE_MESSAGE]));
-    expect(test.reports).toEqual([
-      reportOf(new Error("No tab")),
-      reportOf(pageError),
+    await vi.waitFor(() => expect(app.shown).toEqual([MESSAGE]));
+    expect(app.captured().map(({ context }) => context)).toEqual([
+      CONTEXT,
+      CONTEXT,
     ]);
-  });
+    expect(app.captured()[1].message).toContain("The page request failed");
+  }, 30_000);
 });
