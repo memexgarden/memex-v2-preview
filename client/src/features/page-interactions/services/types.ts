@@ -94,7 +94,7 @@ export interface ContentChangesRealtimeServiceInterface {
   start(params: {
     userId: string;
     onUpdate(update: ContentChangesRealtimeUpdate): void;
-    onJoin(
+    runSubscriptionTask(
       work: Effect.Effect<void, unknown>,
       onFailure: (error: unknown) => void,
     ): () => void;
