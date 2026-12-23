@@ -33,6 +33,8 @@ export type FunctionHandlerOptions = {
   };
   oauthExposure?: "auto" | false;
   skipBodyParsing?: boolean;
+  /** Overrides whether caller disconnect cancels the handler Effect (Rule W keeps writes running by default). */
+  cancelOnDisconnect?: boolean;
   cors?: {
     allowedOrigins: string[];
     allowCredentials?: boolean;

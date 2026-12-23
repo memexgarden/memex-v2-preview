@@ -49,9 +49,13 @@ describe("OnboardingBackgroundLogic progress", () => {
         expect.any(String),
       );
       expect(context.user.onboardingPath).toEqual(path);
-      expect(context.updateCachedPath).toHaveBeenCalledWith(path);
+      expect(context.updateCachedPath).toHaveBeenCalledWith(path, USER_ID);
       expect(context.emitted).toEqual([
-        { type: "onboardingPathChanged", onboardingPath: path },
+        {
+          type: "onboardingPathChanged",
+          onboardingPath: path,
+          userId: USER_ID,
+        },
       ]);
     },
   );
