@@ -1,4 +1,7 @@
-// Remote errors may echo query text or credentials. Keep errors safe for worker logs.
+/**
+ * The default message has no remote text, because that text can echo query
+ * text or credentials. A caller that passes a message decides what it shows.
+ */
 export class QdrantHttpError extends Error {
   constructor(
     method: string,

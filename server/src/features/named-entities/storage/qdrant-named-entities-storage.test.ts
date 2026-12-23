@@ -1,18 +1,19 @@
 import { describe, expect, test } from "vitest";
+import {
+  createExternalHttpReplay,
+  type ExternalHttpCapture,
+} from "../../core/tests/external-http-replay";
+import collectionRace from "./test-fixtures/qdrant-collection-race.json";
 import { QdrantNamedEntitiesStorage } from "./qdrant-named-entities-storage";
 
 type Reply = { status?: number; body: unknown };
 type Request = { method: string; path: string; body?: any };
 
-const shards = (state: string): Reply => ({
-  body: {
-    result: {
-      shard_count: 1,
-      local_shards: [{ shard_id: 0, state }],
-      remote_shards: [],
-    },
-  },
-});
+const activeShard = {
+  shard_count: 1,
+  local_shards: [{ shard_id: 0, state: "Active" }],
+  remote_shards: [],
+};
 
 /** A Qdrant server that already holds the collection with every index. */
 function createStorage(params: {
@@ -45,17 +46,18 @@ function createStorage(params: {
         ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
       };
       requests.push(request);
-      const reply = params.reply?.(request) ??
-        (request.path === "/cluster" ? shards("Active") : undefined) ?? {
-          body: {
-            result:
-              request.path === "/exists"
-                ? { exists: params.exists ?? true }
+      const reply = params.reply?.(request) ?? {
+        body: {
+          result:
+            request.path === "/exists"
+              ? { exists: params.exists ?? true }
+              : request.path === "/cluster"
+                ? activeShard
                 : request.method === "GET"
                   ? collection
                   : {},
-          },
-        };
+        },
+      };
       return Response.json(reply.body, { status: reply.status ?? 200 });
     },
   });
@@ -142,27 +144,31 @@ describe("collection setup", () => {
   });
 
   test("uses the collection that another process created first", async () => {
-    const states = ["Initializing", "Active"];
-    const { storage, requests } = createStorage({
-      exists: false,
-      reply: ({ method, path }) => {
-        if (method === "PUT" && path === "")
-          return { status: 409, body: { status: { error: "exists" } } };
-        if (path === "/cluster") return shards(states.shift()!);
-        // Qdrant answers a read with 500 until the shard is active.
-        if (method === "GET" && path === "" && states.length)
-          return { status: 500, body: { status: { error: "no shard" } } };
-        return undefined;
-      },
+    // The caller that lost the creation, recorded from Qdrant 1.20.2.
+    const replay = createExternalHttpReplay(
+      collectionRace as ExternalHttpCapture[],
+    );
+    const storage = new QdrantNamedEntitiesStorage({
+      endpoint: "http://127.0.0.1:7683",
+      apiKey: "secret",
+      collection: "named_entity_aliases",
+      memoryMode: "",
+      fetchImpl: replay.fetch,
     });
     await storage.ensureCollection();
-    expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
-      "GET /exists",
-      "PUT ",
-      "GET /cluster",
-      "GET /cluster",
-      "GET ",
+    await storage.upsertAliases([
+      {
+        id: "0b7e5c1e-6a3e-4a53-9d0b-1f0c4b1f7a01",
+        namedEntityId: "5d2f0c9a-2f4b-4a0e-8a53-7c0f5e0d9b02",
+        alias: "Qdrant",
+        normalizedAlias: "",
+        kind: "organization",
+        extractionCertainty: "certain",
+        isPrimary: true,
+      },
     ]);
+    expect(await storage.countPoints()).toBe(1);
+    replay.assertExhausted();
   });
 
   test.each([
