@@ -51,7 +51,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     submitSubscriptionCode: this.submitSubscriptionCode.bind(this),
     validateConnection: this.validateConnection.bind(this),
     deleteConnection: this.deleteConnection.bind(this),
-    getTaskPreference: this.getTaskPreference.bind(this),
+    getTaskPreference: this.getTaskPreference,
     updateTaskPreference: this.updateTaskPreference.bind(this),
     startExecution: this.startExecution.bind(this),
     getExecution: this.getExecution,
@@ -193,7 +193,12 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
   }
 
   async getTaskPreference(taskKind: AiRuntimeTaskKind) {
-    return this.runtimeService.getTaskPreference(taskKind);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.getTaskPreferenceEffect(taskKind, { signal }),
+        signal,
+      ),
+    );
   }
 
   async updateTaskPreference(
