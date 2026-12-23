@@ -68,7 +68,6 @@ const createSearchRewriteMetadata = (params: {
   },
 });
 
-/** Runs code that can throw, and fails with the error that it throws. */
 const attempt = <A>(run: () => A) =>
   Effect.try({ try: run, catch: (error) => error });
 
@@ -198,7 +197,6 @@ export const resolveSearchRewritePlanning = (params: {
           Effect.uninterruptible,
         );
       });
-    /** Asks for the answer and the classification at the same time. */
     const askProviders = <A>(ask: (signal: AbortSignal) => Promise<A>) =>
       Effect.gen(function* () {
         const startedAt = Date.now();

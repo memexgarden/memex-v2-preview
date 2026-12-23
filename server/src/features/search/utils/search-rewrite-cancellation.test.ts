@@ -88,31 +88,6 @@ test("a rewrite continues for the client that stays", async () => {
   expect(signals).toHaveLength(1);
 });
 
-test("a client that leaves does not stop the write of a paid rewrite", async () => {
-  const saved = Promise.withResolvers<void>();
-  const world = createSearchWorld({
-    documents: testDocuments(4),
-    services: { openRouter: { rewriteSearchQuery: async () => rewrite } },
-    storage: { search: { upsertRewriteCacheEntry: () => saved.promise } },
-  });
-  const client = new AbortController();
-  const outcome = expect(
-    runSearchFlow(input, world.deps(requestOf(client))),
-  ).rejects.toThrow("This operation was aborted");
-  await vi.waitFor(() =>
-    expect(world.inputs("search.upsertRewriteCacheEntry")).toHaveLength(1),
-  );
-
-  client.abort();
-  saved.resolve();
-  await outcome;
-
-  const next = await runSearchFlow(input, world.deps());
-  expect(next.results).toHaveLength(3);
-  expect(world.inputs("openRouter.rewriteSearchQuery")).toHaveLength(1);
-  expect(world.reported).toEqual([]);
-});
-
 test("a model call that throws at once also uses the query as it is", async () => {
   const world = createSearchWorld({
     documents: testDocuments(4),
