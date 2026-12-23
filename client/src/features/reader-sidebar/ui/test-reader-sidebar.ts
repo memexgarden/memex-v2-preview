@@ -6,7 +6,10 @@ import type {
   PageInteractionsEvent,
   SavedContentEntityWithJob,
 } from "@/features/page-interactions/logic/types";
-import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
+import type {
+  YoutubeTranscriptBackgroundRemoteInterface,
+  FetchTranscriptResult,
+} from "@/features/youtube/logic/types";
 import { ClipboardService } from "@/features/ui-environment/services/clipboard-service";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ReaderSidebarContent } from "../types";
@@ -47,6 +50,7 @@ export function jobStatus(
 export function createReaderSidebar(
   options: {
     readerContent?: ReaderSidebarContent;
+    youtubeTranscripts?: YoutubeTranscriptBackgroundRemoteInterface;
     contentEntities?: ContentEntity[];
     currentContentEntityId?: string;
   } = {},
@@ -155,7 +159,11 @@ export function createReaderSidebar(
 
   const logic = new ReaderSidebarLogic({
     api: {
-      background: { youtubeTranscripts, pageInteractions, errorHandling },
+      background: {
+        youtubeTranscripts: options.youtubeTranscripts ?? youtubeTranscripts,
+        pageInteractions,
+        errorHandling,
+      },
     },
     services: { clipboard, video },
     storage: {},
