@@ -1,4 +1,5 @@
 import type { BackendDatabaseClient } from "~/features/core/database/database";
+import { withReadSignal } from "~/features/core/storage/backend-read-query";
 import type { SharedResourceVisitRow } from "../types";
 
 export async function getSharedResourceVisit(
@@ -61,12 +62,16 @@ export async function recordSharedResourceVisit(
 export async function listSharedResourceVisitsForUser(
   db: BackendDatabaseClient,
   userId: string,
+  signal?: AbortSignal,
 ): Promise<SharedResourceVisitRow[]> {
-  const { data, error } = await db
-    .from("shared_resource_visits")
-    .select("*")
-    .eq("user_id", userId)
-    .order("last_viewed_at", { ascending: false });
+  const { data, error } = await withReadSignal(
+    db
+      .from("shared_resource_visits")
+      .select("*")
+      .eq("user_id", userId)
+      .order("last_viewed_at", { ascending: false }),
+    signal,
+  );
 
   if (error) {
     throw error;

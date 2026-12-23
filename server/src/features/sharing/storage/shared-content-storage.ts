@@ -1,16 +1,17 @@
 import type { BackendDatabaseClient } from "~/features/core/database/database";
+import { withReadSignal } from "~/features/core/storage/backend-read-query";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 
 export async function getContentEntityExternalId(
   db: BackendDatabaseClient,
   contentId: string,
+  signal?: AbortSignal,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("external_id")
-    .eq("id", contentId)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db.from("content_entities").select("external_id").eq("id", contentId),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -25,16 +26,20 @@ export async function getShareableContentEntityById(
     ownerUserId: string;
     contentEntityId: string;
   },
+  signal?: AbortSignal,
 ): Promise<{
   id: string;
   content_type: string;
   external_id: string | null;
 } | null> {
-  const { data: contentEntity, error: contentEntityError } = await db
-    .from("content_entities")
-    .select("id, type, external_id, user_id")
-    .eq("id", params.contentEntityId)
-    .maybeSingle();
+  const { data: contentEntity, error: contentEntityError } =
+    await withReadSignal(
+      db
+        .from("content_entities")
+        .select("id, type, external_id, user_id")
+        .eq("id", params.contentEntityId),
+      signal,
+    ).maybeSingle();
 
   if (contentEntityError) {
     throw contentEntityError;
@@ -64,13 +69,16 @@ export async function getUserLibraryEntryIdForContentId(
     userId: string;
     contentEntityId: string;
   },
+  signal?: AbortSignal,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select("id")
-    .eq("user_id", params.userId)
-    .eq("content_id", params.contentEntityId)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db
+      .from("user_content_entities")
+      .select("id")
+      .eq("user_id", params.userId)
+      .eq("content_id", params.contentEntityId),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -82,16 +90,19 @@ export async function getUserLibraryEntryIdForContentId(
 export async function getPublicAnnotationById(
   db: BackendDatabaseClient,
   contentEntityId: string,
+  signal?: AbortSignal,
 ): Promise<{
   id: string;
   content_type: "annotation";
   owner_user_id: string;
 } | null> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, user_id, metadata")
-    .eq("id", contentEntityId)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db
+      .from("content_entities")
+      .select("id, type, user_id, metadata")
+      .eq("id", contentEntityId),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -125,11 +136,16 @@ export async function getContentEntityReferenceContentIds(
   params: {
     contentEntityId: string;
   },
+  signal?: AbortSignal,
 ): Promise<string[]> {
-  const { data: relationshipRows, error: relationshipError } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", params.contentEntityId);
+  const { data: relationshipRows, error: relationshipError } =
+    await withReadSignal(
+      db
+        .from("content_entities_relationships")
+        .select("target_id")
+        .eq("source_id", params.contentEntityId),
+      signal,
+    );
 
   if (relationshipError) {
     throw relationshipError;
@@ -143,7 +159,7 @@ export async function getContentEntityReferenceContentIds(
     ),
   );
   const privateAnnotationIds = new Set(
-    await listPrivateAnnotationIds(db, targetIds),
+    await listPrivateAnnotationIds(db, targetIds, signal),
   );
 
   return targetIds.filter((id) => !privateAnnotationIds.has(id));
@@ -152,17 +168,21 @@ export async function getContentEntityReferenceContentIds(
 export async function listPrivateAnnotationIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
+  signal?: AbortSignal,
 ): Promise<string[]> {
   if (!contentEntityIds.length) {
     return [];
   }
 
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", contentEntityIds)
-    .eq("type", "annotation")
-    .eq("metadata->>private", "true");
+  const { data, error } = await withReadSignal(
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", contentEntityIds)
+      .eq("type", "annotation")
+      .eq("metadata->>private", "true"),
+    signal,
+  );
 
   if (error) {
     throw error;

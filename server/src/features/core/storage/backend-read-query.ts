@@ -29,6 +29,16 @@ export function readPostgrestEffect<
 }
 
 /**
+ * Binds a Promise-based PostgREST read to the signal of its caller, if it has
+ * one. Call it before `.maybeSingle()` or `.single()`, and never for a write.
+ */
+export function withReadSignal<
+  Query extends { abortSignal(signal: AbortSignal): Query },
+>(query: Query, signal: AbortSignal | undefined): Query {
+  return signal ? query.abortSignal(signal) : query;
+}
+
+/**
  * Runs a PostgREST read query as a lazy Effect where database failures die,
  * matching Storage methods with `Effect.Effect<A>` signatures.
  */
