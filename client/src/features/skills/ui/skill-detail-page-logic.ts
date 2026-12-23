@@ -103,11 +103,11 @@ export class SkillDetailPageLogic extends Logic<
           detail == null ? "" : this.renderHowToUseHtml(detail.metadata),
       });
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.errorHandling.captureError(error, {
         context: "Load public skill detail",
         errorClass: "red",
       });
-      if (signal.aborted) return;
 
       this.setState({
         detail: null,

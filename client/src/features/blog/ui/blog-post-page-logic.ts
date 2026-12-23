@@ -73,11 +73,12 @@ export class BlogPostPageLogic extends Logic<
       if (!signal.aborted && requestId === this.requestId)
         this.setState({ post, loadState: "success" });
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.errorHandling.captureError(error, {
         context: "Load blog post",
         errorClass: "red",
       });
-      if (!signal.aborted && requestId === this.requestId)
+      if (requestId === this.requestId)
         this.setState({
           loadState: "error",
           loadError: "Could not load the blog post.",
