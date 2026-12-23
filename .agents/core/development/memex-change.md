@@ -142,23 +142,24 @@ and deployment state before resuming so a retry cannot duplicate a release.
    Never assume a live target from a repository URL.
 2. Finish local commits. Follow the [review
    gate](../../../docs/for-agents-internal/review/AGENTS.md). Fetch the
-   destination branch when remote. With pull request CI, integrate it into
-   the change branch only for a conflict or when the change needs something
-   new from it. Otherwise always integrate it. Preserve both sides' intent.
-   Where supported, open or reuse a draft review with the outcome, checks and
-   safe UI evidence. Follow any project preparation steps before pushing. No
-   forge or hosted CI is needed for local verification.
+   destination branch when remote. When the project's shipping command and
+   pull request CI check the change, integrate the destination only for a
+   conflict or when the change needs something new from it. Otherwise, and
+   before `pnpm run publish:verify`, always integrate it. Preserve both
+   sides' intent. Where supported, open or reuse a draft review with the
+   outcome, checks and safe UI evidence. Follow any project preparation steps
+   before pushing. No forge or hosted CI is needed for local verification.
 3. After an integration, repeat affected UI, performance and black-box checks
    on the integrated revision. Use the project's required shipping command
    when it performs the same local gates and handles reporting. Respect
    repository hooks requiring a particular command to mark a draft ready or
    update it. Otherwise run `pnpm run publish:verify <base-ref>` with the
-   fetched destination ref or local target branch. It runs applicable checks,
-   instance checks and code review. Keep the printed evidence local. Resolve
-   findings, commit and verify again. Complete required project reporting and
-   wait for all required reviews and checks after marking the verified draft
-   ready. A failed or missing required integration blocks publishing. Never
-   switch to a local-only path to bypass it.
+   integrated destination ref or local target branch. It runs applicable
+   checks, instance checks and code review. Keep the printed evidence local.
+   Resolve findings, commit and verify again. Complete required project
+   reporting and wait for all required reviews and checks after marking the
+   verified draft ready. A failed or missing required integration blocks
+   publishing. Never switch to a local-only path to bypass it.
 4. Recheck the reviewed head immediately before merging. If it moved, verify
    again. With pull request CI, a moved destination needs no integration
    without a conflict. The [merge
