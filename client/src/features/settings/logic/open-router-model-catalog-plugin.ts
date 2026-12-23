@@ -52,11 +52,12 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
         // AI chat's full model list is loaded only when its shortlist editor
         // opens, so it reads the tool-capable list without the shared cache.
         if (options?.requireTools) {
-          return yield* cacheRead(() =>
+          return yield* cacheRead((signal) =>
             this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
               modelIds:
                 normalizedModelIds.length > 0 ? normalizedModelIds : undefined,
               requireTools: true,
+              signal,
             }),
           );
         }
@@ -75,8 +76,10 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
           if (this.allModels) return this.allModels;
           if (!this.allModelsLoad) {
             const load = runCacheRead(
-              cacheRead(() =>
-                this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels(),
+              cacheRead((signal) =>
+                this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
+                  signal,
+                }),
               ).pipe(
                 Effect.map((models) => {
                   this.allModels = models;
@@ -130,9 +133,10 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
 
   private loadModelsById(modelIds: string[]): Promise<void> {
     const load = runCacheRead(
-      cacheRead(() =>
+      cacheRead((signal) =>
         this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
           modelIds,
+          signal,
         }),
       ).pipe(
         Effect.map((models) => {

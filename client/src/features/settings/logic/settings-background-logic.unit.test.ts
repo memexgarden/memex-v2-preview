@@ -359,8 +359,8 @@ describe("SettingsBackgroundLogic OpenRouter models", () => {
     ).toEqual(["b/two", "a/one"]);
 
     expect(listModels.mock.calls).toEqual([
-      [{ modelIds: ["a/one", "gone"] }],
-      [{ modelIds: ["b/two"] }],
+      [{ signal: expect.any(AbortSignal), modelIds: ["a/one", "gone"] }],
+      [{ signal: expect.any(AbortSignal), modelIds: ["b/two"] }],
     ]);
   });
 
@@ -375,8 +375,8 @@ describe("SettingsBackgroundLogic OpenRouter models", () => {
     expect(ids(first)).toEqual(["a/one"]);
     expect(ids(second)).toEqual(["a/one", "b/two"]);
     expect(listModels.mock.calls).toEqual([
-      [{ modelIds: ["a/one"] }],
-      [{ modelIds: ["b/two"] }],
+      [{ signal: expect.any(AbortSignal), modelIds: ["a/one"] }],
+      [{ signal: expect.any(AbortSignal), modelIds: ["b/two"] }],
     ]);
   });
 
@@ -403,9 +403,21 @@ describe("SettingsBackgroundLogic OpenRouter models", () => {
     await logic.fetchOpenRouterModels(["a/one"]);
 
     expect(listModels.mock.calls).toEqual([
-      [{ modelIds: ["a/one"], requireTools: true }],
-      [{ modelIds: undefined, requireTools: true }],
-      [{ modelIds: ["a/one"] }],
+      [
+        {
+          signal: expect.any(AbortSignal),
+          modelIds: ["a/one"],
+          requireTools: true,
+        },
+      ],
+      [
+        {
+          signal: expect.any(AbortSignal),
+          modelIds: undefined,
+          requireTools: true,
+        },
+      ],
+      [{ signal: expect.any(AbortSignal), modelIds: ["a/one"] }],
     ]);
   });
 
