@@ -18,8 +18,8 @@ export interface CurrentPathUpdate<T> {
     BackgroundModuleDeps["storage"]["user"],
     "getUser" | "updateUser"
   >;
-  updateCachedPath: (path: OnboardingPathDoc) => Promise<void>;
-  onPathChanged: (path: OnboardingPathDoc) => void;
+  updateCachedPath: (path: OnboardingPathDoc, userId: string) => Promise<void>;
+  onPathChanged: (path: OnboardingPathDoc, userId: string) => void;
 }
 
 /**
@@ -59,7 +59,7 @@ export async function updateCurrentOnboardingPath<T>({
     updates.entitlements = updateResult.entitlements ?? undefined;
   }
   await users.updateUser(authUser.uid, updates);
-  await updateCachedPath(updateResult.path);
-  onPathChanged(updateResult.path);
+  await updateCachedPath(updateResult.path, authUser.uid);
+  onPathChanged(updateResult.path, authUser.uid);
   return updateResult.result;
 }

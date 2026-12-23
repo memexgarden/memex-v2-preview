@@ -129,9 +129,10 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
           auth: this.deps.services.auth,
           users: this.deps.storage.user,
           updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
-          onPathChanged: (onboardingPath) =>
+          onPathChanged: (onboardingPath, userId) =>
             this.events.emitDetached({
               type: "onboardingPathChanged",
+              userId,
               onboardingPath,
             }),
         }),
@@ -376,10 +377,14 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     await this.deps.storage.user.updateUser(authUser.uid, {
       onboardingPath: result.path,
     });
-    await this.deps.updateCachedCurrentUserOnboardingPath(result.path);
+    await this.deps.updateCachedCurrentUserOnboardingPath(
+      result.path,
+      authUser.uid,
+    );
     this.events.emitDetached({
       type: "onboardingPathChanged",
       onboardingPath: result.path,
+      userId: authUser.uid,
     });
 
     return result;
@@ -401,11 +406,15 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
         "complete-onboarding",
         {},
       );
-      await this.deps.updateCachedCurrentUserOnboardingPath(result.path);
+      await this.deps.updateCachedCurrentUserOnboardingPath(
+        result.path,
+        authUser.uid,
+      );
 
       this.events.emitDetached({
         type: "onboardingPathChanged",
         onboardingPath: result.path,
+        userId: authUser.uid,
       });
 
       return result;

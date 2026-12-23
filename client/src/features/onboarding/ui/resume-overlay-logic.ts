@@ -43,7 +43,18 @@ import {
 const ACTIVATION_INTRO_EXIT_DURATION_MS = 180;
 
 export interface ResumeOverlayLogicDependencies {
-  context: ExtUIContextType;
+  context: {
+    globalLogic: Pick<ExtUIContextType["globalLogic"], "updateOnboardingPath">;
+    globalState: Pick<ExtUIContextType["globalState"], "user">;
+    services: Pick<ExtUIContextType["services"], "logger">;
+    bgModules: {
+      onboarding: ExtUIContextType["bgModules"]["onboarding"];
+      errorHandling: Pick<
+        ExtUIContextType["bgModules"]["errorHandling"],
+        "events"
+      >;
+    };
+  };
   browserWindow: Window | null;
   currentHref: string;
   path: OnboardingPathDoc | null;
@@ -305,51 +316,39 @@ export class ResumeOverlayLogic extends Logic<
       return;
     }
 
+    if (
+      this.state.completeState === "running" ||
+      this.state.nextState === "running"
+    )
+      return;
+    const resolved =
+      isViewingNonTutorialCurrentStep && resolvedCurrentStepId != null;
     const owner = this.owner();
-    await this.executeTask("next", () =>
+    const save =
+      !resolved && currentStepRequiresAction && !displayStep.completedAt;
+    const nextPath = save
+      ? completeOnboardingStep(path, displayStepId, new Date().toISOString())
+      : path;
+    const target = resolved
+      ? resolvedCurrentStepId
+      : save
+        ? getNextOnboardingStepId(nextPath, displayStepId, ONBOARDING_RUNTIME)
+        : nextTutorialStepId;
+    if (target == null && nextPath.progress.onboarding_complete != null) {
+      return this.executeTask("complete", () =>
+        this.completeOnboardingAndOpenDashboard(save ? nextPath : undefined),
+      );
+    }
+    return this.executeTask("next", () =>
       Effect.gen({ self: this }, function* () {
-        if (isViewingNonTutorialCurrentStep && resolvedCurrentStepId != null) {
-          this.goToResolvedStep(resolvedCurrentStepId, path);
-          return;
-        }
-
-        if (currentStepRequiresAction && !displayStep.completedAt) {
-          const nextPath = completeOnboardingStep(
-            path,
-            displayStepId,
-            new Date().toISOString(),
-          );
-          const upcomingStepId = getNextOnboardingStepId(
-            nextPath,
-            displayStepId,
-            ONBOARDING_RUNTIME,
-          );
-          if (
-            upcomingStepId == null &&
-            nextPath.progress.onboarding_complete != null
-          ) {
-            yield* Effect.promise(() =>
-              this.completeOnboardingAndOpenDashboard(nextPath),
-            );
-            return;
-          }
-
-          const persistedPath = yield* this.persistPath(nextPath, owner);
-          if (!owner.current()) return;
-          yield* Effect.promise(() =>
-            this.goToNextStep(upcomingStepId, persistedPath),
-          );
-          return;
-        }
-
-        yield* Effect.promise(() =>
-          this.goToNextStep(nextTutorialStepId, path),
-        );
+        const persisted = save
+          ? yield* this.persistPath(nextPath, owner)
+          : path;
+        if (owner.current())
+          yield* this.goToNextStep(target, persisted, resolved);
       }).pipe(
         Effect.tapError((error) =>
-          Effect.sync(() => {
-            this.captureOnboardingError(error, "next");
-          }),
+          Effect.sync(() => this.captureOnboardingError(error, "next")),
         ),
         Effect.uninterruptible,
       ),
@@ -374,16 +373,20 @@ export class ResumeOverlayLogic extends Logic<
     const signal = this.signal;
     const previousIndex = this.state.viewedSearchSubstepIndex;
     const index = this.getSearchSubstepIndex(displayStep);
-    await this.executeTask("searchSubstep", () =>
+    if (
+      this.state.searchSubstepState === "running" ||
+      this.state.completeState === "running"
+    )
+      return;
+    if (index >= displayStep.substeps.length - 1) {
+      return this.executeTask("complete", () =>
+        this.completeOnboardingAndOpenDashboard(
+          finishOnboarding(path, "search", new Date().toISOString()),
+        ),
+      );
+    }
+    return this.executeTask("searchSubstep", () =>
       Effect.gen({ self: this }, function* () {
-        if (index >= displayStep.substeps.length - 1) {
-          yield* Effect.promise(() =>
-            this.completeOnboardingAndOpenDashboard(
-              finishOnboarding(path, "search", new Date().toISOString()),
-            ),
-          );
-          return;
-        }
         this.setState({ viewedSearchSubstepIndex: index + 1 });
         const substep = displayStep.substeps[index];
         if (substep.status === "completed") {
@@ -533,77 +536,56 @@ export class ResumeOverlayLogic extends Logic<
     );
   }
 
-  private goToResolvedStep(
+  private goToNextStep(
     targetStepId: OnboardingStepId | null,
     path: OnboardingPathDoc,
-  ): void {
-    if (isTutorialStepId(targetStepId)) {
-      this.goToStep(targetStepId, path);
-      return;
-    }
-
-    const fragment = getGetStartedSection(targetStepId);
-    this.getBrowserWindow().location.assign(
-      fragment
-        ? `${getMemexUrl("/get-started")}#${fragment}`
-        : getMemexUrl("/get-started"),
-    );
+    resolved: boolean,
+  ) {
+    return Effect.try({
+      try: () => {
+        if (isTutorialStepId(targetStepId))
+          return this.goToStep(targetStepId, path);
+        const fragment = getGetStartedSection(targetStepId);
+        if (fragment || resolved)
+          this.getBrowserWindow().location.assign(
+            fragment
+              ? `${getMemexUrl("/get-started")}#${fragment}`
+              : getMemexUrl("/get-started"),
+          );
+      },
+      catch: (error) => error,
+    });
   }
 
-  private async goToNextStep(
-    targetStepId: OnboardingStepId | null,
-    path: OnboardingPathDoc,
-  ): Promise<void> {
-    if (isTutorialStepId(targetStepId)) {
-      this.goToStep(targetStepId, path);
-      return;
-    }
-
-    if (targetStepId == null && path.progress.onboarding_complete != null) {
-      await this.completeOnboardingAndOpenDashboard();
-      return;
-    }
-
-    const fragment = getGetStartedSection(targetStepId);
-    if (fragment) {
-      this.getBrowserWindow().location.assign(
-        `${getMemexUrl("/get-started")}#${fragment}`,
-      );
-    }
-  }
-
-  private async completeOnboardingAndOpenDashboard(
-    nextPath?: OnboardingPathDoc,
-  ): Promise<void> {
-    if (this.state.completeState === "running") return;
+  private completeOnboardingAndOpenDashboard(nextPath?: OnboardingPathDoc) {
     const owner = this.owner();
-    await this.executeTask("complete", () =>
-      Effect.gen({ self: this }, function* () {
-        const result = yield* Effect.tryPromise({
-          try: () => owner.onboarding.completeCurrentOnboarding(),
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* Effect.tryPromise({
+        try: () => owner.onboarding.completeCurrentOnboarding(),
+        catch: (error) => error,
+      });
+      if (result == null)
+        return yield* Effect.fail(
+          new Error("Onboarding progress is unavailable"),
+        );
+      if (nextPath) yield* this.persistPath(nextPath, owner);
+      else if (owner.current() && owner.userId != null)
+        owner.globalLogic.updateOnboardingPath(result.path);
+      if (owner.current() && !this.isDashboardSearchPage) {
+        yield* Effect.try({
+          try: () =>
+            this.getBrowserWindow().location.assign(
+              getMemexUrl("/dashboard/search"),
+            ),
           catch: (error) => error,
         });
-        if (result == null)
-          return yield* Effect.fail(
-            new Error("Onboarding progress is unavailable"),
-          );
-        if (nextPath) yield* this.persistPath(nextPath, owner);
-        else if (owner.current() && owner.userId != null)
-          owner.globalLogic.updateOnboardingPath(result.path);
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => this.captureOnboardingError(error, "complete")),
-        ),
-        Effect.uninterruptible,
+      }
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => this.captureOnboardingError(error, "complete")),
       ),
+      Effect.uninterruptible,
     );
-    if (
-      !owner.current() ||
-      this.state.completeState !== "success" ||
-      this.isDashboardSearchPage
-    )
-      return;
-    this.getBrowserWindow().location.assign(getMemexUrl("/dashboard/search"));
   }
 
   private captureOnboardingError(error: unknown, operation: string): void {

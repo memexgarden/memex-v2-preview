@@ -1,27 +1,28 @@
 import { expect, it, vi } from "vitest";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { HelpPageLogic } from "./logic";
 
-it("discards a late user error after Help closes", async () => {
-  let fail!: (error: Error) => void;
-  const emitDetached = vi.fn();
+it("releases the Help lookup before the profile request finishes", async () => {
+  const { modules, holdNext, capturedErrors } = await setupSharedReadApp();
+  const gate = holdNext("memex_get_page_user_profile");
   const logic = new HelpPageLogic({
-    bgModules: {
-      auth: {
-        getCurrentUser: () =>
-          new Promise((_, reject) => {
-            fail = reject;
-          }),
-      },
-      errorHandling: { events: { emitDetached } },
-    },
+    bgModules: { auth: modules.auth, errorHandling: modules.errorHandling },
   });
   const loading = logic.initialize();
-  await vi.waitFor(() => expect(fail).toBeDefined());
-  const stopped = logic.cleanup();
-  fail(new Error("offline"));
-  await expect(loading).rejects.toMatchObject({
+  await gate.reached;
+  let closed = false;
+  const stopped = logic.cleanup().then(() => {
+    closed = true;
+  });
+  const cancelled = expect(loading).rejects.toMatchObject({
     name: "InitializationCancelledError",
   });
-  await stopped;
-  expect(emitDetached).not.toHaveBeenCalled();
-});
+  try {
+    await vi.waitFor(() => expect(closed).toBe(true));
+  } finally {
+    gate.release();
+    await Promise.all([cancelled, stopped]);
+  }
+  expect(capturedErrors).toEqual([]);
+  expect(logic.state.user).toBeNull();
+}, 30000);

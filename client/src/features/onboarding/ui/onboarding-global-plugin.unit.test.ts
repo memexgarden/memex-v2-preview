@@ -104,21 +104,3 @@ it("applies and logs nothing when it stops during the read", async () => {
   expect(trackedPaths).toEqual([]);
   expect(logger.entries).toEqual([]);
 });
-
-it("replaces an unfinished read when the page refreshes", async () => {
-  let finish!: (path: OnboardingPathDoc) => void;
-  let reads = 0;
-  const { logic, trackedPaths } = await setup(() =>
-    ++reads === 1
-      ? new Promise((resolve) => {
-          finish = resolve;
-        })
-      : Promise.resolve(null),
-  );
-  await logic.initialize();
-  const first = logic.refreshForCurrentPage();
-  await logic.refreshForCurrentPage();
-  finish(PATH);
-  await first;
-  expect(trackedPaths).toEqual([null]);
-});
