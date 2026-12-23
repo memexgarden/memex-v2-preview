@@ -75,11 +75,15 @@ export function watchTranscriptionJobEffect(
           subscribe,
         ),
       (unsubscribeEvents) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           unsubscribeEvents();
-          void pageInteractions
-            .unsubscribeFromContentProcessingRealtime({ subscriptionId })
-            .catch(() => undefined);
+          return Effect.ignore(
+            Effect.tryPromise(() =>
+              pageInteractions.unsubscribeFromContentProcessingRealtime({
+                subscriptionId,
+              }),
+            ),
+          );
         }),
     );
   });
@@ -142,7 +146,6 @@ function readJobUntilFinishedEffect(
   });
 }
 
-/** Calls `onUpdate` for each update of the subscription. Returns the unsubscribe function. */
 function listenToJobUpdates(
   pageInteractions: Pick<TranscriptionWatchDeps["pageInteractions"], "events">,
   subscriptionId: string,
