@@ -129,16 +129,20 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     await loadPromise;
   };
 
-  /** Reads for the signed-in user, and reads again when the account changes during the read. */
-  const readForCurrentUser = <A>(
-    read: (signal: AbortSignal) => Promise<A>,
+  /**
+   * Reads the links of the signed-in user. When the account changes during the
+   * read, it reads again, or gives no links after a sign-out.
+   */
+  const readForCurrentUser = <Link>(
+    read: (signal: AbortSignal) => Promise<{ links: Link[] }>,
     failureMessage: string,
-  ): Effect.Effect<A, Error> =>
+  ): Effect.Effect<{ links: Link[] }, Error> =>
     Effect.gen(function* () {
       const { globalLogic } = ctx.deps;
       const userId = globalLogic.state.user?.id;
       const result = yield* Effect.result(cacheRead(read));
       if (userId !== globalLogic.state.user?.id) {
+        if (globalLogic.state.hasAuthSession !== true) return { links: [] };
         return yield* readForCurrentUser(read, failureMessage);
       }
       if (Result.isSuccess(result)) return result.success;
