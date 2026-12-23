@@ -39,6 +39,7 @@ import {
 import {
   normalizePath,
   normalizeStringArray,
+  remapPath,
   type UnknownRecord,
 } from "./pull-import-values";
 import type {
@@ -191,42 +192,14 @@ export class ObsidianPullImportLogic {
           rules: enabledRules,
         });
 
-        let importedCount = 0;
-        let skippedCount = 0;
-
-        for (const item of response.items) {
-          const rule = enabledRules.find(
-            (candidate) => candidate.id === item.rule_id,
-          );
-          if (rule == null) {
-            continue;
-          }
-
-          const result = yield* this.writeImportFileEffect({ item, rule });
-          if (result === "imported") {
-            importedCount += 1;
-          } else {
-            skippedCount += 1;
-          }
-        }
-
-        const currentSettings = this.getSettings();
-        const cursorChanged =
-          currentSettings.lastFetchedUpdatedAt !==
-          settings.lastFetchedUpdatedAt;
-        if (!cursorChanged && response.next_updated_at != null) {
-          yield* this.updateSettingsEffect({
-            ...currentSettings,
-            lastFetchedUpdatedAt: response.next_updated_at,
-          });
-        }
+        const batch = yield* this.writeImportBatchEffect({
+          response,
+          rules: enabledRules,
+          cursor: settings.lastFetchedUpdatedAt,
+        });
 
         return {
-          importedCount,
-          skippedCount,
-          nextUpdatedAt: cursorChanged
-            ? currentSettings.lastFetchedUpdatedAt
-            : response.next_updated_at,
+          ...batch,
           blockedAt: response.blocked_at,
           hasMore: response.has_more,
           initializedCursor: false,
@@ -418,43 +391,111 @@ export class ObsidianPullImportLogic {
     });
   }
 
-  private writeImportFileEffect(params: {
-    item: ObsidianPullImportRpcItem;
-    rule: PullImportRuleSettings;
-  }): Effect.Effect<"imported" | "skipped", unknown> {
-    // Rule W: accepted vault writes finish even when a pane closes.
-    return Effect.uninterruptible(
+  /**
+   * Writes the notes of one poll and saves its cursor. An interruption stops
+   * the batch only before its first note. After that, a missing cursor would
+   * import the same notes again and copy each one that the person moved.
+   */
+  private writeImportBatchEffect(params: {
+    response: ObsidianPullImportRpcResponse;
+    rules: PullImportRuleSettings[];
+    cursor: string;
+  }): Effect.Effect<
+    Pick<
+      PullImportRunResult,
+      "importedCount" | "skippedCount" | "nextUpdatedAt"
+    >,
+    unknown
+  > {
+    const { response, rules, cursor } = params;
+    return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
-        const rendered = yield* this.renderImportTemplateEffect(params.item);
+        let importedCount = 0;
+        let skippedCount = 0;
 
-        if (params.item.content_type === "annotation") {
-          const parentFile = yield* this.findAnnotationParentFileEffect(
-            params.item,
-          );
-          if (parentFile != null) {
-            return yield* this.appendAnnotationToParentFileEffect({
-              item: params.item,
-              parentFile,
-              rendered,
-            });
+        for (const item of response.items) {
+          const rule = rules.find((candidate) => candidate.id === item.rule_id);
+          if (rule == null) {
+            continue;
+          }
+
+          const prepare = this.prepareImportEffect(item);
+          const prepared = yield* importedCount === 0
+            ? restore(prepare)
+            : prepare;
+          const result = yield* this.writeImportFileEffect({
+            item,
+            rule,
+            ...prepared,
+          });
+          if (result === "imported") {
+            importedCount += 1;
+          } else {
+            skippedCount += 1;
           }
         }
 
-        yield* tryPromise(() =>
-          this.vaultStorage.ensureFolder(params.rule.targetFolderPath),
-        );
-        const filePath = getImportFilePath(params);
-
-        if (this.vaultStorage.getFile(filePath) != null) {
-          return "skipped";
+        const currentSettings = this.getSettings();
+        const cursorChanged = currentSettings.lastFetchedUpdatedAt !== cursor;
+        if (!cursorChanged && response.next_updated_at != null) {
+          yield* this.updateSettingsEffect({
+            ...currentSettings,
+            lastFetchedUpdatedAt: response.next_updated_at,
+          });
         }
-
-        yield* tryPromise(() =>
-          this.vaultStorage.createFile(filePath, rendered),
-        );
-        return "imported";
+        return {
+          importedCount,
+          skippedCount,
+          nextUpdatedAt: cursorChanged
+            ? currentSettings.lastFetchedUpdatedAt
+            : response.next_updated_at,
+        };
       }),
     );
+  }
+
+  /** Reads what a note needs, before the note is written. */
+  private prepareImportEffect(
+    item: ObsidianPullImportRpcItem,
+  ): Effect.Effect<{ rendered: string; parentFile: TFile | null }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rendered = yield* this.renderImportTemplateEffect(item);
+      const parentFile =
+        item.content_type === "annotation"
+          ? yield* this.findAnnotationParentFileEffect(item)
+          : null;
+      return { rendered, parentFile };
+    });
+  }
+
+  private writeImportFileEffect(params: {
+    item: ObsidianPullImportRpcItem;
+    rule: PullImportRuleSettings;
+    rendered: string;
+    parentFile: TFile | null;
+  }): Effect.Effect<"imported" | "skipped", unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { item, parentFile, rendered } = params;
+      if (parentFile != null) {
+        return yield* this.appendAnnotationToParentFileEffect({
+          item,
+          parentFile,
+          rendered,
+        });
+      }
+
+      yield* tryPromise(() =>
+        this.vaultStorage.ensureFolder(params.rule.targetFolderPath),
+      );
+      const filePath = getImportFilePath(params);
+
+      if (this.vaultStorage.getFile(filePath) != null) {
+        return "skipped";
+      }
+
+      yield* tryPromise(() => this.vaultStorage.createFile(filePath, rendered));
+      return "imported";
+    });
   }
 
   private renderImportTemplateEffect(
@@ -606,24 +647,4 @@ function getTemplatePath(
   contentType: ObsidianImportContentType,
 ): string {
   return normalizePath(`${settings.templatesFolderPath}/${contentType}.md`);
-}
-
-function remapPath(params: {
-  currentPath: string;
-  oldPath: string;
-  newPath: string;
-}): string {
-  const currentPath = normalizePath(params.currentPath);
-  const oldPath = normalizePath(params.oldPath);
-  const newPath = normalizePath(params.newPath);
-
-  if (currentPath === oldPath) {
-    return newPath;
-  }
-
-  if (currentPath.startsWith(`${oldPath}/`)) {
-    return normalizePath(`${newPath}/${currentPath.slice(oldPath.length + 1)}`);
-  }
-
-  return currentPath;
 }

@@ -23,3 +23,24 @@ export function normalizePath(path: string): string {
     .replace(/\/+/g, "/")
     .replace(/^\/|\/$/g, "");
 }
+
+/** Moves a stored path along when its file or a parent folder was renamed. */
+export function remapPath(params: {
+  currentPath: string;
+  oldPath: string;
+  newPath: string;
+}): string {
+  const currentPath = normalizePath(params.currentPath);
+  const oldPath = normalizePath(params.oldPath);
+  const newPath = normalizePath(params.newPath);
+
+  if (currentPath === oldPath) {
+    return newPath;
+  }
+
+  if (currentPath.startsWith(`${oldPath}/`)) {
+    return normalizePath(`${newPath}/${currentPath.slice(oldPath.length + 1)}`);
+  }
+
+  return currentPath;
+}
