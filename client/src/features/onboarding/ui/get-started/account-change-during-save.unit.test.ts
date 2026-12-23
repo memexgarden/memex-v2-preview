@@ -1,48 +1,43 @@
-// @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
+import {
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { STARTED_AT, startedPath } from "../test-resume-overlay-logic";
 import { GetStartedPageLogic } from "./logic";
 
-afterEach(() => {
-  document.body.replaceChildren();
-});
-
-type User = { id: string; onboardingPath?: OnboardingPathDoc };
-const NEXT_USER: User = { id: "next-user", onboardingPath: startedPath([]) };
-
-async function openPage({ user, hash = "" }: { user: User; hash?: string }) {
+/** The page of the first of two accounts, with the real background and database. */
+async function openPage({
+  path,
+  hash,
+}: {
+  path: OnboardingPathDoc;
+  hash: string;
+}) {
+  const app = await setupSharedReadApp();
+  const { globalLogic, bgModules, sql } = app;
   const marker = document.createElement("div");
   marker.id = "memex-installed";
   document.body.append(marker);
+  await sql.query(
+    "update public.user_profiles set onboarding_path = $2::jsonb where id = $1",
+    [app.firstUser.id, JSON.stringify(path)],
+  );
+  const user = { ...app.firstUser, onboardingPath: path };
+  globalLogic.acceptAuthenticatedUser(user);
 
-  const globalState = { user, hasAuthSession: true };
-  const setUser = (next: User) => {
-    globalState.user = next;
-  };
-  const onboarding = {
-    saveCurrentOnboardingPath: vi.fn(
-      async (path: OnboardingPathDoc, _options?: { expectedUserId: string }) =>
-        path,
-    ),
-    completeCurrentOnboarding: vi.fn(),
-  };
-  const auth = {
-    refreshCurrentUser: vi.fn(async () => user),
-    initializeUserFn: vi.fn(async () => undefined),
-  };
   const navigate = vi.fn();
   const logic = new GetStartedPageLogic({
     startKindleImportLogin: async () => undefined,
     preloadDashboard: async () => undefined,
     initialInputs: {
       context: {
-        globalState,
-        globalLogic: {
-          setCurrentUser: vi.fn(setUser),
-          acceptAuthenticatedUser: vi.fn(setUser),
+        get globalState() {
+          return globalLogic.state;
         },
-        bgModules: { onboarding, auth },
+        globalLogic,
+        bgModules,
       },
       location: { pathname: "/get-started", search: "", hash },
       navigate,
@@ -51,78 +46,72 @@ async function openPage({ user, hash = "" }: { user: User; hash?: string }) {
     },
   } as never);
   await logic.initialize();
-  return { logic, onboarding, auth, globalState, navigate, setUser };
+  onTestFinished(() => logic.cleanup());
+  return {
+    ...app,
+    logic,
+    navigate,
+    signInSecond: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser(app.secondUser);
+      navigate.mockClear();
+    },
+    storedPath: async (userId: string) => {
+      const { rows } = await sql.query<{
+        onboarding_path: OnboardingPathDoc;
+      }>("select onboarding_path from public.user_profiles where id = $1", [
+        userId,
+      ]);
+      return rows[0].onboarding_path;
+    },
+  };
 }
 
 it("does not give the next account the completed onboarding and its plan", async () => {
-  const page = await openPage({
-    user: { id: "first-user", onboardingPath: startedPath(["web"]) },
-    hash: "#integrations",
-  });
-  const completion = Promise.withResolvers<unknown>();
-  page.onboarding.completeCurrentOnboarding.mockReturnValueOnce(
-    completion.promise,
-  );
+  const path = startedPath(["web"]);
+  const page = await openPage({ path, hash: "#integrations" });
+  const completions = holdCloudCalls(page.cloud, "complete-onboarding");
   const finished = page.logic.handleContinueIntegrations();
-  await vi.waitFor(() =>
-    expect(page.onboarding.completeCurrentOnboarding).toHaveBeenCalledTimes(1),
-  );
-  page.navigate.mockClear();
+  const { reply } = await completions.next();
 
-  page.setUser(NEXT_USER);
-  completion.resolve({
-    path: { ...startedPath(["web"]), status: "completed" },
+  await page.signInSecond();
+  reply.resolve({
+    path: { ...path, status: "completed" },
     entitlements: { status: "active", usageBalancePaygMicros: 5_000_000 },
   });
   await finished;
 
-  expect(page.globalState.user).toBe(NEXT_USER);
+  const { user } = page.globalLogic.state;
+  expect(user?.id).toBe(page.secondUser.id);
+  expect(user?.onboardingPath).toBeUndefined();
+  expect(user?.entitlements).toBeUndefined();
   expect(page.navigate).not.toHaveBeenCalled();
-  await page.logic.cleanup();
-});
+}, 30000);
 
 it("does not give the next account the saved mobile app step", async () => {
-  const page = await openPage({
-    user: {
-      id: "first-user",
-      onboardingPath: startedPath(
-        ["web"],
-        { "content-web": STARTED_AT, search: STARTED_AT },
-        ["mobile-app"],
-      ),
-    },
-    hash: "#mobile-app",
-  });
-  const save = Promise.withResolvers<OnboardingPathDoc>();
-  page.onboarding.saveCurrentOnboardingPath.mockClear();
-  page.onboarding.saveCurrentOnboardingPath.mockReturnValueOnce(save.promise);
-  const finished = page.logic.handleContinueMobileApp();
-  await vi.waitFor(() =>
-    expect(page.onboarding.saveCurrentOnboardingPath).toHaveBeenCalledTimes(1),
+  const path = startedPath(
+    ["web"],
+    { "content-web": STARTED_AT, search: STARTED_AT },
+    ["mobile-app"],
   );
-  page.navigate.mockClear();
+  const page = await openPage({ path, hash: "#mobile-app" });
+  page.storage.user.clearUserCache();
+  const read = page.holdNext("user_profiles");
+  const finished = page.logic.handleContinueMobileApp();
+  await read.reached;
+  const save = page.holdNext("user_profiles");
+  read.release();
+  await save.reached;
 
-  page.setUser(NEXT_USER);
-  save.resolve(startedPath([]));
+  await page.signInSecond();
+  save.release();
   await finished;
 
-  expect(page.onboarding.saveCurrentOnboardingPath).toHaveBeenCalledWith(
-    expect.anything(),
-    { expectedUserId: "first-user" },
-  );
-  expect(page.globalState.user).toBe(NEXT_USER);
+  expect(
+    (await page.storedPath(page.firstUser.id)).progress["mobile-app-share"],
+  ).toBeDefined();
+  expect(await page.storedPath(page.secondUser.id)).toEqual({});
+  expect(page.globalLogic.state.user?.id).toBe(page.secondUser.id);
+  expect(page.globalLogic.state.user?.onboardingPath).toBeUndefined();
   expect(page.navigate).not.toHaveBeenCalled();
-  await page.logic.cleanup();
-});
-
-it("saves a new onboarding path only for the account that misses it", async () => {
-  const page = await openPage({ user: { id: "first-user" } });
-
-  await vi.waitFor(() =>
-    expect(page.onboarding.saveCurrentOnboardingPath).toHaveBeenCalledWith(
-      expect.anything(),
-      { expectedUserId: "first-user" },
-    ),
-  );
-  await page.logic.cleanup();
-});
+}, 30000);

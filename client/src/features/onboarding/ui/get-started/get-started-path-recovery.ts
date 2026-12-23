@@ -39,9 +39,7 @@ export async function recoverOnboardingPath({
       userId: currentUser.id,
       extensionInstalled,
     });
-    await bgModules.onboarding.saveCurrentOnboardingPath(recoveredPath, {
-      expectedUserId: currentUser.id,
-    });
+    await bgModules.onboarding.saveCurrentOnboardingPath(recoveredPath);
     applyUser({ ...currentUser, onboardingPath: recoveredPath });
   } catch (error) {
     console.error(

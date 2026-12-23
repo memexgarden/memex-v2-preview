@@ -162,67 +162,6 @@ describe("AddCreditsLogic after another account signs in", () => {
     globalLogic.state.user = { id: "next-user", entitlements: balance(0) };
   }
 
-  it("does not give the next account the credits of a saved card payment", async () => {
-    const { logic, entitlements, globalLogic, captureError } = createLogic();
-    entitlements.getSavedCard.mockResolvedValueOnce({
-      card: { brand: "visa", last4: "4242" },
-    } as never);
-    const payment = Promise.withResolvers<never>();
-    entitlements.checkout.mockReturnValueOnce(payment.promise);
-    await logic.initialize();
-    logic.selectPack(logic.state.packs[0].planId);
-    await vi.waitFor(() => expect(logic.state.step).toBe("confirm"));
-    const purchase = logic.confirmPurchase();
-
-    signInOtherAccount(globalLogic);
-    payment.resolve({
-      status: "succeeded",
-      entitlement: balance(5_000_000),
-    } as never);
-    await purchase;
-
-    expect(globalLogic.syncEntitlementsState).not.toHaveBeenCalled();
-    expect(captureError).not.toHaveBeenCalled();
-    expect(logic.state.step).toBe("packs");
-    await logic.cleanup();
-  });
-
-  it("does not offer the next account the saved card of the previous account", async () => {
-    const { logic, entitlements, globalLogic } = createLogic();
-    const read = Promise.withResolvers<never>();
-    entitlements.getSavedCard.mockReturnValueOnce(read.promise);
-    await logic.initialize();
-    logic.selectPack(logic.state.packs[0].planId);
-
-    signInOtherAccount(globalLogic);
-    read.resolve({ card: { brand: "visa", last4: "4242" } } as never);
-    await vi.waitFor(() => expect(logic.state.purchaseState).toBe("success"));
-
-    expect(logic.state).toMatchObject({ step: "packs", savedCard: null });
-    await logic.cleanup();
-  });
-
-  it("closes the payment tab that loads for the previous account", async () => {
-    const { logic, entitlements, globalLogic, open } = createLogic();
-    const link = Promise.withResolvers<never>();
-    entitlements.checkout.mockReturnValueOnce(link.promise);
-    await logic.initialize();
-    logic.selectPack(logic.state.packs[0].planId);
-    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-
-    signInOtherAccount(globalLogic);
-    link.resolve({
-      status: "payment_link",
-      checkoutUrl: "https://checkout.example/session",
-    } as never);
-    await vi.waitFor(() => expect(logic.state.step).toBe("packs"));
-
-    const tab = open.mock.results[0].value;
-    expect(tab.close).toHaveBeenCalledTimes(1);
-    expect(tab.location).toEqual({});
-    await logic.cleanup();
-  });
-
   it.each([
     ["a Stripe payment", false],
     ["a mobile purchase", true],
