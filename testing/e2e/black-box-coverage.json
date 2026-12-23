@@ -1244,6 +1244,12 @@
             "testing/e2e/scenarios/annotations/leave-page-while-note-saves.e2e.ts"
           ]
         },
+        "edit-note-after-failed-save": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts"
+          ]
+        },
         "shared-note-sources": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",

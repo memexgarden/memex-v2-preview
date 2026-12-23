@@ -44,8 +44,8 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
       getAskAiDebugPreference: storage.getAskAiDebugPreference.bind(storage),
       getUnsavedAnnotationSaves:
         storage.getUnsavedAnnotationSaves.bind(storage),
-      setUnsavedAnnotationSaves:
-        storage.setUnsavedAnnotationSaves.bind(storage),
+      setUnsavedAnnotationSaves: (value) =>
+        Effect.runPromise(storage.setUnsavedAnnotationSaves(value)),
       clearUnsavedAnnotationSaves:
         storage.clearUnsavedAnnotationSaves.bind(storage),
       events: this.events,

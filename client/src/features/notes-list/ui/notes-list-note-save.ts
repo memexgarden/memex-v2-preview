@@ -46,6 +46,8 @@ export function saveNotesListNote(
     | "getWritableSelectedSharedResourceId"
     | "getSelectedReferenceCacheKey"
     | "setEditMode"
+    | "sharedSourceSelection"
+    | "selectSource"
   >,
   props: {
     id?: string;
@@ -54,6 +56,7 @@ export function saveNotesListNote(
   },
 ): Effect.Effect<AnnotationEntity["id"] | undefined, unknown> {
   const submittedContentId = core.getInputs().contentEntityId;
+  const choiceAtSubmit = core.sharedSourceSelection.readerChoice;
   const contentEntity = core.resolveContentEntity(submittedContentId);
   if (!contentEntity) {
     return Effect.fail(new Error("No content data found"));
@@ -186,7 +189,21 @@ export function saveNotesListNote(
       const current = core.resolveContentEntity(currentId);
       if (!isSamePage(contentEntity, current)) return noteId;
       // The first save can give the page a new ID, which resets the selection.
-      if (sharedResourceIdForSave != null) {
+      const { readerChoice } = core.sharedSourceSelection;
+      if (
+        readerChoice !== choiceAtSubmit &&
+        readerChoice?.contentEntityId === submittedContentId
+      ) {
+        // The load shows its own error, and the saved note does not wait for it.
+        yield* Effect.forkDetach(
+          Effect.promise(() => core.selectSource(readerChoice.source)),
+          { startImmediately: true },
+        );
+        if (signal.aborted) return noteId;
+      } else if (
+        sharedResourceIdForSave != null &&
+        readerChoice?.contentEntityId !== currentId
+      ) {
         core.setState({
           selectedSource: {
             type: "sharedResource",

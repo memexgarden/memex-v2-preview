@@ -11,12 +11,12 @@ import { GlobalUIStorage } from "./global-ui-storage";
 
 it("retains the first account's import when the second clears its progress", async () => {
   const storage = new WebChromeLocalStorage({ storage: window.localStorage });
-  const first = new GlobalUIStorage({ storage });
+  const first = new GlobalUIStorage({ storage, locks: navigator.locks });
   const checkpoint = { ...cachedBulkProgress, userId: localUser.id };
   await Effect.runPromise(
     first.setSaveContentBulkImportProgressCache(checkpoint),
   );
-  const reopened = new GlobalUIStorage({ storage });
+  const reopened = new GlobalUIStorage({ storage, locks: navigator.locks });
   expect(
     await Effect.runPromise(
       reopened.getSaveContentBulkImportProgressCache(prodUser.id),
@@ -44,7 +44,10 @@ it("retains the first account's import when the second clears its progress", asy
 it("removes the old progress without an account and restores it for no account", async () => {
   const oldKey = "dashboardSaveContentBulkImportProgressJobs:v1";
   const area = new WebChromeLocalStorage({ storage: window.localStorage });
-  const storage = new GlobalUIStorage({ storage: area });
+  const storage = new GlobalUIStorage({
+    storage: area,
+    locks: navigator.locks,
+  });
   await area.set({ [oldKey]: cachedBulkProgress });
 
   expect(

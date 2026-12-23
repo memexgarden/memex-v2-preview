@@ -1,7 +1,7 @@
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type {
   GlobalUICachedBulkImportProgressState,
-  GlobalUIUnsavedAnnotationSavesStorage,
+  UnsavedAnnotationSavesUpdate,
 } from "../storage/types";
 
 export type GlobalUIBackgroundEvent = { type: "nothing" };
@@ -14,8 +14,6 @@ export interface GlobalUIBackgroundRemoteInterface extends BackgroundModuleRemot
   clearSaveContentBulkImportProgressCache(userId?: string): Promise<void>;
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
-  setUnsavedAnnotationSaves(
-    value: GlobalUIUnsavedAnnotationSavesStorage,
-  ): Promise<void>;
+  setUnsavedAnnotationSaves(value: UnsavedAnnotationSavesUpdate): Promise<void>;
   clearUnsavedAnnotationSaves(): Promise<void>;
 }

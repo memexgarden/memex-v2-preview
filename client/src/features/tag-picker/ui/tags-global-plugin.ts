@@ -122,10 +122,6 @@ export class TagsGlobalPlugin extends LogicPlugin<
     }
   };
 
-  protected async onCleanup(): Promise<void> {
-    // No listeners to unsubscribe from currently, but added for consistency
-  }
-
   /**
    * Runs a write of the user's library. The cache already shows the change, so
    * a failed write reads the library again.
@@ -393,21 +389,29 @@ export class TagsGlobalPlugin extends LogicPlugin<
     }
   };
 
-  searchUserTags = async (
+  searchUserTags = (
     params: SearchUserTagsParams = {},
-  ): Promise<SearchUserTagsResult> => {
-    try {
-      const result = await this.deps.folders.searchUserTags(params);
-      if (result.tags.length > 0) {
-        this.cacheTagEntities(result.tags);
-      }
-      return result;
-    } catch (error) {
-      if (isExpectedLoggedOutLoadError(error)) {
-        return { tags: [], hasMore: false };
-      }
-      throw error;
-    }
+  ): Effect.Effect<SearchUserTagsResult, unknown> => {
+    const { signal } = this;
+    const userId = this.deps.getGlobalState().user?.id;
+    return cacheRead((readSignal) =>
+      this.deps.folders.searchUserTags(params, { signal: readSignal }),
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (signal.aborted || this.deps.getGlobalState().user?.id !== userId)
+            return;
+          if (result.tags.length > 0) {
+            this.cacheTagEntities(result.tags);
+          }
+        }),
+      ),
+      Effect.catch((error) =>
+        isExpectedLoggedOutLoadError(error)
+          ? Effect.succeed({ tags: [], hasMore: false })
+          : Effect.fail(error),
+      ),
+    );
   };
 
   ensureTagEntitiesLoaded = async (tagIds: string[]): Promise<TagEntity[]> => {
