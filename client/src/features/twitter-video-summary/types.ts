@@ -7,5 +7,5 @@ export interface VideoSummaryGlobalReader {
 }
 
 export interface TwitterVideoSummaryAssetServiceInterface {
-  fetchSvg(url: string): Promise<string>;
+  fetchSvg(url: string, signal?: AbortSignal): Promise<string>;
 }

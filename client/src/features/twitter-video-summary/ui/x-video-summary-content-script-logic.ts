@@ -1,6 +1,8 @@
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
@@ -110,6 +112,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
   }
 
   protected override async onInitialize(): Promise<void> {
+    this.memexLogoSvgPromise = null;
     this.listenToUiEvents();
     if (!this.shouldRun()) {
       return;
@@ -462,39 +465,62 @@ export class XVideoSummaryContentScriptLogic extends Logic<
   private async replaceFallbackIconWithSvg(
     fallbackIcon: HTMLImageElement,
   ): Promise<void> {
-    const svg = await this.getMemexLogoSvg();
-    if (!svg || !fallbackIcon.isConnected) {
+    const { signal } = this;
+    this.memexLogoSvgPromise ??= this.loadMemexLogoSvg(signal);
+    const logo = await this.memexLogoSvgPromise;
+    if (signal.aborted || !logo || !fallbackIcon.isConnected) {
       return;
     }
 
-    // Keep the size the fallback was given for its button.
+    const svg = logo.cloneNode(true) as SVGSVGElement;
     svg.setAttribute("width", String(fallbackIcon.width));
     svg.setAttribute("height", String(fallbackIcon.height));
     fallbackIcon.replaceWith(svg);
   }
 
-  private async getMemexLogoSvg(): Promise<SVGSVGElement | null> {
-    if (!this.memexLogoSvgPromise) {
-      this.memexLogoSvgPromise = this.loadMemexLogoSvg();
+  private async loadMemexLogoSvg(
+    signal: AbortSignal,
+  ): Promise<SVGSVGElement | null> {
+    let logo: SVGSVGElement | null = null;
+    const outcome = await runTask({
+      name: "loadMemexLogoSvg",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.tryPromise({
+          try: (requestSignal) =>
+            this.deps.assetService.fetchSvg(this.memexLogoUrl, requestSignal),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((text) => {
+            const svg = new DOMParser().parseFromString(
+              text,
+              "image/svg+xml",
+            ).documentElement;
+            if (!(svg instanceof SVGSVGElement)) {
+              throw new Error("Invalid Memex logo SVG");
+            }
+            forceSvgWhite(svg);
+            logo = svg;
+          }),
+        ),
+    });
+    if (signal.aborted || outcome.kind === "interrupted") return null;
+    if (outcome.kind !== "success") {
+      this.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error: outcome.error,
+        options: {
+          context: "twitter-video-summary:load-logo",
+          errorClass: "yellow",
+        },
+      });
+      this.uiEvents?.emitDetached({
+        type: "showError",
+        errorCategory: "yellow",
+        message: "Could not load the Memex video button logo.",
+      });
     }
-
-    const svg = await this.memexLogoSvgPromise;
-    return svg ? (svg.cloneNode(true) as SVGSVGElement) : null;
-  }
-
-  private async loadMemexLogoSvg(): Promise<SVGSVGElement | null> {
-    try {
-      const svgText = await this.deps.assetService.fetchSvg(this.memexLogoUrl);
-      const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml");
-      const svg = parsed.documentElement;
-      if (!(svg instanceof SVGSVGElement)) {
-        return null;
-      }
-
-      forceSvgWhite(svg);
-      return svg;
-    } catch {
-      return null;
-    }
+    return logo;
   }
 }

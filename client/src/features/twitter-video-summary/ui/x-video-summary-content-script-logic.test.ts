@@ -33,7 +33,7 @@ async function start({
   target = document,
   supportsCss = () => true,
 }: {
-  loadLogo?: () => Promise<string>;
+  loadLogo?: (signal?: AbortSignal) => Promise<string>;
   storedPage?: object;
   userId?: string | null;
   color?: number;
@@ -70,9 +70,9 @@ async function start({
       },
     },
     assetService: {
-      fetchSvg: (url: string) => {
+      fetchSvg: (url: string, signal?: AbortSignal) => {
         logoLoads.push(url);
-        return loadLogo();
+        return loadLogo(signal);
       },
     },
   } as unknown as ConstructorParameters<
@@ -569,4 +569,44 @@ it("works again after a restart, one time for each request", async () => {
     "entityCreated",
     "sidebarOpen",
   ]);
+});
+
+it("shares the logo only until cleanup and ignores a late response after restart", async () => {
+  const pending = Promise.withResolvers<string>();
+  const signals: (AbortSignal | undefined)[] = [];
+  const first = post(1);
+  const { logic, logoLoads, reported } = await start({
+    loadLogo: (signal) => {
+      signals.push(signal);
+      return signals.length === 1 ? pending.promise : Promise.resolve(LOGO);
+    },
+  });
+  const second = post(2);
+  await settle();
+  expect(logoLoads).toHaveLength(1);
+  await logic.cleanup();
+  expect(signals[0]?.aborted).toBe(true);
+  await logic.initialize();
+  const current = post(3);
+  pending.resolve(LOGO);
+  await settle();
+
+  for (const root of [first, second]) {
+    expect(buttons(root)[0].querySelector("img")).toBeTruthy();
+  }
+  expect(logoLoads).toHaveLength(2);
+  expect(buttons(current)[0].querySelector("svg")).toBeTruthy();
+  expect(reported).toEqual([]);
+});
+
+it("reports one active logo failure for all waiting buttons", async () => {
+  const error = new Error("Logo unavailable");
+  const { reported, emitted } = await start({
+    loadLogo: () => Promise.reject(error),
+  });
+  post(1);
+  post(2);
+  await settle();
+  expect(reported).toEqual([expect.objectContaining({ error })]);
+  expect(types(emitted)).toEqual(["showError"]);
 });
