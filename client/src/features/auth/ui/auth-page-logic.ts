@@ -238,8 +238,10 @@ export class AuthPageLogic extends Logic<
   ): CommonAuthPageProps["authService"] {
     return {
       authWithEmailAndPassword: async (email, password, method) => {
+        const { signal } = this;
         const auth = this.deps.bgModules.auth;
         const currentUser = await auth.getCurrentAuthUser();
+        if (signal.aborted) throw new Error("Sign-in was cancelled");
         const user =
           method === "signup" && currentUser?.isAnonymous
             ? await auth.convertAnonymousUserWithEmailAndPassword(
