@@ -47,23 +47,24 @@ function listWorktrees(): { main: string; linked: Worktree[] } {
   return { main: main!.path, linked };
 }
 
-/** Where finished work lands: the shared branches, or local ones without a remote. */
+/** The commits where finished work lands. */
 function destinations(main: string): string[] {
   const hasRemote = succeeds(main, "remote", "get-url", "origin");
   if (hasRemote) {
     git(main, "fetch", "--quiet", "origin");
   }
-  const prefix = hasRemote ? "refs/remotes/origin" : "refs/heads";
-  // A clone knows the default branch of its remote as `origin/HEAD`.
+  // `origin/HEAD` is the default branch of the remote. Without a remote, HEAD
+  // is the branch of the main checkout.
+  const prefix = hasRemote ? "refs/remotes/origin/" : "";
   const found = ["HEAD", "main", "master", "develop"]
-    .map((name) => `${prefix}/${name}`)
+    .map((name) => `${prefix}${name}`)
     .filter((ref) => succeeds(main, "rev-parse", "--verify", "--quiet", ref));
   if (found.length === 0) {
     throw new Error(
-      "Cannot find the branch that finished work lands on. Run git remote set-head origin --auto.",
+      "Cannot find the default branch of origin. Run git remote set-head origin --auto.",
     );
   }
-  return found;
+  return found.map((ref) => git(main, "rev-parse", ref));
 }
 
 function runningPlaces(): string[] {
@@ -127,6 +128,26 @@ function readEnv(file: string): NodeJS.Dict<string> {
   return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
 }
 
+/**
+ * Each worktree has its own local ports and addresses, and its own secret for
+ * the sessions in the database that goes with it.
+ */
+function isDisposable(file: string, name: string, value: string): boolean {
+  if (value === "" || /(^|_)PORT$/.test(name)) {
+    return true;
+  }
+  if (name === "BETTER_AUTH_SECRET") {
+    return path.basename(file) === ".env";
+  }
+  return value
+    .split(",")
+    .every(
+      (address) =>
+        URL.canParse(address) &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname),
+    );
+}
+
 /** A setting that only this worktree has, such as an API key. */
 function ownSetting(worktree: string, main: string): string | undefined {
   const find = (folder: string): string[] =>
@@ -149,12 +170,7 @@ function ownSetting(worktree: string, main: string): string | undefined {
     for (const [name, value] of Object.entries(
       readEnv(path.join(worktree, file)),
     )) {
-      // Each worktree has its own local ports and addresses, and its own secret
-      // for the sessions in the database that goes with it.
-      const isDisposable =
-        name === "BETTER_AUTH_SECRET" ||
-        /^\d*$|localhost|127\.0\.0\.1|\[::1\]/.test(value ?? "");
-      if (!isDisposable && value !== original[name]) {
+      if (value !== original[name] && !isDisposable(file, name, value ?? "")) {
         return `${name} in ${file}`;
       }
     }

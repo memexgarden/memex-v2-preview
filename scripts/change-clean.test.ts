@@ -72,6 +72,8 @@ test("clean removes only finished worktrees", async (t) => {
     unmerged: add("unmerged", { merge: false }),
     changed: add("changed"),
     settings: add("settings"),
+    account: add("account"),
+    mixed: add("mixed"),
     running: add("running"),
     locked: add("locked"),
     outer: add("outer"),
@@ -79,6 +81,11 @@ test("clean removes only finished worktrees", async (t) => {
   };
   writeFileSync(path.join(kept.changed, "new.txt"), "unsaved");
   writeFileSync(path.join(kept.settings, ".env"), "API_KEY=only-here\n");
+  writeFileSync(path.join(kept.account, ".env"), "ACCOUNT_ID=1234\n");
+  writeFileSync(
+    path.join(kept.mixed, ".env"),
+    "ORIGINS=https://app.example,http://localhost:5173\n",
+  );
   git(
     main,
     "worktree",
