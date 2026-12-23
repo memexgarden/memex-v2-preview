@@ -220,14 +220,18 @@ async function setupSharedBackground(options?: {
     modules,
     services,
     storage,
+    db,
     sql: connection.driver,
   };
 }
 
-export async function setupSharedReadApp() {
+export async function setupSharedReadApp(options?: {
+  /** Leaves the account state unknown, as before the first account read. */
+  accountUnknown?: boolean;
+}) {
   const bg = await setupSharedBackground();
   const ui = await setupGlobalUILogicTest({
-    initialUser: bg.firstUser,
+    initialUser: options?.accountUnknown ? undefined : bg.firstUser,
     modules: bg.modules,
   });
   return { ...ui, ...bg, uiServices: ui.services };

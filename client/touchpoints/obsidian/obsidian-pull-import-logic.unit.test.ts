@@ -1,126 +1,107 @@
-import { Effect, Fiber } from "effect";
-import type { TAbstractFile, TFile } from "obsidian";
-import { describe, expect, it } from "vitest";
-import { ObsidianPullImportLogic } from "./obsidian-pull-import-logic";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_PULL_IMPORT_SETTINGS } from "./pull-import-definitions";
+import { setupObsidianTestApp } from "./test-obsidian-app";
 import {
-  DEFAULT_PULL_IMPORT_SETTINGS,
-  type PullImportSettings,
-} from "./pull-import-definitions";
+  createTestPlugin,
+  IMPORT_DATA,
+  OLD_CURSOR,
+  PAGE_UPDATED_AT,
+  seedImportPages,
+} from "./test-obsidian-plugin";
 
-const OLD_CURSOR = "2026-12-22T00:00:00.000Z";
-const NEW_CURSOR = "2026-12-23T10:00:00.000Z";
-const PAGES = ["As_We_May_Think", "Zettelkasten"];
+const { mocks } = vi.hoisted(() => ({
+  mocks: {
+    setupContext: vi.fn(),
+    getDatabaseClient: vi.fn(),
+    getSession: vi.fn(),
+  },
+}));
 
-function createImport(options: {
-  beforeTagRead?: () => Promise<void>;
-  beforeNote?: () => Promise<void>;
-}) {
-  const files = new Map<string, string>();
-  let settings: PullImportSettings = {
-    ...DEFAULT_PULL_IMPORT_SETTINGS,
-    enabled: true,
-    lastFetchedUpdatedAt: OLD_CURSOR,
-    rules: [
-      {
-        id: "rule-1",
-        name: "Inbox",
-        enabled: true,
-        contentTypes: ["web"],
-        targetFolderPath: "Inbox",
-      },
-    ],
-  };
-  const logic = new ObsidianPullImportLogic({
-    storage: {
-      pollImports: async () => ({
-        items: PAGES.map((page) => ({
-          rule_id: "rule-1",
-          rule_order: 0,
-          content_id: page,
-          library_id: "lib-1",
-          content_type: "web",
-          updated_at: NEW_CURSOR,
-          metadata: {
-            title: page,
-            url: `https://en.wikipedia.org/wiki/${page}`,
-            tag_ids: ["tag-1"],
-          },
-        })),
-        next_updated_at: NEW_CURSOR,
-        blocked_at: null,
-        has_more: false,
-      }),
-      loadTagNames: async () => {
-        await options.beforeTagRead?.();
-        return ["history"];
-      },
-    },
-    vaultStorage: {
-      getFolderPaths: () => [],
-      ensureFolder: async () => undefined,
-      getFile: (path) =>
-        files.has(path) ? ({ path, name: path } as TAbstractFile) : null,
-      isMarkdownFile: (file): file is TFile => file.path.endsWith(".md"),
-      createFile: async (path, contents) => {
-        if (path.startsWith("Inbox/")) await options.beforeNote?.();
-        files.set(path, contents);
-        return { path, name: path } as TFile;
-      },
-      readFile: async (file) => files.get(file.path) ?? "",
-      processFile: async () => undefined,
-      findMarkdownFile: async () => null,
-    },
-    timerService: { scheduleRepeating: () => 1, cancel: () => undefined },
-    getSettings: () => settings,
-    updateSettings: async (next) => {
-      settings = next;
-    },
-  });
+vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
+  attachUiStylesToShadowRoot: () => undefined,
+}));
+
+vi.mock("../web/web-platform-setup", () => ({
+  setupWebPlatformContext: () => mocks.setupContext(),
+}));
+
+vi.mock("@/features/core/live/setup/database-client", async (original) => ({
+  ...(await original<
+    typeof import("@/features/core/live/setup/database-client")
+  >()),
+  getDatabaseClient: () => mocks.getDatabaseClient(),
+  getMemexAuthClient: () => ({
+    getSession: () => mocks.getSession(),
+    restoreSession: async () => undefined,
+    subscribe: () => () => undefined,
+  }),
+}));
+
+async function setupImport() {
+  const app = await setupObsidianTestApp();
+  await seedImportPages(app);
+  mocks.setupContext.mockImplementation(async () => app.context);
+  mocks.getDatabaseClient.mockReturnValue(app.db);
+  mocks.getSession.mockResolvedValue(app.first);
+  const host = createTestPlugin(IMPORT_DATA);
   return {
-    logic,
-    notes: () => [...files.keys()].filter((path) => path.startsWith("Inbox/")),
-    cursor: () => settings.lastFetchedUpdatedAt,
+    app,
+    ...host,
+    cursor: () => Date.parse(host.savedImport().lastFetchedUpdatedAt ?? ""),
   };
 }
 
-/** Interrupts the run while its first call to the returned step is waiting. */
-function createStep() {
-  let start!: () => void;
-  let finish!: () => void;
-  const started = new Promise<void>((resolve) => (start = resolve));
-  const finished = new Promise<void>((resolve) => (finish = resolve));
-  return {
-    started,
-    finish: () => finish(),
-    wait: () => {
-      start();
-      return finished;
-    },
-  };
-}
-
-describe("ObsidianPullImportLogic interruption", () => {
-  it("finishes the batch and saves the cursor after the first note write starts", async () => {
-    const step = createStep();
-    const run = createImport({ beforeNote: step.wait });
-    const fiber = Effect.runFork(run.logic.runOnceEffect());
-    await step.started;
-    const interrupted = Effect.runPromise(Fiber.interrupt(fiber));
-    step.finish();
-    await interrupted;
-    expect(run.notes()).toHaveLength(2);
-    expect(run.cursor()).toBe(NEW_CURSOR);
+describe("Obsidian pull import interruption", () => {
+  it("finishes the batch and saves the cursor when the plugin unloads during its first note", async () => {
+    const { plugin, vault, cursor } = await setupImport();
+    const write = vault.holdNext("create", "Inbox");
+    await plugin.onload();
+    await write.reached;
+    const unloaded = plugin.onunload();
+    write.release();
+    await unloaded;
+    const notes = vault.notes("Inbox").map(([, text]) => text);
+    expect(notes).toHaveLength(2);
+    expect(notes.join()).toContain("As We May Think");
+    expect(notes.join()).toContain("Zettelkasten");
+    expect(cursor()).toBe(Date.parse(PAGE_UPDATED_AT));
   });
 
-  it("stops before the first note write and keeps the cursor", async () => {
-    const step = createStep();
-    const run = createImport({ beforeTagRead: step.wait });
-    const fiber = Effect.runFork(run.logic.runOnceEffect());
-    await step.started;
-    const interrupted = Effect.runPromise(Fiber.interrupt(fiber));
-    step.finish();
-    await interrupted;
-    expect(run.notes()).toHaveLength(0);
-    expect(run.cursor()).toBe(OLD_CURSOR);
+  it("stops before the first note and keeps the cursor when the plugin unloads", async () => {
+    const { app, plugin, vault, savedImport } = await setupImport();
+    const poll = app.holdNext("memex_poll_obsidian_imports");
+    await plugin.onload();
+    await poll.reached;
+    // The first read after the poll is the template of the first note.
+    const read = vault.holdNext(
+      "read",
+      DEFAULT_PULL_IMPORT_SETTINGS.templatesFolderPath,
+    );
+    poll.release();
+    await read.reached;
+    const unloaded = plugin.onunload();
+    read.release();
+    await unloaded;
+    expect(vault.notes("Inbox")).toHaveLength(0);
+    expect(savedImport().lastFetchedUpdatedAt).toBe(OLD_CURSOR);
+  });
+
+  it("finishes an accepted note and a folder rename after a pane closes", async () => {
+    const { plugin, vault, createPane, savedImport, cursor } =
+      await setupImport();
+    const write = vault.holdNext("create", "Inbox");
+    await plugin.onload();
+    const pane = createPane();
+    await pane.onOpen();
+    await write.reached;
+    await pane.onClose();
+    write.release();
+    await vi.waitFor(() => expect(cursor()).toBe(Date.parse(PAGE_UPDATED_AT)));
+    expect(vault.notes("Inbox")).toHaveLength(2);
+
+    vault.renameFolder("Inbox", "Archive");
+    await vi.waitFor(() =>
+      expect(savedImport().rules[0].targetFolderPath).toBe("Archive"),
+    );
   });
 });

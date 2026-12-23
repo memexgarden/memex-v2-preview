@@ -1,58 +1,32 @@
-// @vitest-environment happy-dom
-import { Effect, Exit, Fiber, Scope } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
   attachUiStylesToShadowRoot: () => undefined,
 }));
-import type { TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
-import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { ObsidianSidebarBridgeService } from "@/features/obsidian/services/obsidian-sidebar-bridge-service";
-import type { ObsidianTimerServiceInterface } from "@/features/obsidian/services/obsidian-timer-service";
-import { ObsidianPullImportLogic } from "./obsidian-pull-import-logic";
-import {
-  DEFAULT_PULL_IMPORT_SETTINGS,
-  type PullImportSettings,
-} from "./pull-import-definitions";
+import type { WorkspaceLeaf } from "obsidian";
 import { ObsidianResourceScope } from "./obsidian-resource-scope";
 import { ResultCardRenderChild } from "./result-card-render-child";
-import { ObsidianRuntime } from "./runtime";
 import { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
 import { ObsidianSidebarSessionPool } from "./sidebar-session-pool";
-import type { ObsidianPullImportStorageInterface } from "./storage/obsidian-pull-import-storage";
-import type { ObsidianVaultStorageInterface } from "./storage/obsidian-vault-storage";
-import { createFakeContext } from "./test-obsidian-context";
+import {
+  createDeferred,
+  createTestRuntime,
+  setupObsidianTestApp,
+  type ObsidianTestApp,
+} from "./test-obsidian-app";
 import { MemexSidebarView } from "./view";
 
-function createDeferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
-function createRuntime(options: {
-  setupContext: () => Promise<ReturnType<typeof createFakeContext>["context"]>;
-  disposeContext?: (context: OptionsContextType) => void;
-}) {
-  return new ObsidianRuntime({
-    externalUrls: {
-      openWithAnchor: () => true,
-      openInHost: async () => true,
-    },
-    pendingSignIn: {
-      start: () => "sign-in-id",
-      take: () => true,
-    },
-    sidebarBaseUrl: "https://memex.garden",
-    sidebarBridge: new ObsidianSidebarBridgeService({ window }),
-    initialTheme: "dark",
-    setupContext: vi.fn().mockImplementation(options.setupContext),
-    disposeContext: options.disposeContext,
-  });
+/** A runtime whose context waits until `ready`. */
+async function setupRuntime() {
+  const app = await setupObsidianTestApp();
+  const contextGate = createDeferred<ObsidianTestApp["context"]>();
+  const cleanup = vi.spyOn(app.globalLogic, "cleanup");
+  return {
+    ...createTestRuntime(() => contextGate.promise),
+    cleanup,
+    ready: () => contextGate.resolve(app.context),
+  };
 }
 
 function createConnectedContainer(bounds: {
@@ -93,13 +67,7 @@ function createSessions(pluginScope?: Scope.Scope) {
 
 describe("Obsidian pane close vs plugin unload and resource ownership", () => {
   it("cancels a closing sidebar pane without aborting shared runtime init or clobbering another open pane", async () => {
-    const contextGate =
-      createDeferred<ReturnType<typeof createFakeContext>["context"]>();
-    const fake = createFakeContext();
-    const runtime = createRuntime({
-      setupContext: () => contextGate.promise,
-      disposeContext: fake.disposeContext,
-    });
+    const { runtime, disposeContext, cleanup, ready } = await setupRuntime();
     const pluginScope = Scope.makeUnsafe();
     const sessions = createSessions(pluginScope);
     const paneA = new MemexSidebarView(
@@ -135,9 +103,9 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     // Closing Pane A cancels only Pane A's wait; shared runtime still resolves for Pane B.
     await paneA.onClose();
     await openA;
-    expect(fake.counts().disposed).toBe(0);
+    expect(disposeContext).toHaveBeenCalledTimes(0);
 
-    contextGate.resolve(fake.context);
+    ready();
     await openB;
 
     const overlay = document.querySelector(
@@ -163,28 +131,24 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     await Effect.runPromise(Scope.close(pluginScope, Exit.void));
     expect(overlay?.isConnected).toBe(false);
     expect(overlays[1].isConnected).toBe(false);
-    expect(fake.counts().disposed).toBe(0);
-    expect(fake.counts().cleanedUp).toBe(0);
+    expect(disposeContext).toHaveBeenCalledTimes(0);
+    expect(cleanup).toHaveBeenCalledTimes(0);
 
     // Plugin unload also disposes the shared runtime.
     await runtime.dispose();
     expect(
       document.querySelector('[data-memex-obsidian-sidebar-overlay="true"]'),
     ).toBeNull();
-    expect(fake.counts().disposed).toBe(1);
-    expect(fake.counts().cleanedUp).toBe(1);
-    expect(fake.counts().listenerCount).toBe(0);
+    expect(disposeContext).toHaveBeenCalledTimes(1);
+    expect(cleanup).toHaveBeenCalledTimes(1);
 
     paneA.contentEl.remove();
     paneB.contentEl.remove();
   });
 
   it("removes an open pane at once when the plugin scope closes during an accepted write", async () => {
-    const fake = createFakeContext();
-    const runtime = createRuntime({
-      setupContext: async () => fake.context,
-      disposeContext: fake.disposeContext,
-    });
+    const { runtime, ready } = await setupRuntime();
+    ready();
     const pluginScope = new ObsidianResourceScope();
     const scope = pluginScope.open();
     const pane = new MemexSidebarView(
@@ -227,23 +191,17 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
   });
 
   it("releases window listeners on sidebar cache park and disposes late-resolving runtime context on plugin unload", async () => {
-    const contextGate =
-      createDeferred<ReturnType<typeof createFakeContext>["context"]>();
-    const fake = createFakeContext();
-    const runtime = createRuntime({
-      setupContext: () => contextGate.promise,
-      disposeContext: fake.disposeContext,
-    });
+    const { runtime, disposeContext, cleanup, ready } = await setupRuntime();
 
     const pendingContext = runtime.ensureContext().catch(() => "interrupted");
     await runtime.dispose();
 
     // Late resolution after dispose must immediately release the context.
-    contextGate.resolve(fake.context);
+    ready();
     await pendingContext;
     await vi.waitFor(() => {
-      expect(fake.counts().disposed).toBe(1);
-      expect(fake.counts().cleanedUp).toBe(1);
+      expect(disposeContext).toHaveBeenCalledTimes(1);
+      expect(cleanup).toHaveBeenCalledTimes(1);
     });
 
     // Verify sidebar cache releases window resize and scroll listeners on park.
@@ -288,13 +246,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
   });
 
   it("isolates embedded result card file views, suppresses stale refreshes, and releases click listeners on reload and unload", async () => {
-    const contextGate =
-      createDeferred<ReturnType<typeof createFakeContext>["context"]>();
-    const fake = createFakeContext();
-    const runtime = createRuntime({
-      setupContext: () => contextGate.promise,
-      disposeContext: fake.disposeContext,
-    });
+    const { runtime, disposeContext, cleanup, ready } = await setupRuntime();
     const host = {
       openExternalUrl: vi.fn(async () => undefined),
       openSearchNotesInSidebar: vi.fn(async () => undefined),
@@ -327,7 +279,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     const loadB = childB.onload();
     childA.onunload();
 
-    contextGate.resolve(fake.context);
+    ready();
     await Promise.all([loadA, loadB]);
 
     // Stale mount of childA was suppressed; childB mounted cleanly.
@@ -335,7 +287,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     expect(
       containerB.querySelector(".memex-obsidian-result-card-shadow-host"),
     ).not.toBeNull();
-    expect(fake.counts().disposed).toBe(0);
+    expect(disposeContext).toHaveBeenCalledTimes(0);
     await vi.waitFor(() => {
       expect(containerB.firstElementChild?.shadowRoot?.textContent).toContain(
         "Invalid Memex result card payload.",
@@ -370,140 +322,5 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     await runtime.dispose();
     containerA.remove();
     containerB.remove();
-  });
-
-  it("lets accepted vault writes finish across pane close and outer interruption (Rule W)", async () => {
-    const fake = createFakeContext();
-    const runtime = createRuntime({
-      setupContext: async () => fake.context,
-      disposeContext: fake.disposeContext,
-    });
-    const sessions = createSessions();
-    const sidebarPane = new MemexSidebarView(
-      {} as WorkspaceLeaf,
-      runtime,
-      sessions,
-    );
-    sidebarPane.contentEl = createConnectedContainer({
-      left: 0,
-      top: 0,
-      width: 300,
-      height: 500,
-    });
-    await sidebarPane.onOpen();
-
-    const files = new Map<string, string>();
-    const folders = new Set<string>();
-    const writeGate = createDeferred<void>();
-    const writeStarted = createDeferred<void>();
-
-    const vaultStorage: ObsidianVaultStorageInterface = {
-      getFolderPaths: () => Array.from(folders),
-      ensureFolder: async (folderPath) => {
-        folders.add(folderPath);
-      },
-      getFile: (path) =>
-        files.has(path) ? ({ path, name: path } as TAbstractFile) : null,
-      isMarkdownFile: (file): file is TFile => file.path.endsWith(".md"),
-      createFile: async (path, contents) => {
-        if (path.startsWith("Inbox/")) {
-          writeStarted.resolve();
-          await writeGate.promise;
-        }
-        files.set(path, contents);
-        return { path, name: path } as TFile;
-      },
-      readFile: async (file) => files.get(file.path) ?? "",
-      processFile: async (file, transform) => {
-        files.set(file.path, transform(files.get(file.path) ?? ""));
-      },
-      findMarkdownFile: async () => null,
-    };
-
-    const pullImportStorage: ObsidianPullImportStorageInterface = {
-      pollImports: async () => ({
-        items: [
-          {
-            rule_id: "rule-1",
-            rule_order: 0,
-            content_id: "page-1945",
-            library_id: "lib-1",
-            content_type: "web",
-            updated_at: "2026-12-23T10:00:00.000Z",
-            metadata: {
-              title: "As We May Think",
-              url: "https://en.wikipedia.org/wiki/As_We_May_Think",
-            },
-          },
-        ],
-        next_updated_at: "2026-12-23T10:00:00.000Z",
-        blocked_at: null,
-        has_more: false,
-      }),
-      loadTagNames: async () => [],
-    };
-
-    const timerService: ObsidianTimerServiceInterface = {
-      scheduleRepeating: () => 1,
-      cancel: () => undefined,
-    };
-
-    let settings: PullImportSettings = {
-      ...DEFAULT_PULL_IMPORT_SETTINGS,
-      enabled: true,
-      lastFetchedUpdatedAt: "2026-12-22T00:00:00.000Z",
-      rules: [
-        {
-          id: "rule-1",
-          name: "Inbox",
-          enabled: true,
-          contentTypes: ["web"],
-          targetFolderPath: "Inbox",
-        },
-      ],
-    };
-
-    const pullImportLogic = new ObsidianPullImportLogic({
-      storage: pullImportStorage,
-      vaultStorage,
-      timerService,
-      getSettings: () => settings,
-      updateSettings: async (next) => {
-        settings = next;
-      },
-    });
-
-    const importFiber = Effect.runFork(pullImportLogic.runOnceEffect());
-    await writeStarted.promise;
-
-    // Close the sidebar pane while the vault file write is in flight.
-    await sidebarPane.onClose();
-
-    // Even if the outer fiber receives an interrupt signal during the accepted vault write,
-    // Rule W ensures the accepted write finishes writing the note to the vault.
-    const interruptPromise = Effect.runPromise(Fiber.interrupt(importFiber));
-    writeGate.resolve();
-    await interruptPromise;
-
-    const importedPaths = Array.from(files.keys()).filter((path) =>
-      path.startsWith("Inbox/"),
-    );
-    expect(importedPaths).toHaveLength(1);
-    expect(files.get(importedPaths[0])).toContain("As We May Think");
-    expect(files.get(importedPaths[0])).toContain(
-      "memex-content-id: page-1945",
-    );
-
-    // Vault rename settings write also completes after pane close.
-    const renamed = await pullImportLogic.handleVaultRename(
-      { path: "Archive/Inbox" },
-      "Inbox",
-    );
-    expect(renamed).toBe(true);
-    expect(settings.rules[0].targetFolderPath).toBe("Archive/Inbox");
-
-    sessions.dispose();
-    await runtime.dispose();
-    sidebarPane.contentEl.remove();
   });
 });

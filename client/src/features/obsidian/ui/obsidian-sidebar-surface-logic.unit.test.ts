@@ -1,601 +1,296 @@
-// @vitest-environment happy-dom
-import { Notice } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { ObsidianSidebarBridgeService } from "@/features/obsidian/services/obsidian-sidebar-bridge-service";
-import {
-  OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
-  type MemexSidebarHostMessage,
-} from "@/features/obsidian/utils/sidebar-iframe-bridge";
-import { ObsidianRuntime } from "../../../../touchpoints/obsidian/runtime";
 import { ObsidianSidebarSurfaceLogic } from "./obsidian-sidebar-surface-logic";
+import {
+  connectPage,
+  createDeferred,
+  createTestRuntime,
+  setupObsidianTestApp,
+  withToken,
+} from "../../../../touchpoints/obsidian/test-obsidian-app";
 
-function createDeferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
+const readError = new Error("Session lookup timed out");
 
-function createAuthSession(accessToken: string): AuthSessionPayload {
-  return {
-    accessToken,
-    refreshToken: `refresh-${accessToken}`,
-    expiresAt: 1_900_000_000,
-    tokenType: "bearer",
-    providerToken: null,
-    providerRefreshToken: null,
-  };
-}
-
-function createFakeRuntime(options?: {
-  refreshIdToken?: () => Promise<AuthSessionPayload | null>;
-}) {
-  const listeners = new Set<() => void>();
-  const globalState: {
-    colorTheme: "light" | "dark";
-    hasAuthSession: boolean | null;
-    user: { id: string } | null;
-  } = {
-    colorTheme: "dark",
-    hasAuthSession: true,
-    user: { id: "user-1" },
-  };
-  let initializedCount = 0;
-  let cleanedUpCount = 0;
-  let disposedCount = 0;
-
-  const globalLogic = {
-    get state() {
-      return globalState;
-    },
-    initialize: async () => {
-      initializedCount += 1;
-    },
-    cleanup: async () => {
-      cleanedUpCount += 1;
-    },
-    applyHostColorTheme: (theme: "light" | "dark") => {
-      globalState.colorTheme = theme;
-      for (const listener of listeners) {
-        listener();
-      }
-    },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-
-  const context = {
-    globalLogic,
-    bgModules: {
-      auth: {
-        refreshIdToken:
-          options?.refreshIdToken ??
-          (async () => createAuthSession("token-initial")),
-        completeOAuthFromCallbackUrl: async () => undefined,
-        confirmAuth: async () => undefined,
-      },
-    },
-    services: {},
-    events: {},
-    uiCapabilities: {},
-  };
-
-  const runtime = new ObsidianRuntime({
-    externalUrls: {
-      openWithAnchor: () => true,
-      openInHost: async () => true,
-    },
-    pendingSignIn: {
-      start: () => "sign-in-id",
-      take: () => true,
-    },
-    sidebarBaseUrl: "https://memex.garden",
-    sidebarBridge: new ObsidianSidebarBridgeService({ window }),
-    initialTheme: "dark",
-    setupContext: vi.fn().mockResolvedValue(context),
-    disposeContext: () => {
-      disposedCount += 1;
-    },
-  });
-
-  const setGlobalState = (
-    patch: Partial<{
-      colorTheme: "light" | "dark";
-      hasAuthSession: boolean | null;
-      user: { id: string } | null;
-    }>,
-  ) => {
-    Object.assign(globalState, patch);
-    for (const listener of listeners) {
-      listener();
-    }
-  };
-
-  return {
-    runtime,
-    setGlobalState,
-    counts: () => ({
-      initializedCount,
-      cleanedUpCount,
-      disposedCount,
-      globalListenerCount: listeners.size,
-    }),
-  };
-}
-
-async function openWithFailedRead(hasAuthSession: boolean | null) {
-  return openPage({ hasAuthSession, firstToken: null });
-}
-
-/** Opens a page. Session reads fail until `recover`, except for a first token. */
-async function openPage({
-  hasAuthSession = true,
-  user = { id: "user-1" },
-  firstToken,
-}: {
-  hasAuthSession?: boolean | null;
-  user?: { id: string } | null;
-  firstToken: string | null;
-}) {
-  const failRead = async (): Promise<AuthSessionPayload> => {
-    throw new Error("Auth session lookup timed out");
-  };
-  let refreshIdToken =
-    firstToken == null
-      ? failRead
-      : async () => {
-          refreshIdToken = failRead;
-          return createAuthSession(firstToken);
-        };
-  const { runtime, setGlobalState } = createFakeRuntime({
-    refreshIdToken: () => refreshIdToken(),
-  });
-  setGlobalState({ hasAuthSession, user });
-  const report = vi
-    .spyOn(runtime, "reportSidebarError")
-    .mockImplementation((_error, context) => new Notice(context));
-  const logic = new ObsidianSidebarSurfaceLogic({
-    runtime,
-    initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
-  });
-  await logic.initialize();
-  const { posted, dispatchReady } = attachIframe(logic);
-  dispatchReady();
-  return {
-    logic,
-    posted,
-    dispatchReady,
-    report,
-    setGlobalState,
-    recover: () => {
-      refreshIdToken = async () => createAuthSession("recovered");
-    },
-    stop: async () => {
-      await logic.cleanup();
-      await runtime.dispose();
-    },
-  };
-}
-
-function sessions(posted: Array<{ message: MemexSidebarHostMessage }>) {
-  return posted.flatMap(({ message }) =>
-    message.type === "memex:host:auth-session"
-      ? [message.session?.accessToken ?? null]
-      : [],
+async function setupSurface(
+  options?: Parameters<typeof setupObsidianTestApp>[0],
+) {
+  const app = await setupObsidianTestApp(options);
+  const { runtime, disposeContext } = createTestRuntime(
+    async () => app.context,
   );
+  const report = vi.spyOn(runtime, "reportSidebarError");
+  const readSession = app.readSession.getMockImplementation()!;
+  return {
+    ...app,
+    runtime,
+    disposeContext,
+    report,
+    failReads: () => app.readSession.mockRejectedValue(readError),
+    restoreReads: () => app.readSession.mockImplementation(readSession),
+    /** Starts a pane with a page that did not send its ready message. */
+    openPane: async () => {
+      const onReady = vi.fn();
+      const onClosed = vi.fn();
+      const logic = new ObsidianSidebarSurfaceLogic({
+        runtime,
+        initialInputs: {
+          startLoginFlow: async () => undefined,
+          openExternalUrl: async () => undefined,
+          onHostBridgeReady: onReady,
+          onHostBridgeClosed: onClosed,
+        },
+      });
+      await logic.initialize();
+      const iframe = document.createElement("iframe");
+      const page = connectPage(iframe);
+      logic.handleIframeRef(iframe);
+      return { logic, onReady, onClosed, ...page };
+    },
+  };
 }
 
-function attachIframe(logic: ObsidianSidebarSurfaceLogic) {
-  const posted: Array<{
-    message: MemexSidebarHostMessage;
-    targetOrigin: string;
-  }> = [];
-  const fakeWindow = {
-    postMessage: (message: MemexSidebarHostMessage, targetOrigin: string) => {
-      posted.push({ message, targetOrigin });
-    },
-  };
-  const iframe = document.createElement("iframe");
-  Object.defineProperty(iframe, "contentWindow", {
-    value: fakeWindow,
-    configurable: true,
-  });
-  logic.handleIframeRef(iframe);
-  return {
-    iframe,
-    posted,
-    dispatchReady: () => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          origin: "https://memex.garden",
-          source: iframe.contentWindow,
-          data: {
-            type: "memex:iframe:ready",
-            bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
-          },
-        }),
-      );
-    },
-  };
+function types(pane: { posted: Array<{ type: string }> }) {
+  return pane.posted.map(({ type }) => type);
 }
 
 describe("ObsidianSidebarSurfaceLogic", () => {
   it("isolates per-pane state and keeps sibling panes active when one pane cleans up", async () => {
-    let activeToken = "token-user-1";
-    const { runtime, setGlobalState, counts } = createFakeRuntime({
-      refreshIdToken: async () => createAuthSession(activeToken),
-    });
-
-    const onReadyA = vi.fn();
-    const onClosedA = vi.fn();
-    const onReadyB = vi.fn();
-    const onClosedB = vi.fn();
-
-    const paneA = new ObsidianSidebarSurfaceLogic({
-      runtime,
-      initialInputs: {
-        startLoginFlow: async () => undefined,
-        openExternalUrl: async () => undefined,
-        onHostBridgeReady: onReadyA,
-        onHostBridgeClosed: onClosedA,
-      },
-    });
-    const paneB = new ObsidianSidebarSurfaceLogic({
-      runtime,
-      initialInputs: {
-        startLoginFlow: async () => undefined,
-        openExternalUrl: async () => undefined,
-        onHostBridgeReady: onReadyB,
-        onHostBridgeClosed: onClosedB,
-      },
-    });
-
-    await paneA.initialize();
-    await paneB.initialize();
-
-    const iframeA = attachIframe(paneA);
-    const iframeB = attachIframe(paneB);
-
-    iframeA.dispatchReady();
-    iframeB.dispatchReady();
+    const app = await setupSurface();
+    const cleanup = vi.spyOn(app.globalLogic, "cleanup");
+    const paneA = await app.openPane();
+    const paneB = await app.openPane();
+    paneA.sendReady();
+    paneB.sendReady();
     await vi.waitFor(() => {
-      expect(onReadyA).toHaveBeenCalledTimes(1);
-      expect(onReadyB).toHaveBeenCalledTimes(1);
+      expect(paneA.onReady).toHaveBeenCalledOnce();
+      expect(paneB.onReady).toHaveBeenCalledOnce();
     });
+    for (const pane of [paneA, paneB]) {
+      expect(pane.logic.state.initializeHostState).toBe("success");
+      expect(types(pane)).toEqual([
+        "memex:host:init",
+        "memex:host:auth-session",
+      ]);
+    }
 
-    expect(paneA.state.initializeHostState).toBe("success");
-    expect(paneB.state.initializeHostState).toBe("success");
-    expect(iframeA.posted.map((entry) => entry.message.type)).toEqual([
-      "memex:host:init",
-      "memex:host:auth-session",
-    ]);
-    expect(iframeB.posted.map((entry) => entry.message.type)).toEqual([
-      "memex:host:init",
-      "memex:host:auth-session",
-    ]);
+    // Closing Pane A releases only its listeners. Pane B and the runtime stay.
+    await paneA.logic.cleanup();
+    expect(paneA.onClosed).toHaveBeenCalledOnce();
+    expect(paneB.onClosed).not.toHaveBeenCalled();
+    expect(app.disposeContext).not.toHaveBeenCalled();
+    expect(cleanup).not.toHaveBeenCalled();
 
-    // Closing Pane A releases only Pane A's listeners and leaves runtime and Pane B intact.
-    await paneA.cleanup();
-    expect(onClosedA).toHaveBeenCalledTimes(1);
-    expect(onClosedB).toHaveBeenCalledTimes(0);
-    expect(counts().disposedCount).toBe(0);
-    expect(counts().cleanedUpCount).toBe(0);
-
-    const paneAMessageCountBeforeUpdate = iframeA.posted.length;
-    activeToken = "token-user-2";
-    setGlobalState({
-      colorTheme: "light",
-      hasAuthSession: true,
-      user: { id: "user-2" },
-    });
-
-    await vi.waitFor(() => {
-      expect(iframeB.posted).toContainEqual({
-        message: {
-          type: "memex:host:auth-session",
-          bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
-          session: createAuthSession("token-user-2"),
-        },
-        targetOrigin: "https://memex.garden",
-      });
-    });
-
-    expect(iframeB.posted).toContainEqual({
-      message: {
-        type: "memex:host:event",
-        bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+    app.globalLogic.applyHostColorTheme("light");
+    await app.switchAccount();
+    await vi.waitFor(() =>
+      expect(paneB.tokens()).toEqual([
+        app.first.access_token,
+        app.second.access_token,
+      ]),
+    );
+    expect(paneB.posted).toContainEqual(
+      expect.objectContaining({
         event: { type: "themeChanged", theme: "light" },
-      },
-      targetOrigin: "https://memex.garden",
-    });
-    expect(iframeA.posted.length).toBe(paneAMessageCountBeforeUpdate);
-
-    await paneB.cleanup();
-    await runtime.dispose();
+      }),
+    );
+    expect(paneA.posted).toHaveLength(2);
+    await paneB.logic.cleanup();
   });
 
-  it("suppresses stale initialStateRequest and runtimeStateRequest refreshes", async () => {
-    const tokenGates = [
-      createDeferred<AuthSessionPayload | null>(),
-      createDeferred<AuthSessionPayload | null>(),
-      createDeferred<AuthSessionPayload | null>(),
-      createDeferred<AuthSessionPayload | null>(),
-    ];
-    let callIndex = 0;
-    const { runtime, setGlobalState } = createFakeRuntime({
-      refreshIdToken: () => {
-        const next = tokenGates[callIndex];
-        callIndex += 1;
-        return next.promise;
-      },
-    });
+  it("suppresses stale initial and runtime session reads", async () => {
+    const app = await setupSurface();
+    const session = (await app.readSession())!;
+    const gates = Array.from({ length: 4 }, () =>
+      createDeferred<AuthSessionPayload>(),
+    );
+    app.readSession.mockClear();
+    for (const gate of gates) app.readSession.mockReturnValueOnce(gate.promise);
+    const pane = await app.openPane();
+    const reads = (count: number) =>
+      vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(count));
 
-    const onReady = vi.fn();
-    const logic = new ObsidianSidebarSurfaceLogic({
-      runtime,
-      initialInputs: {
-        startLoginFlow: async () => undefined,
-        openExternalUrl: async () => undefined,
-        onHostBridgeReady: onReady,
-      },
-    });
-    await logic.initialize();
-    const { posted, dispatchReady } = attachIframe(logic);
+    // The second ready message replaces the first read.
+    pane.sendReady();
+    await reads(1);
+    pane.sendReady();
+    await reads(2);
+    gates[0].resolve(withToken(session, "stale-init"));
+    gates[1].resolve(withToken(session, "fresh-init"));
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledOnce());
+    expect(pane.tokens()).toEqual(["fresh-init"]);
 
-    // First ready starts initialStateRequest #1, then second ready supersedes it.
-    dispatchReady();
-    await vi.waitFor(() => {
-      expect(callIndex).toBe(1);
-    });
-    dispatchReady();
-    await vi.waitFor(() => {
-      expect(callIndex).toBe(2);
-    });
-
-    // Resolve stale #1 first: it must be ignored and must not trigger onHostBridgeReady.
-    tokenGates[0].resolve(createAuthSession("stale-init-token"));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(onReady).toHaveBeenCalledTimes(0);
-    expect(
-      posted.filter(
-        (entry) => entry.message.type === "memex:host:auth-session",
-      ),
-    ).toEqual([]);
-
-    // Resolve current #2: it posts the current session and signals ready once.
-    tokenGates[1].resolve(createAuthSession("fresh-init-token"));
-    await vi.waitFor(() => {
-      expect(onReady).toHaveBeenCalledTimes(1);
-    });
-    expect(
-      posted
-        .filter((entry) => entry.message.type === "memex:host:auth-session")
-        .map((entry) =>
-          entry.message.type === "memex:host:auth-session"
-            ? entry.message.session?.accessToken
-            : null,
-        ),
-    ).toEqual(["fresh-init-token"]);
-
-    // Now fire two runtime auth refreshes in quick succession; only the newest wins.
-    setGlobalState({ user: { id: "user-stale" }, hasAuthSession: true });
-    await vi.waitFor(() => {
-      expect(callIndex).toBe(3);
-    });
-    setGlobalState({ user: { id: "user-fresh" }, hasAuthSession: true });
-    await vi.waitFor(() => {
-      expect(callIndex).toBe(4);
-    });
-
-    tokenGates[2].resolve(createAuthSession("stale-sync-token"));
-    await Promise.resolve();
-    await Promise.resolve();
-    tokenGates[3].resolve(createAuthSession("fresh-sync-token"));
-
-    await vi.waitFor(() => {
-      expect(logic.state.syncState).toBe("success");
-    });
-
-    expect(
-      posted
-        .filter((entry) => entry.message.type === "memex:host:auth-session")
-        .map((entry) =>
-          entry.message.type === "memex:host:auth-session"
-            ? entry.message.session?.accessToken
-            : null,
-        ),
-    ).toEqual(["fresh-init-token", "fresh-sync-token"]);
-
-    await logic.cleanup();
-    await runtime.dispose();
+    // The second account change replaces the first read.
+    await app.switchAccount();
+    await reads(3);
+    app.globalLogic.setCurrentUser(null);
+    await reads(4);
+    gates[2].resolve(withToken(session, "stale-sync"));
+    gates[3].resolve(withToken(session, "fresh-sync"));
+    await vi.waitFor(() => expect(pane.logic.state.syncState).toBe("success"));
+    expect(pane.tokens()).toEqual(["fresh-init", "fresh-sync"]);
+    await pane.logic.cleanup();
   });
 
   it("sends an empty session to the page of a signed-out person without a report", async () => {
-    const { posted, report, stop } = await openWithFailedRead(false);
-    await vi.waitFor(() => expect(sessions(posted)).toEqual([null]));
-    expect(report).not.toHaveBeenCalled();
-    await stop();
+    const app = await setupSurface();
+    app.globalLogic.clearWebsiteAuthentication();
+    app.failReads();
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(pane.tokens()).toEqual([null]));
+    expect(app.report).not.toHaveBeenCalled();
+    await pane.logic.cleanup();
   });
 
   it("does not sign the page out when the read fails, reports once and sends the session after the next change", async () => {
-    const { logic, posted, report, setGlobalState, recover, stop } =
-      await openWithFailedRead(true);
+    const app = await setupSurface();
+    app.failReads();
+    const pane = await app.openPane();
+    pane.sendReady();
     await vi.waitFor(() =>
-      expect(logic.state.initializeHostState).toBe("success"),
+      expect(pane.logic.state.initializeHostState).toBe("success"),
     );
-    setGlobalState({ colorTheme: "light" });
-    await vi.waitFor(() => expect(logic.state.syncState).toBe("success"));
-    expect(sessions(posted)).toEqual([]);
-    expect(report).toHaveBeenCalledTimes(1);
+    app.globalLogic.applyHostColorTheme("light");
+    await vi.waitFor(() => expect(pane.logic.state.syncState).toBe("success"));
+    expect(pane.tokens()).toEqual([]);
+    expect(app.report).toHaveBeenCalledOnce();
 
-    recover();
-    setGlobalState({ colorTheme: "dark" });
-    await vi.waitFor(() => expect(sessions(posted)).toEqual(["recovered"]));
-    await stop();
+    app.restoreReads();
+    app.globalLogic.applyHostColorTheme("dark");
+    await vi.waitFor(() =>
+      expect(pane.tokens()).toEqual([app.first.access_token]),
+    );
+    await pane.logic.cleanup();
   });
 
   it.each([
-    { name: "another account", user: { id: "user-1" } },
-    { name: "an account without a profile", user: null },
+    { name: "another account", hasProfile: true },
+    { name: "an account without a profile", hasProfile: false },
   ])(
     "signs an open page of $name out when the read for a new account fails, then sends the new session",
-    async ({ user }) => {
-      const { posted, setGlobalState, recover, stop } = await openPage({
-        user,
-        firstToken: "token-a",
-      });
-      await vi.waitFor(() => expect(sessions(posted)).toEqual(["token-a"]));
-      setGlobalState({ user: { id: "user-2" } });
+    async ({ hasProfile }) => {
+      const app = await setupSurface();
+      if (!hasProfile) app.globalLogic.setCurrentUser(null);
+      const [first, second] = [app.first.access_token, app.second.access_token];
+      const pane = await app.openPane();
+      pane.sendReady();
+      await vi.waitFor(() => expect(pane.tokens()).toEqual([first]));
+      app.failReads();
+      await app.switchAccount();
+      await vi.waitFor(() => expect(pane.tokens()).toEqual([first, null]));
+      app.restoreReads();
+      app.globalLogic.applyHostColorTheme("light");
       await vi.waitFor(() =>
-        expect(sessions(posted)).toEqual(["token-a", null]),
+        expect(pane.tokens()).toEqual([first, null, second]),
       );
-      recover();
-      setGlobalState({ colorTheme: "light" });
-      await vi.waitFor(() =>
-        expect(sessions(posted)).toEqual(["token-a", null, "recovered"]),
-      );
-      await stop();
+      await pane.logic.cleanup();
     },
   );
 
   it("keeps the session of a reloaded page only for the same account when the read fails", async () => {
-    const { logic, posted, dispatchReady, report, setGlobalState, stop } =
-      await openPage({ firstToken: "token-a" });
-    await vi.waitFor(() => expect(sessions(posted)).toEqual(["token-a"]));
-    dispatchReady();
-    await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
-    await vi.waitFor(() =>
-      expect(logic.state.initializeHostState).toBe("success"),
-    );
-    expect(sessions(posted)).toEqual(["token-a"]);
+    const app = await setupSurface();
+    const first = app.first.access_token;
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledOnce());
+    app.failReads();
+    pane.sendReady();
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledTimes(2));
+    expect(app.report).toHaveBeenCalledOnce();
+    expect(pane.tokens()).toEqual([first]);
 
     // The page reloads before the change reaches it, so the first load reads.
-    logic.handleIframeLoad();
-    logic.handleIframeLoad();
-    setGlobalState({ user: { id: "user-2" } });
-    dispatchReady();
-    await vi.waitFor(() => expect(sessions(posted)).toEqual(["token-a", null]));
-    await stop();
+    pane.logic.handleIframeLoad();
+    pane.logic.handleIframeLoad();
+    await app.switchAccount();
+    expect(pane.tokens()).toEqual([first]);
+    pane.sendReady();
+    await vi.waitFor(() => expect(pane.tokens()).toEqual([first, null]));
+    await pane.logic.cleanup();
   });
 
   it("waits for a known account state after a failed read, then signs a signed-out page out", async () => {
-    const { logic, posted, setGlobalState, stop } =
-      await openWithFailedRead(null);
+    const app = await setupSurface({ accountUnknown: true });
+    app.failReads();
+    const pane = await app.openPane();
+    pane.sendReady();
     await vi.waitFor(() =>
-      expect(logic.state.initializeHostState).toBe("success"),
+      expect(pane.logic.state.initializeHostState).toBe("success"),
     );
-    expect(sessions(posted)).toEqual([]);
-    setGlobalState({ hasAuthSession: false });
-    await vi.waitFor(() => expect(sessions(posted)).toEqual([null]));
-    await stop();
+    expect(pane.tokens()).toEqual([]);
+    app.globalLogic.clearWebsiteAuthentication();
+    await vi.waitFor(() => expect(pane.tokens()).toEqual([null]));
+    await pane.logic.cleanup();
   });
 
   it("keeps the pending session and later theme changes when the iframe is ready before its load event", async () => {
-    const gate = createDeferred<AuthSessionPayload | null>();
-    const refreshIdToken = vi.fn(() => gate.promise);
-    const { runtime, setGlobalState } = createFakeRuntime({ refreshIdToken });
-    const logic = new ObsidianSidebarSurfaceLogic({
-      runtime,
-      initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
-    });
-    await logic.initialize();
-    const { posted, dispatchReady } = attachIframe(logic);
-    dispatchReady();
-    await vi.waitFor(() => expect(refreshIdToken).toHaveBeenCalledOnce());
-    logic.handleIframeLoad();
-    gate.resolve(createAuthSession("token-initial"));
+    const app = await setupSurface();
+    const gate = createDeferred<AuthSessionPayload>();
+    const session = (await app.readSession())!;
+    app.readSession.mockClear();
+    app.readSession.mockReturnValueOnce(gate.promise);
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledOnce());
+    pane.logic.handleIframeLoad();
+    gate.resolve(session);
     await vi.waitFor(() =>
-      expect(logic.state.initializeHostState).toBe("success"),
+      expect(pane.logic.state.initializeHostState).toBe("success"),
     );
-    setGlobalState({ colorTheme: "light" });
+    app.globalLogic.applyHostColorTheme("light");
     await vi.waitFor(() =>
-      expect(posted.map(({ message }) => message.type)).toEqual([
+      expect(types(pane)).toEqual([
         "memex:host:init",
         "memex:host:auth-session",
         "memex:host:event",
       ]),
     );
-    await logic.cleanup();
-    await runtime.dispose();
+    await pane.logic.cleanup();
   });
 
   it("drops a pending session when the iframe reloads", async () => {
-    const gate = createDeferred<AuthSessionPayload | null>();
-    const refreshIdToken = vi.fn(() => gate.promise);
-    const { runtime } = createFakeRuntime({ refreshIdToken });
-    const logic = new ObsidianSidebarSurfaceLogic({
-      runtime,
-      initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
-    });
-    await logic.initialize();
-    const { posted, dispatchReady } = attachIframe(logic);
-    logic.handleIframeLoad();
-    dispatchReady();
-    await vi.waitFor(() => expect(refreshIdToken).toHaveBeenCalledOnce());
-    logic.handleIframeLoad();
-    gate.resolve(null);
-    await logic.cleanup();
-    await runtime.dispose();
-    expect(posted.map(({ message }) => message.type)).toEqual([
-      "memex:host:init",
-    ]);
+    const app = await setupSurface();
+    const session = (await app.readSession())!;
+    const gate = createDeferred<AuthSessionPayload>();
+    app.readSession.mockClear();
+    app.readSession.mockReturnValueOnce(gate.promise);
+    const pane = await app.openPane();
+    pane.logic.handleIframeLoad();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledOnce());
+    pane.logic.handleIframeLoad();
+    gate.resolve(session);
+    await pane.logic.cleanup();
+    await app.runtime.dispose();
+    expect(types(pane)).toEqual(["memex:host:init"]);
   });
 
   it("releases window message listeners on cleanup and resets interrupted running state on restart", async () => {
-    const authGate = createDeferred<AuthSessionPayload | null>();
-    const addListenerSpy = vi.spyOn(window, "addEventListener");
-    const removeListenerSpy = vi.spyOn(window, "removeEventListener");
+    const app = await setupSurface();
+    const session = (await app.readSession())!;
+    const gate = createDeferred<AuthSessionPayload>();
+    app.readSession.mockReturnValue(gate.promise);
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const messageCalls = (spy: { mock: { calls: unknown[][] } }) =>
+      spy.mock.calls.filter(([name]) => name === "message").length;
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() =>
+      expect(pane.logic.state.initializeHostState).toBe("running"),
+    );
+    await pane.logic.cleanup();
+    expect(messageCalls(add)).toBeGreaterThan(0);
+    expect(messageCalls(remove)).toBe(messageCalls(add));
 
-    const { runtime } = createFakeRuntime({
-      refreshIdToken: () => authGate.promise,
-    });
-
-    const logic = new ObsidianSidebarSurfaceLogic({
-      runtime,
-      initialInputs: {
-        startLoginFlow: async () => undefined,
-        openExternalUrl: async () => undefined,
-      },
-    });
-    await logic.initialize();
-    const { posted, dispatchReady } = attachIframe(logic);
-    dispatchReady();
-    await vi.waitFor(() => {
-      expect(logic.state.initializeHostState).toBe("running");
-    });
-
-    await logic.cleanup();
-    const addedMessageListeners = addListenerSpy.mock.calls.filter(
-      ([eventName]) => eventName === "message",
-    ).length;
-    const removedMessageListeners = removeListenerSpy.mock.calls.filter(
-      ([eventName]) => eventName === "message",
-    ).length;
-    expect(addedMessageListeners).toBeGreaterThan(0);
-    expect(removedMessageListeners).toBe(addedMessageListeners);
-
-    // Late resolution after cleanup posts nothing.
-    const messageCountAfterCleanup = posted.length;
-    authGate.resolve(createAuthSession("late-after-cleanup"));
+    // A late session after cleanup posts nothing.
+    const { length } = pane.posted;
+    gate.resolve(session);
     await Promise.resolve();
-    expect(posted.length).toBe(messageCountAfterCleanup);
+    expect(pane.posted).toHaveLength(length);
 
-    // Restarting the Logic resets interrupted running state back to pristine.
-    await logic.initialize();
-    expect(logic.state.initializeHostState).toBe("pristine");
-
-    await logic.cleanup();
-    await runtime.dispose();
-    addListenerSpy.mockRestore();
-    removeListenerSpy.mockRestore();
+    await pane.logic.initialize();
+    expect(pane.logic.state.initializeHostState).toBe("pristine");
+    await pane.logic.cleanup();
   });
 });
