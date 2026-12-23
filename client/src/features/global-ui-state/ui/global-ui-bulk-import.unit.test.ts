@@ -347,6 +347,54 @@ it("keeps a stored import when a new import starts during the restore", async ()
     .toBe(2);
 });
 
+it.each([
+  { label: "one link", urls: twoUrls.slice(0, 1) },
+  { label: "a batch", urls: twoUrls },
+])(
+  "keeps a late save reply for $label out of the next account",
+  async ({ urls }) => {
+    const test = await setupImportWithStore();
+    const { globalLogic } = test;
+    test.cacheGate.resolve();
+    await globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+    const importing = globalLogic.importDashboardUrls({ urls });
+    await vi.waitFor(() => expect(test.saves).toHaveLength(1));
+
+    globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" }));
+    await globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+    test.saveGate.resolve();
+    await importing;
+
+    expect(globalLogic.state.saveContentBulkImportProgress).toBeNull();
+    expect(globalLogic.state.pendingSearchEntries).toEqual({});
+    expect(globalLogic.state.contentEntities).toEqual({});
+    expect(test.store.value).toBeNull();
+  },
+);
+
+it("keeps a late save failure out of the inbox of the next account", async () => {
+  const test = await setupImportWithStore();
+  const { globalLogic } = test;
+  test.cacheGate.resolve();
+  await globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+  const importing = globalLogic.importDashboardUrls({ urls: twoUrls });
+  await vi.waitFor(() => expect(test.saves).toHaveLength(1));
+
+  globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" }));
+  await globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+  test.saveGate.reject(new Error("Server unavailable"));
+  await expect(importing).rejects.toThrow("Server unavailable");
+
+  expect(test.failedInboxUrls).toEqual([]);
+  expect(globalLogic.state.saveContentBulkImportProgress).toBeNull();
+  expect(globalLogic.state.pendingSearchEntries).toEqual({});
+  expect(test.capturedErrors).toContainEqual(
+    expect.objectContaining({
+      error: expect.objectContaining({ message: "Server unavailable" }),
+    }),
+  );
+});
+
 it("only logs a failed write of the import progress", async () => {
   const messages: unknown[] = [];
   const { globalLogic, logger } = await setupGlobalUILogicTest({

@@ -14,6 +14,7 @@ import type {
 export interface DashboardUrlImportHost {
   readonly bgModules: ExtDependencies["bgModules"];
   getSignal(): AbortSignal;
+  getUserId(): string | undefined;
   getCachedContentEntity(id: string): ContentEntity | undefined;
   addContentEntitiesToCache(entities: ContentEntity[]): void;
   setPendingSearchEntry(id: string, entry: PendingSearchEntry): void;

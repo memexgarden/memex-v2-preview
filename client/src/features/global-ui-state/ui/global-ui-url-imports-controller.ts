@@ -55,6 +55,7 @@ export class GlobalUIUrlImportsController {
         new DashboardUrlImportController({
           bgModules: this.deps.bgModules,
           getSignal: () => this.signal,
+          getUserId: () => this.state.user?.id,
           getCachedContentEntity: (id) => this.state.contentEntities[id],
           addContentEntitiesToCache: (entities) =>
             this.deps.addContentEntitiesToCache(entities),
