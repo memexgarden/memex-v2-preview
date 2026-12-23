@@ -3,6 +3,7 @@
 // execution for scripts/dev/local-mobile-review.mjs.
 
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -33,12 +34,17 @@ export const preferredIosUdid =
   undefined;
 
 export function listSimulators() {
-  if (process.platform !== "darwin") return {};
-  return JSON.parse(
-    execFileSync("xcrun", ["simctl", "list", "devices", "-j"], {
-      encoding: "utf8",
-    }),
-  );
+  try {
+    return JSON.parse(
+      execFileSync("xcrun", ["simctl", "list", "devices", "-j"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }),
+    );
+  } catch {
+    // Without Xcode there are none, and the prerequisites say what to install.
+    return {};
+  }
 }
 
 function androidSdkDir() {
@@ -309,25 +315,45 @@ function androidNotReady(serial) {
   }
 }
 
-async function bootAndroidAvd({ avd, serial, port }) {
+async function stopProcess(proc) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  const exit = once(proc, "exit");
+  proc.kill("SIGTERM");
+  const force = setTimeout(() => proc.kill("SIGKILL"), 10_000);
+  await exit;
+  clearTimeout(force);
+}
+
+async function bootAndroidAvd({ avd, serial, port, interrupted }) {
   const emulatorBin = path.join(androidSdkDir(), "emulator/emulator");
   log(`Booting Android AVD ${avd} on ${serial}...`);
-  let exited = false;
   const proc = spawn(emulatorBin, emulatorArgs({ avd, port, shared: true }), {
     stdio: "ignore",
   });
-  proc.on("exit", () => {
-    exited = true;
+  let spawnError;
+  proc.on("error", (error) => {
+    spawnError = error;
   });
+  try {
+    await waitUntilReady({ avd, serial, proc, interrupted });
+  } catch (error) {
+    // adb does not list an emulator that is still starting, so `emu kill`
+    // cannot stop it.
+    if (!spawnError) await stopProcess(proc);
+    throw spawnError ?? error;
+  }
+  prepareChrome(serial);
+}
+
+async function waitUntilReady({ avd, serial, proc, interrupted }) {
   const started = Date.now();
   let problem = androidNotReady(serial);
   while (problem) {
-    interrupted.signal.throwIfAborted();
-    if (exited) {
+    interrupted.throwIfAborted();
+    if (proc.exitCode !== null || proc.signalCode !== null) {
       throw new Error(`Android emulator ${avd} exited before becoming ready.`);
     }
     if (Date.now() - started > ANDROID_READY_MS) {
-      proc.kill("SIGTERM");
       throw new Error(
         `Android emulator ${serial} was not ready after ${ANDROID_READY_MS / 1000} s: ${problem}`,
       );
@@ -335,7 +361,10 @@ async function bootAndroidAvd({ avd, serial, port }) {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     problem = androidNotReady(serial);
   }
-  // Prepare Chrome so share-from-browser scenarios skip first-run prompts.
+}
+
+// Share-from-browser scenarios then skip the first-run prompts.
+function prepareChrome(serial) {
   adb(
     serial,
     "shell",
@@ -350,7 +379,6 @@ async function bootAndroidAvd({ avd, serial, port }) {
     "android.permission.POST_NOTIFICATIONS",
   );
   adb(serial, "shell", "am", "force-stop", "com.android.chrome");
-  return proc;
 }
 
 function stopAgentDeviceDaemon(repoRoot, agentDeviceBin, deviceId) {
@@ -366,14 +394,25 @@ function stopAgentDeviceDaemon(repoRoot, agentDeviceBin, deviceId) {
   }
 }
 
-const interrupted = new AbortController();
 const children = new Set();
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    // The runs then end, and the `finally` below gives the device back.
+
+// Only while a review holds a device. At any other time a signal ends the
+// process as usual, because nothing has to be given back.
+function holdSignals() {
+  const interrupted = new AbortController();
+  const stop = (signal) => {
     interrupted.abort(new Error(`Stopped by ${signal}.`));
     for (const child of children) child.kill(signal);
-  });
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  return {
+    interrupted: interrupted.signal,
+    dispose() {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+    },
+  };
 }
 
 export async function runMobileE2e({
@@ -386,20 +425,23 @@ export async function runMobileE2e({
   scenarios,
   androidAvd,
 }) {
-  const device = await leaseDevice(platform);
+  const { interrupted, dispose } = holdSignals();
+  let device;
   try {
+    device = await leaseDevice(platform);
     if (platform === "android") {
       await bootAndroidAvd({
         avd: androidAvd,
         serial: device.id,
         port: device.port,
+        interrupted,
       });
     }
-    interrupted.signal.throwIfAborted();
+    interrupted.throwIfAborted();
     log(
       `Running ${scenarios.length ? scenarios.join(", ") : "full mobile suite"} on ${platform} (${device.id})...`,
     );
-    return await runCommand(
+    const code = await runCommand(
       repoRoot,
       e2eBin,
       [
@@ -429,8 +471,16 @@ export async function runMobileE2e({
         },
       },
     );
+    interrupted.throwIfAborted();
+    return code;
   } finally {
-    stopAgentDeviceDaemon(repoRoot, agentDeviceBin, device.id);
-    await device.release();
+    try {
+      if (device) {
+        stopAgentDeviceDaemon(repoRoot, agentDeviceBin, device.id);
+        await device.release();
+      }
+    } finally {
+      dispose();
+    }
   }
 }

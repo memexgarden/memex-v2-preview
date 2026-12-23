@@ -139,6 +139,7 @@ async function main() {
   const bundleChanged = filesInMobileApp(
     listChangedFiles(repoRoot, base.commit, MOBILE_APP_BUNDLE_PATHSPECS),
     closure,
+    (file) => existsSync(path.join(repoRoot, file)),
   );
   const shareReceptorChanged = listChangedFiles(
     repoRoot,

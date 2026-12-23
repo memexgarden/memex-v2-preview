@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -312,7 +318,7 @@ test("a review takes over the simulator that a killed review left booted", async
     const root = String(process.env.MEMEX_MOBILE_LEASE_ROOT);
     const gone = spawnSync(process.execPath, ["-e", ""]).pid;
     mkdirSync(path.join(root, "NEW"));
-    writeFileSync(path.join(root, "NEW", "pid"), String(gone));
+    writeFileSync(path.join(root, "NEW", `${gone}-NEW.x`), "");
     const lease = await leaseIosSimulator({
       simctlJson: simulators({ OLD: "Shutdown", NEW: "Booted" }),
       claimed: new Set(),
@@ -357,12 +363,15 @@ test("shared code outside the mobile app does not count as an app change", () =>
       [
         "client/touchpoints/mobile/src/app.ts",
         "common/src/features/agent-actions/types.ts",
+        "common/src/features/core/logic/deleted-by-this-change.ts",
         "common/src/features/core/logic/use-logic-state.ts",
       ],
       closure,
+      (file) => existsSync(path.join(repoRoot, file)),
     ),
     [
       "client/touchpoints/mobile/src/app.ts",
+      "common/src/features/core/logic/deleted-by-this-change.ts",
       "common/src/features/core/logic/use-logic-state.ts",
     ],
   );
