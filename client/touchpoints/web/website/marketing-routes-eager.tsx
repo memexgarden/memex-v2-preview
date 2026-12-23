@@ -13,7 +13,7 @@ import { AppComparisonPage } from "@/features/app-runtime/ui/comparison-page";
 import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
 import { PrivacyPage } from "@/features/legal/ui/privacy";
 import { TermsPage } from "@/features/legal/ui/terms";
-import { BlogPostRoute } from "./features/blog/composition";
+import { BlogPostRoute } from "@/features/app-runtime/ui/blog-post-route";
 import { ToolsOverviewPage } from "@/features/tools/ui";
 import { ToolPageRoute } from "./tool-page-route";
 import { HighlightAnimatorRoute } from "./highlight-animator-route";

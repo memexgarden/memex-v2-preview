@@ -12,6 +12,8 @@ const BACKGROUND_LOGIC_PATTERN =
 // The web app creates these itself, in its own runtime. The extension
 // background worker does not run them.
 const WEB_ONLY_BACKGROUND_LOGIC: Record<string, string> = {
+  "client/src/features/blog/logic/blog-background-logic.ts":
+    "Only the blog route of the website (blog-post-route.tsx) creates it.",
   "client/src/features/auth/logic/connect-instance-approval-background-logic.ts":
     "Only the web composition roots (web-platform-setup.ts, public-frontend-app.ts) create it, for the connect page of the web app.",
   "client/src/features/entitlements/logic/onboarding-offer-background-logic.ts":
@@ -20,6 +22,8 @@ const WEB_ONLY_BACKGROUND_LOGIC: Record<string, string> = {
     "Demo context creates it in the browser page for demo mode.",
   "client/src/features/demo-mode/logic/landing-demo-session-background-logic.ts":
     "Web platform setup creates it for the landing page demo.",
+  "client/src/features/marketing-image/logic/marketing-image-background-logic.ts":
+    "Only the public website runtime (create-public-website-runtime.ts) creates it.",
   "client/src/features/website-session/logic/website-session-background-logic.ts":
     "Web touchpoint creates it for the website session.",
 };

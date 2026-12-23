@@ -44,6 +44,5 @@
 @source inline("max-w-3xs max-w-5xl text-3xl leading-normal tracking-tight tracking-wide text-sky-400 text-sky-600 border-(--color-border)");
 
 /* The public website owns these pages. */
-@source not "../../../../touchpoints/web/website/features/blog";
-@source not "../../{comparison,direct-comparison,highlight-animator,ios-preview,legal,skills,tools}";
+@source not "../../{blog,comparison,direct-comparison,highlight-animator,ios-preview,legal,skills,tools}";
 @source not "../../landing-page/ui";
