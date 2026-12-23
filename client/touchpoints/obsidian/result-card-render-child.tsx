@@ -1,6 +1,7 @@
 import { Effect, Scope } from "effect";
 import { MarkdownRenderChild } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
+import { UIFrontendAppProvider } from "@/features/core/live/ui/frontend-app-runtime";
 import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { ObsidianResourceScope } from "./obsidian-resource-scope";
@@ -76,15 +77,17 @@ export class ResultCardRenderChild extends MarkdownRenderChild {
 
         root.render(
           <OverlayEnvironmentProvider anchor={mountEl}>
-            <ObsidianResultCardBlock
-              runtime={this.runtime}
-              source={this.source}
-              isolationRoot={shadowRoot}
-              onOpenExternalUrl={(url) => this.plugin.openExternalUrl(url)}
-              onOpenNotes={(params) =>
-                this.plugin.openSearchNotesInSidebar(params)
-              }
-            />
+            <UIFrontendAppProvider context={this.runtime.getContextValue()}>
+              <ObsidianResultCardBlock
+                runtime={this.runtime}
+                source={this.source}
+                isolationRoot={shadowRoot}
+                onOpenExternalUrl={(url) => this.plugin.openExternalUrl(url)}
+                onOpenNotes={(params) =>
+                  this.plugin.openSearchNotesInSidebar(params)
+                }
+              />
+            </UIFrontendAppProvider>
           </OverlayEnvironmentProvider>,
         );
       }),

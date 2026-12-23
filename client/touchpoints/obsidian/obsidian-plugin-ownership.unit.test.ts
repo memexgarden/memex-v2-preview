@@ -405,6 +405,11 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
       containerB.querySelector(".memex-obsidian-result-card-shadow-host"),
     ).not.toBeNull();
     expect(fake.counts().disposed).toBe(0);
+    await vi.waitFor(() => {
+      expect(containerB.firstElementChild?.shadowRoot?.textContent).toContain(
+        "Invalid Memex result card payload.",
+      );
+    });
 
     // Reloading childA twice must release the previous click listener and mount once.
     await childA.onload();
