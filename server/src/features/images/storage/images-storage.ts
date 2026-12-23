@@ -1,14 +1,16 @@
+import { Effect } from "effect";
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { Json } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { BackendObjectStorageServiceInterface } from "../../core/services/types";
 import type { ImageContentEntityRow, ImagesStorageInterface } from "./types";
 
 export class ImagesStorage implements ImagesStorageInterface {
   constructor(
     private readonly deps: {
       db: BackendDatabaseClient;
-      objectStorage: ObjectStorageServiceInterface;
+      objectStorage: BackendObjectStorageServiceInterface;
     },
   ) {}
 
@@ -49,21 +51,32 @@ export class ImagesStorage implements ImagesStorageInterface {
     return data;
   }
 
-  async downloadImageAsset(params: {
+  downloadImageAssetEffect(params: {
+    bucket?: string;
+    storagePath: string;
+    transform?: ImageRenderTransform;
+    throwOnError?: boolean;
+  }): Effect.Effect<Blob | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* this.deps.objectStorage.downloadEffect({
+        bucket: params.bucket ?? "images",
+        path: params.storagePath,
+        transform: params.transform,
+      });
+      if (params.throwOnError && error && error.code !== "NoSuchKey") {
+        return yield* Effect.fail(error);
+      }
+      return error ? null : data;
+    });
+  }
+
+  downloadImageAsset(params: {
     bucket?: string;
     storagePath: string;
     transform?: ImageRenderTransform;
     throwOnError?: boolean;
   }): Promise<Blob | null> {
-    const { data, error } = await this.deps.objectStorage.download({
-      bucket: params.bucket ?? "images",
-      path: params.storagePath,
-      transform: params.transform,
-    });
-    if (params.throwOnError && error && error.code !== "NoSuchKey") {
-      throw error;
-    }
-    return error ? null : data;
+    return runBoundaryEffect(this.downloadImageAssetEffect(params));
   }
 
   getTransformedImageUrl(

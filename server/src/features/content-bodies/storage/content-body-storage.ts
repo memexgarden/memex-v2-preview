@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   CONTENT_BODIES_STORAGE_BUCKET,
   DROPPED_LEGACY_METADATA_KEYS,
@@ -11,8 +12,9 @@ import {
   buildContentBodyObjectPath,
   CONTENT_BODY_CONTENT_TYPES,
 } from "@app/common/features/content-bodies/utils/content-body-metadata";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type { BackendObjectStorageServiceInterface } from "../../core/services/types";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentBodyStorageInterface } from "../types";
 
 type MetadataRecord = Record<string, unknown>;
@@ -54,7 +56,9 @@ function transcriptLanguages(transcript: MetadataRecord): string[] {
 // Metadata holds only their references (see content-bodies/types).
 export class ContentBodyStorage implements ContentBodyStorageInterface {
   constructor(
-    private readonly deps: { objectStorage: ObjectStorageServiceInterface },
+    private readonly deps: {
+      objectStorage: BackendObjectStorageServiceInterface;
+    },
   ) {}
 
   private async uploadBody(
@@ -78,13 +82,22 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
     return { path, bytes: bytes.byteLength, sha256 };
   }
 
-  async readBody(ref: ContentBodyRef): Promise<string> {
-    const { data, error } = await this.deps.objectStorage.download({
-      bucket: CONTENT_BODIES_STORAGE_BUCKET,
-      path: ref.path,
+  readBodyEffect(ref: ContentBodyRef): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* this.deps.objectStorage.downloadEffect({
+        bucket: CONTENT_BODIES_STORAGE_BUCKET,
+        path: ref.path,
+      });
+      if (error) return yield* Effect.fail(error);
+      return yield* Effect.tryPromise({
+        try: () => data.text(),
+        catch: (cause) => cause,
+      });
     });
-    if (error) throw error;
-    return data.text();
+  }
+
+  readBody(ref: ContentBodyRef): Promise<string> {
+    return runBoundaryEffect(this.readBodyEffect(ref));
   }
 
   async removeBodies(paths: string[]): Promise<void> {
@@ -199,39 +212,59 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
   // Returns a copy of `target` (metadata, or an entity with metadata spread
   // onto it) with the requested bodies loaded back into their old places:
   // `html`, `full_text` and `media[i].transcript`. A reference whose object
-  // cannot be read throws.
-  async hydrateBodies<T extends object>(
+  // cannot be read fails.
+  hydrateBodiesEffect<T extends object>(
+    target: T,
+    options: ContentBodyHydrationOptions,
+  ): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const next: MetadataRecord = { ...(target as MetadataRecord) };
+      if (options.html) {
+        if (isContentBodyRef(next.html_ref)) {
+          next.html = yield* this.readBodyEffect(next.html_ref);
+        }
+        if (isContentBodyRef(next.full_text_ref)) {
+          next.full_text = yield* this.readBodyEffect(next.full_text_ref);
+        }
+      }
+      if (options.transcripts && Array.isArray(next.media)) {
+        next.media = yield* Effect.forEach(
+          next.media,
+          (entry) => {
+            if (!isRecord(entry) || !isContentBodyRef(entry.transcript_ref)) {
+              return Effect.succeed(entry);
+            }
+            const ref = entry.transcript_ref;
+            return Effect.map(this.readBodyEffect(ref), (text) => ({
+              ...entry,
+              transcript: JSON.parse(text),
+            }));
+          },
+          { concurrency: BODY_TRANSFER_CONCURRENCY },
+        );
+      }
+      return next as T;
+    });
+  }
+
+  hydrateBodies<T extends object>(
     target: T,
     options: ContentBodyHydrationOptions,
   ): Promise<T> {
-    const next: MetadataRecord = { ...(target as MetadataRecord) };
-    if (options.html) {
-      if (isContentBodyRef(next.html_ref)) {
-        next.html = await this.readBody(next.html_ref);
-      }
-      if (isContentBodyRef(next.full_text_ref)) {
-        next.full_text = await this.readBody(next.full_text_ref);
-      }
-    }
-    if (options.transcripts && Array.isArray(next.media)) {
-      next.media = await mapInBatches(next.media, async (entry) => {
-        if (!isRecord(entry) || !isContentBodyRef(entry.transcript_ref)) {
-          return entry;
-        }
-        const text = await this.readBody(entry.transcript_ref);
-        return { ...entry, transcript: JSON.parse(text) };
-      });
-    }
-    return next as T;
+    return runBoundaryEffect(this.hydrateBodiesEffect(target, options));
   }
 
-  async hydrateManyBodies<T extends object>(
+  hydrateManyBodies<T extends object>(
     targets: T[],
     options: ContentBodyHydrationOptions,
-  ): Promise<T[]> {
-    if (!options.html && !options.transcripts) return targets;
-    return mapInBatches(targets, (target) =>
-      this.hydrateBodies(target, options),
-    );
+  ): Effect.Effect<T[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!options.html && !options.transcripts) return targets;
+      return yield* Effect.forEach(
+        targets,
+        (target) => this.hydrateBodiesEffect(target, options),
+        { concurrency: BODY_TRANSFER_CONCURRENCY },
+      );
+    });
   }
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
+import { BackendObjectStorageService } from "../../core/services/backend-object-storage-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createTestBackend } from "../../core/tests/api";
@@ -59,7 +59,7 @@ async function scrollDenseVectors(params: {
 describe("content-entity-embedding-logic PDF image concurrency", () => {
   it("bounds per-entity PDF image embedding fan-out below the global limiter and persists outcomes", async () => {
     const backend = await createTestBackend();
-    const objectStorage = new ObjectStorageService({
+    const objectStorage = new BackendObjectStorageService({
       publicOrigin: backend.stack.baseUrl,
       serviceKey: backend.stack.serviceRoleKey,
       fetch,

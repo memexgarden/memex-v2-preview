@@ -55,7 +55,7 @@ import { TwitterBotStorage } from "../../twitter-bot/storage/twitter-bot-storage
 import { AutoTaggingStorage } from "../../auto-tagging/storage/auto-tagging-storage";
 import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import { TagPickerStorage } from "@app/common/features/tag-picker/storage/tag-picker-storage";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type { BackendObjectStorageServiceInterface } from "../services/types";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import { ContentFetchStorage } from "../../content-api/storage/content-fetch-storage";
 
@@ -74,7 +74,7 @@ const directSearchQueries = createDirectSearchQueries((error, context) =>
 interface BackendStorageDeps {
   initDb: () => unknown; // For backward compatibility during migration
   db: BackendDatabaseClient;
-  objectStorage: ObjectStorageServiceInterface;
+  objectStorage: BackendObjectStorageServiceInterface;
   getServerTimestamp: () => number;
 }
 

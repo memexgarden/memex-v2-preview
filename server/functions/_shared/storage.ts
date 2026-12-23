@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database as EdgeDatabase } from "@app/common/features/core/database/database.types.ts";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type { BackendObjectStorageServiceInterface } from "~/features/core/services/types";
 import { createConfiguredBackendStorage as createBackendStorage } from "~/features/core/live/setup-storage";
 import type { BackendStorageModules } from "~/features/core/types.ts";
 
@@ -8,7 +8,7 @@ export type EdgeStorageModules = BackendStorageModules;
 
 export function createEdgeStorage(
   db: SupabaseClient<EdgeDatabase>,
-  objectStorage: ObjectStorageServiceInterface,
+  objectStorage: BackendObjectStorageServiceInterface,
   getServerTimestamp: () => number,
 ): EdgeStorageModules {
   return createBackendStorage({
