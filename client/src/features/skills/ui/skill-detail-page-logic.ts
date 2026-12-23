@@ -24,6 +24,10 @@ type SkillDetailPageLogicProps = {
 };
 
 type SkillDetailPageLogicDeps = {
+  /** The library is a separate download, which can fail. */
+  loadSkillLibrary(): Promise<
+    Pick<typeof import("../utils/library"), "loadSkillDetail">
+  >;
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
   initialInputs: SkillDetailPageLogicProps;
 };
@@ -95,7 +99,7 @@ export class SkillDetailPageLogic extends Logic<
       task: () =>
         Effect.gen({ self: this }, function* () {
           const { loadSkillDetail } = yield* Effect.tryPromise({
-            try: () => import("../utils/library"),
+            try: () => this.deps.loadSkillLibrary(),
             catch: (error) => error,
           });
           const detail = yield* Effect.tryPromise({

@@ -3,13 +3,20 @@ import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ClipboardService } from "@/features/ui-environment/services/clipboard-service";
 import { SkillDetailPageLogic } from "./skill-detail-page-logic";
 
-async function setupSkillPage(skillId: string) {
+const downloadLibrary = () => import("../utils/library");
+
+/** The skill page with the real skill library. A test can hold or lose its download. */
+async function setupSkillPage(
+  skillId: string,
+  loadSkillLibrary = downloadLibrary,
+) {
   const errors: unknown[] = [];
   const inputs = { skillId, clipboardService: new ClipboardService({}) };
   const { logic } = await setupLogicTest(
     {},
     () =>
       new SkillDetailPageLogic({
+        loadSkillLibrary,
         errorHandling: { captureError: (error) => void errors.push(error) },
         initialInputs: inputs,
       }),
@@ -40,5 +47,31 @@ it("says that an unknown skill does not exist, without an error report", async (
     loadState: "error",
     loadError: "not-found",
   });
+  expect(errors).toEqual([]);
+});
+
+it("shows and reports a library that does not download", async () => {
+  const { logic, errors } = await setupSkillPage("article-writing", () =>
+    Promise.reject(new Error("offline")),
+  );
+  expect(logic.state).toMatchObject({
+    loadState: "error",
+    loadError: "load-failed",
+  });
+  expect(errors).toHaveLength(1);
+});
+
+it("does not report a download that fails after the page closes", async () => {
+  const lost = Promise.withResolvers<never>();
+  const downloads = [downloadLibrary, () => lost.promise];
+  const { logic, inputs, errors } = await setupSkillPage(
+    "article-writing",
+    () => downloads.shift()!(),
+  );
+  logic.receiveInputs({ ...inputs, skillId: "book-writing" });
+  expect(downloads).toEqual([]);
+  await logic.cleanup();
+  lost.reject(new Error("offline"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
   expect(errors).toEqual([]);
 });
