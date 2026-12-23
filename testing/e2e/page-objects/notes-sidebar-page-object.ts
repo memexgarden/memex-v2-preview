@@ -157,6 +157,14 @@ export class NotesSidebarPageObject {
     return this.noteCard(text).getByText(/^\d+m ago$/);
   }
 
+  /** The button that a note card shows while its last save failed. */
+  retrySaveButton(text: string): Locator {
+    return this.noteCard(text).getByRole("button", {
+      name: "Retry saving note",
+      exact: true,
+    });
+  }
+
   /** The reference chip of a linked item inside a saved note. */
   referenceChip(noteText: string, title: string): Locator {
     return this.noteCard(noteText).getByRole("button", {
