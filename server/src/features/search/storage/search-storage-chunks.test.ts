@@ -71,7 +71,6 @@ describe("search chunks", () => {
         await storage.getPrimarySearchChunkAnchors(["chunk-1"]),
         await storage.getSearchChunkTexts(["chunk-1"]),
         await storage.getSearchChunkMetadataByIds(["chunk-1"]),
-        await storage.getSearchChunkIdsForEntityIds(["page"]),
         await storage.getSearchChunkIdsForSelector("selector"),
         await storage.getSearchChunkIdsMissingEmbeddings(["chunk-1"]),
         await storage.getRecentSearchChunkEmbeddingRows(["page"]),
@@ -90,9 +89,6 @@ describe("search chunks", () => {
         },
         {
           "request": "GET content_search_chunks?select=id,metadata&id=in.(chunk-1)",
-        },
-        {
-          "request": "GET content_search_chunks?select=id&content_entity_id=in.(page)",
         },
         {
           "request": "GET content_search_chunk_anchors?select=search_chunk_id&selector_content_entity_id=eq.selector",
@@ -114,8 +110,6 @@ describe("search chunks", () => {
         write_missing_search_chunk_embedding: { rpc: false },
       },
       async (storage) => {
-        await storage.clearSearchChunkEmbeddingsForEntityIds(["page"]);
-        await storage.clearSearchChunkEmbeddingsForChunkIds(["chunk-1"]);
         await storage.failSearchChunkEmbeddings({
           chunkIds: ["chunk-1", "chunk-1", ""],
           errorMessage: "timeout",
@@ -147,20 +141,6 @@ describe("search chunks", () => {
     );
     expect(requests).toMatchInlineSnapshot(`
       [
-        {
-          "body": {
-            "embedding_updated_at": null,
-            "model_version": null,
-          },
-          "request": "PATCH content_search_chunks?content_entity_id=in.(page)",
-        },
-        {
-          "body": {
-            "embedding_updated_at": null,
-            "model_version": null,
-          },
-          "request": "PATCH content_search_chunks?id=in.(chunk-1)",
-        },
         {
           "body": {
             "p_chunk_ids": [
@@ -221,7 +201,6 @@ describe("search chunks", () => {
         nextRetryAt: "2026-01-01",
       });
       await storage.getSearchChunkTexts([]);
-      await storage.getSearchChunkIdsForEntityIds([]);
       await storage.getSearchChunkIdsMissingEmbeddings([]);
     });
     expect(requests).toEqual([]);

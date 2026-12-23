@@ -220,27 +220,6 @@ export async function getIndexingContentEntity(
   return data;
 }
 
-export async function getRelationshipTargets(
-  db: BackendDatabaseClient,
-  sourceId: string,
-  relationshipType?: "reference",
-): Promise<string[]> {
-  let query = db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", sourceId);
-  if (relationshipType) {
-    query = query.eq("relationship_type", relationshipType);
-  }
-  const { data, error } = await query;
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).flatMap((row) =>
-    typeof row.target_id === "string" ? [row.target_id] : [],
-  );
-}
-
 export async function getRelationshipSources(
   db: BackendDatabaseClient,
   targetId: string,
@@ -255,20 +234,6 @@ export async function getRelationshipSources(
   return (data ?? []).flatMap((row) =>
     typeof row.source_id === "string" ? [row.source_id] : [],
   );
-}
-
-export async function getRelationshipSourcesForTargets(
-  db: BackendDatabaseClient,
-  targetIds: string[],
-): Promise<Array<{ source_id: string | null; target_id: string }>> {
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .in("target_id", targetIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
 }
 
 export async function getRelationshipsInvolvingContentEntity(
