@@ -1,6 +1,6 @@
 import type { SvgRendererServiceInterface } from "./services/types";
 
-type SvgRendererSize =
+export type SvgRendererSize =
   "extra small" | "small" | "medium" | "large" | "extra large";
 
 interface SvgGradientStop {

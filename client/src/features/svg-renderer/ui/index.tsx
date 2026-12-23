@@ -6,12 +6,9 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { SvgRendererLogic } from "./svg-renderer-logic";
-import type { SvgRendererProps } from "../types";
+import { SvgRendererProps, SvgRendererSize } from "../types";
 
-const SIZE_MAP: Record<
-  NonNullable<SvgRendererProps["size"]>,
-  { width: string; height: string }
-> = {
+const SIZE_MAP: Record<SvgRendererSize, { width: string; height: string }> = {
   "extra small": { width: "16px", height: "16px" },
   small: { width: "20px", height: "20px" },
   medium: { width: "24px", height: "24px" },

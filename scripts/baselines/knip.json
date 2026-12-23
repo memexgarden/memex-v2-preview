@@ -81,11 +81,6 @@
         "client/src/features/substack-import/ui/start-import-flow.ts": {}
       }
     },
-    "client/src/features/svg-renderer/ui/index.tsx": {
-      "files": {
-        "client/src/features/svg-renderer/ui/index.tsx": {}
-      }
-    },
     "client/src/features/user-data-migration/ui/banner.tsx": {
       "files": {
         "client/src/features/user-data-migration/ui/banner.tsx": {}

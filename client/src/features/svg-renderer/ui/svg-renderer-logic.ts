@@ -83,10 +83,7 @@ export class SvgRendererLogic extends Logic<
       deps: this.deps,
       signal,
       task: () =>
-        Effect.tryPromise({
-          try: () => svgRendererService.fetchSvg(url, signal),
-          catch: (error) => error,
-        }).pipe(
+        svgRendererService.fetchSvg(url, signal).pipe(
           Effect.map((svgContent) => {
             if (!signal.aborted)
               this.setState({ svgContent, loadSvgState: "success" });
