@@ -10,7 +10,6 @@ export type ResultCardElementsContext = Pick<
 export function createResultCardElements(ctx: ResultCardElementsContext) {
   const tagButtonRef = createElementRef<HTMLButtonElement>();
   const actionMenuTriggerRef = createElementRef<HTMLElement>();
-  const unsortedPillRef = createElementRef<HTMLElement>();
   const firstTagPillRef = createElementRef<HTMLElement>();
   const cardRef = createElementRef<HTMLDivElement>();
   const contentRef = createElementRef<HTMLDivElement>();
@@ -27,10 +26,6 @@ export function createResultCardElements(ctx: ResultCardElementsContext) {
     if (ctx.getState().isActionMenuOpen) {
       ctx.setState({ actionMenuTriggerElement: element });
     }
-  };
-
-  const setUnsortedPillElement = (element: HTMLElement | null) => {
-    unsortedPillRef.current = element;
   };
 
   const setFirstTagPillElement = (element: HTMLElement | null) => {
@@ -52,7 +47,6 @@ export function createResultCardElements(ctx: ResultCardElementsContext) {
   return {
     tagButtonRef,
     actionMenuTriggerRef,
-    unsortedPillRef,
     firstTagPillRef,
     cardRef,
     contentRef,
@@ -60,7 +54,6 @@ export function createResultCardElements(ctx: ResultCardElementsContext) {
     textBodyRef,
     setTagButtonElement,
     setActionMenuTriggerElement,
-    setUnsortedPillElement,
     setFirstTagPillElement,
     setContentElement,
     setTextContentElement,
