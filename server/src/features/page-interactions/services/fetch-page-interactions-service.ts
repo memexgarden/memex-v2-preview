@@ -75,9 +75,9 @@ async function discardResponseBody(response: Response): Promise<void> {
   }
 }
 
-import type { PageInteractionsServiceInterface } from "./types";
+import type { FetchPageInteractionsServiceInterface } from "./types";
 
-export class FetchPageInteractionsService implements PageInteractionsServiceInterface {
+export class FetchPageInteractionsService implements FetchPageInteractionsServiceInterface {
   constructor(
     private readonly deps: {
       fetch: typeof globalThis.fetch;
@@ -264,48 +264,56 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
     }
   }
 
-  async fetchFirecrawlWebContent(
+  fetchFirecrawlWebContentEffect(
     url: string,
     options: { waitForMs?: number; maxAgeMs?: number } = {},
-  ): Promise<FetchedPublicUrlContent> {
+  ): Effect.Effect<FetchedPublicUrlContent, WebFetchFailedError> {
     const { apiKey, baseUrl, maxConcurrency } = this.deps.firecrawl;
     if (!apiKey) {
-      throw new WebFetchFailedError(
-        "Firecrawl API key is not configured",
-        undefined,
-        "provider",
-        { reasonCode: "provider_unavailable" },
+      return Effect.fail(
+        new WebFetchFailedError(
+          "Firecrawl API key is not configured",
+          undefined,
+          "provider",
+          { reasonCode: "provider_unavailable" },
+        ),
       );
     }
 
-    try {
-      const response = await runBoundaryEffect(
-        getFirecrawlScrapeSlots(maxConcurrency).withPermit(
-          this.scrapeWithRetries({ url, apiKey, baseUrl, ...options }),
-        ),
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* getFirecrawlScrapeSlots(
+        maxConcurrency,
+      ).withPermit(
+        this.scrapeWithRetries({ url, apiKey, baseUrl, ...options }),
       );
       if (!response.ok) {
-        await discardResponseBody(response);
-        throw new WebFetchFailedError(
-          `Firecrawl scrape failed with status ${response.status}`,
-          response.status,
-          "provider",
-          { reasonCode: "provider_failed" },
+        yield* Effect.promise(() => discardResponseBody(response));
+        return yield* Effect.fail(
+          new WebFetchFailedError(
+            `Firecrawl scrape failed with status ${response.status}`,
+            response.status,
+            "provider",
+            { reasonCode: "provider_failed" },
+          ),
         );
       }
 
-      return await parseFirecrawlResponse(response, url);
-    } catch (error) {
-      if (error instanceof WebFetchFailedError) {
-        throw error;
-      }
-      throw new WebFetchFailedError(
-        `Failed to scrape webpage with Firecrawl: ${error instanceof Error ? error.message : String(error)}`,
-        undefined,
-        "provider",
-        { reasonCode: "provider_failed" },
-      );
-    }
+      return yield* Effect.tryPromise({
+        try: async () => parseFirecrawlResponse(response, url),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof WebFetchFailedError
+          ? error
+          : new WebFetchFailedError(
+              `Failed to scrape webpage with Firecrawl: ${error instanceof Error ? error.message : String(error)}`,
+              undefined,
+              "provider",
+              { reasonCode: "provider_failed" },
+            ),
+      ),
+    );
   }
 
   private scrapeWithRetries(params: {
@@ -318,9 +326,10 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
     return Effect.gen({ self: this }, function* () {
       for (let attempt = 0; ; attempt += 1) {
         const response = yield* Effect.tryPromise({
-          try: () =>
+          try: (signal) =>
             this.fetchFirecrawlScrape({
               ...params,
+              signal,
               timeoutMs: FIRECRAWL_SCRAPE_TIMEOUT_MS,
             }),
           catch: (error) => error,
@@ -354,6 +363,7 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
     apiKey: string;
     baseUrl: string;
     timeoutMs: number;
+    signal: AbortSignal;
     waitForMs?: number;
     maxAgeMs?: number;
   }): Promise<Response> {
@@ -377,7 +387,10 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
           : {}),
         ...(params.maxAgeMs !== undefined ? { maxAge: params.maxAgeMs } : {}),
       }),
-      signal: AbortSignal.timeout(params.timeoutMs),
+      signal: AbortSignal.any([
+        params.signal,
+        AbortSignal.timeout(params.timeoutMs),
+      ]),
     });
   }
 

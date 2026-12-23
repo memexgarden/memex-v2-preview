@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { backendLogger } from "../../core/live/backend-logger";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { FetchPageInteractionsService } from "./fetch-page-interactions-service";
 
 it("reports an outbound header timeout as a PDF gateway timeout", async () => {
@@ -43,9 +44,9 @@ it("keeps the Firecrawl limit when a scrape starts as a place becomes free", asy
   const scrapes: Promise<unknown>[] = [];
   const scrape = () => {
     scrapes.push(
-      service
-        .fetchFirecrawlWebContent("https://example.com/")
-        .catch((error: unknown) => error),
+      runBoundaryEffect(
+        service.fetchFirecrawlWebContentEffect("https://example.com/"),
+      ).catch((error: unknown) => error),
     );
   };
 
@@ -88,9 +89,9 @@ it("holds a Firecrawl place during the wait that the provider asks for", async (
       fetchOutboundResponse: async () => new Response(),
     });
     const scrape = () =>
-      service
-        .fetchFirecrawlWebContent("https://example.com/")
-        .catch((error: { status?: number }) => error.status);
+      runBoundaryEffect(
+        service.fetchFirecrawlWebContentEffect("https://example.com/"),
+      ).catch((error: { status?: number }) => error.status);
     const settle = () => new Promise((resolve) => setImmediate(resolve));
 
     const first = scrape();
