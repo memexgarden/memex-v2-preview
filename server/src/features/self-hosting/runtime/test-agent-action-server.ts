@@ -88,13 +88,20 @@ export async function startAgentActionServer() {
   });
   const [port] = await once(worker, "message");
 
-  const run = (action: AgentAction, signal?: AbortSignal) =>
+  const run = (
+    action: AgentAction,
+    {
+      signal,
+      requestId = "",
+    }: { signal?: AbortSignal; requestId?: string } = {},
+  ) =>
     fetch("http://127.0.0.1:" + port + "/api/v1/functions/execute-action", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-agent-service-token": token,
         "x-memex-user-id": user.id,
+        "x-test-request-id": requestId,
       },
       signal,
       body: JSON.stringify(action),
@@ -109,9 +116,14 @@ export async function startAgentActionServer() {
     };
     holds.push(hold);
     onTestFinished(() => hold.release.resolve());
-    const closed = once(worker, "message");
+    const requestId = crypto.randomUUID();
+    const closed = new Promise<void>((resolve) => {
+      worker.on("message", (closedId) => {
+        if (closedId === requestId) resolve();
+      });
+    });
     const controller = new AbortController();
-    const result = run(action, controller.signal);
+    const result = run(action, { signal: controller.signal, requestId });
     await Promise.race([
       hold.held.promise,
       result.then(async (response) => {
