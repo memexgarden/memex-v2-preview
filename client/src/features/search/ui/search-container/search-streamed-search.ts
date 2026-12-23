@@ -129,7 +129,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
       let hasProcessedInitialResults = false;
       let browsePage: SearchResultEntity[] | undefined;
       let browseReferencesPending = false;
-      let browseCompleted = false;
+      let completed = false;
       const settleBrowseTags = () => {
         const pending = {
           ...ctx.getState().browsePendingTagNamesByContentEntityId,
@@ -372,7 +372,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
             event.type === "complete" &&
             options.searchId === ctx.runtime.latestSearchId
           ) {
-            browseCompleted = true;
+            completed = true;
             const nextState = buildStreamedSearchCompleteState({
               mode: options.mode,
               isBrowsePage: Boolean(browsePage),
@@ -404,13 +404,9 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
         if (signal.aborted) {
           return;
         }
-        if (
-          browsePage &&
-          !browseCompleted &&
-          options.searchId === ctx.runtime.latestSearchId
-        ) {
+        if (!completed && options.searchId === ctx.runtime.latestSearchId) {
           return yield* Effect.fail(
-            new Error("Library browse stream closed before completion"),
+            new Error("Search stream closed before completion"),
           );
         }
         if (!hasProcessedInitialResults) {
