@@ -42,8 +42,7 @@
         "extension-tutorial-steps": {
           "status": "unstable",
           "note": "social steps need third-party logins; flows deferred in a8c9770db"
-        },
-        "mobile-onboarding": { "status": "planned" }
+        }
       }
     },
     "users": {

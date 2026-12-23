@@ -87,9 +87,7 @@ export function getRuntimeReferenceIdForEntity(
     : entity.id;
 }
 
-export function dedupeContentEntitiesById(
-  entities: ContentEntity[],
-): ContentEntity[] {
+function dedupeContentEntitiesById(entities: ContentEntity[]): ContentEntity[] {
   const entityById = new Map<ContentEntity["id"], ContentEntity>();
   for (const entity of entities) {
     entityById.set(entity.id, entity);
@@ -114,7 +112,7 @@ export function resolveLoadedThreadReferences(params: {
   };
 }
 
-export function extractStoredReferenceIdsFromOpenRouterContent(
+function extractStoredReferenceIdsFromOpenRouterContent(
   content: OpenRouterMessage["content"] | undefined,
 ): ContentEntity["id"][] {
   const orderedIds: ContentEntity["id"][] = [];
@@ -198,7 +196,7 @@ export function hasMeaningfulEditorContent(
   return hasMeaningfulEditorNode(content);
 }
 
-export function hasMeaningfulEditorNode(
+function hasMeaningfulEditorNode(
   node: JSONContent | JSONContent[] | string | null | undefined,
 ): boolean {
   if (!node) {

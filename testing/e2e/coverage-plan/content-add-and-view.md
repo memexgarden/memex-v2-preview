@@ -557,13 +557,13 @@ Stability: stable (5 commits)
 
 ## media-transcription (client/src/features/media-transcription)
 
-Surfaces: extension on social video pages (X, Reddit, Facebook, …), reader sidebar view "Video Transcript" with "Reload transcript"
+Surfaces: extension on social video pages (X, Reddit, Facebook, …)
 Stability: unstable (X video action button fixed 2026-11-23; X transcript skip fixed 2026-11-24, per memory not yet deployed)
 
 ### Workflow: transcribe-social-video
 
 - Intent: get a transcript of a video in a social post.
-- Entry point(s): "Video actions" menu (`media-transcription/ui/video-action-menu/index.tsx:47`; transcribe / timestamp / summarize actions), sidebar view "Video Transcript" + "Reload transcript" (`ui/sidebar-view/index.tsx:50-63`).
+- Entry point(s): "Video actions" menu (`media-transcription/ui/video-action-menu/index.tsx:47`; transcribe / timestamp / summarize actions).
 - Starting state: extension signed in with credits; real public X post with a short video.
 - Steps: open post → Video actions → transcribe → sidebar shows progress then transcript.
 - Acceptance: transcript text in sidebar; persisted transcript on the post entity / processing request.

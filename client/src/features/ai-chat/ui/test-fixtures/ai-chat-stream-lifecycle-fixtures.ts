@@ -98,8 +98,7 @@ export function createWebExtensionRpcStream<T>(
 // server/services/railway/provider-runtime/src/features/provider-execution/utils/__fixtures__/citation-repair-capture.json
 // and codex-commentary-web-search-capture.json.
 export const PROVIDER_CONNECTION_ID = "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36";
-export const CAPTURED_SESSION_BINDING_ID =
-  "5572ff5e-bc60-4be0-bc86-ffd1e3feebb2";
+const CAPTURED_SESSION_BINDING_ID = "5572ff5e-bc60-4be0-bc86-ffd1e3feebb2";
 export const CAPTURED_EXECUTION_IDS = [
   "3bc0bac7-ff27-421b-8e87-7e9e81bcaa25",
   "01a257e6-740d-7ef3-8e6e-7551897a053a",

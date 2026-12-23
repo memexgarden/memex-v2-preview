@@ -2,7 +2,7 @@ import type { RenderUnifiedSurface } from "@/features/core/ui/components/shared-
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
-export interface AIChatModeChangeRequest {
+interface AIChatModeChangeRequest {
   nextMode: "search";
   text: string;
   hasStructuredReferences: boolean;

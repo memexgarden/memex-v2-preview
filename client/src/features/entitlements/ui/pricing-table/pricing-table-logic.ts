@@ -17,7 +17,7 @@ export interface CheckoutOption {
   productId?: string | number;
 }
 
-export function getCheckoutOption(
+function getCheckoutOption(
   plan: AvailablePlan | null | undefined,
 ): CheckoutOption | null {
   if (plan == null || String(plan.variantId).trim().length === 0) {

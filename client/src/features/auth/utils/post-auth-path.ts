@@ -7,7 +7,6 @@ import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/util
 
 const DASHBOARD_PATH = "/dashboard";
 const POST_AUTH_FLOW_PARAM = "flow";
-const POST_AUTH_FLOW_RETAIN_READER_NOTES = "retain-reader-notes";
 const AUTH_CONTROL_PARAM_NAMES = [
   "mode",
   "requestId",
@@ -37,12 +36,6 @@ function normalizeTwitterHandle(
   }
   const normalized = value.trim().replace(/^@+/, "").toLowerCase();
   return normalized.length > 0 ? normalized : null;
-}
-export function isRetainReaderNotesPostAuthFlow(search?: string): boolean {
-  return (
-    new URLSearchParams(search ?? "").get(POST_AUTH_FLOW_PARAM) ===
-    POST_AUTH_FLOW_RETAIN_READER_NOTES
-  );
 }
 export function getPostAuthPath(params: {
   search?: string;

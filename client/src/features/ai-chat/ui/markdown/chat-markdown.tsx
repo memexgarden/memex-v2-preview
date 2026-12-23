@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Components } from "hast-util-to-jsx-runtime";
-import type { Element } from "hast";
+import type { Element } from "./hast-types";
 import type { JSONContent } from "@tiptap/react";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -471,7 +471,7 @@ export function getMarkdownSearchSegments(text: string): string[] {
   );
 }
 
-export function getMessageReferenceAttrs(
+function getMessageReferenceAttrs(
   document: JSONContent,
 ): Record<string, Record<string, unknown>> {
   const attrs: Record<string, Record<string, unknown>> = {};

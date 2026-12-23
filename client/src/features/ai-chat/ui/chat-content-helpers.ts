@@ -3,12 +3,7 @@ import type {
   OpenRouterMessage,
   LegacyChatMessageEntity as ChatMessageEntity,
 } from "@app/common/features/ai-chat/types";
-import { CompletedBlock, BlockSegment } from "../utils/markdown-stream-buffer";
-import {
-  createStoredReferenceToken,
-  stripAnyStoredOrPromptReferenceMarkers,
-} from "@app/common/features/core/utils/ai/reference-tokens";
-import { convertMarkdownToEditorContent } from "../utils/markdown-to-editor-content";
+import { createStoredReferenceToken } from "@app/common/features/core/utils/ai/reference-tokens";
 import { extractAssistantMessageMarkdown } from "../utils/assistant-message-markdown";
 
 export const EMPTY_DOC: JSONContent = { type: "doc", content: [] };
@@ -125,17 +120,6 @@ export function extractAssistantMarkdownForHydration(
   message: ChatMessageEntity,
 ): string | null {
   return extractAssistantMessageMarkdown(message);
-}
-
-export function buildAssistantHydrationFallbackContent(
-  markdown: string,
-): JSONContent {
-  return {
-    type: "doc",
-    content: convertMarkdownToEditorContent(
-      stripAnyStoredOrPromptReferenceMarkers(markdown),
-    ),
-  };
 }
 
 export function hasStoredMarkdownSyntax(value: string): boolean {
@@ -293,120 +277,4 @@ export function rewriteStoredReferenceIdsInOpenRouterContent(
         }
       : part,
   );
-}
-
-const SENTENCE_DELIMITER_PATTERN = /^(\s*)([.!?])([\s\S]*)$/;
-
-function hasNonWhitespaceSegmentAfter(
-  segments: BlockSegment[],
-  startIndex: number,
-): boolean {
-  for (let index = startIndex; index < segments.length; index += 1) {
-    const segment = segments[index];
-    if (
-      segment.type === "reference" ||
-      (segment.type === "text" && segment.content.trim().length > 0)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-export function normalizeReferenceRunLineBreaks(
-  block: CompletedBlock,
-): CompletedBlock {
-  if (block.type === "code") {
-    return block;
-  }
-
-  const normalizedSegments: BlockSegment[] = [];
-  let index = 0;
-  let changed = false;
-
-  while (index < block.segments.length) {
-    const segment = block.segments[index];
-    if (segment.type !== "reference") {
-      normalizedSegments.push(segment);
-      index += 1;
-      continue;
-    }
-
-    normalizedSegments.push(segment);
-    index += 1;
-
-    while (index < block.segments.length) {
-      const nextSegment = block.segments[index];
-      if (nextSegment.type === "reference") {
-        normalizedSegments.push(nextSegment);
-        index += 1;
-        continue;
-      }
-
-      const followingSegment = block.segments[index + 1];
-      const isWhitespaceBetweenReferences =
-        nextSegment?.type === "text" &&
-        nextSegment.content.trim().length === 0 &&
-        followingSegment?.type === "reference";
-
-      if (!isWhitespaceBetweenReferences) {
-        break;
-      }
-
-      normalizedSegments.push(nextSegment, followingSegment);
-      index += 2;
-    }
-
-    if (!hasNonWhitespaceSegmentAfter(block.segments, index)) {
-      continue;
-    }
-
-    const nextSegment = block.segments[index];
-    if (nextSegment?.type === "text") {
-      const hasFollowingContent = hasNonWhitespaceSegmentAfter(
-        block.segments,
-        index + 1,
-      );
-      const delimiterMatch = nextSegment.content.match(
-        SENTENCE_DELIMITER_PATTERN,
-      );
-
-      if (delimiterMatch) {
-        const [, , delimiter, afterDelimiter] = delimiterMatch;
-        normalizedSegments.push({ type: "text", content: delimiter });
-
-        const nextText = afterDelimiter.replace(/^\s+/, "");
-        if (nextText.length > 0) {
-          normalizedSegments.push({
-            type: "text",
-            content: `\n\n${nextText}`,
-          });
-        } else if (hasFollowingContent) {
-          normalizedSegments.push({ type: "text", content: "\n\n" });
-        }
-        index += 1;
-        changed = true;
-        continue;
-      }
-
-      const nextText = nextSegment.content.replace(/^\s+/, "");
-      if (nextText.length > 0) {
-        normalizedSegments.push({
-          type: "text",
-          content: `\n\n${nextText}`,
-        });
-      } else if (hasFollowingContent) {
-        normalizedSegments.push({ type: "text", content: "\n\n" });
-      }
-      index += 1;
-      changed = true;
-      continue;
-    }
-
-    normalizedSegments.push({ type: "text", content: "\n\n" });
-    changed = true;
-  }
-
-  return changed ? { ...block, segments: normalizedSegments } : block;
 }

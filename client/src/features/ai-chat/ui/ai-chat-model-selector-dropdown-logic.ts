@@ -84,7 +84,7 @@ const isMacPlatform = (platform: string) =>
 
 type MediaQueryWindow = Pick<Window, "matchMedia">;
 
-export interface AIChatModelSelectorDropdownLogicDependencies {
+interface AIChatModelSelectorDropdownLogicDependencies {
   props: AIChatModelSelectorDropdownProps;
   window: MediaQueryWindow | null;
 }

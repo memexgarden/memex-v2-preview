@@ -68,7 +68,7 @@ function formatProviderConnectionError(
   };
 }
 
-export interface ProviderConnectionGateLogicDependencies extends Pick<
+interface ProviderConnectionGateLogicDependencies extends Pick<
   AIChatDependencies,
   "bgModules" | "services"
 > {

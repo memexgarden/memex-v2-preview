@@ -1,7 +1,7 @@
-export const EDITOR_VOICE_INPUT_SHORTCUT_REQUEST_EVENT =
+const EDITOR_VOICE_INPUT_SHORTCUT_REQUEST_EVENT =
   "memex-editor-voice-input-shortcut-request";
 
-export interface EditorVoiceInputShortcutRequestDetail {
+interface EditorVoiceInputShortcutRequestDetail {
   handled: boolean;
   cleanup: boolean;
   focusedElement: Element | null;
