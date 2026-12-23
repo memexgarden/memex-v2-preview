@@ -15,6 +15,11 @@ import {
   backgroundWorkerServiceAuth,
 } from "~/features/core/utils/background-worker-service-auth.ts";
 import { getEnv } from "~/features/core/utils/env.ts";
+import { isRequestDisconnectError } from "~/features/core/utils/boundary-effect.ts";
+import {
+  runFunctionHandler,
+  type FunctionHandlerReturn,
+} from "~/features/core/handlers/handler-effect.ts";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
 import {
   bindSearchHandlerWorkflows,
@@ -42,7 +47,7 @@ export type WrapperDeps = Omit<FunctionHandlerDeps, "storage"> & {
 export type EdgeHandler<Input = unknown, Output = unknown> = (
   input: Input,
   deps: WrapperDeps,
-) => Promise<Output | Response>;
+) => FunctionHandlerReturn<Output>;
 
 function hasConfiguredServiceAuth(
   request: Request,
@@ -490,7 +495,12 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
         authClaims,
         isServiceRequest: hasServiceAuth,
       };
-      const result = await fn(payload, deps);
+      const result = await runFunctionHandler({
+        handler: fn,
+        input: payload,
+        deps,
+        options,
+      });
 
       if (result instanceof Response) {
         return withCors(result, corsHeaders);
@@ -500,6 +510,21 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     } catch (error: unknown) {
+      if (isRequestDisconnectError(error, request.signal)) {
+        return new Response(
+          JSON.stringify({
+            error: "Request cancelled",
+            message: "Request cancelled",
+          }),
+          {
+            status: 499,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "application/json",
+            },
+          },
+        );
+      }
       let message: string;
       let errorCode: string | undefined;
       let provider: string | undefined;
