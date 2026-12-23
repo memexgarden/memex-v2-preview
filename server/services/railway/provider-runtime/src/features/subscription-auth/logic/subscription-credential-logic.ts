@@ -6,6 +6,7 @@ import {
   type AiRuntimeStorageInterface,
   type SubscriptionCredentialFilesInterface,
   type AiRuntimeConnectionCredential,
+  IncompleteSubscriptionCredentialError,
   InvalidSubscriptionCredentialError,
 } from "../../provider-state/types";
 import {
@@ -262,7 +263,7 @@ export class SubscriptionCredentialLogic
                 },
               );
             }
-            rejectedCredential ??= error;
+            rejectedCredential = error;
             return;
           }
           throw error;
@@ -350,6 +351,9 @@ export class SubscriptionCredentialLogic
         schedule();
         await queue;
         if (failure) throw failure;
+        // No later read is certain here, so a caller must know of the loss.
+        if (rejectedCredential instanceof IncompleteSubscriptionCredentialError)
+          throw rejectedCredential;
       };
       return {
         path,

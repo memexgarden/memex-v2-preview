@@ -1,4 +1,7 @@
-import { InvalidSubscriptionCredentialError } from "../../provider-state/types";
+import {
+  IncompleteSubscriptionCredentialError,
+  InvalidSubscriptionCredentialError,
+} from "../../provider-state/types";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
@@ -48,6 +51,17 @@ export async function restoreNativeHomeBundle(
   }
 }
 
+/** Leaves out the parser's message, because it can quote the credential. */
+function parseCredentialFile(provider: string, content: string) {
+  try {
+    return JSON.parse(Buffer.from(content, "base64").toString());
+  } catch {
+    throw new IncompleteSubscriptionCredentialError(
+      `${provider} subscription credentials file is not complete JSON`,
+    );
+  }
+}
+
 export async function captureCodexCredential(
   serialized: string,
   nativeHome: string,
@@ -59,7 +73,7 @@ export async function captureCodexCredential(
   const content = (await readFile(join(nativeHome, "auth.json"))).toString(
     "base64",
   );
-  const auth = JSON.parse(Buffer.from(content, "base64").toString());
+  const auth = parseCredentialFile("Codex", content);
   if (
     typeof auth.tokens?.access_token !== "string" ||
     !auth.tokens.access_token.trim() ||
@@ -114,7 +128,7 @@ export async function captureClaudeCredential(
   const content = (
     await readFile(join(nativeHome, ".credentials.json"))
   ).toString("base64");
-  const credentials = JSON.parse(Buffer.from(content, "base64").toString());
+  const credentials = parseCredentialFile("Claude", content);
   assertValidClaudeOAuth(credentials?.claudeAiOauth);
 
   const existing = bundle.files.find(
@@ -145,7 +159,7 @@ export async function captureMuseCredential(
   const content = (await readFile(join(nativeHome, MUSE_AUTH_FILE))).toString(
     "base64",
   );
-  const auth: unknown = JSON.parse(Buffer.from(content, "base64").toString());
+  const auth: unknown = parseCredentialFile("Muse", content);
   if (!auth || typeof auth !== "object" || Array.isArray(auth))
     throw new Error("Muse subscription credentials are invalid");
   if (existing.content === content) return serialized;

@@ -524,3 +524,6 @@ export class InvalidSubscriptionCredentialError extends Error {
     this.name = "InvalidSubscriptionCredentialError";
   }
 }
+
+/** The file is not complete JSON, as when a tool is still writing it. */
+export class IncompleteSubscriptionCredentialError extends InvalidSubscriptionCredentialError {}
