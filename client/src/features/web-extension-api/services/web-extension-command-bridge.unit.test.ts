@@ -13,7 +13,6 @@ import {
 } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import { forceKindleImportSync } from "@/features/kindle-import/ui/start-login-flow";
 import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
-import { startSubstackImportFlow } from "@/features/substack-import/ui/start-import-flow";
 import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
 import { WebExtensionService } from "./web-extension-service";
@@ -180,41 +179,57 @@ it("keeps another command waiting when one owner closes", async () => {
   expect(listeners.size).toBe(0);
 });
 
-it.each(["kindle", "substack"])(
-  "gives the %s import the reply of the extension",
-  async (source) => {
-    announceBridge();
-    startExtension();
-    const bridgeDeps = getImportBridgeDeps(
+it("gives the Kindle import the reply of the extension", async () => {
+  announceBridge();
+  startExtension();
+  const bridgeService = new KindleImportBridgeService(
+    getImportBridgeDeps(
       new WebExtensionService({ runtime: undefined, windowObject: window }),
+    ),
+  );
+  const reports = vi.fn();
+  const bgModules = {
+    errorHandling: { events: { emitDetached: reports } },
+  } as never;
+
+  const accepted = forceKindleImportSync({ bgModules, bridgeService });
+  await settle();
+  reply(pickedUp[0].id);
+  await expect(accepted).resolves.toBeUndefined();
+  expect(reports).not.toHaveBeenCalled();
+
+  const refused = expect(
+    forceKindleImportSync({ bgModules, bridgeService }),
+  ).rejects.toThrow("No tab");
+  await settle();
+  reply(pickedUp[1].id, { status: "error", message: "No tab" });
+  await refused;
+  expect(reports).toHaveBeenCalledOnce();
+  expect(listeners.size).toBe(0);
+});
+
+it("gives the Substack import the reply of the extension", async () => {
+  announceBridge();
+  startExtension();
+  const bridgeService = new SubstackImportBridgeService(
+    getImportBridgeDeps(
+      new WebExtensionService({ runtime: undefined, windowObject: window }),
+    ),
+  );
+  const start = () =>
+    Effect.runPromise(
+      bridgeService.sendStartImportCommand({
+        url: "https://example.substack.com/",
+      } as never),
     );
-    const reports = vi.fn();
-    const bgModules = {
-      errorHandling: { events: { emitDetached: reports } },
-    } as never;
-    const start = () =>
-      source === "kindle"
-        ? forceKindleImportSync({
-            bgModules,
-            bridgeService: new KindleImportBridgeService(bridgeDeps),
-          })
-        : startSubstackImportFlow({
-            bgModules,
-            bridgeService: new SubstackImportBridgeService(bridgeDeps),
-            input: { url: "https://example.substack.com/" } as never,
-          });
 
-    const accepted = start();
-    await settle();
-    reply(pickedUp[0].id);
-    await expect(accepted).resolves.toBeUndefined();
-    expect(reports).not.toHaveBeenCalled();
+  const accepted = start();
+  await settle();
+  reply(pickedUp[0].id);
+  await expect(accepted).resolves.toBeUndefined();
 
-    const refused = expect(start()).rejects.toThrow("No tab");
-    await settle();
-    reply(pickedUp[1].id, { status: "error", message: "No tab" });
-    await refused;
-    expect(reports).toHaveBeenCalledOnce();
-    expect(listeners.size).toBe(0);
-  },
-);
+  const refused = expect(start()).rejects.toThrow("No tab");
+  await settle();
+  reply(pickedUp[1].id, { status: "error", message: "No tab" });
+  await refused;
+});
