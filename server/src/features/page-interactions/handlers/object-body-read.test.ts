@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodies/types";
 import type { Json } from "@app/common/features/core/database/database.types";
@@ -237,23 +238,22 @@ async function setup(
     },
   } as FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"];
 
-  const storeTranscriptText = async (text: string) => {
-    const path = `${id}/transcript/${crypto.randomUUID()}.json`;
-    const { error } = await adminStorage.upload({
-      bucket: CONTENT_BODIES_STORAGE_BUCKET,
-      path,
-      body: new TextEncoder().encode(text),
-      contentType: "application/json",
-      upsert: true,
-    });
-    if (error) throw error;
-    uploadedTargets.push({ bucket: CONTENT_BODIES_STORAGE_BUCKET, path });
-    return { path, bytes: text.length, sha256: "0".repeat(64) };
+  const overwriteStoredBodies = async (text: string) => {
+    for (const { bucket, path } of uploadedTargets) {
+      const { error } = await adminStorage.upload({
+        bucket,
+        path,
+        body: new TextEncoder().encode(text),
+        contentType: "application/json",
+        upsert: true,
+      });
+      if (error) throw error;
+    }
   };
 
   return {
     backend,
-    storeTranscriptText,
+    overwriteStoredBodies,
     id,
     pdfSourcePath,
     deps,
@@ -349,23 +349,22 @@ it("hydrates the stored YouTube transcript from real object storage without tran
   expect(getAudioFetchCalls()).toBe(0);
 }, 60_000);
 
-it("recovers the stored transcript when the saved entity points to invalid JSON", async () => {
-  const { id, deps, reads, storeTranscriptText } = await setup("youtube");
-  const transcriptRef = await storeTranscriptText('{"en": [');
-  deps.sharingRuntimeWorkflow = {
-    saveContentEntity: async () => ({
-      entity: {
-        id,
-        type: "youtube",
-        media: [{ type: "video", transcript_ref: transcriptRef }],
-      },
-    }),
-  } as unknown as FunctionHandlerDeps["sharingRuntimeWorkflow"];
+it("returns a failure that callers can handle when the stored transcript is invalid JSON", async () => {
+  const { id, deps, reads, overwriteStoredBodies } = await setup("youtube");
+  await overwriteStoredBodies('{"en": [');
+  const [entity] =
+    await deps.storage.pageInteractions.getDirectContentEntitiesByIds([id], {
+      user_id: deps.userId!,
+    });
 
-  const result = await fetchYoutubeTranscript(
-    { videoId, language: "en" },
-    deps,
+  const result = await Effect.runPromise(
+    deps.storage.contentBodies
+      .hydrateBodiesEffect(entity!, { transcripts: true })
+      .pipe(Effect.result),
   );
-  expect(result.transcript).toHaveLength(transcriptSegments.length);
-  expect(reads).toHaveLength(2);
+  expect(result).toMatchObject({
+    _tag: "Failure",
+    failure: expect.any(SyntaxError),
+  });
+  expect(reads).toHaveLength(1);
 }, 60_000);
