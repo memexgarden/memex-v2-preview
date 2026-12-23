@@ -114,8 +114,10 @@ export class GlobalUIBackgroundListenersController {
       },
     );
 
+    const signal = this.signal;
     const unsubPageInteractions = pageInteractions.events.listen(
       (e: PageInteractionsEvent | RpcEvent) => {
+        if (signal.aborted) return;
         const event = (
           e.type === "RPC_EVENT" ? e.args[0] : e
         ) as PageInteractionsEvent;
@@ -165,10 +167,21 @@ export class GlobalUIBackgroundListenersController {
         }
 
         if (event.type === "contentProcessingRealtimeError") {
+          if (event.subscriptionId != null || event.jobId != null) {
+            const subscription = this.deps.getContentProcessingSubscription(
+              event.subscriptionId,
+            );
+            if (!subscription || subscription.jobId !== event.jobId) return;
+          }
           this.deps.reportContentProcessingError(
             new Error(event.errorMessage),
             "content-processing-realtime",
           );
+          this.deps.emitSharedEvent({
+            type: "showError",
+            errorCategory: "yellow",
+            message: "The connection for save updates failed.",
+          });
           return;
         }
 
