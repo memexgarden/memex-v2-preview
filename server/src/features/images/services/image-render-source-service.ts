@@ -5,7 +5,7 @@ import {
 } from "./types";
 
 export class ImageRenderSourceService implements ImageRenderSourceServiceInterface {
-  constructor(private readonly fetchFn: typeof globalThis.fetch = fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async fetchSourceImage(params: {
     sourceUrl: string;
@@ -37,7 +37,7 @@ export class ImageRenderSourceService implements ImageRenderSourceServiceInterfa
 
     let response: Response;
     try {
-      response = await this.fetchFn(params.sourceUrl, {
+      response = await this.deps.fetch(params.sourceUrl, {
         method: "GET",
         redirect: "follow",
         signal: controller.signal,

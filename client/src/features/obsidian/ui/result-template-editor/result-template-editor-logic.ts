@@ -9,7 +9,7 @@ import {
   type ResultTemplateMode,
   type ResultTemplateSetting,
   type ResultTemplateSettings,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 
 export interface ResultTemplateEditorDependencies {
   initialContentType: ObsidianImportContentType;

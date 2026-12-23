@@ -8,10 +8,9 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
-import { CreditPrices } from "@/features/entitlements/ui/add-credits";
-import { CoinsIcon } from "@/features/icons";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { getSelfHostedPublicOrigin } from "../../self-hosted-public-origin";
+import { CoinsIcon } from "@/features/icons/ui";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { getSelfHostedPublicOrigin } from "../../utils/self-hosted-public-origin";
 import { MemexAccountConnectDialog } from "./connect-dialog";
 import { MemexAccountLogic } from "./logic";
 
@@ -20,7 +19,8 @@ import { MemexAccountLogic } from "./logic";
  * in a frame to sign in and buy credits, because only its own page may sell them.
  */
 export function MemexGardenCreditsPrompt() {
-  const { services, bgModules, globalLogic } = useUIContext();
+  const { services, bgModules, globalLogic, uiCapabilities } = useUIContext();
+  const { entitlements } = uiCapabilities;
   const features = useGlobalReader("selfHostingFeatures");
   const { logic, state } = useLogic({
     LogicClass: MemexAccountLogic,
@@ -73,7 +73,9 @@ export function MemexGardenCreditsPrompt() {
           <div className="w-full text-start text-wrap">
             {state.prices ? (
               <>
-                <CreditPrices items={state.prices.items} unfolded />
+                <entitlements.SelfHostedCreditPrices
+                  prices={state.prices.list}
+                />
                 <p className="mt-2 text-muted-foreground text-sm">
                   {state.prices.estimate}
                 </p>

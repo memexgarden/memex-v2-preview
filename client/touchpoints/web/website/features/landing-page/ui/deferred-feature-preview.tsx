@@ -9,9 +9,9 @@ import { Button } from "@/features/core/ui/coss/button";
 import {
   createLazyUIModule,
   type LazyUIModule,
-} from "@/ui-scripts/lazy-ui-modules";
+} from "@/features/core/live/ui/lazy-ui-modules";
 import { useWebsiteDependencies } from "../../../website-dependencies";
-import { LazyUIModuleLogic } from "@/ui-scripts/lazy-ui-module-logic";
+import { LazyUIModuleLogic } from "@/features/core/live/ui/lazy-ui-module-logic";
 import type { TypingAnimationLogicDependencies } from "./typing-animation-logic";
 
 type FeaturePanelDeferredContentModule =

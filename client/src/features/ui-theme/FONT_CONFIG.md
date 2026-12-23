@@ -14,7 +14,3 @@ For a local font file, update the source and font-family definitions in both pla
 ## Available Fonts
 
 Browse available fonts at [fontsource.org](https://fontsource.org/fonts) or [GitHub](https://github.com/fontsource/font-files).
-
-## Font configuration API
-
-In [font-config.ts](font-config.ts), `setFont()` changes the in-memory value that `getFont()` returns. The stylesheet and font loader determine which fonts the app renders.

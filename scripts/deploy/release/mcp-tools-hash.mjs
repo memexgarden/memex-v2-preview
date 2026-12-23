@@ -12,18 +12,20 @@ export const MCP_TOOLS_HASH_SCHEMA_VERSION = 1;
 // Every source file that defines the hosted MCP server's exposed tools, input
 // schemas, resources, server info, instructions, or action-discovery contract.
 export const MCP_TOOL_DEFINITION_PATHS = Object.freeze([
-  "common/src/features/agent-actions/catalog-secondary.ts",
-  "common/src/features/agent-actions/catalog.ts",
-  "common/src/features/agent-actions/compiler.ts",
-  "common/src/features/agent-actions/mcp-runtime-tools.ts",
-  "common/src/features/agent-actions/mcp-server-info.ts",
-  "common/src/features/agent-actions/mcp.ts",
-  "common/src/features/agent-actions/purposes.ts",
-  "server/src/features/mcp-server/constants.ts",
+  "common/src/features/core/utils/agent-actions/agent-action-catalog-secondary.ts",
+  "common/src/features/core/utils/agent-actions/agent-action-catalog.ts",
+  "common/src/features/core/utils/agent-actions/agent-action-compiler.ts",
+  "common/src/features/core/utils/agent-actions/agent-action-mcp-runtime-tools.ts",
+  "common/src/features/agent-actions/utils/mcp-server-info.ts",
+  "common/src/features/core/utils/agent-actions/agent-action-mcp-schemas.ts",
+  "server/src/features/mcp-server/utils/agent-action-purposes.ts",
+  "server/src/features/mcp-server/utils/constants.ts",
   "server/src/features/mcp-server/logic/mcp-server-logic.ts",
-  "server/src/features/mcp-server/memex-app-html.ts",
-  "server/src/features/mcp-server/register-memex-app.ts",
-  "server/src/features/mcp-server/register-tools-from-catalog.ts",
+  "server/src/features/mcp-server/utils/mcp-backend-actions.ts",
+  "server/src/features/mcp-server/utils/memex-app-html.ts",
+  "server/src/features/mcp-server/utils/memex-app-logo.ts",
+  "server/src/features/mcp-server/utils/register-memex-app.ts",
+  "server/src/features/mcp-server/utils/register-tools-from-catalog.ts",
 ]);
 
 const defaultRepoRoot = path.resolve(

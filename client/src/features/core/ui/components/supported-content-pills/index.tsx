@@ -11,9 +11,9 @@ import {
   MenuTrigger,
 } from "@/features/core/ui/components/responsive-menu";
 import { Toggle } from "@/features/core/ui/coss/toggle";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import { SEARCH_FILTER_CONTENT_TYPES } from "@app/common/features/search/types";
 import {
@@ -26,7 +26,7 @@ import {
   ImageIcon,
   MessagesSquareIcon,
   PlayIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export type SupportedContentPill = {
   id: string;

@@ -4,7 +4,7 @@ import type { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
 import {
   OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
   type MemexSidebarHostMessage,
-} from "@/features/obsidian/sidebar-iframe-bridge";
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
 
 export const MEMEX_OBSIDIAN_VIEW_TYPE = "memex-sidebar";
 

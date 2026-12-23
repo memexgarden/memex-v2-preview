@@ -1,12 +1,12 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ContentScriptServices } from "@/services/content-script/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
+import type { ContentScriptServices } from "@/features/core/live/services/content-script/types";
+import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { ExtGlobalUIState } from "./base-global-ui-logic";
 import type {
-  ExtGlobalUIState,
   ExtUIDependencies,
   ExtUIPlugins,
   ExtUIProps,
-} from "./base-logic";
+} from "./global-ui-logic-types";
 
 export interface ContentScriptGlobalUIState extends ExtGlobalUIState {
   tabId: number | null;

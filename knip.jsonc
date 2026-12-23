@@ -35,6 +35,7 @@
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
         // Other scripts start these by path.
+        "lint/run-oxlint.ts",
         "scripts/build-tools/sign-self-hosted-document.mjs",
         "scripts/checks/tsc-watch-reporter.mjs",
         "scripts/dev/lint-on-save.mjs",
@@ -74,8 +75,8 @@
         "touchpoints/obsidian/main.tsx",
         // Replacements in `build-config/aliases.ts`.
         "build-config/disabled-sentry.ts",
-        "src/utils/latex-renderer/extension-offscreen.ts",
-        "src/features/editor/extensions/offscreen-mathematics-extension.ts",
+        "src/features/core/live/latex-renderer/extension-offscreen.ts",
+        "src/features/editor/utils/extensions/offscreen-mathematics-extension.ts",
         // The post-build steps copy these files or join them into one file.
         "public/runtime-config.js",
         "touchpoints/web/{app-shell-service-worker,mobile-dashboard-offline-service-worker}.js",
@@ -107,8 +108,9 @@
         "services/railway/functions/server.mjs",
         "services/cloudflare/*/index.ts",
         // `build-self-hosted-runtime.mjs` bundles these entry points.
-        "src/runtime/core/{process-error-handler,idle-waker}.ts",
-        "src/runtime/background-workers/{index,pdf-document-renderer}.ts",
+        "src/features/core/errors/process-error-handler.ts",
+        "src/features/self-hosting/runtime/core-idle-waker.ts",
+        "src/features/background-workers/workers/pdf-document-renderer.ts",
         "scripts/database/migrate.mjs",
         // `database-copy/run.sh` and `launcher/prepare.mjs` run these.
         "scripts/database/cutover/index.mjs",
@@ -116,17 +118,17 @@
         // The build generates the function entries from
         // `src/features/*/function-routes.json`, which Knip does not read.
         // Add a module here when such a route is its only user.
-        "src/functions/workflows.ts",
-        "src/features/agent-actions/functions/discover-actions.ts",
-        "src/features/ai-billing/functions/ai-provider-gateway.ts",
-        "src/features/ai-chat/functions/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",
-        "src/features/emoji-data/functions/proxy.ts",
-        "src/features/facebook/functions/enrich-facebook-content.ts",
-        "src/features/page-interactions/functions/{fetch-pdf-proxy,get-pdf-viewer-source}.ts",
-        "src/features/railway-monitoring/functions/railway-deployment-webhook.ts",
-        "src/features/twitter-bot/functions/{claim-twitter-bot-account,resolve-twitter-bot-dashboard-viewer,twitter-bot-webhook}.ts",
-        "src/features/x-sync/functions/index.ts",
-        "src/features/youtube/functions/enrich-youtube-content.ts",
+        "src/features/core/live/workflows.ts",
+        "src/features/agent-actions/handlers/discover-actions.ts",
+        "src/features/ai-billing/handlers/ai-provider-gateway.ts",
+        "src/features/ai-chat/handlers/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",
+        "src/features/emoji-data/handlers/proxy.ts",
+        "src/features/facebook/handlers/enrich-facebook-content.ts",
+        "src/features/page-interactions/handlers/{fetch-pdf-proxy,get-pdf-viewer-source}.ts",
+        "src/features/railway-monitoring/handlers/railway-deployment-webhook.ts",
+        "src/features/twitter-bot/handlers/{claim-twitter-bot-account,resolve-twitter-bot-dashboard-viewer,twitter-bot-webhook}.ts",
+        "src/features/x-sync/handlers/index.ts",
+        "src/features/youtube/handlers/enrich-youtube-content.ts",
       ],
     },
     "client/touchpoints/mobile": {

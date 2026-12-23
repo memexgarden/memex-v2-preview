@@ -2,8 +2,8 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import { type SocialMediaPreviewItem } from "../result-cards/utils/top-level-helpers";
-import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
+import { type SocialMediaPreviewItem } from "../result-cards/utils/social-media-preview-grid";
+import { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 import { LoadingRowSkeleton } from "../result-cards/loading-row-skeleton";
 import { ResultCardMediaSlot } from "../result-cards/media-slot";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -14,8 +14,8 @@ import {
   RedditContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
+import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
+import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";
 import { resolveEntityFromCache } from "../result-cards/logic";
 import { ResultCardReferenceContent } from "../result-cards/search-result-details";
@@ -25,20 +25,20 @@ import {
 } from "../result-cards/utils/format-search-result-date";
 import {
   buildSocialMediaPreviewItems,
+  SocialMediaPreviewGrid,
+} from "../result-cards/utils/social-media-preview-grid";
+import {
   getFacebookMediaUrl,
   getRedditMediaUrl,
   getTwitterMediaUrl,
-  hasTwitterQuoteReference,
-  SocialMediaPreviewGrid,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-asset-urls";
+import { hasTwitterQuoteReference } from "../result-cards/utils/top-level-helpers";
 import { RowMediaPlaceholder, TweetAuthorMediaPlaceholder } from "./annotation";
 import { QuotedTweetCard } from "./quoted-tweet-card";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { getSocialPostDisplayText, SocialContent } from "./social-content";
 import { describeSocialPostTextBody } from "./social-text-body";
-import { GlobeIcon } from "@/features/icons";
-
-export { SocialContent } from "./social-content";
+import { GlobeIcon } from "@/features/icons/ui";
 const tweetRow = "flex box-border w-full min-w-0 min-h-21 items-stretch gap-3";
 
 export const renderSocialPostResultCardContent = (

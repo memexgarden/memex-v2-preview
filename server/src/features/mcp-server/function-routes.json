@@ -1,6 +1,6 @@
 {
   "mcp-server": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "mcpServer",
     "options": "mcpServerOptions"
   }

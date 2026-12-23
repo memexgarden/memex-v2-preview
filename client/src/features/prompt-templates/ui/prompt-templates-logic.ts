@@ -1,118 +1,86 @@
-import { toastManager } from "@/features/core/ui/coss/toast";
-import { Logic } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import {
-  DEFAULT_KEY,
-  DEFAULT_SPACE_BETWEEN,
-  ItemOrderError,
-  OrderedItem,
-  insertOrderedItemBeforeIndex,
-  pushOrderedItem,
-  recalculateOrders,
-} from "@app/common/utils/item-ordering";
-import { DEFAULT_PROMPTS } from "../storage/constants";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { DEFAULT_PROMPTS } from "../utils/default-prompts";
 import type {
   AIThinkingLevel,
   PromptTemplate,
+  PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import type { PromptTemplateCollectionId } from "@app/common/features/prompt-templates/storage/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import type { MemexEditorRef } from "@/features/editor/types";
 import {
-  createProviderRuntimeModelSelectionValue,
-  parseProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/model-selection";
-import type { MemexEditorRef } from "@/features/editor/ui";
+  assignStoredTemplateIds,
+  buildDefaultTemplates,
+  buildNewTemplate,
+  getNeighborIndex,
+  moveTemplateToIndex,
+  sortTemplates,
+} from "../utils/prompt-template-list-changes";
 import {
-  createPromptTemplateContentFromText,
-  getPromptTemplateContent,
-  getPromptTemplateTextFromContent,
-} from "@app/common/features/prompt-templates/utils";
+  filterTemplates,
+  findEditingTemplate,
+  getDefaultThinkingLevel,
+  getModelSelectionValue,
+  groupTemplates,
+  orderTemplates,
+  type PromptTemplateGroup,
+} from "../utils/prompt-template-list-view";
+import {
+  followTemplateDrag,
+  getTemplateRowOffset,
+  listenForPointerDownOutside,
+  measureTemplateDrag,
+  type PromptTemplateDragStart,
+  type PromptTemplateDrop,
+} from "./prompt-template-pointer-operations";
+import {
+  reportTemplateError,
+  showMirrorRefreshError,
+} from "./prompt-template-error-reports";
+import { deleteStoredTemplate } from "./prompt-template-delete-operations";
+import {
+  buildNewTemplateDraft,
+  CLOSED_EDITOR,
+  buildTemplateDraft,
+  getDraftModel,
+  getDraftThinkingLevel,
+  getDraftTemplateFields,
+  getInitialPromptTemplatesState,
+  isTemplateListWritable,
+  NO_TEMPLATE_DRAG,
+} from "./prompt-templates-state";
 
 import type {
-  Dependencies,
-  PromptTemplateDefaults,
   PromptTemplateDraft,
-  PromptTemplateDragSession,
-  PromptTemplatesLogicIdentityDependencies,
+  PromptTemplatesLogicDeps,
   PromptTemplatesLogicProps,
   PromptTemplatesState,
   SettingsPluginState,
 } from "./prompt-templates-logic-types";
 
-export type {
-  Dependencies,
-  PromptTemplateDefaults,
-  PromptTemplateDraft,
-  PromptTemplatesLogicIdentityDependencies,
-  PromptTemplatesLogicProps,
-};
-
-const generateTemplateId = () => generateUUID();
+type ElementRef<Target> = { current: Target | null };
 
 export class PromptTemplatesLogic extends Logic<
-  PromptTemplatesLogicIdentityDependencies & {
-    initialInputs: PromptTemplatesLogicProps;
-  },
+  PromptTemplatesLogicDeps,
   PromptTemplatesState
 > {
-  readonly listRef: { current: HTMLDivElement | null } = { current: null };
-  readonly templateEditorRef: { current: MemexEditorRef | null } = {
+  readonly listRef: ElementRef<HTMLDivElement> = { current: null };
+  readonly templateEditorRef: ElementRef<MemexEditorRef> = { current: null };
+  readonly pickerFooterSearchRef: ElementRef<HTMLDivElement> = {
     current: null,
   };
-  readonly pickerFooterSearchRef: { current: HTMLDivElement | null } = {
-    current: null,
-  };
-  readonly pickerFooterSearchInputRef: { current: HTMLInputElement | null } = {
+  readonly pickerFooterSearchInputRef: ElementRef<HTMLInputElement> = {
     current: null,
   };
   private templateWriteVersion = 0;
   private isDraggingTemplates = false;
-  private dragSession: PromptTemplateDragSession | null = null;
   private stopTemplateDragListeners: (() => void) | null = null;
-  private footerSearchOutsideListener: ((event: PointerEvent) => void) | null =
-    null;
+  private stopFooterSearchListener: (() => void) | null = null;
 
-  constructor(
-    deps: PromptTemplatesLogicIdentityDependencies & {
-      initialInputs: PromptTemplatesLogicProps;
-    },
-  ) {
-    const props = deps.initialInputs;
+  constructor(deps: PromptTemplatesLogicDeps) {
     super({
       deps,
-      initialState: {
-        templates: [],
-        templatesLoadState: "pristine",
-        templatesLoadError: null,
-        templatesSyncState: "pristine",
-        templatesSyncError: null,
-        saveTemplatesState: "pristine",
-        saveTemplatesError: null,
-        saveEditingState: "pristine",
-        saveEditingError: null,
-        deleteTemplateState: "pristine",
-        deleteTemplateError: null,
-        editingId: null,
-        editingAnchor: null,
-        addButtonElement: null,
-        emojiButtonElement: null,
-        draft: null,
-        isEmojiPickerOpen: false,
-        isSearchOpen: false,
-        isTagPickerOpen: false,
-        orderedTemplateIds: [],
-        templateSearchQuery: "",
-        isTemplateSearchVisible: props.showTemplateSearch === true,
-        draggingTemplateId: null,
-        dragTargetIndex: null,
-        dragActiveOffset: 0,
-        dragLayout: null,
-      },
+      initialState: getInitialPromptTemplatesState(deps.initialInputs),
     });
   }
 
@@ -139,112 +107,67 @@ export class PromptTemplatesLogic extends Logic<
 
   protected async onCleanup(): Promise<void> {
     this.stopTemplateDragListeners?.();
-    this.removeFooterSearchOutsideListener();
+    this.stopFooterSearchListener?.();
   }
 
   async createTemplate(
     partial: Partial<PromptTemplate> = {},
   ): Promise<PromptTemplate> {
-    const current = this.sortTemplates(this.state.templates);
-    const newId = generateTemplateId();
-    const orderedItems: OrderedItem[] = current.map((template) => ({
-      key: template.orderPos,
-      id: template.id,
-    }));
-    const { create } = pushOrderedItem(orderedItems, newId);
-    const newTemplate: PromptTemplate = {
-      id: newId,
+    const current = sortTemplates(this.state.templates);
+    const newTemplate = buildNewTemplate({
+      id: generateUUID(),
       collectionId: this.collectionId,
-      title: partial.title ?? "New prompt",
-      promptText: partial.promptText ?? "",
-      promptContent:
-        partial.promptContent ??
-        createPromptTemplateContentFromText(partial.promptText ?? ""),
-      icon: partial.icon ?? "🧠",
-      orderPos: create.key,
-      model: partial.model ?? null,
-      ...(partial.thinkingLevel != null
-        ? { thinkingLevel: partial.thinkingLevel }
-        : {}),
-      ...(partial.category ? { category: partial.category } : {}),
-      ...(partial.isFavorite != null ? { isFavorite: partial.isFavorite } : {}),
-      ...(partial.isReadonly != null ? { isReadonly: partial.isReadonly } : {}),
-    };
-    const nextTemplates = [...current, newTemplate];
-    if (!(await this.updateTemplateList(nextTemplates))) {
+      sortedTemplates: current,
+      partial,
+    });
+    if (!(await this.updateTemplateList([...current, newTemplate]))) {
       throw new Error("Could not create prompt template");
     }
     return newTemplate;
   }
 
   async updateTemplate(updated: PromptTemplate): Promise<boolean> {
-    const current = this.sortTemplates(this.state.templates);
-    const exists = current.find((template) => template.id === updated.id);
-    if (!exists) {
-      return false;
-    }
-    const nextTemplates = current.map((template) =>
-      template.id === updated.id ? updated : template,
+    const current = sortTemplates(this.state.templates);
+    if (!current.some((template) => template.id === updated.id)) return false;
+    return this.updateTemplateList(
+      current.map((template) =>
+        template.id === updated.id ? updated : template,
+      ),
     );
-    return this.updateTemplateList(nextTemplates);
   }
 
   async deleteTemplate(templateId: string): Promise<void> {
     if (!this.canWriteTemplates()) return;
     const signal = this.signal;
     const collectionId = this.collectionId;
-    const previousTemplates = this.sortTemplates(this.state.templates);
-    const target = previousTemplates.find(
-      (template) => template.id === templateId,
-    );
+    const previousTemplates = sortTemplates(this.state.templates);
+    const target = previousTemplates.find(({ id }) => id === templateId);
     if (!target) return;
     const nextTemplates = previousTemplates.filter(
-      (template) => template.id !== templateId,
+      ({ id }) => id !== templateId,
     );
 
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("deleteTemplate", async () => {
       this.templateWriteVersion += 1;
       this.setTemplates(nextTemplates);
       let restoreTemplates = previousTemplates;
       let mirrorSyncFailed = false;
       try {
-        if (this.isDefaultTemplateId(templateId)) {
-          const templatesToSave = this.assignStoredTemplateIds(nextTemplates);
-          if (templatesToSave.length > 0) {
-            const result =
-              await this.deps.bgModules.promptTemplates.savePromptTemplate(
-                templatesToSave,
-                { collectionId },
-              );
-            mirrorSyncFailed = result === "sync-failed";
-            if (!signal.aborted) this.setTemplates(templatesToSave);
-          } else {
-            const persistedTarget = {
-              ...target,
-              id: generateTemplateId(),
-            };
-            const saveResult =
-              await this.deps.bgModules.promptTemplates.savePromptTemplate(
-                [persistedTarget],
-                { collectionId },
-              );
-            mirrorSyncFailed = saveResult === "sync-failed";
-            restoreTemplates = [persistedTarget];
-            const deleteResult =
-              await this.deps.bgModules.promptTemplates.deletePromptTemplate(
-                persistedTarget.id,
-                { collectionId },
-              );
-            mirrorSyncFailed = deleteResult === "sync-failed";
-          }
-        } else {
-          const result =
-            await this.deps.bgModules.promptTemplates.deletePromptTemplate(
-              templateId,
-              { collectionId },
-            );
-          mirrorSyncFailed = result === "sync-failed";
-        }
+        await deleteStoredTemplate(this.deps.bgModules, {
+          target,
+          nextTemplates,
+          collectionId,
+          onListStored: (templates) => {
+            if (!signal.aborted) this.setTemplates(templates);
+          },
+          onTargetStored: (storedTarget) => {
+            restoreTemplates = [storedTarget];
+          },
+          onMirrorSync: (failed) => {
+            mirrorSyncFailed = failed;
+          },
+        });
         if (!signal.aborted && this.state.editingId === templateId) {
           this.closeEditor();
         }
@@ -258,7 +181,7 @@ export class PromptTemplatesLogic extends Logic<
             this.setState({ editingId: restoreTemplates[0].id });
           }
         }
-        this.reportTemplateError({
+        reportTemplateError(this.deps.bgModules, {
           operation: "delete-template",
           title: "Could not delete prompt template",
           error,
@@ -266,7 +189,7 @@ export class PromptTemplatesLogic extends Logic<
         });
         throw error;
       } finally {
-        if (!signal.aborted && mirrorSyncFailed) this.showMirrorRefreshError();
+        if (!signal.aborted && mirrorSyncFailed) showMirrorRefreshError();
       }
     });
   }
@@ -291,50 +214,18 @@ export class PromptTemplatesLogic extends Logic<
     toIndex: number,
     attemptedRespace = false,
   ): Promise<void> {
-    let templates = this.sortTemplates(this.state.templates);
+    const templates = sortTemplates(this.state.templates);
     if (!templates.some((template) => template.id === templateId)) {
       return;
     }
-    const boundedIndex = Number.isFinite(toIndex)
-      ? Math.max(0, Math.min(toIndex, templates.length - 1))
-      : templates.length - 1;
-    const getOrderPos = (sorted: PromptTemplate[]): number => {
-      const orderedItems: OrderedItem[] = sorted
-        .filter((template) => template.id !== templateId)
-        .map((template) => ({
-          id: template.id,
-          key: template.orderPos,
-        }));
-      const { create } =
-        boundedIndex >= orderedItems.length
-          ? pushOrderedItem(orderedItems, templateId)
-          : insertOrderedItemBeforeIndex(
-              orderedItems,
-              templateId,
-              boundedIndex,
-            );
-      return create.key;
-    };
-    let newOrderPos: number;
-    try {
-      newOrderPos = getOrderPos(templates);
-    } catch (error) {
-      if (!(error instanceof ItemOrderError) || attemptedRespace) {
-        throw error;
-      }
-      templates = this.respaceTemplates(templates);
-      newOrderPos = getOrderPos(templates);
-    }
-    const updatedList = templates.map((template) =>
-      template.id === templateId
-        ? { ...template, orderPos: newOrderPos }
-        : template,
+    await this.updateTemplateList(
+      moveTemplateToIndex({
+        sortedTemplates: templates,
+        templateId,
+        toIndex,
+        canRespace: !attemptedRespace,
+      }),
     );
-    await this.updateTemplateList(updatedList);
-  }
-
-  private sortTemplates(templates: PromptTemplate[]) {
-    return [...templates].sort((a, b) => a.orderPos - b.orderPos);
   }
 
   private get collectionId(): PromptTemplateCollectionId {
@@ -343,6 +234,7 @@ export class PromptTemplatesLogic extends Logic<
 
   private async loadTemplates() {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("templatesLoad", async () => {
       try {
         const stored =
@@ -352,15 +244,18 @@ export class PromptTemplatesLogic extends Logic<
         if (signal.aborted) return;
         this.setTemplates(
           stored === null
-            ? this.buildDefaultTemplates()
-            : this.sortTemplates(stored),
+            ? buildDefaultTemplates(
+                this.currentInputs.promptTemplateDefaults ?? DEFAULT_PROMPTS,
+                this.collectionId,
+              )
+            : sortTemplates(stored),
           "success",
         );
         if (stored != null && stored.length > 0) {
           void this.syncTemplatesFromStorage();
         }
       } catch (error) {
-        this.reportTemplateError({
+        reportTemplateError(this.deps.bgModules, {
           operation: "load-templates",
           error,
           signal,
@@ -374,6 +269,7 @@ export class PromptTemplatesLogic extends Logic<
     if (!this.canWriteTemplates()) return;
     const signal = this.signal;
     const writeVersion = this.templateWriteVersion;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("templatesSync", async () => {
       try {
         const synced =
@@ -383,9 +279,9 @@ export class PromptTemplatesLogic extends Logic<
         if (signal.aborted || writeVersion !== this.templateWriteVersion) {
           return;
         }
-        this.setTemplates(this.sortTemplates(synced), "success");
+        this.setTemplates(sortTemplates(synced), "success");
       } catch (error) {
-        this.reportTemplateError({
+        reportTemplateError(this.deps.bgModules, {
           operation: "sync-templates",
           title: "Could not refresh prompt templates",
           error,
@@ -396,47 +292,8 @@ export class PromptTemplatesLogic extends Logic<
     });
   }
 
-  private buildDefaultTemplates(): PromptTemplate[] {
-    const defaultPrompts =
-      this.currentInputs.promptTemplateDefaults ?? DEFAULT_PROMPTS;
-
-    return defaultPrompts.map((entry, index) => ({
-      id: `default-${index + 1}`,
-      collectionId: this.collectionId,
-      title: entry.title,
-      promptText: entry.promptText,
-      promptContent: entry.promptContent,
-      icon: entry.icon,
-      orderPos: DEFAULT_KEY + index * DEFAULT_SPACE_BETWEEN,
-      model: entry.model,
-      ...(entry.thinkingLevel != null
-        ? { thinkingLevel: entry.thinkingLevel }
-        : {}),
-      ...(entry.category ? { category: entry.category } : {}),
-      ...(entry.isFavorite != null ? { isFavorite: entry.isFavorite } : {}),
-      ...(entry.isReadonly != null ? { isReadonly: entry.isReadonly } : {}),
-    }));
-  }
-
-  private isDefaultTemplateId(id: string): boolean {
-    return id.startsWith("default-");
-  }
-
-  private assignStoredTemplateIds(templates: PromptTemplate[]) {
-    return templates.map((template) =>
-      this.isDefaultTemplateId(template.id)
-        ? { ...template, id: generateTemplateId() }
-        : template,
-    );
-  }
-
   private canWriteTemplates(): boolean {
-    return (
-      !this.signal.aborted &&
-      this.state.templatesLoadState === "success" &&
-      this.state.saveTemplatesState !== "running" &&
-      this.state.deleteTemplateState !== "running"
-    );
+    return !this.signal.aborted && isTemplateListWritable(this.state);
   }
 
   private async updateTemplateList(
@@ -445,10 +302,9 @@ export class PromptTemplatesLogic extends Logic<
     if (!this.canWriteTemplates()) return false;
     const signal = this.signal;
     const previousTemplates = this.state.templates;
-    const templatesToSave = this.assignStoredTemplateIds(
-      this.sortTemplates(templates),
-    );
+    const templatesToSave = assignStoredTemplateIds(sortTemplates(templates));
     let saved = false;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("saveTemplates", async () => {
       this.templateWriteVersion += 1;
       this.setTemplates(templatesToSave);
@@ -460,11 +316,11 @@ export class PromptTemplatesLogic extends Logic<
           );
         saved = true;
         if (!signal.aborted && result === "sync-failed") {
-          this.showMirrorRefreshError();
+          showMirrorRefreshError();
         }
       } catch (error) {
         if (!signal.aborted) this.setTemplates(previousTemplates);
-        this.reportTemplateError({
+        reportTemplateError(this.deps.bgModules, {
           operation: "save-templates",
           title: "Could not save prompt templates",
           error,
@@ -474,32 +330,6 @@ export class PromptTemplatesLogic extends Logic<
       }
     });
     return saved;
-  }
-
-  private showMirrorRefreshError(): void {
-    toastManager.add({
-      type: "error",
-      title: "Change saved. Could not refresh the local prompt templates.",
-    });
-  }
-
-  private reportTemplateError(params: {
-    operation: string;
-    title?: string;
-    error: unknown;
-    signal: AbortSignal;
-  }): void {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error: params.error,
-      options: {
-        context: `prompt-templates:${params.operation}`,
-        errorClass: "yellow",
-      },
-    });
-    if (!params.signal.aborted && params.title) {
-      toastManager.add({ type: "error", title: params.title });
-    }
   }
 
   private setTemplates(
@@ -521,52 +351,23 @@ export class PromptTemplatesLogic extends Logic<
     }
   }
 
-  private respaceTemplates(sorted: PromptTemplate[]): PromptTemplate[] {
-    const recalculated = recalculateOrders(
-      sorted.map((template) => ({
-        ...template,
-        order: template.orderPos,
-      })),
-    );
-    return recalculated.map(({ order, ...rest }) => ({
-      ...rest,
-      orderPos: order,
-    }));
-  }
-
   openEditor(template: PromptTemplate, target: HTMLElement | null) {
     this.setState({
       editingId: template.id,
       editingAnchor: target,
-      draft: {
-        title: template.title,
-        promptContent: getPromptTemplateContent(template),
-        icon: template.icon,
-        model: template.model,
-        thinkingLevel: template.thinkingLevel ?? null,
-      },
+      draft: buildTemplateDraft(template),
     });
   }
 
   closeEditor() {
-    this.setState({
-      editingId: null,
-      editingAnchor: null,
-      draft: null,
-      isEmojiPickerOpen: false,
-    });
+    this.setState(CLOSED_EDITOR);
   }
 
   updateDraft(updates: Partial<PromptTemplateDraft>) {
     if (!this.state.draft) {
       return;
     }
-    this.setState({
-      draft: {
-        ...this.state.draft,
-        ...updates,
-      },
-    });
+    this.setState({ draft: { ...this.state.draft, ...updates } });
   }
 
   async saveEditingTemplate() {
@@ -574,15 +375,10 @@ export class PromptTemplatesLogic extends Logic<
     if (!editingId || !draft || !this.canWriteTemplates()) return;
     const signal = this.signal;
 
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("saveEditing", async () => {
       const template = this.state.templates.find((t) => t.id === editingId);
-      const changes = {
-        title: draft.title,
-        promptText: getPromptTemplateTextFromContent(draft.promptContent),
-        promptContent: draft.promptContent,
-        icon: draft.icon,
-        model: draft.model,
-      };
+      const changes = getDraftTemplateFields(draft);
       if (template) {
         const saved = await this.updateTemplate({
           ...template,
@@ -619,55 +415,25 @@ export class PromptTemplatesLogic extends Logic<
   ): Promise<void> {
     if (!this.canWriteTemplates()) return;
     this.setState({
-      editingId: generateTemplateId(),
+      editingId: generateUUID(),
       editingAnchor: defaultAnchor,
-      draft: {
-        title: "New prompt",
-        promptContent: createPromptTemplateContentFromText(""),
-        icon: "🧠",
-        model: null,
-        thinkingLevel: null,
-      },
+      draft: buildNewTemplateDraft(),
     });
   }
 
   moveTemplate(templateId: string, direction: "up" | "down"): Promise<void> {
-    const sorted = this.sortTemplates(this.state.templates);
-    const index = sorted.findIndex((t) => t.id === templateId);
-    if (index === -1) {
-      return Promise.resolve();
-    }
-    const targetIndex =
-      direction === "up"
-        ? Math.max(0, index - 1)
-        : Math.min(sorted.length - 1, index + 1);
-    return this.reorderTemplate(templateId, targetIndex);
+    const targetIndex = getNeighborIndex({
+      sortedTemplates: sortTemplates(this.state.templates),
+      templateId,
+      direction,
+    });
+    return targetIndex === null
+      ? Promise.resolve()
+      : this.reorderTemplate(templateId, targetIndex);
   }
 
   getEditingTemplate(state = this.state): PromptTemplate | null {
-    const { editingId, templates, draft } = state;
-    if (!editingId) {
-      return null;
-    }
-    const template = templates.find((t) => t.id === editingId);
-    if (template) {
-      return template;
-    }
-    if (!draft) {
-      return null;
-    }
-    return {
-      id: editingId,
-      title: draft.title,
-      promptText: getPromptTemplateTextFromContent(draft.promptContent),
-      promptContent: draft.promptContent,
-      icon: draft.icon,
-      orderPos: 0,
-      model: draft.model,
-      ...(draft.thinkingLevel != null
-        ? { thinkingLevel: draft.thinkingLevel }
-        : {}),
-    };
+    return findEditingTemplate(state);
   }
 
   openEmojiPicker() {
@@ -679,65 +445,22 @@ export class PromptTemplatesLogic extends Logic<
   }
 
   getOrderedTemplates(state: Readonly<PromptTemplatesState>): PromptTemplate[] {
-    const templatesById = new Map(
-      state.templates.map((template) => [template.id, template]),
-    );
-    return state.orderedTemplateIds.flatMap((templateId) => {
-      const template = templatesById.get(templateId);
-      return template ? [template] : [];
-    });
+    return orderTemplates(state);
   }
 
   getFilteredTemplates(
     state: Readonly<PromptTemplatesState>,
   ): PromptTemplate[] {
-    const orderedTemplates = this.getOrderedTemplates(state);
-    const normalizedQuery = state.templateSearchQuery.trim().toLowerCase();
-    if (!normalizedQuery) {
-      return orderedTemplates;
-    }
-    return orderedTemplates.filter((template) =>
-      [template.title, template.category, template.promptText]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(normalizedQuery),
-    );
+    return filterTemplates(orderTemplates(state), state.templateSearchQuery);
   }
 
   getGroupedTemplates(
     pickerMode: boolean,
     filteredTemplates = this.getFilteredTemplates(this.state),
-  ): Array<{
-    title: string;
-    templates: PromptTemplate[];
-  }> {
-    if (!pickerMode) {
-      return [{ title: "", templates: filteredTemplates }];
-    }
-    const favoriteTemplates = filteredTemplates.filter(
-      (template) => template.isFavorite === true,
-    );
-    const groupedByCategory = new Map<string, PromptTemplate[]>();
-    for (const template of filteredTemplates) {
-      if (template.isFavorite === true) {
-        continue;
-      }
-      const category = template.category?.trim() || "General";
-      groupedByCategory.set(category, [
-        ...(groupedByCategory.get(category) ?? []),
-        template,
-      ]);
-    }
-    return [
-      ...(favoriteTemplates.length > 0
-        ? [{ title: "Favorites", templates: favoriteTemplates }]
-        : []),
-      ...[...groupedByCategory.entries()].map(([title, templates]) => ({
-        title,
-        templates,
-      })),
-    ];
+  ): PromptTemplateGroup[] {
+    return pickerMode
+      ? groupTemplates(filteredTemplates)
+      : [{ title: "", templates: filteredTemplates }];
   }
 
   getDefaultTemplate(
@@ -747,21 +470,14 @@ export class PromptTemplatesLogic extends Logic<
   }
 
   getEditorId(state: Readonly<PromptTemplatesState>): string {
-    const editingTemplate = this.getEditingTemplate(state);
-    return editingTemplate
-      ? `prompt-template-${editingTemplate.id}`
-      : "prompt-template-editor";
+    const template = findEditingTemplate(state);
+    return `prompt-template-${template?.id ?? "editor"}`;
   }
 
   getPromptTemplateDefaultThinkingLevel(
     settingsState: Readonly<SettingsPluginState>,
   ): AIThinkingLevel {
-    const storedAIChatConfig =
-      settingsState.settings?.aiChat?.config ?? SETTINGS_CONFIG.aiChat.config;
-    return {
-      ...SETTINGS_CONFIG.aiChat.config.default_thinking_levels,
-      ...storedAIChatConfig.default_thinking_levels,
-    }.chat;
+    return getDefaultThinkingLevel(settingsState);
   }
 
   /**
@@ -769,11 +485,7 @@ export class PromptTemplatesLogic extends Logic<
    * picker listed provider models keep a bare OpenRouter model ID.
    */
   getDraftModelSelectionValue(state: Readonly<PromptTemplatesState>): string {
-    const modelId = state.draft?.model?.id;
-    if (!modelId) return AI_CHAT_AUTO_MODEL_ID;
-    return parseProviderRuntimeModelSelectionValue(modelId)
-      ? modelId
-      : createProviderRuntimeModelSelectionValue("openrouter", modelId);
+    return getModelSelectionValue(state.draft?.model?.id);
   }
 
   setAddButtonElement = (addButtonElement: HTMLDivElement | null) =>
@@ -812,38 +524,10 @@ export class PromptTemplatesLogic extends Logic<
     templateId: string,
     state: Readonly<PromptTemplatesState>,
   ): number => {
-    const { dragLayout, dragTargetIndex: targetIndex } = state;
-    if (!dragLayout || targetIndex == null) return 0;
-    if (templateId === state.draggingTemplateId) return state.dragActiveOffset;
-    const { ids, originalIndex, rowDisplacement } = dragLayout;
-    const index = ids.indexOf(templateId);
-    if (index === -1) return 0;
-    if (
-      originalIndex < targetIndex &&
-      index > originalIndex &&
-      index <= targetIndex
-    ) {
-      return -rowDisplacement;
-    }
-    if (
-      originalIndex > targetIndex &&
-      index >= targetIndex &&
-      index < originalIndex
-    ) {
-      return rowDisplacement;
-    }
-    return 0;
+    return getTemplateRowOffset(templateId, state);
   };
 
-  handleTemplateDragStart = (params: {
-    templateId: string;
-    event: {
-      clientY: number;
-      preventDefault: () => void;
-      stopPropagation: () => void;
-    };
-    visibleTemplates: PromptTemplate[];
-  }) => {
+  handleTemplateDragStart = (params: PromptTemplateDragStart) => {
     const { templateId, event, visibleTemplates } = params;
     const listElement = this.listRef.current;
     if (
@@ -852,109 +536,43 @@ export class PromptTemplatesLogic extends Logic<
       visibleTemplates.length < 2
     )
       return;
-    const visibleIds = new Set(visibleTemplates.map((template) => template.id));
-    const rows = Array.from(
-      listElement.querySelectorAll<HTMLElement>("[data-template-id]"),
-    ).flatMap((rowElement) => {
-      const id = rowElement.dataset.templateId;
-      if (!id || !visibleIds.has(id)) return [];
-      const rect = rowElement.getBoundingClientRect();
-      return [
-        {
-          id,
-          centerY: rect.top + rect.height / 2,
-          height: rect.height,
-        },
-      ];
-    });
-    const originalIndex = rows.findIndex((row) => row.id === templateId);
-    const draggedRow = rows[originalIndex];
-    if (!draggedRow) return;
-    const rowGap = Number.parseFloat(
-      window.getComputedStyle(listElement).rowGap,
-    );
-    this.stopTemplateDragListeners?.();
-    this.dragSession = {
+    const drag = measureTemplateDrag({
+      listElement,
       templateId,
+      visibleTemplates,
       startY: event.clientY,
-      originalIndex,
-      targetIndex: originalIndex,
-      rows,
-    };
+    });
+    if (!drag) return;
+    this.stopTemplateDragListeners?.();
     this.isDraggingTemplates = true;
     this.setState({
       draggingTemplateId: templateId,
-      dragTargetIndex: originalIndex,
+      dragTargetIndex: drag.session.originalIndex,
       dragActiveOffset: 0,
-      dragLayout: {
-        ids: rows.map((row) => row.id),
-        originalIndex,
-        rowDisplacement:
-          draggedRow.height + (Number.isFinite(rowGap) ? rowGap : 0),
-      },
+      dragLayout: drag.layout,
     });
     event.preventDefault();
     event.stopPropagation();
-    const handlePointerMove = (pointerEvent: PointerEvent) => {
-      const session = this.dragSession;
-      if (!session) return;
-      if (pointerEvent.cancelable) pointerEvent.preventDefault();
-      const nextTargetIndex = session.rows.filter(
-        (row) =>
-          row.id !== session.templateId && pointerEvent.clientY > row.centerY,
-      ).length;
-      const targetIndex = Math.max(
-        0,
-        Math.min(session.rows.length - 1, nextTargetIndex),
-      );
-      session.targetIndex = targetIndex;
-      this.setState({
-        dragActiveOffset: pointerEvent.clientY - session.startY,
-        ...(this.state.dragTargetIndex === targetIndex
-          ? {}
-          : { dragTargetIndex: targetIndex }),
-      });
-    };
-    const handlePointerUp = () => this.finishTemplateDrag(true);
-    const handlePointerCancel = () => this.finishTemplateDrag(false);
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp, { once: true });
-    window.addEventListener("pointercancel", handlePointerCancel, {
-      once: true,
+    this.stopTemplateDragListeners = followTemplateDrag({
+      session: drag.session,
+      getTargetIndex: () => this.state.dragTargetIndex,
+      applyPatch: (patch) => this.setState(patch),
+      onEnd: (drop) => this.finishTemplateDrag(drop),
     });
-    this.stopTemplateDragListeners = () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      window.removeEventListener("pointercancel", handlePointerCancel);
-    };
   };
 
-  private finishTemplateDrag(shouldCommit: boolean) {
-    this.stopTemplateDragListeners?.();
+  private finishTemplateDrag(drop: PromptTemplateDrop | null) {
     this.stopTemplateDragListeners = null;
-    const session = this.dragSession;
-    this.dragSession = null;
     this.isDraggingTemplates = false;
-    this.setState({
-      draggingTemplateId: null,
-      dragTargetIndex: null,
-      dragActiveOffset: 0,
-      dragLayout: null,
-    });
-    if (
-      !session ||
-      !shouldCommit ||
-      session.targetIndex === session.originalIndex
-    )
-      return;
-    const targetId = session.rows[session.targetIndex]?.id;
-    const fullIndex = this.sortTemplates(this.state.templates).findIndex(
-      (template) => template.id === targetId,
+    this.setState(NO_TEMPLATE_DRAG);
+    if (!drop) return;
+    const fullIndex = sortTemplates(this.state.templates).findIndex(
+      (template) => template.id === drop.targetId,
     );
     if (fullIndex === -1) return;
     const signal = this.signal;
-    void this.reorderTemplate(session.templateId, fullIndex).catch((error) => {
-      this.reportTemplateError({
+    void this.reorderTemplate(drop.templateId, fullIndex).catch((error) => {
+      reportTemplateError(this.deps.bgModules, {
         operation: "reorder-templates",
         title: "Could not reorder prompt templates",
         error,
@@ -963,54 +581,29 @@ export class PromptTemplatesLogic extends Logic<
     });
   }
 
-  /** The "Chat model" row stores no model, as the old Auto option did. */
   updateDraftModel = (value: string, model: AIChatSelectedModel | undefined) =>
-    this.updateDraft({
-      model:
-        value === AI_CHAT_AUTO_MODEL_ID
-          ? null
-          : { id: value, name: model?.name?.trim() || value },
-    });
+    this.updateDraft({ model: getDraftModel(value, model) });
 
   updateDraftThinkingLevel = (value: AIThinkingLevel) =>
     this.updateDraft({
-      thinkingLevel:
-        value ===
-        this.getPromptTemplateDefaultThinkingLevel(
-          this.deps.globalLogic.plugins.settings.state,
-        )
-          ? null
-          : value,
+      thinkingLevel: getDraftThinkingLevel(
+        value,
+        this.deps.globalLogic.plugins.settings.state,
+      ),
     });
 
   private updateFooterSearchOutsideListener() {
-    this.removeFooterSearchOutsideListener();
+    this.stopFooterSearchListener?.();
+    this.stopFooterSearchListener = null;
     if (
       !this.currentInputs.showPickerFooter ||
       !this.state.isTemplateSearchVisible ||
       this.state.templateSearchQuery.trim()
     )
       return;
-    this.footerSearchOutsideListener = (event) => {
-      const searchElement = this.pickerFooterSearchRef.current;
-      const target = event.target;
-      if (
-        searchElement == null ||
-        !(target instanceof Node) ||
-        searchElement.contains(target)
-      )
-        return;
-      this.setTemplateSearchVisible(false);
-    };
-    document.addEventListener("pointerdown", this.footerSearchOutsideListener);
-  }
-
-  private removeFooterSearchOutsideListener() {
-    if (this.footerSearchOutsideListener)
-      document.removeEventListener(
-        "pointerdown",
-        this.footerSearchOutsideListener,
-      );
-    this.footerSearchOutsideListener = null;
+    this.stopFooterSearchListener = listenForPointerDownOutside(
+      () => this.pickerFooterSearchRef.current,
+      () => this.setTemplateSearchVisible(false),
+    );
   }
 }

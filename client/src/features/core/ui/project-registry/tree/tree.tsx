@@ -1,7 +1,7 @@
 import type React from "react";
 import { Button, type ButtonProps } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ChevronDownIcon, ChevronRightIcon } from "@/features/icons";
+import { ChevronDownIcon, ChevronRightIcon } from "@/features/icons/ui";
 
 /** A flat tree: rows carry their depth and `aria-level`, so a virtualized list can render only some of them. */
 export function Tree({

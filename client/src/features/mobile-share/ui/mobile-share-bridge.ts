@@ -1,1 +1,1 @@
-export * from "@app/common/features/mobile-share/mobile-share-bridge";
+export * from "@app/common/features/mobile-share/utils/mobile-share-bridge";

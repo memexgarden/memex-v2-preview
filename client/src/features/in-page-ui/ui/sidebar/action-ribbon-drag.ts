@@ -1,10 +1,10 @@
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
-import { normalizeActionRibbonOrder } from "@app/common/features/users/settings-storage";
+import { normalizeActionRibbonOrder } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   ACTION_RIBBON_DRAG_THRESHOLD_PX,
   ACTION_RIBBON_SETTLE_ANIMATION_MS,
   type ActionRibbonPointerEvent,
-} from "./sidebar-constants";
+} from "../../utils/sidebar-constants";
 
 export type ActionRibbonDrag = {
   pointerId: number;

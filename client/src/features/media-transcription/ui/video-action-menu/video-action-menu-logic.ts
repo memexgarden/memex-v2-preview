@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 export interface VideoActionMenuRequest {
   targetElement: HTMLElement;

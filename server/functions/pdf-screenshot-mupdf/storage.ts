@@ -1,4 +1,4 @@
-import type { ObjectStorageServiceInterface } from "~/services/object-storage.ts";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 export interface PdfScreenshotStorageInterface {
   uploadScreenshot(input: {

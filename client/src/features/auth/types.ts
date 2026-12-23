@@ -1,4 +1,5 @@
-import type { MemexAuthTokens } from "@app/common/features/auth";
+import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/utils/query-params";
+import type { MemexAuthTokens } from "@app/common/features/core/utils/instance/memex-auth-payload";
 
 export type McpAppConnection = {
   parentOrigin: string;
@@ -20,7 +21,8 @@ export interface MemexAuthUser {
   };
 }
 
-export type { MemexAuthTokens } from "@app/common/features/auth";
+export type { MemexAuthTokens } from "@app/common/features/core/utils/instance/memex-auth-payload";
+export { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
 
 export interface MemexAuthSession extends MemexAuthTokens {
   expires_at: number;
@@ -33,4 +35,66 @@ export interface MemexAuthSessionClient {
   restoreSession(tokens: MemexAuthTokens): Promise<MemexAuthSession>;
   getSession(): Promise<MemexAuthSession | null>;
   subscribe(listener: (session: MemexAuthSession | null) => void): () => void;
+}
+
+export type TwitterClaimDashboardNotice =
+  | {
+      kind: "claimed";
+      displayName: string | null;
+    }
+  | {
+      kind: "handle-mismatch";
+      expectedTwitterHandle: string;
+      authenticatedTwitterHandle: string | null;
+    };
+
+/**
+ * A dashboard URL with this parameter starts an X link from that page, so the
+ * web auth client stores the sign-in and later takes its callback.
+ */
+export const X_LINK_START_QUERY_PARAM = "startXLink";
+
+/** The dashboard page that relays the linked session to the opener. */
+export function buildXLinkAuthRelayUrl(
+  dashboardUrl: string,
+  requestId: string,
+): string {
+  const relayUrl = new URL(dashboardUrl);
+  relayUrl.search = "";
+  relayUrl.hash = "";
+  relayUrl.searchParams.set("mode", "auth");
+  relayUrl.searchParams.set("requestId", requestId);
+  return relayUrl.toString();
+}
+
+export const AUTH_PATH = "/auth";
+export const NEXT_PATH_PARAM = "next";
+export const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
+const ONBOARDING_OFFER_CHECKOUT_VALUE = "onboarding";
+
+export function buildAuthPath(search?: string): string {
+  const params = new URLSearchParams(search ?? "");
+  const nextSearch = params.toString();
+  return `${AUTH_PATH}${nextSearch ? `?${nextSearch}` : ""}`;
+}
+export function buildAuthRedirectPath(params: {
+  pathname: string;
+  search?: string;
+  checkoutVariantId?: string;
+  applyOnboardingOfferDiscount?: boolean;
+}): string {
+  const nextParams = new URLSearchParams(params.search ?? "");
+  if (params.checkoutVariantId) {
+    nextParams.set(PENDING_CHECKOUT_VARIANT_PARAM, params.checkoutVariantId);
+  }
+  if (params.applyOnboardingOfferDiscount) {
+    nextParams.set(
+      PENDING_CHECKOUT_OFFER_PARAM,
+      ONBOARDING_OFFER_CHECKOUT_VALUE,
+    );
+  }
+  const nextPath = `${params.pathname}${nextParams.toString() ? `?${nextParams.toString()}` : ""}`;
+  const authParams = new URLSearchParams();
+  authParams.set(NEXT_PATH_PARAM, nextPath);
+  return `${AUTH_PATH}?${authParams.toString()}`;
 }

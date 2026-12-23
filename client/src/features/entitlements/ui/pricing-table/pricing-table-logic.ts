@@ -7,25 +7,11 @@ import type {
   BillingPlanId,
 } from "@app/common/features/entitlements/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import { isFreeTrialActive } from "@app/common/features/entitlements/free-trial";
+import { isFreeTrialActive } from "@app/common/features/core/utils/billing/free-trial";
 
-export type PricingMode = "payg" | "subscription";
-export type BillingPeriod = "monthly" | "yearly";
 export type PublicPlanSelection = "trial" | "we-host" | "self-host";
 export type HostedBillingPeriod = "monthly" | "yearly" | "lifetime";
 
-export type PlanType =
-  | "starter"
-  | "reader"
-  | "unlimited"
-  | "analyst"
-  | "creator"
-  | "lifetime"
-  | "byok"
-  | "byok-lifetime"
-  | "starter-lifetime"
-  | "reader-lifetime"
-  | "analyst-lifetime";
 export interface CheckoutOption {
   variantId: string;
   productId?: string | number;
@@ -40,36 +26,6 @@ export function getCheckoutOption(
   return {
     variantId: String(plan.variantId),
     productId: plan.productId,
-  };
-}
-
-export function resolveCheckoutCatalogOption(params: {
-  availablePlans?: AvailablePlansOutput | null;
-  plan: PlanType;
-  pricingMode: PricingMode;
-  billingPeriod: BillingPeriod;
-}): CheckoutOption | null {
-  const targetBillingPeriod =
-    params.pricingMode === "payg" ? "one_time" : params.billingPeriod;
-  const matchingPlan = params.availablePlans?.plans.find(
-    (availablePlan) =>
-      availablePlan.tierId === params.plan &&
-      availablePlan.pricingMode === params.pricingMode &&
-      availablePlan.billingPeriod === targetBillingPeriod,
-  );
-
-  if (matchingPlan == null) {
-    return null;
-  }
-
-  const variantId = String(matchingPlan.variantId).trim();
-  if (!variantId) {
-    return null;
-  }
-
-  return {
-    variantId,
-    productId: matchingPlan.productId,
   };
 }
 
@@ -150,10 +106,13 @@ export class PricingTableLogic extends Logic<
    * itself updates the user, which re-renders the caller.
    */
   protected async onInitialize() {
+    // A cleanup stops the poll of the earlier run before it ends this status.
+    this.setState({ isCheckingEntitlements: false });
     await this.refreshCurrentPlan();
   }
 
   private async refreshCurrentPlan(): Promise<void> {
+    const signal = this.signal;
     const loadSequence = ++this.currentPlanLoadSequence;
     this.setState({ loadPlanState: "running", loadPlanError: null });
 
@@ -175,6 +134,7 @@ export class PricingTableLogic extends Logic<
         });
       }
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.services.logger.error("Failed to load current billing plan", {
         error,
       });
@@ -201,10 +161,13 @@ export class PricingTableLogic extends Logic<
       return;
     }
 
+    const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     void this.executeTask("help", async () => {
       try {
         await this.currentInputs.onHelpClick?.();
       } catch (error) {
+        if (signal.aborted) return;
         this.deps.services.logger.error("Failed to open support chat", {
           error,
         });
@@ -260,6 +223,7 @@ export class PricingTableLogic extends Logic<
       return;
     }
 
+    const signal = this.signal;
     this.setState({
       selectedPlanId: planId,
       checkoutError: null,
@@ -267,6 +231,7 @@ export class PricingTableLogic extends Logic<
 
     try {
       let result: { checkoutUrl?: string } | undefined;
+      // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
       await this.executeTask("checkout", async () => {
         try {
           result = await this.currentInputs.createCheckout({
@@ -277,6 +242,7 @@ export class PricingTableLogic extends Logic<
               this.currentInputs.applyOnboardingOfferDiscount,
           });
         } catch (error) {
+          if (signal.aborted) return;
           this.deps.services.logger.error("Failed to create checkout", {
             error,
           });
@@ -287,7 +253,7 @@ export class PricingTableLogic extends Logic<
           );
         }
       });
-      if (!result) return;
+      if (signal.aborted || !result) return;
 
       if (result.checkoutUrl) {
         if (this.currentInputs.checkoutNavigationMode === "same-tab") {
@@ -301,9 +267,11 @@ export class PricingTableLogic extends Logic<
 
         this.setState({ isCreatingCheckout: false });
         await this.currentInputs.waitForCheckoutSuccess?.();
+        if (signal.aborted) return;
         await this.checkEntitlementsPoll();
       }
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.services.logger.error("Failed to create checkout", {
         error,
       });
@@ -319,6 +287,7 @@ export class PricingTableLogic extends Logic<
   };
 
   checkEntitlementsPoll = async () => {
+    const signal = this.signal;
     const startTime = Date.now();
     const maxDuration = 20000; // 20 seconds
     const interval = 1000; // 1 second
@@ -327,6 +296,7 @@ export class PricingTableLogic extends Logic<
     this.setState({ isCheckingEntitlements: true });
 
     while (Date.now() - startTime < maxDuration) {
+      if (signal.aborted) return;
       try {
         const entitlements = await this.currentInputs.getEntitlements();
         if (
@@ -339,12 +309,14 @@ export class PricingTableLogic extends Logic<
           return;
         }
       } catch (error) {
+        if (signal.aborted) return;
         this.deps.services.logger.error("Error polling entitlements", {
           error,
         });
       }
       await new Promise<void>((resolve) => setTimeout(resolve, interval));
     }
+    if (signal.aborted) return;
 
     this.setState({
       isCheckingEntitlements: false,

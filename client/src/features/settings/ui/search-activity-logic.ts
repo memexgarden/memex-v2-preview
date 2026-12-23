@@ -8,8 +8,8 @@ import {
   type SearchPerformanceSpeedAction,
   type SearchPerformanceSpeedPeriod,
   type SearchPerformanceSummary,
-} from "@app/common/features/search/performance-types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@app/common/features/search-performance/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 /** Days that the speeds and the recent counts of the page cover. */
 export const SEARCH_ACTIVITY_WINDOW_DAYS = 30;

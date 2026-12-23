@@ -8,9 +8,12 @@ import {
   FileTextIcon,
   RotateCwIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { HighlightedText } from "../result-cards/utils";
-import { getPendingImportSkeletonVariant } from "../result-cards/utils/top-level-helpers";
+import {
+  getDisplayHost,
+  getPendingImportSkeletonVariant,
+} from "../result-cards/utils/top-level-helpers";
 import type { SearchResultEntity } from "../search-container/logic";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import { PdfMetadataLoading, PdfTitleLoading } from "./pdf";
@@ -23,7 +26,7 @@ import {
   ResultCardMediaSkeleton,
   ResultCardTitleSkeleton,
 } from "./result-card-skeletons";
-import { getDisplayHost, ResultCardTitleRow, WebMetadataLine } from "./web";
+import { ResultCardTitleRow, WebMetadataLine } from "./web-metadata-line";
 
 const getPendingEntityUrl = (
   entity: ContentTypeRenderParams["entity"],

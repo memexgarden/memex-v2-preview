@@ -98,7 +98,7 @@ export const contextLogicState: Rule = {
   },
   create(context) {
     const file = describeFile(context.filename ?? context.getFilename());
-    if (!file || file.isTest || !file.workspace.endsWith("/client")) {
+    if (!file || file.isTestFile || !file.workspace.endsWith("/client")) {
       return {};
     }
     const { sourceCode } = context as unknown as ScopeContext;

@@ -11,16 +11,16 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   SEARCH_PERFORMANCE_MODES,
   SEARCH_PERFORMANCE_TRIGGERS,
-} from "@app/common/features/search/performance-types";
+} from "@app/common/features/search-performance/types";
 import {
   SearchActivityLogic,
   SEARCH_ACTIVITY_WINDOW_DAYS,
   type SearchActivityLogicState,
-} from "../activity-logic";
+} from "../search-activity-logic";
 import {
   SEARCH_PERFORMANCE_MODE_LABELS,
   SEARCH_PERFORMANCE_TRIGGER_LABELS,
-} from "@app/common/features/search/performance-format";
+} from "@/features/settings/utils/search-performance-format";
 import {
   formatCount,
   formatDate,

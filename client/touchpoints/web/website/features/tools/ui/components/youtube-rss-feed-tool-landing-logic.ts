@@ -1,9 +1,9 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
-import { getFunctionsUrl } from "@/setup/database-client";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { getFunctionsUrl } from "@/features/core/live/setup/database-client";
 import type { YoutubeFeedResolverServiceInterface } from "../../services/types";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 
 export type YoutubeRssFeedType =
   "all" | "videos" | "shorts" | "live" | "playlist";

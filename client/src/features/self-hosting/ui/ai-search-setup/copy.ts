@@ -1,4 +1,4 @@
-import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/contracts";
+import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/types";
 import type { AiSearchSetupState } from "./logic";
 
 const NOT_SET_UP_TITLE = "AI search is not set up";

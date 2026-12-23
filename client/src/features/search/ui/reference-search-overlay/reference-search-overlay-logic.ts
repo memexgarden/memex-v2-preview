@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 type ReferenceSearchOverlayDeps = {
   events: Pick<ExtUIContextType["events"], "emitDetached">;

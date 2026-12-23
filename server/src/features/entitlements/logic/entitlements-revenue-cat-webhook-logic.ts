@@ -2,23 +2,13 @@ import {
   APP_STORE_CREDIT_PACKS,
   getBillingPlanIncludedUsageBalanceMicros,
   resolveBillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
+import type { RevenueCatWebhookEvent } from "../types";
 
 const USER_ID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-export interface RevenueCatWebhookEvent {
-  type: string;
-  app_user_id?: string | null;
-  original_app_user_id?: string | null;
-  aliases?: string[] | null;
-  product_id?: string | null;
-  transaction_id?: string | null;
-  store?: string | null;
-  environment?: string | null;
-}
 
 type EntitlementsRevenueCatWebhookLogicDeps = BackendLogicProps<
   "entitlements",

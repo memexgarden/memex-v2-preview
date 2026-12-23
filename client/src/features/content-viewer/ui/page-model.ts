@@ -1,14 +1,14 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type {
   PdfToolbarControls,
   ViewerFileRequest,
   ViewerResolvedDocument,
   ViewerYoutubeToolMode,
 } from "../types";
-import { resolveViewerBackend } from "../registry";
-import { type ViewerSidebarRequest } from "../viewer-sidebar-adapter";
+import { resolveViewerBackend } from "../utils/registry";
+import { type ViewerSidebarRequest } from "../utils/viewer-sidebar-adapter";
 
 export const PDF_ZOOM_DEFAULT_PERCENT = 100;
 

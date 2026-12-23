@@ -1,26 +1,23 @@
 import { lazy, Suspense, useRef } from "react";
 import { useNativeTokens } from "~/features/core/ui/tokens";
 import * as Native from "react-native";
-import type * as React from "react";
 
-import { WebView } from "react-native-webview";
+import type { WebView } from "react-native-webview";
 import { StatusBar } from "expo-status-bar";
 import { useShareIntentContext } from "expo-share-intent";
 import {
   useNativeLogic,
   useNativeLogicInstance,
 } from "~/features/core/logic/use-native-logic";
-import { useAppContext } from "~/features/global-ui-state";
+import { useAppContext } from "~/features/core/ui/native-app-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ChildWebViewLayer,
-  MainWebViewLayer,
-  hiddenWebViewProps,
   RootContainer,
   SafeAreaContainer,
   WebViewStackContainer,
 } from "./welcome-screen-containers";
-import { MOBILE_WEBVIEW_ORIGIN_WHITELIST } from "./mobile-webview-bridge";
+import { MainWebView } from "./components/main-web-view";
+import { ChildWebView } from "./components/child-web-view";
 import { WebViewLoadingOverlay } from "./components/webview-loading";
 import { SavedPage } from "./components/saved-page";
 import { SidebarPanel } from "./components/sidebar-panel";
@@ -122,7 +119,6 @@ export function WelcomeScreen({
     handleAuthWebViewMessage,
     handleAuthWebViewNavigationStateChange,
     handleAuthWebViewOpenWindow,
-    handleChildBackNavigationRequest,
     handleChildNavigationStateChange,
     handleChildOpenWindow,
     handleChildShouldStartLoad,
@@ -197,7 +193,6 @@ export function WelcomeScreen({
   const renderableChildWebViewState = hasLoadedShellTheme
     ? childWebViewState
     : null;
-  const mainWebViewRuntimeKey = renderableCurrentWebViewUrl ?? undefined;
   const shouldShowMainWebViewLoader =
     renderableCurrentWebViewUrl != null &&
     isMainWebViewLoading &&
@@ -262,145 +257,56 @@ export function WelcomeScreen({
       >
         <WebViewStackContainer>
           {renderableCurrentWebViewUrl ? (
-            <MainWebViewLayer
-              hidden={isMainCovered && !state.sharedSavePage}
+            <MainWebView
+              webViewRef={webViewRef}
+              url={renderableCurrentWebViewUrl}
+              isCovered={isMainCovered}
+              isSavedPageOpen={state.sharedSavePage != null}
+              keyboardBottomInset={mainWebViewKeyboardBottomInset}
+              userAgent={mainWebViewUserAgent}
+              injectedJavaScriptBeforeContentLoaded={
+                webViewInjectedJavaScriptBeforeContentLoaded
+              }
               backgroundColor={mobileShellBackground}
-              paddingBottom={mainWebViewKeyboardBottomInset}
-            >
-              <WebView
-                key={mainWebViewRuntimeKey}
-                {...hiddenWebViewProps(isMainCovered)}
-                ref={webViewRef}
-                source={{ uri: renderableCurrentWebViewUrl }}
-                originWhitelist={MOBILE_WEBVIEW_ORIGIN_WHITELIST}
-                userAgent={mainWebViewUserAgent}
-                style={{
-                  flex: 1,
-                  backgroundColor: mobileShellBackground,
-                }}
-                containerStyle={{
-                  backgroundColor: mobileShellBackground,
-                }}
-                injectedJavaScriptBeforeContentLoaded={
-                  webViewInjectedJavaScriptBeforeContentLoaded
-                }
-                onShouldStartLoadWithRequest={handleShouldStartLoad}
-                onMessage={handleWebViewMessage}
-                onNavigationStateChange={handleNavigationStateChange}
-                onOpenWindow={handleOpenWindow}
-                onLoadEnd={handleWebViewLoadEnd}
-                onError={handleMainWebViewError}
-                onHttpError={handleMainWebViewHttpError}
-                onRenderProcessGone={handleMainWebViewRenderProcessGone}
-                automaticallyAdjustContentInsets={false}
-                automaticallyAdjustsScrollIndicatorInsets={false}
-                contentInsetAdjustmentBehavior="never"
-                contentInset={{
-                  top: 0,
-                  left: 0,
-                  bottom: 0,
-                  right: 0,
-                }}
-                allowsBackForwardNavigationGestures={isIosPlatform}
-                scrollEnabled={!isIosPlatform}
-                bounces={false}
-                scalesPageToFit={true}
-                setBuiltInZoomControls={true}
-                setDisplayZoomControls={false}
-                pagingEnabled={false}
-                hideKeyboardAccessoryView={true}
-                {...(isIosPlatform
-                  ? {
-                      keyboardDisplayRequiresUserAction: false,
-                    }
-                  : {})}
-                sharedCookiesEnabled={true}
-                thirdPartyCookiesEnabled={true}
-                cacheEnabled={true}
-                incognito={false}
-                allowsInlineMediaPlayback={true}
-                mediaPlaybackRequiresUserAction={false}
-                javaScriptCanOpenWindowsAutomatically={true}
-                setSupportMultipleWindows={true}
-                webviewDebuggingEnabled={__DEV__}
-              />
-            </MainWebViewLayer>
+              isIosPlatform={isIosPlatform}
+              onShouldStartLoadWithRequest={handleShouldStartLoad}
+              onMessage={handleWebViewMessage}
+              onNavigationStateChange={handleNavigationStateChange}
+              onOpenWindow={handleOpenWindow}
+              onLoadEnd={handleWebViewLoadEnd}
+              onError={handleMainWebViewError}
+              onHttpError={handleMainWebViewHttpError}
+              onRenderProcessGone={handleMainWebViewRenderProcessGone}
+            />
           ) : null}
           {renderableChildWebViewState &&
           shouldMountChildWebView &&
           mobileActionSidebarVisible != null ? (
-            <ChildWebViewLayer
-              importantForAccessibility={
-                state.sharedSavePage ? "no-hide-descendants" : "auto"
+            <ChildWebView
+              webViewRef={childWebViewRef}
+              url={renderableChildWebViewState.url}
+              runtimeKey={childWebViewRuntimeKey}
+              isPageRevealed={
+                renderableChildWebViewState.isPageRevealed === true
               }
-              accessibilityElementsHidden={state.sharedSavePage != null}
-              pointerEvents={
-                renderableChildWebViewState.isPageRevealed ? "auto" : "none"
+              isSavedPageOpen={state.sharedSavePage != null}
+              sidebarSideWidthPx={sidebarSideWidthPx}
+              userAgent={childWebViewUserAgent}
+              injectedJavaScriptBeforeContentLoaded={
+                childInjectedJavaScriptBeforeContentLoaded
               }
-              style={{
-                opacity: renderableChildWebViewState.isPageRevealed ? 1 : 0,
-                right: sidebarSideWidthPx,
-              }}
-            >
-              <WebView
-                key={childWebViewRuntimeKey}
-                ref={childWebViewRef}
-                source={{
-                  uri: renderableChildWebViewState.url,
-                }}
-                originWhitelist={MOBILE_WEBVIEW_ORIGIN_WHITELIST}
-                userAgent={childWebViewUserAgent}
-                style={{
-                  flex: 1,
-                  backgroundColor: mobileShellBackground,
-                }}
-                containerStyle={{
-                  backgroundColor: mobileShellBackground,
-                }}
-                injectedJavaScriptBeforeContentLoaded={
-                  childInjectedJavaScriptBeforeContentLoaded
-                }
-                onShouldStartLoadWithRequest={handleChildShouldStartLoad}
-                onMessage={handleChildWebViewMessage}
-                onNavigationStateChange={handleChildNavigationStateChange}
-                onOpenWindow={handleChildOpenWindow}
-                onLoadStart={handleChildWebViewLoadStart}
-                onLoadEnd={handleChildWebViewLoadEnd}
-                onError={handleChildWebViewError}
-                onHttpError={handleChildWebViewHttpError}
-                onRenderProcessGone={handleChildWebViewRenderProcessGone}
-                automaticallyAdjustContentInsets={false}
-                automaticallyAdjustsScrollIndicatorInsets={false}
-                contentInsetAdjustmentBehavior="never"
-                contentInset={{
-                  top: 0,
-                  left: 0,
-                  bottom: 0,
-                  right: 0,
-                }}
-                allowsBackForwardNavigationGestures={isIosPlatform}
-                bounces={false}
-                scalesPageToFit={true}
-                setBuiltInZoomControls={true}
-                setDisplayZoomControls={false}
-                pagingEnabled={false}
-                hideKeyboardAccessoryView={true}
-                {...(isIosPlatform
-                  ? {
-                      keyboardDisplayRequiresUserAction: false,
-                    }
-                  : {})}
-                sharedCookiesEnabled={true}
-                thirdPartyCookiesEnabled={true}
-                cacheEnabled={true}
-                incognito={false}
-                allowsInlineMediaPlayback={true}
-                mediaPlaybackRequiresUserAction={false}
-                javaScriptCanOpenWindowsAutomatically={true}
-                setSupportMultipleWindows={true}
-                webviewDebuggingEnabled={__DEV__}
-              />
-            </ChildWebViewLayer>
+              backgroundColor={mobileShellBackground}
+              isIosPlatform={isIosPlatform}
+              onShouldStartLoadWithRequest={handleChildShouldStartLoad}
+              onMessage={handleChildWebViewMessage}
+              onNavigationStateChange={handleChildNavigationStateChange}
+              onOpenWindow={handleChildOpenWindow}
+              onLoadStart={handleChildWebViewLoadStart}
+              onLoadEnd={handleChildWebViewLoadEnd}
+              onError={handleChildWebViewError}
+              onHttpError={handleChildWebViewHttpError}
+              onRenderProcessGone={handleChildWebViewRenderProcessGone}
+            />
           ) : null}
           {renderableChildWebViewState && mobileActionSidebarVisible != null ? (
             <SidebarPanel

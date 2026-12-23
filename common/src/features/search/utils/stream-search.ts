@@ -14,9 +14,11 @@ import type {
   SearchIntentConfidence,
   SearchPhraseGroup,
   SearchQueryTextMatchMode,
-} from ".";
-import { buildLiteralSearchEvidence, getSearchResultPageSize } from ".";
-import type { SearchDateBasis, SearchEntitiesFilters } from "../types";
+  SearchDateBasis,
+  SearchEntitiesFilters,
+} from "../types";
+import { buildLiteralSearchEvidence } from "./search-query-phrases";
+import { getSearchResultPageSize } from ".";
 import type { NamedEntityRetrievalPlan } from "@app/common/features/named-entities/types";
 import { extractSiteDomainQuery, normalizeSiteDomain } from "./site-domain";
 

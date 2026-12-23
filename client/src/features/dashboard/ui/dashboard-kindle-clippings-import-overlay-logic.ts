@@ -1,11 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type {
-  KindleClippingsToolModule,
-  KindleDashboardImportModule,
-} from "@/ui-scripts/ui-capabilities";
-import type { KindleClippingsToolLandingLogic } from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing-logic";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
+import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
+
+type LandingLogic = InstanceType<KindleClippingsToolModule["LandingLogic"]>;
 
 interface DashboardKindleClippingsImportOverlayLogicDependencies {
   sourceText: string;
@@ -14,8 +13,10 @@ interface DashboardKindleClippingsImportOverlayLogicDependencies {
   uiContext: ExtUIContextType;
   onClose: () => void;
   tool: KindleClippingsToolModule;
-  landingLogic: KindleClippingsToolLandingLogic;
-  landingState: KindleClippingsToolLandingLogic["state"];
+  landingState: LandingLogic["state"];
+  processText: LandingLogic["processText"];
+  onEnrichChange: LandingLogic["onEnrichChange"];
+  setDateFilterFromTimestamp: LandingLogic["setDateFilterFromTimestamp"];
 }
 
 interface DashboardKindleClippingsImportOverlayLogicState {
@@ -51,16 +52,14 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
       return;
     }
     this.didProcess = true;
-    this.currentInputs.landingLogic.onEnrichChange(true);
+    this.currentInputs.onEnrichChange(true);
     if (this.currentInputs.previousManualImportStartedAt != null) {
-      this.currentInputs.landingLogic.setDateFilterFromTimestamp(
+      this.currentInputs.setDateFilterFromTimestamp(
         this.currentInputs.previousManualImportStartedAt + 1,
       );
     }
     await this.executeTask("process", () =>
-      this.currentInputs.landingLogic.processText(
-        this.currentInputs.sourceText,
-      ),
+      this.currentInputs.processText(this.currentInputs.sourceText),
     );
   }
 
@@ -85,11 +84,13 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
           previousManualImportStartedAt:
             this.currentInputs.previousManualImportStartedAt,
           parsed,
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's import finishes also after the overlay closes.
           bookMetadata: this.currentInputs.tool.getBookMetadataForStorage(
             landingState.books,
           ),
         });
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the imported books go into the global content cache also after the overlay closes.
         this.currentInputs.uiContext.globalLogic.addContentEntitiesAndReferencesToCache(
           {
             entities: preparedImport.contentEntities,
@@ -104,6 +105,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
           this.emitMessage("yellow", skippedBooksMessage);
         }
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's import is saved also after the overlay closes.
         await this.currentInputs.uiContext.globalLogic.runWithTabBlocking(() =>
           dashboardImport.savePreparedDashboardImport({
             importData: preparedImport,
@@ -121,6 +123,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             },
           }),
         );
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached books get their saved state also after the overlay closes.
         this.currentInputs.uiContext.globalLogic.addContentEntitiesToCache(
           dashboardImport.updateDashboardImportContentEntitySaveState({
             contentEntitiesById:
@@ -128,6 +131,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             importContentEntityIds: preparedImport.importContentEntityIds,
           }),
         );
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the time of the saved import is stored also after the overlay closes, so the next import starts from it.
         await this.currentInputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
           this.currentInputs.manualImportStartedAt,
         );

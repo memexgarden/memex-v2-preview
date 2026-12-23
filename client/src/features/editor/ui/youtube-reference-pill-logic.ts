@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ReferenceNodeViewEditor } from "../reference-node-view";
+import type { ReferenceNodeViewEditor } from "../utils/reference-node-view";
 import type {
   ContentEntity,
   ImageContentEntity,
@@ -7,15 +7,15 @@ import type {
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { isVideoTranscriptSelectorEntity } from "@app/common/features/page-interactions/types";
-import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
-import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/utils";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import type { MemexEditorContextValue } from "./contexts";
+import { extractTwitterVideoMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
+import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
 import {
   buildYoutubeVideoUrl,
   waitForVideoFrameAtTime,
-} from "../youtube-screenshot-recovery";
+} from "../utils/youtube-screenshot-recovery";
 import {
   buildInlineYoutubeEmbedUrl,
   closeMobileSidebarBeforeReferenceNavigation,
@@ -24,10 +24,7 @@ import {
   seekTranscriptReferenceOnCurrentPage,
   type ReferenceMediaNavigation,
 } from "./reference-navigation";
-import {
-  ImageReferencePillPlugin,
-  type ReferenceMouseEvent,
-} from "./nodes-logic";
+import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
 
 export interface YoutubeReferencePillInputs {
   editor: ReferenceNodeViewEditor;

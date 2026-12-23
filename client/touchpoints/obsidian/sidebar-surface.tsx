@@ -1,6 +1,6 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { ObsidianRuntime } from "./runtime";
-import type { MemexSidebarHostMessage } from "@/features/obsidian/sidebar-iframe-bridge";
+import type { MemexSidebarHostMessage } from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import { ObsidianSidebarSurfaceLogic } from "@/features/obsidian/ui/obsidian-sidebar-surface-logic";
 
 export interface ObsidianSidebarSurfaceProps {

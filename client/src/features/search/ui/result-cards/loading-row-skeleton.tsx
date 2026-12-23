@@ -17,7 +17,7 @@ export type LoadingRowSkeletonFrameProps = {
   "data-view-mode"?: string;
 };
 
-export type LoadingRowSkeletonMediaSlotProps = {
+type LoadingRowSkeletonMediaSlotProps = {
   children?: ReactNode;
   className?: string;
   $anchorToBottom: boolean;
@@ -42,7 +42,7 @@ export type LoadingRowSkeletonProps = {
   className?: string;
 };
 
-export type LoadingRowSkeletonGridVariant =
+type LoadingRowSkeletonGridVariant =
   "generic" | "social-post-with-media" | "social-post" | "image" | "website";
 
 const LOADING_ROW_SKELETON_VIEWBOX_WIDTH = 1000;

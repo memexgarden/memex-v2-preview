@@ -4,14 +4,14 @@ import type {
   TikTokSaveType,
   TwitterSaveType,
   YoutubeShortsSaveType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type { IconKeys } from "@/features/icons/types";
 import type {
   AiProviderConnectionSummary,
   AiRuntimeProvider,
-  AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
-import type { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/ai-runtime/types";
+import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
+import type { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/types";
 import type { XSyncImportFeed } from "@app/common/features/x-sync/types";
 export const X_INTEGRATION_DESCRIPTIONS: Record<TwitterSaveType, string> = {
   like: "Save tweets you like on X.",
@@ -120,18 +120,6 @@ export const INSTAGRAM_INTEGRATION_DESCRIPTIONS: Record<
   repost: "Save Instagram posts and reels you repost.",
   share: "Save Instagram posts and reels you share.",
   save: "Save Instagram posts and reels you save.",
-};
-export const AI_RUNTIME_PROVIDER_LABELS: Record<
-  AiProviderConnectionSummary["provider"],
-  string
-> = {
-  codex: "ChatGPT",
-  claude: "Claude",
-  grok: "Grok",
-  muse: "Muse Code",
-  kimi: "Kimi",
-  qwen: "Qwen",
-  openrouter: "OpenRouter",
 };
 export const AI_RUNTIME_PROVIDER_ICONS: Record<
   AiRuntimeProvider | "openrouter",

@@ -4,7 +4,10 @@ import {
   selectPreferredSummaryText,
   selectPreferredTranscriptSegments,
 } from "../shared/localized";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import { packSocialTextIntoChunks } from "../shared/social-text-chunks";
 
 export type InstagramVideoTranscriptGroup = {
@@ -39,7 +42,7 @@ export function extractInstagramCaptionText(
   return caption.length > 0 ? packSocialTextIntoChunks(caption) : [];
 }
 
-export function extractInstagramImageParagraphs(
+function extractInstagramImageParagraphs(
   row: Record<string, unknown>,
 ): string[] {
   const media = Array.isArray(row.media) ? row.media : [];
@@ -117,7 +120,7 @@ export function extractInstagramTranscriptGroups(
   });
 }
 
-export function flattenInstagramVideoTranscriptText(
+function flattenInstagramVideoTranscriptText(
   row: Record<string, unknown>,
 ): string {
   return joinNonEmptyParts(

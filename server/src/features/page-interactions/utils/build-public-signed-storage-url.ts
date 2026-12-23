@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 const LOCAL_PUBLIC_API_URL = "http://127.0.0.1:54321";
 const LOCAL_HOSTNAMES = [

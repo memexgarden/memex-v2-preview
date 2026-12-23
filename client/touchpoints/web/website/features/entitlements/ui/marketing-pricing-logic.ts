@@ -1,10 +1,10 @@
 import { Deferred, Effect, Exit } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { PricingTableProps } from "@/features/entitlements/ui/pricing-table";
-import type { AuthBackgroundRemoteInterface } from "@/features/auth/background/types";
+import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   resolveWebsiteStartFreePath,
   resolveWebsiteUpgradePath,
@@ -13,7 +13,7 @@ import {
   getPendingCheckoutVariantId,
   removePendingCheckoutVariant,
 } from "@/features/auth/utils/post-auth-path";
-import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
+import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import {
   notifyFeaturebaseSupportChatUnavailable,

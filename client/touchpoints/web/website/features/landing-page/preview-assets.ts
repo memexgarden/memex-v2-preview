@@ -1,5 +1,5 @@
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
-import { getMemexUserAvatarAssetPath } from "@app/common/features/users/avatar-url";
+import { getMemexUserAvatarAssetPath } from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 
 export function createPreviewAssets(
   imageUrl: (file: string) => string,

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { DiagnosticFilter } from "../src/production-diagnostics/contracts.js";
+import type { DiagnosticFilter } from "./production-diagnostics-contracts.ts";
 import { PersistenceVerificationStorage } from "./persistence-verification-storage.ts";
 
 const sourceUrl = requiredArgument("source-url");

@@ -1,23 +1,27 @@
 import "@/features/core/ui/app.css";
 import "@/features/ui-theme/fonts.css";
-import { hasStoredSession } from "@/features/app-entry-points";
-import { bootPrefetch } from "@/setup/boot-prefetch";
+import { hasStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
+import { bootPrefetch } from "@/features/core/live/setup/boot-prefetch";
 import {
   getFunctionsUrl,
   getApiUrl,
   getMemexWebRuntimeConfig,
-} from "@/setup/api-url";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+} from "@/features/core/utils/api-url";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   getCloudFunctionUrl,
   getPostgrestRpcUrl,
-} from "@/features/cloud-functions/services/function-request";
-import { CURRENT_USER_BOOT_BUNDLE_RPC } from "@app/common/features/users";
+} from "@/features/cloud-functions/utils/function-request";
+import { CURRENT_USER_BOOT_BUNDLE_RPC } from "@app/common/features/users/utils/current-user-boot-bundle";
 import { getDashboardRouteFromUrlPathname } from "@/features/dashboard/utils/dashboard-route-url";
-import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
+import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
-import { applyStoredReaderNotesWidth } from "@/features/content-viewer/storage/reader-notes-width";
-import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
+import { applyStoredReaderNotesWidth } from "@/features/content-viewer/storage/reader-notes-width-storage";
+import {
+  lazyMarkdownContent,
+  lazyMobileShareFlow,
+  lazySearchResultCards,
+} from "@/features/core/live/ui/lazy-ui-modules";
 import {
   isSignUpProvider,
   SETUP_SIGN_IN_CHECK_PARAM,
@@ -62,7 +66,11 @@ async function startDashboardBoot(href: string): Promise<void> {
 function preloadAskCode(): void {
   void Promise.all([
     import("@/features/dashboard/ui/routes/dashboard-ai-chat-route"),
-    import("@/features/agent-chat/ui"),
+    import("@/features/app-runtime/ui/agent-chat-view"),
+    import("@/features/editor/ui"),
+    import("@/features/prompt-templates/ui"),
+    lazyMobileShareFlow.load(),
+    lazyMarkdownContent.load(),
   ]).catch((error) => bootPrefetch.reportFailure(error, "ask-preload"));
 }
 
@@ -81,7 +89,7 @@ if (isSignUpProvider(setupSignInProvider)) {
   );
 } else if (typeof window !== "undefined") {
   // Start RPCs and load the platform and dashboard in parallel with the app.
-  if (shouldRunDashboardBoot(window.location) && hasStoredSession()) {
+  if (shouldRunDashboardBoot(window.location) && hasStoredWebSessionHint()) {
     void startDashboardBoot(window.location.href);
     const platform = import("./web-platform-setup");
     const dashboard = import("@/features/dashboard/ui");

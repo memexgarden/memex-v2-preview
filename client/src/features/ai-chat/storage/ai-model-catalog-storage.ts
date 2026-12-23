@@ -1,5 +1,5 @@
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
-import type { CommonStorageModuleDeps } from "@app/common/storage/types";
+import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
 
 export interface AIModelCatalogStorageInterface {
   listAvailableOpenRouterModels(options?: {

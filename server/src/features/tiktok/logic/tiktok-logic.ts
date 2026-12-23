@@ -1,4 +1,5 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   TiktokContentEntity,
   ImageMediaEntry,
@@ -7,8 +8,8 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
-} from "@app/common/features/tiktok/utils/media";
-import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/utils";
+} from "@app/common/features/core/utils/social-media/tiktok-media";
+import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
 import {
   getTiktokAvatarAssetPath,
   getTiktokMediaAssetPath,
@@ -18,15 +19,15 @@ import type {
   GetTiktokVideoCoreDataOptions,
   TiktokEnrichmentWorkflow,
 } from "../types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
   type RecoverableEnrichContentOutput,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
 
-import { analyzeTiktokMedia } from "./analyze-tiktok-media";
+import { analyzeTiktokMedia } from "../utils/analyze-tiktok-media";
 
 type TiktokEnrichmentDeps = Pick<
   FunctionHandlerDeps,
@@ -187,16 +188,21 @@ async function persistTiktokImages(params: {
   return errors;
 }
 
-export class TiktokLogic implements TiktokEnrichmentWorkflow {
-  constructor(
-    private readonly deps: TiktokEnrichmentDeps & {
-      fetchVideoCoreData: (
-        videoId: string,
-        options?: GetTiktokVideoCoreDataOptions,
-      ) => Promise<TiktokContentEntity>;
-      selfHosted: boolean;
-    },
-  ) {}
+type TiktokLogicDeps = TiktokEnrichmentDeps & {
+  fetchVideoCoreData: (
+    videoId: string,
+    options?: GetTiktokVideoCoreDataOptions,
+  ) => Promise<TiktokContentEntity>;
+  selfHosted: boolean;
+};
+
+export class TiktokLogic
+  extends Logic<TiktokLogicDeps, Record<string, never>>
+  implements TiktokEnrichmentWorkflow
+{
+  constructor(deps: TiktokLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichTiktokContent(
     payload: EnrichTiktokContentInput,

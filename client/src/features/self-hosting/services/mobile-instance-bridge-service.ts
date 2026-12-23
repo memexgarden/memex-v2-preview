@@ -5,10 +5,12 @@ type WindowWithMobileBridge = Window & {
 };
 
 export class MobileInstanceBridgeService implements MobileInstanceBridgeServiceInterface {
-  constructor(private readonly window: WindowWithMobileBridge | undefined) {}
+  constructor(
+    private readonly deps: { windowObject: WindowWithMobileBridge | undefined },
+  ) {}
 
   postMessage(message: string): void {
-    const bridge = this.window?.ReactNativeWebView;
+    const bridge = this.deps.windowObject?.ReactNativeWebView;
     if (typeof bridge?.postMessage !== "function") {
       throw new Error("Mobile app bridge unavailable");
     }

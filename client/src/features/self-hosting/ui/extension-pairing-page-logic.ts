@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 
 export class ExtensionPairingPageLogic extends Logic<
   Record<string, never>,

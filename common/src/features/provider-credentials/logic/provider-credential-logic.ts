@@ -1,6 +1,10 @@
-import type { ProviderCredentialCryptoServiceInterface } from "../services/provider-credential-crypto-service";
-import type { ProviderCredentialStorageInterface } from "../storage/provider-credential-storage";
-import type { EncryptedProviderCredentialStatus } from "../types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type {
+  EncryptedProviderCredentialStatus,
+  ProviderCredentialCryptoServiceInterface,
+  ProviderCredentialStorageInterface,
+  ProviderCredentialsInterface,
+} from "../types";
 
 function emptyCredentialStatus(): EncryptedProviderCredentialStatus {
   return {
@@ -13,14 +17,19 @@ function emptyCredentialStatus(): EncryptedProviderCredentialStatus {
   };
 }
 
-export class ProviderCredentialLogic {
-  constructor(
-    private readonly deps: {
-      storage: ProviderCredentialStorageInterface;
-      crypto: ProviderCredentialCryptoServiceInterface;
-      createKeyHint: (credential: string) => string | null;
-    },
-  ) {}
+interface ProviderCredentialLogicDeps {
+  storage: ProviderCredentialStorageInterface;
+  crypto: ProviderCredentialCryptoServiceInterface;
+  createKeyHint: (credential: string) => string | null;
+}
+
+export class ProviderCredentialLogic
+  extends Logic<ProviderCredentialLogicDeps, Record<string, never>>
+  implements ProviderCredentialsInterface
+{
+  constructor(deps: ProviderCredentialLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveCredential(params: {
     userId: string;

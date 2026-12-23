@@ -9,11 +9,11 @@ Purpose
 File Map
 
 - `index.tsx`: React component + TipTap setup + DOM event wiring.
-- `logic.ts`: MemexEditorLogic (state, key handling, insertions, uploads, serialization).
+- `logic.ts`: MemexEditorLogic (state, lifecycle, public methods). It delegates to `utils/`: `editor-keydown.ts`, `editor-paste.ts`, `editor-drop.ts` and `editor-options.ts` (key, paste and drop handling, editor options); `editor-content-edits.ts`, `insert-editor-reference.ts` and `add-editor-mention.ts` (insertions); `editor-image-upload.ts` (image inserts and uploads); `editor-document-content.ts`, `editor-runtime-content.ts` and `editor-input-sync.ts` (document content, HTML serialization and input sync); `editor-bootstrap.ts` and `editor-commands.ts` (queued commands); `editor-actions.ts` and `editor-ref.ts` (actions and the ref).
 - `ui/nodes.tsx`: TipTap nodes and React NodeViews for references and pills. The root `nodes.tsx` re-exports this module.
-- `reference-utils.ts`: storage/runtime conversions, reference building, normalization.
+- `reference-utils.ts`: reference runtime building. Storage/runtime conversions and normalization live in `utils/storage-content-conversion.ts`, `utils/reference-storage.ts` and `utils/content-reference.ts`.
 - `contexts.ts`: React contexts shared across node views and nested editors.
-- `extensions/*`: Stream animations + search highlight behavior.
+- `utils/extensions/*`: Stream animations + search highlight behavior.
 
 Core Concepts
 

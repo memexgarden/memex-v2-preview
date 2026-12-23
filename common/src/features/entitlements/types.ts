@@ -1,21 +1,92 @@
-import { resolveBillingPlanCatalogEntry } from "./plan-catalog";
+import { resolveBillingPlanCatalogEntry } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import type { UsageEntitlement } from "./storage/types";
 
-export type {
-  AIModelFundingSource,
-  AIModelSelection,
-  AiActionAuthorizationStatus,
-  AiActionUsageHistoryItem,
-  AiBillingScope,
-  ModelCreditBalance,
-  ModelCreditActivity,
-  ModelCreditFundingHistoryItem,
-  ModelCreditFundingResult,
-  ModelCreditTopUpUsd,
-  ModelCreditReversalResult,
-  UsdMicros,
-  UserAiActionContext,
-} from "./ai-billing";
+export type ModelCreditTopUpUsd = 10 | 25 | 50 | 100;
+
+export type UsdMicros = number;
+
+export type AIModelFundingSource = "prepaid" | "byok";
+
+// A custom model always runs on the user's own AI subscription or OpenRouter
+// key, hosted and self-hosted. Memex never pays for it.
+export type AIModelSelection =
+  | {
+      kind: "auto";
+    }
+  | {
+      kind: "custom";
+      modelId: string;
+      fundingSource: "byok";
+    };
+
+export interface UserAiActionContext {
+  userActionId: string;
+  userId: string;
+  modelSelection: AIModelSelection;
+}
+
+export type AiBillingScope = "user_action" | "content_entity_processing";
+
+export type AiActionAuthorizationStatus =
+  "reserved" | "charged" | "released" | "cost_capture_failed";
+
+export interface ModelCreditBalance {
+  availableMicros: UsdMicros;
+  reservedMicros: UsdMicros;
+  deficitMicros: UsdMicros;
+}
+
+export interface AiActionUsageHistoryItem {
+  userActionId: string;
+  modelMode: "auto" | "custom";
+  modelId: string | null;
+  fundingSource: AIModelFundingSource | null;
+  status: AiActionAuthorizationStatus;
+  fixedChargeMicros: UsdMicros;
+  providerCostUsd: string;
+  modelCreditDebitMicros: UsdMicros;
+  createdAt: string;
+}
+
+export interface ModelCreditFundingHistoryItem {
+  fundingLotId: string;
+  amountMicros: UsdMicros;
+  remainingMicros: UsdMicros;
+  reversedMicros: UsdMicros;
+  status: "available" | "partially_reversed" | "reversed";
+  createdAt: string;
+}
+
+export interface ModelCreditActivity {
+  actions: AiActionUsageHistoryItem[];
+  fundingLots: ModelCreditFundingHistoryItem[];
+}
+
+export interface OpenRouterCredentialStatus {
+  configured: boolean;
+  valid: boolean;
+  keyHint: string | null;
+  validatedAt: string | null;
+  invalidatedAt: string | null;
+  errorMessage: string | null;
+}
+
+export interface ModelCreditFundingResult {
+  success: boolean;
+  reason: "ok" | "funding_conflict" | "invalid_amount";
+  fundingLotId: string | null;
+  amountMicros: UsdMicros;
+  availableMicrosGranted: UsdMicros;
+  balance: ModelCreditBalance;
+}
+
+export interface ModelCreditReversalResult {
+  success: boolean;
+  reason: "ok" | "funding_not_found" | "invalid_amount";
+  fundingLotId: string | null;
+  cumulativeReversedMicros: UsdMicros;
+  balance: ModelCreditBalance;
+}
 
 export type BillingPlanTierId =
   | "starter"
@@ -222,7 +293,6 @@ export interface CurrentBillingSummary {
 }
 
 export type { UsageEntitlement } from "./storage/types";
-export type { OpenRouterCredentialStatus } from "./ai-billing";
 
 // Retired plan ids still stored on older profiles resolve to the plan that
 // replaced them, so callers only ever see ids from the current catalog.
@@ -232,4 +302,158 @@ export function resolveStoredBillingPlanId(
   return typeof value === "string"
     ? resolveBillingPlanCatalogEntry(value)?.id
     : undefined;
+}
+
+export const MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE =
+  "MEMEX_MOBILE_UPGRADE_REQUEST";
+export const MOBILE_UPGRADE_RESULT_EVENT_TYPE = "memex-mobile-upgrade-result";
+
+export type MobileUpgradeResultStatus =
+  "purchased" | "restored" | "cancelled" | "error";
+
+export interface MobileUpgradeBridgeRequest {
+  type: typeof MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE;
+  requestId: string;
+  source: string;
+  userId?: string;
+}
+
+export interface MobileUpgradeBridgeResult {
+  requestId: string;
+  source: string;
+  status: MobileUpgradeResultStatus;
+  error?: string;
+}
+
+export function parseMobileUpgradeBridgeRequest(
+  rawData: string,
+): MobileUpgradeBridgeRequest | null {
+  try {
+    const parsed = JSON.parse(rawData) as {
+      type?: string;
+      requestId?: string;
+      source?: string;
+      userId?: string;
+    };
+
+    if (
+      parsed.type !== MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE ||
+      typeof parsed.requestId !== "string" ||
+      parsed.requestId.length === 0 ||
+      typeof parsed.source !== "string" ||
+      parsed.source.length === 0
+    ) {
+      return null;
+    }
+
+    return {
+      type: parsed.type,
+      requestId: parsed.requestId,
+      source: parsed.source,
+      userId:
+        typeof parsed.userId === "string" && parsed.userId.length > 0
+          ? parsed.userId
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE =
+  "MEMEX_MOBILE_RESTORE_PURCHASE_REQUEST";
+export const MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE =
+  "memex-mobile-restore-purchase-result";
+
+export interface MobileRestorePurchaseBridgeRequest {
+  type: typeof MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE;
+  requestId: string;
+  source: string;
+}
+
+export interface MobileRestorePurchaseBridgeResult {
+  requestId: string;
+  source: string;
+  outcome: RestorePurchaseOutcome | "error";
+  error?: string;
+}
+
+export function parseMobileRestorePurchaseBridgeRequest(
+  rawData: string,
+): MobileRestorePurchaseBridgeRequest | null {
+  try {
+    const parsed = JSON.parse(rawData) as {
+      type?: string;
+      requestId?: string;
+      source?: string;
+    };
+
+    if (
+      parsed.type !== MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE ||
+      typeof parsed.requestId !== "string" ||
+      parsed.requestId.length === 0 ||
+      typeof parsed.source !== "string" ||
+      parsed.source.length === 0
+    ) {
+      return null;
+    }
+
+    return {
+      type: parsed.type,
+      requestId: parsed.requestId,
+      source: parsed.source,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const CREDIT_PACK_PLAN_IDS: readonly CreditPackPlanId[] = [
+  "credit-pack-1000",
+  "credit-pack-2625",
+  "credit-pack-5500",
+  "credit-pack-12500",
+];
+
+export const SAVE_INSUFFICIENT_CREDITS_ERROR =
+  "You are out of credits. Add credits to keep saving.";
+
+export const SAVE_INSUFFICIENT_CREDITS_ERROR_CODE =
+  "SAVE_CONTENT_INSUFFICIENT_CREDITS";
+
+export class SaveInsufficientCreditsError extends Error {
+  readonly errorCode = SAVE_INSUFFICIENT_CREDITS_ERROR_CODE;
+
+  constructor(message = SAVE_INSUFFICIENT_CREDITS_ERROR) {
+    super(message);
+    this.name = "SaveInsufficientCreditsError";
+  }
+}
+
+export function isCreditPackPlanId(id?: BillingPlanId | null): boolean {
+  return CREDIT_PACK_PLAN_IDS.some((planId) => planId === id);
+}
+
+export const AI_PROVIDER_GATEWAY_HEADERS = {
+  serviceToken: "x-agent-service-token",
+  userId: "x-memex-user-id",
+  aiMode: "x-memex-ai-mode",
+  modelId: "x-memex-model-id",
+  fundingSource: "x-memex-funding-source",
+  billingScope: "x-memex-billing-scope",
+  processingJobId: "x-memex-processing-job-id",
+} as const;
+
+export const AI_PROVIDER_GATEWAY_ERROR_CODES = [
+  "provider_key_missing",
+  "provider_key_invalid",
+] as const;
+
+export type AiProviderGatewayErrorCode =
+  (typeof AI_PROVIDER_GATEWAY_ERROR_CODES)[number];
+
+export function isAiProviderGatewayErrorCode(
+  value: unknown,
+): value is AiProviderGatewayErrorCode {
+  return AI_PROVIDER_GATEWAY_ERROR_CODES.some((code) => code === value);
 }

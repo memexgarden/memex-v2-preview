@@ -1,11 +1,11 @@
-import type { SaveContentInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   InstagramContentEntity,
   InstagramProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { decodeUrl } from "@app/common/utils/url-encoding";
-import { parseInstagramContentUrl } from "@app/common/utils/url-utils/instagram-url";
-import type { RecoverableEnrichContentOutput } from "../../../functions/utils/deferred-enrichment";
+import { decodeUrl } from "@app/common/features/core/utils/url-encoding";
+import { parseInstagramContentUrl } from "@app/common/features/social-media/utils/instagram-url";
+import type { RecoverableEnrichContentOutput } from "../../core/utils/deferred-enrichment";
 
 export function resolveLegacyInstagramPost(params: {
   externalId: string | null;

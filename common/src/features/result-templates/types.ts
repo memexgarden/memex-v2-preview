@@ -2,7 +2,7 @@ import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
 } from "@app/common/features/content-entity-types/types";
-import { isRecord } from "./utils/is-record";
+import { isRecord } from "@app/common/features/core/utils/is-record";
 
 export type ResultTemplateContentType = Exclude<
   PersistedContentEntityType,
@@ -26,7 +26,7 @@ export interface ResultTemplatesConfig {
 
 export type ResultTemplateMetadata = Record<string, unknown>;
 
-export const DEFAULT_RESULT_TEMPLATE_SETTING: ResultTemplateSetting = {
+const DEFAULT_RESULT_TEMPLATE_SETTING: ResultTemplateSetting = {
   mode: "embed",
   template: "",
 };
@@ -37,9 +37,7 @@ export function isResultTemplateContentType(
   return isPersistedContentEntityType(value) && value !== "selector";
 }
 
-export function normalizeResultTemplateSetting(
-  value: unknown,
-): ResultTemplateSetting {
+function normalizeResultTemplateSetting(value: unknown): ResultTemplateSetting {
   if (!isRecord(value)) {
     return { ...DEFAULT_RESULT_TEMPLATE_SETTING };
   }

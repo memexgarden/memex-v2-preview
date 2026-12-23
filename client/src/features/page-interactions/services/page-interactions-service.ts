@@ -1,23 +1,23 @@
-import type { BackgroundServicesDeps } from "@/services/background/types";
+import type { BackgroundServicesDeps } from "@/features/core/live/services/background/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   CurrentWindowTabImportPreview,
-  PageInteractionsServicesInterface,
+  PageInteractionsServiceInterface,
 } from "./types";
 import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 
-export interface Deps extends Pick<
+interface Deps extends Pick<
   BackgroundServicesDeps,
   "webExtAPIs" | "contentScriptRpcClient"
 > {
   logger: LoggerServiceInterface;
 }
 
-export class PageInteractionsService implements PageInteractionsServicesInterface {
+export class PageInteractionsService implements PageInteractionsServiceInterface {
   constructor(private readonly deps: Deps) {}
 
   private getUnsupportedTabReason(url?: string): string {
@@ -77,7 +77,7 @@ export class PageInteractionsService implements PageInteractionsServicesInterfac
     return this.deps.webExtAPIs.tabs.query({ currentWindow: true });
   }
 
-  getPageEntityDataFromTab: PageInteractionsServicesInterface["getPageEntityDataFromTab"] =
+  getPageEntityDataFromTab: PageInteractionsServiceInterface["getPageEntityDataFromTab"] =
     async (tabId: number) => {
       try {
         return await this.deps
@@ -101,7 +101,7 @@ export class PageInteractionsService implements PageInteractionsServicesInterfac
       }
     };
 
-  getCurrentWindowTabImportPreview: PageInteractionsServicesInterface["getCurrentWindowTabImportPreview"] =
+  getCurrentWindowTabImportPreview: PageInteractionsServiceInterface["getCurrentWindowTabImportPreview"] =
     async (callingTabId) => {
       const tabs = await this.getTabsForCurrentWindow(callingTabId);
       const preview: CurrentWindowTabImportPreview = {
@@ -170,7 +170,7 @@ export class PageInteractionsService implements PageInteractionsServicesInterfac
       return preview;
     };
 
-  extractPageContentFromTabId: PageInteractionsServicesInterface["extractPageContentFromTabId"] =
+  extractPageContentFromTabId: PageInteractionsServiceInterface["extractPageContentFromTabId"] =
     async (tabId) => {
       try {
         return await this.deps
@@ -184,7 +184,7 @@ export class PageInteractionsService implements PageInteractionsServicesInterfac
       }
     };
 
-  scrollToSelector: PageInteractionsServicesInterface["scrollToSelector"] =
+  scrollToSelector: PageInteractionsServiceInterface["scrollToSelector"] =
     async (contentId: string, providedTabId?: number) => {
       let tabIdToFind = providedTabId;
 

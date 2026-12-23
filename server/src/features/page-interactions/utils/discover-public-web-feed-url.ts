@@ -4,7 +4,7 @@ import {
 } from "./save-content-entity-shared";
 
 import { fetchFeedCandidateXml } from "./fetch-feed-candidate-xml";
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 export async function discoverPublicWebFeedUrl(
   pageUrl: string,

@@ -1,5 +1,5 @@
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   InputGroup,
   InputGroupAddon,
@@ -17,11 +17,6 @@ import {
 } from "./memex-handle-field-logic";
 
 export type { MemexHandleValidationResult } from "./memex-handle-field-logic";
-export {
-  getMemexHandleProfileEditError,
-  getMemexHandleProfileEditIssue,
-  type MemexHandleProfileEditIssue,
-} from "./memex-handle-field-logic";
 
 export interface MemexHandleFieldProps {
   id?: string;

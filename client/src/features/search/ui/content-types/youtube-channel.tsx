@@ -3,8 +3,9 @@ import {
   type ContentTypeRenderSpec,
 } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { YoutubeChannelContentEntity } from "@app/common/features/page-interactions/types";
@@ -15,8 +16,8 @@ import {
   getYoutubeChannelDirectBannerUrl,
   getYoutubeChannelStoredAvatarUrl,
   getYoutubeChannelStoredBannerUrl,
-} from "../result-cards/youtube-utils";
-import { CachedImage } from "./image";
+} from "@/features/core/utils/social-media/youtube-media-urls";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ProfileCardContent } from "./profile-card";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
@@ -34,7 +35,7 @@ type YoutubeChannelProfileImageUrls = {
   bannerFallbackUrl?: string;
   bannerFallbackUrls?: string[];
 };
-export const getYoutubeChannelProfileImageUrls = (
+const getYoutubeChannelProfileImageUrls = (
   entity: YoutubeChannelContentEntity,
   runtimeConfig: ContentTypeRenderParams["runtimeConfig"],
 ): YoutubeChannelProfileImageUrls => {
@@ -69,7 +70,7 @@ export const getYoutubeChannelProfileImageUrls = (
       bannerFallbackUrls.length > 0 ? bannerFallbackUrls : undefined,
   };
 };
-export const YoutubeChannelBannerMedia = ({
+const YoutubeChannelBannerMedia = ({
   imageUrls,
   shouldResolveImages,
   bgModules,
@@ -99,7 +100,7 @@ export const YoutubeChannelBannerMedia = ({
     </div>
   );
 };
-export const YoutubeChannelContent = ({
+const YoutubeChannelContent = ({
   entity,
   runtimeConfig,
   showAuthorImageLoading = false,

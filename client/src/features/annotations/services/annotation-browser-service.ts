@@ -1,5 +1,5 @@
-import type { HighlightElement } from "../highlighter";
-import { getCurrentViewerAnnotationIntegration } from "@/utils/viewer-annotation-integration";
+import type { HighlightElement } from "../utils/highlighter";
+import { getCurrentViewerAnnotationIntegration } from "@/features/core/utils/viewer-annotation-integration";
 import type { AnnotationBrowserServiceInterface } from "./types";
 
 // Screen-reader-only copies of page text (e.g. X's `sr-only` tweet heading)

@@ -3,7 +3,7 @@ import type { BrowserStorageArea } from "@/features/local-storage/storage/types"
 import {
   LAST_IMPORT_STATE_ID,
   type StoredKindleClippingsImportState,
-} from "./import-state";
+} from "./types";
 
 const LAST_SUCCESSFUL_PARSE_STORAGE_KEY =
   "kindle-clippings-viewer:last-successful-parse-at";
@@ -25,19 +25,23 @@ export interface KindleClippingsToolStorageInterface {
 
 export class KindleClippingsToolStorage implements KindleClippingsToolStorageInterface {
   constructor(
-    private readonly storage: BrowserStorageArea,
-    private readonly getIndexedDB: () => IDBFactory | undefined,
-    private readonly logger: LoggerServiceInterface,
+    private readonly deps: {
+      storage: BrowserStorageArea;
+      getIndexedDB: () => IDBFactory | undefined;
+      logger: LoggerServiceInterface;
+    },
   ) {}
 
   async getLastSuccessfulParseTime(): Promise<number | null> {
-    const values = await this.storage.get(LAST_SUCCESSFUL_PARSE_STORAGE_KEY);
+    const values = await this.deps.storage.get(
+      LAST_SUCCESSFUL_PARSE_STORAGE_KEY,
+    );
     const value = values[LAST_SUCCESSFUL_PARSE_STORAGE_KEY];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   }
 
   storeLastSuccessfulParseTime(timestamp: number): Promise<void> {
-    return this.storage.set({
+    return this.deps.storage.set({
       [LAST_SUCCESSFUL_PARSE_STORAGE_KEY]: timestamp,
     });
   }
@@ -58,7 +62,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
       return this.db;
     }
 
-    const indexedDB = this.getIndexedDB();
+    const indexedDB = this.deps.getIndexedDB();
     if (!indexedDB) {
       throw new Error(INDEXED_DB_UNAVAILABLE_ERROR);
     }
@@ -104,7 +108,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
       });
     } catch (error) {
       if (!this.isIndexedDBUnavailableError(error)) {
-        this.logger.error("Failed to load Kindle clipping import state", {
+        this.deps.logger.error("Failed to load Kindle clipping import state", {
           error,
         });
       }
@@ -130,7 +134,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
       });
     } catch (error) {
       if (!this.isIndexedDBUnavailableError(error)) {
-        this.logger.error("Failed to save Kindle clipping import state", {
+        this.deps.logger.error("Failed to save Kindle clipping import state", {
           error,
         });
       }
@@ -153,9 +157,12 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
       });
     } catch (error) {
       if (!this.isIndexedDBUnavailableError(error)) {
-        this.logger.error("Failed to delete Kindle clipping import state", {
-          error,
-        });
+        this.deps.logger.error(
+          "Failed to delete Kindle clipping import state",
+          {
+            error,
+          },
+        );
       }
       throw error;
     }
@@ -180,7 +187,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
       });
     } catch (error) {
       if (!this.isIndexedDBUnavailableError(error)) {
-        this.logger.error(
+        this.deps.logger.error(
           "Failed to load Kindle clipping manual import watermark",
           { error },
         );
@@ -210,7 +217,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
       });
     } catch (error) {
       if (!this.isIndexedDBUnavailableError(error)) {
-        this.logger.error(
+        this.deps.logger.error(
           "Failed to save Kindle clipping manual import watermark",
           { error },
         );

@@ -1,12 +1,10 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { WebContentType } from "@app/common/features/content-entity-types/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import type {
-  EnsureCreditsResult,
-  SaveContentBulkImportProgressTrigger,
-} from "./base-logic";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import type { EnsureCreditsResult } from "./global-ui-logic-types";
+import type { SaveContentBulkImportProgressTrigger } from "../types";
 
 export const PENDING_URL_IMPORT_ID_PREFIX = "pending-url-import:";
 
@@ -61,11 +59,7 @@ export interface PendingUrlImportItem {
   swappedEntityId?: string;
 }
 
-export function isPendingUrlImportId(id: string | undefined | null): boolean {
-  return typeof id === "string" && id.startsWith(PENDING_URL_IMPORT_ID_PREFIX);
-}
-
-export function isUrlImportableEntity(entity: ContentEntity): boolean {
+function isUrlImportableEntity(entity: ContentEntity): boolean {
   return URL_IMPORTABLE_ENTITY_TYPES.has(entity.type);
 }
 
@@ -77,7 +71,7 @@ export function safeNormalizeUrl(url: string): string {
   }
 }
 
-export function extractEntityCandidateUrls(entity: ContentEntity): string[] {
+function extractEntityCandidateUrls(entity: ContentEntity): string[] {
   if (!isUrlImportableEntity(entity)) {
     return [];
   }

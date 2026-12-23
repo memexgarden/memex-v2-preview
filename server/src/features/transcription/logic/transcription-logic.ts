@@ -1,10 +1,9 @@
-import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/transcription/billing";
-import {
-  isDurationPricedVideo,
-  VIDEO_SAVE_MINIMUM_MICROS,
-} from "@app/common/features/entitlements/constants";
-import type { McpRuntimeWorkflow } from "../../../functions/types";
-import type { ElevenLabsCredentialStorage } from "../storage/eleven-labs-credential-storage";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
+import { isDurationPricedVideo } from "@app/common/features/core/utils/billing/content-save-prices";
+import { VIDEO_SAVE_MINIMUM_MICROS } from "@app/common/features/usage-pricing/types";
+import type { McpRuntimeWorkflow } from "../../core/handlers/mcp-runtime-workflow-types";
+import type { ElevenLabsCredentialStorageInterface } from "../storage/types";
 import type {
   ManageElevenLabsKeyInput,
   ManageElevenLabsKeyOutput,
@@ -32,20 +31,25 @@ function normalizeDurationSeconds(
 // billed or when premium transcription uses the user's own ElevenLabs key.
 type ChargeUsageBalance = McpRuntimeWorkflow["chargeUsageBalance"];
 
-export class TranscriptionLogic implements TranscriptionWorkflow {
-  constructor(
-    private readonly deps: {
-      credentials: ElevenLabsCredentialStorage;
-      assertCanStartSaveStep: (
-        userId: string,
-        usageMicros: number,
-      ) => Promise<void>;
-      chargeUsageBalance: (
-        input: Omit<Parameters<ChargeUsageBalance>[0], "storage">,
-      ) => ReturnType<ChargeUsageBalance>;
-      selfHosted: boolean;
-    },
-  ) {}
+interface TranscriptionLogicProps {
+  credentials: ElevenLabsCredentialStorageInterface;
+  assertCanStartSaveStep: (
+    userId: string,
+    usageMicros: number,
+  ) => Promise<void>;
+  chargeUsageBalance: (
+    input: Omit<Parameters<ChargeUsageBalance>[0], "storage">,
+  ) => ReturnType<ChargeUsageBalance>;
+  selfHosted: boolean;
+}
+
+export class TranscriptionLogic
+  extends Logic<TranscriptionLogicProps, Record<string, never>>
+  implements TranscriptionWorkflow
+{
+  constructor(deps: TranscriptionLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async manageElevenLabsKey(
     userId: string,

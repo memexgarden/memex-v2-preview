@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { NavigateFunction } from "react-router-dom";
-import { MOBILE_ONBOARDING_COMPLETE_MESSAGE_TYPE } from "@app/common/features/onboarding/mobile-onboarding-bridge";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
+import { MOBILE_ONBOARDING_COMPLETE_MESSAGE_TYPE } from "@app/common/features/onboarding/utils/mobile-onboarding-bridge";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 
 type WindowWithMobileBridge = Window & {
   ReactNativeWebView?: { postMessage(message: string): void };

@@ -1,40 +1,40 @@
 {
   "auto-tag-content": {
-    "source": "functions/auto-tag-content.ts",
+    "source": "handlers/auto-tag-content.ts",
     "handler": "autoTagContent",
     "options": "autoTagContentOptions",
     "lazy": true
   },
   "create-auto-tagging-rule": {
-    "source": "functions/auto-tagging-rules.ts",
+    "source": "handlers/auto-tagging-rules.ts",
     "handler": "createAutoTaggingRule",
     "options": "createAutoTaggingRuleOptions",
     "lazy": true
   },
   "enqueue-auto-tagging-backfill": {
-    "source": "functions/enqueue-auto-tagging-backfill.ts",
+    "source": "handlers/enqueue-auto-tagging-backfill.ts",
     "handler": "enqueueAutoTaggingBackfill",
     "options": "enqueueAutoTaggingBackfillOptions"
   },
   "get-auto-tagging-backfill-estimate": {
-    "source": "functions/get-auto-tagging-backfill-estimate.ts",
+    "source": "handlers/get-auto-tagging-backfill-estimate.ts",
     "handler": "getAutoTaggingBackfillEstimate",
     "options": "getAutoTaggingBackfillEstimateOptions"
   },
   "list-auto-tagging-backfill-queue": {
-    "source": "functions/list-auto-tagging-backfill-queue.ts",
+    "source": "handlers/list-auto-tagging-backfill-queue.ts",
     "handler": "listAutoTaggingBackfillQueue",
     "options": "listAutoTaggingBackfillQueueOptions",
     "lazy": true
   },
   "list-auto-tagging-rules": {
-    "source": "functions/auto-tagging-rules.ts",
+    "source": "handlers/auto-tagging-rules.ts",
     "handler": "listAutoTaggingRules",
     "options": "listAutoTaggingRulesOptions",
     "lazy": true
   },
   "sweep-auto-tagging-backfill": {
-    "source": "functions/sweep-auto-tagging-backfill.ts",
+    "source": "handlers/sweep-auto-tagging-backfill.ts",
     "handler": "sweepAutoTaggingBackfill",
     "options": "sweepAutoTaggingBackfillOptions"
   }

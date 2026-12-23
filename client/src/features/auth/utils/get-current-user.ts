@@ -1,0 +1,197 @@
+import type { AuthUser } from "@app/common/features/auth/services/types";
+import type { UserDoc } from "@app/common/features/users/types";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { commitCurrentUser } from "./commit-current-user";
+import {
+  hydrateCurrentUser,
+  type HydrationContext,
+} from "./hydrate-current-user";
+import type { AuthOperationContext } from "./operation-context";
+import { isCachedCurrentUserStale, readUserDoc } from "./read-user-doc";
+import { withUserHydrationTimeout } from "./user-hydration-timeout";
+
+export async function getCurrentUser(
+  context: HydrationContext,
+  openIfNotLoggedIn = false,
+  options: {
+    refreshIfStale?: boolean;
+  } = {},
+): Promise<UserDoc | null> {
+  const { auth, currentUser } = context;
+  const authUser = await auth.getCurrentUser();
+  if (!authUser) {
+    await clearSignedOutUser(context, openIfNotLoggedIn);
+    return null;
+  }
+  const pendingHydration = currentUser.getPendingHydrationFor(authUser.uid);
+  if (pendingHydration) {
+    const hydratedUser = await withUserHydrationTimeout(
+      pendingHydration,
+      "Auth current user hydration",
+    );
+    if (hydratedUser?.id === authUser.uid) {
+      return hydratedUser;
+    }
+    if (currentUser.user && currentUser.user.id === authUser.uid) {
+      return currentUser.user;
+    }
+    return null;
+  }
+  const shouldRevalidateCachedUser = options.refreshIfStale !== false;
+  if (currentUser.user && currentUser.user.id === authUser.uid) {
+    if (shouldRevalidateCachedUser) {
+      revalidateInBackground(context, authUser, currentUser.user);
+    }
+    return currentUser.user;
+  }
+  const restoredUser = await currentUser.restore(authUser);
+  if (restoredUser) {
+    if (shouldRevalidateCachedUser) {
+      revalidateInBackground(context, authUser, restoredUser);
+    }
+    return restoredUser;
+  }
+  currentUser.setHydratedAuthUserId(undefined);
+  const user = await withUserHydrationTimeout(
+    hydrateCurrentUser(context, authUser),
+    "Auth current user hydration",
+  );
+  if (user?.id === authUser.uid) {
+    return user;
+  }
+  return null;
+}
+
+/** Reads the profile again, also when the one in memory can be current. */
+export async function refreshCurrentUser(
+  context: HydrationContext,
+  openIfNotLoggedIn = false,
+): Promise<UserDoc | null> {
+  const { auth, currentUser } = context;
+  const authUser = await auth.getCurrentUser();
+  if (!authUser) {
+    await clearSignedOutUser(context, openIfNotLoggedIn);
+    return null;
+  }
+  const user = await withUserHydrationTimeout(
+    readUserDoc(context, authUser),
+    "Auth user profile refresh",
+  );
+  if (user) {
+    currentUser.setUser(user);
+    currentUser.setHydratedAuthUserId(authUser.uid);
+    await currentUser.persist();
+    return user;
+  }
+  await withUserHydrationTimeout(
+    hydrateCurrentUser(context, authUser),
+    "Auth user refresh hydration",
+  );
+  if (currentUser.user && currentUser.user.id === authUser.uid) {
+    return currentUser.user;
+  }
+  return null;
+}
+
+/** Loads the profile of the session; null when it belongs to another user. */
+export async function hydrateCurrentUserProfile(
+  context: HydrationContext & Pick<AuthOperationContext, "getCurrentAuthUser">,
+): Promise<UserDoc | null> {
+  const authUser = await context.getCurrentAuthUser();
+  const user = await withUserHydrationTimeout(
+    hydrateCurrentUser(context, authUser),
+    "Auth current user profile hydration",
+  );
+  if (authUser && user?.id !== authUser.uid) {
+    return null;
+  }
+  return user;
+}
+
+export async function getCurrentUserMemexHandle({
+  userStorage,
+  getCurrentAuthUser,
+}: Pick<AuthOperationContext, "userStorage" | "getCurrentAuthUser">): Promise<{
+  userId: string;
+  memexHandle: string | null;
+} | null> {
+  const authUser = await getCurrentAuthUser();
+  if (!authUser) {
+    return null;
+  }
+  const result = await userStorage.getCurrentUserMemexHandle(authUser.uid);
+  if (result?.userId !== authUser.uid) {
+    return null;
+  }
+  return result;
+}
+
+/** The user in memory, after the profile read that runs now. */
+export async function getCachedCurrentUser({
+  currentUser,
+}: Pick<AuthOperationContext, "currentUser">): Promise<UserDoc | null> {
+  const { pendingHydration, user } = currentUser;
+  if (pendingHydration != null) {
+    return withUserHydrationTimeout(
+      pendingHydration,
+      "Auth cached current user hydration",
+    );
+  }
+  return user;
+}
+
+async function clearSignedOutUser(
+  {
+    currentUser,
+    extensionBrowser,
+  }: Pick<AuthOperationContext, "currentUser" | "extensionBrowser">,
+  openSignIn: boolean,
+): Promise<void> {
+  await currentUser.clear();
+  if (openSignIn && extensionBrowser.hasTabMethod("create")) {
+    await extensionBrowser.createTab({
+      url: getMemexUrl("/auth"),
+    });
+  }
+}
+
+function revalidateInBackground(
+  context: Pick<
+    AuthOperationContext,
+    "auth" | "logger" | "userStorage" | "currentUser" | "events"
+  >,
+  authUser: AuthUser,
+  cachedUser: UserDoc,
+): void {
+  const { auth, logger, currentUser } = context;
+  if (currentUser.isRevalidating(authUser.uid)) {
+    return;
+  }
+  const revalidation = (async () => {
+    const isStale = await isCachedCurrentUserStale(
+      context,
+      authUser,
+      cachedUser,
+    );
+    if (!isStale) {
+      return;
+    }
+    const freshUser = await readUserDoc(context, authUser);
+    if (!freshUser || freshUser.id !== authUser.uid) {
+      return;
+    }
+    const currentAuthUser = await auth.getCurrentUser();
+    if (currentAuthUser?.uid !== authUser.uid) {
+      return;
+    }
+    await commitCurrentUser(context, { user: freshUser });
+  })();
+  currentUser.startRevalidation(authUser.uid, revalidation);
+  void revalidation
+    .catch((error) => {
+      logger.warn("Failed to revalidate cached current user profile", {
+        error,
+      });
+    })
+    .finally(() => currentUser.endRevalidation(revalidation));
+}

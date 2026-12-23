@@ -1,14 +1,3 @@
-type ElementRef<T> =
-  ((instance: T | null) => void | (() => void)) | { current: T | null } | null;
-
-export type ShrinkableTextBodyRenderProps = {
-  textBodyRef?: ElementRef<HTMLDivElement>;
-  isTextBodyClamped?: boolean;
-  isCardExpanded?: boolean;
-  isPreviewCollapsed?: boolean;
-  collapsedTextLines?: number;
-};
-
 // The measurements of all cards wait for one shared frame. They run in one
 // synchronous pass, so React renders all their state writes together instead
 // of committing once for each card.

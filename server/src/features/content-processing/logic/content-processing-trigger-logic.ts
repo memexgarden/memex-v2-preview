@@ -1,8 +1,14 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { markContentProcessingStageFailed } from "./processing-requests";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { markContentProcessingStageFailed } from "../utils/processing-requests";
 
-export class ContentProcessingTriggerLogic {
-  constructor(private readonly deps: Pick<FunctionHandlerDeps, "storage">) {}
+export class ContentProcessingTriggerLogic extends Logic<
+  Pick<FunctionHandlerDeps, "storage">,
+  Record<string, never>
+> {
+  constructor(deps: Pick<FunctionHandlerDeps, "storage">) {
+    super({ deps, initialState: {} });
+  }
 
   async recordFailure(params: {
     requestId: string;

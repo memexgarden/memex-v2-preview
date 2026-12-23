@@ -1,10 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Content } from "@tiptap/core";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import { watchReferenceDisplaySources } from "../reference-display-sources";
-import { createStaticDocument, type StaticDocument } from "../static-document";
-import { convertEditorContentToRuntime } from "../t3-composer-content";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import { watchReferenceDisplaySources } from "../utils/reference-display-sources";
+import {
+  createStaticDocument,
+  type StaticDocument,
+} from "../utils/static-document";
+import { convertEditorContentToRuntime } from "../utils/t3-composer-content";
 
 export type MemexStaticContentInputs = {
   content: Content;

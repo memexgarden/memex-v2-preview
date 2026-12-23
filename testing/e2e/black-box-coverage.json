@@ -5,7 +5,7 @@
       "issue": "testing/e2e/coverage-plan/",
       "note": "planned — see testing/e2e/coverage-plan"
     },
-    "agent-chat": {
+    "ai-chat": {
       "workflows": {
         "ask-library-new-thread": {
           "status": "covered",
@@ -108,16 +108,19 @@
             "testing/e2e/scenarios/extension/signed-in/agent-chat/click-chat-citations.e2e.ts",
             "testing/e2e/scenarios/extension/signed-in/agent-chat/click-chat-citations-scroll.e2e.ts"
           ]
+        },
+        "copy-chat-message-formats": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/copy-answer-formats.e2e.ts"
+          ]
+        },
+        "switch-ask-and-search": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+          "note": "on the web dashboard 'Ask AI' in the search mode menu opens the outside-agent setup (asserted in agent-chat/chat-error-states.e2e.ts), not Memex's Ask chat; intended behaviour is an open question"
         }
       }
-    },
-    "agent-runs": {
-      "status": "not-applicable",
-      "reason": "Single behaviour-instructions constant sent to the provider; its effect is model behaviour."
-    },
-    "ai-chat": {
-      "status": "not-applicable",
-      "reason": "Internal model catalog and formatting utilities, exercised through agent-chat workflows."
     },
     "ai-runtime": {
       "workflows": {
@@ -436,7 +439,7 @@
         "ai-prompt-rule": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
-          "note": "refusal path covered in auto-tagging/keyword-rule.e2e.ts; the success path is covered by the backend integration test server/src/features/auto-tagging/ai-prompt-rules.test.ts (this manifest accepts only e2e scenario paths)"
+          "note": "refusal path covered in auto-tagging/keyword-rule.e2e.ts; the success path is covered by the backend integration test server/src/features/auto-tagging/handlers/ai-prompt-rules.test.ts (this manifest accepts only e2e scenario paths)"
         }
       }
     },
@@ -454,10 +457,6 @@
           ]
         }
       }
-    },
-    "cancellation": {
-      "status": "not-applicable",
-      "reason": "Internal cancellation helpers."
     },
     "chatgpt-composer": {
       "status": "unstable",
@@ -558,24 +557,29 @@
         }
       }
     },
-    "context-sidebar": {
+    "core": {
       "workflows": {
-        "context-sidebar-shell": {
-          "status": "covered",
-          "scenarios": [
-            "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
-          ]
+        "contextual-actions": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/",
+          "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "emoji-picker": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/",
+          "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "resource-picker": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/",
+          "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "transcript-display": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+          "note": "Blocked: needs a saved YouTube or social video; the local SocialCrawl account has 0 credits (402). See coverage plan."
         }
       }
-    },
-    "contextual-actions": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/",
-      "note": "planned — see testing/e2e/coverage-plan"
-    },
-    "core": {
-      "status": "not-applicable",
-      "reason": "Shared shell and infrastructure covered across feature workflows and build checks."
     },
     "dashboard": {
       "workflows": {
@@ -673,21 +677,6 @@
         }
       }
     },
-    "editor-copy": {
-      "workflows": {
-        "copy-chat-message-formats": {
-          "status": "covered",
-          "scenarios": [
-            "testing/e2e/scenarios/agent-chat/copy-answer-formats.e2e.ts"
-          ]
-        }
-      }
-    },
-    "emoji-picker": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/",
-      "note": "planned — see testing/e2e/coverage-plan"
-    },
     "entitlements": {
       "workflows": {
         "billing-overview": {
@@ -759,10 +748,6 @@
     "favicons": {
       "status": "not-applicable",
       "reason": "Internal favicon lookup."
-    },
-    "feature-flags": {
-      "status": "not-applicable",
-      "reason": "Internal feature-flag plumbing."
     },
     "global-ui-state": {
       "status": "not-applicable",
@@ -1008,12 +993,14 @@
           "scenarios": [
             "testing/e2e/scenarios/extension/signed-in/notes-sidebar-layout.e2e.ts"
           ]
+        },
+        "context-sidebar-shell": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
+          ]
         }
       }
-    },
-    "indexed-db": {
-      "status": "not-applicable",
-      "reason": "Local persistence plumbing."
     },
     "instagram": {
       "workflows": {
@@ -1335,10 +1322,6 @@
         }
       }
     },
-    "pdf-metadata": {
-      "status": "not-applicable",
-      "reason": "Internal PDF metadata extraction used by save workflows."
-    },
     "permissions": {
       "status": "not-applicable",
       "reason": "Internal browser permission helpers."
@@ -1382,11 +1365,6 @@
           "note": "Needs a Reddit login."
         }
       }
-    },
-    "resource-picker": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/",
-      "note": "planned — see testing/e2e/coverage-plan"
     },
     "save-outbox": {
       "workflows": {
@@ -1685,15 +1663,6 @@
         }
       }
     },
-    "shared-composer": {
-      "workflows": {
-        "switch-ask-and-search": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
-          "note": "on the web dashboard 'Ask AI' in the search mode menu opens the outside-agent setup (asserted in agent-chat/chat-error-states.e2e.ts), not Memex's Ask chat; intended behaviour is an open question"
-        }
-      }
-    },
     "sharing": {
       "workflows": {
         "share-view-link": {
@@ -1742,10 +1711,6 @@
           "note": "not written yet"
         }
       }
-    },
-    "social": {
-      "status": "not-applicable",
-      "reason": "Internal link-formatting helper; its output is covered through the profile card."
     },
     "substack-import": {
       "status": "unstable",
@@ -1826,11 +1791,6 @@
         }
       }
     },
-    "transcript-display": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
-      "note": "Blocked: needs a saved YouTube or social video; the local SocialCrawl account has 0 credits (402). See coverage plan."
-    },
     "tutorial": {
       "status": "unstable",
       "issue": "testing/e2e/coverage-plan/",
@@ -1881,10 +1841,6 @@
       "status": "unstable",
       "issue": "testing/e2e/coverage-plan/",
       "note": "planned — see testing/e2e/coverage-plan"
-    },
-    "ui-components": {
-      "status": "not-applicable",
-      "reason": "Shared UI parts; exercised inside feature workflows."
     },
     "ui-environment": {
       "status": "not-applicable",
@@ -2064,7 +2020,7 @@
         "youtube-shorts-save-on-bookmark": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "Needs a signed-in YouTube browser profile; when logged out, YouTube renders the Shorts Save action as a Google Sign-in anchor instead of a toggle button. Signed-in Bookmark DOM detection is covered by client/src/features/youtube/content-script/index.test.ts."
+          "note": "Needs a signed-in YouTube browser profile; when logged out, YouTube renders the Shorts Save action as a Google Sign-in anchor instead of a toggle button. Signed-in Bookmark DOM detection is covered by client/src/features/youtube/ui/youtube-shorts-content-script-logic.test.ts."
         }
       }
     }

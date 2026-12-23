@@ -4,8 +4,8 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { buildLoadedContentEntityCacheEntries } from "@/ui-scripts/content-entity-cache";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { buildLoadedContentEntityCacheEntries } from "@/features/core/utils/content-entity-cache";
 
 interface ObsidianResultCardContextInputs {
   entity: ContentEntity;

@@ -78,7 +78,7 @@ function extractJsonObject(content: string): string | null {
   return content.slice(start, end + 1);
 }
 
-export function stripLeadingMentions(text: string): string {
+function stripLeadingMentions(text: string): string {
   return normalizeWhitespace(text.replace(/(^|\s)@\w+/g, " "));
 }
 

@@ -1,7 +1,7 @@
 import type {
   MobileSavedPageNativeActions,
   MobileSavedPageNativeState,
-} from "../bridge-protocol";
+} from "@app/common/features/mobile-saved-page/utils/bridge-protocol";
 
 export interface MobileSavedPageNativeBridgeServiceInterface extends MobileSavedPageNativeActions {
   loadSavedPage(

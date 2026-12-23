@@ -1,5 +1,5 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { getMemexUserBannerAssetPath } from "~/utils/user-avatar-url";
+import { getMemexUserBannerAssetPath } from "~/features/users/utils/user-avatar-url";
 import type { UsersStorageInterface } from "../storage/types";
 import { normalizeBannerMimeType } from "../utils/user-image-mime-type";
 

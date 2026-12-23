@@ -9,13 +9,15 @@ type MobileWebViewWindow = Window & {
 };
 
 export class BrowserMobileActionSidebarBridgeService implements MobileActionSidebarBridgeServiceInterface {
-  constructor(private readonly window: MobileWebViewWindow | undefined) {}
+  constructor(
+    private readonly deps: { window: MobileWebViewWindow | undefined },
+  ) {}
 
   postVisibility(
     isVisible: boolean,
     reason?: MobileBrowserActionSidebarVisibilityMessage["reason"],
   ): void {
-    const bridge = this.window?.ReactNativeWebView;
+    const bridge = this.deps.window?.ReactNativeWebView;
     if (typeof bridge?.postMessage !== "function") return;
 
     const message: MobileBrowserActionSidebarVisibilityMessage = {

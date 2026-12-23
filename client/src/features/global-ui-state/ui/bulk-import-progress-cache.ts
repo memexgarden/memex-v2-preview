@@ -3,13 +3,13 @@ import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressState,
   SaveContentBulkImportProgressTrigger,
-} from "./base-logic";
+} from "../types";
 
 export const SAVE_CONTENT_BULK_IMPORT_OPTIMISTIC_REQUEST_ID_PREFIX =
   "optimistic-save-content-import:";
 export const SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION = 1;
 
-export type CachedSaveContentBulkImportProgressItem = Pick<
+type CachedSaveContentBulkImportProgressItem = Pick<
   SaveContentBulkImportProgressListItem,
   | "processingRequestId"
   | "url"

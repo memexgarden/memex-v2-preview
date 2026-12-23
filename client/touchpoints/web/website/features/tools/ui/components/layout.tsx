@@ -1,8 +1,8 @@
 import { Card, CardPanel } from "@/features/core/ui/coss/card";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ComponentProps, FC, ReactNode } from "react";
-import Icon from "@/features/icons/icon";
-import { SourceIcon } from "@/features/icons/source-icon";
+import Icon from "@/features/core/ui/components/icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
 import { ToolPageConfig, SupportedLanguage } from "../../types";
 import { SEOMeta } from "../../../page-head/ui/seo";
@@ -17,7 +17,7 @@ import {
   getCanonicalWebsiteUrl,
   SHARED_OG_IMAGE_URLS,
 } from "../../../../site-config";
-import { CameraIcon, FileTextIcon, GlobeIcon } from "@/features/icons";
+import { CameraIcon, FileTextIcon, GlobeIcon } from "@/features/icons/ui";
 
 interface Props {
   config: ToolPageConfig;

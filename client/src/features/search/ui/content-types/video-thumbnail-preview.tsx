@@ -2,11 +2,11 @@ import {
   OverlayBadge,
   OverlayButton,
 } from "@/features/core/ui/project-registry/overlay-button/overlay-button";
-import { PlayIcon } from "@/features/icons";
-import { ExtUIContextType } from "@/ui-scripts/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { PlayIcon } from "@/features/icons/ui";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import type { MouseEvent } from "react";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 
 export const VideoPlayIndicator = () => (
   <OverlayButton

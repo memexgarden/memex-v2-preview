@@ -16,14 +16,10 @@ import type { FC } from "react";
 
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
-import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
-import type {
-  AutoTaggingBackfillQueueItem,
-  AutoTaggingConditionExpression,
-} from "@app/common/features/auto-tagging/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { AutoTagBackfillQueueLogic } from "./backfill-logic";
+import { AutoTagBackfillQueueLogic } from "./auto-tag-backfill-queue-logic";
 import {
   BotIcon,
   CheckIcon,
@@ -32,42 +28,7 @@ import {
   CircleHelpIcon,
   PlusIcon,
   XIcon,
-} from "@/features/icons";
-
-function collectAiPromptNodes(
-  expression: AutoTaggingConditionExpression | null | undefined,
-): Array<{ prompt: string }> {
-  if (!expression) {
-    return [];
-  }
-  if (expression.type === "aiPrompt") {
-    return [{ prompt: expression.prompt }];
-  }
-  if (expression.type === "not") {
-    return collectAiPromptNodes(expression.child);
-  }
-  if (expression.type === "group") {
-    return expression.children.flatMap(collectAiPromptNodes);
-  }
-  return [];
-}
-
-export function getRuleAiCostLabel(
-  rule: AutoTaggingRuleEntity | null,
-): string | null {
-  if (!rule) {
-    return null;
-  }
-
-  const promptNodes = collectAiPromptNodes(rule.condition_expression);
-  if (promptNodes.length === 0 && rule.ai_prompt?.trim()) {
-    promptNodes.push({ prompt: rule.ai_prompt.trim() });
-  }
-  if (promptNodes.length === 0) {
-    return null;
-  }
-  return "Uses your connected AI subscription";
-}
+} from "@/features/icons/ui";
 
 function formatQueueRunDate(item: AutoTaggingBackfillQueueItem) {
   const value = item.finishedAt ?? item.updatedAt ?? item.createdAt;

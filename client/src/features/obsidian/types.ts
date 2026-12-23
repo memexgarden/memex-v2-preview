@@ -1,12 +1,12 @@
 import type {
   MemexSidebarHostMessage,
   MemexSidebarIframeMessage,
-} from "./sidebar-iframe-bridge";
-import type { buildObsidianResultCardTransferData } from "./result-card-format";
+} from "./utils/sidebar-iframe-bridge";
+import type { buildObsidianResultCardTransferData } from "./utils/result-card-format";
 
 export type BuildObsidianResultCardTransferData =
   typeof buildObsidianResultCardTransferData;
-export type { MemexResultCardTransferData } from "./result-card-format";
+export type { MemexResultCardTransferData } from "./utils/result-card-format";
 export type { ResultTemplateEditorProps } from "./ui/result-template-editor";
 
 export interface ObsidianSidebarBridgeOptions {

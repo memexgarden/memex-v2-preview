@@ -4,6 +4,6 @@ export type { ResultCardActions, ResultCardViewMode } from "./logic-state";
 export {
   getEntityShareTitle,
   resolveEntityFromCache,
-} from "@/utils/content-entity";
+} from "@/features/core/utils/content-entity";
 
 export type ResultCardLogic = ResultCardActions;

@@ -7,15 +7,15 @@ import ReactDOM from "react-dom/client";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { MobileSavedPage } from "@/features/mobile-saved-page/ui";
-import { MobileSavedPageNativeBridgeService } from "@/features/mobile-saved-page/services/native-bridge";
-import { ThemeProvider } from "@/features/ui-theme/provider";
+import { MobileSavedPageNativeBridgeService } from "@/features/mobile-saved-page/services/mobile-saved-page-native-bridge-service";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { getPublicWebApp } from "./public-frontend-app";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("The saved screen has no root element.");
 }
-const bridge = new MobileSavedPageNativeBridgeService(window);
+const bridge = new MobileSavedPageNativeBridgeService({ window });
 
 ReactDOM.createRoot(rootElement).render(
   <OverlayEnvironmentProvider anchor={rootElement}>

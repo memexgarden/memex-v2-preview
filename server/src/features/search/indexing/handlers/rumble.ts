@@ -1,5 +1,5 @@
-import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/page-interactions";
-import { getRumbleChannelExternalIdFromUrl } from "@app/common/utils/url-utils/rumble-url";
+import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { getRumbleChannelExternalIdFromUrl } from "@app/common/features/social-media/utils/rumble-url";
 import {
   extractRumbleChannelEmbedText,
   extractRumbleEmbedText,

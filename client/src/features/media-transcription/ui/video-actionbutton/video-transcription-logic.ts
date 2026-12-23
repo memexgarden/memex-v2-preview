@@ -1,13 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { CSContextType } from "@/content-script/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { CSContextType } from "@/features/core/live/content-script/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { getContentIdForUrl } from "@/utils/page-interactions";
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
-import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import {
   findSocialPageVideos,
   getSocialVideoPostTypeForHost,
@@ -17,10 +17,8 @@ import {
   resolveSocialPostUrlForVideo,
   type SocialPageVideo,
   type SocialVideoPostType,
-} from "../../utils/social-post-video";
-import { buildVideoTimestampSelector } from "../../utils/video-timestamp-note";
-
-export type { VideoMetadata };
+} from "@/features/social-media/utils/social-post-video";
+import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
 
 const VIDEO_OVERLAY_SIZE_PX = 32;
 const VIDEO_OVERLAY_INSET_PX = 10;

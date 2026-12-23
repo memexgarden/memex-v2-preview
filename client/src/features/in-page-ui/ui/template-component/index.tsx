@@ -4,9 +4,9 @@ import { Card } from "@/features/core/ui/coss/card";
 import { Input as TextField } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useThemeContext } from "@/features/ui-theme/provider";
+import { useThemeContext } from "@/features/ui-theme/ui/provider";
 import { TemplateComponentLogic } from "./template-component-logic";
 
 export interface Props {

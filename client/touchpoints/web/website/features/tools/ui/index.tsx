@@ -22,9 +22,10 @@ import {
   type ContentTypePillConfig,
 } from "../../landing-page-shared/ui/content-type-pills";
 import { createWebsiteKindleClippingsToolLandingLogicDependencies } from "./components/kindle-clippings-tool-landing-dependencies";
-import { useOptionsContext } from "@/options-script/context-provider";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { GlobeIcon } from "@/features/icons";
+import { useOptionsContext } from "@/features/core/live/ui/options-script-context-provider";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { lazySearchResultCards } from "@/features/core/live/ui/lazy-ui-modules";
+import { GlobeIcon } from "@/features/icons/ui";
 
 type ToolOverviewContentType = "pdf" | "web" | "youtube" | "kindle" | "x-posts";
 type DynamicToolRenderer = (pageConfig: ToolPageConfig) => ReactNode;
@@ -49,11 +50,11 @@ const YoutubeRssFeedToolLanding = lazy(() =>
   })),
 );
 const KindleClippingsToolLanding = lazy(() =>
-  import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing").then(
-    (m) => ({
-      default: m.KindleClippingsToolLanding,
-    }),
-  ),
+  // The tool shows the books as result cards, so both load together.
+  Promise.all([
+    import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing"),
+    lazySearchResultCards.load(),
+  ]).then(([m]) => ({ default: m.KindleClippingsToolLanding })),
 );
 const XPostsExportToolLanding = lazy(() =>
   import("./components/x-posts-export-tool-landing").then((m) => ({

@@ -13,7 +13,7 @@ import { TabsList } from "@/features/core/ui/coss/tabs";
 import { TabsTab } from "@/features/core/ui/coss/tabs";
 import type { FC, ReactNode } from "react";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CheckIcon, InfoIcon } from "@/features/icons";
+import { CheckIcon, InfoIcon } from "@/features/icons/ui";
 
 export type PricingPlanGridFeature =
   | string

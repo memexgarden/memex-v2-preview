@@ -5,7 +5,7 @@ import { classifyUserFile } from "./user-file.mjs";
 const FILE_SIZE_LIMIT = 50 * 1024 * 1024;
 const MULTIPART_OVERHEAD_LIMIT = 1024 * 1024;
 
-export async function readBody(req, limit) {
+async function readBody(req, limit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {

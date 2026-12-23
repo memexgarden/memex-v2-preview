@@ -1,7 +1,7 @@
 import {
   APP_ENTRY_EXACT_PATHS,
   APP_ENTRY_ROUTE_PREFIX_PATHS,
-} from "../../../src/features/app-entry-points/paths";
+} from "../../../src/features/app-entry-points/utils/paths";
 
 export type WebsiteClientRouteEntry = "app" | "comparison" | "marketing";
 

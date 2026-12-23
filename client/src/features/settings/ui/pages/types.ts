@@ -1,8 +1,11 @@
-import type { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
-import type { useUIContext } from "@/ui-scripts/context-provider";
+import type { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
+import type { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { SettingsLogic } from "../logic";
 import type { SettingsLogicState } from "../logic-state";
-import type { SettingsViewLogic, SettingsViewLogicState } from "../view-logic";
+import type {
+  SettingsViewLogic,
+  SettingsViewLogicState,
+} from "../settings-view-logic";
 export interface SettingsPageProps {
   context: ReturnType<typeof useUIContext>;
   logic: SettingsLogic;

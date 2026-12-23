@@ -1,3 +1,5 @@
+import type { ContentApiContentType } from "../content-api/types";
+
 export const USD_MICROS_PER_USD = 1_000_000;
 
 export function usdToUsageMicros(amountUsd: number): number {
@@ -47,3 +49,33 @@ export function normalizeUsageMicros(value: number | null | undefined): number {
     ? Math.round(value)
     : 0;
 }
+
+export const MANAGED_CONTENT_FETCH_USAGE_MICROS = {
+  twitter: USAGE_LIST_PRICE_MICROS.SAVED_TWEET / 2,
+  twitterProfile: USAGE_LIST_PRICE_MICROS.SAVED_TWITTER_PROFILE / 2,
+  youtube: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
+  youtubeShorts: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
+  rumble: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
+  tiktok: USAGE_LIST_PRICE_MICROS.SAVED_TIKTOK_VIDEO / 2,
+  instagram: USAGE_LIST_PRICE_MICROS.SAVED_FACEBOOK_POST / 2,
+  instagramProfile: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
+  linkedin: USAGE_LIST_PRICE_MICROS.SAVED_LINKEDIN_POST / 2,
+  linkedinProfile: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
+  linkedinCompany: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
+  facebook: USAGE_LIST_PRICE_MICROS.SAVED_FACEBOOK_POST / 2,
+  reddit: USAGE_LIST_PRICE_MICROS.SAVED_REDDIT_POST / 2,
+} satisfies Record<ContentApiContentType, number>;
+
+// One credit is one US cent of usage balance.
+export const USAGE_MICROS_PER_CREDIT = USD_MICROS_PER_USD / 100;
+
+export const NEW_USER_TRIAL_USAGE_BALANCE_MICROS = usdToUsageMicros(1);
+
+// Total on purpose: a new content type must be given a price here.
+// PDFs are priced by page count through getPdfSaveUsageMicros instead.
+export const X_OWN_KEY_SAVE_USAGE_MICROS = USAGE_LIST_PRICE_MICROS.SAVED_PAGE;
+
+export const VIDEO_SAVE_MINIMUM_MICROS =
+  USAGE_LIST_PRICE_MICROS.SAVED_TIKTOK_VIDEO;
+
+export const CLIENT_ACTION_MIN_START_USAGE_MICROS = usdToUsageMicros(0.01);

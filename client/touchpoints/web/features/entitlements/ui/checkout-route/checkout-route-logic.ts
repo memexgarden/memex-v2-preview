@@ -1,13 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { CHECKOUT_PATH } from "@/features/app-entry-points/paths";
-import type { OptionsContextType } from "@/options-script/types";
-import {
-  buildAuthRedirectPath,
-  getPendingCheckoutVariantId,
-} from "@/features/auth";
+import { CHECKOUT_PATH } from "@/features/app-entry-points/utils/paths";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { buildAuthRedirectPath } from "@/features/auth/types";
+import { getPendingCheckoutVariantId } from "@/features/auth/utils/post-auth-path";
 
-export interface CheckoutRouteLogicInputs {
+interface CheckoutRouteLogicInputs {
   search: string;
 }
 

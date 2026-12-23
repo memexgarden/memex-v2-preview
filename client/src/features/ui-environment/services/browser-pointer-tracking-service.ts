@@ -1,7 +1,7 @@
 import {
   getLastPointerDownViewportY,
   initializeBrowserDeviceInfoTracking,
-} from "../device-info";
+} from "@/features/core/utils/device-info";
 import type { PointerTrackingServiceInterface } from "./types";
 
 export class BrowserPointerTrackingService implements PointerTrackingServiceInterface {

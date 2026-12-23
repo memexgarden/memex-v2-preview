@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 
-export interface FullScreenOverlayLogicProps {
+interface FullScreenOverlayLogicProps {
   onClose?: () => void;
   shouldClose?: () => boolean;
   portalContainer?: "shadow-root" | "document-body";

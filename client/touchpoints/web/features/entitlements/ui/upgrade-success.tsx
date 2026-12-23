@@ -8,7 +8,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 
 import { useEffect, type FC } from "react";
 import confetti from "canvas-confetti";
-import { CheckIcon } from "@/features/icons";
+import { CheckIcon } from "@/features/icons/ui";
 
 export const UpgradeSuccessPage: FC = () => {
   // Effect: updates the browser tab title and starts the confetti animation.

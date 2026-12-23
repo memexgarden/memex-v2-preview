@@ -5,8 +5,8 @@ import {
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { OptionsContextType } from "@/options-script/types";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import { getDashboardAuthSyncConfig } from "../app/auth-sync-config";
 import {
   buildPostAuthFallbackPath,
@@ -20,7 +20,7 @@ import {
   resolvePostAuthUser,
 } from "@/features/auth/utils/post-auth-routing";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 
 export type RetainReaderNotesProfileStepState = {
   returnPath: string;

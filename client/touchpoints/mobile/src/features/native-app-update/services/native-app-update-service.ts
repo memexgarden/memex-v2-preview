@@ -45,7 +45,7 @@ function getString(value: unknown): string | undefined {
 }
 
 export class NativeAppUpdateService implements NativeAppUpdateServiceInterface {
-  constructor(private deps: NativeAppUpdateServiceDeps) {}
+  constructor(private readonly deps: NativeAppUpdateServiceDeps) {}
 
   async checkForUpdate(): Promise<NativeAppUpdateLookupResult> {
     const currentVersion = this.deps.currentVersion.trim();

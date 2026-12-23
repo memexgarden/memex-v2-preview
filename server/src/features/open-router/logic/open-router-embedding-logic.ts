@@ -1,5 +1,5 @@
 import { Effect, Schedule } from "effect";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
 import type {
@@ -11,7 +11,7 @@ import {
   BillingDispatchPlugin,
   type DispatchResult,
 } from "./billing-dispatch-plugin";
-import { isTransientTransportError } from "./transport-retry";
+import { isTransientTransportError } from "../utils/transport-retry";
 
 type OpenRouterEmbeddingLogicDeps = BackendLogicProps<
   never,

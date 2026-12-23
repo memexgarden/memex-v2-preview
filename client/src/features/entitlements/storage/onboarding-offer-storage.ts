@@ -1,44 +1,43 @@
 import {
   ONBOARDING_OFFER_STARTED_AT_STORAGE_KEY,
   ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY,
-} from "../onboarding-offer-types";
+} from "../utils/onboarding-offer";
 
 export class OnboardingOfferStorage {
   constructor(
-    private readonly windowObject: Pick<
-      Window,
-      "localStorage" | "sessionStorage"
-    >,
+    private readonly deps: {
+      windowObject: Pick<Window, "localStorage" | "sessionStorage">;
+    },
   ) {}
 
   setStartedAt(startedAt: number): void {
-    this.windowObject.localStorage.setItem(
+    this.deps.windowObject.localStorage.setItem(
       ONBOARDING_OFFER_STARTED_AT_STORAGE_KEY,
       `${startedAt}`,
     );
   }
 
   getStartedAt(): string | null {
-    return this.windowObject.localStorage.getItem(
+    return this.deps.windowObject.localStorage.getItem(
       ONBOARDING_OFFER_STARTED_AT_STORAGE_KEY,
     );
   }
 
   clearStickyStartedAt(): void {
-    this.windowObject.sessionStorage.removeItem(
+    this.deps.windowObject.sessionStorage.removeItem(
       ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY,
     );
   }
 
   setStickyStartedAt(startedAt: number): void {
-    this.windowObject.sessionStorage.setItem(
+    this.deps.windowObject.sessionStorage.setItem(
       ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY,
       `${startedAt}`,
     );
   }
 
   getStickyStartedAt(): string | null {
-    return this.windowObject.sessionStorage.getItem(
+    return this.deps.windowObject.sessionStorage.getItem(
       ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY,
     );
   }

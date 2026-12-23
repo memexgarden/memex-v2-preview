@@ -1,16 +1,17 @@
 import { WebFetchFailedError, type FetchedPublicUrlContent } from "../types";
-import { parseFirecrawlResponse } from "./firecrawl-response";
+import { parseFirecrawlResponse } from "../utils/firecrawl-response";
 import {
   getTransportFailureReason,
   getWebFetchTransportFailure,
-} from "./public-url-transport-failure";
+} from "../utils/public-url-transport-failure";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
   OutboundRequestBlockedError,
   OutboundResponseTooLargeError,
   type OutboundRequestOptions,
-} from "../../../utils/outbound-request-safety";
+} from "../../core/utils/outbound-request-safety";
 
+import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 const PUBLIC_URL_MAX_RESPONSE_BYTES = 150 * 1024 * 1024;
 const FEED_CANDIDATE_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const FEED_CANDIDATE_TIMEOUT_MS = 15_000;
@@ -82,16 +83,6 @@ async function discardResponseBody(response: Response): Promise<void> {
 
 async function wait(delayMs: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, delayMs));
-}
-
-export class PdfSourceFetchError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "PdfSourceFetchError";
-  }
 }
 
 import type { PageInteractionsServiceInterface } from "./types";

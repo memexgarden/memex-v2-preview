@@ -1,14 +1,14 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { GlobalUIReader } from "@/features/global-ui-state/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   ContentEntity,
   SelectorEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { YoutubeIframeApiPlayer } from "../../types";
 
 export interface VideoMiniPlayerLogicState {
@@ -23,7 +23,7 @@ export interface VideoMiniPlayerLogicState {
 
 export const MINI_PLAYER_HEADER_HEIGHT_PX = 36;
 
-export type VideoMiniPlayerLogicDependencies = Omit<
+type VideoMiniPlayerLogicDependencies = Omit<
   ExtUIContextType,
   "globalLogic"
 > & {
@@ -37,11 +37,6 @@ export type VideoMiniPlayerLogicDependencies = Omit<
   youtubeId: string;
   startTime?: number;
 };
-
-export interface VideoMiniPlayerLogicEvents {
-  setSize: { width: number; height: number };
-  setPosition: { x: number; y: number };
-}
 
 export interface VideoMiniPlayerVideoMetadata {
   title?: string;

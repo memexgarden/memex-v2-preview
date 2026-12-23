@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { isDashboardRootPath } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { isAuthLikePath } from "./web-app-boot-state";
 
 type WebAppRouteKeyboardShortcutsLogicDeps = {

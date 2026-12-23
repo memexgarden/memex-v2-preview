@@ -1,14 +1,15 @@
-export const MEMEX_ACTION_SURFACES = ["agent", "mcp", "api"] as const;
+import type { ZodRawShape } from "zod";
+const MEMEX_ACTION_SURFACES = ["agent", "mcp", "api"] as const;
 
 export type MemexActionSurface = (typeof MEMEX_ACTION_SURFACES)[number];
 
-export type MemexActionEffect = "read" | "write" | "external";
+type MemexActionEffect = "read" | "write" | "external";
 
-export type MemexActionCompletionEvidence = "readback" | "self_verified";
+type MemexActionCompletionEvidence = "readback" | "self_verified";
 
 export type MemexActionApprovalMode = "none" | "required";
 
-export type MemexActionApprovalPolicy =
+type MemexActionApprovalPolicy =
   | MemexActionApprovalMode
   | Partial<Record<MemexActionSurface, MemexActionApprovalMode>>;
 
@@ -69,13 +70,13 @@ export type MemexActionId =
   | "billing.checkout"
   | "content.get";
 
-export type MemexActionBinding = {
+type MemexActionBinding = {
   [Surface in MemexActionSurface]: Record<Surface, string> &
     Partial<Record<Exclude<MemexActionSurface, Surface>, string>>;
 }[MemexActionSurface];
 
 /** Action IDs and input objects are shared by Ask, MCP, and REST. */
-export interface MemexActionApi {
+interface MemexActionApi {
   agentToolName: "execute_action";
   mcpToolName: MemexMcpExecutionToolName;
   rest: {
@@ -84,7 +85,7 @@ export interface MemexActionApi {
   };
 }
 
-export interface MemexActionSourceProjection {
+interface MemexActionSourceProjection {
   type: "agent_source_documents";
   sourcesField: "sources";
   annotationsField: "annotations";
@@ -129,7 +130,7 @@ export interface MemexActionDefinition {
 
 export type MemexMcpExecutionToolName = "read_action" | "write_action";
 
-export type MemexMcpGatewayId = "discover_actions" | MemexMcpExecutionToolName;
+type MemexMcpGatewayId = "discover_actions" | MemexMcpExecutionToolName;
 
 export interface MemexMcpGatewayDefinition {
   id: MemexMcpGatewayId;
@@ -181,4 +182,5 @@ export type ExecuteMemexActionOutput =
       actionId: MemexActionId;
       approval: unknown;
     };
-import type { ZodRawShape } from "zod";
+
+export { MEMEX_MCP_SERVER_INFO } from "./utils/mcp-server-info";

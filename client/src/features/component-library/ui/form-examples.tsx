@@ -1,7 +1,7 @@
 import { Fieldset, FieldsetLegend } from "../../core/ui/coss/fieldset.js";
 import { Alert, AlertDescription } from "../../core/ui/coss/alert.js";
 import { CircleCheckIcon, SearchIcon } from "lucide-react";
-import { useLogicState } from "../../core/logic/use-logic-state.js";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   Card,
   CardPanel,

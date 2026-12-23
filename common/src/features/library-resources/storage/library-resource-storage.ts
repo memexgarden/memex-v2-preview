@@ -4,9 +4,12 @@ import type {
   SetViewPublicInput,
   SetViewPublicOutput,
 } from "../types";
-import { mapLibraryResourceSnapshot } from "@app/common/utils/library-resource-snapshot";
-import type { Database, Json } from "@app/common/storage/database.types";
-import type { CommonStorageModuleDeps } from "../../../storage/types";
+import { mapLibraryResourceSnapshot } from "@app/common/features/core/utils/content/library-resource-snapshot";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
+import type { CommonStorageModuleDeps } from "../../core/database/types";
 
 type ListLibraryResourcesRpcReturn =
   Database["public"]["Functions"]["list_library_resources"]["Returns"];

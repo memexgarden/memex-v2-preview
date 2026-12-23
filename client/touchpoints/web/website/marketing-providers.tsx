@@ -1,9 +1,9 @@
 import type { FC, ReactNode } from "react";
 
-import { ThemeProvider } from "@/features/ui-theme/provider";
-import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
-import { OptionsContextProvider } from "@/options-script/context-provider";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
 import { SEOProvider } from "./features/page-head/ui/seo";
 import type { ResolvedSEOMeta } from "./features/page-head/ui/seo";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";

@@ -1,0 +1,217 @@
+import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import type { FetchRasterImage } from "../../images/services/types";
+import type { FacebookServiceInterface } from "../../facebook/types";
+import type { InstagramServiceInterface } from "../../instagram/types";
+import type { RedditServiceInterface } from "../../reddit/types";
+import type { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
+import type { AcquireSocialContent } from "../../social-content/types";
+import { wrapFacebookService } from "../../social-content/utils/facebook";
+import { wrapInstagramService } from "../../social-content/utils/instagram";
+import type { SocialContentProviderConfig } from "../../social-content/utils/provider-config";
+import { wrapRedditService } from "../../social-content/utils/reddit";
+import { wrapTiktokService } from "../../social-content/utils/tiktok";
+import { wrapTwitterService } from "../../social-content/utils/x";
+import type { TiktokServiceInterface } from "../../tiktok/types";
+import type { TwitterServiceInterface } from "../../twitter/types";
+import type {
+  YoutubeChannelServiceInterface,
+  YoutubeTranscriptServiceInterface,
+} from "../../youtube/types";
+import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
+import { getEnv } from "../utils/env";
+import { memoizeAsyncFactory } from "../utils/lazy";
+import {
+  getPositiveIntegerEnvValue,
+  resolveXApiConfig,
+} from "./backend-services-helpers";
+import { providerResponseTape } from "./provider-response-tape";
+
+function createSocialOutboundRequests(): SafeOutboundRequestService {
+  return new SafeOutboundRequestService((input, init) => fetch(input, init));
+}
+
+const fetchSocialRasterImage: FetchRasterImage = (sourceUrl, params) =>
+  fetchRemoteRasterImage(createSocialOutboundRequests(), sourceUrl, params);
+
+export function createYoutubeTranscriptService(
+  provider: SocialContentProviderService,
+): YoutubeTranscriptServiceInterface {
+  const getYoutubeTranscripts =
+    memoizeAsyncFactory<YoutubeTranscriptServiceInterface>(
+      async () => provider,
+    );
+  return {
+    fetchVideoInfo: async (videoId) =>
+      (await getYoutubeTranscripts()).fetchVideoInfo(videoId),
+    fetchTranscript: async (videoId, language) =>
+      (await getYoutubeTranscripts()).fetchTranscript(videoId, language),
+    fetchAudio: async (videoId) => {
+      const service = await getYoutubeTranscripts();
+      if (!service.fetchAudio) {
+        throw new Error(
+          "The configured social provider cannot fetch YouTube audio",
+        );
+      }
+      return service.fetchAudio(videoId);
+    },
+  };
+}
+
+export function createYoutubeChannelService(
+  provider: SocialContentProviderService,
+): YoutubeChannelServiceInterface {
+  const getYoutubeChannels = memoizeAsyncFactory(async () => provider);
+  return {
+    searchChannels: async (query) =>
+      (await getYoutubeChannels()).searchChannels(query),
+    fetchChannelInfo: async (channelId) =>
+      (await getYoutubeChannels()).fetchChannelInfo(channelId),
+    fetchChannelVideoPage: async (channelId, options) =>
+      (await getYoutubeChannels()).fetchChannelVideoPage!(channelId, options),
+    fetchChannelVideos: async (channelId, options) =>
+      (await getYoutubeChannels()).fetchChannelVideos(channelId, options),
+  };
+}
+
+export function createTwitterService(
+  provider: SocialContentProviderService,
+): TwitterServiceInterface {
+  const twitterRequestTimeoutMs = getPositiveIntegerEnvValue(
+    "TWITTER_REQUEST_TIMEOUT_MS",
+  );
+  const getTwitter = memoizeAsyncFactory(async () => {
+    const { TwitterService } =
+      await import("../../twitter/services/twitter-service.js");
+    return wrapTwitterService({
+      provider,
+      legacy: new TwitterService({
+        rapidApiKey: getEnv("RAPIDAPI_KEY"),
+        requestTimeoutMs: twitterRequestTimeoutMs,
+      }),
+      xApiBearerToken: resolveXApiConfig().bearerToken,
+    });
+  });
+  return {
+    fetchBroadcast: async (broadcastId) =>
+      (await getTwitter()).fetchBroadcast(broadcastId),
+    fetchTweet: async (tweetId, params) =>
+      (await getTwitter()).fetchTweet(tweetId, params),
+    fetchUserProfileByUsername: async (username, params) =>
+      (await getTwitter()).fetchUserProfileByUsername(username, params),
+    resolveTcoUrl: async (url) => (await getTwitter()).resolveTcoUrl(url),
+    fetchPublicXUserProfileByUsername: async (username, params) =>
+      (await getTwitter()).fetchPublicXUserProfileByUsername(username, params),
+    fetchPublicXUserProfileByUserId: async (userId, params) =>
+      (await getTwitter()).fetchPublicXUserProfileByUserId(userId, params),
+    fetchAuthenticatedUserProfile: async (params) =>
+      (await getTwitter()).fetchAuthenticatedUserProfile(params),
+    fetchRemoteImageAsset: async (sourceUrl) =>
+      (await getTwitter()).fetchRemoteImageAsset(sourceUrl),
+  };
+}
+
+export function createFacebookService(
+  acquire: AcquireSocialContent,
+): FacebookServiceInterface {
+  const getFacebook = memoizeAsyncFactory(async () => {
+    const { FacebookService } =
+      await import("../../facebook/services/facebook-service.js");
+    return wrapFacebookService({
+      acquire,
+      legacy: new FacebookService({ fetchRasterImage: fetchSocialRasterImage }),
+    });
+  });
+  return {
+    fetchPost: async (postUrl) => (await getFacebook()).fetchPost(postUrl),
+    fetchRemoteAsset: async (sourceUrl) =>
+      (await getFacebook()).fetchRemoteAsset(sourceUrl),
+  };
+}
+
+export function createInstagramService(
+  acquire: AcquireSocialContent,
+): InstagramServiceInterface {
+  const getInstagram = memoizeAsyncFactory(async () => {
+    const { InstagramService } =
+      await import("../../instagram/services/instagram-service.js");
+    return wrapInstagramService({
+      acquire,
+      legacy: new InstagramService({
+        fetchRasterImage: fetchSocialRasterImage,
+      }),
+    });
+  });
+  return {
+    fetchContent: async (contentUrl) =>
+      (await getInstagram()).fetchContent(contentUrl),
+    fetchProfile: async (username) =>
+      (await getInstagram()).fetchProfile(username),
+    fetchRemoteAsset: async (sourceUrl) =>
+      (await getInstagram()).fetchRemoteAsset(sourceUrl),
+  };
+}
+
+export function createTiktokService(
+  acquire: AcquireSocialContent,
+): TiktokServiceInterface {
+  const getTiktok = memoizeAsyncFactory(async () => {
+    const { TiktokService } =
+      await import("../../tiktok/services/tiktok-service.js");
+    return wrapTiktokService({
+      acquire,
+      legacy: new TiktokService({
+        outbound: createSocialOutboundRequests(),
+        fetchRasterImage: fetchSocialRasterImage,
+      }),
+    });
+  });
+  return {
+    fetchPostDetail: async (videoId) =>
+      (await getTiktok()).fetchPostDetail(videoId),
+    fetchRemoteAsset: async (sourceUrl) =>
+      (await getTiktok()).fetchRemoteAsset(sourceUrl),
+    fetchSubtitle: async (subtitleUrl) =>
+      (await getTiktok()).fetchSubtitle(subtitleUrl),
+  };
+}
+
+export function createRedditService({
+  acquire,
+  config,
+}: {
+  acquire: AcquireSocialContent;
+  config: SocialContentProviderConfig;
+}): RedditServiceInterface {
+  const getReddit = memoizeAsyncFactory(async () => {
+    const [
+      { RedditService },
+      { mapReddit3PostToEntity },
+      { mapSubredditAboutToEntity },
+    ] = await Promise.all([
+      import("../../reddit/services/reddit-service.js"),
+      import("../../reddit/utils/reddit-post-mapping.js"),
+      import("../../reddit/utils/subreddit-mapping.js"),
+    ]);
+    return wrapRedditService({
+      acquire,
+      config,
+      currentProviderMode: providerResponseTape.currentProviderMode,
+      legacy: new RedditService({ outbound: createSocialOutboundRequests() }),
+      mapReddit3PostToEntity,
+      mapSubredditAboutToEntity,
+    });
+  });
+  return {
+    fetchRedditPost: async (permalink) =>
+      (await getReddit()).fetchRedditPost(permalink),
+    fetchPostByUrl: async (postUrl) =>
+      (await getReddit()).fetchPostByUrl(postUrl),
+    fetchSubredditByName: async (name) =>
+      (await getReddit()).fetchSubredditByName(name),
+    resolveShareUrl: async (url) => (await getReddit()).resolveShareUrl(url),
+    fetchRemoteAsset: async (sourceUrl) =>
+      (await getReddit()).fetchRemoteAsset(sourceUrl),
+    resolveVideoAudioFileUrl: async (videoUrl) =>
+      (await getReddit()).resolveVideoAudioFileUrl(videoUrl),
+  };
+}

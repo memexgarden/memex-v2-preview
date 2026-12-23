@@ -1,0 +1,437 @@
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import {
+  isRegisteredStreamFunctionName,
+  isRegisteredUnaryFunctionName,
+} from "~/features/cloud-functions/utils/registry";
+import type {
+  RegisteredFunctionIOMap,
+  RegisteredStreamFunctionName,
+  RegisteredUnaryFunctionName,
+} from "~/features/cloud-functions/types";
+
+async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
+  name: Name,
+): Promise<
+  (
+    input: RegisteredFunctionIOMap[Name]["input"],
+    deps: FunctionHandlerDeps,
+  ) => Promise<RegisteredFunctionIOMap[Name]["output"]>
+> {
+  switch (name) {
+    case "agent-create-user": {
+      const module =
+        await import("../../entitlements/handlers/agent-create-user.js");
+      return module.agentCreateUser as never;
+    }
+    case "create-landing-demo-session": {
+      const module =
+        await import("../../auth/handlers/create-landing-demo-session.js");
+      return module.createLandingDemoSession as never;
+    }
+    case "initialize-user": {
+      const module = await import("../../auth/handlers/initialize-user.js");
+      return module.initializeUser as never;
+    }
+    case "transcribe-media": {
+      const module = await import("../../transcriptions/handlers/index.js");
+      return module.transcribeMedia as never;
+    }
+    case "process-voice-input": {
+      const module =
+        await import("../../voice-input/handlers/process-voice-input.js");
+      return module.processVoiceInputFunction as never;
+    }
+    case "mcp-server": {
+      const module = await import("../../mcp-server/handlers/index.js");
+      return module.mcpServer as never;
+    }
+    case "execute-action": {
+      const module =
+        await import("../../agent-actions/handlers/execute-action.js");
+      return module.executeAction as never;
+    }
+    case "fetch-tweet": {
+      const module = await import("../../twitter/handlers/fetch-tweet.js");
+      return module.fetchTweet as never;
+    }
+    case "fetch-favicon": {
+      const module = await import("../../favicon-fetcher/handlers/index.js");
+      return module.fetchFavicon as never;
+    }
+    case "fetch-youtube-transcript": {
+      const module = await import("../../youtube/handlers/fetch-transcript.js");
+      return module.fetchYoutubeTranscript as never;
+    }
+    case "analyze-image-content": {
+      const module =
+        await import("../../images/handlers/analyze-image-content.js");
+      return module.analyzeImageContent as never;
+    }
+    case "fetch-image-proxy": {
+      const module = await import("../../images/handlers/fetch-image-proxy.js");
+      return module.fetchImageProxy as never;
+    }
+    case "stripe-webhook":
+    case "revenuecat-webhook":
+    case "checkout":
+    case "open-checkout-link":
+    case "create-billing-portal":
+    case "get-saved-card":
+    case "get-available-plans":
+    case "get-current-billing-summary":
+    case "restore-ios-purchase":
+    case "sync-mobile-purchase":
+      return (
+        await import("../../core/live/load-billing-handler")
+      ).loadBillingHandler(name) as never;
+    case "connect-self-hosted-instance":
+    case "self-hosted-services":
+    case "get-content":
+    case "prices":
+      return (
+        await import("../../core/live/load-memex-services-handler")
+      ).loadMemexServicesHandler(name) as never;
+    case "get-available-tag-names": {
+      const module =
+        await import("../../page-interactions/handlers/get-available-tag-names.js");
+      return module.getAvailableTagNames as never;
+    }
+    case "search-named-entity-filter-options": {
+      const module =
+        await import("../../named-entities/handlers/search-named-entity-filter-options.js");
+      return module.searchNamedEntityFilterOptions as never;
+    }
+    case "complete-onboarding": {
+      const module =
+        await import("../../onboarding/handlers/complete-onboarding.js");
+      return module.completeOnboarding as never;
+    }
+    case "save-linked-in-post": {
+      const module =
+        await import("../../linkedIn/handlers/save-linked-post.js");
+      return module.saveLinkedInPost as never;
+    }
+    case "save-content-entity": {
+      const module =
+        await import("../../page-interactions/handlers/save-content-entity.js");
+      return module.saveContentEntityFunction as never;
+    }
+    case "save-content-by-url": {
+      const module =
+        await import("../../page-interactions/handlers/save-content-by-url.js");
+      return module.saveContentByUrl as never;
+    }
+    case "add-note-to-content": {
+      const module =
+        await import("../../page-interactions/handlers/add-note-to-content.js");
+      return module.addNoteToContent as never;
+    }
+    case "delete-content-entity": {
+      const module =
+        await import("../../page-interactions/handlers/delete-content-entity.js");
+      return module.deleteContentEntity as never;
+    }
+    case "save-user-library-entry": {
+      const module =
+        await import("../../page-interactions/handlers/save-user-library-entry.js");
+      return module.saveUserLibraryEntry as never;
+    }
+    case "set-annotation-private": {
+      const module =
+        await import("../../page-interactions/handlers/set-annotation-private.js");
+      return module.setAnnotationPrivate as never;
+    }
+    case "patch-content-entity-metadata": {
+      const module =
+        await import("../../page-interactions/handlers/patch-content-entity-metadata.js");
+      return module.patchContentEntityMetadata as never;
+    }
+    case "get-content-entities": {
+      const module =
+        await import("../../page-interactions/handlers/get-content-entities.js");
+      return module.getContentEntities as never;
+    }
+    case "get-agent-reference-context": {
+      const module =
+        await import("../../page-interactions/handlers/get-agent-reference-context.js");
+      return module.getAgentReferenceContext as never;
+    }
+    case "get-references-for-content-id": {
+      const module =
+        await import("../../page-interactions/handlers/get-content-references.js");
+      return module.getReferencesForContentId as never;
+    }
+    case "get-referenced-content-for-content-id": {
+      const module =
+        await import("../../page-interactions/handlers/get-content-references.js");
+      return module.getReferencedContentForContentId as never;
+    }
+    case "get-user-profiles-by-ids": {
+      const module =
+        await import("../../users/handlers/get-user-profiles-by-ids.js");
+      return module.getUserProfilesByIds as never;
+    }
+    case "get-current-user-settings": {
+      const module =
+        await import("../../settings/handlers/get-current-user-settings.js");
+      return module.getCurrentUserSettings as never;
+    }
+    case "update-user-profile": {
+      const module =
+        await import("../../users/handlers/update-user-profile.js");
+      return module.updateUserProfile as never;
+    }
+    case "sync-x-profile": {
+      const module = await import("../../users/handlers/sync-x-profile.js");
+      return module.syncXProfile as never;
+    }
+    case "unlink-x-profile": {
+      const module = await import("../../users/handlers/unlink-x-profile.js");
+      return module.unlinkXProfile as never;
+    }
+    case "upload-user-avatar": {
+      const module = await import("../../users/handlers/upload-user-avatar.js");
+      return module.uploadUserAvatar as never;
+    }
+    case "upload-user-banner": {
+      const module = await import("../../users/handlers/upload-user-banner.js");
+      return module.uploadUserBanner as never;
+    }
+    case "get-pdf-search-snippets": {
+      const module =
+        await import("../../page-interactions/handlers/get-pdf-search-snippets.js");
+      return module.getPdfSearchSnippets as never;
+    }
+    case "create-shared-search-scope":
+    case "ensure-shared-library-entry-link":
+    case "create-shared-library-entry-invite":
+    case "claim-shared-resource-invite":
+    case "resolve-shared-invite":
+    case "execute-shared-search":
+    case "get-shared-resource":
+    case "get-shared-search-scope":
+    case "list-shared-library-entry-links":
+    case "list-shared-note-sources-for-content":
+    case "list-shared-resource-grants":
+    case "list-shared-search-links":
+    case "list-visited-shared-search-links":
+    case "delete-shared-search-link":
+    case "delete-shared-library-entry-link":
+    case "delete-shared-resource-grant":
+    case "update-shared-search-link-metadata":
+    case "update-shared-library-entry-link-metadata":
+    case "update-shared-library-entry-link-permission":
+    case "delete-visited-shared-search-link":
+    case "update-visited-shared-search-link-alias":
+      return (await import("./load-sharing-handler")).loadSharingHandler(
+        name,
+      ) as never;
+    case "create-view":
+    case "update-view":
+    case "delete-view":
+    case "get-view":
+    case "join-view":
+    case "list-views":
+    case "share-view":
+    case "delete-shared-view-link":
+    case "execute-view-search":
+    case "add-content-to-view":
+    case "remove-content-from-view":
+      return (await import("./load-view-handler")).loadViewHandler(
+        name,
+      ) as never;
+    case "enrich-content": {
+      const module =
+        await import("../../content-enrichment/handlers/enrich-content.js");
+      return module.enrichContent as never;
+    }
+    case "enrich-kindle-clippings-books": {
+      const module =
+        await import("../../kindle-clippings/handlers/enrich-kindle-clippings-books.js");
+      return module.enrichKindleClippingsBooks as never;
+    }
+    case "process-twitter-mention": {
+      const module =
+        await import("../../twitter-bot/handlers/process-twitter-mention.js");
+      return module.processTwitterMention as never;
+    }
+    case "tiktok-enrich-content": {
+      const module =
+        await import("../../tiktok/handlers/enrich-tiktok-content.js");
+      return module.enrichTiktokContent as never;
+    }
+    case "prepare-image-upload": {
+      const module =
+        await import("../../images/handlers/prepare-image-upload.js");
+      return module.prepareImageUpload as never;
+    }
+    case "prepare-pdf-source-upload": {
+      const module =
+        await import("../../page-interactions/handlers/prepare-pdf-source-upload.js");
+      return module.preparePdfSourceUpload as never;
+    }
+    case "upload-image": {
+      const module = await import("../../images/handlers/upload-image.js");
+      return module.uploadImage as never;
+    }
+    case "index-content": {
+      const module = await import("../../search/handlers/index-content.js");
+      return module.indexContent as never;
+    }
+    case "auto-tag-content": {
+      const module =
+        await import("../../auto-tagging/handlers/auto-tag-content.js");
+      return module.autoTagContent as never;
+    }
+    case "list-auto-tagging-rules": {
+      const module =
+        await import("../../auto-tagging/handlers/auto-tagging-rules.js");
+      return module.listAutoTaggingRules as never;
+    }
+    case "create-auto-tagging-rule": {
+      const module =
+        await import("../../auto-tagging/handlers/auto-tagging-rules.js");
+      return module.createAutoTaggingRule as never;
+    }
+    case "get-auto-tagging-backfill-estimate": {
+      const module =
+        await import("../../auto-tagging/handlers/get-auto-tagging-backfill-estimate.js");
+      return module.getAutoTaggingBackfillEstimate as never;
+    }
+    case "enqueue-auto-tagging-backfill": {
+      const module =
+        await import("../../auto-tagging/handlers/enqueue-auto-tagging-backfill.js");
+      return module.enqueueAutoTaggingBackfill as never;
+    }
+    case "list-auto-tagging-backfill-queue": {
+      const module =
+        await import("../../auto-tagging/handlers/list-auto-tagging-backfill-queue.js");
+      return module.listAutoTaggingBackfillQueue as never;
+    }
+    case "sweep-auto-tagging-backfill": {
+      const module =
+        await import("../../auto-tagging/handlers/sweep-auto-tagging-backfill.js");
+      return module.sweepAutoTaggingBackfill as never;
+    }
+    case "process-pdf-embeddings": {
+      const module =
+        await import("../../search/handlers/process-pdf-embeddings.js");
+      return module.processPdfEmbeddings as never;
+    }
+    case "search": {
+      const module = await import("../../search/utils/search-workflow.js");
+      return module.searchContent as never;
+    }
+    case "search-content": {
+      const module = await import("../../search/handlers/search-content.js");
+      return module.searchContentApi as never;
+    }
+    case "llm-request-non-streaming-fn": {
+      const module = await import("../../ai-chat/handlers/chat.js");
+      return module.llmRequestNonStreaming as never;
+    }
+    case "get-model-credit-balance": {
+      const module = await import("../../ai-billing/handlers/model-billing.js");
+      return module.getModelCreditBalanceFunction as never;
+    }
+    case "get-model-credit-activity": {
+      const module = await import("../../ai-billing/handlers/model-billing.js");
+      return module.getModelCreditActivity as never;
+    }
+    case "set-openrouter-credential": {
+      const module = await import("../../ai-billing/handlers/model-billing.js");
+      return module.setOpenRouterCredential as never;
+    }
+    case "delete-openrouter-credential": {
+      const module = await import("../../ai-billing/handlers/model-billing.js");
+      return module.deleteOpenRouterCredential as never;
+    }
+    case "get-openrouter-credential-status": {
+      const module = await import("../../ai-billing/handlers/model-billing.js");
+      return module.getOpenRouterCredentialStatus as never;
+    }
+    case "manage-openrouter-key": {
+      const module =
+        await import("../../ai-chat/handlers/manage-openrouter-key.js");
+      return module.manageOpenRouterKey as never;
+    }
+    case "manage-x-sync": {
+      const module = await import("../../x-sync/handlers/index.js");
+      return module.manageXSync as never;
+    }
+    case "manage-x-developer-credentials": {
+      const module =
+        await import("../../twitter/handlers/manage-x-developer-credentials.js");
+      return module.manageXDeveloperCredentials as never;
+    }
+    case "manage-elevenlabs-key": {
+      const module =
+        await import("../../transcription/handlers/manage-elevenlabs-key.js");
+      return module.manageElevenLabsKey as never;
+    }
+    case "delete-user-account": {
+      const module = await import("../../users/handlers/delete-account.js");
+      return module.deleteUserAccount as never;
+    }
+    case "public-image": {
+      const module = await import("../../images/handlers/public-image.js");
+      return module.publicImage as never;
+    }
+  }
+
+  throw new Error(`No direct unary handler registered for function "${name}"`);
+}
+
+async function loadStreamHandler<Name extends RegisteredStreamFunctionName>(
+  name: Name,
+): Promise<
+  (
+    input: RegisteredFunctionIOMap[Name]["input"],
+    deps: FunctionHandlerDeps,
+  ) => Promise<Response>
+> {
+  switch (name) {
+    case "stream-search": {
+      const module = await import("../../search/handlers/stream-search.js");
+      return module.streamSearch as never;
+    }
+  }
+
+  throw new Error(`No direct stream handler registered for function "${name}"`);
+}
+
+export async function invokeDirectFunction<
+  Name extends RegisteredUnaryFunctionName,
+>(
+  name: Name,
+  input: RegisteredFunctionIOMap[Name]["input"],
+  deps: FunctionHandlerDeps,
+): Promise<RegisteredFunctionIOMap[Name]["output"]> {
+  if (!isRegisteredUnaryFunctionName(name)) {
+    throw new Error(
+      `Function "${name}" is not registered for direct unary invocation`,
+    );
+  }
+
+  const handler = await loadUnaryHandler(name);
+  return handler(input as never, deps) as Promise<
+    RegisteredFunctionIOMap[Name]["output"]
+  >;
+}
+
+export async function invokeDirectStreamFunction<
+  Name extends RegisteredStreamFunctionName,
+>(
+  name: Name,
+  input: RegisteredFunctionIOMap[Name]["input"],
+  deps: FunctionHandlerDeps,
+): Promise<Response> {
+  if (!isRegisteredStreamFunctionName(name)) {
+    throw new Error(
+      `Function "${name}" is not registered for direct stream invocation`,
+    );
+  }
+
+  const handler = await loadStreamHandler(name);
+  return handler(input as never, deps);
+}

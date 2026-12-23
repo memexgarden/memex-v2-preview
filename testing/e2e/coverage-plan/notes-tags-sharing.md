@@ -1,22 +1,21 @@
 # Coverage plan: notes, editor, tagging and sharing
 
-Area owner: mapping subagent, Dec 2026 test round. Read-only map; no tests
-written. Scope folders (`client/src/features/`): `annotations`, `editor`,
-`editor-copy`, `clipboard`, `emoji-picker`, `tag-picker`, `manage-tags`,
-`auto-tagging`, `sharing`, `cancellation`.
+Area owner: mapping subagent, Dec 2026 test round. Read-only map, no tests.
+Scope folders (`client/src/features/`): `annotations`, `editor`, `editor-copy`,
+`clipboard`, `emoji-picker`, `tag-picker`, `manage-tags`, `auto-tagging`,
+`sharing`, `cancellation`.
 
-Cross-folder note: most note and highlight UI lives outside `annotations/`.
-The sidebar notes list is `client/src/features/notes-list/`, the selection
-tooltip is `client/src/features/in-page-ui/ui/highlighting-tooltip/`, the
-YouTube buttons are `client/src/features/in-page-ui/ui/youtube-injections/`,
-the view share dialog is in `client/src/features/views/ui/index.tsx`, and the
-chat share button is in `client/src/features/agent-chat/ui/index.tsx`. The
-workflows below are listed under the feature they belong to by intent
-(`annotations`, `sharing`); the coordinator should deduplicate against the
-`notes-list`, `in-page-ui`, `views` and `agent-chat` plans and pick one owner
-per workflow in `black-box-coverage.json`.
+Cross-folder note: most note and highlight UI lives outside `annotations/`, in
+`client/src/features/`: the sidebar notes list (`notes-list/`), the selection
+tooltip (`in-page-ui/ui/highlighting-tooltip/`), the YouTube buttons
+(`in-page-ui/ui/youtube-injections/`), the view share dialog
+(`views/ui/index.tsx`) and the chat share button (`ai-chat/ui/index.tsx`).
+The workflows below are under the feature of their intent (`annotations`,
+`sharing`). The coordinator removes duplicates with the `notes-list`,
+`in-page-ui`, `views` and `agent-chat` plans and picks one owner per workflow in
+`black-box-coverage.json`.
 
-Shared persistence facts used in Acceptance lines:
+Persistence facts for the Acceptance lines:
 
 - Notes and highlights are written by the SQL function
   `save_annotation_with_relationships` (baseline migration
@@ -24,11 +23,9 @@ Shared persistence facts used in Acceptance lines:
   `content_entities` (the annotation and its new selector entities),
   `user_content_entities`, `content_entities_relationships` (annotation →
   page / selector / references) and `user_content_entity_tags`.
-  Client entry: `saveNoteToPage` in
-  `client/src/features/global-ui-state/ui/base-logic.ts:9409`; delete:
-  `deleteAnnotation` (`base-logic.ts:9905`) → background
-  `pageInteractions.deleteAnnotation`
-  (`client/src/features/page-interactions/background/index.ts:2449`).
+  Client entry: `saveNoteToPage` of `BaseGlobalUILogic`; delete: its
+  `deleteAnnotation` → background `pageInteractions.deleteAnnotation`
+  (`PageInteractionsBackgroundLogic`).
 - Note privacy: SQL function `set_annotation_private`.
 - Tags and tag folders: `user_tags`; tag ↔ content: `user_content_entity_tags`.
 - Auto-tag rules: `user_auto_tagging_rules`; queued "apply to existing items"
@@ -39,7 +36,7 @@ Shared persistence facts used in Acceptance lines:
   `set_view_public` inserts/deletes a `shared_resources` row
   (`baseline.sql:30708`).
 - Tag picker favourites / last-used list: browser storage only
-  (`client/src/features/tag-picker/storage/preferences.ts`), not the database.
+  (`tag-picker/storage/preferences.ts`).
 
 Surfaces abbreviations: **web** = web app (dashboard `/`, reader `/read/*`,
 views `/views/*`, invite `/invite`), **ext** = Chrome extension in-page UI and
@@ -51,7 +48,7 @@ sidebar on a real webpage, **mobile** = Expo shell around the web app.
 
 Surfaces: ext (selection tooltip + sidebar notes on any webpage, YouTube
 buttons), web (reader `/read/*` mounts the same in-page UI through
-`client/src/features/content-viewer/backends/web/renderer.tsx`; dashboard
+`client/src/features/content-viewer/ui/web-renderer.tsx`; dashboard
 note result cards; `/note/:noteId` route in
 `client/touchpoints/web/app-routes.tsx:1249`), mobile (in-app browser sidebar
 uses the same notes list via `client/src/features/mobile-sidebar-page/`).
@@ -261,7 +258,7 @@ plugin `annotations/global-logic-plugin/index.ts` (`addHighlight`,
   screenshot selector + stored image object (object storage key present).
   The AI description of the frame is optional and needs credits.
 - Cases: main; description generation failure shows recovery
-  (`editor/youtube-screenshot-recovery.ts`).
+  (`utils/youtube-screenshot-recovery.ts`).
 - Layer: black-box E2E (ext); description path: provider adapter replay.
 - Real data needed: real YouTube video; network; AI description needs an AI
   provider.
@@ -330,7 +327,7 @@ Spec: `client/src/features/editor/SPEC.md`.
 ### Workflow: mention-content-reference
 
 - Intent: link another saved item inside a note.
-- Entry point(s): type `@` in a note (`editor/suggestion-extensions.ts:23`),
+- Entry point(s): type `@` in a note (`utils/suggestion-extensions.ts:23`),
   sidebar "Add reference" / "Find a reference" (`notes-list/ui/index.tsx`).
 - Starting state: two real saved pages (fixture).
 - Steps: type `@` + part of page B's title → pick result → save → reload →
@@ -351,7 +348,7 @@ Spec: `client/src/features/editor/SPEC.md`.
 ### Workflow: tag-reference-in-note
 
 - Intent: tag a note or reference a tag inline.
-- Entry point(s): type `#` (`editor/suggestion-extensions.ts:78`), sidebar
+- Entry point(s): type `#` (`utils/suggestion-extensions.ts:78`), sidebar
   tooltip "Reference tags to include all content tagged with them"
   (`notes-list/ui/index.tsx`).
 - Starting state: existing tag "X" with tagged content (fixture).
@@ -367,8 +364,8 @@ Spec: `client/src/features/editor/SPEC.md`.
 ### Workflow: paste-or-drop-image-in-note
 
 - Intent: add an image to a note.
-- Entry point(s): paste/drop into editor (`editor/dropped-image-utils.ts`,
-  `editor/services/dropped-image.ts`, `editor/drag-image-utils.ts`).
+- Entry point(s): paste/drop into editor (`utils/dropped-image-utils.ts`,
+  `editor/services/dropped-image.ts`, `utils/drag-image-utils.ts`).
 - Starting state: saved real page; a real image file (public-domain image
   downloaded once and stored with provenance).
 - Steps: drop the image → save → reload.
@@ -385,11 +382,11 @@ Spec: `client/src/features/editor/SPEC.md`.
 
 - Intent: format note text (lists, bold, links, maths).
 - Entry point(s): Markdown shortcuts in TipTap editor (`editor/index.tsx`,
-  `editor/document-extensions.ts`).
+  `utils/document-extensions.ts`).
 - Starting state: saved page.
 - Steps: type `- item`, `**bold**`, save, reload.
 - Acceptance: formatting kept after reload; static read-only rendering in
-  search results matches (`editor/static-document.ts`, regression
+  search results matches (`utils/static-document.ts`, regression
   `1b6db3433`).
 - Cases: list, bold, link, inline maths.
 - Layer: UI Logic integration for serialization
@@ -404,7 +401,7 @@ Spec: `client/src/features/editor/SPEC.md`.
 ## editor-copy (client/src/features/editor-copy)
 
 Surfaces: web/ext/mobile — only inside Ask/agent chat message actions
-(`EditorCopyButton` used in `agent-chat/ui/index.tsx:2786`).
+(`EditorCopyButton` used in `ai-chat/ui/index.tsx:2786`).
 Stability: stable (4 commits, cosmetic).
 
 ### Workflow: copy-chat-message-formats
@@ -434,7 +431,7 @@ Stability: not-applicable (a browser clipboard Service with a fake for
 tests; exercised by export-notes-to-clipboard, copy share links and
 copy-chat-message-formats).
 
-## cancellation (client/src/features/cancellation)
+## cancellation (common/src/features/cancellation)
 
 Surfaces: none of its own.
 Stability: not-applicable (`latest-request.ts`, one `LatestRequest` helper that
@@ -443,7 +440,7 @@ newer one — belongs in UI Logic integration of its users, e.g. the
 auto-tagging library scan count `auto-tagging/ui/auto-tagging-manager-logic.ts`
 `countFullLibraryScanItems`).
 
-## emoji-picker (client/src/features/emoji-picker)
+## emoji-picker (client core/ui/components/lazy-emoji-picker)
 
 Surfaces: web/ext — inside the views editor ("favicon" emoji,
 `views/ui/index.tsx:975`) and prompt templates.
@@ -465,7 +462,7 @@ regression candidates). Persistence goes through
 `tag-picker/logic-plugin/index.ts` (`addTagForContentEntity`,
 `removeTagForContentEntity`, `createTagOrFolder`, `renameTagOrFolder`,
 `deleteTagOrFolder`, `moveTagOrFolder`) and folders through
-`tag-picker/background/index.ts`.
+`TagPickerBackgroundLogic`.
 
 ### Workflow: add-and-remove-tag-on-item
 
@@ -530,7 +527,7 @@ regression candidates). Persistence goes through
   `user_tags.id`, new name; relationships unchanged.
 - Cases: rename; rename to existing name (refused, message); empty (refused);
   Escape cancels; protected tag (X "Like", "Bookmark", … from
-  `common/src/features/page-interactions/constants.ts:3`) offers no Edit.
+  `common/src/features/content-tags/types.ts`) offers no Edit.
 - Layer: black-box E2E (web).
 - Real data needed: none beyond a real page.
 - Blockers: protected-tag case needs a fixture that creates an X special tag
@@ -663,7 +660,7 @@ Server: `server/src/features/auto-tagging/` (`functions/auto-tagging-rules.ts`,
 `get-auto-tagging-backfill-estimate.ts`, `enqueue-auto-tagging-backfill.ts`,
 `list-auto-tagging-backfill-queue.ts`, `auto-tag-content.ts`). New saves are
 scheduled by `server/src/features/page-interactions/utils/schedule-auto-tag-content-invocation.ts`
-and keywords match whole words in order, in-process (`logic/keyword-match.ts`).
+and keywords match whole words in order, in-process (`utils/keyword-match.ts`).
 "Apply to full library" shows "Scans N items" (library size) and queues each
 untagged item that type and tag conditions allow; only matches get tagged.
 Condition types: contentType, tag, keyword, aiPrompt,
@@ -743,7 +740,7 @@ subscription).
   expected. Persisted: condition expression unchanged after round trip.
 - Cases: group, not, tag, contentType each once.
 - Layer: backend entry for evaluation semantics
-  (`server/src/features/auto-tagging/logic/index.ts`); UI Logic integration
+  (`server/src/features/auto-tagging/logic/auto-tagging-logic.ts`); UI Logic integration
   for designer round trip; black-box only one compound save + reopen.
 - Real data needed: real items.
 - Blockers: none.
@@ -789,13 +786,13 @@ menu "Share" `views/ui/view-options-list.tsx:477`), search share
 container), page-notes share ("Share my Notes" / "Share"
 `notes-list/ui/index.tsx`, `notes-list/share-logic.ts`), single note
 "Share Note" (`search/ui/result-cards/index.tsx:2877`), chat thread "Share
-thread" (`agent-chat/ui/index.tsx:1993`), recipient routes `/invite`
+thread" (`ai-chat/ui/index.tsx:1993`), recipient routes `/invite`
 (`sharing/ui/shared-invite-route.tsx`), shared read/ask/views paths parsed by
-`common/src/features/sharing/shared-link-url.ts`, shared resource page with
+`common/src/features/core/utils/content/shared-link-url.ts`, shared resource page with
 "visited shared links" (`sharing/ui/shared-resource-page.tsx`,
 `visited-shared-links-section.tsx`); ext — sidebar notes share; mobile — same
 web routes.
-Server: `server/src/features/sharing/functions/*` (create/ensure link,
+Server: `server/src/features/sharing/handlers/*` (create/ensure link,
 invite, claim, resolve, list/delete grants and links, visited links).
 Stability: stable (8 client commits, cosmetic; server hardened in
 `5eab6564e`). Keyless view access moved into the share dialog with the public
@@ -939,14 +936,14 @@ on the branch under test).
   "No public links created yet."
 - Layer: black-box E2E (web, two contexts).
 - Real data needed: real pages; search index (Qdrant) for executing the
-  shared search (`server/src/features/sharing/functions/execute-shared-search.ts`).
+  shared search (`server/src/features/sharing/handlers/execute-shared-search.ts`).
 - Blockers: Qdrant in namespace.
 - Priority: P1
 
 ### Workflow: share-chat-thread
 
 - Intent: share an Ask/chat thread.
-- Entry point(s): chat "Share thread" (`agent-chat/ui/index.tsx:1993`) →
+- Entry point(s): chat "Share thread" (`ai-chat/ui/index.tsx:1993`) →
   `sharing/ui/chat-thread-share-modal.tsx`.
 - Starting state: an existing thread (seeded from a real captured run).
 - Steps: share → recipient opens the shared ask path.
@@ -974,102 +971,7 @@ on the branch under test).
 
 ## black-box-coverage.json fragment
 
-```json
-{
-  "features": {
-    "annotations": {
-      "workflows": {
-        "highlight-selection": { "status": "planned" },
-        "annotate-selection": { "status": "planned" },
-        "add-page-note": { "status": "planned" },
-        "edit-note": { "status": "planned" },
-        "delete-note": { "status": "planned" },
-        "delete-highlight-and-undo": { "status": "planned" },
-        "change-highlight-color": { "status": "planned" },
-        "set-note-privacy": { "status": "planned" },
-        "youtube-timestamp-note": { "status": "planned" },
-        "youtube-snapshot-note": { "status": "planned" },
-        "pdf-area-screenshot-note": { "status": "planned" },
-        "export-notes-to-clipboard": { "status": "planned" },
-        "open-note-route": { "status": "planned" }
-      }
-    },
-    "editor": {
-      "workflows": {
-        "mention-content-reference": { "status": "planned" },
-        "tag-reference-in-note": { "status": "planned" },
-        "paste-or-drop-image-in-note": { "status": "planned" }
-      }
-    },
-    "editor-copy": {
-      "workflows": {
-        "copy-chat-message-formats": { "status": "planned" }
-      }
-    },
-    "clipboard": {
-      "status": "not-applicable",
-      "reason": "Browser clipboard Service with no UI; exercised by note export, share-link copy and chat copy workflows."
-    },
-    "cancellation": {
-      "status": "not-applicable",
-      "reason": "One LatestRequest helper that aborts superseded requests; no UI. Covered by UI Logic integration of its users."
-    },
-    "emoji-picker": {
-      "status": "not-applicable",
-      "reason": "Wrapper around the frimousse picker; its only user outcome, the view icon, is a views workflow."
-    },
-    "tag-picker": {
-      "workflows": {
-        "add-and-remove-tag-on-item": { "status": "planned" },
-        "create-tag-from-picker": { "status": "planned" },
-        "search-tags-in-picker": { "status": "planned" },
-        "rename-tag-in-picker": { "status": "planned" },
-        "delete-tag-in-picker": { "status": "planned" },
-        "organize-tags-in-folders": { "status": "planned" },
-        "bulk-tag-selected-items": { "status": "planned" }
-      }
-    },
-    "manage-tags": {
-      "workflows": {
-        "create-tag-in-manager": { "status": "planned" },
-        "rename-tag-in-manager": { "status": "planned" },
-        "delete-tag-in-manager": { "status": "planned" }
-      }
-    },
-    "auto-tagging": {
-      "workflows": {
-        "create-keyword-rule-for-future-saves": { "status": "planned" },
-        "apply-rule-to-existing-items": { "status": "planned" },
-        "edit-enable-disable-delete-rule": { "status": "planned" },
-        "compound-rule-conditions": { "status": "planned" },
-        "ai-prompt-rule": {
-          "status": "unstable",
-          "issue": "TBD",
-          "note": "Refusal path without an AI subscription is testable now; the success path needs a connected provider subscription or a replay-level test."
-        }
-      }
-    },
-    "sharing": {
-      "workflows": {
-        "share-view-link": { "status": "planned" },
-        "revoke-view-link": { "status": "planned" },
-        "keyless-view-access": { "status": "planned" },
-        "share-page-notes": { "status": "planned" },
-        "claim-invite-link": { "status": "planned" },
-        "manage-visited-shared-links": { "status": "planned" },
-        "share-search-link": { "status": "planned" },
-        "share-chat-thread": { "status": "planned" },
-        "share-single-note": { "status": "planned" }
-      }
-    }
-  }
-}
-```
-
-Not in the manifest (no black-box test planned; lower layer instead):
-`filter-notes-sources` (UI Logic), `rich-text-formatting` (UI Logic
-serialization + smoke inside add-page-note), `auto-tagging-help-chat` (needs
-AI; error path folded into ai-prompt-rule).
+Moved to [notes-tags-sharing-black-box-fragment.md](./notes-tags-sharing-black-box-fragment.md).
 
 ## Shared page objects and fixtures needed
 

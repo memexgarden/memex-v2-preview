@@ -1,61 +1,27 @@
-import type { App } from "@/features/core/types";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import noteIconSvg from "@/files/icons/note.svg?raw";
 import { Button } from "@/features/core/ui/coss/button";
 import { Avatar } from "@/features/core/ui/components/user-profile-identity";
 import { createRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
-import { ThemeProvider } from "@/features/ui-theme/provider";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type { ComponentType } from "react";
 import type { ProfileCardTriggerProps } from "@/features/profile-card/types";
 import { useResolvedImageCandidate } from "@/features/image-support/ui/use-resolved-image-candidate";
-import {
-  ExtUIContextProvider,
-  type ExtUIContextProviderProps,
-} from "@/ui-scripts/context-provider";
-import { CommentIcon } from "@/features/icons";
+import { ExtUIContextProvider } from "@/features/core/live/ui/context-provider";
+import { CommentIcon } from "@/features/icons/ui";
+import type {
+  HighlightHoverUser,
+  HighlightUserBubbleContext,
+  HighlightUserBubblesMountParams,
+} from "../types";
 
-export type HighlightHoverUser = {
-  id: string;
-  name?: string | null;
-  annotationId?: string;
-  hasAnnotationNote?: boolean;
-};
-export type HighlightUserBubbleContext = Pick<
-  ExtUIContextProviderProps,
-  "services" | "bgModules" | "events" | "globalLogic" | "globalState"
-> &
-  // The bubbles do not read the capabilities, but the UI context needs
-  // them; a host without the full app UI gives none and gets the static
-  // avatars.
-  Pick<Partial<ExtUIContextProviderProps>, "shadowRoot" | "uiCapabilities"> & {
-    app: App;
-  };
-export const getHighlightUserAvatarFallbackColor = (userId: string): string => {
-  void userId;
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue("--muted")
-    .trim();
-};
-export const getHighlightUserAvatarFallbackTextColor = (
-  userId: string,
-): string => {
-  void userId;
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue("--foreground")
-    .trim();
-};
 const getUserAvatarInitial = (user: HighlightHoverUser): string =>
   user.name?.trim().split(/\s+/)[0]?.charAt(0).toUpperCase() || "?";
-export type HighlightUserBubblesMountParams = {
-  container: HTMLElement;
-  users: HighlightHoverUser[];
-  context?: HighlightUserBubbleContext;
-};
 
 export function mountHighlightUserBubbles(
   params: HighlightUserBubblesMountParams & {

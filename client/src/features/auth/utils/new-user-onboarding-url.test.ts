@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { getNewUserLandingUrl } from "./new-user-onboarding-url";
 
 // The onboarding record a new account has after the questionnaire, as

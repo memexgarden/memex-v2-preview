@@ -164,6 +164,8 @@ export const COMPONENT_SPECS = {
       "client/touchpoints/mobile/package.json",
       "client/touchpoints/sdk/package.json",
       "client/touchpoints/self-hosting/runtime-dependencies/package.json",
+      "server/services/cloudflare/edge-router/package.json",
+      "server/services/cloudflare/web-static-assets/package.json",
       "server/services/railway/provider-runtime/package.json",
       "server/services/railway/auth/package.json",
       "server/services/railway/auth/pnpm-lock.yaml",

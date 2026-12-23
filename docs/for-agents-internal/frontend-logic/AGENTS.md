@@ -84,7 +84,7 @@ Logic. A kept effect has the comment on the line directly above it, for example
 several branches or more than three statements) belongs in a Logic method, and
 the JSX calls `logic.method(args)` (lint rule `memex-logic/no-render-scope-logic`).
 
-Mount `FrontendAppProvider` with the Memex App from `client/src/features/app-runtime/`.
+Mount `FrontendAppProvider` with the Memex App from `client/src/features/core/live/`.
 Expo native screens use `useNativeLogic` beneath `NativeLogicProvider`; Expo DOM
 components use frontend ownership. Use project cancellation helpers in
 `common/src/features/cancellation/` and `LogicWithRPC` for RPC Logics.

@@ -1,5 +1,8 @@
 import type { Virtualizer } from "@tanstack/react-virtual";
-import type { MeasuredGridItemHeight, SearchResultsVirtualItem } from "./index";
+import type {
+  MeasuredGridItemHeight,
+  SearchResultsVirtualItem,
+} from "./search-result-types";
 import {
   observeVirtualItemHeightOnce,
   type SearchResultsVirtualLayoutParams,

@@ -1,21 +1,21 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { DrawerMenu, DrawerMenuGroup } from "@/features/core/ui/coss/drawer";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
-import Icon from "@/features/icons/icon";
-import { ThemePreferenceSwitch } from "@/features/ui-theme/ui/theme-preference-switch";
+import Icon from "@/features/core/ui/components/icon";
+import { ThemePreferenceSwitch } from "@/features/core/ui/components/theme-preference-switch";
 import type { FC } from "react";
 import {
   getFeaturebaseFeedbackUrl,
   getFeaturebaseHelpUrl,
 } from "@/features/help/utils/featurebase-url";
-import { getHostedMemexUrl } from "@/utils/memex-url-utils";
+import { getHostedMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import {
   MemexMenuOverlayLogic,
   type MemexMenuOverlayView,
 } from "./memex-menu-overlay-logic";
 import {
-  AddCreditsView,
   CreditsLine,
   DOWNLOAD_LINKS,
   MemexHelpView,
@@ -29,7 +29,7 @@ import {
   LogOutIcon,
   MessagesSquareIcon,
   SettingsIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export interface MemexMenuContentProps extends MemexMenuProps {
   onViewChange?: (view: MemexMenuOverlayView) => void;
@@ -49,6 +49,7 @@ export const MemexMenuContent: FC<MemexMenuContentProps> = ({
   onLogout,
   onViewChange,
 }) => {
+  const { entitlements } = useUICapabilities();
   const { logic, state } = useLogic({
     LogicClass: MemexMenuOverlayLogic,
     deps: {
@@ -57,7 +58,9 @@ export const MemexMenuContent: FC<MemexMenuContentProps> = ({
     inputs: { openChatWithUsInHelpView: true, onClose, onViewChange },
   });
   if (state.view === "add-credits") {
-    return <AddCreditsView onBack={logic.showMenu} pinActionsToBottom />;
+    return (
+      <entitlements.AddCreditsView onBack={logic.showMenu} pinActionsToBottom />
+    );
   }
   if (state.view === "help" || state.view === "feedback") {
     return (

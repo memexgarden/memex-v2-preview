@@ -6,11 +6,11 @@ import {
 } from "react";
 import { useSearchResultHasNotes } from "./search-result-details";
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { OverlayButton } from "@/features/core/ui/project-registry/overlay-button/overlay-button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { ResultCardHoverOnlyControls } from "./hover-only-controls";
-import { CommentIcon, LockKeyholeIcon } from "@/features/icons";
+import { CommentIcon, LockKeyholeIcon } from "@/features/icons/ui";
 
 export type ResultCardNotesActionProps = {
   entityType: string;

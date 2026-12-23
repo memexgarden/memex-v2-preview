@@ -1,4 +1,4 @@
-import { getFunctionsUrl } from "@/setup/database-client";
+import { getFunctionsUrl } from "@/features/core/live/setup/database-client";
 import type { OAuthAuthorizationRequest } from "../services/oauth-relay-service";
 
 const OAUTH_AUTHORIZE_MODE = "oauth-authorize";

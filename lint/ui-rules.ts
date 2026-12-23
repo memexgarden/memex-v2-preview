@@ -26,7 +26,7 @@ const ICON_LIBRARIES: Record<string, string[]> = {
 function pageFile(context: RuleContext): FileDescription | null {
   const file = describeFile(context.filename ?? context.getFilename());
   return file?.workspace.endsWith("/client") &&
-    !file.isTest &&
+    !file.isTestFile &&
     !PARTS.test(file.inSrc)
     ? file
     : null;
@@ -278,7 +278,7 @@ export const cossTypography: Rule = {
     const file = describeFile(context.filename ?? context.getFilename());
     if (
       !file?.workspace.endsWith("/client") ||
-      file.isTest ||
+      file.isTestFile ||
       /^features\/core\/ui\/(coss|registry|project-registry)\//.test(file.inSrc)
     ) {
       return {};

@@ -1,18 +1,20 @@
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { TwitterProfileBioLink } from "@app/common/features/page-interactions/types";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
+import type {
+  TwitterProfileBioLink,
+  TweetContentEntity,
+} from "@app/common/features/page-interactions/types";
 
 import type {
   XDeveloperCredentialInput,
   XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
-import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../functions/types";
+} from "@app/common/features/twitter/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { XCredentialSetupLogic } from "./logic/x-credential-setup-logic";
 import type {
   TwitterVideoTranscriptInput,
   TwitterVideoTranscriptLogic,
 } from "./logic/twitter-video-transcript-logic";
-import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
+import type { TwitterContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
 export interface TwitterServiceInterface {
   fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast>;
@@ -64,7 +66,7 @@ export interface TwitterAuthenticatedUserProfile {
   profileBannerUrl?: string | null;
 }
 
-export type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
+export type { TwitterContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
 export type XOwnKeys = {
   // App-only token of the user's app; derived from the API key and secret
@@ -149,4 +151,13 @@ export interface ManageXDeveloperCredentialsOutput {
 export type TweetSaveData = {
   entity: TweetContentEntity;
   quotedTweetExternalId?: string;
+};
+
+export type LinkedPostOperations = {
+  syncSavedSocialPostTargets: (params: {
+    deps: FunctionHandlerDeps;
+    postId: string;
+    libraryId: string;
+    tweet?: Partial<TweetContentEntity>;
+  }) => Promise<void>;
 };

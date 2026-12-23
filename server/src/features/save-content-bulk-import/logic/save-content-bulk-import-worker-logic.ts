@@ -1,7 +1,8 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveContentBulkImportQueuedItem,
   SaveContentBulkImportWorkerServiceInterface,
-} from "../services/save-content-bulk-import-worker-service";
+} from "../services/types";
 
 export type SaveContentBulkImportDrainInput = {
   parentRequestId?: string;
@@ -17,7 +18,7 @@ export type SaveContentBulkImportDrainResult = {
   failed: number;
 };
 
-export interface SaveContentBulkImportWorkerStorage {
+interface SaveContentBulkImportWorkerStorage {
   listQueuedItems(input: {
     limit: number;
     parentRequestId?: string;
@@ -25,13 +26,18 @@ export interface SaveContentBulkImportWorkerStorage {
   }): Promise<SaveContentBulkImportQueuedItem[]>;
 }
 
-export class SaveContentBulkImportWorkerLogic {
-  constructor(
-    private readonly deps: {
-      storage: SaveContentBulkImportWorkerStorage;
-      service: SaveContentBulkImportWorkerServiceInterface;
-    },
-  ) {}
+type SaveContentBulkImportWorkerLogicDeps = {
+  storage: SaveContentBulkImportWorkerStorage;
+  service: SaveContentBulkImportWorkerServiceInterface;
+};
+
+export class SaveContentBulkImportWorkerLogic extends Logic<
+  SaveContentBulkImportWorkerLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentBulkImportWorkerLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async drain(
     input: SaveContentBulkImportDrainInput,

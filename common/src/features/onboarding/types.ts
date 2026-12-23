@@ -1,7 +1,7 @@
 import type { ShortcutActionId } from "../users/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 
-export type OnboardingPlatform = "desktop" | "mobile";
+type OnboardingPlatform = "desktop" | "mobile";
 export type OnboardingStatus = "in_progress" | "aborted";
 
 export type OnboardingFeature =
@@ -20,10 +20,10 @@ export type OnboardingContentType = Exclude<
   "selector" | "pinterest" | "substackPublication"
 >;
 
-export type OnboardingSavingTarget =
+type OnboardingSavingTarget =
   OnboardingContentType | "images" | "pdf" | "kindle-highlights";
 
-export type OnboardingIntegration =
+type OnboardingIntegration =
   "claude" | "n8n" | "obsidian" | "custom-api-mcp" | "openclaw" | "codex";
 
 export type OnboardingGoal =
@@ -75,12 +75,11 @@ export type OnboardingSubstepId =
   | "summarize-youtube"
   | "summarize-web";
 
-export type OnboardingJourneyStepId =
+type OnboardingJourneyStepId =
   OnboardingStepId | "onboarding_complete" | "pricing";
 
-export type OnboardingProgressId =
-  OnboardingJourneyStepId | OnboardingSubstepId;
-export type OnboardingOverlayProgressId = "overlay-paused";
+type OnboardingProgressId = OnboardingJourneyStepId | OnboardingSubstepId;
+type OnboardingOverlayProgressId = "overlay-paused";
 export type OnboardingPersistedProgressId =
   | OnboardingProgressId
   | OnboardingOverlayProgressId
@@ -101,12 +100,6 @@ export interface OnboardingPathDoc {
   status: OnboardingStatus;
   questionnaire: OnboardingQuestionnaire;
   progress: Partial<Record<OnboardingPersistedProgressId, string>>;
-}
-
-export interface OnboardingJourneyEntry {
-  stepId: OnboardingJourneyStepId;
-  title: string;
-  completedAt: string;
 }
 
 export interface OnboardingFlowStep {
@@ -217,3 +210,30 @@ export type OnboardingSummarizeEvent =
       kind: "summarize-thread-started";
       target: OnboardingContentType;
     };
+
+export const MOBILE_ONBOARDING_COMPLETE_MESSAGE_TYPE =
+  "MEMEX_MOBILE_ONBOARDING_COMPLETE";
+
+export interface MobileOnboardingCompleteBridgeRequest {
+  type: typeof MOBILE_ONBOARDING_COMPLETE_MESSAGE_TYPE;
+}
+
+export function parseMobileOnboardingCompleteBridgeRequest(
+  rawData: string,
+): MobileOnboardingCompleteBridgeRequest | null {
+  try {
+    const parsed = JSON.parse(rawData) as {
+      type?: string;
+    };
+
+    if (parsed.type !== MOBILE_ONBOARDING_COMPLETE_MESSAGE_TYPE) {
+      return null;
+    }
+
+    return {
+      type: parsed.type,
+    };
+  } catch {
+    return null;
+  }
+}

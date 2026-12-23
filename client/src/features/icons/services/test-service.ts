@@ -1,6 +1,6 @@
 import type { IconKeys } from "@/features/icons/types";
-import { ICON_EXT_PATH_REGISTRY } from "../constants";
-import type { IconsServiceInterface } from "./index";
+import { ICON_EXT_PATH_REGISTRY } from "../utils/constants";
+import type { IconsServiceInterface } from "./icons-service";
 
 export class TestIconsService implements IconsServiceInterface {
   private iconUrls: Partial<Record<IconKeys, string | null>> = {};

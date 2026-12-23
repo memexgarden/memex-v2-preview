@@ -1,14 +1,14 @@
 import { Suspense, type ComponentType } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import type { OptionsContextType } from "@/options-script/types";
-import { InPageSidebar } from "@/ui-scripts/ui-capabilities";
-import { MobileSidebarPageLogic, type MobileSidebarLayout } from "./logic";
-import type { MobileSidebarPageRuntime } from "../types";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { InPageSidebar } from "@/features/core/live/ui/ui-capabilities";
+import { MobileSidebarPageLogic } from "./logic";
+import type { MobileSidebarLayout, MobileSidebarPageRuntime } from "../types";
 
-export type { MobileSidebarLayout } from "./logic";
+export type { MobileSidebarLayout } from "../types";
 
 /**
  * The mobile sidebar view: the full sidebar as a panel that fills its

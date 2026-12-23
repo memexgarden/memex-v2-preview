@@ -1,6 +1,6 @@
 import type { Plugin } from "vite";
-import { ICON_EXT_PATH_REGISTRY } from "../../src/features/icons/constants";
-import { MOBILE_SIDEBAR_SHELL_ICON_KEYS } from "../../src/features/icons/mobile-sidebar-shell-icons";
+import { ICON_EXT_PATH_REGISTRY } from "../../src/features/icons/utils/constants";
+import { MOBILE_SIDEBAR_SHELL_ICON_KEYS } from "../../src/features/icons/utils/mobile-sidebar-shell-icons";
 import { buildInlinedPublicFilesMap } from "../plugins/shared-public-files";
 
 const MOBILE_SIDEBAR_INLINE_ICONS_MODULE_ID =

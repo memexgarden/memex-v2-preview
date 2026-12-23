@@ -7,7 +7,7 @@ import {
   APP_ENTRY_EXACT_PATHS,
   APP_ENTRY_ROUTE_PREFIX_PATHS,
   DASHBOARD_PATH,
-} from "../../client/src/features/app-entry-points/paths";
+} from "../../client/src/features/app-entry-points/utils/paths";
 import { createRequire } from "node:module";
 import { relative, resolve, sep } from "node:path";
 import {

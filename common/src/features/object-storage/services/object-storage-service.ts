@@ -3,112 +3,17 @@ import {
   STORAGE_PUBLIC_IMAGE_RENDER_PATH,
   STORAGE_PUBLIC_OBJECT_PATH,
 } from "../../self-hosting/types";
+import {
+  type ObjectStorageResult,
+  type ObjectStorageServiceInterface,
+  type ObjectStorageTransform,
+  type ObjectUpload,
+  ObjectStorageError,
+} from "../types";
 
 // Memex object storage: the storage gateway's HTTP API, which keeps objects in
 // an S3-compatible bucket. Results mirror the `{ data, error }` shape the
 // storage callers already handle.
-
-export type ObjectStorageTransform = {
-  width?: number;
-  height?: number;
-  resize?: "cover" | "contain" | "fill";
-  quality?: number;
-  format?: "origin";
-};
-
-export type ObjectStorageBody = ArrayBuffer | Blob | Uint8Array | string;
-
-type ObjectUpload = {
-  bucket: string;
-  path: string;
-  body: ObjectStorageBody;
-  contentType: string;
-  upsert?: boolean;
-  // Canonical PDFs have content-based paths, without the uploader's ID.
-  ownerUserId?: string;
-  pendingSourcePath?: string;
-};
-
-export class ObjectStorageError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = "ObjectStorageError";
-  }
-}
-
-// Signed uploads go directly from clients to the gateway. Only surface
-// known errors here, never a proxy's raw response or the signed URL.
-export function getUploadLimitError(
-  status: number,
-  body: string,
-): Error | null {
-  if (status !== 413) return null;
-  let response: unknown;
-  try {
-    response = JSON.parse(body);
-  } catch {
-    // A proxy can also reject a large request with an HTML response.
-    return null;
-  }
-  if (
-    response &&
-    typeof response === "object" &&
-    "code" in response &&
-    response.code === "StorageQuotaExceeded"
-  ) {
-    return new ObjectStorageError(
-      "This upload would exceed your storage limit. Free up space before uploading.",
-      status,
-      response.code,
-    );
-  }
-  return null;
-}
-
-export type ObjectStorageResult<T> =
-  { data: T; error: null } | { data: null; error: ObjectStorageError };
-
-export interface ObjectStorageServiceInterface {
-  upload(params: ObjectUpload): Promise<ObjectStorageResult<{ path: string }>>;
-  download(params: {
-    bucket: string;
-    path: string;
-    transform?: ObjectStorageTransform;
-  }): Promise<ObjectStorageResult<Blob>>;
-  remove(params: {
-    bucket: string;
-    paths: string[];
-  }): Promise<ObjectStorageResult<unknown[]>>;
-  move(params: {
-    bucket: string;
-    fromPath: string;
-    toPath: string;
-  }): Promise<ObjectStorageResult<{ message: string }>>;
-  createSignedUrl(params: {
-    bucket: string;
-    path: string;
-    expiresIn: number;
-  }): Promise<ObjectStorageResult<{ signedUrl: string }>>;
-  createSignedUploadUrl(params: {
-    bucket: string;
-    path: string;
-    upsert?: boolean;
-  }): Promise<
-    ObjectStorageResult<{ signedUrl: string; token: string; path: string }>
-  >;
-  getPublicUrl(params: {
-    bucket: string;
-    path: string;
-    transform?: ObjectStorageTransform;
-  }): string;
-  listBuckets(): Promise<
-    ObjectStorageResult<Array<{ id: string; name: string; public: boolean }>>
-  >;
-}
 
 const DEFAULT_CACHE_CONTROL = "max-age=3600";
 

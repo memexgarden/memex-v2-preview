@@ -1,9 +1,10 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PrepareImageUploadInput,
   PrepareImageUploadOutput,
-} from "@app/common/features/images/functions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type { ImagesStorageInterface } from "../storage";
+} from "@app/common/features/images/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import type { ImagesStorageInterface } from "../storage/types";
 
 const IMAGE_STORAGE_BUCKET = "images";
 
@@ -24,8 +25,17 @@ function assertSupportedImageMimeType(mimeType: string): void {
   throw new Error("Image uploads must be PNG, JPEG, GIF, or WebP files");
 }
 
-export class PrepareImageUploadLogic {
-  constructor(private readonly deps: { images: ImagesStorageInterface }) {}
+interface PrepareImageUploadLogicProps {
+  images: ImagesStorageInterface;
+}
+
+export class PrepareImageUploadLogic extends Logic<
+  PrepareImageUploadLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: PrepareImageUploadLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: PrepareImageUploadInput;

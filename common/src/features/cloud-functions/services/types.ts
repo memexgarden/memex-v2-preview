@@ -1,67 +1,27 @@
+import type { NamedEntitySearchEvidence } from "../../named-entities/types";
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
-} from "@app/common/features/favicons/backend/types";
-import type {
-  SearchNamedEntityFilterOptionsInput,
-  SearchNamedEntityFilterOptionsOutput,
-} from "@app/common/features/named-entities/types";
+} from "@app/common/features/favicons/types";
 import type {
   FetchTweetInput,
   FetchTweetOutput,
-} from "@app/common/features/twitter/backend/types";
+} from "@app/common/features/twitter/handlers/types";
 import type {
   AnalyzeImageContentInput,
   AnalyzeImageContentOutput,
   FetchImageProxyInput,
   FetchImageProxyOutput,
-  PrepareImageUploadInput,
-  PrepareImageUploadOutput,
-} from "@app/common/features/images/functions/types";
+} from "@app/common/features/images/types";
 import type {
   SaveLinkedInPostInput,
   SaveLinkedInPostOutput,
-} from "@app/common/features/linkedIn/backend/types";
+} from "@app/common/features/linkedIn/types";
 import type {
-  LegacyMigrationPreflight,
-  SelfServeMigrationConflict,
-  SelfServeMigrationStatus,
-} from "@app/common/features/user-data-migration/types";
-import type {
-  GetAvailableTagNamesOutput,
-  GetAgentReferenceContextInput,
-  GetAgentReferenceContextOutput,
-  GetContentEntitiesInput,
-  GetContentEntitiesOutput,
-  GetContentReferencesInput,
-  GetContentReferencesOutput,
-  GetPdfSearchSnippetsInput,
-  GetPdfSearchSnippetsOutput,
-  GetPdfViewerSourceInput,
-  GetPdfViewerSourceOutput,
-  PreparePdfSourceUploadInput,
-  PreparePdfSourceUploadOutput,
-  SaveContentBatchInput,
-  SaveContentBatchOutput,
   SaveContentFunctionInput,
   SaveContentFunctionOutput,
-  SaveContentInput,
-  SaveContentOutput,
   SaveContentProvider,
-  SaveContentReceiptOutput,
-  SaveContentByUrlInput,
-  SaveContentByUrlOutput,
-  AddNoteToContentInput,
-  AddNoteToContentOutput,
-  DeleteContentEntityInput,
-  DeleteContentEntityOutput,
-  PatchContentEntityMetadataInput,
-  PatchContentEntityMetadataOutput,
-  SaveUserLibraryEntryInput,
-  SaveUserLibraryEntryOutput,
-  SetAnnotationPrivateInput,
-  SetAnnotationPrivateOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   FetchTranscriptInput,
   FetchTranscriptOutput,
@@ -76,151 +36,44 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { PublicSharedAccessInput } from "@app/common/features/sharing/types";
-import type {
-  ResolveTwitterBotDashboardViewerInput,
-  ResolveTwitterBotDashboardViewerOutput,
-} from "@app/common/features/twitter-bot/dashboard-viewer-types";
-import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import type {
-  AgentCreateUserInput,
-  AgentCreateUserOutput,
-  AvailablePlansOutput,
-  CheckoutInput,
-  CheckoutOutput,
-  OpenCheckoutLinkInput,
-  OpenCheckoutLinkOutput,
-  CurrentBillingSummary,
-  RestoreIOSPurchaseOutput,
-  SyncMobilePurchaseOutput,
-} from "@app/common/features/entitlements/types";
-import type {
-  GetUserProfilesByIdsInput,
-  GetUserProfilesByIdsOutput,
-  GetCurrentUserSettingsInput,
-  GetCurrentUserSettingsOutput,
-  SyncXProfileInput,
-  SyncXProfileOutput,
-  UnlinkXProfileInput,
-  UnlinkXProfileOutput,
-  UpdateUserProfileInput,
-  UpdateUserProfileOutput,
-  UploadUserAvatarInput,
-  UploadUserAvatarOutput,
-  UploadUserBannerInput,
-  UploadUserBannerOutput,
-} from "@app/common/features/users/cloud-functions/types";
-import type { UserSettings } from "@app/common/features/users/types";
-import type {
-  CompleteOnboardingInput,
-  CompleteOnboardingOutput,
-} from "@app/common/features/onboarding/cloud-functions/types";
+import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 import type {
   AIChatNonStreamingOptions,
   OpenRouterMessage,
-  OpenRouterModelSummary,
 } from "@app/common/features/ai-chat/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import type {
-  CreateAutoTaggingRuleInput,
-  CreateAutoTaggingRuleOutput,
-  EnqueueAutoTaggingBackfillInput,
-  EnqueueAutoTaggingBackfillOutput,
-  GetAutoTaggingBackfillEstimateInput,
-  GetAutoTaggingBackfillEstimateOutput,
-  ListAutoTaggingRulesInput,
-  ListAutoTaggingRulesOutput,
-  ListAutoTaggingBackfillQueueInput,
-  ListAutoTaggingBackfillQueueOutput,
-  SweepAutoTaggingBackfillInput,
-  SweepAutoTaggingBackfillOutput,
-} from "@app/common/features/auto-tagging/types";
-import type {
-  ClaimSharedResourceInviteInput,
-  ClaimSharedResourceInviteOutput,
-  CreateSharedLibraryEntryInviteInput,
-  CreateSharedLibraryEntryInviteOutput,
-  EnsureSharedLibraryEntryLinkInput,
-  EnsureSharedLibraryEntryLinkOutput,
-  CreateSharedSearchScopeInput,
-  CreateSharedSearchScopeOutput,
-  DeleteSharedResourceGrantInput,
-  DeleteSharedResourceGrantOutput,
-  DeleteSharedLibraryEntryLinkInput,
-  DeleteSharedLibraryEntryLinkOutput,
-  DeleteSharedSearchLinkInput,
-  DeleteSharedSearchLinkOutput,
-  DeleteVisitedSharedSearchLinkInput,
-  DeleteVisitedSharedSearchLinkOutput,
-  UpdateSharedSearchLinkMetadataInput,
-  UpdateSharedSearchLinkMetadataOutput,
-  UpdateVisitedSharedSearchLinkAliasInput,
-  UpdateVisitedSharedSearchLinkAliasOutput,
-  ExecuteSharedSearchInput,
-  ExecuteSharedSearchOutput,
-  GetSharedResourceInput,
-  GetSharedResourceOutput,
-  GetSharedSearchScopeInput,
-  GetSharedSearchScopeOutput,
-  ListSharedLibraryEntryLinksInput,
-  ListSharedLibraryEntryLinksOutput,
-  ListSharedNoteSourcesForContentInput,
-  ListSharedNoteSourcesForContentOutput,
-  ListSharedResourceGrantsInput,
-  ListSharedResourceGrantsOutput,
-  ListSharedSearchLinksInput,
-  ListSharedSearchLinksOutput,
-  ListVisitedSharedSearchLinksInput,
-  ListVisitedSharedSearchLinksOutput,
-  ResolveSharedInviteInput,
-  ResolveSharedInviteOutput,
-  UpdateSharedLibraryEntryLinkMetadataInput,
-  UpdateSharedLibraryEntryLinkMetadataOutput,
-  UpdateSharedLibraryEntryLinkPermissionInput,
-  UpdateSharedLibraryEntryLinkPermissionOutput,
-} from "@app/common/features/sharing/types";
-import type {
-  AddContentToViewInput,
-  AddContentToViewOutput,
-  CreateViewInput,
-  CreateViewOutput,
-  DeleteViewInput,
-  DeleteViewOutput,
-  DeleteSharedViewLinkInput,
-  DeleteSharedViewLinkOutput,
-  ExecuteViewSearchInput,
-  ExecuteViewSearchOutput,
-  GetViewInput,
-  GetViewOutput,
-  JoinViewInput,
-  JoinViewOutput,
-  ListViewsInput,
-  ListViewsOutput,
-  RemoveContentFromViewInput,
-  RemoveContentFromViewOutput,
-  ShareViewInput,
-  ShareViewOutput,
-  UpdateViewInput,
-  UpdateViewOutput,
-} from "@app/common/features/views/types";
-import type {
-  EnrichKindleClippingsBooksInput,
-  EnrichKindleClippingsBooksOutput,
-} from "@app/common/features/kindle-clippings/types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { ViewExpression } from "@app/common/features/views/types";
 import type {
   SearchDateBasis,
   SearchQueryTextMatchMode,
   SearchServerTiming,
+  SearchPaginationWarning,
+  SearchQualityWarning,
+  SearchRewriteStatus,
+  SearchRewriteWarning,
 } from "@app/common/features/search/types";
+import type { AccountFunctionMap } from "../utils/account-function-map";
+import type { ContentFunctionMap } from "../utils/content-function-map";
 import type {
+  AnnotationSiblingSpecificityBoostDebug,
+  LexicalTermCoverageBoostDebug,
+  ParentChildGroupingDebug,
+  SearchRetrievalTimings,
+  SearchRewriteDebug,
+  SemanticAnchorEmbeddingsDebug,
+  SemanticAnchorRetrievalConfidence,
+  SemanticEmbeddingDebug,
+  UncertainRewriteRetrievalConfidence,
+} from "../utils/search-retrieval-debug";
+import type { SharingFunctionMap } from "../utils/sharing-function-map";
+
+export type {
   EmbeddingFailureReason,
   SearchPaginationWarning,
   SearchQualityWarning,
   SearchRewriteStatus,
   SearchRewriteWarning,
-} from "@app/common/features/search/search-warnings";
-
-export type * from "@app/common/features/search/search-warnings";
+} from "@app/common/features/search/types";
 
 export type SearchContentInput = PublicSharedAccessInput & {
   query?: string;
@@ -275,7 +128,7 @@ export type SearchContentInput = PublicSharedAccessInput & {
 };
 
 export type SearchRankingDebug = {
-  namedEntityEvidence?: import("../../named-entities/search-evidence").NamedEntitySearchEvidence[];
+  namedEntityEvidence?: NamedEntitySearchEvidence[];
   namedEntityScore?: number;
   namedEntityContribution?: number;
   ftsScore: number;
@@ -337,20 +190,8 @@ export type SearchRetrievalDebug = {
     semanticQueryText?: string;
     plannerApplied: boolean;
   };
-  semanticEmbedding: {
-    requested: boolean;
-    generated: boolean;
-    durationMs?: number;
-    failureReason?: "missing_semantic_query" | EmbeddingFailureReason;
-  };
-  semanticAnchorEmbeddings?: {
-    requested: boolean;
-    generated: boolean;
-    count: number;
-    texts: string[];
-    durationMs?: number;
-    failureReason?: EmbeddingFailureReason;
-  };
+  semanticEmbedding: SemanticEmbeddingDebug;
+  semanticAnchorEmbeddings?: SemanticAnchorEmbeddingsDebug;
   semanticAnchorEligibility?: {
     eligible: boolean;
     reason: SemanticAnchorEligibilityReason;
@@ -359,167 +200,13 @@ export type SearchRetrievalDebug = {
     version: string;
     suppressedReason?: "high_confidence_multi_concept";
   };
-  semanticAnchorRetrievalConfidence?: {
-    version: string;
-    maximumWeakTopWeightedAnchorEvidence: number;
-    decisionReason:
-      | "strong_top_anchor_evidence"
-      | "weak_top_anchor_evidence"
-      | "missing_ranking_evidence"
-      | "no_results";
-    outcome:
-      | "not_escalated"
-      | "escalated"
-      | "anchor_generation_failed"
-      | "anchor_retrieval_failed";
-    firstPass: {
-      resultCount: number;
-      topWeightedAnchorEvidence?: number;
-      topExactAnchorWeight?: number;
-      topExactPhraseWeight?: number;
-      topNormalizedFtsScore?: number;
-      durationMs?: number;
-    };
-    escalation?: {
-      embeddingDurationMs?: number;
-      retrievalDurationMs?: number;
-    };
-  };
-  parentChildGrouping?: {
-    mode: "disabled" | "shadow" | "enabled";
-    version: string;
-    evidenceBearingResultCount: number;
-    annotationEvidenceResultCount: number;
-    linkedPairCount: number;
-    evidenceComparedPairCount: number;
-    candidatePairCount: number;
-    pairs: Array<{
-      annotationResultId: string;
-      parentResultId: string;
-      keptResultId: string;
-      suppressedResultId?: string;
-    }>;
-  };
-  lexicalTermCoverageBoost?: {
-    source?: "post_retrieval" | "sql_pre_pagination";
-    queryTerms: string[];
-    applied: boolean;
-    preservedTopResultId?: string;
-    results: Array<{
-      resultId: string;
-      beforeRank: number;
-      afterRank: number;
-      coveredTerms: string[];
-      coverage: number;
-      documentCoverage?: number;
-      matchedEvidenceCoverage?: number;
-      adjustedRankScore: number;
-    }>;
-  };
-  annotationSiblingSpecificityBoost?: {
-    applied: boolean;
-    groups: Array<{
-      parentContentIds: string[];
-      beforeResultIds: string[];
-      afterResultIds: string[];
-    }>;
-  };
-  timings?: {
-    embeddingStrategy?:
-      | "separate_parallel"
-      | "combined_batch"
-      | "query_only"
-      | "retrieval_first_escalation";
-    basePreparationMs?: number;
-    rewritePreparationMs?: number;
-    deterministicPlanningMs?: number;
-    requestPreparationMs?: number;
-    embeddingPreparationMs?: number;
-    retrievalMs?: number;
-    resultHydrationMs?: number;
-    executionMs?: number;
-    rewriteGateFirstPassMs?: number;
-    rewriteGateEscalationPreparationMs?: number;
-    rewriteGateEscalationExecutionMs?: number;
-    postRetrievalRankingMs?: number;
-    pageHydrationMs?: number;
-    rerankMs?: number;
-    chunkContextMs?: number;
-    relatedEntityHydrationMs?: number;
-    responseAssemblyMs?: number;
-    pageReadyMs?: number;
-    sessionPersistenceMs?: number;
-    totalMs?: number;
-  };
-  searchRewrite?: {
-    status: SearchRewriteStatus;
-    warning?: SearchRewriteWarning;
-    originalQuery: string;
-    failureReason?: string;
-    decision?: {
-      mode: "always" | "shadow" | "selective";
-      version: string;
-      classification: "skip" | "rewrite" | "uncertain";
-      reason: string;
-      effectiveAction: "rewrite" | "skip";
-      explicitOverride?: boolean;
-      cacheHitPreventedSkip?: boolean;
-      retrievalFirst?: boolean;
-    };
-    cache?: {
-      status: "hit" | "miss" | "read_failed" | "write_failed";
-      key: string;
-      expiresAt?: string;
-    };
-    timings?: {
-      cacheReadMs?: number;
-      providerMs?: number;
-      rewriteMs?: number;
-      classificationMs?: number;
-      cacheWriteMs?: number;
-      normalizationMs?: number;
-      totalMs: number;
-    };
-    llmRewriteResult?: unknown;
-    normalizedRewriteResult?: unknown;
-    heuristicRewriteResult?: unknown;
-    jevClassification?: {
-      model: string;
-      source?: "openrouter" | "typesafe";
-      probabilities: {
-        queryIntent: Record<string, number>;
-        platform: Record<string, number>;
-        mediaKind: Record<string, number>;
-        contentTypes: Record<string, number>;
-      };
-    };
-    versions: Record<string, string | number>;
-  };
-  uncertainRewriteRetrievalConfidence?: {
-    version: string;
-    minimumStrongTermCoverage: number;
-    minimumStrongNormalizedFtsScore: number;
-    minimumStrongNormalizedVectorScore: number;
-    minimumCrossChannelFtsScore: number;
-    minimumCrossChannelVectorScore: number;
-    decisionReason:
-      | "strong_term_coverage"
-      | "strong_cross_channel_agreement"
-      | "weak_term_coverage"
-      | "weak_lexical_evidence"
-      | "weak_semantic_evidence"
-      | "missing_ranking_evidence"
-      | "no_results";
-    outcome: "not_escalated" | "escalated" | "rewrite_failed";
-    firstPass: {
-      resultCount: number;
-      queryTermCount: number;
-      topCoveredTermCount?: number;
-      topTermCoverage?: number;
-      topNormalizedFtsScore?: number;
-      topNormalizedVectorScore?: number;
-    };
-  };
+  semanticAnchorRetrievalConfidence?: SemanticAnchorRetrievalConfidence;
+  parentChildGrouping?: ParentChildGroupingDebug;
+  lexicalTermCoverageBoost?: LexicalTermCoverageBoostDebug;
+  annotationSiblingSpecificityBoost?: AnnotationSiblingSpecificityBoostDebug;
+  timings?: SearchRetrievalTimings;
+  searchRewrite?: SearchRewriteDebug;
+  uncertainRewriteRetrievalConfidence?: UncertainRewriteRetrievalConfidence;
   executedQuery: {
     text?: string;
     matchMode: SearchQueryTextMatchMode;
@@ -684,7 +371,7 @@ export type SearchChunkContext = {
 };
 
 export type SearchChunkMatchContext = SearchChunkContext & {
-  namedEntityEvidence?: import("../../named-entities/search-evidence").NamedEntitySearchEvidence[];
+  namedEntityEvidence?: NamedEntitySearchEvidence[];
   evidenceScore?: number;
   contributionScore?: number;
 };
@@ -851,226 +538,8 @@ export type CloudFunctionRequestHeaders = Record<string, string>;
 export type CloudFunctionRequestHeadersProvider = () =>
   CloudFunctionRequestHeaders | undefined;
 
-export interface CloudFunctionMap {
-  "fetch-tweet": { input: FetchTweetInput; output: FetchTweetOutput };
-  "fetch-favicon": { input: FetchFaviconInput; output: FetchFaviconOutput };
-  "fetch-youtube-transcript": {
-    input: FetchTranscriptInput;
-    output: FetchTranscriptOutput;
-  };
-  "save-content-entity": {
-    input: SaveContentFunctionInput;
-    output:
-      SaveContentOutput | SaveContentBatchOutput | SaveContentReceiptOutput;
-  };
-  "save-content-by-url": {
-    input: SaveContentByUrlInput;
-    output: SaveContentByUrlOutput;
-  };
-  "add-note-to-content": {
-    input: AddNoteToContentInput;
-    output: AddNoteToContentOutput;
-  };
-  "delete-content-entity": {
-    input: DeleteContentEntityInput;
-    output: DeleteContentEntityOutput;
-  };
-  "save-user-library-entry": {
-    input: SaveUserLibraryEntryInput;
-    output: SaveUserLibraryEntryOutput;
-  };
-  "set-annotation-private": {
-    input: SetAnnotationPrivateInput;
-    output: SetAnnotationPrivateOutput;
-  };
-  "patch-content-entity-metadata": {
-    input: PatchContentEntityMetadataInput;
-    output: PatchContentEntityMetadataOutput;
-  };
-  "prepare-pdf-source-upload": {
-    input: PreparePdfSourceUploadInput;
-    output: PreparePdfSourceUploadOutput;
-  };
-  "get-pdf-search-snippets": {
-    input: GetPdfSearchSnippetsInput;
-    output: GetPdfSearchSnippetsOutput;
-  };
-  "get-content-entities": {
-    input: GetContentEntitiesInput;
-    output: GetContentEntitiesOutput;
-  };
-  "get-agent-reference-context": {
-    input: GetAgentReferenceContextInput;
-    output: GetAgentReferenceContextOutput;
-  };
-  "get-references-for-content-id": {
-    input: GetContentReferencesInput;
-    output: GetContentReferencesOutput;
-  };
-  "get-referenced-content-for-content-id": {
-    input: GetContentReferencesInput;
-    output: GetContentReferencesOutput;
-  };
-  "get-user-profiles-by-ids": {
-    input: GetUserProfilesByIdsInput;
-    output: GetUserProfilesByIdsOutput;
-  };
-  "get-current-user-settings": {
-    input: GetCurrentUserSettingsInput;
-    output: GetCurrentUserSettingsOutput;
-  };
-  "update-user-profile": {
-    input: UpdateUserProfileInput;
-    output: UpdateUserProfileOutput;
-  };
-  "sync-x-profile": {
-    input: SyncXProfileInput;
-    output: SyncXProfileOutput;
-  };
-  "unlink-x-profile": {
-    input: UnlinkXProfileInput;
-    output: UnlinkXProfileOutput;
-  };
-  "upload-user-avatar": {
-    input: UploadUserAvatarInput;
-    output: UploadUserAvatarOutput;
-  };
-  "upload-user-banner": {
-    input: UploadUserBannerInput;
-    output: UploadUserBannerOutput;
-  };
-  "get-pdf-viewer-source": {
-    input: GetPdfViewerSourceInput;
-    output: GetPdfViewerSourceOutput;
-  };
-  "create-shared-search-scope": {
-    input: CreateSharedSearchScopeInput;
-    output: CreateSharedSearchScopeOutput;
-  };
-  "ensure-shared-library-entry-link": {
-    input: EnsureSharedLibraryEntryLinkInput;
-    output: EnsureSharedLibraryEntryLinkOutput;
-  };
-  "claim-shared-resource-invite": {
-    input: ClaimSharedResourceInviteInput;
-    output: ClaimSharedResourceInviteOutput;
-  };
-  "create-shared-library-entry-invite": {
-    input: CreateSharedLibraryEntryInviteInput;
-    output: CreateSharedLibraryEntryInviteOutput;
-  };
-  "resolve-shared-invite": {
-    input: ResolveSharedInviteInput;
-    output: ResolveSharedInviteOutput;
-  };
-  "execute-shared-search": {
-    input: ExecuteSharedSearchInput;
-    output: ExecuteSharedSearchOutput;
-  };
-  "get-shared-resource": {
-    input: GetSharedResourceInput;
-    output: GetSharedResourceOutput;
-  };
-  "get-shared-search-scope": {
-    input: GetSharedSearchScopeInput;
-    output: GetSharedSearchScopeOutput;
-  };
-  "list-shared-search-links": {
-    input: ListSharedSearchLinksInput;
-    output: ListSharedSearchLinksOutput;
-  };
-  "list-shared-library-entry-links": {
-    input: ListSharedLibraryEntryLinksInput;
-    output: ListSharedLibraryEntryLinksOutput;
-  };
-  "list-shared-note-sources-for-content": {
-    input: ListSharedNoteSourcesForContentInput;
-    output: ListSharedNoteSourcesForContentOutput;
-  };
-  "list-shared-resource-grants": {
-    input: ListSharedResourceGrantsInput;
-    output: ListSharedResourceGrantsOutput;
-  };
-  "update-shared-library-entry-link-permission": {
-    input: UpdateSharedLibraryEntryLinkPermissionInput;
-    output: UpdateSharedLibraryEntryLinkPermissionOutput;
-  };
-  "delete-shared-resource-grant": {
-    input: DeleteSharedResourceGrantInput;
-    output: DeleteSharedResourceGrantOutput;
-  };
-  "list-visited-shared-search-links": {
-    input: ListVisitedSharedSearchLinksInput;
-    output: ListVisitedSharedSearchLinksOutput;
-  };
-  "delete-shared-search-link": {
-    input: DeleteSharedSearchLinkInput;
-    output: DeleteSharedSearchLinkOutput;
-  };
-  "delete-shared-library-entry-link": {
-    input: DeleteSharedLibraryEntryLinkInput;
-    output: DeleteSharedLibraryEntryLinkOutput;
-  };
-  "update-shared-search-link-metadata": {
-    input: UpdateSharedSearchLinkMetadataInput;
-    output: UpdateSharedSearchLinkMetadataOutput;
-  };
-  "update-shared-library-entry-link-metadata": {
-    input: UpdateSharedLibraryEntryLinkMetadataInput;
-    output: UpdateSharedLibraryEntryLinkMetadataOutput;
-  };
-  "delete-visited-shared-search-link": {
-    input: DeleteVisitedSharedSearchLinkInput;
-    output: DeleteVisitedSharedSearchLinkOutput;
-  };
-  "update-visited-shared-search-link-alias": {
-    input: UpdateVisitedSharedSearchLinkAliasInput;
-    output: UpdateVisitedSharedSearchLinkAliasOutput;
-  };
-  "create-view": {
-    input: CreateViewInput;
-    output: CreateViewOutput;
-  };
-  "update-view": {
-    input: UpdateViewInput;
-    output: UpdateViewOutput;
-  };
-  "delete-view": {
-    input: DeleteViewInput;
-    output: DeleteViewOutput;
-  };
-  "get-view": {
-    input: GetViewInput;
-    output: GetViewOutput;
-  };
-  "join-view": {
-    input: JoinViewInput;
-    output: JoinViewOutput;
-  };
-  "list-views": {
-    input: ListViewsInput;
-    output: ListViewsOutput;
-  };
-  "share-view": {
-    input: ShareViewInput;
-    output: ShareViewOutput;
-  };
-  "delete-shared-view-link": {
-    input: DeleteSharedViewLinkInput;
-    output: DeleteSharedViewLinkOutput;
-  };
-  "execute-view-search": {
-    input: ExecuteViewSearchInput;
-    output: ExecuteViewSearchOutput;
-  };
-  "add-content-to-view": {
-    input: AddContentToViewInput;
-    output: AddContentToViewOutput;
-  };
-  "remove-content-from-view": {
-    input: RemoveContentFromViewInput;
-    output: RemoveContentFromViewOutput;
-  };
+export interface CloudFunctionMap
+  extends ContentFunctionMap, SharingFunctionMap, AccountFunctionMap {
   "index-content": {
     input: IndexContentInput;
     output: IndexContentOutput;
@@ -1078,102 +547,6 @@ export interface CloudFunctionMap {
   "enrich-content": {
     input: EnrichContentInput;
     output: EnrichContentOutput;
-  };
-  "list-auto-tagging-rules": {
-    input: ListAutoTaggingRulesInput;
-    output: ListAutoTaggingRulesOutput;
-  };
-  "create-auto-tagging-rule": {
-    input: CreateAutoTaggingRuleInput;
-    output: CreateAutoTaggingRuleOutput;
-  };
-  "get-auto-tagging-backfill-estimate": {
-    input: GetAutoTaggingBackfillEstimateInput;
-    output: GetAutoTaggingBackfillEstimateOutput;
-  };
-  "enqueue-auto-tagging-backfill": {
-    input: EnqueueAutoTaggingBackfillInput;
-    output: EnqueueAutoTaggingBackfillOutput;
-  };
-  "list-auto-tagging-backfill-queue": {
-    input: ListAutoTaggingBackfillQueueInput;
-    output: ListAutoTaggingBackfillQueueOutput;
-  };
-  "sweep-auto-tagging-backfill": {
-    input: SweepAutoTaggingBackfillInput;
-    output: SweepAutoTaggingBackfillOutput;
-  };
-  "enrich-kindle-clippings-books": {
-    input: EnrichKindleClippingsBooksInput;
-    output: EnrichKindleClippingsBooksOutput;
-  };
-  "analyze-image-content": {
-    input: AnalyzeImageContentInput;
-    output: AnalyzeImageContentOutput;
-  };
-  "fetch-image-proxy": {
-    input: FetchImageProxyInput;
-    output: FetchImageProxyOutput;
-  };
-  "prepare-image-upload": {
-    input: PrepareImageUploadInput;
-    output: PrepareImageUploadOutput;
-  };
-  checkout: {
-    input: CheckoutInput;
-    output: CheckoutOutput;
-  };
-  "open-checkout-link": {
-    input: OpenCheckoutLinkInput;
-    output: OpenCheckoutLinkOutput;
-  };
-  "agent-create-user": {
-    input: AgentCreateUserInput;
-    output: AgentCreateUserOutput;
-  };
-  "get-available-plans": {
-    input: Record<string, never>;
-    output: AvailablePlansOutput;
-  };
-  "get-current-billing-summary": {
-    input: Record<string, never>;
-    output: CurrentBillingSummary;
-  };
-  "create-billing-portal": {
-    input: Record<string, never>;
-    output: { portalUrl: string };
-  };
-  "get-saved-card": {
-    input: Record<string, never>;
-    output: import("@app/common/features/entitlements/types").GetSavedCardOutput;
-  };
-  "connect-self-hosted-instance": {
-    input: import("@app/common/features/memex-services/contracts").ConnectSelfHostedInstanceInput;
-    output: import("@app/common/features/memex-services/contracts").MemexServicesAccount;
-  };
-  "restore-ios-purchase": {
-    input: Record<string, never>;
-    output: RestoreIOSPurchaseOutput;
-  };
-  "sync-mobile-purchase": {
-    input: Record<string, never>;
-    output: SyncMobilePurchaseOutput;
-  };
-  "get-available-tag-names": {
-    input: Record<string, never>;
-    output: GetAvailableTagNamesOutput;
-  };
-  "search-named-entity-filter-options": {
-    input: SearchNamedEntityFilterOptionsInput;
-    output: SearchNamedEntityFilterOptionsOutput;
-  };
-  "complete-onboarding": {
-    input: CompleteOnboardingInput;
-    output: CompleteOnboardingOutput;
-  };
-  "save-linked-in-post": {
-    input: SaveLinkedInPostInput;
-    output: SaveLinkedInPostOutput;
   };
   search: {
     input: SearchContentInput;
@@ -1190,159 +563,12 @@ export interface CloudFunctionMap {
     };
     output: SearchStreamEvent;
   };
-  "resolve-twitter-bot-dashboard-viewer": {
-    input: ResolveTwitterBotDashboardViewerInput;
-    output: ResolveTwitterBotDashboardViewerOutput;
-  };
   "llm-request-non-streaming-fn": {
     input: {
       messages: OpenRouterMessage[];
       mode?: string;
     } & AIChatNonStreamingOptions;
     output: string;
-  };
-  "get-model-credit-balance": {
-    input: Record<string, never>;
-    output: {
-      balance: import("@app/common/features/entitlements/ai-billing").ModelCreditBalance;
-    };
-  };
-  "get-model-credit-activity": {
-    input: Record<string, never>;
-    output: {
-      activity: import("@app/common/features/entitlements/ai-billing").ModelCreditActivity;
-    };
-  };
-  "set-openrouter-credential": {
-    input: { apiKey: string };
-    output: {
-      credential: import("@app/common/features/entitlements/ai-billing").OpenRouterCredentialStatus;
-    };
-  };
-  "delete-openrouter-credential": {
-    input: Record<string, never>;
-    output: {
-      credential: import("@app/common/features/entitlements/ai-billing").OpenRouterCredentialStatus;
-    };
-  };
-  "get-openrouter-credential-status": {
-    input: Record<string, never>;
-    output: {
-      credential: import("@app/common/features/entitlements/ai-billing").OpenRouterCredentialStatus;
-    };
-  };
-  "fetch-openrouter-models": {
-    input: Record<string, never>;
-    output: OpenRouterModelSummary[];
-  };
-  "manage-openrouter-key": {
-    input:
-      | {
-          action: "save";
-          openRouterApiKey?: string;
-        }
-      | {
-          action: "remove";
-        };
-    output: {
-      settings: UserSettings;
-    };
-  };
-  "manage-x-sync": {
-    input: import("@app/common/features/x-sync/types").ManageXSyncInput;
-    output: import("@app/common/features/x-sync/types").ManageXSyncOutput;
-  };
-  "manage-x-developer-credentials": {
-    input:
-      | { action: "get" }
-      | {
-          action: "save";
-          credentials: import("@app/common/features/twitter/x-developer-credentials").XDeveloperCredentialInput;
-        }
-      | { action: "remove" };
-    output: {
-      credential: import("@app/common/features/twitter/x-developer-credentials").XDeveloperCredentialStatus;
-    };
-  };
-  "manage-elevenlabs-key": {
-    input:
-      | { action: "get" }
-      | { action: "save"; apiKey: string }
-      | { action: "remove" };
-    output: {
-      credential: import("@app/common/features/transcription/elevenlabs-credentials").ElevenLabsCredentialStatus;
-    };
-  };
-  "create-landing-demo-session": {
-    input: {
-      slug?: string | null;
-    };
-    output: {
-      session: AuthSessionPayload;
-    };
-  };
-  "claim-twitter-bot-account": {
-    input: {
-      expectedTwitterHandle?: string | null;
-    };
-    output: {
-      claimed: boolean;
-      twitterUserId?: string | null;
-      twitterHandle?: string | null;
-      placeholderUserId?: string | null;
-      reason?: "handle-mismatch";
-    };
-  };
-  "migrate-user-data": {
-    input: {
-      action: "start" | "process" | "status";
-      legacyFirebaseUid?: string;
-      dryRun?: boolean;
-      maxDocsPerStep?: number;
-      mode?: "full" | "delta";
-      cutoffAt?: string;
-      since?: string;
-      skipEmbeddings?: boolean;
-      source?: "firebase-production" | "local-source-override";
-      sourceOverride?: unknown;
-    };
-    output: {
-      completed: boolean;
-      state?: {
-        phase: string;
-        status: "not_started" | "running" | "complete" | "failed";
-        error?: string;
-      };
-      execution?: {
-        status: "idle" | "running";
-        lockExpiresAt?: string;
-        lastStartedAt?: string;
-        lastFinishedAt?: string;
-      };
-      nextSuggestedAction?: string;
-      userId?: string;
-    };
-  };
-  "self-serve-user-data-migration": {
-    input:
-      | {
-          action: "preflight";
-          firebaseIdToken: string;
-        }
-      | {
-          action: "start";
-          firebaseIdToken: string;
-        }
-      | { action: "status" }
-      | { action: "dismiss" };
-    output:
-      | {
-          preflight: LegacyMigrationPreflight;
-        }
-      | {
-          status: SelfServeMigrationStatus | null;
-          conflict?: SelfServeMigrationConflict;
-        };
   };
 }
 

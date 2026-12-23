@@ -10,7 +10,7 @@ import { Field } from "@/features/core/ui/coss/field";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import type React from "react";
-import { CircleXIcon } from "@/features/icons";
+import { CircleXIcon } from "@/features/icons/ui";
 
 /** One section of the "Search & activity" page, framed like the other settings sections. */
 export function ActivitySection({

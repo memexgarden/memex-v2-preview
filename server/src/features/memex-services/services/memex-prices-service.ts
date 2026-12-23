@@ -1,21 +1,25 @@
 import { Effect, Exit } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import {
   MEMEX_PRICES_FUNCTION,
   parseMemexPrices,
-  type MemexPrices,
-} from "@app/common/features/memex-services/prices";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/core/utils/billing/memex-services-prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
+import type { MemexPricesServiceInterface } from "../types";
 
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
 /** The prices that memex.garden publishes; they need no account. */
-export class MemexPricesService {
-  constructor(private readonly hostedOrigin: string) {}
+export class MemexPricesService implements MemexPricesServiceInterface {
+  constructor(private readonly deps: { hostedOrigin: string }) {}
 
   fetchPrices(): Effect.Effect<MemexPrices, Error> {
-    const url = resolveMemexApiUrl(this.hostedOrigin, MEMEX_PRICES_FUNCTION);
+    const url = resolveMemexApiUrl(
+      this.deps.hostedOrigin,
+      MEMEX_PRICES_FUNCTION,
+    );
     return Effect.acquireUseRelease(
       Effect.sync(() => new AbortController()),
       (controller) =>

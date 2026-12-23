@@ -51,5 +51,5 @@ Books Service, book enrichment, or Kindle clippings book enrichment.
 For touched service files, run:
 
 ```sh
-pnpm run validate:touched server/src/features/books/services/index.ts
+pnpm run validate:touched server/src/features/books/services/google-books-service.ts
 ```

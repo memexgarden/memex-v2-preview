@@ -10,12 +10,12 @@ Self-hosting is free by default. A non-developer can install the maintained
 Memex stack on a Linux server or Railway without Docker and use the official
 Chrome Web Store extension. Every environment
 (local development, Linux VPS via `systemd`, and Railway via
-Railpack) runs the exact same programs, pinned binary versions, scripts, and
+Railpack) runs the same programs, pinned binary versions, scripts, and
 configurations through `server/launcher/`; only the process-keeping layer
-differs. Memex application behavior ships as maintained Node 24
-bundles and web assets, with production `node_modules` installed on the target
-from the pinned frozen lockfile. The existing macOS launcher is retained as
-future local-hosting work, not as part of the V1 support or release contract.
+differs. Memex ships as maintained Node 24 bundles and web assets. The target
+installs production `node_modules` from the pinned frozen lockfile. The macOS
+launcher is future local-hosting work, outside the V1 support and release
+contract.
 
 ## Resolved product decisions
 
@@ -40,9 +40,8 @@ future local-hosting work, not as part of the V1 support or release contract.
 - Package the dashboard, auth, pairing, and admin web routes inside the
   self-hosted stack.
 - Keep the infrastructure open and Memex application behavior closed.
-- Run the exact same programs, pinned binary versions, scripts, and configs
-  locally, on Linux VPSs (`systemd`), and on Railway (Railpack) via
-  `server/launcher/` — with no Docker dependency anywhere.
+- Run the same programs, pinned binary versions, scripts, and configs in every
+  environment via `server/launcher/`, without Docker.
 - Install production `node_modules` on the target host from the pinned
   lockfiles (`pnpm install --frozen-lockfile --prod`), matching Railway builds,
   rather than shipping platform-specific `node_modules` inside release tarballs.
@@ -63,8 +62,8 @@ future local-hosting work, not as part of the V1 support or release contract.
   custom HTTPS domain. Railway terminates public TLS and forwards only the
   Caddy edge proxy on port 8080.
 
-The existing macOS launcher is not a supported V1 deployment target and is not
-a release gate. It may become a separately supported local-hosting path later.
+The macOS launcher is not a supported V1 deployment target or a release gate.
+It may become a separately supported local-hosting path later.
 
 ### User success path
 
@@ -286,9 +285,9 @@ environment-scoped Railway project token.
   admin, diagnostics, and release runtimes.
 - `server/src/features/social-content/`: provider-neutral social acquisition
   service and adapters.
-- `client/src/features/self-hosting/extension/`: extension profiles, pairing bridge,
-  compatibility UI signaling, and update coordinator.
-- `client/src/features/self-hosting/web/`: pairing and admin web screens.
+- `client/src/features/self-hosting/`: extension profiles, pairing bridge,
+  compatibility UI signaling, update coordinator, and the pairing and admin web
+  screens.
 - `client/touchpoints/self-hosting/railway/`: native Railpack IaC runner
   (`railway.ts`, `deploy.sh`, `preflight.mjs`).
 - `client/touchpoints/self-hosting/setup/`: `configure.mjs`, which writes the instance env file for the installer.
@@ -417,8 +416,8 @@ When it is promoted to public distribution, it will require:
 - generates or preserves the backup recovery key;
 - keeps existing secrets and admin choices when it runs again.
 
-The running instance then finishes setup on `/get-started`
-(`server/src/features/self-hosting/instance-setup-runtime.ts`):
+The instance then finishes setup on `/get-started`
+(`server/src/features/self-hosting/runtime/instance-setup-runtime.ts`):
 
 - `GET /api/setup/state` reports whether an admin exists and whether the
   instance settings step is still open;
@@ -908,8 +907,8 @@ possible.
 
 ## Future: cross-instance collaboration
 
-Discovery already uses stable instance IDs so federation can be
-added later without changing local identity. Future work will need explicit
+Discovery already uses stable instance IDs, so federation can come
+later without a change of local identity. It will need explicit
 remote instance identity, user identity mapping, signed invitations, capability
 negotiation, revocation, encrypted transport, conflict semantics, moderation,
 and abuse controls.

@@ -53,7 +53,7 @@ export default defineConfig({
       "src/**/*.test.tsx",
       "touchpoints/{web,extension,in-page-runtimes,obsidian,bookmarklet}/**/*.test.{ts,tsx}",
     ],
-    setupFiles: ["src/features/testing/vitest-console-filter.setup.ts"],
+    setupFiles: ["src/features/testing/utils/vitest-console-filter.setup.ts"],
     fileParallelism: false,
     env: {
       METADATA_SERVER_DETECTION: "none",

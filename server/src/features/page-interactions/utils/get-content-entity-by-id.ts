@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 export async function getContentEntityById(params: {
   deps: { storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions"> };

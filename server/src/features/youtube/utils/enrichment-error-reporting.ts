@@ -1,4 +1,4 @@
-import type { BackendSentryServiceInterface } from "../../error-handling/services/sentry";
+import type { BackendSentryServiceInterface } from "../../error-handling/types";
 
 type ErrorDetails = {
   classification: "external-service" | "implementation";
@@ -29,7 +29,7 @@ function messageLooksExternal(message: string): boolean {
   );
 }
 
-export function classifyYoutubeEnrichmentError(error: unknown): ErrorDetails {
+function classifyYoutubeEnrichmentError(error: unknown): ErrorDetails {
   const normalizedError = normalizeError(error);
   const message = normalizedError.message.toLowerCase();
 

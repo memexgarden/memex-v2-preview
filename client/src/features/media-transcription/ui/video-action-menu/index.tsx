@@ -6,10 +6,10 @@ import {
 } from "@/features/core/ui/components/responsive-menu";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { VideoActionMenuLogic } from "./logic";
-import { AudioLinesIcon, ClockIcon, ScrollTextIcon } from "@/features/icons";
+import { AudioLinesIcon, ClockIcon, ScrollTextIcon } from "@/features/icons/ui";
 
 const VIDEO_ACTION_MENU_Z_INDEX = 2147483647;
 

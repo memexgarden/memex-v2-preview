@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/features/core/ui/components/responsive-select";
-import { SearchSelectOverlayLogic } from "./search-select-overlay-logic";
+import { SearchSelectOverlayLogic } from "@/features/core/ui/components/search-select-overlay/search-select-overlay-logic";
 
 type ReferenceMode = "chunk" | "summary";
 

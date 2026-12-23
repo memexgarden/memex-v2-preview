@@ -1,6 +1,6 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import type {
-  ContentApiMode,
   FetchedSocialContent,
   GetContentOutput,
 } from "@app/common/features/content-api/types";
@@ -8,10 +8,10 @@ import type {
   AgentSource,
   AgentSourceAnnotation,
   SaveContentUrlOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import type { BackendStorageModules } from "../../../storage/types";
+} from "@app/common/features/page-interactions/handlers/types";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import type { GetContentParams } from "../types";
+import type { BackendStorageModules } from "../../core/types";
 
 export type GetContentDependencies = {
   storage: {
@@ -31,16 +31,13 @@ export type GetContentDependencies = {
   }) => Effect.Effect<T, unknown>;
 };
 
-export type GetContentParams = {
-  userId: string;
-  url: string;
-  mode: ContentApiMode;
-  signal: AbortSignal;
-  invokeRegisteredFunction?: FunctionHandlerDeps["invokeRegisteredFunction"];
-};
-
-export class GetContentLogic {
-  constructor(private readonly deps: GetContentDependencies) {}
+export class GetContentLogic extends Logic<
+  GetContentDependencies,
+  Record<string, never>
+> {
+  constructor(deps: GetContentDependencies) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: GetContentParams): Effect.Effect<GetContentOutput, unknown> {
     if (params.mode === "fetch") {

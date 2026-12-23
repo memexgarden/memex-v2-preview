@@ -1,79 +1,42 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import {
-  formatSecondsToHHMMSS,
-  parseTimestamp,
-} from "@app/common/utils/format-time";
-import {
-  clusterTranscript,
-  getTranscriptClusterDurationBounds,
-} from "@app/common/features/youtube/utils/cluster-transcript";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
 import {
   resolveCurrentContentEntity,
   type CachedContentEntity,
-} from "@/ui-scripts/content-entity-cache";
-import type {
-  ContentEntity,
-  TranscriptSegmentSelectorEntity,
-} from "@app/common/features/page-interactions/types";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/page-interactions/utils/required-media-ready";
-import {
-  getInOrderTranscriptSegments,
-  type ContentProcessingTranscriptionProgress,
-  type TranscriptionProgressStage,
-} from "@app/common/features/media-transcription/transcription-progress";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { PageInteractionsEvent } from "@/features/page-interactions/background/types";
-import type { RpcEvent } from "@/features/web-extension-rpc/types";
-import {
-  mapCanonicalChunkSelectorContentIdDeterministic,
-  mapSharedContentIdDeterministicSync,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@/features/core/utils/content-entity-cache";
 import type { ReaderSidebarContent } from "../types";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
-import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
-import { getTweetIdFromUrl } from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { resolveReaderContent } from "./reader-content";
+import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
+import { getReaderContentKey } from "../utils/reader-content-key";
 import {
-  getFirstVideoTranscript,
-  hasUnloadedVideoTranscript,
-  resolveReaderContent,
-} from "./reader-content";
-import type { FetchTranscriptResult } from "@/features/youtube/background/types";
-import type { SavedContentEntityWithJob } from "@/features/page-interactions/background/types";
-import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
+  createReaderSidebarInitialState,
+  getReaderContentResetState,
+  shouldResetReaderContent,
+} from "../utils/reader-content-state";
+import { formatTranscriptForCopy } from "../utils/transcript-copy-format";
+import { buildTranscriptSegmentSelectors } from "../utils/transcript-segment-selectors";
 import {
-  getTranscriptionUsageMicrosForDurationSeconds,
-  getTranscriptionUsageMicrosPerHour,
-} from "@app/common/features/transcription/billing";
-import { formatCreditsPrice } from "@app/common/features/entitlements/utils/usage-balance";
+  stopTranscriptionWatch,
+  TranscriptionWatchCancelledError,
+  type TranscriptionWatchHandle,
+} from "./transcription-job-watch";
+import {
+  showPostVideoTranscript,
+  type PostVideoContentTranscriptDeps,
+} from "./post-video-transcript";
+import { getYoutubeTranscriptState } from "../utils/youtube-transcript-state";
 import type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 export type { ReaderSidebarLogicState } from "./reader-sidebar-types";
-
-/** Progress is shown for the first video of the post. */
-const TRANSCRIPT_MEDIA_KEY = "0";
-
-/** How often the job transcribing a post is looked up by the post's id. */
-const POST_JOB_LOOKUP_INTERVAL_MS = 1_000;
-
-/**
- * Unfinished jobs older than this are left over from failed runs, not the
- * current save.
- */
-const POST_JOB_LOOKUP_WINDOW_MS = 15 * 60_000;
-
-type PostSaveOutcome =
-  | { ok: true; saved: SavedContentEntityWithJob }
-  | { ok: false; error: unknown };
-
-class TranscriptionWatchCancelledError extends Error {}
 
 export interface ReaderSidebarLogicDependencies extends ExtUIContextType {
   readerContent?: ReaderSidebarContent;
@@ -97,75 +60,6 @@ type ReaderSidebarLogicInputs = Omit<
   currentContentEntity?: CachedContentEntity;
 };
 
-function getReaderContentKey(
-  content: ReaderSidebarContent | null,
-): string | null {
-  if (content == null) {
-    return null;
-  }
-
-  if (content.type === "youtube-transcript") {
-    return `${content.type}:${content.videoId}`;
-  }
-
-  if (
-    content.type === "twitter-video-transcript" ||
-    content.type === "social-video-transcript"
-  ) {
-    return `${content.type}:${content.sourceUrl}`;
-  }
-
-  return `${content.type}:${content.sourceUrl ?? content.title ?? content.text.slice(0, 80)}`;
-}
-
-function escapeTranscriptHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-/** What the transcription progress header shows. */
-export function getTranscriptionProgressView(
-  transcription: NonNullable<ReaderSidebarLogicState["transcription"]>,
-): { label: string; progressPercent: number | null } {
-  const { stage, completedChunks, totalChunks } = transcription;
-  if (stage === "downloading") {
-    return { label: "Downloading video…", progressPercent: null };
-  }
-  if (stage === "identifying-speakers") {
-    return { label: "Identifying speakers…", progressPercent: 100 };
-  }
-  if (stage === "transcribing" && totalChunks != null && totalChunks > 0) {
-    const done = Math.min(completedChunks, totalChunks);
-    return {
-      label:
-        totalChunks > 1
-          ? `Transcribing… ${done} of ${totalChunks} parts done`
-          : "Transcribing…",
-      progressPercent: Math.round((done / totalChunks) * 100),
-    };
-  }
-  return {
-    label: stage === "transcribing" ? "Transcribing…" : "Preparing transcript…",
-    progressPercent: null,
-  };
-}
-
-/** The price of transcribing the audio, from the configured transcription price. */
-function getAudioTranscriptionCostLabel(
-  durationSeconds: number | undefined,
-): string {
-  if (durationSeconds == null || durationSeconds <= 0) {
-    return `${formatCreditsPrice(getTranscriptionUsageMicrosPerHour())}/h`;
-  }
-  const credits = formatCreditsPrice(
-    getTranscriptionUsageMicrosForDurationSeconds(durationSeconds),
-  );
-  return `${credits} ${credits === "1" ? "credit" : "credits"}`;
-}
-
 export class ReaderSidebarLogic extends Logic<
   ReaderSidebarLogicDeps & { initialInputs: ReaderSidebarLogicInputs },
   ReaderSidebarLogicState
@@ -180,7 +74,7 @@ export class ReaderSidebarLogic extends Logic<
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private videoTimeRequest = new LatestRequest(this.connectionSignal);
-  private cancelTranscriptionWatch: (() => void) | null = null;
+  private transcriptionWatch: TranscriptionWatchHandle = { cancel: null };
 
   constructor(
     deps: ReaderSidebarLogicDeps & {
@@ -189,31 +83,13 @@ export class ReaderSidebarLogic extends Logic<
   ) {
     super({
       deps,
-      initialState: ((): ReaderSidebarLogicState => {
-        const content = resolveReaderContent({
+      initialState: createReaderSidebarInitialState(
+        resolveReaderContent({
           ...deps,
           ...deps.initialInputs,
           globalState: deps.globalLogic.state,
-        });
-
-        return {
-          content,
-          contentKey: getReaderContentKey(content),
-          transcript: null,
-          showTranscript: "pristine",
-          searchTerm: "",
-          videoTime: 0,
-          copyState: "pristine",
-          copyError: null,
-          addReferencesState: "pristine",
-          addReferencesError: null,
-          error: null,
-          noCaptions: null,
-          generateTranscriptState: "pristine",
-          generateTranscriptError: null,
-          transcription: null,
-        };
-      })(),
+        }),
+      ),
     });
   }
 
@@ -283,32 +159,17 @@ export class ReaderSidebarLogic extends Logic<
   private async applyReaderContent(content: ReaderSidebarContent | null) {
     const { content: previous, contentKey: previousKey } = this.state;
     const contentKey = getReaderContentKey(content);
-    const shouldReset =
-      contentKey !== previousKey ||
-      (content?.type === "text" &&
-        previous?.type === "text" &&
-        (content.text !== previous.text ||
-          content.title !== previous.title ||
-          content.sourceUrl !== previous.sourceUrl));
+    const shouldReset = shouldResetReaderContent({
+      content,
+      contentKey,
+      previous,
+      previousKey,
+    });
 
     if (shouldReset) {
       this.contentRequest.cancel();
-      this.stopTranscriptionWatch();
-      this.setState({
-        content,
-        contentKey,
-        transcript: null,
-        showTranscript: "pristine",
-        searchTerm: "",
-        videoTime: 0,
-        copyState: "pristine",
-        copyError: null,
-        error: null,
-        noCaptions: null,
-        generateTranscriptState: "pristine",
-        generateTranscriptError: null,
-        transcription: null,
-      });
+      stopTranscriptionWatch(this.transcriptionWatch);
+      this.setState(getReaderContentResetState(content, contentKey));
     }
 
     const shouldLoad =
@@ -327,7 +188,7 @@ export class ReaderSidebarLogic extends Logic<
     this.ready = false;
     this.contentRequest.cancel();
     this.connectionRequest.cancel();
-    this.stopTranscriptionWatch();
+    stopTranscriptionWatch(this.transcriptionWatch);
     this.stopVideoTimePolling();
     this.activePageVideoElement = null;
     this.unsubscribeUIEvents?.();
@@ -382,25 +243,22 @@ export class ReaderSidebarLogic extends Logic<
         content.type === "twitter-video-transcript" ||
         content.type === "social-video-transcript"
       ) {
-        // The post has a video, so show progress while the post is
-        // fetched, before the transcription job reports any.
-        this.setState({
-          transcription: {
-            stage: null,
-            completedChunks: 0,
-            totalChunks: null,
-          },
-        });
-        const transcript =
-          content.type === "twitter-video-transcript"
-            ? await this.loadTwitterVideoTranscript(content, signal)
-            : await this.loadSocialVideoTranscript(content, signal);
-        if (signal.aborted || this.state.contentKey !== contentKey) {
+        await showPostVideoTranscript(
+          this.postVideoTranscriptDeps(signal),
+          content,
+          contentKey,
+        );
+      } else {
+        const result =
+          await this.deps.api.background.youtubeTranscripts.fetchTranscript(
+            content.videoId,
+            "en",
+          );
+        if (signal.aborted) {
           return;
         }
-        this.setState({ transcription: null });
 
-        if (!transcript.length) {
+        if (!result) {
           this.setState({
             transcript: null,
             showTranscript: "error",
@@ -409,32 +267,8 @@ export class ReaderSidebarLogic extends Logic<
           return;
         }
 
-        this.setState({
-          transcript,
-          showTranscript: "success",
-        });
-        return;
+        this.applyYoutubeTranscriptResult(result);
       }
-
-      const result =
-        await this.deps.api.background.youtubeTranscripts.fetchTranscript(
-          content.videoId,
-          "en",
-        );
-      if (signal.aborted) {
-        return;
-      }
-
-      if (!result) {
-        this.setState({
-          transcript: null,
-          showTranscript: "error",
-          error: "No transcript available",
-        });
-        return;
-      }
-
-      this.applyYoutubeTranscriptResult(result);
     } catch (error) {
       if (
         signal.aborted ||
@@ -463,33 +297,7 @@ export class ReaderSidebarLogic extends Logic<
       entity: result.entity,
     });
 
-    if (result.transcriptStatus === "unavailable") {
-      this.setState({
-        transcript: [],
-        showTranscript: "success",
-        noCaptions: {
-          costLabel: getAudioTranscriptionCostLabel(
-            extractPrimaryYoutubeVideoEntry(result.entity)?.duration,
-          ),
-        },
-      });
-      return;
-    }
-
-    const clustered = clusterTranscript({
-      transcript: result.transcript,
-      ...getTranscriptClusterDurationBounds(result.transcript),
-    });
-
-    this.setState({
-      transcript: clustered.map((segment) => ({
-        offset: formatSecondsToHHMMSS(segment.offset),
-        duration: segment.duration,
-        text: segment.text,
-      })),
-      showTranscript: "success",
-      noCaptions: null,
-    });
+    this.setState(getYoutubeTranscriptState(result));
   }
 
   /** Transcribes the audio of a YouTube video without captions; the user pays. */
@@ -530,459 +338,22 @@ export class ReaderSidebarLogic extends Logic<
     });
   };
 
-  private async loadTwitterVideoTranscript(
-    content: Extract<
-      ReaderSidebarContent,
-      { type: "twitter-video-transcript" }
-    >,
+  private postVideoTranscriptDeps(
     signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    const tweetId = getTweetIdFromUrl(content.sourceUrl);
-    if (!tweetId) {
-      throw new Error("Could not identify this post");
-    }
-    this.activePageVideoElement = findCurrentTweetVideoElement({
-      document,
-      pageUrl: content.sourceUrl,
-    });
-
-    const currentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    if (
-      currentEntity?.type === "twitter" &&
-      currentEntity.external_id === tweetId
-    ) {
-      const storedTranscript = extractTwitterVideoTranscriptGroups(
-        currentEntity.media,
-      )[0]?.segments;
-      if (storedTranscript?.length) {
-        return storedTranscript;
-      }
-      if (hasUnloadedVideoTranscript(currentEntity)) {
-        return this.readPostTranscript(currentEntity.id, signal);
-      }
-    }
-
-    return this.loadPostVideoTranscript(
-      {
-        data: { type: "twitter", external_id: tweetId },
-        contentEntityId: mapSharedContentIdDeterministicSync({
-          type: "twitter",
-          externalId: tweetId,
-        }),
+  ): PostVideoContentTranscriptDeps {
+    return {
+      pageInteractions: this.deps.api.background.pageInteractions,
+      errorHandling: this.deps.api.background.errorHandling,
+      globalLogic: this.deps.globalLogic,
+      getEvents: () => this.currentInputs.events,
+      handle: this.transcriptionWatch,
+      getState: () => this.state,
+      setState: (patch) => this.setState(patch),
+      setActivePageVideoElement: (element) => {
+        this.activePageVideoElement = element;
       },
       signal,
-    );
-  }
-
-  private async loadSocialVideoTranscript(
-    content: Extract<ReaderSidebarContent, { type: "social-video-transcript" }>,
-    signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    this.activePageVideoElement = findCurrentSocialPostVideoElement({
-      document,
-      pageUrl: content.sourceUrl,
-    });
-
-    const currentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    if (
-      currentEntity != null &&
-      "media" in currentEntity &&
-      currentEntity.url === content.sourceUrl
-    ) {
-      const storedTranscript = extractTwitterVideoTranscriptGroups(
-        currentEntity.media,
-      )[0]?.segments;
-      if (storedTranscript?.length) {
-        return storedTranscript;
-      }
-      if (hasUnloadedVideoTranscript(currentEntity)) {
-        return this.readPostTranscript(currentEntity.id, signal);
-      }
-    }
-
-    return this.loadPostVideoTranscript(
-      { data: { url: content.sourceUrl } },
-      signal,
-    );
-  }
-
-  /**
-   * Saves the post without waiting for its video to be transcribed, then
-   * follows the job transcribing it so progress and the transcript so far
-   * can be shown while transcription runs.
-   */
-  private async loadPostVideoTranscript(
-    params: {
-      data: SaveContentItemInput["data"];
-      /** Known before saving when the post's id is deterministic. */
-      contentEntityId?: string;
-    },
-    signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    const pageInteractions = this.deps.api.background.pageInteractions;
-    const contentKey = this.state.contentKey;
-    // Until the transcript job is done, a failed save shows in the
-    // transcript panel; afterwards it shows as a toast.
-    let isSaveFailureShownInPanel = true;
-    const save: Promise<PostSaveOutcome> = pageInteractions
-      .saveContentEntity(
-        {
-          data: params.data,
-          skipUserLibrary: true,
-          waitForFetch: true,
-        },
-        // The fetch includes downloading the post from the platform,
-        // which can take longer than the default RPC timeout.
-        { timeoutMs: 0 },
-      )
-      .then(
-        (saved): PostSaveOutcome => ({ ok: true, saved }),
-        (error: unknown): PostSaveOutcome => ({ ok: false, error }),
-      );
-    void save.then((outcome) => {
-      if (outcome.ok || signal.aborted) {
-        return;
-      }
-      this.deps.api.background.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: outcome.error,
-        options: {
-          context: "reader-sidebar:save-post-for-transcript",
-          errorClass: "red",
-        },
-      });
-      if (!isSaveFailureShownInPanel) {
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message:
-            outcome.error instanceof Error
-              ? `Saving this post failed: ${outcome.error.message}`
-              : "Saving this post failed",
-        });
-      }
-    });
-
-    // The save replies only once the posts this one quotes are saved
-    // too, so a post with a known id has its job looked up by that id
-    // and followed as soon as the job starts.
-    const jobId =
-      params.contentEntityId != null
-        ? await this.findPostJob({
-            contentEntityId: params.contentEntityId,
-            save,
-            signal,
-          })
-        : null;
-    if (signal.aborted) {
-      return [];
-    }
-
-    if (jobId != null && params.contentEntityId != null) {
-      const saveFailure = save.then((outcome) =>
-        outcome.ok
-          ? new Promise<never>(() => undefined)
-          : Promise.reject(outcome.error),
-      );
-      try {
-        await Promise.race([
-          this.watchTranscriptionJob({ jobId, contentKey }),
-          saveFailure,
-        ]);
-      } finally {
-        isSaveFailureShownInPanel = false;
-        // A newer load aborts this one and owns the current watch.
-        if (!signal.aborted) {
-          this.stopTranscriptionWatch();
-        }
-      }
-      if (signal.aborted) {
-        return [];
-      }
-      return this.readPostTranscript(params.contentEntityId, signal);
-    }
-
-    const outcome = await save;
-    if (signal.aborted) {
-      return [];
-    }
-    if (!outcome.ok) {
-      throw outcome.error;
-    }
-    const saved = outcome.saved;
-    this.cachePostEntity(saved);
-
-    if (hasUnloadedVideoTranscript(saved)) {
-      return this.readPostTranscript(saved.id, signal);
-    }
-    const storedTranscript = getFirstVideoTranscript(saved);
-    const savedJobId = saved.jobId?.trim();
-    if (
-      storedTranscript.length > 0 ||
-      !savedJobId ||
-      !hasSocialPostVideoAwaitingTranscript(saved)
-    ) {
-      return storedTranscript;
-    }
-
-    await this.watchTranscriptionJob({ jobId: savedJobId, contentKey });
-    if (signal.aborted) {
-      return [];
-    }
-
-    return this.readPostTranscript(saved.id, signal);
-  }
-
-  /**
-   * Looks up the job enriching the post by the post's id until one is
-   * found. Null when the save replies first or the load is cancelled.
-   */
-  private async findPostJob(params: {
-    contentEntityId: string;
-    save: Promise<PostSaveOutcome>;
-    signal: AbortSignal;
-  }): Promise<string | null> {
-    let hasSaveReplied = false;
-    void params.save.then(() => {
-      hasSaveReplied = true;
-    });
-    const createdAfter = new Date(
-      Date.now() - POST_JOB_LOOKUP_WINDOW_MS,
-    ).toISOString();
-
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- hasSaveReplied is flipped asynchronously by params.save.then(...) while the loop awaits each poll
-    while (!hasSaveReplied && !params.signal.aborted) {
-      let jobId: string | null;
-      try {
-        jobId =
-          await this.deps.api.background.pageInteractions.getActiveContentProcessingJobIdForContentEntity(
-            {
-              contentEntityId: params.contentEntityId,
-              createdAfter,
-            },
-          );
-      } catch (error) {
-        this.deps.api.background.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reader-sidebar:find-post-transcription-job",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-      if (jobId != null) {
-        return jobId;
-      }
-      await Promise.race([
-        params.save,
-        new Promise((resolve) =>
-          setTimeout(resolve, POST_JOB_LOOKUP_INTERVAL_MS),
-        ),
-      ]);
-    }
-    return null;
-  }
-
-  private async readPostTranscript(
-    contentEntityId: string,
-    signal: AbortSignal,
-  ): Promise<TranscriptSegment[]> {
-    const [entity] =
-      await this.deps.api.background.pageInteractions.getContentEntities({
-        contentIds: [contentEntityId],
-        includeTranscript: true,
-      });
-    if (signal.aborted) {
-      return [];
-    }
-    if (!entity) {
-      throw new Error("Could not retrieve the transcript for this post");
-    }
-    this.cachePostEntity(entity);
-    return getFirstVideoTranscript(entity);
-  }
-
-  private cachePostEntity(entity: ContentEntity) {
-    this.deps.globalLogic.addContentEntitiesToCache([entity]);
-    this.currentInputs.events.emitDetached({
-      type: "contentViewerEntityUpdated",
-      entity,
-    });
-  }
-
-  private stopTranscriptionWatch() {
-    this.cancelTranscriptionWatch?.();
-    this.cancelTranscriptionWatch = null;
-  }
-
-  /**
-   * Resolves once the job's enrichment (which includes transcription) has
-   * finished. Meanwhile shows the reported progress and, as chunks arrive,
-   * the transcript so far.
-   */
-  private watchTranscriptionJob(params: {
-    jobId: string;
-    contentKey: string | null;
-  }): Promise<void> {
-    const pageInteractions = this.deps.api.background.pageInteractions;
-    const subscriptionId = generateUUID();
-    this.stopTranscriptionWatch();
-    this.setState({
-      transcription: {
-        stage: null,
-        completedChunks: 0,
-        totalChunks: null,
-      },
-    });
-
-    return new Promise<void>((resolve, reject) => {
-      let isSettled = false;
-      let isRefreshing = false;
-      let isRefreshQueued = false;
-
-      const settle = (error?: Error) => {
-        if (isSettled) {
-          return;
-        }
-        isSettled = true;
-        unsubscribeEvents();
-        void pageInteractions
-          .unsubscribeFromContentProcessingRealtime({
-            subscriptionId,
-          })
-          .catch(() => undefined);
-        if (this.cancelTranscriptionWatch === cancel) {
-          this.cancelTranscriptionWatch = null;
-        }
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      };
-      const cancel = () => settle(new TranscriptionWatchCancelledError());
-
-      // Refreshes run one at a time so an older read can't overwrite a
-      // newer one; pings that arrive meanwhile trigger one more read.
-      const refresh = async () => {
-        if (isSettled || this.state.contentKey !== params.contentKey) {
-          return;
-        }
-        if (isRefreshing) {
-          isRefreshQueued = true;
-          return;
-        }
-        isRefreshing = true;
-        try {
-          do {
-            isRefreshQueued = false;
-            const [status, progress] = await Promise.all([
-              pageInteractions.getContentProcessingJobStatus({
-                jobId: params.jobId,
-              }),
-              pageInteractions.getContentProcessingTranscriptionProgress({
-                jobId: params.jobId,
-              }),
-            ]);
-            if (isSettled || this.state.contentKey !== params.contentKey) {
-              return;
-            }
-            if (progress) {
-              this.applyTranscriptionProgress(progress);
-            }
-            if (!status) {
-              settle(new Error("The transcription job was not found"));
-              return;
-            }
-            if (
-              status.enrichmentStatus === "completed" ||
-              status.enrichmentStatus === "skipped"
-            ) {
-              settle();
-              return;
-            }
-            if (
-              status.enrichmentStatus === "failed" ||
-              status.overallStatus === "failed"
-            ) {
-              settle(
-                new Error(status.error ?? "Transcribing this video failed"),
-              );
-              return;
-            }
-          } while (isRefreshQueued);
-        } catch (error) {
-          settle(error instanceof Error ? error : new Error(String(error)));
-        } finally {
-          isRefreshing = false;
-        }
-      };
-
-      const unsubscribeEvents = pageInteractions.events.listen(
-        (rawEvent: PageInteractionsEvent | RpcEvent) => {
-          const event = (
-            rawEvent.type === "RPC_EVENT" ? rawEvent.args[0] : rawEvent
-          ) as PageInteractionsEvent;
-          if (
-            !("subscriptionId" in event) ||
-            event.subscriptionId !== subscriptionId
-          ) {
-            return;
-          }
-          if (event.type === "contentProcessingRealtimeError") {
-            toastManager.add({
-              id: subscriptionId,
-              type: "error",
-              title: "Could not receive transcription updates",
-            });
-          } else if (
-            event.type === "contentProcessingRealtimeReady" ||
-            event.type === "contentProcessingRealtimeChanged" ||
-            event.type === "contentProcessingTranscriptionProgressChanged"
-          ) {
-            void refresh();
-          }
-        },
-      );
-      this.cancelTranscriptionWatch = cancel;
-
-      pageInteractions
-        .subscribeToContentProcessingRealtime({
-          subscriptionId,
-          jobId: params.jobId,
-        })
-        .then(() => refresh())
-        .catch((error: unknown) =>
-          settle(error instanceof Error ? error : new Error(String(error))),
-        );
-    });
-  }
-
-  private applyTranscriptionProgress(
-    progress: ContentProcessingTranscriptionProgress,
-  ) {
-    const mediaProgress =
-      progress.progressByMediaKey[TRANSCRIPT_MEDIA_KEY] ?? null;
-    const transcriptSoFar = getInOrderTranscriptSegments(
-      progress.chunks,
-      TRANSCRIPT_MEDIA_KEY,
-    );
-    this.setState({
-      transcription: {
-        stage: mediaProgress?.stage ?? null,
-        completedChunks: mediaProgress?.completedChunks ?? 0,
-        totalChunks: mediaProgress?.totalChunks ?? null,
-      },
-      ...(transcriptSoFar.length > 0
-        ? { transcript: transcriptSoFar, showTranscript: "success" }
-        : {}),
-    });
+    };
   }
 
   handleSegmentClick = (segment: TranscriptSegment) => {
@@ -1013,52 +384,17 @@ export class ReaderSidebarLogic extends Logic<
       }
 
       const transcript = this.state.transcript ?? [];
-      const externalId = targetEntity.external_id ?? targetEntity.id;
       const now = Date.now();
       try {
-        const selectors = await Promise.all(
-          segments.map(async (segment) => {
-            const index = transcript.findIndex(
-              (candidate) =>
-                candidate.offset === segment.offset &&
-                candidate.text === segment.text,
-            );
-            if (index < 0) {
-              throw new Error("Transcript segment is no longer loaded");
-            }
-
-            const startTime =
-              typeof segment.offset === "string"
-                ? parseTimestamp(segment.offset)
-                : segment.offset;
-            const selector: TranscriptSegmentSelectorEntity = {
-              id: await mapCanonicalChunkSelectorContentIdDeterministic({
-                externalId,
-                fieldKey: "transcriptSegment",
-                index,
-                text: segment.text,
-              }),
-              type: "selector",
-              selector_type: "transcript_chunk",
-              target_id: targetEntity.id,
-              target_entity: targetEntity,
-              external_id: externalId,
-              index,
-              start_time: startTime,
-              end_time:
-                Number.isFinite(segment.duration) && segment.duration > 0
-                  ? startTime + segment.duration
-                  : undefined,
-              speaker_id: segment.speakerId,
-              text: segment.text,
-              created_at: now,
-              updated_at: now,
-            };
-
-            return selector;
-          }),
-        );
+        const selectors = await buildTranscriptSegmentSelectors({
+          segments,
+          transcript,
+          targetEntity,
+          now,
+        });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
         this.deps.globalLogic.addContentEntitiesToCache(selectors);
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
         this.currentInputs.events.emitDetached({
           type: "editorCommandRequested",
           target: "agent-chat",
@@ -1077,6 +413,7 @@ export class ReaderSidebarLogic extends Logic<
           ],
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's request to add references is shown also when the reader closed meanwhile.
         this.currentInputs.events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
@@ -1101,6 +438,7 @@ export class ReaderSidebarLogic extends Logic<
     selectedSegments: TranscriptSegment[] = [],
   ) => {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- The file split only moved the copy format out; the change to Effect is a separate change. Follow-up: memex-ey6t.
     await this.executeTask("copy", async () => {
       const content = this.state.content;
 
@@ -1119,41 +457,25 @@ export class ReaderSidebarLogic extends Logic<
             ? (content.sourceUrl ??
               `https://www.youtube.com/watch?v=${content.videoId}`)
             : window.location.href;
-        const lines = transcript.map((segment) => {
-          const seconds =
-            typeof segment.offset === "string"
-              ? parseTimestamp(segment.offset)
-              : segment.offset;
-          const timestampUrl = `${sourceUrl}${sourceUrl.includes("?") ? "&" : "?"}t=${Math.floor(seconds)}s`;
-          return {
-            offset: String(segment.offset),
-            text: segment.text,
-            timestampUrl,
-          };
+        const { markdown, html } = formatTranscriptForCopy({
+          transcript,
+          sourceUrl,
         });
-        const markdown = lines
-          .map(
-            (line) => `- [${line.offset}](${line.timestampUrl}) ${line.text}`,
-          )
-          .join("\n");
-        const html = `<ul>${lines
-          .map(
-            (line) =>
-              `<li><a href="${escapeTranscriptHtml(line.timestampUrl)}">${escapeTranscriptHtml(line.offset)}</a> ${escapeTranscriptHtml(line.text)}</li>`,
-          )
-          .join("")}</ul>`;
 
         if (format === "rich-text") {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
           await this.deps.services.clipboard.copyRichContent(
             { html, plainText: markdown },
             { fallbackText: markdown },
           );
         } else {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
           await this.deps.services.clipboard.copyText(
             format === "html" ? html : markdown,
           );
         }
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, so its failure is reported also when the reader closed meanwhile.
         this.deps.api.background.errorHandling.events.emitDetached({
           type: "captureError",
           error,

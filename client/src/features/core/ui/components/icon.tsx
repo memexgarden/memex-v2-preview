@@ -1,17 +1,20 @@
 import { useIcons } from "@/features/icons/ui/provider";
 import type { IconKeys } from "@/features/icons/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 
 export type IconProps = {
   size?: number | string;
   originalImage?: boolean;
+  /** Inverts a black brand asset on the dark theme. */
+  invertInDark?: boolean;
   className?: string;
 } & ({ icon: IconKeys; filePath?: never } | { filePath: string; icon?: never });
 
 export default function Icon({
   size = 24,
   originalImage,
+  invertInDark = false,
   className,
   ...asset
 }: IconProps) {
@@ -36,7 +39,7 @@ export default function Icon({
       src={src}
       width={size}
       height={size}
-      className={cn("shrink-0", className)}
+      className={cn("shrink-0", className, invertInDark && "dark:invert")}
       data-memex-original-image
     />
   ) : (
@@ -45,6 +48,7 @@ export default function Icon({
       className={cn(
         "inline-block shrink-0 bg-current mask-center mask-contain mask-no-repeat",
         className,
+        invertInDark && "dark:invert",
       )}
       style={{
         width: size,

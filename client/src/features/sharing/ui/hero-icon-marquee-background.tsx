@@ -1,4 +1,4 @@
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
 import { type FC, type HTMLAttributes, type Ref } from "react";
@@ -18,7 +18,7 @@ type SaveStateIconRowConfig = {
   gap: string;
 };
 
-export const createSaveStateIconMarqueeConfig = (
+const createSaveStateIconMarqueeConfig = (
   rowCount: number,
 ): SaveStateIconRowConfig[] =>
   Array.from({ length: rowCount }, (_, rowIndex) => {
@@ -142,9 +142,9 @@ const SaveStateIconMarquee: FC<{
   </div>
 );
 
-export const SaveStateIconMarqueePlaceholder: FC<
-  HTMLAttributes<HTMLDivElement>
-> = (props) => (
+const SaveStateIconMarqueePlaceholder: FC<HTMLAttributes<HTMLDivElement>> = (
+  props,
+) => (
   <div
     {...props}
     className={

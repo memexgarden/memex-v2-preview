@@ -9,7 +9,7 @@ import {
   CardPanel,
 } from "@/features/core/ui/coss/card";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ArrowLeftIcon } from "@/features/icons";
+import { ArrowLeftIcon } from "@/features/icons/ui";
 
 const TITLE_WORD_DELAY_CLASSES = [
   "delay-0",

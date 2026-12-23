@@ -4,30 +4,30 @@ import type {
   SocialPostMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { mapLinkedInMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapLinkedInMediaAssetIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   FunctionHandlerDeps,
   LinkedInTranscribeMedia,
   LinkedInUploadRemoteImage,
-} from "../../../functions/types";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+} from "../../core/handlers/types";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
 import {
   getLinkedInAuthorAvatarAssetPath,
   getLinkedInMediaAssetPath,
 } from "../utils/image-assets";
-import { getErrorMessage } from "../../../functions/utils/error-message";
+import { getErrorMessage } from "../../core/utils/error-message";
+import { buildLinkedInProfileSaveEntity } from "../../core/utils/linkedin-author-profile";
 import {
   buildLinkedInContentOutput,
-  buildLinkedInProfileSaveEntity,
   getLinkedInTranscriptSourceCandidates,
   hasResolvedVideoTranscript,
   isMissingAudioProviderError,
@@ -36,13 +36,7 @@ import {
   stripStoragePath,
   toLinkedInMetadata,
 } from "../utils/linkedin-post-enrichment-metadata";
-
-export type EnrichLinkedInContentInput = {
-  entity_id?: string;
-  waitForEnrichment?: boolean;
-  skipMediaTranscription?: boolean;
-  processingRequestId?: string;
-};
+import type { EnrichLinkedInContentInput } from "../types";
 
 type LinkedInPostImageMediaEntry = Extract<
   SocialPostMediaEntry,

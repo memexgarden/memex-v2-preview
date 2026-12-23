@@ -2,29 +2,29 @@ import { Button } from "@/features/core/ui/coss/button";
 import "@/features/core/ui/app.css";
 import { createRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
-import { ThemeProvider } from "@/features/ui-theme/provider";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import AuthPage from "@/features/auth/ui/auth-page";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import AuthPage from "@/features/app-runtime/ui/auth-page";
 import type { UserDoc } from "@app/common/features/users/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import {
   ExtUIContextProvider,
   useUIContext,
-} from "@/ui-scripts/context-provider";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { OptionsContextProvider } from "@/options-script/context-provider";
+} from "@/features/core/live/ui/context-provider";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
 import { setupWebPlatformContext } from "../web-platform-setup";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { useResolvedImageCandidate } from "@/features/image-support/ui/use-resolved-image-candidate";
 import { UserProfileEditForm } from "@/features/user-profile/ui/profile-edit-form";
-import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
+import { isLifetimeBillingPlan } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import {
   AuthEntryLogic,
   type RetainReaderNotesProfileStepState,

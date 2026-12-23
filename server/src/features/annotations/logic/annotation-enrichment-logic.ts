@@ -4,7 +4,8 @@ import type {
   ContentEntity,
   VideoScreenshotSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { BackendStorageModules } from "../../../storage/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { BackendStorageModules } from "../../core/types";
 
 function buildOutput(params: {
   rowId: string;
@@ -39,13 +40,18 @@ function isYoutubeScreenshotSelector(
   );
 }
 
-export class AnnotationEnrichmentLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "annotations" | "pageInteractions">;
-      analyzeImage: (params: { path: string }) => Promise<string | undefined>;
-    },
-  ) {}
+type AnnotationEnrichmentLogicDeps = {
+  storage: Pick<BackendStorageModules, "annotations" | "pageInteractions">;
+  analyzeImage: (params: { path: string }) => Promise<string | undefined>;
+};
+
+export class AnnotationEnrichmentLogic extends Logic<
+  AnnotationEnrichmentLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AnnotationEnrichmentLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrich(params: {
     entityId: string;

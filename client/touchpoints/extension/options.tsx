@@ -1,14 +1,14 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
-import { UIFrontendAppProvider } from "@/ui-scripts/frontend-app-runtime";
-import AuthPage from "@/features/auth/ui/auth-page";
+import { UIFrontendAppProvider } from "@/features/core/live/ui/frontend-app-runtime";
+import AuthPage from "@/features/app-runtime/ui/auth-page";
 import "@/features/core/ui/app.css";
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import HelpPage from "@/features/help/ui/help-page";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { ThemeProvider } from "@/features/ui-theme/provider";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import type { ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
@@ -24,28 +24,30 @@ import {
 } from "@/features/core/ui/coss/dialog";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 
-import { createRpcClient } from "@/features/web-extension-rpc";
-import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/transports/web-extension";
-import { setupContentScriptServices } from "@/services/content-script";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
+import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
+import { setupContentScriptServices } from "@/features/core/live/services/content-script";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { ExtUIContextProvider } from "@/features/core/live/ui/context-provider";
 
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { ContentViewerFilesStorage } from "@/features/content-viewer/utils/file-cache-key";
+import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { ErrorBox } from "@/features/in-page-ui/ui/error-box";
-import { OptionsContextProvider } from "@/options-script/context-provider";
-import { OptionsContextType } from "@/options-script/types";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
+import { OptionsContextType } from "@/features/core/live/options-script/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
-import { initializeExtensionBackendProfile } from "@/features/self-hosting/extension/backend-profiles";
-import { setupExtensionBackendProfileConfig } from "@/features/app-runtime/setup-extension-backend-profiles";
-import { BackendProfilesPage } from "@/features/self-hosting/extension/backend-profiles-page";
+import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
+import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profiles";
+import { BackendProfilesPage } from "@/features/self-hosting/ui/backend-profiles-page";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
   resolveUIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import {
   getViewerRedirectUrlFromLocation,
   OptionsPageLogic,
@@ -113,13 +115,17 @@ function createOptionsDependencies() {
     bgModules,
     runtimeConfig: createAppRuntimeConfig(),
   });
-  return { rpcTransport, bgModules, services };
+  const contentViewerFilesStorage = new ContentViewerFilesStorage({
+    logger: services.logger,
+  });
+  return { rpcTransport, bgModules, services, contentViewerFilesStorage };
 }
 
 const App = ({
   rpcTransport,
   bgModules,
   services,
+  contentViewerFilesStorage,
 }: ReturnType<typeof createOptionsDependencies>) => {
   const { logic: pageLogic, state: pageState } = useLogic({
     LogicClass: OptionsPageLogic,
@@ -143,11 +149,14 @@ const App = ({
   };
   const { logic: globalLogic, state: globalState } = useLogic({
     LogicClass: OptionsScriptGlobalUILogic,
-    deps: { services, bgModules, rpcTransport },
+    deps: {
+      services,
+      bgModules,
+      rpcTransport,
+      createPluginFactories: createGlobalUIPluginFactories,
+    },
     inputs: inputs1,
   });
-
-  const contentViewerFilesStorage = globalLogic.contentViewerFilesStorage;
 
   const isSystemDarkMode =
     window.matchMedia &&
@@ -269,8 +278,9 @@ if (!rootEl) {
 const root = ReactDOM.createRoot(rootEl);
 setupExtensionBackendProfileConfig();
 void initializeExtensionBackendProfile()
-  .then(() => {
+  .then(async () => {
     const deps = createOptionsDependencies();
+    await deps.services.siteLogics.initialize();
     root.render(
       <OverlayEnvironmentProvider anchor={rootEl}>
         <UIFrontendAppProvider

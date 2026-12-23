@@ -1,15 +1,15 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
   getRedditPermalinkFromUrl,
   isRedditPost,
 } from "@app/common/features/reddit/utils/reddit-extraction";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
 
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 
 const REDDIT_POST_HYDRATION_EVENT = "memex:reddit-posts-hydrated";
 const REDDIT_ACTION_ROW_SELECTOR =
@@ -27,7 +27,7 @@ export interface RedditInjectionLogicState {
   }>;
 }
 
-export interface RedditInjectionLogicDependencies extends ExtUIContextType {}
+interface RedditInjectionLogicDependencies extends ExtUIContextType {}
 
 export type RedditInjectionLogicDeps = Pick<
   RedditInjectionLogicDependencies,
@@ -66,6 +66,7 @@ export class RedditInjectionLogic extends Logic<
       return;
     }
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("connect", async () => {
       try {
         this.setupMutationObserver();
@@ -79,15 +80,15 @@ export class RedditInjectionLogic extends Logic<
           );
         }
       } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reddit:connect-injection",
-            errorClass: "yellow",
-          },
-        });
         if (!signal.aborted) {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "reddit:connect-injection",
+              errorClass: "yellow",
+            },
+          });
           toastManager.add({
             type: "error",
             title: "Could not connect Memex to Reddit",

@@ -1,68 +1,47 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  FunctionHandlerDeps,
-  YoutubeTranscriptDataPorts,
-} from "../../../functions/types";
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type {
   VideoMediaEntry,
   YoutubeContentEntity,
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type {
-  TranscriptSegment as YoutubeTranscriptSegment,
-  YoutubeVideoInfo,
-} from "@app/common/features/youtube/types";
 import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
-  updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import {
   normalizeLocalizedSummaryMap,
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
 import {
   normalizeLanguage,
-  normalizeNumericValue,
-  normalizeNonEmptyString,
-  getYoutubeThumbnailAssetId,
-  getYoutubeThumbnailAssetPath,
   getPreferredString,
   getPreferredNumber,
   getPreferredMediaEntries,
   withYoutubeTranscript,
   withYoutubeSummary,
-  buildYoutubeMediaEntries,
   buildYoutubeNoSpeechTranscriptSegments,
   isYoutubeNoSpeechTranscript,
   buildYoutubeFallbackSummary,
   mapYoutubeCloudflareTranscript,
-  normalizePublishedAt,
-  getYoutubeChannelAvatarAssetPath,
   toStoredTranscriptSegments,
   normalizeStoredYoutubeEntity,
-  hasCoreYoutubeMetadataForEnrichment,
-  type YoutubeChannelInfoResult,
-  pickLargestYoutubeVideoImage,
   getYoutubeAudioTranscriptionBilling,
   getYoutubeVideoDurationMs,
 } from "../utils/get-transcript-data";
-
-type YoutubeTranscriptDataDeps = Pick<
-  FunctionHandlerDeps,
-  | "db"
-  | "services"
-  | "storage"
-  | "contentBillingWorkflow"
-  | "mediaEnrichmentWorkflow"
-  | "mediaTranscriptionTimingLogs"
-> &
-  YoutubeTranscriptDataPorts;
+import { readYoutubeCaptions } from "../utils/youtube-captions";
+import { formatYoutubeTranscript } from "../utils/youtube-transcript-format";
+import {
+  readYoutubeCoreMetadataForSave,
+  readYoutubeVideoMetadata,
+} from "../utils/youtube-video-metadata";
+import type {
+  YoutubeTranscriptDataDeps,
+  YoutubeVideoMetadataOptions,
+} from "../types";
 
 export class YoutubeTranscriptDataLogic extends Logic<
   YoutubeTranscriptDataDeps,
@@ -70,58 +49,6 @@ export class YoutubeTranscriptDataLogic extends Logic<
 > {
   constructor(deps: YoutubeTranscriptDataDeps) {
     super({ deps, initialState: {} });
-  }
-
-  private async getYoutubeCoreMetadataForSave(params: {
-    userId: string | null;
-    youtubeId: string;
-    contentEntityId: string;
-    currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
-  }): Promise<Partial<YoutubeContentEntity>> {
-    const videoInfo =
-      await this.deps.services.youtubeTranscripts.fetchVideoInfo(
-        params.youtubeId,
-      );
-    const title =
-      normalizeNonEmptyString(videoInfo.title) ??
-      normalizeNonEmptyString(params.currentEntity?.title);
-
-    if (!title) {
-      throw new Error(
-        `YouTube video metadata missing a title for video ${params.youtubeId}`,
-      );
-    }
-
-    const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
-      params.contentEntityId,
-    );
-    const existingThumbnailAssetId = normalizeNonEmptyString(
-      extractPrimaryYoutubeVideoEntry(params.currentEntity)?.thumbnail
-        ?.asset_id,
-    );
-    const uploadedThumbnailAssetId = thumbnailContentEntityId
-      ? await this.ensureYoutubeThumbnailAsset({
-          userId: params.userId,
-          youtubeId: params.youtubeId,
-          assetId: thumbnailContentEntityId,
-          thumbnailUrl: videoInfo.thumbnail_url,
-        })
-      : undefined;
-    const thumbnailAssetId =
-      uploadedThumbnailAssetId ?? existingThumbnailAssetId;
-    const metadata: Partial<YoutubeContentEntity> = {
-      title,
-      description:
-        videoInfo.description ?? params.currentEntity?.description ?? "",
-      published_at: normalizePublishedAt(videoInfo.publish_date),
-      channel_id: normalizeNonEmptyString(videoInfo.channel_id),
-      channel_title: normalizeNonEmptyString(videoInfo.channel_title),
-      media: buildYoutubeMediaEntries(videoInfo, {
-        thumbnailAssetId,
-        existingEntity: params.currentEntity,
-      }),
-    };
-    return metadata;
   }
 
   // Loads the stored transcript (object storage) back into the video entry.
@@ -147,7 +74,7 @@ export class YoutubeTranscriptDataLogic extends Logic<
     const currentEntity = await this.hydrateStoredYoutubeTranscript(
       params.currentEntity ?? {},
     );
-    const metadataPromise = this.getYoutubeCoreMetadataForSave({
+    const metadataPromise = readYoutubeCoreMetadataForSave(this.deps, {
       userId: params.userId,
       youtubeId: params.youtubeId,
       contentEntityId: params.contentEntityId,
@@ -198,534 +125,24 @@ export class YoutubeTranscriptDataLogic extends Logic<
     };
   }
 
-  private async uploadYoutubeChannelAvatar(params: {
-    channelId: string;
-    avatarUrl: string;
-  }): Promise<string | undefined> {
-    try {
-      const avatar = await this.deps.services.youtube.fetchChannelAvatar(
-        params.avatarUrl,
-      );
-      const assetPath = getYoutubeChannelAvatarAssetPath(params.channelId);
-      await this.deps.storage.youtube.uploadImageAsset({
-        assetPath,
-        bytes: avatar.bytes,
-        contentType: avatar.contentType,
-      });
-
-      return assetPath;
-    } catch (error) {
-      this.deps.services.logger.error(
-        "Failed to upload YouTube channel avatar",
-        { error },
-      );
-      return undefined;
-    }
-  }
-
-  private async hasStoredYoutubeThumbnailAsset(params: {
-    assetId: string;
-  }): Promise<boolean> {
-    return this.deps.storage.youtube.hasImageAsset(
-      getYoutubeThumbnailAssetPath(params.assetId),
-    );
-  }
-
-  private async uploadYoutubeThumbnailAsset(params: {
-    userId: string | null;
-    assetId: string;
-    thumbnailUrl: string;
-  }): Promise<void> {
-    await this.deps.uploadRemoteImageWithRailwayFallback({
-      deps: this.deps,
-      sourceUrl: params.thumbnailUrl,
-      storagePath: `images/${getYoutubeThumbnailAssetPath(params.assetId)}`,
-      contentType: "youtube",
-      entityId: params.assetId,
-      userId: params.userId ?? undefined,
-      optimizeStage: "optimize-youtube-thumbnail",
-      fetchFailureMessage: "Failed to fetch YouTube thumbnail",
-      extras: {
-        assetId: params.assetId,
-      },
-    });
-  }
-
-  private async ensureYoutubeThumbnailAsset(params: {
-    userId: string | null;
-    youtubeId: string;
-    assetId: string;
-    thumbnailUrl?: string;
-  }): Promise<string | undefined> {
-    const thumbnailUrl = getPreferredString(params.thumbnailUrl);
-    if (!thumbnailUrl) {
-      return undefined;
-    }
-
-    const assetId = getYoutubeThumbnailAssetId(params.assetId);
-    if (!assetId) {
-      return undefined;
-    }
-
-    try {
-      const alreadyStored = await this.hasStoredYoutubeThumbnailAsset({
-        assetId,
-      });
-
-      if (!alreadyStored) {
-        await this.uploadYoutubeThumbnailAsset({
-          userId: params.userId,
-          assetId,
-          thumbnailUrl,
-        });
-      }
-
-      return assetId;
-    } catch (error) {
-      this.deps.services.logger.error(
-        "Failed to upload YouTube thumbnail asset",
-        { error },
-      );
-      reportYoutubeEnrichmentIssue({
-        backendSentry: this.deps.services.backendSentry,
-        error,
-        stage: "upload-thumbnail",
-        youtubeId: params.youtubeId,
-        userId: params.userId,
-        extras: {
-          assetId,
-        },
-      });
-      return undefined;
-    }
-  }
-
-  private async resolveYoutubeChannelMetadata(params: {
-    userId: string | null;
-    youtubeId: string;
-    currentEntity: Partial<YoutubeVideoLikeContentEntity>;
-    initialVideoInfo?: YoutubeVideoInfo | null;
-    initialChannelInfo?: {
-      id?: string;
-      title?: string;
-      avatarUrl?: string;
-    } | null;
-    persistAvatar?: boolean;
-  }): Promise<Partial<YoutubeContentEntity>> {
-    let channelId = normalizeNonEmptyString(params.currentEntity.channel_id);
-    let channelTitle = normalizeNonEmptyString(
-      params.currentEntity.channel_title,
-    );
-    let channelAvatarPath = normalizeNonEmptyString(
-      params.currentEntity.channel_avatar_path,
-    );
-    let videoInfo = params.initialVideoInfo ?? null;
-    const initialChannelInfo = params.initialChannelInfo ?? null;
-
-    if (!channelId || !channelTitle) {
-      if (!videoInfo) {
-        try {
-          videoInfo =
-            await this.deps.services.youtubeTranscripts.fetchVideoInfo(
-              params.youtubeId,
-            );
-        } catch (error) {
-          this.deps.services.logger.error(
-            "Failed to fetch YouTube video metadata for channel enrichment",
-            { error },
-          );
-          reportYoutubeEnrichmentIssue({
-            backendSentry: this.deps.services.backendSentry,
-            error,
-            stage: "fetch-video-info",
-            youtubeId: params.youtubeId,
-            userId: params.userId,
-          });
-        }
-      }
-
-      channelId ??= normalizeNonEmptyString(videoInfo?.channel_id);
-      channelTitle ??= normalizeNonEmptyString(videoInfo?.channel_title);
-    }
-
-    if (channelId && (!channelAvatarPath || !channelTitle)) {
-      try {
-        const channelInfo =
-          initialChannelInfo ??
-          (await this.deps.services.youtubeChannels.fetchChannelInfo(
-            channelId,
-          ));
-
-        channelTitle ??= normalizeNonEmptyString(channelInfo.title);
-
-        if (
-          params.persistAvatar !== false &&
-          !channelAvatarPath &&
-          channelInfo.avatarUrl
-        ) {
-          channelAvatarPath = await this.uploadYoutubeChannelAvatar({
-            channelId,
-            avatarUrl: channelInfo.avatarUrl,
-          });
-        }
-      } catch (error) {
-        this.deps.services.logger.error(
-          "Failed to fetch YouTube channel metadata",
-          { error },
-        );
-        reportYoutubeEnrichmentIssue({
-          backendSentry: this.deps.services.backendSentry,
-          error,
-          stage: "fetch-channel-info",
-          youtubeId: params.youtubeId,
-          userId: params.userId,
-          extras: {
-            channelId,
-          },
-        });
-      }
-    }
-
-    const updates: Partial<YoutubeContentEntity> = {};
-
-    if (channelId && channelId !== params.currentEntity.channel_id) {
-      updates.channel_id = channelId;
-    }
-    if (channelTitle && channelTitle !== params.currentEntity.channel_title) {
-      updates.channel_title = channelTitle;
-    }
-    if (
-      channelAvatarPath &&
-      channelAvatarPath !== params.currentEntity.channel_avatar_path
-    ) {
-      updates.channel_avatar_path = channelAvatarPath;
-    }
-
-    return updates;
-  }
-
   async getYoutubeMetadataData(
     userId: string | null,
     youtubeId: string,
     currentEntity: Partial<YoutubeVideoLikeContentEntity> = {},
-    options: {
-      initialVideoInfo?: YoutubeVideoInfo | null;
-      persistAssets?: boolean;
-    } = {},
+    options: YoutubeVideoMetadataOptions = {},
   ): Promise<Partial<YoutubeContentEntity>> {
-    const existingChannelId = normalizeNonEmptyString(currentEntity.channel_id);
-    const existingChannelTitle = normalizeNonEmptyString(
-      currentEntity.channel_title,
-    );
-    const existingChannelAvatarPath = normalizeNonEmptyString(
-      currentEntity.channel_avatar_path,
-    );
-
-    const videoInfoPromise = (async (): Promise<YoutubeVideoInfo | null> => {
-      if (options.initialVideoInfo !== undefined) {
-        return options.initialVideoInfo;
-      }
-      if (hasCoreYoutubeMetadataForEnrichment(currentEntity)) {
-        return null;
-      }
-
-      try {
-        return await this.deps.services.youtubeTranscripts.fetchVideoInfo(
-          youtubeId,
-        );
-      } catch (error) {
-        this.deps.services.logger.error(
-          "Failed to fetch YouTube video metadata for save hydration",
-          { error },
-        );
-        reportYoutubeEnrichmentIssue({
-          backendSentry: this.deps.services.backendSentry,
-          error,
-          stage: "fetch-video-info",
-          youtubeId,
-          userId,
-        });
-        throw error;
-      }
-    })();
-    const channelInfoPromise =
-      (async (): Promise<YoutubeChannelInfoResult | null> => {
-        const shouldFetchExistingChannelInfo =
-          Boolean(existingChannelId) &&
-          (!existingChannelAvatarPath || !existingChannelTitle);
-        if (shouldFetchExistingChannelInfo) {
-          try {
-            return await this.deps.services.youtubeChannels.fetchChannelInfo(
-              existingChannelId!,
-            );
-          } catch (error) {
-            this.deps.services.logger.error(
-              "Failed to fetch YouTube channel metadata",
-              { error },
-            );
-            reportYoutubeEnrichmentIssue({
-              backendSentry: this.deps.services.backendSentry,
-              error,
-              stage: "fetch-channel-info",
-              youtubeId,
-              userId,
-              extras: {
-                channelId: existingChannelId,
-              },
-            });
-            return null;
-          }
-        }
-
-        const videoInfo = await videoInfoPromise;
-        const derivedChannelId = normalizeNonEmptyString(videoInfo?.channel_id);
-        if (!derivedChannelId) {
-          return null;
-        }
-        if (
-          derivedChannelId === existingChannelId &&
-          existingChannelAvatarPath &&
-          existingChannelTitle
-        ) {
-          return null;
-        }
-
-        const videoChannelThumbnail = pickLargestYoutubeVideoImage(
-          videoInfo?.channel_thumbnail,
-        );
-        if (videoChannelThumbnail?.url?.trim()) {
-          return {
-            id: derivedChannelId,
-            title: videoInfo?.channel_title,
-            avatarUrl: videoChannelThumbnail.url.trim(),
-          };
-        }
-
-        try {
-          return await this.deps.services.youtubeChannels.fetchChannelInfo(
-            derivedChannelId,
-          );
-        } catch (error) {
-          this.deps.services.logger.error(
-            "Failed to fetch YouTube channel metadata",
-            { error },
-          );
-          reportYoutubeEnrichmentIssue({
-            backendSentry: this.deps.services.backendSentry,
-            error,
-            stage: "fetch-channel-info",
-            youtubeId,
-            userId,
-            extras: {
-              channelId: derivedChannelId,
-            },
-          });
-          return null;
-        }
-      })();
-
-    const [videoInfo, channelInfo] = await Promise.all([
-      videoInfoPromise,
-      channelInfoPromise,
-    ]);
-
-    const metadata: Partial<YoutubeContentEntity> = {};
-
-    if (videoInfo) {
-      const existingThumbnailAssetId = normalizeNonEmptyString(
-        extractPrimaryYoutubeVideoEntry(currentEntity)?.thumbnail?.asset_id,
-      );
-      const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
-        currentEntity.id,
-      );
-      const uploadedThumbnailAssetId =
-        options.persistAssets === false
-          ? undefined
-          : await this.ensureYoutubeThumbnailAsset({
-              userId,
-              youtubeId,
-              assetId:
-                thumbnailContentEntityId ?? existingThumbnailAssetId ?? "",
-              thumbnailUrl: videoInfo.thumbnail_url,
-            });
-      const thumbnailAssetId =
-        uploadedThumbnailAssetId ?? existingThumbnailAssetId;
-
-      metadata.title = videoInfo.title;
-      metadata.description = videoInfo.description;
-      metadata.published_at = normalizePublishedAt(videoInfo.publish_date);
-      metadata.channel_id = normalizeNonEmptyString(videoInfo.channel_id);
-      metadata.channel_title = normalizeNonEmptyString(videoInfo.channel_title);
-      metadata.media = buildYoutubeMediaEntries(videoInfo, {
-        thumbnailAssetId,
-        existingEntity: currentEntity,
-      });
-    }
-
-    const channelMetadata = await this.resolveYoutubeChannelMetadata({
+    return readYoutubeVideoMetadata(this.deps, {
       userId,
       youtubeId,
-      currentEntity: {
-        ...currentEntity,
-        ...metadata,
-      },
-      initialVideoInfo: videoInfo,
-      initialChannelInfo: channelInfo,
-      persistAvatar: options.persistAssets !== false,
+      currentEntity,
+      options,
     });
-
-    const canonicalChannelId = getPreferredString(
-      channelMetadata.channel_id,
-      metadata.channel_id,
-      currentEntity.channel_id,
-    );
-    const canonicalChannelTitle = getPreferredString(
-      channelMetadata.channel_title,
-      metadata.channel_title,
-      currentEntity.channel_title,
-    );
-    const canReuseCurrentAvatar =
-      canonicalChannelId != null && canonicalChannelId === existingChannelId;
-
-    return {
-      title: getPreferredString(metadata.title, currentEntity.title),
-      description:
-        typeof metadata.description === "string"
-          ? metadata.description
-          : currentEntity.description,
-      published_at: getPreferredNumber(
-        metadata.published_at,
-        currentEntity.published_at,
-      ),
-      media: getPreferredMediaEntries(metadata.media, currentEntity.media),
-      channel_id: canonicalChannelId,
-      channel_title: canonicalChannelTitle,
-      channel_avatar_path: getPreferredString(
-        channelMetadata.channel_avatar_path,
-        canReuseCurrentAvatar ? existingChannelAvatarPath : undefined,
-      ),
-    };
   }
 
-  async getYoutubeTranscriptDataOnly(params: {
-    userId: string | null;
-    youtubeId: string;
-    language?: string;
-    currentEntity?: Partial<YoutubeVideoLikeContentEntity> | null;
-  }): Promise<Partial<YoutubeContentEntity>> {
-    const normalizedLanguage = normalizeLanguage(params.language ?? "en");
-    const currentEntity = params.currentEntity ?? {};
-    const transcriptMap = normalizeLocalizedTranscriptMap(
-      getYoutubePrimaryTranscriptMap(currentEntity),
-      {
-        defaultLanguage: normalizedLanguage,
-      },
-    );
-    const shouldFetchTranscript =
-      !Array.isArray(transcriptMap[normalizedLanguage]) ||
-      transcriptMap[normalizedLanguage].length === 0;
-
-    let transcriptError: unknown = null;
-    let hasNoCaptions = false;
-    const fetchedTranscript = shouldFetchTranscript
-      ? await this.deps.services.youtubeTranscripts
-          .fetchTranscript(params.youtubeId, normalizedLanguage)
-          .catch((error) => {
-            // The video has no captions: an expected state, which the
-            // user can resolve by generating a transcript from the audio.
-            if (this.deps.isMissingCaptionError(error)) {
-              hasNoCaptions = true;
-              return [];
-            }
-            this.deps.services.logger.error("Error fetching transcript", {
-              error,
-            });
-            transcriptError = error;
-            reportYoutubeEnrichmentIssue({
-              backendSentry: this.deps.services.backendSentry,
-              error,
-              stage: "fetch-transcript",
-              youtubeId: params.youtubeId,
-              userId: params.userId,
-              extras: {
-                language: normalizedLanguage,
-              },
-            });
-            return [];
-          })
-      : [];
-
-    const normalizedTranscript = toStoredTranscriptSegments(fetchedTranscript);
-
-    if (shouldFetchTranscript && normalizedTranscript.length > 0) {
-      transcriptMap[normalizedLanguage] = normalizedTranscript;
-    }
-
-    const hasMetadata = Object.keys(currentEntity).length > 0;
-    const hasStoredTranscript = Object.values(transcriptMap).some(
-      (segments) => Array.isArray(segments) && segments.length > 0,
-    );
-
-    if (shouldFetchTranscript && !hasStoredTranscript && hasNoCaptions) {
-      return {
-        media: updatePrimaryYoutubeVideoEntry(
-          currentEntity,
-          (currentVideo) => ({
-            type: "video",
-            ...currentVideo,
-            transcript: {},
-            transcript_status: "unavailable",
-          }),
-        ),
-      };
-    }
-
-    if (
-      shouldFetchTranscript &&
-      !hasStoredTranscript &&
-      transcriptError == null &&
-      hasMetadata
-    ) {
-      transcriptMap[normalizedLanguage] =
-        buildYoutubeNoSpeechTranscriptSegments();
-    }
-
-    if (!hasStoredTranscript && !hasMetadata) {
-      if (transcriptError instanceof Error) {
-        throw transcriptError;
-      }
-      throw new Error(
-        transcriptError != null
-          ? `Error fetching transcript: ${String(transcriptError)}`
-          : "No transcript or video metadata returned from providers",
-      );
-    }
-
-    if (
-      shouldFetchTranscript &&
-      !hasStoredTranscript &&
-      transcriptError == null
-    ) {
-      reportYoutubeEnrichmentIssue({
-        backendSentry: this.deps.services.backendSentry,
-        error: new Error(
-          `No transcript available for youtube video ${params.youtubeId}`,
-        ),
-        stage: "transcript-unavailable",
-        youtubeId: params.youtubeId,
-        userId: params.userId,
-        extras: {
-          language: normalizedLanguage,
-          hasMetadata,
-        },
-      });
-    }
-
-    return Object.keys(transcriptMap).length > 0
-      ? {
-          media: withYoutubeTranscript(currentEntity, transcriptMap),
-        }
-      : {};
+  async getYoutubeTranscriptDataOnly(
+    params: Parameters<typeof readYoutubeCaptions>[1],
+  ): Promise<Partial<YoutubeContentEntity>> {
+    return readYoutubeCaptions(this.deps, params);
   }
 
   /**
@@ -1058,47 +475,6 @@ export class YoutubeTranscriptDataLogic extends Logic<
       return null;
     }
 
-    const transcriptForClustering: YoutubeTranscriptSegment[] =
-      transcriptData.map((segment) => ({
-        text: segment.text,
-        start: normalizeNumericValue(
-          (segment as { start?: unknown }).start ?? segment.offset,
-        ),
-        offset: normalizeNumericValue(segment.offset),
-        duration: normalizeNumericValue(segment.duration),
-      }));
-
-    const clustered = clusterTranscript({
-      transcript: transcriptForClustering,
-      minDuration: options?.startTime !== undefined ? 10 : 30,
-      maxDuration: options?.startTime !== undefined ? 30 : 60,
-      startTime: options?.startTime,
-      endTime: options?.endTime,
-    });
-
-    if (clustered.length === 0) {
-      return null;
-    }
-
-    const lastSegment = clustered[clustered.length - 1];
-    const totalDuration = lastSegment
-      ? lastSegment.offset + lastSegment.duration
-      : 0;
-    const showHours = totalDuration >= 3600;
-
-    return clustered
-      .map((s) => {
-        const seconds = Math.floor(s.offset);
-        const h = Math.floor(seconds / 3600);
-        const m = Math.floor((seconds % 3600) / 60);
-        const resS = seconds % 60;
-
-        const timeStr = showHours
-          ? `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}:${resS.toString().padStart(2, "0")}`
-          : `${m.toString().padStart(2, "0")}:${resS.toString().padStart(2, "0")}`;
-
-        return `[${timeStr}] - ${s.text}`;
-      })
-      .join("\n");
+    return formatYoutubeTranscript(transcriptData, options);
   }
 }

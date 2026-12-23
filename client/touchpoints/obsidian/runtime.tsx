@@ -3,13 +3,13 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import {
   UIFrontendAppProvider,
   disposeUIFrontendRuntime,
-} from "@/ui-scripts/frontend-app-runtime";
+} from "@/features/core/live/ui/frontend-app-runtime";
 import { useSyncExternalStore, type FC, type PropsWithChildren } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { ObsidianSidebarBridgeServiceInterface } from "@/features/obsidian/types";
 import { ObsidianRuntimeViewLogic } from "@/features/obsidian/ui/obsidian-runtime-view-logic";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import { FontLoader } from "@/features/ui-theme/font-loader";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import type {
   AuthSessionPayload,
   OAuthProviderId,
@@ -19,15 +19,15 @@ import { OverlayProvider } from "@/features/in-page-ui/ui/overlay-provider";
 import {
   getObsidianHostedAuthUrl,
   OBSIDIAN_SIGN_IN_QUERY_PARAM,
-} from "@/features/obsidian/sidebar-iframe-bridge";
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import type { ObsidianPendingSignInInterface } from "./obsidian-pending-sign-in-logic";
 import type { ObsidianExternalUrlServiceInterface } from "@/features/obsidian/services/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
   ExtUIContext,
   createContextValue,
-} from "@/ui-scripts/context-provider";
-import type { UITheme } from "@/utils/ui-theme-bootstrap";
+} from "@/features/core/live/ui/context-provider";
+import type { UITheme } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { OBSIDIAN_INLINE_RESULT_CARD_ICONS } from "./inline-result-card-icons";
 
 export interface ObsidianRuntimeContextValue extends Omit<

@@ -2,7 +2,7 @@ import { Suspense, lazy, type FC } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
-import { createChatThreadAgentState } from "@app/common/features/ai-chat/utils/chat-thread-messages";
+import { createChatThreadAgentState } from "@app/common/features/ai-chat/types";
 import type {
   ContentEntity,
   PageEntity,
@@ -11,15 +11,17 @@ import type {
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
-import { AgentChatComposerPreview } from "@/features/agent-chat/ui";
+import { AgentChatComposerPreview } from "@/features/ai-chat/ui/agent-chat-composer-preview";
 import { MemexEditor } from "@/features/editor/ui";
+import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
+import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
 import {
   ExtUIContext,
   createContextValue,
   useUIContext,
-} from "@/ui-scripts/context-provider";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@/features/core/live/ui/context-provider";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { LandingPageVirtualSectionState } from "./logic";
 import { LandingAskChatPreviewLogic } from "./ask-chat-preview-logic";
@@ -305,6 +307,8 @@ export const LandingAskAIChatView: FC<{
         >
           <div className={cn("relative z-2", undefined)}>
             <AgentChatComposerPreview
+              buildReferenceRuntime={buildReferenceRuntime}
+              createVoiceInputs={createEditorVoiceInputs}
               ref={setComposerEditor}
               editorId="landing-page-ask-composer"
               onConfirm={() => undefined}

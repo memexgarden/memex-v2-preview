@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import dotenv from "dotenv";
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
+import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");

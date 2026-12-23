@@ -1,9 +1,9 @@
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import type { MobilePageHelperHost } from "../page-helper/bridge";
-import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/page-helper/types";
+import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
 import type { Mount } from "@/features/in-page-ui/ui/shadow-dom-container";
-import type { RpcTransport } from "@/features/web-extension-rpc";
+import type { RpcTransport } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
 /**
  * What the core stage leaves on `globalThis.__memexSidebarRuntimeStage1` for

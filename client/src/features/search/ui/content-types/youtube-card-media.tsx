@@ -1,6 +1,6 @@
 import { useLogic } from "@/features/core/logic/use-logic";
-import { buildInlineYoutubeEmbedUrl } from "@app/common/utils/url-utils/youtube-url";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { buildInlineYoutubeEmbedUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { VideoThumbnailPreview } from "./video-thumbnail-preview";
 import { YoutubeCardMediaLogic } from "./youtube-card-media-logic";
 

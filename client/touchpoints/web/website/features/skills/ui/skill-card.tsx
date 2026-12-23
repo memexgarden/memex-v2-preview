@@ -2,7 +2,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
 import { Card, CardFooter, CardPanel } from "@/features/core/ui/coss/card";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ChevronRightIcon } from "@/features/icons";
+import { ChevronRightIcon } from "@/features/icons/ui";
 import type { SkillMetadata } from "../types";
 
 export const getSkillPath = (skillId: string) => `/skills/${skillId}`;

@@ -2,7 +2,7 @@ import { type Ref } from "react";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import type { SettingsComponentHandle } from "@/features/settings/types";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import { DASHBOARD_MODAL_OVERLAY_Z_INDEX } from "../../utils/dashboard-layout-constants";
 import { getOverlayMeta } from "../../utils/dashboard-overlay-meta";
 import { DashboardSettingsOverlayBody } from "../dashboard-settings-overlay-body";

@@ -1,22 +1,15 @@
 import { Effect } from "effect";
-import {
-  isMemexServicesCredentialKind,
-  type MemexServicesCredentialKind,
-} from "@app/common/features/memex-services/contracts";
-import type { EncryptedProviderCredential } from "@app/common/features/provider-credentials/types";
-import type { BackendDatabaseClient } from "../../../types/database";
-
-export type EncryptedMemexServicesCredential = {
-  kind: MemexServicesCredentialKind;
-  encrypted: EncryptedProviderCredential;
-};
+import { isMemexServicesCredentialKind } from "@app/common/features/core/utils/instance/memex-services-contracts";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { EncryptedMemexServicesCredential } from "./types";
+import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/types";
 
 /**
  * On memex.garden: the self-hosted instances that may spend the credits of an account.
  * On an instance: its encrypted credential for memex.garden. Each read asks the database, so a new connection works in every running service.
  */
 export class MemexServicesStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   connect(params: {
     userId: string;
@@ -25,12 +18,15 @@ export class MemexServicesStorage {
   }): Effect.Effect<void, unknown> {
     return Effect.tryPromise({
       try: async () => {
-        const { error } = await this.db.rpc("memex_connect_self_hosted_cloud", {
-          p_user_id: params.userId,
-          p_instance_id: params.instanceId,
-          p_token_digest: params.tokenDigest,
-          p_now_ms: Date.now(),
-        });
+        const { error } = await this.deps.db.rpc(
+          "memex_connect_self_hosted_cloud",
+          {
+            p_user_id: params.userId,
+            p_instance_id: params.instanceId,
+            p_token_digest: params.tokenDigest,
+            p_now_ms: Date.now(),
+          },
+        );
         if (error) throw error;
       },
       catch: (error) => error,
@@ -40,7 +36,7 @@ export class MemexServicesStorage {
   resolveUserId(tokenDigest: string): Effect.Effect<string | null, unknown> {
     return Effect.tryPromise({
       try: async () => {
-        const { data, error } = await this.db.rpc(
+        const { data, error } = await this.deps.db.rpc(
           "memex_resolve_self_hosted_cloud",
           { p_token_digest: tokenDigest },
         );
@@ -54,7 +50,7 @@ export class MemexServicesStorage {
   disconnect(tokenDigest: string): Effect.Effect<void, unknown> {
     return Effect.tryPromise({
       try: async () => {
-        const { error } = await this.db.rpc(
+        const { error } = await this.deps.db.rpc(
           "memex_disconnect_self_hosted_cloud",
           { p_token_digest: tokenDigest },
         );
@@ -70,7 +66,7 @@ export class MemexServicesStorage {
   > {
     return Effect.tryPromise({
       try: async () => {
-        const { data, error } = await this.db
+        const { data, error } = await this.deps.db
           .from("instance_memex_services")
           .select("credential_kind")
           .maybeSingle();
@@ -87,7 +83,7 @@ export class MemexServicesStorage {
   > {
     return Effect.tryPromise({
       try: async () => {
-        const { data, error } = await this.db
+        const { data, error } = await this.deps.db
           .from("instance_memex_services")
           .select("credential_kind, token_ciphertext, token_iv")
           .maybeSingle();
@@ -111,12 +107,14 @@ export class MemexServicesStorage {
   ): Effect.Effect<void, unknown> {
     return Effect.tryPromise({
       try: async () => {
-        const { error } = await this.db.from("instance_memex_services").upsert({
-          id: true,
-          credential_kind: params.kind,
-          token_ciphertext: params.encrypted.ciphertext,
-          token_iv: params.encrypted.iv,
-        });
+        const { error } = await this.deps.db
+          .from("instance_memex_services")
+          .upsert({
+            id: true,
+            credential_kind: params.kind,
+            token_ciphertext: params.encrypted.ciphertext,
+            token_iv: params.encrypted.iv,
+          });
         if (error) throw error;
       },
       catch: (error) => error,
@@ -126,7 +124,7 @@ export class MemexServicesStorage {
   removeCredential(): Effect.Effect<void, unknown> {
     return Effect.tryPromise({
       try: async () => {
-        const { error } = await this.db
+        const { error } = await this.deps.db
           .from("instance_memex_services")
           .delete()
           .eq("id", true);

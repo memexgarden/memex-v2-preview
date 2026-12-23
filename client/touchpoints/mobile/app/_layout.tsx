@@ -1,4 +1,5 @@
 import { NativeLogicProvider } from "~/features/core/logic/native-logic-context";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import { Suspense, use, useEffect, type ComponentProps } from "react";
 
@@ -33,9 +34,9 @@ import { AppProvider, useAppContext } from "~/features/global-ui-state/ui";
 import {
   setupDependenciesForInstance,
   setupDependenciesForInstanceSync,
-} from "~/setup/dependencies";
-import type { MobileInstanceBoot } from "~/setup/types";
-import { NativeTheme } from "~/features/ui-theme/native-theme";
+} from "~/features/core/live/setup-dependencies";
+import type { MobileInstanceBoot } from "~/features/core/types";
+import { NativeTheme } from "~/features/ui-theme/ui/native-theme";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useNativeLogic } from "~/features/core/logic/use-native-logic";
 import { MOBILE_SHARE_INTENT_PROVIDER_OPTIONS } from "~/features/welcome/ui/mobile-share-intent";
@@ -44,7 +45,7 @@ import {
   MobileAppLinkProvider,
   useHasResolvedInitialAppLink,
 } from "~/features/welcome/ui/mobile-app-link-context";
-import { NativeAppLinkService } from "~/features/welcome/services/native-app-links";
+import { NativeAppLinkService } from "~/features/welcome/services/native-app-link-service";
 import {
   SavedPageHost,
   SavedPageRenderer,
@@ -54,23 +55,26 @@ import {
   type MobileAppUpdateLogicDependencies,
 } from "~/features/mobile-app-update/ui/mobile-app-update-logic";
 import { deriveMobileAppUpdateViewState } from "~/features/mobile-app-update/ui/view-state";
-import {
-  useAppLifecycleSystemColorScheme,
-  useExpoUpdatesSnapshot,
-} from "~/features/mobile-app-update/services";
+import { useAppLifecycleSystemColorScheme } from "~/features/mobile-app-update/services/app-lifecycle-service";
+import { useExpoUpdatesSnapshot } from "~/features/mobile-app-update/services/expo-updates-service";
 import memexLogoImage from "../assets/images/memex_logo.png";
 import { LayoutLogic } from "./layout-logic";
 import { MobileInstanceRecovery } from "./instance-recovery";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-const withLogger = (boot: MobileInstanceBoot) => ({
-  boot,
-  logger: new DiagnosticLoggerService(
-    boot.status === "ready"
-      ? boot.dependencies.services.errorHandling
-      : boot.services.errorHandling,
-  ),
-});
+const withLogger = (boot: MobileInstanceBoot) => {
+  const { errorHandling } =
+    boot.status === "ready" ? boot.dependencies.services : boot.services;
+  return {
+    boot,
+    logger: new DiagnosticLoggerService({
+      consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+      captureError: (error, options) =>
+        errorHandling.captureError(error, options),
+      captureMessage: (message) => errorHandling.captureMessage(message),
+    }),
+  };
+};
 const syncDependencies = setupDependenciesForInstanceSync();
 // Repeat launches on the hosted instance skip the Suspense round trip.
 const initialInstance = syncDependencies

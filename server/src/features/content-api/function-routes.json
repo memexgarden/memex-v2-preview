@@ -1,6 +1,6 @@
 {
   "get-content": {
-    "source": "functions/get-content.ts",
+    "source": "handlers/get-content.ts",
     "handler": "getContent",
     "options": "getContentOptions"
   }

@@ -1,5 +1,5 @@
 import type { OpenRouterUsageMetadata } from "~/features/open-router/types";
-import type { AutoTagClassificationResult } from "../contracts";
+import type { AutoTagClassificationResult } from "../types";
 import type { RelevanceRubric } from "@app/common/features/auto-tagging/types";
 import {
   confidenceBandFromPercentage,

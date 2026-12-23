@@ -1,13 +1,27 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import {
-  getOAuthRelayProviderTokenStorage,
-  getOAuthRelayProviderTokenStorageForWindow,
+  consumeStoredOAuthRelayProviderToken,
+  setStoredOAuthRelayProviderToken,
 } from "../storage/oauth-relay-provider-token-storage";
 const OAUTH_RELAY_PROVIDER_TOKEN_TTL_MS = 2 * 60 * 1000;
 interface StoredOAuthRelayProviderToken {
   providerToken: string;
   providerRefreshToken: string | null;
   expiresAt: number;
+}
+/** Null when the browser blocks the storage. */
+function getSessionStorage(windowObject: Window): Storage | null {
+  try {
+    return windowObject.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+function resolveSessionStorage(storage?: Storage | null): Storage | null {
+  if (storage !== undefined) {
+    return storage;
+  }
+  return typeof window === "undefined" ? null : getSessionStorage(window);
 }
 function normalizeToken(token: string | null | undefined): string | null {
   const normalized = token?.trim();
@@ -21,7 +35,7 @@ export function storeOAuthRelayProviderToken(params: {
 }): void {
   const requestId = normalizeToken(params.requestId);
   const providerToken = normalizeToken(params.providerToken);
-  const storage = getOAuthRelayProviderTokenStorage(params.storage);
+  const storage = resolveSessionStorage(params.storage);
   if (!requestId || !providerToken || !storage) {
     return;
   }
@@ -30,7 +44,7 @@ export function storeOAuthRelayProviderToken(params: {
     providerRefreshToken: normalizeToken(params.providerRefreshToken),
     expiresAt: Date.now() + OAUTH_RELAY_PROVIDER_TOKEN_TTL_MS,
   };
-  storage.set(requestId, value);
+  setStoredOAuthRelayProviderToken(storage, requestId, value);
 }
 export function storeOAuthRelayProviderTokenFromUrl(params: {
   search: string;
@@ -46,15 +60,16 @@ export function storeOAuthRelayProviderTokenFromUrl(params: {
     storage: params.storage,
   });
 }
-export function consumeOAuthRelayProviderToken(params: {
+function consumeOAuthRelayProviderToken(params: {
   requestId: string;
   storage?: Storage | null;
 }): Pick<AuthSessionPayload, "providerToken" | "providerRefreshToken"> | null {
-  const storage = getOAuthRelayProviderTokenStorage(params.storage);
+  const storage = resolveSessionStorage(params.storage);
   if (!storage) {
     return null;
   }
-  const value = storage.consume(
+  const value = consumeStoredOAuthRelayProviderToken(
+    storage,
     params.requestId,
   ) as Partial<StoredOAuthRelayProviderToken> | null;
   if (value == null) {
@@ -73,11 +88,14 @@ export function consumeOAuthRelayProviderTokenFromWindow(params: {
   requestId: string;
   windowObject: Window;
 }): Pick<AuthSessionPayload, "providerToken" | "providerRefreshToken"> | null {
-  const storage = getOAuthRelayProviderTokenStorageForWindow(
-    params.windowObject,
-  );
-  const value = storage?.consume(params.requestId) as
-    Partial<StoredOAuthRelayProviderToken> | null | undefined;
+  const storage = getSessionStorage(params.windowObject);
+  if (!storage) {
+    return null;
+  }
+  const value = consumeStoredOAuthRelayProviderToken(
+    storage,
+    params.requestId,
+  ) as Partial<StoredOAuthRelayProviderToken> | null;
   if (value == null) {
     return null;
   }

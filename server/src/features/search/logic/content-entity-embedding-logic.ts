@@ -1,6 +1,5 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { Logic } from "@app/common/features/core/logic/logic";
-import type { Json } from "@app/common/storage/database.types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import {
   areContentEmbeddingsDisabled,
   cleanText,
@@ -14,7 +13,7 @@ import type {
   PendingEmbedding,
   ResolvedEmbedding,
 } from "../indexing/shared/types";
-import { getContentEmbeddingConcurrencyLimiter } from "./content-embedding-concurrency";
+import { getContentEmbeddingConcurrencyLimiter } from "../utils/content-embedding-concurrency";
 
 export type SyncAndEmbedContentEntityInput = {
   deps: FunctionHandlerDeps;
@@ -337,199 +336,183 @@ function getFailureMessage(error: unknown): string {
  * user_ids, stale-point deletion fenced by revision, indexed_revision update),
  * then embeds its pending chunks through the process-wide concurrency limiter.
  */
-export class ContentEntityEmbeddingLogic extends Logic<
-  ContentEmbeddingLogicDeps,
-  Record<string, never>
-> {
-  constructor(deps: ContentEmbeddingLogicDeps) {
-    super({
-      deps,
-      initialState: {},
+async function syncAndEmbed(
+  deps: ContentEmbeddingLogicDeps,
+  input: Omit<SyncAndEmbedContentEntityInput, "deps"> & {
+    userId: string | null;
+  },
+): Promise<SyncAndEmbedContentEntityResult> {
+  const allSearchChunks = (await deps.storage.search.getSearchChunks({
+    contentEntityId: input.entityId,
+  })) as SearchChunkRow[];
+
+  const pendingChunks = input.embedPendingChunks
+    ? allSearchChunks.filter(
+        (chunk) =>
+          chunk.embedding_status === "pending" &&
+          (chunk.model_version == null || chunk.embedding_updated_at == null),
+      )
+    : [];
+
+  const persistedChunkIds = new Set<string>();
+  const skippedChunkIds = new Set<string>();
+  let failureHandled = false;
+
+  try {
+    await deps.searchWorkflow.syncSearchContentChunks({
+      entityId: input.entityId,
+      chunks: allSearchChunks,
+      deleteStaleWhenEmpty: input.deleteStaleWhenEmpty,
     });
-  }
 
-  async syncAndEmbed(
-    input: Omit<SyncAndEmbedContentEntityInput, "deps"> & {
-      userId: string | null;
-    },
-  ): Promise<SyncAndEmbedContentEntityResult> {
-    const allSearchChunks = (await this.deps.storage.search.getSearchChunks({
-      contentEntityId: input.entityId,
-    })) as SearchChunkRow[];
+    if (!input.embedPendingChunks || pendingChunks.length === 0) {
+      return { embeddingUpdated: false };
+    }
 
-    const pendingChunks = input.embedPendingChunks
-      ? allSearchChunks.filter(
-          (chunk) =>
-            chunk.embedding_status === "pending" &&
-            (chunk.model_version == null || chunk.embedding_updated_at == null),
-        )
-      : [];
+    if (areContentEmbeddingsDisabled()) {
+      logContentEmbeddingsDisabledOnce({
+        context: input.errorLabel ?? "index-content",
+        logger: deps.services.logger,
+      });
+      return { embeddingUpdated: false };
+    }
 
-    const persistedChunkIds = new Set<string>();
-    const skippedChunkIds = new Set<string>();
-    let failureHandled = false;
-
-    try {
-      await this.deps.searchWorkflow.syncSearchContentChunks({
-        entityId: input.entityId,
-        chunks: allSearchChunks,
-        deleteStaleWhenEmpty: input.deleteStaleWhenEmpty,
+    const imageSearchChunkIds = pendingChunks
+      .filter((chunk) => chunk.chunk_type === "image_description")
+      .map((chunk) => chunk.id);
+    const selectorMetadataBySearchChunkId =
+      await loadSelectorMetadataBySearchChunkId({
+        deps,
+        searchChunkIds: imageSearchChunkIds,
       });
 
-      if (!input.embedPendingChunks || pendingChunks.length === 0) {
-        return { embeddingUpdated: false };
+    const candidateItems = pendingChunks
+      .map((chunk) => ({
+        type: getChunkRole(chunk),
+        text: chunk.text,
+        metadata: isObjectRecord(chunk.metadata) ? chunk.metadata : undefined,
+        selectorMetadata: selectorMetadataBySearchChunkId.get(chunk.id) ?? null,
+        sourceContentEntityId: isObjectRecord(chunk.metadata)
+          ? (getRecordString(chunk.metadata, "anchor_selector_content_id") ??
+            undefined)
+          : undefined,
+        chunkIndex: chunk.ordinal,
+        searchChunkId: chunk.id,
+      }))
+      .sort((a, b) => a.chunkIndex - b.chunkIndex);
+
+    const items: ContentEmbeddingItem[] = [];
+    const emptyChunkIds: string[] = [];
+    for (const item of candidateItems) {
+      const hasEmbeddingInput =
+        item.text.trim().length > 0 &&
+        ((item.type === "imageDescription" && isImageBackedDescription(item)) ||
+          cleanText(item.text).length > 0);
+      if (hasEmbeddingInput) {
+        items.push(item);
+      } else {
+        emptyChunkIds.push(item.searchChunkId);
       }
+    }
 
-      if (areContentEmbeddingsDisabled()) {
-        logContentEmbeddingsDisabledOnce({
-          context: input.errorLabel ?? "index-content",
-          logger: this.deps.services.logger,
-        });
-        return { embeddingUpdated: false };
+    if (emptyChunkIds.length > 0) {
+      await deps.storage.search.skipSearchChunkEmbeddings({
+        chunkIds: emptyChunkIds,
+        reason: "empty_embedding_input",
+      });
+      for (const id of emptyChunkIds) {
+        skippedChunkIds.add(id);
       }
+    }
 
-      const imageSearchChunkIds = pendingChunks
-        .filter((chunk) => chunk.chunk_type === "image_description")
-        .map((chunk) => chunk.id);
-      const selectorMetadataBySearchChunkId =
-        await loadSelectorMetadataBySearchChunkId({
-          deps: this.deps,
-          searchChunkIds: imageSearchChunkIds,
-        });
+    if (items.length === 0) {
+      return { embeddingUpdated: false };
+    }
 
-      const candidateItems = pendingChunks
-        .map((chunk) => ({
-          type: getChunkRole(chunk),
-          text: chunk.text,
-          metadata: isObjectRecord(chunk.metadata) ? chunk.metadata : undefined,
-          selectorMetadata:
-            selectorMetadataBySearchChunkId.get(chunk.id) ?? null,
-          sourceContentEntityId: isObjectRecord(chunk.metadata)
-            ? (getRecordString(chunk.metadata, "anchor_selector_content_id") ??
-              undefined)
-            : undefined,
-          chunkIndex: chunk.ordinal,
-          searchChunkId: chunk.id,
-        }))
-        .sort((a, b) => a.chunkIndex - b.chunkIndex);
-
-      const items: ContentEmbeddingItem[] = [];
-      const emptyChunkIds: string[] = [];
-      for (const item of candidateItems) {
-        const hasEmbeddingInput =
-          item.text.trim().length > 0 &&
-          ((item.type === "imageDescription" &&
-            isImageBackedDescription(item)) ||
-            cleanText(item.text).length > 0);
-        if (hasEmbeddingInput) {
-          items.push(item);
-        } else {
-          emptyChunkIds.push(item.searchChunkId);
-        }
-      }
-
-      if (emptyChunkIds.length > 0) {
-        await this.deps.storage.search.skipSearchChunkEmbeddings({
-          chunkIds: emptyChunkIds,
-          reason: "empty_embedding_input",
-        });
-        for (const id of emptyChunkIds) {
-          skippedChunkIds.add(id);
-        }
-      }
-
-      if (items.length === 0) {
-        return { embeddingUpdated: false };
-      }
-
-      const { resolvedEmbeddings, failures } =
-        await generateResolvedEmbeddingsForEntity({
-          deps: { ...this.deps, userId: input.userId },
-          items,
-          entityId: input.entityId,
-          billingUserId: input.billingUserId ?? input.userId,
-          batchSize: input.batchSize,
-          concurrency: input.concurrency,
-          errorLabel: input.errorLabel ?? "Content embedding error:",
-        });
-
-      const embeddingUpdated = await insertResolvedEmbeddings({
-        deps: this.deps,
+    const { resolvedEmbeddings, failures } =
+      await generateResolvedEmbeddingsForEntity({
+        deps: { ...deps, userId: input.userId },
+        items,
         entityId: input.entityId,
-        rows: resolvedEmbeddings,
-        mode: "pending",
-        onChunkPersisted: (searchChunkId) =>
-          persistedChunkIds.add(searchChunkId),
+        billingUserId: input.billingUserId ?? input.userId,
+        batchSize: input.batchSize,
+        concurrency: input.concurrency,
+        errorLabel: input.errorLabel ?? "Content embedding error:",
       });
 
-      if (failures.length > 0) {
-        const explicitFailedChunkIds = [
-          ...new Set(
-            failures
-              .map((failure) => failure.searchChunkId)
-              .filter(
-                (id): id is string =>
-                  typeof id === "string" && !persistedChunkIds.has(id),
-              ),
-          ),
-        ];
-        const failedChunkIds =
-          explicitFailedChunkIds.length > 0
-            ? explicitFailedChunkIds
-            : items
-                .map((item) => item.searchChunkId)
-                .filter((id) => !persistedChunkIds.has(id));
-        const message = getFailureMessage(failures[0].error);
+    const embeddingUpdated = await insertResolvedEmbeddings({
+      deps,
+      entityId: input.entityId,
+      rows: resolvedEmbeddings,
+      mode: "pending",
+      onChunkPersisted: (searchChunkId) => persistedChunkIds.add(searchChunkId),
+    });
 
-        await this.deps.storage.search.failSearchChunkEmbeddings({
-          chunkIds: failedChunkIds,
-          errorMessage: message,
+    if (failures.length > 0) {
+      const explicitFailedChunkIds = [
+        ...new Set(
+          failures
+            .map((failure) => failure.searchChunkId)
+            .filter(
+              (id): id is string =>
+                typeof id === "string" && !persistedChunkIds.has(id),
+            ),
+        ),
+      ];
+      const failedChunkIds =
+        explicitFailedChunkIds.length > 0
+          ? explicitFailedChunkIds
+          : items
+              .map((item) => item.searchChunkId)
+              .filter((id) => !persistedChunkIds.has(id));
+      const message = getFailureMessage(failures[0].error);
+
+      await deps.storage.search.failSearchChunkEmbeddings({
+        chunkIds: failedChunkIds,
+        errorMessage: message,
+      });
+
+      for (const failure of failures) {
+        deps.services.backendSentry.captureException(failure.error, {
+          context: "content-embedding-generation",
+          extras: {
+            entityId: input.entityId,
+            searchChunkId: failure.searchChunkId,
+          },
         });
+      }
 
-        for (const failure of failures) {
-          this.deps.services.backendSentry.captureException(failure.error, {
-            context: "content-embedding-generation",
-            extras: {
-              entityId: input.entityId,
-              searchChunkId: failure.searchChunkId,
-            },
+      failureHandled = true;
+      throw failures[0].error instanceof Error
+        ? failures[0].error
+        : new Error(message);
+    }
+
+    return { embeddingUpdated };
+  } catch (error) {
+    if (!failureHandled) {
+      const unpersistedPendingIds = pendingChunks
+        .map((chunk) => chunk.id)
+        .filter((id) => !persistedChunkIds.has(id) && !skippedChunkIds.has(id));
+      if (unpersistedPendingIds.length > 0) {
+        try {
+          await deps.storage.search.failSearchChunkEmbeddings({
+            chunkIds: unpersistedPendingIds,
+            errorMessage: getFailureMessage(error),
+          });
+        } catch (failRecordError) {
+          deps.services.backendSentry.captureException(failRecordError, {
+            context: "content-embedding-fail-record",
+            extras: { entityId: input.entityId },
           });
         }
-
-        failureHandled = true;
-        throw failures[0].error instanceof Error
-          ? failures[0].error
-          : new Error(message);
       }
-
-      return { embeddingUpdated };
-    } catch (error) {
-      if (!failureHandled) {
-        const unpersistedPendingIds = pendingChunks
-          .map((chunk) => chunk.id)
-          .filter(
-            (id) => !persistedChunkIds.has(id) && !skippedChunkIds.has(id),
-          );
-        if (unpersistedPendingIds.length > 0) {
-          try {
-            await this.deps.storage.search.failSearchChunkEmbeddings({
-              chunkIds: unpersistedPendingIds,
-              errorMessage: getFailureMessage(error),
-            });
-          } catch (failRecordError) {
-            this.deps.services.backendSentry.captureException(failRecordError, {
-              context: "content-embedding-fail-record",
-              extras: { entityId: input.entityId },
-            });
-          }
-        }
-        this.deps.services.backendSentry.captureException(error, {
-          context: "content-embedding-execution",
-          extras: { entityId: input.entityId },
-        });
-      }
-      throw error;
+      deps.services.backendSentry.captureException(error, {
+        context: "content-embedding-execution",
+        extras: { entityId: input.entityId },
+      });
     }
+    throw error;
   }
 }
 
@@ -538,15 +521,18 @@ export async function syncAndEmbedContentEntity(
 ): Promise<SyncAndEmbedContentEntityResult> {
   const { deps, ...rest } = input;
   const { services, storage, aiBillingWorkflow, userId } = deps;
-  return new ContentEntityEmbeddingLogic({
-    services,
-    storage,
-    aiBillingWorkflow,
-    searchWorkflow: deps.searchWorkflow,
-    downloadAnalysisImage: (path) =>
-      deps.imageAnalysisWorkflow.downloadTransformedStorageImage({
-        path,
-        profile: "analysis",
-      }),
-  }).syncAndEmbed({ ...rest, userId });
+  return syncAndEmbed(
+    {
+      services,
+      storage,
+      aiBillingWorkflow,
+      searchWorkflow: deps.searchWorkflow,
+      downloadAnalysisImage: (path) =>
+        deps.imageAnalysisWorkflow.downloadTransformedStorageImage({
+          path,
+          profile: "analysis",
+        }),
+    },
+    { ...rest, userId },
+  );
 }

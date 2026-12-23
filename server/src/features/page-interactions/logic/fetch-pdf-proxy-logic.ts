@@ -1,7 +1,6 @@
-import {
-  PdfSourceFetchError,
-  type PageInteractionsServiceInterface,
-} from "../services";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_PDF_CONTENT_LENGTH_BYTES = 150 * 1024 * 1024;
@@ -111,9 +110,7 @@ function isPdfLikeContentType(contentType: string | null): boolean {
   );
 }
 
-export function shouldInspectPdfMagicBytes(
-  rangeHeader: string | null,
-): boolean {
+function shouldInspectPdfMagicBytes(rangeHeader: string | null): boolean {
   if (!rangeHeader) {
     return true;
   }
@@ -299,10 +296,15 @@ export async function fetchValidatedPdfSourceBytes(
   };
 }
 
-export class FetchPdfProxyLogic {
-  constructor(
-    private readonly deps: { service: PageInteractionsServiceInterface },
-  ) {}
+type FetchPdfProxyLogicDeps = { service: PageInteractionsServiceInterface };
+
+export class FetchPdfProxyLogic extends Logic<
+  FetchPdfProxyLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: FetchPdfProxyLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(input: { sourceUrl: URL; rangeHeader: string | null }) {
     return fetchValidatedPdfSourceResponse({

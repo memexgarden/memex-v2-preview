@@ -1,33 +1,27 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { MediaTranscriptionResponse } from "../../media-transcription/services";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 
 const TEST_DIR = __dirname;
 
-export const RAW_FIXTURE_PATH = resolve(
+const RAW_FIXTURE_PATH = resolve(
   TEST_DIR,
   "post-detail-7603570874620382478.json",
 );
-export const ORIGIN_COVER_PATH = resolve(
+const ORIGIN_COVER_PATH = resolve(
   TEST_DIR,
   "post-detail-7603570874620382478.origin-cover.jpg",
 );
-export const AVATAR_PATH = resolve(
+const AVATAR_PATH = resolve(
   TEST_DIR,
   "post-detail-7603570874620382478.avatar-medium.jpg",
 );
-export const SUBTITLE_PATH = resolve(
+const SUBTITLE_PATH = resolve(
   TEST_DIR,
   "post-detail-7603570874620382478.subtitle-eng-us.vtt",
 );
-export const OPENROUTER_RECORDING_PATH = resolve(
-  TEST_DIR,
-  "post-detail-7603570874620382478.openrouter-recording.json",
-);
-export const TIKTOK_VIDEO_URL =
-  "https://www.tiktok.com/@tjrobertson52/video/7603570874620382478";
 
-export type RawTiktokFixture = {
+type RawTiktokFixture = {
   itemInfo: {
     itemStruct: {
       id: string;
@@ -79,38 +73,6 @@ export type LoadedTiktokFixture = {
   originCoverBytes: Buffer;
   avatarBytes: Buffer;
   transcriptionResponse: MediaTranscriptionResponse;
-};
-
-export type OpenRouterRecording = {
-  imageAnalysis: {
-    model: string;
-    content: string;
-    usage: {
-      prompt_tokens: number;
-      completion_tokens: number;
-      total_tokens: number;
-      total_cost?: number;
-    } | null;
-  };
-  embeddings: {
-    model: string;
-    main: {
-      input: string;
-      vector: number[];
-    };
-    summary: {
-      input: string;
-      vector: number[];
-    };
-    chunks: Array<{
-      input: string;
-      vector: number[];
-    }>;
-    queryExamples?: Array<{
-      query: string;
-      vector: number[];
-    }>;
-  };
 };
 
 function toDataUrl(bytes: Buffer, mimeType: string): string {
@@ -262,14 +224,4 @@ export function loadTiktokFixture(): LoadedTiktokFixture {
     avatarBytes,
     transcriptionResponse,
   };
-}
-
-export function loadTiktokOpenRouterRecording(): OpenRouterRecording {
-  if (!existsSync(OPENROUTER_RECORDING_PATH)) {
-    throw new Error("TikTok OpenRouter recording fixture is missing");
-  }
-
-  return JSON.parse(
-    readFileSync(OPENROUTER_RECORDING_PATH, "utf8"),
-  ) as OpenRouterRecording;
 }

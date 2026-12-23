@@ -1,6 +1,5 @@
 import type { FunctionHandlerDeps } from "./save-content-entity-shared";
-
-import type { SaveContentEntityWithProcessingRequestOperation } from "./save-content-workflow-ports";
+import type { SaveContentEntityWithProcessingRequestOperation } from "../logic/types";
 
 export function scheduleReceiptModeSaveTask(params: {
   promise: ReturnType<SaveContentEntityWithProcessingRequestOperation>;

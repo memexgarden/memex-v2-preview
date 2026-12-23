@@ -1,6 +1,9 @@
-import type { UnlinkXProfileOutput } from "@app/common/features/users/cloud-functions/types";
-import type { BackendStorageModules } from "~/storage/types";
-import type { BackendServicesModules } from "~/services/types";
+import type { UnlinkXProfileOutput } from "@app/common/features/users/handlers/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type {
+  BackendStorageModules,
+  BackendServicesModules,
+} from "~/features/core/types";
 
 type AuthIdentity = {
   id?: string;
@@ -32,13 +35,18 @@ function isXIdentity(identity: AuthIdentity): boolean {
   return identity.provider === "x" || identity.provider === "twitter";
 }
 
-export class UnlinkXProfileLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "user">;
-      services: Pick<BackendServicesModules, "authAdmin" | "users">;
-    },
-  ) {}
+type UnlinkXProfileDeps = {
+  storage: Pick<BackendStorageModules, "user">;
+  services: Pick<BackendServicesModules, "authAdmin" | "users">;
+};
+
+export class UnlinkXProfileLogic extends Logic<
+  UnlinkXProfileDeps,
+  Record<string, never>
+> {
+  constructor(deps: UnlinkXProfileDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     userId,

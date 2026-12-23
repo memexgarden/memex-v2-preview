@@ -5,11 +5,11 @@ import type {
 import {
   normalizeTwitterMediaEntries,
   extractTwitterVideoMediaEntries,
-} from "@app/common/features/twitter/utils/media";
+} from "@app/common/features/core/utils/social-media/twitter-media";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { getTwitterBroadcastId } from "@app/common/features/twitter/utils/broadcasts";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { getTwitterBroadcastId } from "@app/common/features/core/utils/social-media/twitter-broadcasts";
+import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
 import { hasTwitterVideoTranscript } from "./has-twitter-video-transcript";
 import {
   isHlsUrl,

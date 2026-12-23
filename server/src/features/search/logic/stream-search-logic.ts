@@ -1,54 +1,39 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   compactStreamChunkMatchContextsByResultId,
   filterDefinedChunkContextsByResultId,
-} from "./stream-chunk-contexts";
+} from "../utils/stream-chunk-contexts";
 import type {
   FunctionHandlerDeps,
   SearchLogicDeps,
   SearchRequest,
-} from "../../../functions/types";
-import {
-  compactSearchResultEntity,
-  type DeferredSearchChunkContexts,
-  MAX_STREAM_RESULT_CHUNK_MATCHES,
-  normalizeSearchError,
-  runSearchFlow,
-  type SearchFlowInput,
-} from ".";
+} from "../../core/handlers/types";
+import { compactSearchResultEntity } from "../utils/search-result-entities";
+import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "../utils/search-session-pages";
+import { normalizeSearchError, runSearchFlow } from "../utils/search-workflow";
 import {
   isReadOnlyDemoSearch,
   resolveEffectiveSearchUser,
-} from "./resolve-effective-search-user";
-import { streamLibraryBrowse } from "./library-browse";
-import { warmUpSearchConnections } from "./stream-search-warm-up";
+} from "../utils/resolve-effective-search-user";
+import { streamLibraryBrowse } from "../utils/library-browse";
+import { warmUpSearchConnections } from "../utils/stream-search-warm-up";
 import type {
   SearchChunkContextsByResultId,
   SearchChunkMatchContextsByResultId,
   SearchContentRawOutput,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
-import { serializeCompactTagEntity } from "@app/common/features/page-interactions/utils/compact-tag";
+import { serializeCompactTagEntity } from "@app/common/features/core/utils/content/compact-tag";
 import {
   buildSearchServerTiming,
   resolveSearchRequestId,
-  type SearchServerPhaseTimings,
   startSearchServerRequest,
-} from "./search-server-timing";
-
-export type StreamSearchInput = SearchFlowInput & {
-  streamLibraryBrowse?: boolean;
-  libraryBrowseCursor?: string;
-  viewIds?: string[];
-  /** The client's id of this search action (UUID), kept on its query event. */
-  searchRequestId?: string;
-  /** Sent by the public gateway's schedule or dashboard keep-alive to keep this function loaded. */
-  warmUp?: boolean;
-  /**
-   * Warm upstream connections and, for signed-in dashboards, the library
-   * index. The anonymous gateway keep-alive only warms connections.
-   */
-  warmConnections?: boolean;
-};
+} from "../utils/search-server-timing";
+import type { StreamSearchInput } from "./types";
+import type {
+  DeferredSearchChunkContexts,
+  SearchServerPhaseTimings,
+} from "../utils/types";
 
 function encodeLine(value: object): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(value) + "\n");
@@ -74,7 +59,7 @@ const buildStreamResultEntities = (
     };
   });
 
-export async function streamSearch(
+async function streamSearch(
   input: StreamSearchInput,
   deps: FunctionHandlerDeps,
   options?: {
@@ -359,8 +344,10 @@ export async function streamSearch(
   });
 }
 
-export class StreamSearchLogic {
-  constructor(private readonly deps: SearchLogicDeps) {}
+export class StreamSearchLogic extends Logic<SearchLogicDeps, object> {
+  constructor(deps: SearchLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(input: StreamSearchInput, request: SearchRequest) {
     return streamSearch(input, { ...request, ...this.deps });

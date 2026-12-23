@@ -1,4 +1,5 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   generateUUID,
   type ContentEntity,
@@ -8,16 +9,21 @@ import { isManualPdfViewerSelector } from "../utils/is-manual-pdf-viewer-selecto
 import { decodePdfBase64 } from "../utils/decode-pdf-base64";
 import { normalizePdfSourceFileName } from "../utils/normalize-pdf-source-file-name";
 
-export class PdfSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<
-        FunctionHandlerDeps["storage"],
-        "pageInteractions" | "pageInteractionObjects"
-      >;
-      sourceStorageBucket: string;
-    },
-  ) {}
+type PdfSaveLogicDeps = {
+  storage: Pick<
+    FunctionHandlerDeps["storage"],
+    "pageInteractions" | "pageInteractionObjects"
+  >;
+  sourceStorageBucket: string;
+};
+
+export class PdfSaveLogic extends Logic<
+  PdfSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PdfSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async normalizeSelectorExternalId(
     entity: Partial<ContentEntity>,

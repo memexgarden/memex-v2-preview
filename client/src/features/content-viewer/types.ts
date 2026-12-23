@@ -5,12 +5,13 @@ import type {
 } from "@/features/core/logic/react-types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
-import type { OptionsContextType } from "@/options-script/types";
-import type { ContentViewerFilesStorageInterface } from "./storage";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
+import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ContentViewerFilesStorageInterface } from "./utils/file-cache-key";
 
-export interface ViewerAdapterCapabilities {
+interface ViewerAdapterCapabilities {
   textHighlights: boolean;
   areaHighlights: boolean;
 }
@@ -88,6 +89,8 @@ export interface ViewerBackendRenderProps<
   TDocument = unknown,
 > {
   context: OptionsContextType;
+  /** The bridge to the content frame of the web viewer. */
+  pageBridgeRuntime: PageBridgeRuntime;
   resolvedDocument: ViewerResolvedDocument<TEntity, TDocument>;
   mobileYoutubeReader?: boolean;
   onDocumentRendered?: () => void;
@@ -116,12 +119,12 @@ export type PdfToolbarTool = {
   active: boolean;
 };
 
-export type PdfToolbarZoomPreset = {
+type PdfToolbarZoomPreset = {
   name: string;
   value: string | number;
 };
 
-export type PdfToolbarSearchState = {
+type PdfToolbarSearchState = {
   query: string;
   total: number;
   activeResultIndex: number;
@@ -133,12 +136,12 @@ export type PdfToolbarSearchState = {
   consecutive: boolean;
 };
 
-export type PdfToolbarPageSettingsState = {
+type PdfToolbarPageSettingsState = {
   spreadMode: "none" | "odd" | "even";
   scrollStrategy: "vertical" | "horizontal";
 };
 
-export type PdfToolbarHistoryState = {
+type PdfToolbarHistoryState = {
   canUndo: boolean;
   canRedo: boolean;
 };
@@ -203,13 +206,6 @@ export interface ViewerBackend<
   DocumentRenderer: ComponentType<ViewerBackendRenderProps<TEntity, TDocument>>;
 }
 
-export type ViewerAdapter<
-  TEntity extends ContentEntity = ContentEntity,
-  TDocument = unknown,
-  TPageInteractions extends object = PageInteractionsBackgroundRemoteInterface,
-  TServices extends object | undefined = undefined,
-> = ViewerBackend<TEntity, TDocument, TPageInteractions, TServices>;
-
 type ViewerBridgePluginKey =
   | "settings"
   | "tags"
@@ -226,3 +222,12 @@ export type ViewerBridgePluginStates = {
 export type ViewerContentBridgeStateUpdate = Partial<ExtGlobalUIState> & {
   pluginStates?: ViewerBridgePluginStates;
 } & Record<string, unknown>;
+
+/** The module and message names of the bridge between the web viewer and its content frame. */
+export const VIEWER_CONTENT_BRIDGE_SYNC_MODULE = "viewer-content-bridge-sync";
+export const VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT =
+  "frameStateUpdate";
+export const VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT =
+  "parentStateUpdate";
+export const VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD =
+  "applyParentStateUpdate";

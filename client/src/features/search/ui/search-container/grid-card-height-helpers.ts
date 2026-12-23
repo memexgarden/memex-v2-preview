@@ -3,14 +3,14 @@ import type {
   AnnotationEntity,
   LinkedInCompanyContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import {
   measureCustomTextBlockHeightPx,
   RESULT_CARD_TEXT_BODY_HORIZONTAL_INSET_PX,
   type ResultCardTextBlock,
   type ResultCardTextBodyLayout,
 } from "../result-cards/utils/text-body-layout";
-import type { GridCardHeightModelContext } from "./grid-card-height-model";
+import type { GridCardHeightModelContext } from "./grid-card-height-types";
 import type { SearchResultEntity } from "./logic";
 
 const BODY_FONT = '16px "Cal Sans"';

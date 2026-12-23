@@ -5,8 +5,8 @@ import type {
   InstanceBackupSettings,
   InstanceBackupUpdate,
   InstanceS3Fields,
-} from "@app/common/features/self-hosting/backup-settings";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+} from "@app/common/features/self-hosting/utils/backup-settings";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { FeatureSettingsReader } from "../types";
 
 type Inputs = {

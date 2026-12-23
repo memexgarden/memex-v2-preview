@@ -1,20 +1,11 @@
-import { type UsageListPriceKey } from "@app/common/features/entitlements/constants";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { CurrentBillingSummary } from "@app/common/features/entitlements/types";
-import {
-  NEW_USER_TRIAL_USAGE_BALANCE_MICROS,
-  USAGE_LIST_PRICE_MICROS,
-} from "@app/common/features/entitlements/constants";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 import {
   isLifetimeBillingPlan,
   resolveBillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 const FALLBACK_BILLING_URL = "https://memex.garden/dashboard?pricing=1";
-export function formatUsagePriceValue(variableName: UsageListPriceKey): string {
-  const credits = formatCredits(USAGE_LIST_PRICE_MICROS[variableName]);
-  return `${credits} ${credits === "1" ? "credit" : "credits"}`;
-}
 export function getFallbackBillingSummary(params: {
   entitlements: UsageEntitlement | null | undefined;
 }): CurrentBillingSummary {
@@ -74,7 +65,7 @@ export function formatNextRenewal(nextRenewalAt?: string | null): string {
     dateStyle: "medium",
   }).format(parsed);
 }
-export function getNextMonthStartIso(now: number = Date.now()): string {
+function getNextMonthStartIso(now: number = Date.now()): string {
   const currentDate = new Date(now);
   const nextMonthStart = new Date(
     currentDate.getFullYear(),
@@ -89,25 +80,4 @@ export function getNextMonthStartIso(now: number = Date.now()): string {
 }
 export function getBillingRenewalLabel(summary: CurrentBillingSummary): string {
   return summary.kind === "lifetime" ? "Refreshes at" : "Next renewal";
-}
-export function getUserDisplayName(params: {
-  name?: string | null;
-  email?: string | null;
-}): string {
-  const trimmedName = params.name?.trim();
-  if (trimmedName) {
-    return trimmedName;
-  }
-  return "Anonymous User";
-}
-export function getUserInitials(params: {
-  name?: string | null;
-  email?: string | null;
-}): string {
-  const source = params.name?.trim() || params.email?.trim() || "M";
-  const words = source.split(/\s+/).filter((word) => word.length > 0);
-  if (words.length >= 2) {
-    return `${words[0][0]}${words[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
 }

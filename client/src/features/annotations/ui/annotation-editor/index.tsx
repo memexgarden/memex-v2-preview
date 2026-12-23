@@ -1,26 +1,14 @@
-import {
-  createContext,
-  forwardRef,
-  useContext,
-  type PropsWithChildren,
-  type ReactNode,
-} from "react";
+import { forwardRef, useContext, type ReactNode } from "react";
 import type { MemexEditorProps, MemexEditorRef } from "@/features/editor/types";
 import {
   MemexEditor,
   MemexEditorWithRuntime,
-} from "@/ui-scripts/ui-capabilities";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@/features/core/live/ui/ui-capabilities";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { UnifiedComposer } from "@/features/shared-composer/ui/composer";
-import {
-  AnnotationEditorLogic,
-  type AnnotationEditorReferenceSearchStateChange,
-} from "./logic";
-
-const AnnotationEditorReferenceSearchContext = createContext<
-  AnnotationEditorReferenceSearchStateChange | undefined
->(undefined);
+import { UnifiedComposer } from "@/features/core/ui/components/shared-composer/composer";
+import { AnnotationEditorLogic } from "./logic";
+import { AnnotationEditorReferenceSearchContext } from "./reference-search-context";
 
 export interface AnnotationEditorProps extends Omit<
   MemexEditorProps,
@@ -63,16 +51,3 @@ export const AnnotationEditor = forwardRef<
 });
 
 AnnotationEditor.displayName = "AnnotationEditor";
-
-export const AnnotationEditorReferenceSearchProvider = ({
-  children,
-  onReferenceSearchStateChange,
-}: PropsWithChildren<{
-  onReferenceSearchStateChange: AnnotationEditorReferenceSearchStateChange;
-}>) => (
-  <AnnotationEditorReferenceSearchContext.Provider
-    value={onReferenceSearchStateChange}
-  >
-    {children}
-  </AnnotationEditorReferenceSearchContext.Provider>
-);

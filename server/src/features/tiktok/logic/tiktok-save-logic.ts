@@ -1,13 +1,14 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
   TiktokContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
-} from "@app/common/features/tiktok/utils/media";
+} from "@app/common/features/core/utils/social-media/tiktok-media";
 import type { TiktokSaveWorkflow, TiktokServiceInterface } from "../types";
 
 type TiktokApiObject = Record<string, unknown>;
@@ -169,8 +170,13 @@ function getTiktokMediaEntryKey(entry: SocialPostMediaEntry): string | null {
   );
 }
 
-export class TiktokSaveLogic implements TiktokSaveWorkflow {
-  constructor(private readonly deps: { tiktok: TiktokServiceInterface }) {}
+export class TiktokSaveLogic
+  extends Logic<{ tiktok: TiktokServiceInterface }, Record<string, never>>
+  implements TiktokSaveWorkflow
+{
+  constructor(deps: { tiktok: TiktokServiceInterface }) {
+    super({ deps, initialState: {} });
+  }
 
   async getTiktokVideoCoreData(
     videoId: string,

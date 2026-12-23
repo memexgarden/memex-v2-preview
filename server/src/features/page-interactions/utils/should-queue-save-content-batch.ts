@@ -3,7 +3,7 @@ import {
   type SaveContentBatchInput,
 } from "./save-content-entity-shared";
 
-import { isSaveContentUrlInput } from "./is-save-content-url-input";
+import { isSaveContentUrlInput } from "~/features/core/utils/is-save-content-url-input";
 
 export function shouldQueueSaveContentBatch(
   payload: SaveContentBatchInput,

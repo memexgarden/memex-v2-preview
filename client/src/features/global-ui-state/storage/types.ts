@@ -6,13 +6,13 @@ import type {
 import type {
   SaveContentBulkImportProgressItem,
   SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export type GlobalUIOptimisticAnnotationEntity = AnnotationEntity & {
   unsaved: true;
 };
 
-export type GlobalUIUnsavedAnnotationSaveEntry = {
+type GlobalUIUnsavedAnnotationSaveEntry = {
   annotationId: AnnotationEntity["id"];
   targetContentId: ContentEntity["id"];
   referenceCacheKey?: string;
@@ -32,7 +32,7 @@ export type GlobalUIUnsavedAnnotationSavesStorage = {
   entries: GlobalUIUnsavedAnnotationSaveEntry[];
 };
 
-export type GlobalUICachedBulkImportProgressItem = {
+type GlobalUICachedBulkImportProgressItem = {
   processingRequestId: string;
   url: string;
   status: SaveContentBulkImportProgressItem["status"];
@@ -41,7 +41,7 @@ export type GlobalUICachedBulkImportProgressItem = {
   entityFetched?: boolean;
 };
 
-export type GlobalUICachedBulkImportProgressJob = {
+type GlobalUICachedBulkImportProgressJob = {
   id: string;
   trigger: "add-content" | "search-bar";
   items: GlobalUICachedBulkImportProgressItem[];

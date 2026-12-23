@@ -1,16 +1,16 @@
 import { Effect } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type {
   InstanceBackupSettings,
   InstanceBackupUpdate,
-} from "@app/common/features/self-hosting/backup-settings";
+} from "@app/common/features/self-hosting/utils/backup-settings";
 import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,
   InstanceMemexServices,
-} from "@app/common/features/self-hosting/feature-settings";
+} from "@app/common/features/self-hosting/utils/feature-settings";
 import { CachedLoad } from "@/features/core/logic/cached-load";
 import { createReader } from "@/features/core/logic/global-reader";
 import { keepUnchanged } from "@/features/core/logic/keep-unchanged";

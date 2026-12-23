@@ -2,17 +2,17 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ResultTemplateSettings } from "@app/common/features/result-templates";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ResultTemplateSettings } from "@app/common/features/result-templates/types";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { SearchResultEntity } from "../search-container/logic";
-import { MEMEX_RESULT_CARD_DRAG_MIME_TYPE } from "@/utils/obsidian-result-card-contract";
-import { lazyResultCardTransfer } from "@/ui-scripts/lazy-ui-modules";
-import { getEntityShareTitle } from "@/utils/content-entity";
+import { MEMEX_RESULT_CARD_DRAG_MIME_TYPE } from "@/features/core/utils/obsidian-result-card-contract";
+import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
+import { getEntityShareTitle } from "@/features/core/utils/content-entity";
 import {
   SEARCH_RESULT_DRAG_MIME_TYPE,
   serializeSearchResultDragPayload,
-} from "@/features/tag-picker/drag-drop";
+} from "@/features/tag-picker/types";
 import { createResultCardDragImage } from "./card-event-targets";
 import { getEntityShareUrl } from "./result-card-references";
 import type { CardDragEvent } from "./shell-event-types";

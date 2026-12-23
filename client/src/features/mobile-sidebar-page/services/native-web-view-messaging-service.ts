@@ -5,9 +5,11 @@ type WindowWithNativeBridge = Window & {
 };
 
 export class NativeWebViewMessagingService implements MobileSidebarMessagingServiceInterface {
-  constructor(private readonly viewWindow: WindowWithNativeBridge) {}
+  constructor(private readonly deps: { viewWindow: WindowWithNativeBridge }) {}
 
   postMessage(message: { type: string }): void {
-    this.viewWindow.ReactNativeWebView?.postMessage(JSON.stringify(message));
+    this.deps.viewWindow.ReactNativeWebView?.postMessage(
+      JSON.stringify(message),
+    );
   }
 }

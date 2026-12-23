@@ -17,17 +17,25 @@ export const LoopingTrack: FC<
 > = ({ axis, from, to, durationS, paused = false, className, children }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const animationRef = useRef<Animation | null>(null);
+  const animatedGeometryRef = useRef<string | null>(null);
 
-  // Effect: cancels any active Web Animations API loop on geometry change or unmount.
+  // Effect: cancels the Web Animations API loop on unmount.
   useEffect(() => {
     return () => {
       animationRef.current?.cancel();
       animationRef.current = null;
     };
-  }, [axis, from, to, durationS]);
+  }, []);
 
-  // Effect: Web Animations API loop on the track element, started on first active view and paused offscreen.
+  // Effect: Web Animations API loop on the track element, started on first active view, paused offscreen and replaced on a geometry change.
   useEffect(() => {
+    const geometry = JSON.stringify([axis, from, to, durationS]);
+    if (animatedGeometryRef.current !== geometry) {
+      animatedGeometryRef.current = geometry;
+      animationRef.current?.cancel();
+      animationRef.current = null;
+    }
+
     const track = trackRef.current;
     if (
       !track ||

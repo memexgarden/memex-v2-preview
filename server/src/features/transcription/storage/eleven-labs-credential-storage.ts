@@ -1,14 +1,16 @@
-import type { EncryptedProviderCredentialStore } from "@app/common/features/provider-credentials/encrypted-provider-credential-store";
-import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/elevenlabs-credentials";
+import type { ProviderCredentialsInterface } from "@app/common/features/provider-credentials/types";
+import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/types";
 
 export class ElevenLabsCredentialStorage {
-  constructor(private readonly store: EncryptedProviderCredentialStore) {}
+  constructor(
+    private readonly deps: { credentials: ProviderCredentialsInterface },
+  ) {}
 
   async saveApiKey(params: {
     userId: string;
     apiKey: string;
   }): Promise<ElevenLabsCredentialStatus> {
-    return this.store.saveValidCredential({
+    return this.deps.credentials.saveValidCredential({
       userId: params.userId,
       credential: params.apiKey,
     });
@@ -18,7 +20,7 @@ export class ElevenLabsCredentialStorage {
     status: ElevenLabsCredentialStatus;
     apiKey: string | null;
   }> {
-    const result = await this.store.getCredentialForDispatch(userId);
+    const result = await this.deps.credentials.getCredentialForDispatch(userId);
     return {
       status: result.status,
       apiKey: result.credential,
@@ -28,10 +30,10 @@ export class ElevenLabsCredentialStorage {
   async getCredentialStatus(
     userId: string,
   ): Promise<ElevenLabsCredentialStatus> {
-    return this.store.getCredentialStatus(userId);
+    return this.deps.credentials.getCredentialStatus(userId);
   }
 
   async removeApiKey(userId: string): Promise<void> {
-    await this.store.removeCredential(userId);
+    await this.deps.credentials.removeCredential(userId);
   }
 }

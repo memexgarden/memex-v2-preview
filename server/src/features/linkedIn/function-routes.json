@@ -1,6 +1,6 @@
 {
   "save-linked-in-post": {
-    "source": "functions/save-linked-post.ts",
+    "source": "handlers/save-linked-post.ts",
     "handler": "saveLinkedInPost",
     "options": "saveLinkedInPostOptions"
   }

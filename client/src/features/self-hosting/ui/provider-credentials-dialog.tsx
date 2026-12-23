@@ -19,7 +19,7 @@ import {
 } from "@/features/core/ui/coss/input-group";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { ExternalLinkIcon } from "@/features/icons";
+import { ExternalLinkIcon } from "@/features/icons/ui";
 import type { FormEvent } from "react";
 import {
   getProviderCallbackUrl,

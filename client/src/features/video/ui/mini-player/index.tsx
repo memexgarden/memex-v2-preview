@@ -10,7 +10,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 
 import { Rnd } from "react-rnd";
 
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   MINI_PLAYER_HEADER_HEIGHT_PX,
@@ -23,7 +23,7 @@ import {
   CommentIcon,
   GripVerticalIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export interface VideoMiniPlayerProps {
   youtubeId: string;

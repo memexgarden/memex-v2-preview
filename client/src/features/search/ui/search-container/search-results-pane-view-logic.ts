@@ -1,14 +1,14 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { SearchResultEntity } from "./logic";
+import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 import type { ResultCardHeightChangeHandler } from "../result-cards";
 import { GridRearrangeAnimator } from "./grid-rearrange-animator";
 import { isMeasuredGridItemHeight } from "./results-virtual-layout-model";
-import type { ExtDependencies } from "@/types";
+import type { ExtDependencies } from "@/features/core/live/types";
 import {
   lazyMemexStaticContent,
   reportLazyLoadErrorOnce,
-} from "@/ui-scripts/lazy-ui-modules";
-import { waitForNextPaint } from "@/utils/wait-for-next-paint";
+} from "@/features/core/live/ui/lazy-ui-modules";
+import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
 import { observeResize } from "@/features/core/logic/observe-resize";
 
 type SearchResultCardsModule = typeof import("../result-cards");
@@ -36,17 +36,6 @@ type SearchResultCardHeightMeasurementResources = {
   pendingVirtualResultItemMeasureFrameIdsRef: {
     current: Record<string, number>;
   };
-};
-
-export type SearchResultsGridPaginationBatch = {
-  batchKey: string;
-  startIndex: number;
-  items: Array<{
-    kind: "result";
-    item: SearchResultEntity | unknown;
-    originalIndex: number;
-  }>;
-  itemKeys: string[];
 };
 
 type SearchResultsPaneViewInputs = {

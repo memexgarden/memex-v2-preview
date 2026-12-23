@@ -1,5 +1,5 @@
-import type { MemexSidebarHostMessage } from "../sidebar-iframe-bridge";
-import { isMemexSidebarIframeMessage } from "../sidebar-iframe-bridge";
+import type { MemexSidebarHostMessage } from "../utils/sidebar-iframe-bridge";
+import { isMemexSidebarIframeMessage } from "../utils/sidebar-iframe-bridge";
 import type {
   ObsidianSidebarBridgeConnection,
   ObsidianSidebarBridgeOptions,

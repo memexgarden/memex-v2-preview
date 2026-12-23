@@ -1,7 +1,7 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@/features/auth/ui/mobile-auth-state-bridge";
 import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@/features/auth/ui/mobile-auth-session-bridge";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { websiteSessionBackground } from "./website-session";
 import type {

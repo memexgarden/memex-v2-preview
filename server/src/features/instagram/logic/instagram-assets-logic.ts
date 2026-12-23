@@ -1,17 +1,19 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
-import { getInstagramMediaAssetPath } from "../functions/fetch-instagram-assets";
-import type { InstagramMediaPersistenceInput } from "../types";
-import type { InstagramServiceInterface } from "../services";
-import type { InstagramStorage } from "../storage";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
+import { getInstagramMediaAssetPath } from "../handlers/fetch-instagram-assets";
+import type {
+  InstagramMediaPersistenceInput,
+  InstagramServiceInterface,
+} from "../types";
+import type { InstagramStorageInterface } from "../storage/types";
 
 type InstagramAssetsLogicDeps = {
   services: Pick<FunctionHandlerDeps["services"], "backendSentry"> & {
     instagram: InstagramServiceInterface;
   };
   hasStoredImageAssetPath: (assetPath: string) => Promise<boolean>;
-  storage: { instagram: InstagramStorage };
+  storage: { instagram: InstagramStorageInterface };
 };
 
 export class InstagramAssetsLogic extends Logic<

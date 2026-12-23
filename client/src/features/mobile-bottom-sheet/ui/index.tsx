@@ -7,7 +7,7 @@ import {
 } from "@/features/core/ui/coss/drawer";
 import { KeepAliveActivity } from "@/features/core/ui/components/keep-alive-activity";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { isNativeAppShell } from "@/features/core/ui/device-info";
+import { isNativeAppShell } from "@/features/core/utils/device-info";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type {
   ComponentProps,

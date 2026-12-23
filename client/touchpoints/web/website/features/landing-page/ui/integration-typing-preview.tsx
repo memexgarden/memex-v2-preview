@@ -7,9 +7,9 @@ import {
   SUPPORTED_CONTENT_PILLS,
   type SupportedContentPill,
 } from "@/features/core/ui/components/supported-content-pills";
-import { ArrowUpIcon } from "@/features/icons";
-import Icon from "@/features/icons/icon";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { ArrowUpIcon } from "@/features/icons/ui";
+import Icon from "@/features/core/ui/components/icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconKeys } from "@/features/icons/types";
 import { LoopingTrack } from "../../landing-page-shared/ui/looping-track";
 import { useInView } from "../../landing-page-shared/ui/view-hooks";

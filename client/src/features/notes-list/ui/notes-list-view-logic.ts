@@ -1,0 +1,554 @@
+import { Logic } from "@app/common/features/core/logic/logic";
+import { observeResize } from "@/features/core/logic/observe-resize";
+import type { NamedEntityAssociation } from "@app/common/features/named-entities/types";
+import type {
+  SharedLibraryEntryLinkListItem,
+  SharedLibraryEntryLinkPermission,
+} from "@app/common/features/sharing/types";
+import type {
+  ExternalReferenceSearchRequest,
+  MemexEditorRef,
+} from "@/features/editor/types";
+import type { NotesSidebarSection } from "../types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import {
+  getInitialNotesListViewState,
+  type NotesListViewLogicProps,
+  type NotesListViewLogicState,
+} from "../utils/notes-list-view-state";
+import {
+  type CopyShareInviteLinkParams,
+  copyNotesShareInviteLink,
+  type EnsureViewerShareLinkParams,
+  ensureNotesViewerShareLink,
+  type NotesListShareCore,
+  type RemoveShareGrantParams,
+  removeNotesShareGrant,
+  type SaveShareTitleParams,
+  saveNotesShareTitle,
+  type UpdateSharePermissionParams,
+  updateNotesSharePermission,
+} from "./notes-list-share-operations";
+import {
+  type LoadNamedEntityAssociationsParams,
+  loadNotesNamedEntities,
+  loadNotesNamedEntitiesForInputs,
+  type NotesNamedEntitiesLoadCore,
+} from "./notes-list-named-entities-load";
+import {
+  markNotesRenderModelRevealedIn,
+  type NotesRenderModelKeys,
+  type NotesRenderModelRevealCore,
+  type NotesRenderModelRevealParams,
+  syncNotesRenderModelReveal,
+} from "./notes-list-render-model-reveal";
+import { hydrateNotesCurrentUserProfile } from "./notes-list-current-user-profile";
+import { NotesSharePlugin } from "./notes-share-plugin";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
+const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
+
+export type NotesListViewLogicDependencies = {
+  globalLogic: ExtUIContextType["globalLogic"];
+  bgModules: Pick<
+    ExtUIContextType["bgModules"],
+    "userProfile" | "errorHandling" | "search"
+  >;
+  services: Pick<ExtUIContextType["services"], "clipboard">;
+};
+
+/** Commands queued for the new-note editor before it mounted, such as an Ask AI insert. */
+function hasPendingNewNoteEditorCommandsIn(
+  globalLogic: ExtUIContextType["globalLogic"],
+): boolean {
+  return (
+    globalLogic.hasPendingEditorCommands?.(DEFAULT_NOTES_EDITOR_ID) === true
+  );
+}
+
+export class NotesListViewLogic extends Logic<
+  NotesListViewLogicDependencies & { initialInputs: NotesListViewLogicProps },
+  NotesListViewLogicState,
+  never,
+  { share: NotesSharePlugin }
+> {
+  readonly newNoteEditorRef: { current: MemexEditorRef | null } = {
+    current: null,
+  };
+  private unobserveHeaderResize: (() => void) | null = null;
+  private autoFocusedNewNoteEditorKey: string | null = null;
+  private lastNotifiedSourceContextKey: string | null = null;
+  /** What the notes render model reveal in `ui/` reads and writes through. */
+  private readonly renderModel: NotesRenderModelRevealCore = {
+    reveal: {
+      shownNotesRenderKey: null,
+      revealedNotesRenderModelKeys: new Set<string>(),
+    },
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+  };
+  /** What the named entity load in `ui/` reads and writes through. */
+  private readonly namedEntities: NotesNamedEntitiesLoadCore = {
+    bgModules: this.deps.bgModules,
+    load: { requestId: 0, loadingContentId: null },
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+  };
+  /** What the share operations in `ui/` read and write through. */
+  private readonly share: NotesListShareCore = {
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    setShareLink: (shareLink) => this.setShareLink(shareLink),
+    setSharePermission: (permission) => this.setSharePermission(permission),
+  };
+
+  constructor(
+    deps: NotesListViewLogicDependencies & {
+      initialInputs: NotesListViewLogicProps;
+    },
+  ) {
+    super({
+      deps,
+      initialState: getInitialNotesListViewState({
+        inputs: deps.initialInputs,
+        hasPendingNewNoteEditorCommands: hasPendingNewNoteEditorCommandsIn(
+          deps.globalLogic,
+        ),
+      }),
+      plugins: {
+        share: () =>
+          new NotesSharePlugin({
+            view: {
+              getState: () => this.state,
+              setState: (updates) => this.setState(updates),
+              setShareDropdownOpen: (isOpen) =>
+                this.setShareDropdownOpen(isOpen),
+              hydrateCurrentUserPublicProfile: () =>
+                this.hydrateCurrentUserPublicProfile(),
+              ensureViewerShareLink: (params) =>
+                this.ensureViewerShareLink(params),
+              saveShareTitle: (params) => this.saveShareTitle(params),
+              copyShareInviteLink: (params) => this.copyShareInviteLink(params),
+              updateSharePermission: (params) =>
+                this.updateSharePermission(params),
+              removeShareGrant: (params) => this.removeShareGrant(params),
+            },
+            getSignal: () => this.signal,
+            getInputs: () => this.currentInputs,
+            globalLogic: deps.globalLogic,
+            search: deps.bgModules.search,
+            clipboard: deps.services.clipboard,
+          }),
+      },
+    });
+  }
+
+  protected async onInitialize(): Promise<void> {
+    if (this.state.shareState === "running") {
+      this.setShareState("idle");
+      this.setShareDropdownOpen(false);
+    }
+    this.applyDashboardViewType();
+    loadNotesNamedEntitiesForInputs(this.namedEntities);
+    this.hydrateCurrentUserPublicProfileIfMissing();
+    this.leaveHiddenNamedEntitiesSection();
+  }
+
+  protected onInputsChange(previous: NotesListViewLogicProps): void {
+    const inputs = this.currentInputs;
+    if (previous.dashboardViewType !== inputs.dashboardViewType) {
+      this.applyDashboardViewType();
+    }
+    if (
+      previous.contentEntityId !== inputs.contentEntityId ||
+      previous.initialSidebarSection !== inputs.initialSidebarSection
+    ) {
+      this.syncInitialSidebarSection();
+    }
+    if (
+      previous.initialNewNoteContent !== inputs.initialNewNoteContent ||
+      previous.initialNewNoteContentRequestKey !==
+        inputs.initialNewNoteContentRequestKey
+    ) {
+      this.syncNewNoteComposer();
+    }
+    if (previous.resolvedContentEntityId !== inputs.resolvedContentEntityId) {
+      ++this.namedEntities.load.requestId;
+      this.namedEntities.load.loadingContentId = null;
+      this.setState({
+        expandedNewlySavedNoteIds: [],
+        selectedSidebarSection: "notes",
+        namedEntityAssociationsLoadState: "pristine",
+        namedEntityAssociationsLoadError: null,
+      });
+    }
+    if (
+      previous.canUseNamedEntityIndexing !== inputs.canUseNamedEntityIndexing ||
+      previous.providedNamedEntityAssociations !==
+        inputs.providedNamedEntityAssociations ||
+      previous.resolvedContentEntity !== inputs.resolvedContentEntity ||
+      previous.resolvedContentEntityId !== inputs.resolvedContentEntityId ||
+      previous.hasAuthSession !== inputs.hasAuthSession ||
+      previous.namedEntityAssociationsSearch !==
+        inputs.namedEntityAssociationsSearch
+    ) {
+      loadNotesNamedEntitiesForInputs(this.namedEntities);
+    }
+    if (
+      previous.hasAuthSession !== inputs.hasAuthSession ||
+      previous.currentUserId !== inputs.currentUserId ||
+      previous.currentUserName !== inputs.currentUserName ||
+      previous.currentUserPublicProfileLoadState !==
+        inputs.currentUserPublicProfileLoadState ||
+      previous.currentUserPublicProfileName !==
+        inputs.currentUserPublicProfileName
+    ) {
+      this.hydrateCurrentUserPublicProfileIfMissing();
+    }
+    this.leaveHiddenNamedEntitiesSection();
+  }
+
+  private leaveHiddenNamedEntitiesSection(): void {
+    if (
+      this.state.selectedSidebarSection === "namedEntities" &&
+      !this.currentInputs.shouldShowNamedEntitiesOption
+    ) {
+      this.setSelectedSidebarSection("notes");
+    }
+  }
+
+  private hydrateCurrentUserPublicProfileIfMissing(): void {
+    const inputs = this.currentInputs;
+    if (
+      inputs.hasAuthSession !== true ||
+      inputs.currentUserPublicProfileLoadState !== "pristine" ||
+      inputs.currentUserId == null ||
+      inputs.currentUserName?.trim() ||
+      inputs.currentUserPublicProfileName?.trim()
+    ) {
+      return;
+    }
+    void this.hydrateCurrentUserPublicProfile();
+  }
+
+  hydrateCurrentUserPublicProfile = (): Promise<PublicUserProfile | null> =>
+    hydrateNotesCurrentUserProfile({
+      globalLogic: this.deps.globalLogic,
+      bgModules: this.deps.bgModules,
+      signal: this.signal,
+    });
+
+  protected async onCleanup(): Promise<void> {
+    this.unobserveHeaderResize?.();
+    this.unobserveHeaderResize = null;
+  }
+
+  private applyDashboardViewType(): void {
+    if (this.currentInputs.dashboardViewType === "mobilePhone") {
+      this.setState({ useCompactHeaderActions: true });
+    }
+  }
+
+  setNewNoteEditor(editor: MemexEditorRef | null): void {
+    this.newNoteEditorRef.current = editor;
+  }
+
+  setHeaderRowRef = (element: HTMLDivElement | null): void => {
+    this.unobserveHeaderResize?.();
+    this.unobserveHeaderResize = null;
+
+    if (this.currentInputs.dashboardViewType === "mobilePhone") {
+      this.setState({ useCompactHeaderActions: true });
+      return;
+    }
+    if (!element) {
+      this.setState({ useCompactHeaderActions: false });
+      return;
+    }
+
+    const updateCompactActions = () => {
+      const headerWidth = element.getBoundingClientRect().width;
+      const useCompactHeaderActions =
+        headerWidth > 0 && headerWidth < COMPACT_NOTES_HEADER_ACTIONS_WIDTH;
+      if (this.state.useCompactHeaderActions !== useCompactHeaderActions) {
+        this.setState({ useCompactHeaderActions });
+      }
+    };
+    updateCompactActions();
+    this.unobserveHeaderResize = observeResize(element, updateCompactActions);
+  };
+
+  syncInitialSidebarSection = (): void => {
+    this.setState({
+      selectedSidebarSection:
+        this.currentInputs.initialSidebarSection ?? "notes",
+    });
+    loadNotesNamedEntitiesForInputs(this.namedEntities);
+  };
+
+  syncNewNoteComposer = (): void => {
+    const hasPendingNewNoteEditorCommands = hasPendingNewNoteEditorCommandsIn(
+      this.deps.globalLogic,
+    );
+    this.setState({
+      hasNewNoteComposerActivated:
+        this.currentInputs.initialNewNoteContentPresent ||
+        hasPendingNewNoteEditorCommands,
+      isNewNoteEditorInitialDisplayReady: !hasPendingNewNoteEditorCommands,
+    });
+  };
+
+  syncNotesRenderModel = (params: NotesRenderModelKeys): (() => void) =>
+    syncNotesRenderModelReveal(this.renderModel, params);
+
+  markNotesRenderModelRevealed = (params: NotesRenderModelRevealParams): void =>
+    markNotesRenderModelRevealedIn(this.renderModel, params);
+
+  getNotesContentEntitySetUpdateMode = (params: {
+    noteCount: number;
+    selectedNotesSourceLoadIntentKey: string;
+    lastRevealedNotesSourceLoadIntentKey: string | null;
+  }): "patch" | "reload" => {
+    return params.noteCount > 0 ||
+      params.lastRevealedNotesSourceLoadIntentKey ===
+        params.selectedNotesSourceLoadIntentKey
+      ? "patch"
+      : "reload";
+  };
+
+  shouldNotifySourceContext = (sourceContextKey: string): boolean => {
+    if (this.lastNotifiedSourceContextKey === sourceContextKey) {
+      return false;
+    }
+    this.lastNotifiedSourceContextKey = sourceContextKey;
+    return true;
+  };
+
+  handleReferenceSearchStateChange = (
+    request: ExternalReferenceSearchRequest | null,
+  ): void => {
+    const onReferenceSearchStateChange =
+      this.currentInputs.onReferenceSearchStateChange;
+    if (onReferenceSearchStateChange != null) {
+      onReferenceSearchStateChange(request);
+      return;
+    }
+    this.setReferenceSearchRequest(request);
+  };
+
+  /** Starts a reference search (`@`) at the end of the new note. */
+  openNewNoteReferenceSearch = (): void => {
+    const editor = this.newNoteEditorRef.current;
+    if (!editor) {
+      return;
+    }
+    this.deps.globalLogic.setActiveEditorId(DEFAULT_NOTES_EDITOR_ID);
+    editor.focusEndWithoutHostScroll(true);
+    editor.appendText("@");
+  };
+
+  /** Focuses the new note editor once per notes source when it can be edited. */
+  focusNewNoteEditorIfNeeded = (
+    editor: MemexEditorRef | null,
+    params: { canEditSelectedSource: boolean; autoFocusKey: string },
+  ): void => {
+    if (!params.canEditSelectedSource || editor == null) {
+      return;
+    }
+    const { autoFocusKey } = params;
+    if (this.autoFocusedNewNoteEditorKey === autoFocusKey) {
+      return;
+    }
+    const signal = this.signal;
+    void editor.waitUntilReady().then(() => {
+      if (signal.aborted || this.newNoteEditorRef.current !== editor) {
+        return;
+      }
+      this.autoFocusedNewNoteEditorKey = autoFocusKey;
+      editor.focusWithoutHostScroll(false);
+      this.setState({ hasNewNoteComposerActivated: true });
+      this.deps.globalLogic.setActiveEditorId(DEFAULT_NOTES_EDITOR_ID);
+    });
+  };
+
+  addExpandedNewlySavedNote = (noteId: string): void => {
+    if (!this.state.expandedNewlySavedNoteIds.includes(noteId)) {
+      this.setState({
+        expandedNewlySavedNoteIds: [
+          ...this.state.expandedNewlySavedNoteIds,
+          noteId,
+        ],
+      });
+    }
+  };
+
+  setShareState = (shareState: NotesListViewLogicState["shareState"]): void => {
+    this.setState({ shareState });
+  };
+
+  setShareDropdownOpen = (isShareDropdownOpen: boolean): void => {
+    if (this.state.isShareDropdownOpen === isShareDropdownOpen) {
+      return;
+    }
+    this.setState({ isShareDropdownOpen });
+    this.resetShareInviteControls();
+  };
+
+  setShareLink = (shareLink: SharedLibraryEntryLinkListItem | null): void => {
+    const previous = this.state.shareLink;
+    this.setState({ shareLink });
+    if (
+      previous?.sharedResourceId !== shareLink?.sharedResourceId ||
+      previous?.title !== shareLink?.title
+    ) {
+      this.setShareTitleInput(shareLink?.title ?? "");
+    }
+    if (previous?.publicToken !== shareLink?.publicToken) {
+      this.resetShareInviteControls();
+    }
+  };
+
+  setShareInviteRoleMenuOpen = (isShareInviteRoleMenuOpen: boolean): void => {
+    this.setState({ isShareInviteRoleMenuOpen });
+  };
+
+  setSourceDropdownButtonElement = (
+    sourceDropdownButtonElement: HTMLButtonElement | null,
+  ): void => {
+    if (
+      this.state.sourceDropdownButtonElement !== sourceDropdownButtonElement
+    ) {
+      this.setState({ sourceDropdownButtonElement });
+    }
+  };
+
+  setExportButtonElement = (
+    exportButtonElement: HTMLButtonElement | null,
+  ): void => {
+    if (this.state.exportButtonElement !== exportButtonElement) {
+      this.setState({ exportButtonElement });
+    }
+  };
+
+  setShareButtonElement = (
+    shareButtonElement: HTMLButtonElement | null,
+  ): void => {
+    if (this.state.shareButtonElement !== shareButtonElement) {
+      this.setState({ shareButtonElement });
+    }
+  };
+
+  setShareInviteRoleButtonElement = (
+    shareInviteRoleButtonElement: HTMLButtonElement | null,
+  ): void => {
+    if (
+      this.state.shareInviteRoleButtonElement !== shareInviteRoleButtonElement
+    ) {
+      this.setState({ shareInviteRoleButtonElement });
+    }
+  };
+
+  setShareDisplayNameGateOpen = (isShareDisplayNameGateOpen: boolean): void => {
+    this.setState({ isShareDisplayNameGateOpen });
+  };
+
+  setSharePermission = (
+    sharePermission: SharedLibraryEntryLinkPermission,
+  ): void => {
+    if (this.state.sharePermission === sharePermission) {
+      return;
+    }
+    this.setState({ sharePermission });
+    this.resetShareInviteControls();
+  };
+
+  setShareTitleInput = (shareTitleInput: string): void => {
+    this.setState({ shareTitleInput });
+  };
+
+  setRemovingGrantUserId = (removingGrantUserId: string | null): void => {
+    this.setState({ removingGrantUserId });
+  };
+
+  loadNamedEntityAssociations = (params: LoadNamedEntityAssociationsParams) =>
+    loadNotesNamedEntities(this.namedEntities, params);
+
+  ensureViewerShareLink = (params: EnsureViewerShareLinkParams) =>
+    ensureNotesViewerShareLink(this.share, params);
+
+  copyShareInviteLink = (params: CopyShareInviteLinkParams) =>
+    copyNotesShareInviteLink(this.share, params);
+
+  saveShareTitle = (params: SaveShareTitleParams) =>
+    saveNotesShareTitle(this.share, params);
+
+  updateSharePermission = (params: UpdateSharePermissionParams) =>
+    updateNotesSharePermission(this.share, params);
+
+  removeShareGrant = (params: RemoveShareGrantParams) =>
+    removeNotesShareGrant(this.share, params);
+
+  setAnonymousDisplayNameGateOpen = (
+    isAnonymousDisplayNameGateOpen: boolean,
+  ): void => {
+    this.setState({ isAnonymousDisplayNameGateOpen });
+  };
+
+  setNewNoteComposerActivated = (
+    hasNewNoteComposerActivated: boolean,
+  ): void => {
+    this.setState({ hasNewNoteComposerActivated });
+  };
+
+  setNewNoteEditorInitialDisplayReady = (
+    isNewNoteEditorInitialDisplayReady: boolean,
+  ): void => {
+    this.setState({ isNewNoteEditorInitialDisplayReady });
+  };
+
+  setReferenceSearchRequest = (
+    referenceSearchRequest: ExternalReferenceSearchRequest | null,
+  ): void => {
+    this.setState({ referenceSearchRequest });
+  };
+
+  setSelectedSidebarSection = (
+    selectedSidebarSection: NotesSidebarSection,
+  ): void => {
+    this.setState({ selectedSidebarSection });
+    loadNotesNamedEntitiesForInputs(this.namedEntities);
+  };
+
+  setLoadedNamedEntityAssociations = (
+    contentEntityId: string,
+    associations: NamedEntityAssociation[],
+  ): void => {
+    this.setState({
+      loadedNamedEntityAssociationsByContentId: {
+        ...this.state.loadedNamedEntityAssociationsByContentId,
+        [contentEntityId]: associations,
+      },
+    });
+  };
+
+  setNotesRenderModelReadyKey = (
+    notesRenderModelReadyKey: string | null,
+  ): void => {
+    this.setState({ notesRenderModelReadyKey });
+  };
+
+  setCompactHeaderActions = (useCompactHeaderActions: boolean): void => {
+    this.setState({ useCompactHeaderActions });
+  };
+
+  resetShareInviteControls = (): void => {
+    this.setState({
+      isShareInviteCopied: false,
+      isShareInviteRoleMenuOpen: false,
+    });
+  };
+}

@@ -1,6 +1,6 @@
-import { getMemexInstanceDisplayName } from "@app/common/features/self-hosting/endpoints";
+import { getMemexInstanceDisplayName } from "@app/common/features/core/utils/public-endpoints";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { MobileInstanceBootFailure } from "~/setup/types";
+import type { MobileInstanceBootFailure } from "~/features/core/types";
 
 export interface MobileInstanceRecoveryState {
   retryState: TaskState;

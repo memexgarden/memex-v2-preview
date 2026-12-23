@@ -1,28 +1,29 @@
-import type { PageInteractionsStorage } from "../storage";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { PageInteractionsStorage } from "../storage/page-interactions-storage";
 import {
   deleteAnnotationWorkflow,
   deleteAnnotationsForPageWorkflow,
   deletePageForUserWorkflow,
   deleteSelectorWorkflow,
   type PageInteractionsDeletionPersistence,
-} from "./deletion-workflows";
+} from "../utils/deletion-workflows";
 import {
   saveUserLibraryReferenceWorkflow,
   upsertContentEntityRelationshipWorkflow,
-} from "./relationship-workflows";
+} from "../utils/relationship-workflows";
 import {
   saveSelectorWorkflow,
   updateSelectorWorkflow,
-} from "./selector-workflows";
-import { saveUserLibraryEntryWorkflow } from "./user-library-workflows";
+} from "../utils/selector-workflows";
+import { saveUserLibraryEntryWorkflow } from "../utils/user-library-workflows";
 import type {
   ContentEntity,
   PageEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
-import { cleanObject } from "@app/common/utils/clean-object";
-import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { cleanObject } from "@app/common/features/core/utils/clean-object";
+import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import {
   isDeterministicUserOwnedContentType,
@@ -33,14 +34,21 @@ import {
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
   normalizePdfFingerprint,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
 import { preserveGeneratedMedia } from "../utils/preserve-generated-media";
 
 type WorkflowStorage = PageInteractionsStorage;
 
-export class PageInteractionsLogic {
-  constructor(private readonly storage: WorkflowStorage) {}
+type PageInteractionsLogicDeps = { storage: WorkflowStorage };
+
+export class PageInteractionsLogic extends Logic<
+  PageInteractionsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PageInteractionsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   saveContentEntity = async (params: {
     data: ContentEntity;
@@ -71,7 +79,7 @@ export class PageInteractionsLogic {
       type?: ContentEntity["type"];
       externalId?: string;
       userId?: string;
-    }) => this.storage.lookupContentEntityIdForSave(lookupParams);
+    }) => this.deps.storage.lookupContentEntityIdForSave(lookupParams);
 
     // A caller-chosen ID can name a new row, a row the caller owns, an
     // unowned row, or a globally shared selector. For this check, a
@@ -82,7 +90,8 @@ export class PageInteractionsLogic {
       id: string,
       callerId: string,
     ): Promise<boolean> => {
-      const existing = await this.storage.getContentEntityOwnershipForSave(id);
+      const existing =
+        await this.deps.storage.getContentEntityOwnershipForSave(id);
       if (!existing) {
         return false;
       }
@@ -284,7 +293,7 @@ export class PageInteractionsLogic {
         }));
 
     if (isNewContent) {
-      await this.storage.createContentEntity({
+      await this.deps.storage.createContentEntity({
         id: contentEntityId,
         type: data.type,
         externalId: externalIdForStorage,
@@ -297,7 +306,9 @@ export class PageInteractionsLogic {
       !isExistingGlobalContentEntity
     ) {
       const existingEntity =
-        await this.storage.getContentEntityMetadataForPatch(contentEntityId);
+        await this.deps.storage.getContentEntityMetadataForPatch(
+          contentEntityId,
+        );
       if (!existingEntity) {
         throw new Error(`Content entity not found for id ${contentEntityId}`);
       }
@@ -307,7 +318,7 @@ export class PageInteractionsLogic {
         !Array.isArray(existingEntity.metadata)
           ? (existingEntity.metadata as Record<string, unknown>)
           : {};
-      await this.storage.updateContentEntityMetadataRecord({
+      await this.deps.storage.updateContentEntityMetadataRecord({
         contentEntityId,
         type: data.type,
         previousMetadata: existingMetadata,
@@ -332,9 +343,9 @@ export class PageInteractionsLogic {
   }): Promise<{ libraryId: string; isNew: boolean }> =>
     saveUserLibraryEntryWorkflow(params, {
       findByContentId: (input) =>
-        this.storage.getUserLibraryEntryIdForContentId(input),
+        this.deps.storage.getUserLibraryEntryIdForContentId(input),
       create: (input) =>
-        this.storage.createUserLibraryEntry({
+        this.deps.storage.createUserLibraryEntry({
           user_id: input.userId,
           userLibraryId: input.userLibraryId,
           contentEntityId: input.contentEntityId,
@@ -371,12 +382,14 @@ export class PageInteractionsLogic {
     await saveSelectorWorkflow({
       selector: params.selector,
       userId,
-      metadata: this.storage.selectorToMetadata(params.selector),
+      metadata: this.deps.storage.selectorToMetadata(params.selector),
       persistence: {
-        upsertSelector: (input) => this.storage.upsertSelectorRecord(input),
-        updateSelector: (input) => this.storage.updateSelectorRecord(input),
+        upsertSelector: (input) =>
+          this.deps.storage.upsertSelectorRecord(input),
+        updateSelector: (input) =>
+          this.deps.storage.updateSelectorRecord(input),
         setUserSelectorColor: (input) =>
-          this.storage.setUserSelectorColor(input),
+          this.deps.storage.setUserSelectorColor(input),
         saveUserLibraryEntry: async (input) => {
           await this.saveUserLibraryEntry({
             userId: input.userId,
@@ -385,11 +398,11 @@ export class PageInteractionsLogic {
           });
         },
         deleteOutgoingRelationships: (selectorId) =>
-          this.storage.deleteSelectorOutgoingRelationships(selectorId),
+          this.deps.storage.deleteSelectorOutgoingRelationships(selectorId),
         resolveContentEntityIdForUser: (input) =>
-          this.storage.resolveContentEntityIdForUser(input),
+          this.deps.storage.resolveContentEntityIdForUser(input),
         writeTargetRelationship: (input) =>
-          this.storage.writeSelectorTargetRelationship(input),
+          this.deps.storage.writeSelectorTargetRelationship(input),
       },
     });
   };
@@ -402,12 +415,14 @@ export class PageInteractionsLogic {
     await updateSelectorWorkflow({
       selector: params.selector,
       userId,
-      metadata: this.storage.selectorToMetadata(params.selector),
+      metadata: this.deps.storage.selectorToMetadata(params.selector),
       persistence: {
-        upsertSelector: (input) => this.storage.upsertSelectorRecord(input),
-        updateSelector: (input) => this.storage.updateSelectorRecord(input),
+        upsertSelector: (input) =>
+          this.deps.storage.upsertSelectorRecord(input),
+        updateSelector: (input) =>
+          this.deps.storage.updateSelectorRecord(input),
         setUserSelectorColor: (input) =>
-          this.storage.setUserSelectorColor(input),
+          this.deps.storage.setUserSelectorColor(input),
         saveUserLibraryEntry: async (input) => {
           await this.saveUserLibraryEntry({
             userId: input.userId,
@@ -416,11 +431,11 @@ export class PageInteractionsLogic {
           });
         },
         deleteOutgoingRelationships: (selectorId) =>
-          this.storage.deleteSelectorOutgoingRelationships(selectorId),
+          this.deps.storage.deleteSelectorOutgoingRelationships(selectorId),
         resolveContentEntityIdForUser: (input) =>
-          this.storage.resolveContentEntityIdForUser(input),
+          this.deps.storage.resolveContentEntityIdForUser(input),
         writeTargetRelationship: (input) =>
-          this.storage.writeSelectorTargetRelationship(input),
+          this.deps.storage.writeSelectorTargetRelationship(input),
       },
     });
   };
@@ -429,7 +444,7 @@ export class PageInteractionsLogic {
     contentEntityId: string;
     patch: Record<string, unknown>;
   }): Promise<void> => {
-    const entity = await this.storage.getContentEntityMetadataForPatch(
+    const entity = await this.deps.storage.getContentEntityMetadataForPatch(
       params.contentEntityId,
     );
     if (!entity) {
@@ -457,7 +472,7 @@ export class PageInteractionsLogic {
       }
     }
     if (Object.keys(metadataPatch).length === 0) return;
-    await this.storage.updateContentEntityMetadataPatch({
+    await this.deps.storage.updateContentEntityMetadataPatch({
       contentEntityId: params.contentEntityId,
       patch: metadataPatch,
     });
@@ -467,7 +482,7 @@ export class PageInteractionsLogic {
     pageId: string,
     options: { user_id: string },
   ): Promise<{ ids: string[] }> => {
-    const userId = await this.storage.getUserId(options);
+    const userId = await this.deps.storage.getUserId(options);
     return deleteAnnotationsForPageWorkflow(
       { pageId, userId },
       this.deletionPersistence(),
@@ -475,7 +490,7 @@ export class PageInteractionsLogic {
   };
 
   deletePageForUser = async (pageId: string, options: { user_id: string }) => {
-    const userId = await this.storage.getUserId(options);
+    const userId = await this.deps.storage.getUserId(options);
     return deletePageForUserWorkflow(
       { pageId, userId },
       this.deletionPersistence(),
@@ -493,7 +508,7 @@ export class PageInteractionsLogic {
     annotationId: string,
     options: { user_id: string },
   ): Promise<void> => {
-    const userId = await this.storage.getUserId(options);
+    const userId = await this.deps.storage.getUserId(options);
     if (!isUuidString(annotationId)) return;
     await deleteAnnotationWorkflow(
       { annotationContentId: annotationId, userId },
@@ -505,7 +520,7 @@ export class PageInteractionsLogic {
     selectorId: string,
     options: { user_id: string },
   ): Promise<void> => {
-    const userId = await this.storage.getUserId(options);
+    const userId = await this.deps.storage.getUserId(options);
     await deleteSelectorWorkflow(
       { selectorId, userId },
       this.deletionPersistence(),
@@ -517,42 +532,42 @@ export class PageInteractionsLogic {
       resolveContentEntityIdForUser: (input: {
         userId: string;
         idOrContentId: string;
-      }) => this.storage.resolveContentEntityIdForUser(input),
-      upsertRelationship: this.storage.upsertContentEntityRelationshipRow,
+      }) => this.deps.storage.resolveContentEntityIdForUser(input),
+      upsertRelationship: this.deps.storage.upsertContentEntityRelationshipRow,
     };
   }
 
   private deletionPersistence(): PageInteractionsDeletionPersistence {
     return {
       resolveContentEntityIdForUser: (input) =>
-        this.storage.resolveContentEntityIdForUser(input),
+        this.deps.storage.resolveContentEntityIdForUser(input),
       lookupUserLibraryRowByAnyId: (input) =>
-        this.storage.lookupUserLibraryRowByAnyId(input),
+        this.deps.storage.lookupUserLibraryRowByAnyId(input),
       getUserOwnedAnnotationIdsForPage: (input) =>
-        this.storage.getUserOwnedAnnotationIdsForPage(input),
+        this.deps.storage.getUserOwnedAnnotationIdsForPage(input),
       getUserOwnedSelectorIdsForDeletedAnnotations: (input) =>
-        this.storage.getUserOwnedSelectorIdsForDeletedAnnotations(input),
+        this.deps.storage.getUserOwnedSelectorIdsForDeletedAnnotations(input),
       deleteUserLibraryLinksForContentIds: (input) =>
-        this.storage.deleteUserLibraryLinksForContentIds(input),
+        this.deps.storage.deleteUserLibraryLinksForContentIds(input),
       deleteRelationshipsForContentIds: (input) =>
-        this.storage.deleteRelationshipsForContentIds(input),
+        this.deps.storage.deleteRelationshipsForContentIds(input),
       deleteUserOwnedContentEntityRows: (input) =>
-        this.storage.deleteUserOwnedContentEntityRows(input),
+        this.deps.storage.deleteUserOwnedContentEntityRows(input),
       deletePageContentAndLibraryLink: (input) =>
-        this.storage.deletePageContentAndLibraryLink(input),
+        this.deps.storage.deletePageContentAndLibraryLink(input),
       getUserOwnedSelectorIdsReferencedByAnnotation: (input) =>
-        this.storage.getUserOwnedSelectorIdsReferencedByAnnotation(input),
+        this.deps.storage.getUserOwnedSelectorIdsReferencedByAnnotation(input),
       deleteRelationshipsBySourceId: (input) =>
-        this.storage.deleteRelationshipsBySourceId(input),
+        this.deps.storage.deleteRelationshipsBySourceId(input),
       deleteRelationshipsByTargetId: (input) =>
-        this.storage.deleteRelationshipsByTargetId(input),
+        this.deps.storage.deleteRelationshipsByTargetId(input),
       deleteUserLibraryEntry: (input) =>
-        this.storage.deleteUserLibraryLinksForContentIds({
+        this.deps.storage.deleteUserLibraryLinksForContentIds({
           userId: input.userId,
           contentIds: [input.contentId],
         }),
       getSelectorIdsWithNoNonAnchorReferences: (input) =>
-        this.storage.getSelectorIdsWithNoNonAnchorReferences(input),
+        this.deps.storage.getSelectorIdsWithNoNonAnchorReferences(input),
     };
   }
 }

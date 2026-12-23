@@ -2,15 +2,15 @@
 
 /* Lazy renderers bring their utilities with their JS. The dashboard composer,
    filter sidebar, loading cards and shared view controls stay in this scan. */
-@source not "../../agent-chat/ui/markdown";
-@source not "../../agent-chat/ui/model-controls.tsx";
-@source not "../../agent-chat/ui/provider-connection-gate/index.tsx";
-@source not "../../agent-chat/ui/timeline";
-@source not "../../agent-chat/ui/{index,composer-voice-footer,chat-message-reference-picker}.tsx";
+@source not "../../ai-chat/ui/markdown";
+@source not "../../ai-chat/ui/model-controls.tsx";
+@source not "../../ai-chat/ui/provider-connection-gate/index.tsx";
+@source not "../../ai-chat/ui/timeline";
+@source not "../../ai-chat/ui/{index,composer-voice-footer,chat-message-reference-picker}.tsx";
 @source not "../../auth/ui/{auth-page,index}.tsx";
 @source not "../../component-library/ui";
 @source not "../../content-viewer/ui/{page,viewer-sidebar-host}.tsx";
-@source not "../../editor/t3-composer-presentation.ts";
+@source not "../../editor/utils/t3-composer-presentation.ts";
 @source not "../../editor/ui/static-content.tsx";
 @source not "../../in-page-ui/ui/sidebar/index.tsx";
 @source not "../../in-page-ui/ui/youtube-injections/index.tsx";
@@ -22,7 +22,7 @@
 @source not "../../search/ui/result-cards/{index,media-slot,selection-mode,mobile-action-sheet,action-menu-overlays,utils}.tsx";
 @source not "../../settings/ui";
 @source not "../../sharing/ui/*.tsx";
-@source not "../../transcript-display/ui/index.tsx";
+@source not "./components/transcript-display/index.tsx";
 @source not "../../user-data-migration/ui/*.tsx";
 @source not "../../views/ui/index.tsx";
 

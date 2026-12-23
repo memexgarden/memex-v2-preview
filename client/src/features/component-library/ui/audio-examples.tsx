@@ -1,4 +1,4 @@
-import { useLogicState } from "../../core/logic/use-logic-state.js";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Button } from "../../core/ui/coss/button.js";
 import {
   Card,

@@ -1,10 +1,10 @@
-import type { MobileOAuthBridgeResult } from "@app/common/features/auth/mobile-oauth-bridge";
-import { OAuthTwoFactorRequired } from "@app/common/features/auth";
+import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
 import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_PAGE_HELPER_ALLOWED_MESSAGE_TYPES,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
+} from "@app/common/features/mobile-browser/types";
 import type { MobileWebViewBridgeMessage } from "./mobile-webview-bridge";
 
 export const INVALID_NATIVE_AUTH_SESSION_REASONS = new Set([

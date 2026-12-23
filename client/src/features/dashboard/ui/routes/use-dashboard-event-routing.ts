@@ -1,7 +1,7 @@
 import { DashboardLogic } from "../dashboard-logic";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { BrowserDeviceInfo } from "@/features/ui-environment/device-info";
+import type { BrowserDeviceInfo } from "@/features/core/utils/device-info";
 import type { DashboardInnerProps } from "../../types";
 import {
   DashboardEventRoutingLogic,

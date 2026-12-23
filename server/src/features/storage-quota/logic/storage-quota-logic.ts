@@ -1,11 +1,21 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { StorageQuotaStorage } from "../storage/storage-quota-storage";
 import type { StorageQuotaRequest } from "../types";
 
-export class StorageQuotaLogic {
-  constructor(private readonly storage: Pick<StorageQuotaStorage, "apply">) {}
+type StorageQuotaLogicDeps = {
+  storage: { storageQuota: Pick<StorageQuotaStorage, "apply"> };
+};
+
+export class StorageQuotaLogic extends Logic<
+  StorageQuotaLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: StorageQuotaLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(request: StorageQuotaRequest) {
-    const result = await this.storage.apply(request);
+    const result = await this.deps.storage.storageQuota.apply(request);
     if (
       !result ||
       typeof result !== "object" ||
