@@ -19,7 +19,7 @@ Postgres `pgvector` (`content_search_chunks.embedding`), `pg_trgm`, `update_sear
 2. `index-content` loads the `content_entities` row (`id`, `type`, `metadata`, `user_id`) and resolves the effective `user_id`.
 3. `index-content-worker.ts` dispatches to the content type's handler in `server/src/features/search/indexing/handlers/<type>.ts`.
 4. The handler persists canonical `content_search_chunks` (and selector anchors via `content_search_chunk_anchors` for chunked/anchored types) and marks pending embeddings.
-5. During indexing, `syncAndEmbedContentEntity` syncs lexical points to Qdrant before embedding eligible pending chunks. PDF embeddings use a separate `process-pdf-embeddings` job path. Qdrant points use `content_search_chunks.id` as their key. Embedding writes update `embedding_status`, `model_version`, and `embedding_updated_at` in Postgres.
+5. During indexing, `syncAndEmbedContentEntityEffect` syncs lexical points to Qdrant before embedding eligible pending chunks. PDF embeddings use a separate `process-pdf-embeddings` job path. Qdrant points use `content_search_chunks.id` as their key. Embedding writes update `embedding_status`, `model_version`, and `embedding_updated_at` in Postgres.
 
 For annotations, the handler compiles the annotation's TipTap content together with referenced selector text and referenced content titles (without duplicating referenced full web text or full video transcripts).
 

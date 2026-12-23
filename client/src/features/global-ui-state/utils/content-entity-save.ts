@@ -1,3 +1,4 @@
+import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type {
   ContentEntity,
   PageEntity,
@@ -37,7 +38,11 @@ export type ContentProcessingSubscription = {
   jobId: string;
   entityId: string;
   contentEntityId: string;
-  refreshVersion: number;
+  userId: string | undefined;
+  watch: LatestRequest;
+  refresh: LatestRequest;
+  hasRefreshed: boolean;
+  refreshedAutoTags?: boolean;
   pendingSave?: PendingContentEntitySave;
   retryId?: ReturnType<typeof globalThis.setTimeout>;
   /** Failed refresh passes in a row, for the bounded retry. */
