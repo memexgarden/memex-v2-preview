@@ -1,6 +1,6 @@
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { cacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import { Effect } from "effect";
 export type { ViewsCreateDraft } from "../types";
@@ -44,6 +44,10 @@ import {
   createViewShareLinkWithDisplayNameGate,
 } from "./views-route-share-link";
 import {
+  deleteViewsRouteShareLink,
+  setViewsRoutePublicAccess,
+} from "./views-route-access-changes";
+import {
   deleteViewsRouteView,
   saveViewsRouteEditor,
 } from "./views-route-view-saves";
@@ -61,19 +65,29 @@ export class ViewsRouteLogic extends Logic<
 
   private runQueuedMutation(
     name: TaskName<ViewsRouteState>,
-    task: () => Promise<void>,
+    task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
     const signal = this.signal;
     return this.mutationQueue.run(() =>
       signal.aborted
-        ? task().catch(() => undefined)
-        : this.executeTask(name, () =>
-            Effect.uninterruptible(
-              Effect.tryPromise({ try: () => task(), catch: (error) => error }),
-            ),
-          ),
+        ? runCacheRead(task()).catch(() => undefined)
+        : this.executeTask(name, () => Effect.uninterruptible(task())),
     );
   }
+
+  /** Reads the views again after a write. A closed page renews only the shared cache. */
+  private reloadAfterWrite(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      if (!this.signal.aborted) return this.loadViewsEffect({ force: true });
+      const { viewsReader } = this.deps;
+      return viewsReader.state.loadState === "pristine"
+        ? Effect.void
+        : Effect.ignore(
+            cacheRead(() => viewsReader.loadViewsIntoCache({ force: true })),
+          );
+    });
+  }
+
   private copiedSharedViewLinkResetTimeout: ReturnType<
     typeof setTimeout
   > | null = null;
@@ -86,7 +100,7 @@ export class ViewsRouteLogic extends Logic<
     executeTask: (name, task) => this.executeTask(name, task),
     runQueuedMutation: (name, task) => this.runQueuedMutation(name, task),
     confirm: (message) => this.plugins.confirmation.request(message),
-    loadViews: (options) => this.loadViews(options),
+    reloadAfterWrite: () => this.reloadAfterWrite(),
     discardCreateModal: () => this.discardCreateModal(),
     handleOpenViewActionRequest: () => this.handleOpenViewActionRequest(),
     getShareModalGeneration: () => this.shareModalGeneration,
@@ -161,64 +175,69 @@ export class ViewsRouteLogic extends Logic<
     this.clearCopiedSharedViewLinkResetTimeout();
   }
 
-  loadViews = async (options: { force?: boolean } = {}): Promise<void> => {
-    const signal = this.signal;
-    const request = this.viewsRequest.start();
-    if (signal.aborted) return;
-    if (!options.force && this.loadViewsFromGlobalCache()) return;
+  loadViews = (options: { force?: boolean } = {}): Promise<void> =>
+    runCacheRead(this.loadViewsEffect(options));
 
-    const userId = this.deps.globalReader.state.user?.id;
-    this.setState({ loadState: "running", loadError: null });
-    const outcome = await runTask({
-      name: "load",
-      deps: this.deps,
-      signal: request,
-      task: () =>
-        Effect.gen({ self: this }, function* () {
-          const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
-            typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
-              ? this.deps.viewsReader.loadViewsIntoCache({
-                  force: options.force ?? false,
-                })
-              : this.deps.bgModules.search.listViews(
-                  {},
-                  { signal: readSignal },
-                ),
-          );
-          if (
-            signal.aborted ||
-            request.aborted ||
-            userId !== this.deps.globalReader.state.user?.id
-          )
-            return;
-          this.deps.globalReader.cachePublicUserProfiles(
-            getListViewPublicProfiles(output),
-          );
-          this.setState({ views: output.views, loadState: "success" });
-          this.handleOpenViewActionRequest();
+  private loadViewsEffect(options: { force?: boolean }): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.signal;
+      const request = this.viewsRequest.start();
+      if (signal.aborted) return;
+      if (!options.force && this.loadViewsFromGlobalCache()) return;
+
+      const userId = this.deps.globalReader.state.user?.id;
+      this.setState({ loadState: "running", loadError: null });
+      const outcome = yield* Effect.promise(() =>
+        runTask({
+          name: "load",
+          deps: this.deps,
+          signal: request,
+          task: () =>
+            Effect.gen({ self: this }, function* () {
+              const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
+                typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
+                  ? this.deps.viewsReader.loadViewsIntoCache({
+                      force: options.force ?? false,
+                    })
+                  : this.deps.bgModules.search.listViews(
+                      {},
+                      { signal: readSignal },
+                    ),
+              );
+              if (
+                signal.aborted ||
+                request.aborted ||
+                userId !== this.deps.globalReader.state.user?.id
+              )
+                return;
+              this.deps.globalReader.cachePublicUserProfiles(
+                getListViewPublicProfiles(output),
+              );
+              this.setState({ views: output.views, loadState: "success" });
+              this.handleOpenViewActionRequest();
+            }),
         }),
+      );
+      if (signal.aborted || request.aborted) return;
+      const failure =
+        outcome.kind === "error" || outcome.kind === "defect" ? outcome : null;
+      const accountChanged =
+        userId !== this.deps.globalReader.state.user?.id ||
+        isAccountChangedError(failure?.error);
+      if (failure && !accountChanged) {
+        this.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error: failure.error,
+          options: { context: "Views load failed", errorClass: "red" },
+        });
+        this.setState({
+          loadState: "error",
+          loadError: normalizeErrorMessage(failure.error),
+        });
+      }
+      if (accountChanged) yield* this.loadViewsEffect({ force: true });
     });
-    if (signal.aborted || request.aborted) return;
-    const failure =
-      outcome.kind === "error" || outcome.kind === "defect" ? outcome : null;
-    if (
-      userId !== this.deps.globalReader.state.user?.id ||
-      isAccountChangedError(failure?.error)
-    ) {
-      return this.loadViews({ force: true });
-    }
-    if (failure) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: failure.error,
-        options: { context: "Views load failed", errorClass: "red" },
-      });
-      this.setState({
-        loadState: "error",
-        loadError: normalizeErrorMessage(failure.error),
-      });
-    }
-  };
+  }
 
   private loadViewsFromGlobalCache(): boolean {
     const cachedViews = this.deps.viewsReader.state;
@@ -450,48 +469,8 @@ export class ViewsRouteLogic extends Logic<
       ? getMemexUrl(buildSharedViewPath({ viewId: state.sharingViewId }))
       : null;
 
-  /** Turns access without a key on or off; the switch moves at once. */
-  setSharingViewPublic = async (isPublic: boolean) => {
-    const view = this.getSharingView();
-    if (!view || view.accessRole !== "owner") {
-      return;
-    }
-
-    const signal = this.signal;
-    const generation = this.shareModalGeneration;
-    const wasPublic = this.state.isSharingViewPublic;
-    this.setState({
-      isSharingViewPublic: isPublic,
-      sharePublicAccessError: null,
-    });
-    await this.runQueuedMutation("sharePublicAccess", async () => {
-      try {
-        await this.deps.bgModules.libraryResources.setViewPublic({
-          viewId: view.id,
-          isPublic,
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's change of access without a key is reported also after the views page closes.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "View access without a key update failed",
-            errorClass: "red",
-          },
-        });
-        if (
-          !signal.aborted &&
-          generation === this.shareModalGeneration &&
-          this.state.isSharingViewPublic === isPublic
-        ) {
-          this.setState({ isSharingViewPublic: wasPublic });
-        }
-        throw new Error(normalizeErrorMessage(error));
-      }
-      await this.loadViews({ force: true });
-    });
-  };
+  setSharingViewPublic = (isPublic: boolean) =>
+    setViewsRoutePublicAccess(this.operations, isPublic);
 
   getSharingLinks = (view = this.getSharingView()): ViewSharingLinkListItem[] =>
     view?.sharing?.links?.filter((link) => link.publicToken?.trim()) ?? [];
@@ -556,45 +535,6 @@ export class ViewsRouteLogic extends Logic<
     });
   };
 
-  deleteSharedViewLink = async (link: ViewSharingLinkListItem) => {
-    const signal = this.signal;
-    const generation = this.shareModalGeneration;
-    if (
-      !(await this.plugins.confirmation.request(
-        "Remove this sharing link? Everyone using it will lose access to this View, but their contributions will stay.",
-      ))
-    ) {
-      return;
-    }
-
-    this.setState({
-      deletingSharedViewLinkId: link.sharedResourceId,
-      shareCreationError: null,
-      sharingIdentityError: null,
-      deleteSharedViewLinkError: null,
-    });
-    await this.runQueuedMutation("deleteSharedViewLink", async () => {
-      try {
-        await this.deps.bgModules.search.deleteSharedViewLink({
-          sharedResourceId: link.sharedResourceId,
-        });
-        await this.loadViews({ force: true });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed removal even after cleanup.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: { context: "View link deletion failed", errorClass: "red" },
-        });
-        if (!signal.aborted && generation === this.shareModalGeneration)
-          this.setState({
-            shareCreationError: normalizeErrorMessage(error),
-          });
-        throw new Error(normalizeErrorMessage(error));
-      } finally {
-        if (this.state.deletingSharedViewLinkId === link.sharedResourceId)
-          this.setState({ deletingSharedViewLinkId: null });
-      }
-    });
-  };
+  deleteSharedViewLink = (link: ViewSharingLinkListItem) =>
+    deleteViewsRouteShareLink(this.operations, link);
 }

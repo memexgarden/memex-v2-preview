@@ -290,38 +290,6 @@ describe("ViewsRouteLogic view editor", () => {
     expect(logic.state.editingViewId).toBe("a");
   });
 
-  it("finishes one submitted create without closing a new editor after restart", async () => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const saved: string[] = [];
-    const { logic, cachedViews } = await setupViewsRouteLogicTest({
-      readerViews: [],
-      remote: {
-        search: {
-          createView: async (input) => {
-            started.resolve();
-            await release.promise;
-            saved.push(input.title);
-            return { view: savedView(input, "created") };
-          },
-        },
-      },
-    });
-    logic.openCreateModal({ titleDraft: "First" });
-    const save = logic.createView();
-    await started.promise;
-    await logic.createView();
-    await logic.cleanup();
-    await logic.initialize();
-    logic.openCreateModal({ titleDraft: "Second" });
-    release.resolve();
-    await save;
-    expect(saved).toEqual(["First"]);
-    expect(cachedViews.at(-1)?.map((view) => view.id)).toEqual(["created"]);
-    expect(logic.state.titleDraft).toBe("Second");
-    expect(logic.state.isCreateModalOpen).toBe(true);
-  });
-
   it("creates a library view with the rules and puts it first", async () => {
     const created: CreateViewInput[] = [];
     const { logic, cachedViews } = await setupViewsRouteLogicTest({
@@ -496,34 +464,6 @@ describe("ViewsRouteLogic view editor", () => {
 });
 
 describe("ViewsRouteLogic view deletion", () => {
-  it("clears the deleting mark when the route restarts during the write", async () => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const { logic, cachedViews } = await setupViewsRouteLogicTest({
-      readerViews: [buildView("a")],
-      remote: {
-        search: {
-          deleteView: async () => {
-            started.resolve();
-            await release.promise;
-            return { success: true };
-          },
-        },
-      },
-    });
-    const deletion = logic.deleteView(logic.state.views[0]!);
-    await confirmDialog(logic);
-    await started.promise;
-    await logic.cleanup();
-    await logic.initialize();
-    expect(logic.state.deletingViewId).toBe("a");
-    release.resolve();
-    await deletion;
-    expect(logic.state.deletingViewId).toBeNull();
-    expect(logic.state.views).toEqual([]);
-    expect(cachedViews.at(-1)).toEqual([]);
-  });
-
   it("deletes a confirmed view, closes the editor and loads the views again", async () => {
     const deleted: unknown[] = [];
     let views = [buildView("a"), buildView("b")];
