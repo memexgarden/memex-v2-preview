@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
 import {
   buildInputHash,
   buildParts,
@@ -282,48 +283,151 @@ describe("the workflow and the action of the test build", () => {
       workflow,
       /\n {4}name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)\n/,
     );
-    assert.match(
-      workflow,
-      /\n {4}name: \$\{\{ .* && 'Ignored label' \|\| 'CI passed' \}\}\n/,
-    );
   });
 
-  test("only remote drafts run CI and unrelated labels cannot replace a result", () => {
-    const ignored =
-      "github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit')";
-    const optedIn =
-      "contains(github.event.pull_request.labels.*.name, 'remote-babysit')";
-    const eligible =
-      "(github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || " +
-      optedIn +
-      ")";
-    assert.match(workflow, /\blabeled,?\s*\]/);
-    assert.ok(
-      workflow.includes("run-name: ${{ " + ignored + " && 'Ignored label'"),
+  // The workflow uses boolean operators shared with JS. Translate the Actions
+  // label projection and hyphenated output names before evaluating each field.
+  function runCi({
+    action,
+    draft = false,
+    labels = [],
+    label,
+  }: {
+    action: string;
+    draft?: boolean;
+    labels?: string[];
+    label?: string;
+  }) {
+    const push = action === "push";
+    const github = {
+      event_name: push ? "push" : "pull_request",
+      event: {
+        action: push ? undefined : action,
+        pull_request: { draft: push ? undefined : draft, labels },
+        label: { name: label },
+      },
+      workflow: "CI",
+      ref: push ? "refs/heads/main" : "refs/pull/1/merge",
+      run_id: 123,
+    };
+    const needs: Record<
+      string,
+      { result: string; outputs: Record<string, string> }
+    > = {};
+    const context = createContext(
+      {
+        github,
+        needs,
+        always: () => true,
+        cancelled: () => false,
+        contains: (items: string[], name: string) => items.includes(name),
+        format: (pattern: string, value: string) =>
+          pattern.replace("{0}", value),
+      },
+      { codeGeneration: { strings: false, wasm: false } },
     );
-    assert.ok(workflow.includes(optedIn + " && 'Draft CI')"));
-    assert.ok(workflow.includes("group: ${{ " + ignored + " && github.run_id"));
-    assert.ok(
-      workflow.includes(optedIn + " && 'draft-ci' || 'draft') || 'ready'"),
-    );
-    assert.ok(
-      workflow.includes(
-        "name: ${{ " + ignored + " && 'Ignored label' || 'CI passed'",
-      ),
-    );
-    const jobBody = (job: string) =>
-      workflow.split("\n  " + job + ":\n")[1]!.split(/\n {2}\w+:/)[0]!;
-    for (const job of ["plan", "checks", "performance", "passed"]) {
-      assert.ok(jobBody(job).includes(eligible), job);
+    const field = (block: string, name: string) => {
+      const line = block
+        .split("\n")
+        .find((line) => line.startsWith(name + ": "));
+      assert.ok(line, name);
+      return line
+        .slice(name.length + 2)
+        .replace(/\$\{\{ (.*?) \}\}/g, (_, expression: string) => {
+          const js = expression
+            .replaceAll(".labels.*.name", ".labels")
+            .replace(/\.outputs\.([\w-]+)/g, '.outputs["$1"]');
+          return String(runInContext(js, context, { timeout: 100 }));
+        });
+    };
+    const job = (name: string) =>
+      workflow.split("\n  " + name + ":\n")[1]!.split(/\n {2}[\w-]+:/)[0]!;
+    const jobs = [];
+    for (const name of [
+      "plan",
+      "checks",
+      "scripts",
+      "build",
+      "tests",
+      "browser",
+      "performance",
+      "passed",
+    ]) {
+      const block = job(name);
+      // GitHub skips dependent jobs after a skipped prerequisite unless
+      // the condition includes a status function.
+      const dependencies =
+        block.match(/^ {4}needs: (.*)$/m)?.[1]?.match(/[\w-]+/g) ?? [];
+      const eligible =
+        /^ {4}if: .*\b(always|cancelled)\(\)/m.test(block) ||
+        dependencies.every((dep) => needs[dep]?.result === "success");
+      const runs = eligible && field(block, "    if") === "true";
+      needs[name] = { result: runs ? "success" : "skipped", outputs: {} };
+      if (runs) jobs.push(name);
     }
-    assert.ok(workflow.includes("if: ${{ always() && " + eligible));
-    for (const job of ["scripts", "build", "tests", "browser"]) {
-      const block = jobBody(job);
-      assert.doesNotMatch(block, /!github\.event\.pull_request\.draft/);
-      assert.match(block, /needs: \[?plan/);
-      if (block.includes("!cancelled()")) {
-        assert.match(block, /needs\.plan\.result == 'success'/);
-      }
+    return {
+      jobs,
+      title: field(workflow, "run-name"),
+      group: field(workflow, "  group"),
+      check: field(job("passed"), "    name"),
+    };
+  }
+
+  test("remote drafts run the ready checks without cancelling a ready run", () => {
+    const labels = ["remote-babysit"];
+    const draft = runCi({ action: "synchronize", draft: true });
+    const selected = runCi({
+      action: "labeled",
+      draft: true,
+      label: "remote-babysit",
+      labels,
+    });
+    const updated = runCi({ action: "synchronize", draft: true, labels });
+    const ready = runCi({ action: "ready_for_review", labels });
+    assert.match(workflow, /pull_request:\s+types:\s*\[[^\]]*\blabeled\b/);
+    assert.deepEqual(draft.jobs, []);
+    assert.deepEqual(ready.jobs, [
+      "plan",
+      "checks",
+      "scripts",
+      "build",
+      "tests",
+      "browser",
+      "performance",
+      "passed",
+    ]);
+    assert.equal(ready.check, "CI passed");
+    assert.deepEqual(selected.jobs, ready.jobs);
+    assert.equal(selected.title, "Draft CI");
+    assert.equal(selected.check, "CI passed");
+    assert.deepEqual(updated, selected);
+    assert.equal(new Set([draft.group, selected.group, ready.group]).size, 3);
+    const push = runCi({ action: "push" });
+    assert.deepEqual(
+      push.jobs,
+      ready.jobs.filter((name) => name !== "performance"),
+    );
+    assert.equal(push.check, "CI passed");
+  });
+
+  test("ignored labels cannot cancel CI or replace its required result", () => {
+    for (const { draft, label } of [
+      { draft: true, label: "other" },
+      { draft: false, label: "other" },
+      { draft: false, label: "remote-babysit" },
+    ]) {
+      const labels = ["remote-babysit", "other"];
+      const active = runCi({ action: "synchronize", draft, labels });
+      const ignored = runCi({
+        action: "labeled",
+        draft,
+        labels,
+        label,
+      });
+      assert.deepEqual(ignored.jobs, []);
+      assert.notEqual(ignored.group, active.group);
+      assert.notEqual(ignored.check, "CI passed");
+      assert.notEqual(ignored.title, "Draft CI");
     }
   });
 
