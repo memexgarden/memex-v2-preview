@@ -57,7 +57,10 @@ export class PdfSourceService implements PdfSourceServiceInterface {
       }
       const fiberSignal = yield* Effect.abortSignal;
       const signal = owner ? combineSignals(owner, fiberSignal) : fiberSignal;
-      const requestUrl = this.getRequestUrl(sourceUrl);
+      const requestUrl = yield* Effect.try({
+        try: () => this.getRequestUrl(sourceUrl),
+        catch: (error) => error,
+      });
       const response = yield* Effect.tryPromise({
         try: () =>
           this.deps.fetch(requestUrl, { signal }).then((res) => {

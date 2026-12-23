@@ -138,12 +138,16 @@ function loadTwitterVideoTranscriptEffect(
     return Effect.fail(new Error("Could not identify this post"));
   }
   return Effect.gen(function* () {
-    deps.setActivePageVideoElement(
-      findCurrentTweetVideoElement({
-        document,
-        pageUrl: content.sourceUrl,
-      }),
-    );
+    yield* Effect.try({
+      try: () =>
+        deps.setActivePageVideoElement(
+          findCurrentTweetVideoElement({
+            document,
+            pageUrl: content.sourceUrl,
+          }),
+        ),
+      catch: (error) => error,
+    });
 
     const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
     if (
@@ -176,12 +180,16 @@ function loadSocialVideoTranscriptEffect(
   content: Extract<ReaderSidebarContent, { type: "social-video-transcript" }>,
 ): Effect.Effect<TranscriptSegment[], unknown> {
   return Effect.gen(function* () {
-    deps.setActivePageVideoElement(
-      findCurrentSocialPostVideoElement({
-        document,
-        pageUrl: content.sourceUrl,
-      }),
-    );
+    yield* Effect.try({
+      try: () =>
+        deps.setActivePageVideoElement(
+          findCurrentSocialPostVideoElement({
+            document,
+            pageUrl: content.sourceUrl,
+          }),
+        ),
+      catch: (error) => error,
+    });
 
     const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
     if (

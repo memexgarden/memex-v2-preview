@@ -116,9 +116,9 @@ export function copyReaderContentEffect({
           ? (content.sourceUrl ??
             `https://www.youtube.com/watch?v=${content.videoId}`)
           : window.location.href;
-      const { markdown, html } = formatTranscriptForCopy({
-        transcript: segments,
-        sourceUrl,
+      const { markdown, html } = yield* Effect.try({
+        try: () => formatTranscriptForCopy({ transcript: segments, sourceUrl }),
+        catch: (error) => error,
       });
 
       if (format === "rich-text") {

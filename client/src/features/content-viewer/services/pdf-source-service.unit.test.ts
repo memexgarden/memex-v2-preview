@@ -4,10 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { PdfSourceService } from "./pdf-source-service";
 
 const source = "https://arxiv.org/pdf/2406.00693v2";
-function pdfSource(fetch: typeof globalThis.fetch) {
+function pdfSource(
+  fetch: typeof globalThis.fetch,
+  functionsUrl = "https://functions.example.test",
+) {
   return new PdfSourceService({
     fetch,
-    functionsUrl: "https://functions.example.test",
+    functionsUrl,
     apiUrl: "https://api.example.test",
   });
 }
@@ -46,6 +49,15 @@ describe("PDF source reads", () => {
     expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
     pending.resolve(late);
     await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+  });
+
+  it("fails normally when the functions address is not a URL", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const failure = await Effect.runPromise(
+      Effect.flip(pdfSource(fetch, "not a url").fetchPdfSource(source)),
+    );
+    expect(failure).toBeInstanceOf(TypeError);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("releases the response body on an HTTP failure", async () => {
