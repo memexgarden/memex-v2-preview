@@ -150,90 +150,84 @@ export class GlobalUIPublicProfilesController {
     force?: boolean;
     signal?: AbortSignal;
   }): Promise<PublicUserProfile | null> =>
-    runCacheRead(
-      cacheRead(() => this.readCurrentProfile(options)),
-      options?.signal,
-    );
+    runCacheRead(this.readCurrentProfile(options?.force), options?.signal);
 
-  private readCurrentProfile = async (options?: {
-    force?: boolean;
-  }): Promise<PublicUserProfile | null> => {
-    const userId = this.state.user?.id?.trim();
-    if (!userId) {
+  private readCurrentProfile(force = false) {
+    return Effect.gen({ self: this }, function* () {
+      const userId = this.state.user?.id?.trim();
+      if (!userId) {
+        this.deps.setSharedState({
+          currentUserPublicProfileLoadState: "pristine",
+          currentUserPublicProfileLoadError: null,
+        });
+        return null;
+      }
+
+      if (!force && this.currentUserPublicProfileHydratedUserId === userId) {
+        this.deps.setSharedState({
+          currentUserPublicProfileLoadState: "success",
+          currentUserPublicProfileLoadError: null,
+        });
+        return this.state.publicUserProfilesById[userId] ?? null;
+      }
+
+      if (!force && this.currentUserPublicProfileHydration?.userId === userId) {
+        const pending = this.currentUserPublicProfileHydration;
+        return yield* cacheRead(() => pending.promise);
+      }
+
+      const fetchCurrentPublicProfile =
+        this.deps.bgModules.userProfile?.fetchCurrentPublicProfile;
+      if (typeof fetchCurrentPublicProfile !== "function") {
+        this.deps.setSharedState({
+          currentUserPublicProfileLoadState: "error",
+          currentUserPublicProfileLoadError:
+            "Current user public profile is unavailable",
+        });
+        return this.state.publicUserProfilesById[userId] ?? null;
+      }
+
+      this.cancelCurrentProfile();
+      const request = new LatestRequest(this.signal);
+      const signal = request.start();
       this.deps.setSharedState({
-        currentUserPublicProfileLoadState: "pristine",
+        currentUserPublicProfileLoadState: "running",
         currentUserPublicProfileLoadError: null,
       });
-      return null;
-    }
-
-    if (
-      !options?.force &&
-      this.currentUserPublicProfileHydratedUserId === userId
-    ) {
-      this.deps.setSharedState({
-        currentUserPublicProfileLoadState: "success",
-        currentUserPublicProfileLoadError: null,
-      });
-      return this.state.publicUserProfilesById[userId] ?? null;
-    }
-
-    if (
-      !options?.force &&
-      this.currentUserPublicProfileHydration?.userId === userId
-    ) {
-      return this.currentUserPublicProfileHydration.promise;
-    }
-
-    const fetchCurrentPublicProfile =
-      this.deps.bgModules.userProfile?.fetchCurrentPublicProfile;
-    if (typeof fetchCurrentPublicProfile !== "function") {
-      this.deps.setSharedState({
-        currentUserPublicProfileLoadState: "error",
-        currentUserPublicProfileLoadError:
-          "Current user public profile is unavailable",
-      });
-      return this.state.publicUserProfilesById[userId] ?? null;
-    }
-
-    this.cancelCurrentProfile();
-    const request = new LatestRequest(this.signal);
-    const signal = request.start();
-    this.deps.setSharedState({
-      currentUserPublicProfileLoadState: "running",
-      currentUserPublicProfileLoadError: null,
-    });
-    let result: PublicUserProfile | null = null;
-    const promise = runTask({
-      name: "currentUserPublicProfileLoad",
-      deps: this.deps,
-      signal,
-      task: () =>
-        cacheRead(() =>
-          fetchCurrentPublicProfile.call(this.deps.bgModules.userProfile),
-        ).pipe(
-          Effect.map((profile) => {
-            if (signal.aborted || this.state.user?.id.trim() !== userId) return;
-            if (profile?.userId.trim() !== userId) {
-              this.deps.setSharedState({
-                currentUserPublicProfileLoadState: "error",
-                currentUserPublicProfileLoadError:
-                  "Current user public profile was not found",
-              });
-              return;
-            }
-            result = profile;
-            this.currentUserPublicProfileHydratedUserId = userId;
-            this.applyCurrentUserPublicProfile(profile);
-            if (signal.aborted) return;
-            this.deps.setSharedState({
-              currentUserPublicProfileLoadState: "success",
-              currentUserPublicProfileLoadError: null,
-            });
+      const work = Effect.gen({ self: this }, function* () {
+        let result: PublicUserProfile | null = null;
+        const outcome = yield* cacheRead(() =>
+          runTask({
+            name: "currentUserPublicProfileLoad",
+            deps: this.deps,
+            signal,
+            task: () =>
+              cacheRead(() =>
+                fetchCurrentPublicProfile.call(this.deps.bgModules.userProfile),
+              ).pipe(
+                Effect.map((profile) => {
+                  if (signal.aborted || this.state.user?.id.trim() !== userId)
+                    return;
+                  if (profile?.userId.trim() !== userId) {
+                    this.deps.setSharedState({
+                      currentUserPublicProfileLoadState: "error",
+                      currentUserPublicProfileLoadError:
+                        "Current user public profile was not found",
+                    });
+                    return;
+                  }
+                  result = profile;
+                  this.currentUserPublicProfileHydratedUserId = userId;
+                  this.applyCurrentUserPublicProfile(profile);
+                  if (signal.aborted) return;
+                  this.deps.setSharedState({
+                    currentUserPublicProfileLoadState: "success",
+                    currentUserPublicProfileLoadError: null,
+                  });
+                }),
+              ),
           }),
-        ),
-    })
-      .then((outcome) => {
+        );
         if (signal.aborted || this.state.user?.id.trim() !== userId)
           return null;
         if (outcome.kind === "error" || outcome.kind === "defect") {
@@ -250,16 +244,21 @@ export class GlobalUIPublicProfilesController {
           return this.state.publicUserProfilesById[userId] ?? null;
         }
         return result;
-      })
-      .finally(() => {
-        request.cancel();
-        if (this.currentUserPublicProfileHydration?.request === request) {
-          this.currentUserPublicProfileHydration = null;
-        }
-      });
-    this.currentUserPublicProfileHydration = { userId, request, promise };
-    return promise;
-  };
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            request.cancel();
+            if (this.currentUserPublicProfileHydration?.request === request) {
+              this.currentUserPublicProfileHydration = null;
+            }
+          }),
+        ),
+      );
+      const promise = runCacheRead(work);
+      this.currentUserPublicProfileHydration = { userId, request, promise };
+      return yield* cacheRead(() => promise);
+    });
+  }
 
   cachePublicUserProfiles = (profiles: PublicUserProfile[]): void => {
     if (profiles.length === 0) {
