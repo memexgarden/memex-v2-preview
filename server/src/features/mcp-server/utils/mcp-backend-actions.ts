@@ -118,8 +118,12 @@ async function listApiSharingLinks(params: {
   };
 }
 
-/** Actions that write to the database themselves instead of invoking a function. */
-const DIRECT_WRITE_ACTION_IDS: ReadonlySet<MemexActionId> = new Set([
+/**
+ * Actions that need the database rights of execute-action. For the X keys this
+ * also replaces the session check: the internal call names the user that the
+ * MCP server verified, which can be an OAuth or API key login.
+ */
+const EXECUTE_AS_USER_ACTION_IDS: ReadonlySet<MemexActionId> = new Set([
   "agent.threads.delete",
   "settings.update",
   "settings.update_blocklist",
@@ -128,6 +132,9 @@ const DIRECT_WRITE_ACTION_IDS: ReadonlySet<MemexActionId> = new Set([
   "tags.ensure_in_folder",
   "tags.remove_from_contents",
   "tags.update",
+  "x.credentials.prepare",
+  "x.credentials.save",
+  "x.credentials.status",
 ]);
 
 const MCP_BACKEND_ACTION_ADAPTERS = new Map<
@@ -224,7 +231,7 @@ function buildBackendActionExecutorRegistry(): MemexActionExecutorRegistry<
     }
     const actionId = action.id;
     executors[actionId] = ({ input, context }) =>
-      DIRECT_WRITE_ACTION_IDS.has(actionId)
+      EXECUTE_AS_USER_ACTION_IDS.has(actionId)
         ? executeActionAsUser(context.userDeps, {
             actionId,
             input,
