@@ -161,11 +161,11 @@ export interface ChatgptLoginStatus {
 
 export interface ChatgptLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<ChatgptLoginStatus>;
+  start(): Effect.Effect<ChatgptLoginStatus, unknown>;
   getStatus(): Effect.Effect<ChatgptLoginStatus, unknown>;
-  /** Interruption or a cancel drops the redirect, not the accepted request. */
+  /** Interruption drops the redirect, not the accepted request. */
   complete(): Effect.Effect<void, unknown>;
-  cancel(): Promise<void>;
+  cancel(): Effect.Effect<void, unknown>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 
@@ -184,12 +184,12 @@ export interface ClaudeLoginStatus {
 
 export interface ClaudeLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<ClaudeLoginStatus>;
+  start(): Effect.Effect<ClaudeLoginStatus, unknown>;
   getStatus(): Effect.Effect<ClaudeLoginStatus, unknown>;
-  submitCode(code: string): Promise<ClaudeLoginStatus>;
-  /** Interruption or a cancel drops the redirect, not the accepted request. */
+  submitCode(code: string): Effect.Effect<ClaudeLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
   complete(): Effect.Effect<void, unknown>;
-  cancel(): Promise<void>;
+  cancel(): Effect.Effect<void, unknown>;
   open(url: string): void;
 }
 
@@ -208,11 +208,11 @@ export interface GrokLoginStatus {
 
 export interface GrokLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<GrokLoginStatus>;
+  start(): Effect.Effect<GrokLoginStatus, unknown>;
   getStatus(): Effect.Effect<GrokLoginStatus, unknown>;
-  /** Interruption or a cancel drops the redirect, not the accepted request. */
+  /** Interruption drops the redirect, not the accepted request. */
   complete(): Effect.Effect<void, unknown>;
-  cancel(): Promise<void>;
+  cancel(): Effect.Effect<void, unknown>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 

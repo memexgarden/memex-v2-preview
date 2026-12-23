@@ -21,11 +21,11 @@ const WAITING = {
 function createLoginService(status: object = WAITING) {
   return {
     resume: () => true,
-    start: async () => status as typeof WAITING,
+    start: () => Effect.succeed(status as typeof WAITING),
     getStatus: () => Effect.succeed(status as typeof WAITING),
-    submitCode: vi.fn(async () => status as typeof WAITING),
+    submitCode: vi.fn(() => Effect.succeed(status as typeof WAITING)),
     complete: () => Effect.void,
-    cancel: vi.fn(async () => {}),
+    cancel: vi.fn(() => Effect.void),
     copyAndOpen: vi.fn(async () => {}),
     open: vi.fn(),
   };
