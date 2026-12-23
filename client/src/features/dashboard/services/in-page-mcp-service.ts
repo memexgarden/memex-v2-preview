@@ -77,6 +77,10 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       args: Record<string, unknown>,
     ): Promise<WebMcpToolResult> => {
       const target = await getTarget();
+      // A tool can close the dashboard itself, so check only before it runs.
+      if (this.api !== api) {
+        throw new Error("The Memex dashboard closed before the tool ran");
+      }
       if (name === "discover_actions") {
         const request = typeof args.request === "string" ? args.request : "";
         const maxActions =
@@ -156,15 +160,16 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       }
     };
 
-    this.api = Object.freeze({
+    const api: DashboardInPageMcpApi = Object.freeze({
       transport: "in-page-json-rpc-2.0" as const,
       lifecycle: "dashboard-mounted" as const,
       request,
     });
+    this.api = api;
     Object.defineProperty(this.deps.window, "memexDashboardMcp", {
       configurable: true,
       enumerable: true,
-      value: this.api,
+      value: api,
       writable: false,
     });
 
@@ -179,7 +184,6 @@ export class InPageMcpService implements InPageMcpServiceInterface {
     ) {
       return [];
     }
-    const api = this.api;
     const toolDefinitions = await getToolDefinitions();
     if (this.api !== api) return [];
     return toolDefinitions.map((tool) => ({
