@@ -1,5 +1,9 @@
 import { Effect, Result } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  getErrorMessage,
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
@@ -10,62 +14,44 @@ import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
-  updateSettingConfig,
   updateSettingConfigEffect,
   loadSettingsForSettingsRoute,
   showSavedMessage,
 } from "./settings-route-operations";
 
-export async function refreshAiRuntimeSettings(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+const TASK_KINDS: AiRuntimeTaskKind[] = [
+  "chat",
+  "auto_tagging",
+  "content_summary",
+];
+
+export function refreshAiRuntimeSettings(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "setState" | "runSettingsEffect"
+  >,
 ): Promise<void> {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("aiRuntime", async () => {
-      try {
+  return ctx.runSettingsEffect("aiRuntime", () =>
+    Effect.forEach(
+      TASK_KINDS,
+      (taskKind) =>
+        request(() =>
+          ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+        ),
+      { concurrency: "unbounded" },
+    ).pipe(
+      Effect.map((preferences) =>
         ctx.setState({
-          aiRuntimeError: null,
-        });
-        try {
-          const taskKinds: AiRuntimeTaskKind[] = [
-            "chat",
-            "auto_tagging",
-            "content_summary",
-          ];
-          const preferences = await Promise.all(
-            taskKinds.map((taskKind) =>
-              ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
-            ),
-          );
-          ctx.setState({
-            aiRuntimePreferences: Object.fromEntries(
-              taskKinds.map((taskKind, index) => [
-                taskKind,
-                preferences[index] ?? null,
-              ]),
-            ),
-          });
-        } catch (error) {
-          ctx.setState({
-            aiRuntimeError:
-              error instanceof Error ? error.message : String(error),
-          });
-          throw error;
-        }
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
+          aiRuntimePreferences: Object.fromEntries(
+            TASK_KINDS.map((taskKind, index) => [
+              taskKind,
+              preferences[index] ?? null,
+            ]),
+          ),
+        }),
+      ),
+    ),
+  );
 }
 
 type ModelRefreshContext = Pick<
@@ -286,7 +272,8 @@ export function closeAiProviderConnection(
   });
 }
 
-export async function onAiProviderConnected(
+/** Closing the page stops these reads. */
+export function onAiProviderConnected(
   ctx: Pick<
     SettingsOperationContext,
     | "deps"
@@ -297,27 +284,33 @@ export async function onAiProviderConnected(
     | "runSettingsEffect"
   >,
 ): Promise<void> {
-  return ctx.runSettingsTask("aiProviderConnected", async () => {
-    await ctx.deps.bgModules.settings.refreshSettings({
-      afterPending: true,
-    });
-    await loadSettingsForSettingsRoute(ctx);
-    await refreshAiRuntimeSettings(ctx);
-    await refreshAiRuntimeModels(ctx, {
-      onlyMissing: true,
-    }).catch(() => undefined);
-    closeAiProviderConnection(ctx);
-  });
+  return ctx.runSettingsEffect("aiProviderConnected", () =>
+    Effect.gen(function* () {
+      yield* request(() =>
+        ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+      );
+      yield* request(() => loadSettingsForSettingsRoute(ctx));
+      yield* request(() => refreshAiRuntimeSettings(ctx));
+      yield* Effect.ignore(
+        request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
+      );
+      closeAiProviderConnection(ctx);
+    }),
+  );
 }
 
-export async function removeAiRuntimeConnection(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+export function removeAiRuntimeConnection(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "setState" | "runSettingsEffect" | "runSettingsWrite"
+  >,
   connectionId: string,
 ): Promise<void> {
-  return ctx.runSettingsTask("removeAiRuntimeConnection", async () => {
-    await ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId);
-    await refreshAiRuntimeSettings(ctx);
-  });
+  return ctx.runSettingsWrite("removeAiRuntimeConnection", () =>
+    request(() =>
+      ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId),
+    ).pipe(Effect.andThen(request(() => refreshAiRuntimeSettings(ctx)))),
+  );
 }
 
 export async function validateAiRuntimeConnection(
@@ -375,10 +368,10 @@ export async function validateAiRuntimeConnection(
   }
 }
 
-export async function updateAiRuntimeTaskPreference(
+export function updateAiRuntimeTaskPreference(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsWrite"
   >,
   params: {
     taskKind: AiRuntimeTaskKind;
@@ -386,32 +379,33 @@ export async function updateAiRuntimeTaskPreference(
     modelId: string | null;
   },
 ): Promise<void> {
-  return ctx.runSettingsTask("updateAiRuntimeTaskPreference", async () => {
-    const currentPreference =
-      ctx.getState().aiRuntimePreferences[params.taskKind];
-    const preference =
-      await ctx.deps.bgModules.aiExecutions.updateTaskPreference(
-        params.taskKind,
-        {
-          connectionId: params.connectionId,
-          modelId: params.modelId,
-          betaEnabled: currentPreference?.betaEnabled ?? true,
-        },
-      );
-    ctx.setState({
-      aiRuntimePreferences: {
-        ...ctx.getState().aiRuntimePreferences,
-        [params.taskKind]: preference,
-      },
-    });
-  });
+  const { taskKind, connectionId, modelId } = params;
+  return ctx.runSettingsWrite("updateAiRuntimeTaskPreference", () =>
+    request(() =>
+      ctx.deps.bgModules.aiExecutions.updateTaskPreference(taskKind, {
+        connectionId,
+        modelId,
+        betaEnabled:
+          ctx.getState().aiRuntimePreferences[taskKind]?.betaEnabled ?? true,
+      }),
+    ).pipe(
+      Effect.map((preference) =>
+        ctx.setState({
+          aiRuntimePreferences: {
+            ...ctx.getState().aiRuntimePreferences,
+            [taskKind]: preference,
+          },
+        }),
+      ),
+    ),
+  );
 }
 
 /** Selects a model when the value parses as a provider runtime model selection. */
 export function selectAiRuntimeTaskModel(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsWrite"
   >,
   taskKind: AiRuntimeTaskKind,
   value: string | number | null,
@@ -437,7 +431,7 @@ export function selectAskButtonProvider(
     | "getSignal"
     | "getState"
     | "setState"
-    | "runSettingsTask"
+    | "runSettingsWrite"
   >,
   value: string | number | null,
 ): void {
@@ -454,7 +448,7 @@ export async function setAskButtonProvider(
     | "getSignal"
     | "getState"
     | "setState"
-    | "runSettingsTask"
+    | "runSettingsWrite"
   >,
   provider: string,
 ): Promise<void> {
@@ -466,19 +460,20 @@ export async function setAskButtonProvider(
   )
     return;
   await ctx
-    .runSettingsTask("aiRuntime", async () => {
-      const currentPreference =
-        getCurrentRouteSettings(ctx).aiChat.config
-          .externalAgentLaunchPreference;
-      await updateSettingConfig(ctx, SETTINGS_CONFIG.aiChat.id, {
-        externalAgentLaunchPreference: provider
-          ? {
-              provider,
-              destination: currentPreference?.destination ?? "web",
-            }
-          : null,
-      });
-      showSavedMessage(ctx);
-    })
+    .runSettingsWrite("aiRuntime", () =>
+      Effect.suspend(() => {
+        const currentPreference =
+          getCurrentRouteSettings(ctx).aiChat.config
+            .externalAgentLaunchPreference;
+        return updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+          externalAgentLaunchPreference: provider
+            ? {
+                provider,
+                destination: currentPreference?.destination ?? "web",
+              }
+            : null,
+        });
+      }).pipe(Effect.map(() => showSavedMessage(ctx))),
+    )
     .catch(() => undefined);
 }

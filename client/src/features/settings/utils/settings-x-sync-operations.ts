@@ -1,55 +1,68 @@
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { Effect } from "effect";
+import {
+  getErrorMessage,
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import {
   X_SYNC_OAUTH_SCOPES,
   type ManageXSyncInput,
   type XSyncImportFeed,
 } from "@app/common/features/x-sync/types";
-import type { XDeveloperCredentialInput } from "@app/common/features/twitter/types";
+import type {
+  XDeveloperCredentialInput,
+  XDeveloperCredentialStatus,
+} from "@app/common/features/twitter/types";
 import { showSavedMessage } from "./settings-route-operations";
 
-export async function refreshXDeveloperCredentialStatus(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+export function refreshXDeveloperCredentialStatus(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "setState" | "runSettingsEffect"
+  >,
 ): Promise<void> {
-  return ctx.runSettingsTask("xDeveloperCredentialStatus", async () => {
-    try {
-      const credential =
-        await ctx.deps.bgModules.settings.getXDeveloperCredentialStatus();
-      ctx.setState({
-        xDeveloperCredentialStatus: credential,
-        xDeveloperCredentialError: null,
-      });
-    } catch (error) {
-      ctx.setState({
-        xDeveloperCredentialError:
-          error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-  });
+  return ctx.runSettingsEffect("xDeveloperCredentialStatus", () =>
+    request(() =>
+      ctx.deps.bgModules.settings.getXDeveloperCredentialStatus(),
+    ).pipe(
+      Effect.map((credential) =>
+        ctx.setState({
+          xDeveloperCredentialStatus: credential,
+          xDeveloperCredentialError: null,
+        }),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          ctx.setState({ xDeveloperCredentialError: getErrorMessage(error) }),
+        ),
+      ),
+    ),
+  );
 }
 
-export async function runXSyncAction(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+export function runXSyncAction(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   input: ManageXSyncInput,
 ): Promise<void> {
-  await ctx
-    .runSettingsTask("xSync", async () => {
-      const output = await ctx.deps.bgModules.settings.manageXSync(input);
-      ctx.setState({
-        xSyncStatus: output.status,
-        ...(output.estimate
-          ? {
-              xSyncEstimate: output.estimate,
-            }
-          : {}),
-      });
-    })
-    .catch(() => undefined);
+  return ctx
+    .runSettingsWrite("xSync", () =>
+      request(() => ctx.deps.bgModules.settings.manageXSync(input)).pipe(
+        Effect.map(({ status, estimate }) =>
+          ctx.setState({
+            xSyncStatus: status,
+            ...(estimate ? { xSyncEstimate: estimate } : {}),
+          }),
+        ),
+      ),
+    )
+    .catch(() => {
+      // The task shows the failure in the X sync row.
+    });
 }
 
 // Finishes a connect that left for X and came back with provider tokens.
 export async function refreshXSync(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ): Promise<void> {
   const tokens =
     await ctx.deps.bgModules.auth.consumeXSyncConnectProviderToken();
@@ -89,7 +102,7 @@ export async function connectXSync(
 }
 
 export function connectXSyncWithOwnKeys(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ) {
   return runXSyncAction(ctx, {
     action: "connect-own-keys",
@@ -97,7 +110,7 @@ export function connectXSyncWithOwnKeys(
 }
 
 export function disconnectXSync(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ) {
   return runXSyncAction(ctx, {
     action: "disconnect",
@@ -105,7 +118,7 @@ export function disconnectXSync(
 }
 
 export function loadXSyncImportEstimate(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ) {
   return runXSyncAction(ctx, {
     action: "get-import-estimate",
@@ -113,7 +126,7 @@ export function loadXSyncImportEstimate(
 }
 
 export function startXSyncImport(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   feeds: XSyncImportFeed[],
 ) {
   return runXSyncAction(ctx, {
@@ -122,99 +135,67 @@ export function startXSyncImport(
   });
 }
 
-export async function saveXDeveloperCredentials(
+export function saveXDeveloperCredentials(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsTask"
+    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
   credentials: XDeveloperCredentialInput,
 ): Promise<void> {
-  try {
-    let taskFailure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await ctx
-      .runSettingsTask("updateXDeveloperCredentials", async () => {
-        try {
-          ctx.setState({
-            xDeveloperCredentialError: null,
-          });
-          const credential =
-            await ctx.deps.bgModules.settings.saveXDeveloperCredentials(
-              credentials,
-            );
-          ctx.setState({
-            xDeveloperCredentialStatus: credential,
-          });
-          showSavedMessage(ctx);
-        } catch (error) {
-          taskFailure = {
-            error,
-          };
-          throw error;
-        }
-      })
-      .then(() => {
-        if (taskFailure) throw taskFailure.error;
-      });
-  } catch (error) {
-    ctx.setState({
-      xDeveloperCredentialError:
-        error instanceof Error ? error.message : String(error),
+  const { settings, errorHandling } = ctx.deps.bgModules;
+  return ctx
+    .runSettingsWrite("updateXDeveloperCredentials", () =>
+      storeXDeveloperCredentials(ctx, () =>
+        settings.saveXDeveloperCredentials(credentials),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "x-developer-credentials-save-failed",
+                errorClass: "yellow",
+              },
+            }),
+          ),
+        ),
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
     });
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed credential save is reported also when the page has closed.
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "x-developer-credentials-save-failed",
-        errorClass: "yellow",
-      },
-    });
-  }
 }
 
-export async function removeXDeveloperCredentials(
+export function removeXDeveloperCredentials(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsTask"
+    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
 ): Promise<void> {
-  try {
-    let taskFailure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await ctx
-      .runSettingsTask("updateXDeveloperCredentials", async () => {
-        try {
-          ctx.setState({
-            xDeveloperCredentialError: null,
-          });
-          const credential =
-            await ctx.deps.bgModules.settings.removeXDeveloperCredentials();
-          ctx.setState({
-            xDeveloperCredentialStatus: credential,
-          });
-          showSavedMessage(ctx);
-        } catch (error) {
-          taskFailure = {
-            error,
-          };
-          throw error;
-        }
-      })
-      .then(() => {
-        if (taskFailure) throw taskFailure.error;
-      });
-  } catch (error) {
-    ctx.setState({
-      xDeveloperCredentialError:
-        error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  }
+  return ctx.runSettingsWrite("updateXDeveloperCredentials", () =>
+    storeXDeveloperCredentials(ctx, () =>
+      ctx.deps.bgModules.settings.removeXDeveloperCredentials(),
+    ),
+  );
+}
+
+function storeXDeveloperCredentials(
+  ctx: Pick<SettingsOperationContext, "runtime" | "getSignal" | "setState">,
+  store: () => Promise<XDeveloperCredentialStatus>,
+): Effect.Effect<void, unknown> {
+  return Effect.sync(() =>
+    ctx.setState({ xDeveloperCredentialError: null }),
+  ).pipe(
+    Effect.andThen(request(store)),
+    Effect.map((credential) => {
+      ctx.setState({ xDeveloperCredentialStatus: credential });
+      showSavedMessage(ctx);
+    }),
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        ctx.setState({ xDeveloperCredentialError: getErrorMessage(error) }),
+      ),
+    ),
+  );
 }

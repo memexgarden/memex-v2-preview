@@ -175,19 +175,38 @@ export class SettingsLogic<
     task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
     return this.enqueueSettingsTask(name, async () => {
-      if (this.signal.aborted) return;
-      let failure: { error: unknown } | undefined;
-      await this.executeTask(name, () =>
-        task().pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              failure = { error };
-            }),
-          ),
-        ),
-      );
-      if (failure) throw failure.error;
+      if (!this.signal.aborted) await this.executeSettingsEffect(name, task);
     });
+  }
+  /** A queued write starts and finishes also after the page closes. */
+  protected runSettingsWrite(
+    name: TaskName<SettingsLogicState>,
+    write: () => Effect.Effect<void, unknown>,
+  ): Promise<void> {
+    return this.enqueueSettingsTask(name, () =>
+      this.signal.aborted
+        ? Effect.runPromise(write())
+        : this.executeSettingsEffect(name, () =>
+            Effect.uninterruptible(write()),
+          ),
+    );
+  }
+  /** Runs a task and gives its failure also to the caller. */
+  private async executeSettingsEffect(
+    name: TaskName<SettingsLogicState>,
+    task: () => Effect.Effect<void, unknown>,
+  ): Promise<void> {
+    let failure: { error: unknown } | undefined;
+    await this.executeTask(name, () =>
+      task().pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+      ),
+    );
+    if (failure) throw failure.error;
   }
   /** Tasks with the same name run one after the other. */
   private enqueueSettingsTask<Result>(
@@ -221,6 +240,7 @@ export class SettingsLogic<
     getInputs: () => this.currentInputs,
     runSettingsTask: (name, task) => this.runSettingsTask(name, task),
     runSettingsEffect: (name, task) => this.runSettingsEffect(name, task),
+    runSettingsWrite: (name, write) => this.runSettingsWrite(name, write),
     executeTask: (name, task) => this.executeTask(name, task),
   };
   protected async onInitialize(): Promise<void> {

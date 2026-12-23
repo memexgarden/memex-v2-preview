@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { SettingsLogicState } from "../ui/logic-state";
 import type { SettingsLogicDeps, SettingsLogicProps } from "../ui/logic-types";
@@ -41,10 +41,24 @@ export interface SettingsOperationContext {
     name: TaskName<SettingsLogicState>,
     task: () => Effect.Effect<void, unknown>,
   ) => Promise<void>;
+  runSettingsWrite: (
+    name: TaskName<SettingsLogicState>,
+    write: () => Effect.Effect<void, unknown>,
+  ) => Promise<void>;
   executeTask: (
     name: TaskName<SettingsLogicState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
+}
+
+export function request<Output>(
+  run: () => Promise<Output>,
+): Effect.Effect<Output, unknown> {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}
+
+export function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Fixes the context of an operation function, so that the Logic exposes it as a method. */

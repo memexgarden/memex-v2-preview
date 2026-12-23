@@ -150,17 +150,6 @@ export function updateSettingConfigEffect(
   );
 }
 
-export async function updateSettingConfig(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
-  settingId: string,
-  config: Partial<Record<string, unknown>>,
-): Promise<UserSettings> {
-  return updateSettingsForSettingsRoute(
-    ctx,
-    mergeSettingConfig(ctx, settingId, config),
-  );
-}
-
 export async function updateHighlightColorsConfig(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   config: {
