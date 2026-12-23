@@ -36,6 +36,8 @@ Wait for a request to publish. Approval of a design alone does not publish.
 ## Publish this change
 
 One request covers the following steps unless the owner limits the scope.
+Before step 1, run `pnpm exec bd search "Harden" --desc-contains "<branch>"`. If
+it finds an issue that is not closed, [harden the feature](fast-mode.md#harden-the-feature) first.
 
 1. Load testing, review, publishing and deployment. Confirm destination,
    approvals and deployment prerequisites. Check existing review, merge and
