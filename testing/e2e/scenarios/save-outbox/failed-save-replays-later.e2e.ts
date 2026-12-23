@@ -84,10 +84,18 @@ describe("a save made while the backend is unreachable", () => {
     const addContent = new AddContentPageObject(app, screen);
     await addContent.goto();
     await expect(addContent.emptyLibraryMessage).toBeVisible();
-    await browser.route(SAVE_FUNCTION, (route) => route.abort());
+    let failedSends = 0;
+    await browser.route(SAVE_FUNCTION, (route) => {
+      failedSends++;
+      return route.abort();
+    });
     // Queued saves are sent oldest first, so the cancelled one would go first.
     await addContent.submitInSearchField(CANCELLED_URL);
     await expect(addContent.failedImportCard(CANCELLED_URL)).toBeVisible();
+    // The retry fails too, so a second attempt waits next to the first one.
+    const sendsBeforeRetry = failedSends;
+    await addContent.retryFailedImport(CANCELLED_URL);
+    await expect.poll(() => failedSends).toBeGreaterThan(sendsBeforeRetry);
     await addContent.submitInSearchField(ARTICLE_URL);
     await expect(addContent.failedImportCard(ARTICLE_URL)).toBeVisible();
 

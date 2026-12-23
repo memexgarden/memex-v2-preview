@@ -208,6 +208,12 @@ export class AddContentPageObject {
       .click();
   }
 
+  async retryFailedImport(url: string): Promise<void> {
+    await this.failedImportCard(url)
+      .getByRole("button", { name: "Retry", exact: true })
+      .click();
+  }
+
   /** Every library card title that reads exactly `title`. */
   cardTitles(title: string): Locator {
     return this.#screen.getByText(title, { exact: true });
