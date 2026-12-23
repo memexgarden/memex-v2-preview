@@ -23,8 +23,9 @@ export class AgentActionsLogic extends Logic<
     request: ExecuteMemexActionInput,
   ): Effect.Effect<ExecuteMemexActionOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
-      // MCP and execute-action dispatch these directly, bypassing the
-      // manage-x-developer-credentials function's session check.
+      // A direct request skips the session check of the
+      // manage-x-developer-credentials function, so check it here. The MCP
+      // server calls as a service, because it verified the user already.
       if (
         !this.deps.isServiceRequest &&
         (request.actionId === "x.credentials.status" ||

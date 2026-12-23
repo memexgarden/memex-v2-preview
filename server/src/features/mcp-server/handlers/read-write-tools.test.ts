@@ -1,8 +1,15 @@
 import { expect, it, onTestFinished } from "vitest";
+import { Effect } from "effect";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
+import { createProviderCredentials } from "../../core/live/create-provider-credentials";
+import { createFakeBackend } from "../../core/live/test-fake-backend";
+import { XCredentialSetupService } from "../../twitter/services/x-credential-setup-service";
+import { XDeveloperCredentialStorage } from "../../twitter/storage/x-developer-credential-storage";
 import { generateTestApiKey } from "../../core/tests/test-app-paths";
+import { sealTestXCredentials } from "../../twitter/utils/test-seal-x-credentials";
 
 async function connect(backend: TestBackend, apiKey: string) {
   const client = new Client({ name: "memex-test", version: "1.0.0" });
@@ -23,48 +30,6 @@ async function connect(backend: TestBackend, apiKey: string) {
     };
   };
   return { client, call };
-}
-
-/** Encrypts as the setup-x-credentials skill tells an agent to do. */
-async function seal(
-  setup: { setupToken: string; publicKey: string },
-  credentials: Record<string, string>,
-) {
-  const curve = { name: "ECDH", namedCurve: "P-256" };
-  const encode = (data: ArrayBuffer | Uint8Array) =>
-    Buffer.from(data as Uint8Array).toString("base64");
-  const sender = await crypto.subtle.generateKey(curve, true, ["deriveKey"]);
-  const receiver = await crypto.subtle.importKey(
-    "spki",
-    Buffer.from(setup.publicKey, "base64"),
-    curve,
-    false,
-    [],
-  );
-  const key = await crypto.subtle.deriveKey(
-    { name: "ECDH", public: receiver },
-    sender.privateKey,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt"],
-  );
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const additionalData = new TextEncoder().encode(setup.setupToken);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData },
-    key,
-    new TextEncoder().encode(JSON.stringify(credentials)),
-  );
-  return {
-    setupToken: setup.setupToken,
-    encryptedCredentials: {
-      publicKey: encode(
-        await crypto.subtle.exportKey("spki", sender.publicKey),
-      ),
-      iv: encode(iv),
-      ciphertext: encode(ciphertext),
-    },
-  };
 }
 
 const paths = (value: unknown) =>
@@ -205,7 +170,7 @@ it("lets an MCP client set up own X keys without a browser session", async () =>
   // Four fields would make it call X.
   const incomplete = await call("write", {
     path: "x.credentials.save",
-    input: await seal(setup, { apiKey: "only-one-field" }),
+    input: await sealTestXCredentials(setup, { apiKey: "only-one-field" }),
   });
   expect(incomplete.isError).toBe(true);
   expect(incomplete.text).toContain("The encrypted payload must contain");
@@ -220,4 +185,89 @@ it("lets an MCP client set up own X keys without a browser session", async () =>
     },
   );
   expect(direct.status).toBe(401);
+});
+
+it("stores X keys that X accepts and shows an MCP client only their status", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const user = await backend.createUser();
+  const other = await backend.createUser();
+  const encryptionKey = Buffer.from(
+    crypto.getRandomValues(new Uint8Array(32)),
+  ).toString("base64");
+  const storage = new XDeveloperCredentialStorage({
+    credentials: createProviderCredentials({
+      db: backend.serviceClient,
+      crypto: new ProviderCredentialCryptoService({
+        encryptionKey,
+        encryptionKeyName: "test key",
+      }),
+      provider: "x",
+      createKeyHint: () => null,
+    }),
+  });
+  // The test server cannot reach X. Only the two calls to X are replaced; the
+  // encryption, the validation, the storage and the database are the real ones.
+  const { workflows, request } = createFakeBackend({
+    storage: { twitterCredentials: storage },
+    services: {
+      xCredentialSetup: new XCredentialSetupService({ encryptionKey }),
+      xOwnKeys: {
+        requestAppBearerToken: async () => "app-token",
+        getAuthenticatedAccount: async () => ({ xUserId: "1", username: "a" }),
+      },
+    },
+  });
+  const requestOf = (userId: string) =>
+    request({
+      userId,
+      createXOwnKeysSyncWorkflow: () => ({
+        beforeOwnKeysChange: async () => {},
+        afterOwnKeysChange: async () => {},
+      }),
+    });
+  const { credentialSetup } = workflows.twitterWorkflow;
+  const keys = {
+    apiKey: "test-api-key",
+    apiKeySecret: "test-api-key-secret",
+    accessToken: "test-access-token",
+    accessTokenSecret: "test-access-token-secret",
+  };
+  const sealed = await sealTestXCredentials(
+    await Effect.runPromise(credentialSetup.prepare({}, user.id)),
+    keys,
+  );
+
+  await expect(
+    Effect.runPromise(credentialSetup.save(sealed, requestOf(other.id))),
+  ).rejects.toThrow("Invalid or expired encrypted X credential setup");
+  await Effect.runPromise(credentialSetup.save(sealed, requestOf(user.id)));
+
+  expect(
+    (await storage.getCredentialsForDispatch(user.id)).credentials,
+  ).toEqual(expect.objectContaining(keys));
+  const { rows } = await backend.db.query(
+    "select * from public.model_provider_credentials where user_id = any($1)",
+    [[user.id, other.id]],
+  );
+  expect(rows.map((row) => row.user_id)).toEqual([user.id]);
+
+  const { call } = await connect(backend, await generateTestApiKey(user));
+  const status = await call("read", {
+    path: "x.credentials.status",
+    input: {},
+  });
+  expect(status.data, status.text).toMatchObject({
+    output: {
+      credential: {
+        configured: true,
+        valid: true,
+        configuredFields: Object.keys(keys),
+      },
+    },
+  });
+  for (const secret of Object.values(keys)) {
+    expect(JSON.stringify(rows)).not.toContain(secret);
+    expect(status.text).not.toContain(secret);
+  }
 });
