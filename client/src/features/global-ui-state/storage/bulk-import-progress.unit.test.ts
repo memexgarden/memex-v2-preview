@@ -27,3 +27,19 @@ it("retains the first account's import when the second clears its progress", asy
   ).toEqual(checkpoint);
   await reopened.clearSaveContentBulkImportProgressCache(localUser.id);
 });
+
+it("removes the old progress without an account and restores it for no account", async () => {
+  const oldKey = "dashboardSaveContentBulkImportProgressJobs:v1";
+  const area = new WebChromeLocalStorage({ storage: window.localStorage });
+  const storage = new GlobalUIStorage({ storage: area });
+  await area.set({ [oldKey]: cachedBulkProgress });
+
+  expect(await storage.getSaveContentBulkImportProgressCache()).toBeNull();
+  expect((await area.get(oldKey))[oldKey]).toBeNull();
+
+  await area.set({ [oldKey]: cachedBulkProgress });
+  expect(
+    await storage.getSaveContentBulkImportProgressCache(localUser.id),
+  ).toBeNull();
+  expect((await area.get(oldKey))[oldKey]).toBeNull();
+});
