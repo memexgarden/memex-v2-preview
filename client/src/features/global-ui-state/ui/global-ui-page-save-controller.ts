@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   getCanonicalSaveContentEntityId,
   getUnsavedContentEntitySaveData,
@@ -29,6 +30,9 @@ type GlobalUIPageSaveControllerDeps = Pick<
   | "showOutOfCreditsOverlay"
   | "trackSavedContentProcessing"
 >;
+
+const attempt = <A>(run: () => A | Promise<A>) =>
+  Effect.tryPromise({ try: async () => run(), catch: (error) => error });
 
 function getErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") {
@@ -72,97 +76,100 @@ export class GlobalUIPageSaveController {
     this.deps.setSharedState({ savingContentEntityIds: next });
   }
 
-  runContentEntitySaveProcess = async (
+  runContentEntitySaveProcess = (
     params: ContentEntitySaveProcessParams,
-  ): Promise<ContentEntity> => {
+  ): Promise<ContentEntity> => Effect.runPromise(this.saveEntity(params));
+
+  private saveEntity(
+    params: ContentEntitySaveProcessParams,
+  ): Effect.Effect<ContentEntity, unknown> {
     const optimisticEntity = params.optimisticEntity ?? {
       ...params.sourceEntity,
       unsaved: false,
     };
-
     const userId = this.state.user?.id;
     // The save finishes for the account that started it. Its result must not
     // reach the cache of the next account.
     const accountChanged = () =>
       userId !== undefined && this.state.user?.id !== userId;
 
-    this.deps.addContentEntitiesToCache([optimisticEntity]);
-    this.deps.emitSharedEvent({
-      type: "entityUpdated",
-      entity: optimisticEntity,
-    });
+    const completeSave = (entity: ContentEntity) =>
+      Effect.gen({ self: this }, function* () {
+        const savedEntity = { ...entity, unsaved: false } as ContentEntity;
+        if (accountChanged()) return savedEntity;
+        const relatedEntities =
+          (
+            savedEntity as ContentEntity & {
+              entities?: ContentEntity[];
+            }
+          ).entities?.filter((entity) => entity.id !== savedEntity.id) ?? [];
 
-    const completeSave = async (
-      entity: ContentEntity,
-    ): Promise<ContentEntity> => {
-      const savedEntity = {
-        ...entity,
-        unsaved: false,
-      } as ContentEntity;
-      if (accountChanged()) return savedEntity;
-      const relatedEntities =
-        (
-          savedEntity as ContentEntity & {
-            entities?: ContentEntity[];
-          }
-        ).entities?.filter((entity) => entity.id !== savedEntity.id) ?? [];
-
-      this.deps.addContentEntitiesToCache([savedEntity]);
-      if (relatedEntities.length > 0) {
-        this.deps.addContentEntitiesToCache(relatedEntities);
-      }
-      this.deps.emitSharedEvent({
-        type: "entityUpdated",
-        entity: savedEntity,
-      });
-
-      await params.onSuccess?.({
-        sourceEntity: params.sourceEntity,
-        savedEntity,
-        relatedEntities,
-      });
-      return savedEntity;
-    };
-
-    const failSave = async (error: unknown): Promise<void> => {
-      if (accountChanged()) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "global-ui-state:content-save",
-            errorClass: "red",
-          },
-        });
-        return;
-      }
-      const optimisticSavedContentEntityIds = new Set(
-        this.state.optimisticSavedContentEntityIds,
-      );
-      optimisticSavedContentEntityIds.delete(params.sourceEntity.id);
-      optimisticSavedContentEntityIds.delete(optimisticEntity.id);
-      this.deps.setSharedState({ optimisticSavedContentEntityIds });
-      if (params.rollbackEntity) {
-        this.deps.addContentEntitiesToCache([params.rollbackEntity]);
+        this.deps.addContentEntitiesToCache([savedEntity]);
+        if (relatedEntities.length > 0) {
+          this.deps.addContentEntitiesToCache(relatedEntities);
+        }
         this.deps.emitSharedEvent({
           type: "entityUpdated",
-          entity: params.rollbackEntity,
+          entity: savedEntity,
         });
-      }
-
-      await params.onFailure?.({
-        sourceEntity: params.sourceEntity,
-        error,
-        rollbackEntity: params.rollbackEntity,
+        yield* attempt(() =>
+          params.onSuccess?.({
+            sourceEntity: params.sourceEntity,
+            savedEntity,
+            relatedEntities,
+          }),
+        );
+        return savedEntity;
       });
-      if (isSaveCreditsErrorCode(getErrorCode(error))) {
-        this.deps.showOutOfCreditsOverlay();
-      }
-    };
 
-    try {
-      const result = await params.saveOperation();
-      if ("processingRequestId" in result) {
+    const failSave = (error: unknown) =>
+      Effect.gen({ self: this }, function* () {
+        if (accountChanged()) {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "global-ui-state:content-save",
+              errorClass: "red",
+            },
+          });
+          return;
+        }
+        const optimisticSavedContentEntityIds = new Set(
+          this.state.optimisticSavedContentEntityIds,
+        );
+        optimisticSavedContentEntityIds.delete(params.sourceEntity.id);
+        optimisticSavedContentEntityIds.delete(optimisticEntity.id);
+        this.deps.setSharedState({ optimisticSavedContentEntityIds });
+        if (params.rollbackEntity) {
+          this.deps.addContentEntitiesToCache([params.rollbackEntity]);
+          this.deps.emitSharedEvent({
+            type: "entityUpdated",
+            entity: params.rollbackEntity,
+          });
+        }
+        yield* attempt(() =>
+          params.onFailure?.({
+            sourceEntity: params.sourceEntity,
+            error,
+            rollbackEntity: params.rollbackEntity,
+          }),
+        );
+        if (isSaveCreditsErrorCode(getErrorCode(error))) {
+          this.deps.showOutOfCreditsOverlay();
+        }
+      });
+
+    return Effect.gen({ self: this }, function* () {
+      this.deps.addContentEntitiesToCache([optimisticEntity]);
+      this.deps.emitSharedEvent({
+        type: "entityUpdated",
+        entity: optimisticEntity,
+      });
+      return yield* Effect.gen({ self: this }, function* () {
+        const result = yield* attempt(() => params.saveOperation());
+        if (!("processingRequestId" in result))
+          return yield* completeSave(result);
         const acceptedEntity: SavedContentEntityWithJob = {
           ...optimisticEntity,
           jobId: result.processingRequestId,
@@ -174,19 +181,18 @@ export class GlobalUIPageSaveController {
           entity: acceptedEntity,
         });
         this.deps.trackSavedContentProcessing(acceptedEntity, {
-          onSaved: completeSave,
-          onFailed: failSave,
+          onSaved: (entity) => Effect.runPromise(completeSave(entity)),
+          onFailed: (error) => Effect.runPromise(failSave(error)),
           settled: false,
         });
         return acceptedEntity;
-      }
-
-      return await completeSave(result);
-    } catch (error) {
-      await failSave(error);
-      throw error;
-    }
-  };
+      }).pipe(
+        // A step that throws after the answer must also roll the page back.
+        Effect.catchDefect((defect) => Effect.fail(defect)),
+        Effect.tapError(failSave),
+      );
+    });
+  }
 
   saveUnsavedContentEntity = async (
     entity: ContentEntity,
