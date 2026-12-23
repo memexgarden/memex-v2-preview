@@ -28,7 +28,7 @@ export function XSyncRows({
         data-slot={"setting-row"}
       >
         <div className="flex w-full flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-64">
             <h3 className="text-sm font-medium">{"X sync"}</h3>
             <div className="text-sm text-muted-foreground">
               {isOff
