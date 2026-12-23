@@ -141,6 +141,7 @@ export class DashboardFileDropLogic extends Logic<
   }
 
   private async openKindleClippingsImport(file: File): Promise<void> {
+    const { signal } = this;
     const { kindleClippingsTool, events } = this.currentInputs;
     try {
       const previousManualImportStartedAt =
@@ -154,6 +155,7 @@ export class DashboardFileDropLogic extends Logic<
         },
       });
     } catch (error) {
+      if (signal.aborted) return;
       events.emitDetached({
         type: "showError",
         errorCategory: "red",
