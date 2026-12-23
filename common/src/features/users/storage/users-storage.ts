@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   PageUserProfile,
   UserDoc,
@@ -407,25 +408,35 @@ export class UsersStorage {
     return mapRowsToUserDoc(data, publicProfile);
   }
 
-  async getUser(userId: string): Promise<UserDoc | null> {
-    const cachedUser = this.userByIdCache.get(userId);
-    if (cachedUser) {
-      return cachedUser;
-    }
+  getUserEffect(userId: string) {
+    // The storage instance owns the query. Each reader owns only its wait.
+    return Effect.tryPromise({
+      try: () => this.getUser(userId),
+      catch: (error) => error,
+    });
+  }
 
-    const userPromise = this.getUserUncached(userId)
-      .then((user) => {
-        if (!user) {
-          this.clearUserCache(userId);
-        }
+  getUser(userId: string): Promise<UserDoc | null> {
+    const cached = this.userByIdCache.get(userId);
+    if (cached) return cached;
+
+    const evict = () => {
+      if (this.userByIdCache.get(userId) === pending) {
+        this.userByIdCache.delete(userId);
+      }
+    };
+    const pending = this.getUserUncached(userId).then(
+      (user) => {
+        if (!user) evict();
         return user;
-      })
-      .catch((error) => {
-        this.clearUserCache(userId);
+      },
+      (error) => {
+        evict();
         throw error;
-      });
-    this.userByIdCache.set(userId, userPromise);
-    return userPromise;
+      },
+    );
+    this.userByIdCache.set(userId, pending);
+    return pending;
   }
 
   private async getUserUncached(userId: string): Promise<UserDoc | null> {
@@ -441,11 +452,13 @@ export class UsersStorage {
       );
       throw new Error(
         `Failed to get user: ${error.message || error.code || JSON.stringify(error)}`,
+        { cause: error },
       );
     }
     if (!data) {
       return null;
     }
+    if (data.id !== userId) throw new Error("User profile ID mismatch");
     return mapRowsToUserDoc(data);
   }
 
