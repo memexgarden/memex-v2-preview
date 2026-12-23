@@ -1,6 +1,6 @@
+import { Effect } from "effect";
 import type { BackendServicesModules } from "../../core/types";
 import { getErrorMessage } from "../../core/utils/error-message";
-import type { ExtractedMention } from "../types";
 import {
   extractNamedEntityBatch,
   isNamedEntityExtractionTimeoutError,
@@ -11,6 +11,7 @@ import {
   type ExtractionBatchLogging,
 } from "./extraction-batch-logging";
 import { parseBatchUnits } from "./extraction-batch-units";
+import { fromPromise } from "./from-promise";
 import type {
   ExtractionBatchJobRow,
   NamedEntityIndexingJobRow,
@@ -18,7 +19,7 @@ import type {
 import { buildStagedMentionRows } from "./staged-mentions";
 import type { NamedEntityIndexingStorageInterface } from "../storage/types";
 
-export async function processExtractionBatch({
+export function processExtractionBatch({
   storage,
   openRouter,
   logger,
@@ -37,76 +38,68 @@ export async function processExtractionBatch({
   job: NamedEntityIndexingJobRow;
   contentType: string;
   batchJob: ExtractionBatchJobRow;
-}): Promise<void> {
-  const units = parseBatchUnits(batchJob.units);
-  const startedAt = Date.now();
-  logExtractionBatchTiming({
-    logger,
-    logging: batchLogging,
-    job,
-    batchJob,
-    units,
-    status: "started",
-  });
-  await storage.updateExtractionBatchJob(batchJob.id, {
-    status: "running",
-    started_at: new Date().toISOString(),
-    finished_at: null,
-    last_error: null,
-    next_retry_at: null,
-  });
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const units = parseBatchUnits(batchJob.units);
+    const startedAt = Date.now();
+    const timing = { logger, logging: batchLogging, job, batchJob, units };
+    logExtractionBatchTiming({ ...timing, status: "started" });
+    yield* fromPromise(() =>
+      storage.updateExtractionBatchJob(batchJob.id, {
+        status: "running",
+        started_at: new Date().toISOString(),
+        finished_at: null,
+      }),
+    );
+    yield* fromPromise(() => storage.clearStagedMentions(batchJob.id));
 
-  await storage.clearStagedMentions(batchJob.id);
-
-  let mentions: ExtractedMention[];
-  try {
-    mentions = await extractNamedEntityBatch({
-      openRouter,
-      contentType,
-      batch: units,
-    });
-  } catch (error) {
-    logExtractionBatchTiming({
-      logger,
-      logging: batchLogging,
-      job,
-      batchJob,
-      units,
-      status: "failed",
-      durationMs: Date.now() - startedAt,
-      errorMessage: await getErrorMessage(error),
-    });
-    if (isNamedEntityExtractionTimeoutError(error)) {
-      logExtractionBatchTimeout({
-        logger,
-        job,
+    const mentions = yield* fromPromise((signal) =>
+      extractNamedEntityBatch({
+        openRouter,
         contentType,
-        batchJob,
-        units,
-      });
+        batch: units,
+        signal,
+      }),
+    ).pipe(
+      Effect.tapError((error) =>
+        Effect.gen(function* () {
+          const errorMessage = yield* fromPromise(() => getErrorMessage(error));
+          logExtractionBatchTiming({
+            ...timing,
+            status: "failed",
+            durationMs: Date.now() - startedAt,
+            errorMessage,
+          });
+          if (isNamedEntityExtractionTimeoutError(error)) {
+            logExtractionBatchTimeout({
+              logger,
+              job,
+              contentType,
+              batchJob,
+              units,
+            });
+          }
+        }),
+      ),
+    );
+
+    const rows = buildStagedMentionRows({ job, batchJob, units, mentions });
+    if (rows.length > 0) {
+      yield* fromPromise(() => storage.insertStagedMentions(rows));
     }
-    throw error;
-  }
-  const rows = buildStagedMentionRows({ job, batchJob, units, mentions });
-
-  if (rows.length > 0) {
-    await storage.insertStagedMentions(rows);
-  }
-
-  await storage.updateExtractionBatchJob(batchJob.id, {
-    status: "completed",
-    finished_at: new Date().toISOString(),
-    last_error: null,
-    next_retry_at: null,
-  });
-  logExtractionBatchTiming({
-    logger,
-    logging: batchLogging,
-    job,
-    batchJob,
-    units,
-    status: "completed",
-    durationMs: Date.now() - startedAt,
-    mentionCount: mentions.length,
+    yield* fromPromise(() =>
+      storage.updateExtractionBatchJob(batchJob.id, {
+        status: "completed",
+        finished_at: new Date().toISOString(),
+        last_error: null,
+        next_retry_at: null,
+      }),
+    );
+    logExtractionBatchTiming({
+      ...timing,
+      status: "completed",
+      durationMs: Date.now() - startedAt,
+      mentionCount: mentions.length,
+    });
   });
 }

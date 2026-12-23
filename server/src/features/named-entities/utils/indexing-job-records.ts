@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ExtractionUnit, NamedEntityExtractionChunk } from "../types";
 import { parseBatchUnits } from "./extraction-batch-units";
 import {
@@ -8,37 +9,28 @@ import {
 } from "./named-entity-indexing-types";
 import type { NamedEntityIndexingStorageInterface } from "../storage/types";
 
-export async function loadClaimedExtractionJobs(params: {
-  storage: Pick<NamedEntityIndexingStorageInterface, "claimExtractionJobs">;
-  limit: number;
-}): Promise<NamedEntityIndexingJobRow[]> {
-  const rows = await params.storage.claimExtractionJobs(params.limit);
-  return rows.map((row) => ({
-    id: row.id,
-    entity_id: row.entityId,
-    user_id: row.userId,
-    indexing_generation_id: row.indexingGenerationId,
-    status: row.status,
-    attempts: row.attempts,
-    max_attempts: row.maxAttempts,
-  }));
-}
-
-export async function loadClaimedResolutionJob(params: {
-  storage: Pick<NamedEntityIndexingStorageInterface, "claimResolutionJob">;
-}): Promise<NamedEntityIndexingJobRow | null> {
-  const row = await params.storage.claimResolutionJob();
-  return row
-    ? {
-        id: row.id,
-        entity_id: row.entityId,
-        user_id: row.userId,
-        indexing_generation_id: row.indexingGenerationId,
-        status: row.status,
-        attempts: row.attempts,
-        max_attempts: row.maxAttempts,
-      }
-    : null;
+export function loadUnfinishedIndexingJob(params: {
+  storage: Pick<
+    NamedEntityIndexingStorageInterface,
+    "loadUnfinishedIndexingJob"
+  >;
+  jobId: string;
+}): Effect.Effect<NamedEntityIndexingJobRow | null, unknown> {
+  return Effect.map(
+    params.storage.loadUnfinishedIndexingJob(params.jobId),
+    (row) =>
+      row
+        ? {
+            id: row.id,
+            entity_id: row.entityId,
+            user_id: row.userId,
+            indexing_generation_id: row.indexingGenerationId,
+            status: row.status,
+            attempts: row.attempts,
+            max_attempts: row.maxAttempts,
+          }
+        : null,
+  );
 }
 
 function getChunkRole(chunk: SearchChunkRow): string {
@@ -78,31 +70,24 @@ export async function loadSearchChunks(params: {
   });
 }
 
-export async function loadPendingExtractionBatches(params: {
+export function loadUnfinishedExtractionBatches(params: {
   storage: Pick<
     NamedEntityIndexingStorageInterface,
-    "loadPendingExtractionBatches"
+    "loadUnfinishedExtractionBatches"
   >;
   job: NamedEntityIndexingJobRow;
-}): Promise<ExtractionBatchJobRow[]> {
-  const rows = await params.storage.loadPendingExtractionBatches(params.job.id);
-  return rows.map((row) => ({
-    id: row.id,
-    batch_index: row.batchIndex,
-    units: row.units,
-    attempts: row.attempts,
-    max_attempts: row.maxAttempts,
-  }));
-}
-
-export async function getBatchStatusCounts(params: {
-  storage: Pick<
-    NamedEntityIndexingStorageInterface,
-    "loadExtractionBatchStatusCounts"
-  >;
-  job: NamedEntityIndexingJobRow;
-}): Promise<Map<string, number>> {
-  return params.storage.loadExtractionBatchStatusCounts(params.job.id);
+}): Effect.Effect<ExtractionBatchJobRow[], unknown> {
+  return Effect.map(
+    params.storage.loadUnfinishedExtractionBatches(params.job.id),
+    (rows) =>
+      rows.map((row) => ({
+        id: row.id,
+        batch_index: row.batchIndex,
+        units: row.units,
+        attempts: row.attempts,
+        max_attempts: row.maxAttempts,
+      })),
+  );
 }
 
 export async function loadUnitsById(params: {
