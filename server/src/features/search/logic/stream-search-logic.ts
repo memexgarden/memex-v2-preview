@@ -182,14 +182,16 @@ async function streamSearch(
   }
 
   let cancelled = false;
+  let searchFinished = false;
   const streamCancelled = new AbortController();
-  const browseSignal = AbortSignal.any(
+  const streamSignal = AbortSignal.any(
     [streamCancelled.signal, deps.request?.signal].filter((signal) => !!signal),
   );
   const stream = new ReadableStream({
     cancel() {
       cancelled = true;
-      streamCancelled.abort();
+      // After a search, its session still builds its list and stores its page.
+      if (!searchFinished) streamCancelled.abort();
     },
     start(controller) {
       void (async () => {
@@ -213,11 +215,19 @@ async function streamSearch(
                 (event) => controller.enqueue(encodeLine(event)),
                 serverRequest,
               ),
-              { signal: browseSignal },
+              { signal: streamSignal },
             );
             return;
           }
-          const output = await runSearchFlow(input, effectiveDeps, {
+          const searchDeps = {
+            ...effectiveDeps,
+            request: new Request(deps.request.url, {
+              method: deps.request.method,
+              headers: deps.request.headers,
+              signal: streamSignal,
+            }),
+          };
+          const output = await runSearchFlow(input, searchDeps, {
             userId,
             compactCards: true,
             isDemoSearch,
@@ -233,6 +243,7 @@ async function streamSearch(
               searchPhaseTimings = timings;
             },
           });
+          searchFinished = true;
           const serverTiming =
             serverRequest &&
             buildSearchServerTiming({
@@ -323,7 +334,7 @@ async function streamSearch(
             });
           }
         } catch (error) {
-          if (!browseSignal.aborted && input.streamLibraryBrowse === true) {
+          if (!streamSignal.aborted && input.streamLibraryBrowse === true) {
             deps.services.backendSentry.captureException(error, {
               context: "stream-search:library-browse",
             });
