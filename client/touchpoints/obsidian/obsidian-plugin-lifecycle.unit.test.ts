@@ -129,7 +129,7 @@ describe("Obsidian sidebar sessions", () => {
     await first.onOpen();
     await vi.waitFor(() => expect(pages()[0]).toBeTruthy());
     const [page] = pages();
-    expect(listeners("message")).toBe(1);
+    await vi.waitFor(() => expect(listeners("message")).toBe(1));
     expect([listeners("resize"), listeners("scroll")]).toEqual([1, 1]);
 
     await first.onClose();

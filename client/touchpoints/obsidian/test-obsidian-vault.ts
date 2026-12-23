@@ -53,7 +53,9 @@ export function createTestVault() {
         (entry): entry is TFile =>
           entry instanceof TFile && entry.path.endsWith(".md"),
       ),
-    createFolder: async (path) => add(new TFolder(), path),
+    createFolder: async (path) => {
+      add(new TFolder(), path);
+    },
     create: async (path, text) => {
       await waitForHold("create", path);
       if (entries.has(path)) throw new Error("File already exists.");
