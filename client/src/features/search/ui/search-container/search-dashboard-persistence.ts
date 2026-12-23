@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchSourceParams } from "./search-source-params";
 import { isPersistedDashboardContentScope } from "./filter-sidebar-model";
@@ -15,6 +16,10 @@ export interface SearchDashboardPersistenceContext extends Pick<
 export function createSearchDashboardPersistence(
   ctx: SearchDashboardPersistenceContext,
 ) {
+  type DashboardStatePatch = Parameters<
+    typeof ctx.deps.bgModules.dashboard.persistStateCachePatch
+  >[0];
+
   const reportDashboardPreferenceSaveFailure = (error: unknown): void => {
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
@@ -24,11 +29,32 @@ export function createSearchDashboardPersistence(
         errorClass: "yellow",
       },
     });
-    ctx.getInputs().events.emitDetached({
+    ctx.deps.globalLogic.events.emitDetached({
       type: "showError",
       errorCategory: "yellow",
       message: "Could not save your search preferences.",
     });
+  };
+
+  /** Rule W: the save and the report of its failure finish also after the page closes. */
+  const saveDashboardPreferences = (patch: DashboardStatePatch): void => {
+    void Effect.runPromise(
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const saved = yield* Effect.result(
+            Effect.tryPromise({
+              try: () =>
+                ctx.deps.bgModules.dashboard.persistStateCachePatch(patch),
+              catch: (error) => error,
+            }),
+          );
+          if (Result.isSuccess(saved)) return;
+          yield* Effect.promise(async () =>
+            reportDashboardPreferenceSaveFailure(saved.failure),
+          );
+        }),
+      ),
+    );
   };
 
   const reportResultCardsPreloadFailure = (error: unknown): void => {
@@ -60,11 +86,7 @@ export function createSearchDashboardPersistence(
         return;
       }
 
-      void ctx.deps.bgModules.dashboard
-        .persistStateCachePatch({
-          search: { query: ctx.getState().query },
-        })
-        .catch(reportDashboardPreferenceSaveFailure);
+      saveDashboardPreferences({ search: { query: ctx.getState().query } });
       return;
     }
 
@@ -75,29 +97,27 @@ export function createSearchDashboardPersistence(
       ? selectedContentScope
       : undefined;
 
-    void ctx.deps.bgModules.dashboard
-      .persistStateCachePatch({
-        search: {
-          query: ctx.getState().query,
-          searchMode: ctx.getState().searchMode,
-          searchDepthMode: ctx.getState().searchDepthMode,
-          viewMode: ctx.getState().viewMode,
-          selectedViewId: ctx.getState().selectedViewId,
-          ...(persistedContentScope != null
-            ? { contentScope: persistedContentScope }
-            : {}),
-          filters: {
-            startDate: ctx.getState().startDate,
-            endDate: ctx.getState().endDate,
-            relativeTimeRange: ctx.getState().relativeTimeRange,
-            contentTypes: ctx.getState().contentTypes,
-            excludedContentTypes: ctx.getState().excludedContentTypes,
-            selectedTagIds: ctx.getState().selectedTagIds,
-            tagFilterMode: ctx.getState().tagFilterMode,
-          },
+    saveDashboardPreferences({
+      search: {
+        query: ctx.getState().query,
+        searchMode: ctx.getState().searchMode,
+        searchDepthMode: ctx.getState().searchDepthMode,
+        viewMode: ctx.getState().viewMode,
+        selectedViewId: ctx.getState().selectedViewId,
+        ...(persistedContentScope != null
+          ? { contentScope: persistedContentScope }
+          : {}),
+        filters: {
+          startDate: ctx.getState().startDate,
+          endDate: ctx.getState().endDate,
+          relativeTimeRange: ctx.getState().relativeTimeRange,
+          contentTypes: ctx.getState().contentTypes,
+          excludedContentTypes: ctx.getState().excludedContentTypes,
+          selectedTagIds: ctx.getState().selectedTagIds,
+          tagFilterMode: ctx.getState().tagFilterMode,
         },
-      })
-      .catch(reportDashboardPreferenceSaveFailure);
+      },
+    });
   };
 
   /**
@@ -177,16 +197,14 @@ export function createSearchDashboardPersistence(
       return;
     }
 
-    void ctx.deps.bgModules.dashboard
-      .persistStateCachePatch({
-        filterSidebar: {
-          isOpen: ctx.getState().isFiltersOpen,
-          mode: ctx.getState().dashboardFilterSidebarMode,
-          collapsedGroups: ctx.plugins.filterFolding.state.collapsedGroups,
-          collapsedSections: ctx.plugins.filterFolding.state.collapsedSections,
-        },
-      })
-      .catch(reportDashboardPreferenceSaveFailure);
+    saveDashboardPreferences({
+      filterSidebar: {
+        isOpen: ctx.getState().isFiltersOpen,
+        mode: ctx.getState().dashboardFilterSidebarMode,
+        collapsedGroups: ctx.plugins.filterFolding.state.collapsedGroups,
+        collapsedSections: ctx.plugins.filterFolding.state.collapsedSections,
+      },
+    });
   };
 
   return {
