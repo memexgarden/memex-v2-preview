@@ -1,3 +1,4 @@
+import { Cause, Effect } from "effect";
 import {
   annotationOnlyReferencesSelector,
   findAnnotationsForSelector,
@@ -6,6 +7,72 @@ import {
   isSelectorOwnedByCurrentUser,
 } from "../../utils/highlight-ownership";
 import type { HighlightingTooltipCore } from "./tooltip-core";
+import { reportHighlightError } from "./tooltip-error-report";
+
+interface DeletedHighlight {
+  selectorId: string;
+  /** The note that only references the highlight. */
+  noteId: string | undefined;
+}
+
+/**
+ * Rule W: a started delete and its failure report finish also after the
+ * tooltip closes.
+ */
+function deleteHighlightContent(
+  ctx: Pick<HighlightingTooltipCore, "deps" | "getInputs">,
+  { selectorId, noteId }: DeletedHighlight,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.pageInteractions.deleteSelector({
+            selectorContentId: selectorId,
+          }),
+        catch: (error) => error,
+      });
+      if (noteId) {
+        yield* Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.pageInteractions.deleteAnnotation({
+              annotationContentId: noteId,
+            }),
+          catch: (error) => error,
+        });
+      }
+    }).pipe(
+      Effect.tapCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          reportHighlightError(ctx, {
+            error,
+            context: "highlighting-tooltip:delete-highlight",
+            message: "Error deleting highlight: " + (error as Error).message,
+          });
+        }),
+      ),
+    ),
+  );
+}
+
+/** Takes the deleted highlight and its note off the page and out of the cache. */
+function removeDeletedHighlight(
+  ctx: Pick<HighlightingTooltipCore, "deps">,
+  { selectorId, noteId }: DeletedHighlight,
+): void {
+  const { globalLogic } = ctx.deps;
+  globalLogic.plugins.highlightAnchoring.removeHighlight(selectorId);
+  const { contentEntities, referencesByContentEntityId } =
+    getCacheWithoutEntities({
+      state: globalLogic.state,
+      deletedIds: new Set([selectorId, ...(noteId ? [noteId] : [])]),
+    });
+  globalLogic.replaceContentEntityCache(
+    contentEntities,
+    referencesByContentEntityId,
+  );
+}
 
 /**
  * Deletes the clicked highlight of the current user. When the highlight is the
@@ -17,96 +84,61 @@ export async function deleteClickedHighlight(
     "deps" | "getState" | "setState" | "getInputs" | "executeTask"
   >,
 ): Promise<void> {
-  await ctx.executeTask("deleteHighlight", async () => {
-    const clickedSelectorId = ctx.getState().clickedSelectorId;
-    if (!clickedSelectorId) {
-      return;
-    }
+  await ctx.executeTask("deleteHighlight", () =>
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const clickedSelectorId = ctx.getState().clickedSelectorId;
+        if (!clickedSelectorId) {
+          return;
+        }
 
-    if (
-      !isSelectorOwnedByCurrentUser(
-        ctx.deps.globalLogic.state,
-        clickedSelectorId,
-      )
-    ) {
-      return;
-    }
-    const clickedSelector = getClickedSelector({
-      clickedSelectorId,
-      contentEntities: ctx.deps.globalLogic.state.contentEntities,
-    });
-    const currentUserId = ctx.deps.globalLogic.state.user?.id?.trim();
-    const relatedAnnotations = findAnnotationsForSelector(
-      ctx.deps.globalLogic.state,
-      clickedSelectorId,
-    ).filter(
-      (annotation) =>
-        !currentUserId || annotation.user_id?.trim() === currentUserId,
-    );
-    const annotationToDelete =
-      clickedSelector &&
-      relatedAnnotations.length === 1 &&
-      annotationOnlyReferencesSelector({
-        state: ctx.deps.globalLogic.state,
-        annotation: relatedAnnotations[0],
-        selector: clickedSelector,
-      })
-        ? relatedAnnotations[0]
-        : null;
-
-    try {
-      await ctx.deps.bgModules.pageInteractions.deleteSelector({
-        selectorContentId: clickedSelectorId,
-      });
-      if (annotationToDelete) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete of the highlight's only note finishes after the tooltip closes.
-        await ctx.deps.bgModules.pageInteractions.deleteAnnotation({
-          annotationContentId: annotationToDelete.id,
-        });
-      }
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete finishes after the tooltip closes, so its failure is still reported.
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "highlighting-tooltip:delete-highlight",
-          errorClass: "red",
-        },
-      });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that the delete failed, also after the tooltip closes.
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Error deleting highlight: " + (error as Error).message,
-      });
-      throw error;
-    }
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted highlight leaves the page also after the tooltip closes.
-    ctx.deps.globalLogic.plugins.highlightAnchoring.removeHighlight(
-      clickedSelectorId,
-    );
-    const { contentEntities, referencesByContentEntityId } =
-      getCacheWithoutEntities({
-        state: ctx.deps.globalLogic.state,
-        deletedIds: new Set([
+        if (
+          !isSelectorOwnedByCurrentUser(
+            ctx.deps.globalLogic.state,
+            clickedSelectorId,
+          )
+        ) {
+          return;
+        }
+        const clickedSelector = getClickedSelector({
           clickedSelectorId,
-          ...(annotationToDelete?.id ? [annotationToDelete.id] : []),
-        ]),
-      });
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted highlight and note leave the global cache also after the tooltip closes.
-    ctx.deps.globalLogic.replaceContentEntityCache(
-      contentEntities,
-      referencesByContentEntityId,
-    );
+          contentEntities: ctx.deps.globalLogic.state.contentEntities,
+        });
+        const currentUserId = ctx.deps.globalLogic.state.user?.id?.trim();
+        const relatedAnnotations = findAnnotationsForSelector(
+          ctx.deps.globalLogic.state,
+          clickedSelectorId,
+        ).filter(
+          (annotation) =>
+            !currentUserId || annotation.user_id?.trim() === currentUserId,
+        );
+        const annotationToDelete =
+          clickedSelector &&
+          relatedAnnotations.length === 1 &&
+          annotationOnlyReferencesSelector({
+            state: ctx.deps.globalLogic.state,
+            annotation: relatedAnnotations[0],
+            selector: clickedSelector,
+          })
+            ? relatedAnnotations[0]
+            : null;
 
-    ctx.setState({
-      isOpen: false,
-      selectionRange: null,
-      clickedSelectorId: null,
-      canDeleteClickedSelector: false,
-      isColorPickerOpen: false,
-    });
-  });
+        yield* deleteHighlightContent(ctx, {
+          selectorId: clickedSelectorId,
+          noteId: annotationToDelete?.id,
+        });
+        removeDeletedHighlight(ctx, {
+          selectorId: clickedSelectorId,
+          noteId: annotationToDelete?.id,
+        });
+        ctx.setState({
+          isOpen: false,
+          selectionRange: null,
+          clickedSelectorId: null,
+          canDeleteClickedSelector: false,
+          isColorPickerOpen: false,
+        });
+      }),
+    ),
+  );
 }
