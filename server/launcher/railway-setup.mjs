@@ -99,7 +99,7 @@ function isReadableLiteral(value) {
   return trimmed.length > 0 && !trimmed.includes("${{");
 }
 
-export function isVariableSet(existingVariables, key) {
+function isVariableSet(existingVariables, key) {
   if (!Object.prototype.hasOwnProperty.call(existingVariables, key)) {
     return false;
   }
@@ -110,7 +110,7 @@ export function isVariableSet(existingVariables, key) {
   return typeof value === "string" && value.trim() !== "";
 }
 
-export function diffMissingVariables(existingVariables, desiredVariables) {
+function diffMissingVariables(existingVariables, desiredVariables) {
   const missing = {};
   for (const [key, value] of Object.entries(desiredVariables)) {
     if (!isVariableSet(existingVariables, key)) {
@@ -158,7 +158,7 @@ function harvestSeedEnvironment(setupEnv, existingByService) {
   return seed;
 }
 
-export function createRailwaySetupClient({ token, apiUrl }) {
+function createRailwaySetupClient({ token, apiUrl }) {
   const endpoint = apiUrl?.trim() || DEFAULT_RAILWAY_API_URL;
   return {
     async request(query, variables = {}) {

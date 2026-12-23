@@ -205,7 +205,7 @@ export async function unpackArchive(archivePath, entry, stagingDir) {
   }
 }
 
-export async function installProgram({
+async function installProgram({
   cacheDir,
   programName,
   platform = detectPlatform(),
@@ -309,9 +309,9 @@ export async function installPrograms({
   return results;
 }
 
-export const PINNED_PNPM_VERSION = "12.26.0";
+const PINNED_PNPM_VERSION = "12.26.0";
 
-export const SELF_HOSTED_NODE_DEPENDENCY_PACKAGES = [
+const SELF_HOSTED_NODE_DEPENDENCY_PACKAGES = [
   {
     name: "runtime-dependencies",
     relDir: "client/touchpoints/self-hosting/runtime-dependencies",
@@ -343,7 +343,7 @@ function findExecutableOnPath(name, extraDirs = []) {
   return null;
 }
 
-export function resolvePnpmInvoker(nodeBin = process.execPath) {
+function resolvePnpmInvoker(nodeBin = process.execPath) {
   const nodeDir = path.dirname(nodeBin);
   const pnpmBin = findExecutableOnPath("pnpm", [nodeDir]);
   if (pnpmBin) {

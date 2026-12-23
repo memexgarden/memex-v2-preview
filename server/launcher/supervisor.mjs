@@ -91,11 +91,11 @@ function watchdogSpecPath(config, serviceName) {
   return path.join(config.pidsDir, `${serviceName}.watchdog.json`);
 }
 
-export function logFilePath(config, serviceName) {
+function logFilePath(config, serviceName) {
   return path.join(config.logsDir, `${serviceName}.log`);
 }
 
-export function isPidAlive(pid) {
+function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);

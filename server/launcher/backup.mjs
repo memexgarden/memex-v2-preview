@@ -7,9 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { shellQuote } from "./exec.mjs";
 import { resolveInstalledBinaries } from "./services.mjs";
 
-// Pinned PGDG pgBackRest version shared across VPS (PGDG apt) and Railway docs.
-export const PGBACKREST_VERSION = "2.60.1";
-export const PGBACKREST_STANZA = "memex";
+const PGBACKREST_STANZA = "memex";
 
 // Weekly fulls only: the continuous WAL archive covers the days between,
 // and daily diffs re-uploaded every touched 1 GB segment file.
@@ -29,15 +27,11 @@ export function getPitrMode(config) {
   return mode;
 }
 
-export function isBackupEnabled(config) {
-  return getPitrMode(config) !== "off";
-}
-
-export function resolvePgBackRestBin(config) {
+function resolvePgBackRestBin(config) {
   return config.env.PGBACKREST_BIN?.trim() || "pgbackrest";
 }
 
-export function resolvePgBackRestConfigPath(config) {
+function resolvePgBackRestConfigPath(config) {
   return (
     config.env.PGBACKREST_CONFIG?.trim() ||
     path.join(config.stateDir, "pgbackrest.conf")
@@ -104,7 +98,7 @@ export function renderPgBackRestConfig(config) {
   ].join("\n");
 }
 
-export async function writePgBackRestConfig(config) {
+async function writePgBackRestConfig(config) {
   const configPath = resolvePgBackRestConfigPath(config);
   const content = renderPgBackRestConfig(config);
   await mkdir(path.dirname(configPath), { recursive: true, mode: 0o750 });
@@ -150,7 +144,7 @@ export async function preparePostgresBackupArgs(config) {
   ];
 }
 
-export function decideBackupType(
+function decideBackupType(
   infoPayload,
   nowSeconds = Math.floor(Date.now() / 1000),
 ) {

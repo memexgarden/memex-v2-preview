@@ -98,21 +98,6 @@ export class BoundedTtlMemoCache<T> {
     }
     return promise;
   }
-
-  invalidate(key: string): void {
-    this.entries.delete(key);
-    this.inFlight.delete(key);
-  }
-}
-
-const registeredCaches = new Set<WeakRef<DirectOpenRouterBillingUserCache>>();
-
-function pruneDeadCaches(): void {
-  for (const ref of registeredCaches) {
-    if (ref.deref() === undefined) {
-      registeredCaches.delete(ref);
-    }
-  }
 }
 
 export class DirectOpenRouterBillingUserCache {
@@ -124,25 +109,5 @@ export class DirectOpenRouterBillingUserCache {
     now?: () => number;
   }) {
     this.byokPlan = new BoundedTtlMemoCache<boolean>(options);
-    pruneDeadCaches();
-    registeredCaches.add(new WeakRef(this));
-  }
-
-  invalidateUser(userId: string): void {
-    // oxlint-disable-next-line architecture/removed-names -- backend in-memory TTL cache entry eviction, not a frontend global plugin reload
-    this.byokPlan.invalidate(userId);
-  }
-}
-
-export function invalidateDirectOpenRouterBillingCacheForUser(
-  userId: string,
-): void {
-  for (const ref of registeredCaches) {
-    const cache = ref.deref();
-    if (!cache) {
-      registeredCaches.delete(ref);
-      continue;
-    }
-    cache.invalidateUser(userId);
   }
 }

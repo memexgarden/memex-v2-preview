@@ -30,6 +30,10 @@
         "scripts/build-tools/audit-website-seo.ts",
         "scripts/build-tools/build-self-hosting-bundle.mjs",
         "scripts/build-tools/build-website-seo.ts",
+        // `validate:release-version` in `package.json` and
+        // `package-{claude,obsidian}-plugin-download.sh` import this in a
+        // `node --eval` string.
+        "scripts/build-tools/release-version.mjs",
         "scripts/build-tools/finalize-hosted-app-web.ts",
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
@@ -43,6 +47,9 @@
         "scripts/dev/memex-preview.mjs",
         "scripts/dev/run-local-dev-processes.mjs",
         "scripts/e2e-run.ts",
+        // `testing/e2e/pglite/project.ts` and `testing/performance/server.mjs`
+        // start it by path.
+        "testing/e2e/pglite/start-app.ts",
         "testing/e2e/extension/prepare.ts",
         "testing/e2e/mobile/scripts/{build-app,run-parallel}.mjs",
         // `run-parallel.mjs` gives this file to `mobile.config.ts` in
@@ -106,6 +113,11 @@
       "entry": [
         "functions/*/index.ts",
         "launcher/core.mjs",
+        // `railway.ts` of the self-hosting stack loads this with
+        // `createRequire`, and `ops/runner.mjs` loads the next one from the
+        // installed release.
+        "launcher/instance-credentials.mjs",
+        "launcher/performance.mjs",
         "services/railway/functions/server.mjs",
         "services/cloudflare/*/index.ts",
         // `build-self-hosted-runtime.mjs` bundles these entry points.
@@ -116,6 +128,9 @@
         // `database-copy/run.sh` and `launcher/prepare.mjs` run these.
         "scripts/database/cutover/index.mjs",
         "scripts/dev/seed-landing-demo-search.ts",
+        // Private operator scripts, which are not in this repository, import
+        // these two.
+        "scripts/utils/{database-url,require-social-content-provider}.ts",
         // The build generates the function entries from
         // `src/features/*/function-routes.json`, which Knip does not read.
         // Add a module here when such a route is its only user.

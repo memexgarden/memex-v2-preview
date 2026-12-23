@@ -10,7 +10,7 @@ import {
 } from "./postgres-performance.mjs";
 
 const launcherDir = path.dirname(fileURLToPath(import.meta.url));
-export const PERFORMANCE_PROFILES_PATH = path.join(
+const PERFORMANCE_PROFILES_PATH = path.join(
   launcherDir,
   "performance-profiles.json",
 );
@@ -82,7 +82,7 @@ export const ALL_SOCKET_SLEEP_SERVICES = new Set([
   ...PROXIED_SOCKET_SLEEP_SERVICES,
 ]);
 
-export const PROXIED_BACKEND_PORT_SPECS = {
+const PROXIED_BACKEND_PORT_SPECS = {
   qdrant: {
     envKey: "MEMEX_QDRANT_BACKEND_PORT",
     base: 16333,
@@ -112,13 +112,13 @@ function parseIdleSleepMinutesValue(raw) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
-export function parseIdleSleepMinutesFromEnv(env) {
+function parseIdleSleepMinutesFromEnv(env) {
   return parseIdleSleepMinutesValue(
     readTrimmedEnv(env, "MEMEX_IDLE_SLEEP_MINUTES"),
   );
 }
 
-export function parseRealtimeIdleSleepMinutesFromEnv(env) {
+function parseRealtimeIdleSleepMinutesFromEnv(env) {
   const raw = readTrimmedEnv(env, "MEMEX_REALTIME_IDLE_SLEEP_MINUTES");
   if (raw) {
     return parseIdleSleepMinutesValue(raw);
