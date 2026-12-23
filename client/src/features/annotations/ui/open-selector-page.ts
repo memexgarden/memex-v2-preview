@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ContentEntity,
   SelectorEntity,
@@ -99,54 +100,53 @@ function openPageWithExtension({
   selector: SelectorEntity;
   signal: AbortSignal;
 }): void {
-  void deps.webExtension
-    .sendCommandBridgeMessage({
+  const open = Effect.gen(function* () {
+    const response = yield* deps.webExtension.sendCommandBridgeMessage({
       type: MEMEX_EXTENSION_COMMANDS.openPageAndScrollToSelector,
       contentId: selector.target_id,
       selectorId: selector.id,
-    })
-    .then((response) => {
-      if (response.status !== "success") {
-        throw new Error(
-          response.message ?? "The extension could not open the page",
-        );
-      }
-    })
-    .catch((error) => {
-      if (signal.aborted) return;
-      deps.services.logger.error("Failed to send message to extension", {
-        error,
-      });
-      deps.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "annotations:open-page-and-scroll-to-selector",
-          errorClass: "yellow",
-        },
-      });
-      // Fallback to text fragments if extension fails.
-      if (
-        selector.selector_type === "text_selector" ||
-        selector.selector_type === "text_chunk"
-      ) {
-        void openInNewTabWithFragment({
-          deps,
-          getContentEntities,
-          selector,
-          signal,
-        });
-        return;
-      }
-      deps.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          error instanceof Error
-            ? error.message
-            : "The extension could not open the page",
-      });
     });
+    if (response.status !== "success") {
+      return yield* Effect.fail(
+        new Error(response.message ?? "The extension could not open the page"),
+      );
+    }
+  });
+  void Effect.runPromise(open, { signal }).catch((error) => {
+    if (signal.aborted) return;
+    deps.services.logger.error("Failed to send message to extension", {
+      error,
+    });
+    deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "annotations:open-page-and-scroll-to-selector",
+        errorClass: "yellow",
+      },
+    });
+    // Fallback to text fragments if extension fails.
+    if (
+      selector.selector_type === "text_selector" ||
+      selector.selector_type === "text_chunk"
+    ) {
+      void openInNewTabWithFragment({
+        deps,
+        getContentEntities,
+        selector,
+        signal,
+      });
+      return;
+    }
+    deps.events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message:
+        error instanceof Error
+          ? error.message
+          : "The extension could not open the page",
+    });
+  });
 }
 
 async function openInNewTabWithFragment({
