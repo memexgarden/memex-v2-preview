@@ -44,6 +44,14 @@ export async function setupBulkImportApp() {
     );
     return rows[0].id;
   };
+  // This storage method returns its entry and writes no row. Record its accounts.
+  const inboxStorage = app.storage.pageInteractions;
+  const recordFailedUrl = inboxStorage.upsertFailedUrlInboxEntry;
+  const failedUrlAccounts: string[] = [];
+  inboxStorage.upsertFailedUrlInboxEntry = (entry) => {
+    failedUrlAccounts.push(entry.userId);
+    return recordFailedUrl(entry);
+  };
   const { getCurrentUser } = app.services.auth;
   cloud.setMockResponse(
     "save-content-entity",
@@ -90,6 +98,7 @@ export async function setupBulkImportApp() {
     ...app,
     save,
     saves,
+    failedUrlAccounts,
     queueRequest,
     signIn: async (user: UserDoc) => {
       await app.switchTo(

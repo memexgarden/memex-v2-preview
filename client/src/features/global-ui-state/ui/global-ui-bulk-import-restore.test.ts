@@ -26,6 +26,19 @@ it("keeps a stored import when a new import starts during the restore", async ()
   );
 }, 30_000);
 
+it("removes a stored import that has already finished", async () => {
+  const app = await setupBulkImportApp();
+  const { id } = app.firstUser;
+  const stored = storedImport(id, crypto.randomUUID());
+  for (const item of stored.jobs[0].items) item.status = "failed";
+  await app.storeProgress(id, stored);
+  expect(await app.storedJobs(id)).toHaveLength(1);
+
+  await app.globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+
+  await vi.waitFor(async () => expect(await app.storedJobs(id)).toEqual([]));
+}, 30_000);
+
 it.each([
   { label: "one link", urls: importUrls.slice(0, 1) },
   { label: "a batch", urls: importUrls },
@@ -55,7 +68,7 @@ it.each([
   30_000,
 );
 
-it("keeps a late save failure out of the page of the next account", async () => {
+it("keeps a late save failure out of the page and inbox of the next account", async () => {
   const app = await setupBulkImportApp();
   const { globalLogic, firstUser, secondUser } = app;
   await app.signIn(firstUser);
@@ -69,6 +82,8 @@ it("keeps a late save failure out of the page of the next account", async () => 
   expect(globalLogic.state.saveContentBulkImportProgress).toBeNull();
   expect(app.rows()).toEqual([]);
   expect(await app.storedJobs(secondUser.id)).toEqual([]);
+  expect(app.failedUrlAccounts).toEqual([]);
+  expect(await app.failedUrls(secondUser.id)).toEqual([]);
   expect(app.capturedErrors).toContainEqual(
     expect.objectContaining({
       error: expect.objectContaining({ message: "Server unavailable" }),
@@ -108,6 +123,10 @@ it("finishes the other links when the page throws during one completion", async 
   await app.signIn(firstUser);
   app.save.resolve();
   await globalLogic.importDashboardUrls({ urls: importUrls });
+  // The first status read must end before the server finishes the links.
+  await vi.waitFor(() =>
+    expect(globalLogic.state.saveContentBulkImportPollState).toBe("success"),
+  );
   await app.finishImports(firstUser.id);
   const finished = new Set<string>();
   let thrown = false;
