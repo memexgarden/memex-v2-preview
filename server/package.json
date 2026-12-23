@@ -14,7 +14,7 @@
     "check:scripts:tests": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-backend-scripts-tests sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/backend-scripts-tests.tsbuildinfo --project tsconfig.scripts.tests.json \"$@\"' sh",
     "check:tests": "pnpm run check:src:tests && pnpm run check:scripts:tests",
     "check:watch": "mkdir -p ../build/tsc && tsc --noEmit --watch --incremental --tsBuildInfoFile ../build/tsc/backend-checker-watch.tsbuildinfo --project tsconfig.checker.json",
-    "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-backend sh -c 'cd .. && oxlint server/src server/scripts testing/search-evals \"$@\"' sh",
+    "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-backend sh -c 'cd .. && node lint/run-oxlint.ts server/src server/scripts testing/search-evals \"$@\"' sh",
     "lint:fix": "pnpm run lint --fix",
     "dev": "pnpm run serve && pnpm run dev:watch",
     "dev:railway": "pnpm run serve && pnpm run dev:watch:railway",

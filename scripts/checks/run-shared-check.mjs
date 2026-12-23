@@ -209,11 +209,11 @@ async function runWorker(runDir) {
     env: process.env,
     stdio: ["ignore", stdoutFd, stderrFd],
   });
-  // A worker that is stopped leaves no result, so the waiting callers
-  // start a new run. The command must not keep running beside it.
+  // The callers of a stopped worker start a new run, so no process of the
+  // old run may continue.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => {
-      child.kill(signal);
+      process.kill(-process.pid, signal);
       rmSync(meta.slotDir, { recursive: true, force: true });
       process.exit(1);
     });
@@ -570,7 +570,7 @@ async function deliverMergedLint(runDir, exitCode) {
       `${relative(repoRoot, path)}:${line}:${column} ${severity} ${message} ${code ?? ""}${help ? `\n    ${help}` : ""}\n`,
     );
   }
-  return own.some(({ severity }) => severity === "error") ? 1 : 0;
+  return own.length > 0 ? exitCode : 0;
 }
 
 async function waitInQueue() {

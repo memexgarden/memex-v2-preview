@@ -1,24 +1,24 @@
 import { Suspense, type FC } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { ScrollToTop } from "../features/navigation/ui/scroll-to-top";
+import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,
 } from "./features/landing-page-chrome/ui";
 import { COMPARISON_PAGE_CONFIGS } from "./route-manifest";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
-import type { ComparisonPageConfig } from "./features/comparison/types";
+import type { ComparisonPageConfig } from "@/features/comparison/types";
 import { LandingPage } from "./features/landing-page/ui";
-import { DynamicComparisonPage } from "./features/comparison/ui/dynamic-page";
-import { DynamicDirectComparisonPage } from "./features/direct-comparison/ui";
-import { PrivacyPage } from "./features/legal/ui/privacy";
-import { TermsPage } from "./features/legal/ui/terms";
+import { AppComparisonPage } from "@/features/app-runtime/ui/comparison-page";
+import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
+import { PrivacyPage } from "@/features/legal/ui/privacy";
+import { TermsPage } from "@/features/legal/ui/terms";
 import { BlogPostRoute } from "./features/blog/composition";
 import { ToolsOverviewPage } from "@/features/tools/ui";
 import { ToolPageRoute } from "./tool-page-route";
 import { HighlightAnimatorRoute } from "./highlight-animator-route";
-import { SkillDetailPage, SkillsOverviewPage } from "./features/skills/ui";
-import IosPreviewPage from "./features/ios-preview/ui";
+import { SkillDetailPage, SkillsOverviewPage } from "@/features/skills/ui";
+import IosPreviewPage from "@/features/ios-preview/ui";
 
 // Match the browser's lazy route boundaries when hydrating pre-rendered pages.
 const PublicWebsiteLayout: FC = () => (
@@ -87,7 +87,7 @@ export const EagerMarketingRouteTree: FC = () => (
             key={page.slug}
             path={`/${page.slug}`}
             element={
-              <DynamicComparisonPage config={page as ComparisonPageConfig} />
+              <AppComparisonPage config={page as ComparisonPageConfig} />
             }
           />
         ))}
