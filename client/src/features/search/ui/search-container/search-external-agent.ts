@@ -35,6 +35,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     prompt: string;
     actionLabel: string;
     target?: ExternalAgentLaunchTarget;
+    openInMemexChat: () => void;
   }): Promise<boolean> => {
     if (ctx.getSignal().aborted || ctx.runtime.pendingExternalAgentRequest)
       return false;
@@ -48,6 +49,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
       actionLabel: params.actionLabel,
       userId: ctx.deps.globalLogic.state.user?.id,
       window: null as Window | null,
+      openInMemexChat: params.openInMemexChat,
     };
     ctx.runtime.pendingExternalAgentRequest = request;
     if (!target) {
@@ -148,12 +150,13 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     await openConfiguredExternalAgent({
       prompt,
       actionLabel: "Add to AI",
+      openInMemexChat: () => void addContentIdsToAgentChat(contentIds),
     });
   };
 
   /**
-   * The phone dashboard adds the items to its own AI chat, at the cursor of
-   * the chat editor that was active last, one after the other.
+   * Adds the items to Memex's own AI chat, at the cursor of the chat editor
+   * that was active last, one after the other.
    */
   const addContentIdsToAgentChat = async (contentIds: string[]) => {
     for (const contentId of contentIds) {
@@ -304,6 +307,11 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
         return false;
       }
     }
+    const openInMemexChat = () =>
+      ctx.getInputs().onRequestModeChange?.({
+        nextMode: "ask",
+        query: ctx.getState().draftQuery,
+      });
     const connections: AiProviderConnectionSummary[] =
       aiChatConfig?.aiProviderConnections ?? [];
     const connectedProviders = new Set(
@@ -329,22 +337,24 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
         prompt: buildMemexAskHandoffPrompt(getMemexAskSearchScope()),
         actionLabel: "Ask",
         target,
+        openInMemexChat,
       });
     }
 
-    const inputs = ctx.getInputs();
-    if (connectedProviders.has("grok") && inputs.onRequestModeChange) {
+    if (
+      (connectedProviders.has("grok") ||
+        connectedProviders.has("openrouter")) &&
+      ctx.getInputs().onRequestModeChange
+    ) {
       if (signal.aborted) return false;
-      inputs.onRequestModeChange({
-        nextMode: "ask",
-        query: ctx.getState().draftQuery,
-      });
+      openInMemexChat();
       return false;
     }
 
     return openConfiguredExternalAgent({
       prompt: buildMemexAskHandoffPrompt(getMemexAskSearchScope()),
       actionLabel: "Ask",
+      openInMemexChat,
     });
   };
 
@@ -391,6 +401,40 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     closeExternalAgentConnectionGate();
   };
 
+  /**
+   * Does the pending request in Memex's own AI chat, after an OpenRouter key
+   * is connected: OpenRouter has no app that a request can go to.
+   */
+  const continueRequestWithOpenRouter = (): void => {
+    const request = ctx.runtime.pendingExternalAgentRequest;
+    closeExternalAgentConnectionGate();
+    if (!request) return;
+    const { globalLogic } = ctx.deps;
+    const continueRequest = () => {
+      if (request.userId === globalLogic.state.user?.id) {
+        request.openInMemexChat();
+      }
+    };
+    const isConnected =
+      globalLogic.plugins.settings.state.settings?.aiChat.config.aiProviderConnections.some(
+        (connection) =>
+          connection.provider === "openrouter" &&
+          connection.status === "connected",
+      );
+    if (isConnected) {
+      continueRequest();
+      return;
+    }
+    globalLogic.showFullScreenOverlay(
+      "ai-provider-connection-required",
+      { provider: "openrouter", onConnected: continueRequest },
+      "document-body",
+      false,
+      true,
+      true,
+    );
+  };
+
   const addSelectedToAi = async () => {
     await addContentIdsToAi([...ctx.getSelectionState().selectedContentIds]);
   };
@@ -406,6 +450,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     selectComposerAskMode,
     closeExternalAgentConnectionGate,
     resumeExternalAgentRequest,
+    continueRequestWithOpenRouter,
     addSelectedToAi,
     addSearchResultToAi,
   };

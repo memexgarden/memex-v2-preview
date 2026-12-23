@@ -25,6 +25,8 @@ export interface AgentPluginSetupProps {
   isMobile?: boolean;
   /** Only the AI subscription sign-in, without the agent plugin (MCP) steps. */
   subscriptionOnly?: boolean;
+  /** Offers OpenRouter, which has no app of its own and runs in Memex's AI chat. */
+  onUseOpenRouter?: () => void;
   onConnected?: (
     agentPlugin: AgentPluginId,
     launchContext?: AgentPluginLaunchContext,

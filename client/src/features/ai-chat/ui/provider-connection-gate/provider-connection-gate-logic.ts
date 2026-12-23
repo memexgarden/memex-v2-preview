@@ -119,18 +119,24 @@ export class ProviderConnectionGateLogic extends Logic<
     },
   ) {
     const props = deps.initialInputs;
+    const { defaultProvider } = props;
     const selectedProvider =
-      props.defaultProvider &&
-      aiRuntimeProviderSupportsSubscription(props.defaultProvider)
-        ? props.defaultProvider
+      defaultProvider && aiRuntimeProviderSupportsSubscription(defaultProvider)
+        ? defaultProvider
         : "codex";
+    // A provider without a subscription has one way to connect, so its key
+    // field is open from the start.
+    const keyProvider =
+      defaultProvider && !aiRuntimeProviderSupportsSubscription(defaultProvider)
+        ? defaultProvider
+        : null;
     super({
       deps,
       initialState: {
         selectedProvider,
         providerMenuTarget: null,
-        expandedProvider: null,
-        connectionMethod: null,
+        expandedProvider: keyProvider,
+        connectionMethod: keyProvider ? "api_key" : null,
         apiKeyDrafts: {
           codex: "",
           claude: "",

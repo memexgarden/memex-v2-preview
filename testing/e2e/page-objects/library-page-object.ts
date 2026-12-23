@@ -59,7 +59,9 @@ export class LibraryPageObject {
     });
   }
 
-  agentSetupButton(name: "ChatGPT" | "Claude" | "Grok" | "Close"): Locator {
+  agentSetupButton(
+    name: "ChatGPT" | "Claude" | "Grok" | "OpenRouter" | "Close",
+  ): Locator {
     return this.agentSetup.getByRole("button", { name, exact: true });
   }
 

@@ -10,15 +10,25 @@ export const AISubscriptionSetupOverlay: FC<{
 }> = ({ isMobile, connectProviderSubscription }) => {
   const { globalLogic } = useUIContext();
   const closeOverlay = () => globalLogic.hideFullScreenOverlay();
+  const openOpenRouterSetup = () =>
+    globalLogic.showFullScreenOverlay(
+      "ai-provider-connection-required",
+      { provider: "openrouter" },
+      "document-body",
+      false,
+      true,
+      true,
+    );
 
   return (
     <AgentPluginSetup
       source="dashboard-ask"
       initialTitle="Connect your AI to ask questions"
-      initialSubtitle="Use your existing subscription"
+      initialSubtitle="Use your subscription or an OpenRouter key"
       isMobile={isMobile}
       connectProviderSubscription={connectProviderSubscription}
       subscriptionOnly
+      onUseOpenRouter={openOpenRouterSetup}
       onConnected={closeOverlay}
       onClose={closeOverlay}
     />

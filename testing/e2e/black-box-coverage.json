@@ -725,6 +725,12 @@
             "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
           ]
         },
+        "ask-with-openrouter-from-agent-setup": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
+          ]
+        },
         "set-up-agent-plugin": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",

@@ -15,8 +15,9 @@ import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object
 const TARDIGRADE = "https://en.wikipedia.org/wiki/Tardigrade";
 
 // On a desktop dashboard "Add to AI" hands the item to an outside agent
-// (search-container logic addContentIdsToAi); only the phone dashboard adds
-// it to Memex's own Ask composer (mobile-web scenarios).
+// (search-container logic addContentIdsToAi). It goes to Memex's own Ask
+// composer on the phone dashboard (mobile-web scenarios) and when the user
+// picks OpenRouter in the setup (dashboard/external-agent-handoff.e2e.ts).
 describe("add a search result to AI on the desktop dashboard", () => {
   test("offers to set up an outside agent, even with Ask connected", async ({
     app,

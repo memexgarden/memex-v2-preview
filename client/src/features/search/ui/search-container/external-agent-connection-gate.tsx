@@ -16,6 +16,7 @@ export const ExternalAgentConnectionGate = (props: {
     agentPlugin: AgentPluginId,
     launchContext?: AgentPluginLaunchContext,
   ) => void;
+  onUseOpenRouter?: () => void;
   onClose: () => void;
 }) => {
   const { AgentPluginSetup } = useUICapabilities().externalAgents;
@@ -47,6 +48,7 @@ export const ExternalAgentConnectionGate = (props: {
           }
           useExternalAppSetupForGrok
           isMobile
+          onUseOpenRouter={props.onUseOpenRouter}
           onConnected={props.onConnected}
           onClose={props.onClose}
         />
@@ -71,6 +73,7 @@ export const ExternalAgentConnectionGate = (props: {
             props.initialAgentConnectionEstablished
           }
           useExternalAppSetupForGrok
+          onUseOpenRouter={props.onUseOpenRouter}
           onConnected={props.onConnected}
           onClose={props.onClose}
         />
