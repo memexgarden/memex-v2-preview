@@ -59,15 +59,26 @@ export class PromptTemplatesPageObject {
     });
   }
 
+  referenceMode(title: string): Locator {
+    return this.referenceOption(title).getByRole("combobox", {
+      name: "Reference content",
+      exact: true,
+    });
+  }
+
+  async tabToReferenceMode(title: string): Promise<void> {
+    await this.referenceOption(title)
+      .getByRole("button", { name: "Collapse result card" })
+      .press("Tab");
+  }
+
   async selectReference(title: string): Promise<void> {
     await this.referenceOption(title).getByText(title).click();
   }
 
   async chooseFullSummary(query: string, title: string): Promise<void> {
     await this.promptField.fill(`@${query}`);
-    await this.referenceOption(title)
-      .getByRole("combobox", { name: "Reference content", exact: true })
-      .click({ timeout: 10_000 });
+    await this.referenceMode(title).click({ timeout: 10_000 });
     await this.#screen
       .getByRole("option", { name: "Add full summary", exact: true })
       .click();

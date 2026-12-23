@@ -49,6 +49,18 @@ describe("add a summary to a prompt template", () => {
     await evidence.capture("picker-failure", templates.referencePicker);
     await evidence.capture("summary-error", templates.referenceErrors);
 
+    await templates.tabToReferenceMode(title);
+    const mode = templates.referenceMode(title);
+    await expect(mode).toBeFocused();
+    const picker = await templates.referencePicker.boundingBox();
+    const control = await mode.boundingBox();
+    if (!picker || !control)
+      throw new Error("Missing picker or reference mode");
+    expect(control.y + control.height).toBeLessThanOrEqual(
+      picker.y + picker.height,
+    );
+    await evidence.capture("focused-reference-mode", mode);
+
     await browser.unroute(summaryRead);
     await templates.selectReference(title);
     await expect(templates.promptField.getByText(title)).toBeVisible();

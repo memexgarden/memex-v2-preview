@@ -392,7 +392,6 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
                 "max-md:w-screen",
                 "max-md:max-w-screen",
                 "max-md:h-dvh",
-                "max-md:min-h-dvh",
                 undefined,
               )}
             >
