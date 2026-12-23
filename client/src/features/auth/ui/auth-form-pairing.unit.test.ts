@@ -162,6 +162,26 @@ describe.each(PROVIDERS)(
       });
     });
 
+    it("shows a failed card and logs when a status request has a defect", async () => {
+      const service = createLoginService();
+      const defect = new Error("Bug");
+      service.getStatus.mockReturnValueOnce(Effect.die(defect));
+      const { logic, logger } = setup(service);
+
+      await logic.initialize();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+
+      expect(logic.state).toMatchObject({
+        [pairing]: { status: "failed" },
+        isLoading: false,
+        error: "An unexpected error occurred",
+      });
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        "Logic task failed with an unexpected defect",
+        { task: "subscriptionLogin", error: defect },
+      );
+    });
+
     it("closes the card at once on cancel, and ignores the running request", async () => {
       const service = createLoginService();
       const status = deferred<PairingStatus>();
@@ -406,6 +426,25 @@ describe("Claude authorization code", () => {
       submitCodeState: "error",
       submitCodeError: "Wrong code",
       error: "Wrong code",
+    });
+
+    await logic.submitClaudeAuthorizationCode();
+    expect(logic.state.submitCodeState).toBe("success");
+  });
+
+  it("lets the user submit again after a defect", async () => {
+    const service = createLoginService();
+    service.submitCode.mockReturnValueOnce(Effect.die(new Error("Bug")));
+    const { logic } = await openClaude(service);
+
+    await logic.submitClaudeAuthorizationCode();
+    const message = "An unexpected error occurred";
+    expect(logic.state).toMatchObject({
+      claudePairing: WAITING,
+      isLoading: true,
+      submitCodeState: "error",
+      submitCodeError: message,
+      error: message,
     });
 
     await logic.submitClaudeAuthorizationCode();

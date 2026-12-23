@@ -19,6 +19,10 @@ import {
   submitClaudeAuthorizationCode,
 } from "./claude-login-operations";
 import { copyGrokCode, runGrokLogin } from "./grok-login-operations";
+import {
+  runLoginCancelTask,
+  runLoginTask,
+} from "./subscription-login-operations";
 import { awaitAccountChange } from "@/features/auth/utils/await-account-change";
 import {
   completeExistingSessionEffect,
@@ -249,26 +253,26 @@ export class AuthPageLogic extends Logic<
 
   private resumeLogin(providerId: SubscriptionLoginProvider): void {
     const signal = this.loginRuns[providerId].start();
+    const { chatgptLogin, claudeLogin, grokLogin } = this.currentInputs;
     const setState = this.applyPatch;
+    let login: Effect.Effect<void>;
+    let failedCard: Partial<AuthPageLogicState>;
     if (providerId === "chatgpt") {
-      const service = this.currentInputs.chatgptLogin!;
-      void this.runLogin(signal, runChatgptLogin({ service, setState }));
+      login = runChatgptLogin({ service: chatgptLogin!, setState });
+      failedCard = { chatgptPairing: { status: "failed" } };
     } else if (providerId === "claude") {
-      const service = this.currentInputs.claudeLogin!;
       this.claudeLoginSignal = signal;
-      void this.runLogin(signal, runClaudeLogin({ service, setState }));
+      login = runClaudeLogin({ service: claudeLogin!, setState });
+      failedCard = { claudePairing: { status: "failed" } };
     } else {
-      const service = this.currentInputs.grokLogin!;
-      void this.runLogin(signal, runGrokLogin({ service, setState }));
+      login = runGrokLogin({ service: grokLogin!, setState });
+      failedCard = { grokPairing: { status: "failed" } };
     }
-  }
-
-  private runLogin(
-    signal: AbortSignal,
-    login: Effect.Effect<void>,
-  ): Promise<void> {
-    return Effect.runPromise(login, { signal }).catch((error) => {
-      if (!signal.aborted) throw error;
+    void runLoginTask({
+      signal,
+      login,
+      deps: this.deps,
+      onDefect: (error) => setState({ ...failedCard, isLoading: false, error }),
     });
   }
 
@@ -298,11 +302,15 @@ export class AuthPageLogic extends Logic<
     const login = this.currentInputs.chatgptLogin;
     if (!login) return;
     // The card closes first; the server-side cancel is not worth waiting for.
-    void Effect.runPromise(login.cancel()).catch((error) => {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
-      this.deps.services.logger.error("Chatgpt login cancel failed", {
-        error,
-      });
+    void runLoginCancelTask({
+      deps: this.deps,
+      cancel: login.cancel(),
+      onError: (error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
+        this.deps.services.logger.error("Chatgpt login cancel failed", {
+          error,
+        });
+      },
     });
   };
 
@@ -324,14 +332,21 @@ export class AuthPageLogic extends Logic<
   submitClaudeAuthorizationCode = async (): Promise<void> => {
     const service = this.currentInputs.claudeLogin;
     if (!service || !this.claudeLoginSignal) return;
-    await this.runLogin(
-      this.claudeLoginSignal,
-      submitClaudeAuthorizationCode({
+    await runLoginTask({
+      deps: this.deps,
+      signal: this.claudeLoginSignal,
+      login: submitClaudeAuthorizationCode({
         service,
         getState: () => this.state,
         setState: this.applyPatch,
       }),
-    );
+      onDefect: (error) =>
+        this.setState({
+          submitCodeState: "error",
+          submitCodeError: error,
+          error,
+        }),
+    });
   };
 
   cancelClaudeLogin = async (): Promise<void> => {
@@ -349,11 +364,15 @@ export class AuthPageLogic extends Logic<
     const login = this.currentInputs.claudeLogin;
     if (!login) return;
     // The card closes first; the server-side cancel is not worth waiting for.
-    void Effect.runPromise(login.cancel()).catch((error) => {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
-      this.deps.services.logger.error("Claude login cancel failed", {
-        error,
-      });
+    void runLoginCancelTask({
+      deps: this.deps,
+      cancel: login.cancel(),
+      onError: (error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
+        this.deps.services.logger.error("Claude login cancel failed", {
+          error,
+        });
+      },
     });
   };
 
@@ -383,11 +402,15 @@ export class AuthPageLogic extends Logic<
     const login = this.currentInputs.grokLogin;
     if (!login) return;
     // The card closes first; the server-side cancel is not worth waiting for.
-    void Effect.runPromise(login.cancel()).catch((error) => {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
-      this.deps.services.logger.error("Grok login cancel failed", {
-        error,
-      });
+    void runLoginCancelTask({
+      deps: this.deps,
+      cancel: login.cancel(),
+      onError: (error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
+        this.deps.services.logger.error("Grok login cancel failed", {
+          error,
+        });
+      },
     });
   };
 
