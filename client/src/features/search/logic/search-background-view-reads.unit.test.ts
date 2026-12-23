@@ -1,20 +1,29 @@
+import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { ViewsStorage } from "@app/common/features/views/storage/views-storage";
+import type { Database } from "@app/common/features/core/database/database.types";
 import {
   USER,
   createSearchBackgroundHarness,
 } from "./test-search-background-module";
 
 describe("view read ownership", () => {
-  it("ends only the selected read and stops its cloud request", async () => {
-    const database = Promise.withResolvers<void>();
+  it("cancels only the selected database or cloud request", async () => {
+    const database = Promise.withResolvers<AbortSignal | null | undefined>();
     const cloud = Promise.withResolvers<AbortSignal | undefined>();
-    const { client } = await createSearchBackgroundHarness({
-      storage: {
-        "views.listViews": () => {
-          database.resolve();
-          return new Promise(() => {});
+    const views = new ViewsStorage({
+      storage: createClient<Database>("https://example.invalid", "test", {
+        auth: { persistSession: false },
+        global: {
+          fetch: (_url, options) => {
+            database.resolve(options?.signal);
+            return new Promise<Response>(() => {});
+          },
         },
-      },
+      }),
+    });
+    const { client } = await createSearchBackgroundHarness({
+      storage: { "views.listViews": views.listViews.bind(views) },
       functions: {
         "get-view": (_input: unknown, options: { signal?: AbortSignal }) => {
           cloud.resolve(options.signal);
@@ -28,9 +37,13 @@ describe("view read ownership", () => {
     const reading = client
       .search({ signal: get.signal })
       .getView({ token: "shared" });
-    const [, request] = await Promise.all([database.promise, cloud.promise]);
+    const [query, request] = await Promise.all([
+      database.promise,
+      cloud.promise,
+    ]);
     list.abort();
     await expect(listing).rejects.toBe(list.signal.reason);
+    expect(query?.aborted).toBe(true);
     expect(request?.aborted).toBe(false);
     get.abort();
     await expect(reading).rejects.toBe(get.signal.reason);

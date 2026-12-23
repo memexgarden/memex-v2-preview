@@ -370,14 +370,19 @@ export class ViewsStorage {
     return { success: true };
   }
 
-  async listViews(userId: string): Promise<ListViewsOutput> {
+  async listViews(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<ListViewsOutput> {
     assertAuthenticatedUserId(userId);
 
-    const { data, error } = await this.deps.storage.rpc(
-      "list_library_resources",
-      { p_scope: { type: "currentUser" } },
-    );
+    signal?.throwIfAborted();
+    const query = this.deps.storage.rpc("list_library_resources", {
+      p_scope: { type: "currentUser" },
+    });
 
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
+    signal?.throwIfAborted();
     if (error) throw error;
     return mapListViewsOutput(data, userId);
   }

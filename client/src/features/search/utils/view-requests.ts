@@ -108,10 +108,10 @@ export const createViewRequests = (deps: {
     readView({
       auth: deps.services.auth,
       signal,
-      read: (uid) =>
+      read: (uid, driverSignal) =>
         uid === undefined
           ? Promise.resolve({ views: [], tagEntities: [] })
-          : deps.storage.views.listViews(uid),
+          : deps.storage.views.listViews(uid, driverSignal),
     }),
   shareView: async (params) =>
     deps.services.cloudFunctions.callFunction("share-view", params),

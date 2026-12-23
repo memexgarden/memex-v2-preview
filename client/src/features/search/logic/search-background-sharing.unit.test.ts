@@ -120,7 +120,7 @@ describe("shared links and views over RPC", () => {
     });
     expect(await signedIn.client.search.listViews({} as never)).toEqual(list);
     expect(signedIn.storageCalls).toEqual([
-      { name: "views.listViews", args: [USER.uid] },
+      { name: "views.listViews", args: [USER.uid, expect.any(AbortSignal)] },
     ]);
     const signedOut = await createSearchBackgroundHarness({ user: null });
     expect(await signedOut.client.search.listViews({} as never)).toEqual({
