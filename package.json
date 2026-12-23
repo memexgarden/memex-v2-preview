@@ -159,6 +159,7 @@
     "check:black-box-coverage": "node scripts/check-black-box-coverage.ts",
     "lint:backend": "node scripts/checks/run-shared-check.mjs lint-backend pnpm --filter server run lint",
     "check:backend": "node scripts/checks/run-shared-check.mjs check-backend pnpm --filter server run check",
+    "check:provider-runtime": "pnpm --filter memex-provider-runtime run check",
     "check:backend:tests": "pnpm --filter server run check:tests",
     "check:backend:all": "node scripts/checks/run-shared-check.mjs check-backend-all pnpm --filter server run check:all",
     "check:backend:watch": "pnpm --filter server run check:watch",
