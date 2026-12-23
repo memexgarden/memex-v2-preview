@@ -393,7 +393,7 @@ export class TaskSelectionLogic extends Logic<
         const automatic = defaultBackgroundModel(models);
         if (!automatic)
           throw new Error(
-            "The model catalog has no eligible AI IQ classified background model. Wait for the daily model catalog refresh.",
+            "The model catalog has no eligible AI IQ classified background model. Refresh the OpenRouter models in the model picker.",
           );
         selectedModelId = automatic.id;
       } else {

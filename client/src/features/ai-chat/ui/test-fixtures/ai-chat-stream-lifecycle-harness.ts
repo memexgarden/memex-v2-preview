@@ -87,6 +87,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   refreshConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
+  refreshOpenRouterModels?: () => Promise<void>;
   /** The settings save throws this error while it is set. */
   settingsUpdate?: { error: Error | null };
   /** Each settings save waits for this before it saves or fails. */
@@ -183,6 +184,8 @@ export async function setupChatStreamLifecycleTest(options?: {
         },
         fetchOpenRouterModels: async () =>
           options?.fetchOpenRouterModels ? options.fetchOpenRouterModels() : [],
+        refreshOpenRouterModels: async () =>
+          options?.refreshOpenRouterModels?.(),
         saveOpenRouterApiKey: async (key: string) => {
           if (!options?.saveOpenRouterApiKey) throw new Error("Not set up");
           storedSettings = await options.saveOpenRouterApiKey(key);

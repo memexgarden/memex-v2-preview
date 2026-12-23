@@ -99,8 +99,6 @@ interface ThreadPersistenceDeps {
     AIChatStorageInterface,
     | "clearThreadRelationships"
     | "getContentEntitiesByAnyIds"
-    | "persistThreadMessages"
-    | "persistThreadState"
     | "resolveContentEntityId"
     | "upsertRelationships"
     | "upsertSummarySelector"
@@ -191,22 +189,14 @@ export class ThreadPersistencePlugin extends LogicPlugin<
     const createdAt = getNowIso(data.created_at);
 
     // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
-    await this.deps.storage.persistThreadState({
-      userId,
+    await this.deps.cloudFunctions.callFunction("save-chat-thread", {
       threadId: data.id,
       metadata: toNormalizedThreadMetadata(sanitizedData),
       expectedRevision: sanitizedData.agent_state.revision,
       createdAt,
       idempotencyKey: generateUUID(),
+      messages: sanitizedData.messages.map(toCommonJson),
     });
-    if (sanitizedData.messages.length > 0) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
-      await this.deps.storage.persistThreadMessages({
-        userId,
-        threadId: data.id,
-        messages: toCommonJson(sanitizedData.messages),
-      });
-    }
 
     void isUpdate;
     // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.

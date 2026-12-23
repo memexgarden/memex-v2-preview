@@ -38,8 +38,8 @@ interface CitedPageChatThread {
  *
  * Prerequisite only, through the app's own APIs: the page is saved by URL
  * (`save-content-by-url`, which indexes it into the passages the answer
- * cites), then the thread is written with `persist_chat_thread_state` and
- * `persist_chat_thread_messages` and linked to the page like a finished run
+ * cites), then the thread is saved with
+ * `save-chat-thread` and linked to the page like a finished run
  * links it (the page's chat history reads that link). Passage ids are
  * deterministic per page and passage index, so the namespace's own passages
  * carry the captured ids; a captured id the namespace did not produce fails
@@ -118,35 +118,6 @@ export async function createCitedPageChatThreadAsAccount(
     ) as T;
   const citations = rewriteRunId(capture.citations);
 
-  await gatewayJson(namespace, "/api/v1/rest/rpc/persist_chat_thread_state", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      p_thread_id: threadId,
-      // Same thread metadata a finished provider run stores.
-      p_metadata: {
-        title: capture.title,
-        agent_state: {
-          revision: 0,
-          provider_runtime: {
-            provider: "openrouter",
-            connection_id: randomUUID(),
-            session_binding_id: randomUUID(),
-            state_generation: 0,
-            conversation_revision: 0,
-          },
-        },
-      },
-      p_expected_revision: 0,
-      p_created_at: createdAt,
-      p_idempotency_key: `provider-runtime:${runId}:final`,
-      p_user_id: user.id,
-      p_execution_state: null,
-      p_delete_execution: false,
-    }),
-    operation: "Prerequisite cited chat thread state",
-  });
-
   const completedPayload = {
     result: {
       output: { text: capture.answer, type: "text" },
@@ -160,104 +131,115 @@ export async function createCitedPageChatThreadAsAccount(
     },
     stateChanges: {},
   };
-  await gatewayJson(
-    namespace,
-    "/api/v1/rest/rpc/persist_chat_thread_messages",
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        p_thread_id: threadId,
-        p_user_id: user.id,
-        p_messages: [
-          {
-            id: `${runId}:user`,
-            role: "user",
-            type: "text",
-            createdAt,
-            threadId,
-            resourceId: user.id,
-            content: {
-              format: 2,
-              parts: [{ type: "text", text: capture.question }],
-              metadata: {
-                memex: {
-                  visibility: "conversation",
-                  llm_message: {
-                    role: "user",
-                    content: capture.question,
-                  },
-                  agent_run_id: runId,
-                  reference_content_entity_ids: [pageId],
+  await gatewayJson(namespace, "/api/v1/functions/save-chat-thread", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      threadId,
+      metadata: {
+        title: capture.title,
+        agent_state: {
+          revision: 0,
+          provider_runtime: {
+            provider: "openrouter",
+            connection_id: randomUUID(),
+            session_binding_id: randomUUID(),
+            state_generation: 0,
+            conversation_revision: 0,
+          },
+        },
+      },
+      expectedRevision: 0,
+      createdAt,
+      idempotencyKey: `provider-runtime:${runId}:final`,
+      messages: [
+        {
+          id: `${runId}:user`,
+          role: "user",
+          type: "text",
+          createdAt,
+          threadId,
+          resourceId: user.id,
+          content: {
+            format: 2,
+            parts: [{ type: "text", text: capture.question }],
+            metadata: {
+              memex: {
+                visibility: "conversation",
+                llm_message: {
+                  role: "user",
+                  content: capture.question,
                 },
+                agent_run_id: runId,
+                reference_content_entity_ids: [pageId],
               },
             },
           },
-          {
-            id: `agent-event:${runId}:provider-completed:${runId}`,
-            role: "signal",
-            type: "signal",
-            createdAt: completedAt,
-            threadId,
-            resourceId: user.id,
-            content: {
-              format: 2,
-              parts: [
-                { type: "text", text: "" },
-                {
-                  type: "data-agent-event",
-                  event: {
-                    id: `provider-completed:${runId}`,
-                    userId: user.id,
-                    payload: completedPayload,
-                    createdAt: completedAt,
-                    eventType: "completed",
-                    agentRunId: runId,
-                    eventIndex: 1,
-                  },
-                },
-              ],
-              metadata: {
-                memex: {
+        },
+        {
+          id: `agent-event:${runId}:provider-completed:${runId}`,
+          role: "signal",
+          type: "signal",
+          createdAt: completedAt,
+          threadId,
+          resourceId: user.id,
+          content: {
+            format: 2,
+            parts: [
+              { type: "text", text: "" },
+              {
+                type: "data-agent-event",
+                event: {
+                  id: `provider-completed:${runId}`,
+                  userId: user.id,
                   payload: completedPayload,
-                  event_type: "completed",
-                  visibility: "internal",
-                  agent_run_id: runId,
-                  agent_event_id: `provider-completed:${runId}`,
-                  agent_event_index: 1,
+                  createdAt: completedAt,
+                  eventType: "completed",
+                  agentRunId: runId,
+                  eventIndex: 1,
                 },
+              },
+            ],
+            metadata: {
+              memex: {
+                payload: completedPayload,
+                event_type: "completed",
+                visibility: "internal",
+                agent_run_id: runId,
+                agent_event_id: `provider-completed:${runId}`,
+                agent_event_index: 1,
               },
             },
           },
-          {
-            id: `${runId}:assistant`,
-            role: "assistant",
-            type: "text",
-            createdAt: completedAt,
-            threadId,
-            resourceId: user.id,
-            content: {
-              format: 2,
-              parts: [{ type: "text", text: capture.answer }],
-              metadata: {
-                memex: {
-                  visibility: "conversation",
-                  llm_message: {
-                    role: "assistant",
-                    content: capture.answer,
-                  },
-                  agent_run_id: runId,
-                  editor_content: capture.editorContent,
-                  reference_content_entity_ids: [pageId],
+        },
+        {
+          id: `${runId}:assistant`,
+          role: "assistant",
+          type: "text",
+          createdAt: completedAt,
+          threadId,
+          resourceId: user.id,
+          content: {
+            format: 2,
+            parts: [{ type: "text", text: capture.answer }],
+            metadata: {
+              memex: {
+                visibility: "conversation",
+                llm_message: {
+                  role: "assistant",
+                  content: capture.answer,
                 },
+                agent_run_id: runId,
+                editor_content: capture.editorContent,
+                reference_content_entity_ids: [pageId],
               },
             },
           },
-        ],
-      }),
-      operation: "Prerequisite cited chat thread messages",
-    },
-  );
+        },
+      ],
+    }),
+    operation: "Prerequisite cited chat thread messages",
+  });
 
   // A finished run links its chat to the page it read (page chat history).
   await gatewayJson(

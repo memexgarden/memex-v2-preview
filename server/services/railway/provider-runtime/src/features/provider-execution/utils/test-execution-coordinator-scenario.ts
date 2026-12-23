@@ -340,6 +340,7 @@ export function setupCoordinator(
       return process;
     },
   } as ProviderProcessRunner;
+  const indexedChats: { userId: string; threadId: string }[] = [];
   const coordinator = new ExecutionCoordinator(
     storage,
     adapters,
@@ -362,6 +363,13 @@ export function setupCoordinator(
     events,
     "http://127.0.0.1:9/mcp-server",
     credentials,
+    {
+      start: (chat) => {
+        log.push("chat.index");
+        indexedChats.push(chat);
+      },
+      settled: async () => undefined,
+    },
     options.capacity,
   );
   const lastCall = (name: keyof StorageOperations) =>
@@ -380,6 +388,7 @@ export function setupCoordinator(
     log,
     calls,
     live,
+    indexedChats,
     processes,
     signals,
     lastCall,

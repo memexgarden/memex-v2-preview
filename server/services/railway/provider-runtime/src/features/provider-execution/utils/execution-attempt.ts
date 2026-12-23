@@ -36,6 +36,8 @@ import {
   readProviderOutput,
   type ActiveExecution,
 } from "./provider-output";
+import type { ChatIndexingServiceInterface } from "../services/types";
+import { startChatIndexing } from "./start-chat-indexing";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 
 export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
@@ -48,6 +50,7 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
       ): Promise<AiRuntimeEncryptedConnectionCredential>;
     };
   events: ExecutionEventSink;
+  chatIndexing: ChatIndexingServiceInterface;
 }
 
 /** What the attempt shares with the owner of the running executions. */
@@ -218,6 +221,7 @@ export async function runExecutionAttempt(
       latency,
     });
     chatSaved = true;
+    startChatIndexing(deps.chatIndexing, execution, session);
     signal.throwIfAborted();
     await events.append({ type: "completed", result });
     await events.flush();
@@ -284,6 +288,7 @@ export async function runExecutionAttempt(
           persistencePhase: "final",
           sourceEffects: getStateChanges(),
         });
+        startChatIndexing(deps.chatIndexing, execution, session);
       }
     } finally {
       control.onAttemptEnded({ retrying });

@@ -24,6 +24,8 @@ import {
 } from "./execution-admission";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ConnectionRevokedError } from "./execution-failure";
+import { startChatIndexing } from "./start-chat-indexing";
+import type { ChatIndexingServiceInterface } from "../services/types";
 
 interface AdmittedExecution {
   execution: AiExecution;
@@ -70,6 +72,7 @@ export class ExecutionCoordinator {
     private readonly credentials: ExecutionAttemptDeps["credentials"] & {
       shutdown(): void;
     },
+    private readonly chatIndexing: ChatIndexingServiceInterface,
     private readonly capacity = new ExecutionCapacity(),
   ) {}
 
@@ -224,14 +227,16 @@ export class ExecutionCoordinator {
     let initialChatPersistence: Promise<void> | undefined;
     const persistInitialChat = () =>
       (initialChatPersistence ??= (previousRun ?? Promise.resolve()).then(() =>
-        this.storage.persistChatExecution({
-          execution,
-          session,
-          assistantText: "",
-          committedStateGeneration: session.stateGeneration,
-          nativeSessionId: session.nativeSessionId,
-          persistencePhase: "initial",
-        }),
+        this.storage
+          .persistChatExecution({
+            execution,
+            session,
+            assistantText: "",
+            committedStateGeneration: session.stateGeneration,
+            nativeSessionId: session.nativeSessionId,
+            persistencePhase: "initial",
+          })
+          .then(() => startChatIndexing(this.chatIndexing, execution, session)),
       ));
     if (!executionRequest.conversationRestart) {
       try {
@@ -293,6 +298,7 @@ export class ExecutionCoordinator {
     this.credentials.shutdown();
     for (const active of this.active.values()) active.process.cancel();
     await Promise.allSettled(this.running);
+    await this.chatIndexing.settled();
   }
 
   cancelConnection(userId: string, connectionId: string): void {
@@ -497,6 +503,7 @@ export class ExecutionCoordinator {
       events: this.events,
       memexMcpUrl: this.memexMcpUrl,
       credentials: this.credentials,
+      chatIndexing: this.chatIndexing,
     };
     const control: ExecutionAttemptControl = {
       isCancellationPending: () => this.pendingCancellations.has(execution.id),

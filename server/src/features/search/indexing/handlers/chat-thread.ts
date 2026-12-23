@@ -3,7 +3,10 @@ import {
   insertPendingEmbeddings,
 } from "../shared/embeddings";
 import type { IndexingHandler } from "../shared/types";
-import { buildCanonicalChunkSpecsForIndexing } from "../shared/canonical-chunks";
+import {
+  buildCanonicalChunkSpecsForIndexing,
+  canonicalChunksToPendingEmbeddings,
+} from "../shared/canonical-chunks";
 import { persistSelectorChunks } from "../shared/selector-chunks";
 import { EMBED_DEBOUNCE_SECONDS } from "../shared/target";
 
@@ -128,6 +131,22 @@ export const indexChatThreadContent: IndexingHandler = async (context) => {
     item.searchChunkId ? [item.searchChunkId] : [],
   );
   const embeddingErrors: unknown[] = [];
+  // A kept passage has no embedding when an earlier attempt failed.
+  const keptIdsWithoutEmbedding = new Set(
+    keptChunks
+      .filter((chunk) => chunk.model_version === null)
+      .map((chunk) => chunk.id),
+  );
+  for (const id of upsertedChunkIds) keptIdsWithoutEmbedding.delete(id);
+  const chunksToEmbed = [
+    ...persistedChunks,
+    ...canonicalChunksToPendingEmbeddings(
+      desiredChunks.filter(
+        ({ searchChunkId }) =>
+          searchChunkId && keptIdsWithoutEmbedding.has(searchChunkId),
+      ),
+    ),
+  ];
 
   if (shouldDeferEmbedding && upsertedChunkIds.length > 0) {
     await context.deps.storage.search.deferPendingSearchChunkEmbeddings({
@@ -146,12 +165,12 @@ export const indexChatThreadContent: IndexingHandler = async (context) => {
         }),
       });
     }
-  } else if (shouldEmbedInline && persistedChunks.length > 0) {
+  } else if (shouldEmbedInline && chunksToEmbed.length > 0) {
     embeddingUpdated = await insertPendingEmbeddings({
       deps: context.deps,
       userId: effectiveEmbeddingUserId,
       entityId: context.row.id,
-      items: persistedChunks,
+      items: chunksToEmbed,
       errorLabel: "Chat thread embedding error:",
       onEmbeddingError: (error) => embeddingErrors.push(error),
     });
@@ -177,7 +196,7 @@ export const indexChatThreadContent: IndexingHandler = async (context) => {
     embeddingUpdated,
     embeddingIssue: buildEmbeddingGenerationIssue({
       errors: embeddingErrors,
-      itemCount: persistedChunks.length,
+      itemCount: chunksToEmbed.length,
       embeddingUpdated,
     }),
   };

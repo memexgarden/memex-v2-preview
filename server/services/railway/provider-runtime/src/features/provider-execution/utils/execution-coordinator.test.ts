@@ -204,6 +204,7 @@ async function runScenario<
     events,
     "http://127.0.0.1:9/mcp-server",
     {} as SubscriptionCredentialOwner,
+    { start: () => undefined, settled: async () => undefined },
   );
   const now = new Date().toISOString();
   const execution: AiExecution = {

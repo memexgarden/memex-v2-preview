@@ -4,6 +4,11 @@
     "handler": "fetchOpenRouterModels",
     "options": "fetchOpenRouterModelsOptions"
   },
+  "index-chat-thread": {
+    "source": "handlers/index-chat-thread.ts",
+    "handler": "indexChatThread",
+    "options": "indexChatThreadOptions"
+  },
   "llm-request-non-streaming-fn": {
     "source": "handlers/chat.ts",
     "handler": "llmRequestNonStreaming",
@@ -13,5 +18,10 @@
     "source": "handlers/manage-openrouter-key.ts",
     "handler": "manageOpenRouterKey",
     "options": "manageOpenRouterKeyOptions"
+  },
+  "save-chat-thread": {
+    "source": "handlers/save-chat-thread.ts",
+    "handler": "saveChatThread",
+    "options": "saveChatThreadOptions"
   }
 }
