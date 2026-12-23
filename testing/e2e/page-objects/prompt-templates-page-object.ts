@@ -48,6 +48,37 @@ export class PromptTemplatesPageObject {
     });
   }
 
+  get referencePicker(): Locator {
+    return this.#screen.getByRole("dialog", { name: "Select content" });
+  }
+
+  referenceOption(title: string): Locator {
+    return this.referencePicker.getByRole("article", {
+      name: title,
+      exact: true,
+    });
+  }
+
+  async selectReference(title: string): Promise<void> {
+    await this.referenceOption(title).getByText(title).click();
+  }
+
+  async chooseFullSummary(query: string, title: string): Promise<void> {
+    await this.promptField.fill(`@${query}`);
+    await this.referenceOption(title)
+      .getByRole("combobox", { name: "Reference content", exact: true })
+      .click({ timeout: 10_000 });
+    await this.#screen
+      .getByRole("option", { name: "Add full summary", exact: true })
+      .click();
+    // The first click expands the card. Its center plays the video.
+    await this.referenceOption(title).getByText(title).click();
+  }
+
+  get referenceErrors(): Locator {
+    return this.referencePicker.getByRole("alert");
+  }
+
   get saveButton(): Locator {
     return this.editor.getByRole("button", { name: "Save", exact: true });
   }

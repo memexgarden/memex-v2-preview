@@ -301,7 +301,7 @@ async function setupTest(options?: { initialUser?: UserDoc }) {
 }
 
 describe("SearchLogic.selectResultEntity", () => {
-  it("shows one error when a result card cannot load its summary", async () => {
+  it("records the inline summary error once without a second notification", async () => {
     const { logic, reads, onSelect, capturedErrors, shownErrors } =
       await setupTest();
     logic.setSelectedReferenceMode("summary");
@@ -318,9 +318,7 @@ describe("SearchLogic.selectResultEntity", () => {
     expect(capturedErrors).toEqual([
       expect.objectContaining({ type: "captureError", error }),
     ]);
-    expect(shownErrors).toEqual([
-      { type: "showError", errorCategory: "red", message: error.message },
-    ]);
+    expect(shownErrors).toEqual([]);
   });
 
   it("ignores a failed card read after selecting another summary", async () => {

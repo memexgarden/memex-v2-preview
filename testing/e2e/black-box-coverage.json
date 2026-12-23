@@ -1512,6 +1512,12 @@
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/save-outbox/add-urls.e2e.ts"]
         },
+        "summary-reference-selection": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/prompt-templates/summary-reference-failure.e2e.ts"
+          ]
+        },
         "reference-search-overlay": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",

@@ -68,79 +68,77 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     ctx.mutations().openResult(entity);
   };
 
-  const selectSummary = async (
+  const selectSummaryEffect = (
     entity: SearchResultEntity,
-    onFailure: "show" | "throw",
-  ) => {
-    const requestSignal = ctx.runtime.summaryRequest.start();
-    if (requestSignal.aborted) {
-      return;
-    }
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const contentEntityId = getSearchResultContentEntityId(entity);
+      ctx.setState({
+        selectSummaryState: "running",
+        selectSummaryError: null,
+      });
+      if (signal.aborted) return yield* Effect.interrupt;
 
-    const contentEntityId = getSearchResultContentEntityId(entity);
-    ctx.setState({
-      selectSummaryState: "running",
-      selectSummaryError: null,
+      const searchChunkContext = yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.pageInteractions.getPreferredSummaryChunkContext(
+            { contentEntityId },
+            { signal },
+          ),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return yield* Effect.interrupt;
+
+      ctx.setState({ selectSummaryState: "success" });
+      if (signal.aborted) return yield* Effect.interrupt;
+      handleSelect(
+        searchChunkContext != null ? { ...entity, searchChunkContext } : entity,
+      );
     });
 
-    const outcome = await runTask({
+  const selectSummary = (
+    entity: SearchResultEntity,
+    onFailure: "inline" | "throw",
+  ): Promise<void> => {
+    const signal = ctx.runtime.summaryRequest.start();
+    const reportFailure = (error: unknown) => {
+      if (signal.aborted) return;
+      const message = normalizeErrorMessage(error, "Search failed");
+      ctx.setState({
+        selectSummaryState: "error",
+        selectSummaryError: message,
+      });
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "search:select-summary",
+          errorClass: "yellow",
+        },
+      });
+    };
+
+    return runTask({
       name: "selectSummary",
-      signal: requestSignal,
+      signal,
       deps: ctx.deps,
       task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const searchChunkContext =
-              await ctx.deps.bgModules.pageInteractions.getPreferredSummaryChunkContext(
-                { contentEntityId },
-                { signal: requestSignal },
-              );
-            if (requestSignal.aborted) {
-              return;
-            }
-            ctx.setState({ selectSummaryState: "success" });
-            if (!requestSignal.aborted) {
-              handleSelect(
-                searchChunkContext != null
-                  ? { ...entity, searchChunkContext }
-                  : entity,
-              );
-            }
-          },
-          catch: (error) => error,
-        }),
-    });
-
-    if (
-      requestSignal.aborted ||
-      outcome.kind === "interrupted" ||
-      outcome.kind === "success"
-    ) {
-      return;
-    }
-
-    const error =
-      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    const message = normalizeErrorMessage(error, "Search failed");
-    ctx.setState({
-      selectSummaryState: "error",
-      selectSummaryError: message,
-    });
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "search:select-summary",
-        errorClass: "yellow",
-      },
-    });
-    if (onFailure === "throw") {
-      throw error;
-    }
-    ctx.getInputs().events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message,
+        selectSummaryEffect(entity, signal).pipe(
+          Effect.tapError((error) => Effect.sync(() => reportFailure(error))),
+        ),
+    }).then((outcome) => {
+      if (
+        signal.aborted ||
+        outcome.kind === "interrupted" ||
+        outcome.kind === "success"
+      ) {
+        return;
+      }
+      const error =
+        outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+      if (outcome.kind === "defect") reportFailure(error);
+      if (onFailure === "throw") throw error;
     });
   };
 
@@ -259,7 +257,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     handleSelectSummary: (entity: SearchResultEntity) =>
       selectSummary(entity, "throw"),
     selectSummaryFromCard: (entity: SearchResultEntity) =>
-      selectSummary(entity, "show"),
+      selectSummary(entity, "inline"),
     handleYoutubeSegmentSelect,
     handleKeyboardEvent,
     handleComposerInputKeyboardEvent,
