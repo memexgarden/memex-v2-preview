@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -120,7 +121,7 @@ function project(t: TestContext) {
         child.once("close", (status) => resolve({ status, output }));
       },
     );
-  return { root, slots, write, run };
+  return { root, slots, env, write, run };
 }
 
 const COMMANDS = [["lint"], ["lint:files", LIST, CHANGES]];
@@ -179,4 +180,68 @@ test("callers in one shared run fail only on their own warnings", async (t) => {
   assert.equal(failed.status, 1, failed.output);
   assert.equal(passed.status, 0, passed.output);
   assert.ok(!passed.output.includes(warning.rule), passed.output);
+});
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function until(done: () => boolean) {
+  const deadline = Date.now() + 10_000;
+  while (!done() && Date.now() < deadline) {
+    await sleep(50);
+  }
+  return done();
+}
+
+test("a stopped run also stops the process that its command waits for", async (t) => {
+  const { root, env, write } = project(t);
+  // The lint runner waits for oxlint in the same blocking way.
+  write(
+    "wait.mjs",
+    'import { spawnSync } from "node:child_process";\nspawnSync(process.execPath, ["child.mjs"]);\n',
+  );
+  write(
+    "child.mjs",
+    'import { renameSync, writeFileSync } from "node:fs";\nwriteFileSync("pid.tmp", String(process.pid));\nrenameSync("pid.tmp", "pid");\nsetTimeout(() => {}, 60_000);\n',
+  );
+  const caller = spawn(
+    process.execPath,
+    [
+      "scripts/checks/run-shared-check.mjs",
+      "--no-confirm",
+      "stop",
+      process.execPath,
+      "wait.mjs",
+    ],
+    { cwd: root, env, stdio: "ignore" },
+  );
+  const closed = once(caller, "close");
+  const pidFile = path.join(root, "pid");
+  const started = await until(() => existsSync(pidFile));
+  // The caller leaves first, or it starts a new run for itself.
+  caller.kill("SIGTERM");
+  await closed;
+  assert.ok(started);
+  const child = Number(readFileSync(pidFile, "utf8"));
+  t.after(() => {
+    if (isAlive(child)) {
+      process.kill(child, "SIGKILL");
+    }
+  });
+  const runs = path.join(root, "checks/runs/stop/runs");
+  const [run] = readdirSync(runs);
+  assert.ok(run);
+  const worker = JSON.parse(
+    readFileSync(path.join(runs, run, "worker.json"), "utf8"),
+  ) as { pid: number };
+  assert.ok(isAlive(child));
+  process.kill(worker.pid, "SIGTERM");
+
+  assert.ok(await until(() => !isAlive(child)));
 });
