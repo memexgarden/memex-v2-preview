@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
@@ -6,13 +7,12 @@ interface CatalogOptions {
   modelIds?: string[];
   /** Only models that support tool calls, as AI chat requires. */
   requireTools?: boolean;
-  signal?: AbortSignal;
 }
 
 export interface AIModelCatalogStorageInterface {
   listAvailableOpenRouterModels(
     options?: CatalogOptions,
-  ): Promise<OpenRouterModelSummary[]>;
+  ): Effect.Effect<OpenRouterModelSummary[], Error>;
 }
 
 type OpenRouterModelCatalogRpcRow =
@@ -23,32 +23,37 @@ export class AIModelCatalogStorage implements AIModelCatalogStorageInterface {
     private readonly deps: Pick<CommonStorageModuleDeps, "storage">,
   ) {}
 
-  async listAvailableOpenRouterModels(
+  listAvailableOpenRouterModels(
     options?: CatalogOptions,
-  ): Promise<OpenRouterModelSummary[]> {
-    const signal = options?.signal;
-    signal?.throwIfAborted();
+  ): Effect.Effect<OpenRouterModelSummary[], Error> {
     const modelIds = options?.modelIds ?? [];
     const functionName =
       modelIds.length > 0
         ? "get_openrouter_models_by_ids"
         : "list_available_openrouter_models";
     const toolFilter = options?.requireTools ? { p_require_tools: true } : {};
-    const query =
-      modelIds.length > 0
-        ? this.deps.storage.rpc("get_openrouter_models_by_ids", {
-            p_model_ids: modelIds,
-            ...toolFilter,
-          })
-        : this.deps.storage.rpc("list_available_openrouter_models", toolFilter);
-
-    const result = await (signal ? query.abortSignal(signal) : query);
-    signal?.throwIfAborted();
-    if (result.error) {
-      throw createModelCatalogRpcError(result.error, functionName);
-    }
-
-    return (result.data ?? []).map(mapOpenRouterModelCatalogRow);
+    const catalogError = (error: unknown) =>
+      createModelCatalogRpcError(error, functionName);
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* Effect.tryPromise({
+        try: (signal) => {
+          const query =
+            modelIds.length > 0
+              ? this.deps.storage.rpc("get_openrouter_models_by_ids", {
+                  p_model_ids: modelIds,
+                  ...toolFilter,
+                })
+              : this.deps.storage.rpc(
+                  "list_available_openrouter_models",
+                  toolFilter,
+                );
+          return query.abortSignal(signal);
+        },
+        catch: catalogError,
+      });
+      if (error) return yield* Effect.fail(catalogError(error));
+      return data.map(mapOpenRouterModelCatalogRow);
+    });
   }
 }
 
