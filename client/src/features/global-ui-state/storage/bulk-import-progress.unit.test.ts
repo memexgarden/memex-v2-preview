@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
 import {
@@ -12,20 +13,32 @@ it("retains the first account's import when the second clears its progress", asy
   const storage = new WebChromeLocalStorage({ storage: window.localStorage });
   const first = new GlobalUIStorage({ storage });
   const checkpoint = { ...cachedBulkProgress, userId: localUser.id };
-  await first.setSaveContentBulkImportProgressCache(checkpoint);
+  await Effect.runPromise(
+    first.setSaveContentBulkImportProgressCache(checkpoint),
+  );
   const reopened = new GlobalUIStorage({ storage });
   expect(
-    await reopened.getSaveContentBulkImportProgressCache(prodUser.id),
+    await Effect.runPromise(
+      reopened.getSaveContentBulkImportProgressCache(prodUser.id),
+    ),
   ).toBeNull();
-  await reopened.setSaveContentBulkImportProgressCache({
-    ...cachedBulkProgress,
-    userId: prodUser.id,
-  });
-  await reopened.clearSaveContentBulkImportProgressCache(prodUser.id);
+  await Effect.runPromise(
+    reopened.setSaveContentBulkImportProgressCache({
+      ...cachedBulkProgress,
+      userId: prodUser.id,
+    }),
+  );
+  await Effect.runPromise(
+    reopened.clearSaveContentBulkImportProgressCache(prodUser.id),
+  );
   expect(
-    await reopened.getSaveContentBulkImportProgressCache(localUser.id),
+    await Effect.runPromise(
+      reopened.getSaveContentBulkImportProgressCache(localUser.id),
+    ),
   ).toEqual(checkpoint);
-  await reopened.clearSaveContentBulkImportProgressCache(localUser.id);
+  await Effect.runPromise(
+    reopened.clearSaveContentBulkImportProgressCache(localUser.id),
+  );
 });
 
 it("removes the old progress without an account and restores it for no account", async () => {
@@ -34,12 +47,16 @@ it("removes the old progress without an account and restores it for no account",
   const storage = new GlobalUIStorage({ storage: area });
   await area.set({ [oldKey]: cachedBulkProgress });
 
-  expect(await storage.getSaveContentBulkImportProgressCache()).toBeNull();
+  expect(
+    await Effect.runPromise(storage.getSaveContentBulkImportProgressCache()),
+  ).toBeNull();
   expect((await area.get(oldKey))[oldKey]).toBeNull();
 
   await area.set({ [oldKey]: cachedBulkProgress });
   expect(
-    await storage.getSaveContentBulkImportProgressCache(localUser.id),
+    await Effect.runPromise(
+      storage.getSaveContentBulkImportProgressCache(localUser.id),
+    ),
   ).toBeNull();
   expect((await area.get(oldKey))[oldKey]).toBeNull();
 });

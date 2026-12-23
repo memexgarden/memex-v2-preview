@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -57,11 +58,15 @@ export type GlobalUICachedBulkImportProgressState = {
 };
 
 export interface GlobalUIStorageInterface {
-  getSaveContentBulkImportProgressCache(userId?: string): Promise<unknown>;
+  getSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<unknown, unknown>;
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
-  ): Promise<void>;
-  clearSaveContentBulkImportProgressCache(userId?: string): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  clearSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<void, unknown>;
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(
