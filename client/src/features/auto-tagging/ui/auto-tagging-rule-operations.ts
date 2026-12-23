@@ -75,6 +75,30 @@ export function saveRuleEnabled(
   );
 }
 
+/** Checks the draft and builds its write input. A refused draft throws. */
+function prepareRuleData(
+  deps: AutoTaggingManagerLogicDeps,
+  state: AutoTaggingManagerState,
+  onError: (message: string | null) => void,
+) {
+  const addTagIds = getExistingAddTagIds(state);
+  const draftError = getRuleDraftError(state, addTagIds);
+  if (draftError) {
+    onError(draftError);
+    throw new Error(draftError);
+  }
+  // The designer starts with an AI prompt condition, so the check
+  // that runs when a condition becomes an AI prompt is not enough.
+  if (
+    hasAiCondition(state.rulesExpression) &&
+    !requireAiProvider(deps.globalLogic)
+  ) {
+    throw new Error("An AI prompt rule needs an AI subscription.");
+  }
+  onError(null);
+  return buildAutoTaggingRuleData(state, addTagIds);
+}
+
 export function saveRuleDraft(
   deps: AutoTaggingManagerLogicDeps,
   {
@@ -89,24 +113,10 @@ export function saveRuleDraft(
 ) {
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const addTagIds = getExistingAddTagIds(state);
-      const draftError = getRuleDraftError(state, addTagIds);
-      if (draftError) {
-        onError(draftError);
-        return yield* Effect.fail(new Error(draftError));
-      }
-      // The designer starts with an AI prompt condition, so the check
-      // that runs when a condition becomes an AI prompt is not enough.
-      if (
-        hasAiCondition(state.rulesExpression) &&
-        !requireAiProvider(deps.globalLogic)
-      ) {
-        return yield* Effect.fail(
-          new Error("An AI prompt rule needs an AI subscription."),
-        );
-      }
-      onError(null);
-      const data = buildAutoTaggingRuleData(state, addTagIds);
+      const data = yield* Effect.try({
+        try: () => prepareRuleData(deps, state, onError),
+        catch: (error) => error,
+      });
       const id = state.isCreatingRule ? null : state.editingRuleId;
       const plugin = deps.globalLogic.plugins.autoTagging;
       const saved = yield* Effect.tryPromise({

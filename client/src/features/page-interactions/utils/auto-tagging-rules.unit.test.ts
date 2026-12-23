@@ -20,33 +20,44 @@ function setupOperations() {
     (_name: string, _params: unknown, _options?: { signal?: AbortSignal }) =>
       new Promise<never>(() => {}),
   );
-  const getRules = vi.fn(() => new Promise<never>(() => {}));
+  const query = vi.fn<typeof fetch>(() => new Promise(() => {}));
   const context = {
     deps: {
       services: {
         auth: { getCurrentUser: async () => ({ uid: "user-1" }) },
         cloudFunctions: { callFunction },
       },
-      storage: { pageInteractions: { getAutoTaggingRules: getRules } },
+      storage: {
+        pageInteractions: new PageInteractionsStorage({
+          storage: createClient<CommonDatabase>(
+            "http://127.0.0.1:54321",
+            "key",
+            {
+              auth: { persistSession: false, autoRefreshToken: false },
+              global: { fetch: query },
+            },
+          ),
+        }),
+      },
     },
     getRunSignal: () => run.signal,
     events: { emitDetached: () => {} },
   } as unknown as OperationContext;
   const receiver = { rpcContext: { signal: caller.signal } };
-  return { run, caller, callFunction, getRules, context, receiver };
+  return { run, caller, callFunction, query, context, receiver };
 }
 
 const library = { target: { type: "library" as const } };
 
 describe("auto-tagging reads", () => {
   it.each(["caller", "run"] as const)(
-    "releases a rule read when the %s signal stops, also when Storage does not",
+    "releases a rule read when the %s signal stops, also when the database does not answer",
     async (owner) => {
       const setup = setupOperations();
       const read = bindOperation(setup.context, getAutoTaggingRules).call(
         setup.receiver,
       );
-      await vi.waitFor(() => expect(setup.getRules).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(setup.query).toHaveBeenCalledOnce());
       setup[owner].abort();
       await expect(read).rejects.toMatchObject({ name: "AbortError" });
       expect(getEventListeners(setup.run.signal, "abort")).toHaveLength(0);

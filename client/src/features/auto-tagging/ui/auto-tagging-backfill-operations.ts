@@ -35,14 +35,11 @@ export function countFullLibraryScanItems(
 ): Effect.Effect<void, unknown> {
   const { signal, applyPatch } = params;
   return Effect.gen(function* () {
-    const { eligibleCount } = yield* Effect.tryPromise({
+    const eligibleCount = yield* Effect.tryPromise({
       try: (readSignal) =>
-        withRpcSignal(
-          deps.bgModules.pageInteractions,
-          readSignal,
-        ).getAutoTaggingBackfillEstimate({
-          target: { type: "library" },
-        }),
+        withRpcSignal(deps.bgModules.pageInteractions, readSignal)
+          .getAutoTaggingBackfillEstimate({ target: { type: "library" } })
+          .then((estimate) => estimate.eligibleCount),
       catch: (error) => error,
     });
     if (signal.aborted) return;

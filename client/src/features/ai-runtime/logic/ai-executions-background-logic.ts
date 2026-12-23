@@ -194,7 +194,10 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
 
   async getTaskPreference(taskKind: AiRuntimeTaskKind) {
     return this.withRpcReadSignal((signal) =>
-      this.runtimeService.getTaskPreference(taskKind, { signal }),
+      runRpcRead(
+        this.runtimeService.getTaskPreferenceEffect(taskKind, { signal }),
+        signal,
+      ),
     );
   }
 

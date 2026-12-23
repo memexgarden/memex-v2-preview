@@ -127,22 +127,23 @@ export class AutoTagBackfillQueueLogic extends Logic<
       deps: this.deps,
       task: () =>
         Effect.gen({ self: this }, function* () {
-          const result = yield* Effect.tryPromise({
+          const page = yield* Effect.tryPromise({
             try: (readSignal) =>
               withRpcSignal(
                 this.currentInputs.context.bgModules.pageInteractions,
                 readSignal,
-              ).listAutoTaggingBackfillQueue({
-                limit: QUEUE_PAGE_SIZE,
-                offset: pageIndex * QUEUE_PAGE_SIZE,
-                includeCompleted: true,
-              }),
+              )
+                .listAutoTaggingBackfillQueue({
+                  limit: QUEUE_PAGE_SIZE,
+                  offset: pageIndex * QUEUE_PAGE_SIZE,
+                  includeCompleted: true,
+                })
+                .then(({ items, hasNextPage }) => ({ items, hasNextPage })),
             catch: (error) => error,
           });
           if (signal.aborted || !this.currentInputs.isOpen) return;
           this.setState({
-            items: result.items,
-            hasNextPage: result.hasNextPage,
+            ...page,
             loadState: "ready",
             errorMessage: null,
           });

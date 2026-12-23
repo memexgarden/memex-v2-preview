@@ -1,5 +1,5 @@
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
@@ -26,8 +26,8 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
   AutoTaggingGlobalLogicPluginState
 > {
   private readonly reads = new LatestRequest(() => this.signal);
-  private pendingLoad: Promise<AutoTaggingRuleEntity[]> | null = null;
-  private latestLoad: Promise<AutoTaggingRuleEntity[]> | null = null;
+  private newestLoad: Promise<AutoTaggingRuleEntity[]> | null = null;
+  private isLoading = false;
 
   applyViewerBridgeSnapshot(
     update: Partial<AutoTaggingGlobalLogicPluginState>,
@@ -52,8 +52,8 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
 
   protected async onCleanup(): Promise<void> {
     this.reads.cancel();
-    this.pendingLoad = null;
-    this.latestLoad = null;
+    this.newestLoad = null;
+    this.isLoading = false;
   }
 
   loadRulesIntoCache = async (
@@ -63,86 +63,104 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       if (this.state?.loadState === "success") {
         return this.rules;
       }
-      if (this.pendingLoad) {
-        return this.pendingLoad;
+      if (this.isLoading && this.newestLoad) {
+        return runCacheRead(this.followLoad(this.newestLoad));
       }
     }
 
-    return this.refreshRules(this.reads.start());
+    return runCacheRead(this.refreshRules());
   };
 
-  /** A caller whose read was replaced gets the result of the newest read. */
-  private refreshRules(signal: AbortSignal): Promise<AutoTaggingRuleEntity[]> {
-    const load: Promise<AutoTaggingRuleEntity[]> = this.readRules(signal)
-      .catch((error: unknown) => {
-        if (signal.aborted && this.latestLoad && this.latestLoad !== load) {
-          return this.latestLoad;
-        }
-        throw error;
-      })
-      .finally(() => {
-        if (this.pendingLoad === load) this.pendingLoad = null;
-      });
-    this.pendingLoad = load;
-    this.latestLoad = load;
-    return load;
+  private refreshRules(): Effect.Effect<AutoTaggingRuleEntity[], unknown> {
+    return Effect.suspend(() => {
+      const signal = this.reads.start();
+      this.isLoading = true;
+      const load = runCacheRead(this.readRules(signal), signal);
+      this.newestLoad = load;
+      return this.followLoad(load);
+    });
   }
 
-  private readRules(signal: AbortSignal): Promise<AutoTaggingRuleEntity[]> {
-    this.setState({ loadState: "running", loadError: null });
-    return runCacheRead(
-      Effect.gen({ self: this }, function* () {
-        const result = yield* Effect.result(
-          cacheRead((readSignal) =>
-            withRpcSignal(
-              this.deps.pageInteractions,
-              readSignal,
-            ).getAutoTaggingRules(),
-          ),
-        );
-        if (Result.isSuccess(result)) {
-          const rules = result.success;
-          if (signal.aborted) {
-            return rules;
-          }
-          this.setState({
-            loadState: "success",
-            loadError: null,
-            rulesById: Object.fromEntries(rules.map((rule) => [rule.id, rule])),
-          });
-          return rules;
-        }
-        const error = result.failure;
-        if (signal.aborted) {
-          return yield* Effect.fail(error);
-        }
+  /** A caller whose read was replaced gets the result of the newest read. */
+  private followLoad(
+    load: Promise<AutoTaggingRuleEntity[]>,
+  ): Effect.Effect<AutoTaggingRuleEntity[], unknown> {
+    return cacheRead(() => load).pipe(
+      Effect.catch((error) =>
+        this.newestLoad && this.newestLoad !== load
+          ? this.followLoad(this.newestLoad)
+          : Effect.fail(error),
+      ),
+    );
+  }
+
+  private readRules(
+    signal: AbortSignal,
+  ): Effect.Effect<AutoTaggingRuleEntity[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ loadState: "running", loadError: null });
+      const rules = yield* cacheRead((readSignal) =>
+        withRpcSignal(
+          this.deps.pageInteractions,
+          readSignal,
+        ).getAutoTaggingRules(),
+      );
+      const rulesById = yield* Effect.try({
+        try: () => Object.fromEntries(rules.map((rule) => [rule.id, rule])),
+        catch: (error) => error,
+      });
+      if (!signal.aborted) {
+        this.setState({ loadState: "success", loadError: null, rulesById });
+      }
+      return rules;
+    }).pipe(
+      Effect.catch((error) => {
+        if (signal.aborted) return Effect.fail(error);
         if (isExpectedLoggedOutLoadError(error)) {
           this.setState({
             loadState: "pristine",
             loadError: null,
             rulesById: {},
           });
-          return [];
+          return Effect.succeed([]);
         }
         this.setState({
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
-        return yield* Effect.fail(error);
+        return Effect.fail(error);
       }),
-      signal,
+      Effect.ensuring(
+        Effect.sync(() => {
+          // A read that was replaced leaves the flag to the newest read.
+          if (!signal.aborted) this.isLoading = false;
+        }),
+      ),
     );
   }
 
-  /** A cancelled refresh cannot undo the rule that the server accepted. */
-  private async refreshAfterWrite(owner: AbortSignal): Promise<void> {
-    if (owner.aborted) return;
-    try {
-      await this.refreshRules(this.reads.start());
-    } catch (error) {
-      if (owner.aborted) return;
-      throw error;
-    }
+  /**
+   * Rule W: rule writes finish even after plugin cleanup. A refresh that
+   * cleanup stops cannot undo the rule that the server accepted.
+   */
+  private writeRule<A>(write: () => Promise<A>): Promise<A> {
+    const owner = this.signal;
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.tryPromise({
+          try: write,
+          catch: (error) => error,
+        });
+        if (!owner.aborted) {
+          yield* this.refreshRules().pipe(
+            Effect.catch((error) =>
+              owner.aborted ? Effect.void : Effect.fail(error),
+            ),
+          );
+        }
+        return result;
+      }),
+    );
   }
 
   createRule = async (data: {
@@ -154,16 +172,13 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     content_types?: AutoTaggingRuleEntity["content_types"];
     condition_expression?: AutoTaggingRuleEntity["condition_expression"];
   }): Promise<string> => {
-    const owner = this.signal;
-    const result = await this.deps.pageInteractions.createAutoTaggingRule({
-      data,
-    });
-    await this.refreshAfterWrite(owner);
-    return result.ruleId;
+    const { ruleId } = await this.writeRule(() =>
+      this.deps.pageInteractions.createAutoTaggingRule({ data }),
+    );
+    return ruleId;
   };
 
-  /** Rule W: rule writes finish even after plugin cleanup. */
-  updateRule = async (
+  updateRule = (
     ruleId: string,
     data: Partial<
       Pick<
@@ -178,20 +193,14 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       >
     >,
   ): Promise<void> => {
-    const owner = this.signal;
-    await this.deps.pageInteractions.updateAutoTaggingRule({
-      ruleId,
-      data,
-    });
-    await this.refreshAfterWrite(owner);
+    return this.writeRule(() =>
+      this.deps.pageInteractions.updateAutoTaggingRule({ ruleId, data }),
+    );
   };
 
-  /** Rule W: rule writes finish even after plugin cleanup. */
-  deleteRule = async (ruleId: string): Promise<void> => {
-    const owner = this.signal;
-    await this.deps.pageInteractions.deleteAutoTaggingRule({
-      ruleId,
-    });
-    await this.refreshAfterWrite(owner);
+  deleteRule = (ruleId: string): Promise<void> => {
+    return this.writeRule(() =>
+      this.deps.pageInteractions.deleteAutoTaggingRule({ ruleId }),
+    );
   };
 }
