@@ -36,7 +36,11 @@ import {
   type FunctionResponseError,
   type FunctionResponseErrorDeps,
 } from "../utils/cloud-function-response-error";
-import { readJsonStream, readTextStream } from "../utils/cloud-function-stream";
+import {
+  readJsonStream,
+  readTextStream,
+  responseStream,
+} from "../utils/cloud-function-stream";
 
 export interface Deps extends CommonClientServiceDeps {
   db: CommonDataClient;
@@ -478,6 +482,13 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     );
   }
 
+  private reportStreamCleanup = (error: unknown) => {
+    this.deps.getServices().errorHandling.captureError(error, {
+      context: "Closing a cloud function response",
+      errorClass: "yellow",
+    });
+  };
+
   streamCall = (async (
     functionName: string,
     data?: Record<string, unknown>,
@@ -491,7 +502,12 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const body = response.body!;
 
     return {
-      stream: readTextStream(body),
+      stream: responseStream({
+        body,
+        signal: options.signal,
+        parse: readTextStream,
+        report: this.reportStreamCleanup,
+      }),
       data: Promise.resolve(undefined),
     } as unknown as Awaited<
       ReturnType<CloudFunctionsServiceInterface["streamCall"]>
@@ -510,9 +526,15 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const response = await this.openStreamResponse(functionName, data, options);
     const body = response.body!;
     return {
-      stream: readJsonStream<ChunkType>(body, (error) =>
-        this.isTransientLocalFunctionError(error),
-      ),
+      stream: responseStream({
+        body,
+        signal: options.signal,
+        parse: (reader) =>
+          readJsonStream<ChunkType>(reader, (error) =>
+            this.isTransientLocalFunctionError(error),
+          ),
+        report: this.reportStreamCleanup,
+      }),
       data: Promise.resolve(undefined as T),
     };
   }) as CloudFunctionsServiceInterface["streamJsonCall"];
