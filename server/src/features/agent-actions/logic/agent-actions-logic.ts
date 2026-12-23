@@ -53,6 +53,13 @@ export class AgentActionsLogic extends Logic<
       if (isAccountActionId(request.actionId)) {
         return yield* executeAccountActionWorkflow(request, this.deps);
       }
+      if (isRead) {
+        return yield* Effect.tryPromise({
+          try: (signal) =>
+            executeActionWorkflow(request, this.withReadOwner(signal)),
+          catch: (error) => error,
+        });
+      }
       // Legacy Promise-based actions include user writes, so keep them
       // uninterruptible (Rule W) until converted individually.
       return yield* Effect.tryPromise({
@@ -62,5 +69,17 @@ export class AgentActionsLogic extends Logic<
     });
     // Rule W: an accepted write also owns the checks that run before it.
     return isRead ? work : work.pipe(Effect.uninterruptible);
+  }
+
+  /** Lets the nested calls of a read stop with it, on every runtime. */
+  private withReadOwner(signal: AbortSignal): FunctionHandlerDeps {
+    const { invokeRegisteredFunction } = this.deps;
+    return {
+      ...this.deps,
+      invokeRegisteredFunction:
+        invokeRegisteredFunction &&
+        ((name, input, options) =>
+          invokeRegisteredFunction(name, input, { ...options, signal })),
+    };
   }
 }

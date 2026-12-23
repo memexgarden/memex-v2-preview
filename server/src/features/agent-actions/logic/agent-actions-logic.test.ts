@@ -54,6 +54,27 @@ function setup() {
 
 describe("AgentActionsLogic when the caller disconnects", () => {
   it.each([
+    ["library.search", { query: "bread" }, "search-content"],
+    ["views.get", { viewId: "view-1" }, "get-view"],
+    ["sharing.list_links", {}, "list-shared-library-entry-links"],
+  ] as const)(
+    "releases the nested read of %s",
+    async (actionId, input, name) => {
+      const world = setup();
+      world.activity.resolve();
+      const result = world.run(actionId, input);
+      const rejected = expect(result).rejects.toMatchObject({
+        httpStatus: 499,
+      });
+      const call = await world.nestedStarted.promise;
+      world.controller.abort();
+      await rejected;
+      expect(call.name).toBe(name);
+      expect(call.signal?.aborted).toBe(true);
+    },
+  );
+
+  it.each([
     ["billing.checkout", { planId: "plan-1" }, "checkout"],
     ["views.create", { title: "Web pages" }, "create-view"],
     ["content.get", { url: "https://example.com/" }, "get-content"],

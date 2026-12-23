@@ -365,9 +365,11 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
       > = (name, input, invokeOptions) =>
         invokeHostedFunction({
           name,
-          owner: shouldCancelHandlerOnDisconnect(request, options)
-            ? request.signal
-            : undefined,
+          owner:
+            invokeOptions?.signal ??
+            (shouldCancelHandlerOnDisconnect(request, options)
+              ? request.signal
+              : undefined),
           invoke: () =>
             services.cloudFunctions.invoke(name, input, {
               headers: getForwardedFunctionInvokeHeaders({

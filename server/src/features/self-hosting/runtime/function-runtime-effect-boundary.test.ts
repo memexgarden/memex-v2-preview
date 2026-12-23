@@ -138,6 +138,53 @@ describe("self-hosted function runtime Effect boundary", () => {
     }
   });
 
+  it("releases the nested read of an agent action when the caller disconnects", async () => {
+    const started = Promise.withResolvers<FunctionHandlerDeps>();
+    const interrupted = Promise.withResolvers<void>();
+    vi.stubEnv("AGENT_RUNTIME_INTERNAL_TOKEN", "test-agent-token");
+    vi.doMock("../../views/handlers/index.js", () => ({
+      getViewOptions: { demoAccess: "read" },
+      getView: (_input: unknown, deps: FunctionHandlerDeps) => {
+        started.resolve(deps);
+        return Effect.never.pipe(
+          Effect.onInterrupt(() => Effect.sync(() => interrupted.resolve())),
+        );
+      },
+    }));
+    const logger = new MemoryLoggerService();
+    const server = await startSelfHostedFunctionServer(logger);
+    const request = http.request(
+      server.baseUrl + "/api/v1/functions/execute-action",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-agent-service-token": "test-agent-token",
+          "x-memex-user-id": "user-1",
+        },
+      },
+    );
+    request.on("error", () => undefined);
+    try {
+      request.end(
+        JSON.stringify({ actionId: "views.get", input: { viewId: "view-1" } }),
+      );
+      const deps = await started.promise;
+      expect(deps.userId).toBe("user-1");
+      request.destroy();
+      await interrupted.promise;
+      await server.dispatched;
+      expect(deps.request.signal.aborted).toBe(true);
+      expect(logger.entries.filter((entry) => entry.level === "error")).toEqual(
+        [],
+      );
+    } finally {
+      request.destroy();
+      vi.doUnmock("../../views/handlers/index.js");
+      await server.close();
+    }
+  });
+
   it("does not log a server failure when the client disconnects during upload", async () => {
     const logger = new MemoryLoggerService();
     const server = await startSelfHostedFunctionServer(logger);
