@@ -517,7 +517,11 @@ function syncAndEmbedEffect(
           catch: (error) => error,
         });
 
+        // One stop fails many chunks with the same error, so report it once.
+        const reportedErrors = new Set<unknown>();
         for (const failure of failures) {
+          if (reportedErrors.has(failure.error)) continue;
+          reportedErrors.add(failure.error);
           deps.services.backendSentry.captureException(failure.error, {
             context: "content-embedding-generation",
             extras: {

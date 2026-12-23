@@ -7,6 +7,7 @@ import {
 import { request as requestHttps } from "node:https";
 import { isIP } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
+import { Effect, Semaphore } from "effect";
 import {
   ViewerProxyError,
   isSameSiteViewerUrl,
@@ -40,40 +41,10 @@ type UpstreamResponse = {
   body: Buffer;
 };
 
-class OriginRequestLimiter {
-  private activeCount = 0;
-  private readonly queue: Array<() => void> = [];
+const originPermits = new Map<string, Semaphore.Semaphore>();
 
-  constructor(private readonly maxConcurrentRequests: number) {}
-
-  async run<T>(operation: () => Promise<T>): Promise<T> {
-    await this.acquire();
-    try {
-      return await operation();
-    } finally {
-      this.release();
-    }
-  }
-
-  private async acquire(): Promise<void> {
-    if (this.activeCount < this.maxConcurrentRequests) {
-      this.activeCount += 1;
-      return;
-    }
-    await new Promise<void>((resolve) => this.queue.push(resolve));
-    this.activeCount += 1;
-  }
-
-  private release(): void {
-    this.activeCount = Math.max(0, this.activeCount - 1);
-    this.queue.shift()?.();
-  }
-}
-
-const originLimiters = new Map<string, OriginRequestLimiter>();
-
-function getOriginLimiter(url: URL): OriginRequestLimiter {
-  const existing = originLimiters.get(url.origin);
+function getOriginPermits(url: URL): Semaphore.Semaphore {
+  const existing = originPermits.get(url.origin);
   if (existing) {
     return existing;
   }
@@ -84,9 +55,9 @@ function getOriginLimiter(url: URL): OriginRequestLimiter {
     hostname.endsWith("mediawiki.org")
       ? WIKIMEDIA_MAX_CONCURRENT_REQUESTS
       : DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ORIGIN;
-  const limiter = new OriginRequestLimiter(maxConcurrentRequests);
-  originLimiters.set(url.origin, limiter);
-  return limiter;
+  const permits = Semaphore.makeUnsafe(maxConcurrentRequests);
+  originPermits.set(url.origin, permits);
+  return permits;
 }
 
 export function getRequestHeader(
@@ -143,8 +114,11 @@ function requestUpstreamHop(params: {
   method: "GET" | "HEAD";
   targetUrl: URL;
   addresses: LookupAddress[];
-}): Promise<UpstreamResponse> {
-  return new Promise((resolve, reject) => {
+}): Effect.Effect<UpstreamResponse, unknown> {
+  return Effect.callback((resume) => {
+    const resolve = (response: UpstreamResponse) =>
+      resume(Effect.succeed(response));
+    const reject = (error: unknown) => resume(Effect.fail(error));
     const address =
       params.addresses.find(({ family }) => family === 4) ??
       params.addresses[0];
@@ -246,53 +220,80 @@ function requestUpstreamHop(params: {
       );
     });
     upstreamRequest.end();
+
+    return Effect.sync(() => {
+      clearTimeout(timeout);
+      upstreamRequest.destroy();
+    });
   });
 }
 
-export async function fetchUpstream(params: {
+/**
+ * Interruption removes a queued request from its origin queue and closes an
+ * active upstream request.
+ */
+export function fetchUpstream(params: {
   request: IncomingMessage;
   method: "GET" | "HEAD";
   config: ViewerProxyOriginConfig;
   initialUrl: URL;
-}): Promise<{ response: UpstreamResponse; finalUrl: URL }> {
-  let currentUrl = params.initialUrl;
+}): Effect.Effect<{ response: UpstreamResponse; finalUrl: URL }, unknown> {
+  return Effect.gen(function* () {
+    let currentUrl = params.initialUrl;
 
-  for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
-    const addresses = await resolvePublicAddresses(currentUrl);
-    const response = await getOriginLimiter(currentUrl).run(() =>
-      requestUpstreamHop({
-        request: params.request,
-        method: params.method,
-        targetUrl: currentUrl,
-        addresses,
-      }),
-    );
-
-    if (response.statusCode < 300 || response.statusCode >= 400) {
-      return { response, finalUrl: currentUrl };
-    }
-
-    const location = response.headers.location;
-    if (!location) {
-      return { response, finalUrl: currentUrl };
-    }
-    currentUrl = parseViewerProxyUrl({
-      rawUrl: location,
-      config: params.config,
-      baseUrl: currentUrl.toString(),
-    });
-    if (
-      isDocumentNavigationRequest(params.request) &&
-      !isSameSiteViewerUrl(currentUrl, params.initialUrl)
+    for (
+      let redirectCount = 0;
+      redirectCount <= MAX_REDIRECTS;
+      redirectCount++
     ) {
-      throw new ViewerProxyError(
-        502,
-        "Viewer proxy blocked a cross-site redirect",
+      const targetUrl = currentUrl;
+      const addresses = yield* Effect.tryPromise({
+        try: () => resolvePublicAddresses(targetUrl),
+        catch: (error) => error,
+      });
+      const response = yield* getOriginPermits(targetUrl).withPermit(
+        requestUpstreamHop({
+          request: params.request,
+          method: params.method,
+          targetUrl,
+          addresses,
+        }),
       );
-    }
-  }
 
-  throw new ViewerProxyError(508, "Too many viewer proxy redirects");
+      if (response.statusCode < 300 || response.statusCode >= 400) {
+        return { response, finalUrl: targetUrl };
+      }
+
+      const location = response.headers.location;
+      if (!location) {
+        return { response, finalUrl: targetUrl };
+      }
+      currentUrl = yield* Effect.try({
+        try: () =>
+          parseViewerProxyUrl({
+            rawUrl: location,
+            config: params.config,
+            baseUrl: targetUrl.toString(),
+          }),
+        catch: (error) => error,
+      });
+      if (
+        isDocumentNavigationRequest(params.request) &&
+        !isSameSiteViewerUrl(currentUrl, params.initialUrl)
+      ) {
+        return yield* Effect.fail(
+          new ViewerProxyError(
+            502,
+            "Viewer proxy blocked a cross-site redirect",
+          ),
+        );
+      }
+    }
+
+    return yield* Effect.fail(
+      new ViewerProxyError(508, "Too many viewer proxy redirects"),
+    );
+  });
 }
 
 /**

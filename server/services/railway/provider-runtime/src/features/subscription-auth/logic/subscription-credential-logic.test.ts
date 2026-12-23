@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -127,7 +128,14 @@ function createLogic(
   }) => Promise<string> = async () =>
     claudeCredential("rotated", Date.now() + 10 * HOUR),
 ) {
-  const refresher = { refresh: vi.fn(refresh) };
+  const refresher = {
+    refresh: vi.fn((params: Parameters<typeof refresh>[0]) =>
+      Effect.tryPromise({
+        try: () => refresh(params),
+        catch: (error) => error,
+      }),
+    ),
+  };
   const logic = new SubscriptionCredentialLogic({
     storage: row as unknown as AiRuntimeStorageInterface,
     files,

@@ -111,6 +111,28 @@ describe("ReaderSidebarLogic copy", () => {
     expect(sidebar.copiedTexts).toEqual([REEL_TRANSCRIPT[0].text]);
   });
 
+  it("reports a section that cannot be formatted and tells the user", async () => {
+    const sidebar = await loadedYoutubeSidebar();
+    const toast = vi.spyOn(toastManager, "add");
+    const [first] = sidebar.logic.state.transcript ?? [];
+
+    await sidebar.logic.copyReaderContent("html", [
+      { ...first, text: undefined as never },
+    ]);
+
+    expect(sidebar.copiedTexts).toEqual([]);
+    expect(sidebar.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        options: { context: "reader-sidebar:copy-content" },
+      },
+    ]);
+    expect(toast).toHaveBeenCalledWith({
+      type: "error",
+      title: "Could not copy reader content",
+    });
+  });
+
   it("reports a failed copy and tells the user", async () => {
     const sidebar = await loadedYoutubeSidebar();
     const toast = vi.spyOn(toastManager, "add");

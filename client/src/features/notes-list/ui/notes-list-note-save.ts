@@ -6,9 +6,6 @@ import type {
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import type { NotesListOperationCore } from "./notes-list-operation-core";
 
-const attempt = <A>(run: () => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
-
 function getWritableSelectedSharedReferenceCacheKey(
   core: Pick<
     NotesListOperationCore,
@@ -28,6 +25,9 @@ function isSamePage(saved: ContentEntity, current: ContentEntity | null) {
   );
 }
 
+const submit = <A>(write: () => Promise<A>) =>
+  Effect.tryPromise({ try: write, catch: (error) => error });
+
 /**
  * Saves the content of the active editor as a new or edited note: as a
  * reply of an annotation, into the writable shared source, or as the
@@ -46,38 +46,25 @@ export function saveNotesListNote(
     | "getWritableSelectedSharedResourceId"
     | "getSelectedReferenceCacheKey"
     | "setEditMode"
+    | "sharedSourceSelection"
+    | "selectSource"
   >,
   props: {
     id?: string;
     onNewNoteId?: (noteId: AnnotationEntity["id"]) => void;
     saveAsPrivate?: boolean;
   },
-): Promise<AnnotationEntity["id"] | undefined> {
-  return Effect.runPromise(
-    Effect.suspend(() => {
-      const { contentEntityId } = core.getInputs();
-      const contentEntity = core.resolveContentEntity(contentEntityId);
-      return contentEntity
-        ? saveNoteOfContent({ core, props, contentEntityId, contentEntity })
-        : Effect.fail(new Error("No content data found"));
-    }),
-  );
-}
+): Effect.Effect<AnnotationEntity["id"] | undefined, unknown> {
+  const submittedContentId = core.getInputs().contentEntityId;
+  const choiceAtSubmit = core.sharedSourceSelection.readerChoice;
+  const contentEntity = core.resolveContentEntity(submittedContentId);
+  if (!contentEntity) {
+    return Effect.fail(new Error("No content data found"));
+  }
 
-function saveNoteOfContent({
-  core,
-  props,
-  contentEntityId,
-  contentEntity,
-}: {
-  core: Parameters<typeof saveNotesListNote>[0];
-  props: Parameters<typeof saveNotesListNote>[1];
-  contentEntityId: ReturnType<
-    NotesListOperationCore["getInputs"]
-  >["contentEntityId"];
-  contentEntity: ContentEntity;
-}): Effect.Effect<AnnotationEntity["id"] | undefined, unknown> {
   return Effect.gen(function* () {
+    const signal = core.getSignal();
+
     const exists =
       (contentEntity as ContentEntity & { unsaved?: boolean }).unsaved ===
       false;
@@ -128,7 +115,7 @@ function saveNoteOfContent({
       core.setEditMode(props.id, "view");
       existingId = core.deps.globalLogic.state.contentEntities?.[props.id]?.id;
     } else {
-      noteId = yield* attempt(() =>
+      noteId = yield* submit(() =>
         core.deps.globalLogic.generateContentId("annotation"),
       );
       props.onNewNoteId?.(noteId);
@@ -148,42 +135,75 @@ function saveNoteOfContent({
       activeEditorId?.clearContent();
     }
 
-    const privacy = props.saveAsPrivate === true ? { private: true } : {};
-    const isReply = contentEntity.type === "annotation";
-    const isShared =
-      sharedResourceIdForSave != null || referenceCacheKeyForSave != null;
-    const options = isReply
-      ? {
-          referenceCacheKey: referenceCacheKeyForSave,
-          skipAutoSourceReference: true,
-          ...privacy,
-        }
-      : isShared
-        ? {
+    const isAnnotationReply = contentEntity.type === "annotation";
+
+    if (isAnnotationReply) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
+      yield* submit(() =>
+        core.deps.globalLogic.saveNoteToPage(
+          content,
+          contentEntity.id,
+          noteId,
+          !!existingId,
+          {
+            referenceCacheKey: referenceCacheKeyForSave,
+            skipAutoSourceReference: true,
+            ...(props.saveAsPrivate === true ? { private: true } : {}),
+          },
+        ),
+      );
+    } else if (
+      sharedResourceIdForSave != null ||
+      referenceCacheKeyForSave != null
+    ) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
+      yield* submit(() =>
+        core.deps.globalLogic.saveNoteToPage(
+          content,
+          contentEntity.id,
+          noteId,
+          !!existingId,
+          {
             sharedResourceId: sharedResourceIdForSave,
             referenceCacheKey: referenceCacheKeyForSave,
-            ...privacy,
-          }
-        : props.saveAsPrivate === true
-          ? privacy
-          : undefined;
-    yield* attempt(() =>
+            ...(props.saveAsPrivate === true ? { private: true } : {}),
+          },
+        ),
+      );
+    } else {
       // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
-      core.deps.globalLogic.saveNoteToPage(
-        content,
-        contentEntity.id,
-        noteId,
-        !!existingId,
-        options,
-      ),
-    );
-    if (core.getSignal().aborted) return noteId;
+      yield* submit(() =>
+        core.deps.globalLogic.saveNoteToPage(
+          content,
+          contentEntity.id,
+          noteId,
+          !!existingId,
+          props.saveAsPrivate === true ? { private: true } : undefined,
+        ),
+      );
+    }
+    // The reader can open other content or restart the list while the save runs.
+    if (signal.aborted) return noteId;
     const currentId = core.getInputs().contentEntityId;
-    if (currentId !== contentEntityId) {
+    if (currentId !== submittedContentId) {
       const current = core.resolveContentEntity(currentId);
       if (!isSamePage(contentEntity, current)) return noteId;
       // The first save can give the page a new ID, which resets the selection.
-      if (sharedResourceIdForSave != null) {
+      const { readerChoice } = core.sharedSourceSelection;
+      if (
+        readerChoice !== choiceAtSubmit &&
+        readerChoice?.contentEntityId === submittedContentId
+      ) {
+        // The load shows its own error, and the saved note does not wait for it.
+        yield* Effect.forkDetach(
+          Effect.promise(() => core.selectSource(readerChoice.source)),
+          { startImmediately: true },
+        );
+        if (signal.aborted) return noteId;
+      } else if (
+        sharedResourceIdForSave != null &&
+        readerChoice?.contentEntityId !== currentId
+      ) {
         core.setState({
           selectedSource: {
             type: "sharedResource",

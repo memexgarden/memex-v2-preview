@@ -1852,9 +1852,18 @@
       }
     },
     "twitter-video-summary": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/",
-      "note": "planned — see testing/e2e/coverage-plan"
+      "workflows": {
+        "summarise-x-video": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+          "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "video-button-logo-failure": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+          "note": "scenario extension/signed-in/twitter/video-button-logo-failure.e2e.ts is written and marked fail (product bug: X removes the Memex in-page UI from its signed-out pages); it passed with an extension copy that starts after X has taken over the page"
+        }
+      }
     },
     "ui-environment": {
       "status": "not-applicable",
