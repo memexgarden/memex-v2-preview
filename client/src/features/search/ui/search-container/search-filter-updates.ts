@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
@@ -20,6 +21,7 @@ import { getInitialSharedSearchState } from "../../utils/search-shared-definitio
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
 import { getDefaultDashboardExcludedContentTypes } from "../../utils/search-initial-filter-state";
 import { DEFAULT_TAG_FILTER_MATCH_MODE } from "./tag-filter-match-mode";
+import { runSearch } from "./run-search";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 
 /** What the filter updates read and change in the SearchLogic. */
@@ -78,17 +80,23 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
     }, TIME_RANGE_SEARCH_DEBOUNCE_MS);
   };
 
-  const runLatestFilterSidebarSearchAfterUiPaint = async (
-    runSearch: () => Promise<void>,
-  ): Promise<void> => {
-    const signal = sidebarSearchRequest.start();
-    await waitForNextPaint(signal);
-    if (signal.aborted) {
-      return;
-    }
-
-    await runSearch();
-  };
+  const runLatestFilterSidebarSearchAfterUiPaint = (
+    search: () => Promise<void>,
+  ): Promise<void> =>
+    runSearch(
+      Effect.suspend(() => {
+        const signal = sidebarSearchRequest.start();
+        return Effect.promise(() => waitForNextPaint(signal)).pipe(
+          Effect.flatMap(() =>
+            signal.aborted
+              ? Effect.void
+              : Effect.tryPromise({ try: search, catch: (error) => error }),
+          ),
+        );
+      }),
+      ctx.getSignal(),
+      undefined,
+    );
 
   const applySearchFilterStateUpdates = (
     updates: SearchFilterCommitStateUpdates,

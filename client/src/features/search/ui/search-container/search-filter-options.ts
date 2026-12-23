@@ -74,47 +74,53 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
   };
 
   /**
-   * Reads one page of options and applies it. Returns the failure of a read
-   * that is still the newest of its filter. A superseded read applies and
-   * reports nothing.
+   * Reads one page of options and applies it. It fails only while the read is
+   * the newest of its filter: a superseded read applies and reports nothing.
    */
-  const readFilterOptions = async <Page>({
+  const readFilterOptions = <Page>({
     name,
     signal,
     read,
     apply,
+    onFailure,
   }: {
     name: string;
     signal: AbortSignal;
     read: () => Promise<Page>;
     apply: (page: Page) => void;
-  }): Promise<{ error: unknown } | null> => {
-    const outcome = await runTask({
+    onFailure: () => void;
+  }): Effect.Effect<void, unknown> =>
+    Effect.tryPromise({ try: read, catch: (error) => error }).pipe(
+      Effect.flatMap((page) =>
+        signal.aborted
+          ? Effect.interrupt
+          : Effect.try({ try: () => apply(page), catch: (error) => error }),
+      ),
+      Effect.catch((error) => {
+        if (signal.aborted) {
+          return Effect.interrupt;
+        }
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: { context: `${name}-load-failed`, errorClass: "yellow" },
+        });
+        onFailure();
+        return Effect.fail(error);
+      }),
+    );
+
+  /** Runs a load that has no task state. The load shows its own failure. */
+  const runLoad = async (
+    name: string,
+    load: Effect.Effect<void, unknown>,
+  ): Promise<void> => {
+    await runTask({
       name,
-      signal,
+      task: () => load,
       deps: ctx.deps,
-      task: () =>
-        Effect.tryPromise({ try: read, catch: (error) => error }).pipe(
-          Effect.flatMap((page) =>
-            signal.aborted ? Effect.interrupt : Effect.sync(() => apply(page)),
-          ),
-        ),
+      signal: ctx.getSignal(),
     });
-    if (
-      signal.aborted ||
-      outcome.kind === "success" ||
-      outcome.kind === "interrupted"
-    ) {
-      return null;
-    }
-    const error =
-      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: { context: `${name}-load-failed`, errorClass: "yellow" },
-    });
-    return { error };
   };
 
   const getSelectedNamedEntityFilterOptions = (): NamedEntityFilterOption[] => {
@@ -182,55 +188,64 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
     return length > 0 && length < NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH;
   };
 
-  /** Loads the options for the text that the filter shows. */
-  const loadNamedEntityFilterOptions = async ({
-    append = false,
-  } = {}): Promise<void> => {
-    if (ctx.getSignal().aborted || ctx.getInputs().sharedSearchScope) {
-      return;
-    }
-    const { search } = ctx.deps.bgModules;
-    if (typeof search.getNamedEntityFilterOptions !== "function") {
-      return;
-    }
+  /** Reads the options for the text that the filter shows. */
+  const readNamedEntityFilterOptions = ({ append = false } = {}): Effect.Effect<
+    void,
+    unknown
+  > =>
+    Effect.suspend(() => {
+      const { search } = ctx.deps.bgModules;
+      if (
+        ctx.getSignal().aborted ||
+        ctx.getInputs().sharedSearchScope ||
+        typeof search.getNamedEntityFilterOptions !== "function"
+      ) {
+        return Effect.void;
+      }
 
-    cancelNamedEntityRead();
-    const signal = namedEntityRequest.start();
-    const cursor = append ? ctx.getState().namedEntityFilterCursor : undefined;
-    const failure = await readFilterOptions({
-      name: "search-named-entity-filter-options",
-      signal,
-      read: () =>
-        search.getNamedEntityFilterOptions(
-          { query: getNamedEntityQuery(), limit: 50, cursor },
-          { signal },
-        ),
-      apply: (page) => {
-        ctx.runtime.hasLoadedNamedEntityFilterOptions = true;
-        ctx.setState({
-          namedEntityFilterOptions: append
-            ? mergeNamedEntityFilterOptions([
-                ...ctx.getState().namedEntityFilterOptions,
-                ...page.options,
-              ])
-            : mergeSelectedNamedEntityFilterOptions(page.options),
-          namedEntityFilterHasMore: page.hasMore,
-          namedEntityFilterCursor: page.nextCursor,
-        });
-      },
+      cancelNamedEntityRead();
+      const signal = namedEntityRequest.start();
+      const cursor = append
+        ? ctx.getState().namedEntityFilterCursor
+        : undefined;
+      return readFilterOptions({
+        name: "search-named-entity-filter-options",
+        signal,
+        read: () =>
+          search.getNamedEntityFilterOptions(
+            { query: getNamedEntityQuery(), limit: 50, cursor },
+            { signal },
+          ),
+        apply: (page) => {
+          ctx.runtime.hasLoadedNamedEntityFilterOptions = true;
+          ctx.setState({
+            namedEntityFilterOptions: append
+              ? mergeNamedEntityFilterOptions([
+                  ...ctx.getState().namedEntityFilterOptions,
+                  ...page.options,
+                ])
+              : mergeSelectedNamedEntityFilterOptions(page.options),
+            namedEntityFilterHasMore: page.hasMore,
+            namedEntityFilterCursor: page.nextCursor,
+          });
+        },
+        onFailure: () => {
+          // The task state shows the failure of a next page.
+          if (append) return;
+          ctx.getInputs().events.emitDetached({
+            type: "showError",
+            errorCategory: "yellow",
+            message: "Could not load named entities",
+          });
+        },
+      });
     });
-    if (failure == null || signal.aborted) {
-      return;
-    }
-    if (append) {
-      throw failure.error;
-    }
-    ctx.getInputs().events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not load named entities",
-    });
-  };
+
+  const loadNamedEntityFilterOptions = (): Promise<void> =>
+    runLoad(
+      "search-named-entity-filter-options",
+      readNamedEntityFilterOptions(),
+    );
 
   const mergeNamedEntityFilterOptions = (
     options: NamedEntityFilterOption[],
@@ -239,56 +254,57 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
   };
 
   /** Loads the domains for the text that the filter shows. */
-  const loadWebDomainFilterOptions = async ({
-    append = false,
-  } = {}): Promise<void> => {
-    if (ctx.getSignal().aborted || ctx.getInputs().sharedSearchScope) {
-      return;
-    }
-    ctx.runtime.hasStartedDomainFilterLoad = true;
-    cancelDomainRead();
-    const signal = domainRequest.start();
-    const { domainFilterOptions, domainFilterQuery } = ctx.getState();
-    ctx.setState({
-      domainFiltersLoadState: "running",
-      domainFiltersLoadError: null,
-    });
-    const failure = await readFilterOptions({
-      name: "search-domain-filter-options",
-      signal,
-      read: () =>
-        ctx.deps.bgModules.search.getWebDomainFilterOptions(
-          {
-            query: domainFilterQuery.trim(),
-            limit: DOMAIN_FILTER_PAGE_SIZE + 1,
-            offset: append ? domainFilterOptions.length : 0,
-          },
-          { signal },
-        ),
-      apply: (options) => {
-        const page = options.slice(0, DOMAIN_FILTER_PAGE_SIZE);
+  const loadWebDomainFilterOptions = ({ append = false } = {}): Promise<void> =>
+    runLoad(
+      "search-domain-filter-options",
+      Effect.suspend(() => {
+        if (ctx.getSignal().aborted || ctx.getInputs().sharedSearchScope) {
+          return Effect.void;
+        }
+        ctx.runtime.hasStartedDomainFilterLoad = true;
+        cancelDomainRead();
+        const signal = domainRequest.start();
+        const { domainFilterOptions, domainFilterQuery } = ctx.getState();
         ctx.setState({
-          domainFilterOptions: append
-            ? [...ctx.getState().domainFilterOptions, ...page]
-            : page,
-          domainFilterHasMore: options.length > DOMAIN_FILTER_PAGE_SIZE,
-          domainFiltersLoadState: "success",
+          domainFiltersLoadState: "running",
+          domainFiltersLoadError: null,
         });
-      },
-    });
-    if (failure == null || signal.aborted) {
-      return;
-    }
-    ctx.setState({
-      domainFiltersLoadState: "error",
-      domainFiltersLoadError: "Could not load domains",
-    });
-    ctx.getInputs().events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message: "Could not load domains",
-    });
-  };
+        return readFilterOptions({
+          name: "search-domain-filter-options",
+          signal,
+          read: () =>
+            ctx.deps.bgModules.search.getWebDomainFilterOptions(
+              {
+                query: domainFilterQuery.trim(),
+                limit: DOMAIN_FILTER_PAGE_SIZE + 1,
+                offset: append ? domainFilterOptions.length : 0,
+              },
+              { signal },
+            ),
+          apply: (options) => {
+            const page = options.slice(0, DOMAIN_FILTER_PAGE_SIZE);
+            ctx.setState({
+              domainFilterOptions: append
+                ? [...ctx.getState().domainFilterOptions, ...page]
+                : page,
+              domainFilterHasMore: options.length > DOMAIN_FILTER_PAGE_SIZE,
+              domainFiltersLoadState: "success",
+            });
+          },
+          onFailure: () => {
+            ctx.setState({
+              domainFiltersLoadState: "error",
+              domainFiltersLoadError: "Could not load domains",
+            });
+            ctx.getInputs().events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message: "Could not load domains",
+            });
+          },
+        });
+      }),
+    );
 
   const loadMoreDomainFilters = async (): Promise<void> => {
     if (
@@ -399,7 +415,7 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
     }
 
     await ctx.executeTask("loadMoreNamedEntityFilters", () =>
-      loadNamedEntityFilterOptions({ append: true }),
+      readNamedEntityFilterOptions({ append: true }),
     );
   };
 
