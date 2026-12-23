@@ -33,7 +33,9 @@ export function getChargedMcpToolCall(
     const args = request.params?.arguments ?? {};
     const requiredScope = getRunScope(toolName, args);
     // Buying credits must work when the balance is empty.
-    if (requiredScope && getMemexActionPath(args) !== "billing.checkout") {
+    const isCheckout =
+      toolName === "write" && getMemexActionPath(args) === "billing.checkout";
+    if (requiredScope && !isCheckout) {
       return { toolName, requiredScope };
     }
   }

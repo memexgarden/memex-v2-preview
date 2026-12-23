@@ -41,6 +41,7 @@
         "./features/core/database/types": "./src/features/core/database/types.ts",
         "./features/core/utils/ai-connection-errors": "./src/features/core/utils/ai-connection-errors.ts",
         "./features/core/errors/diagnostics": "./src/features/core/errors/diagnostics.ts",
+        "./features/core/utils/boundary-effect": "./src/features/core/utils/boundary-effect.ts",
         "./features/core/utils/read-only-demo-error": "./src/features/core/utils/read-only-demo-error.ts",
         "./features/core/utils/read-only-demo-error.ts": "./src/features/core/utils/read-only-demo-error.ts",
         "./features/core/errors/types": "./src/features/core/errors/types.ts",

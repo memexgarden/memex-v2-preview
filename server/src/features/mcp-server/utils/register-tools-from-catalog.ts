@@ -135,7 +135,7 @@ function getActionTreeView(
 
 function buildActionResponse(
   action: MemexActionDefinition,
-  result: Awaited<ReturnType<typeof MCP_BACKEND_TARGET.executeAction>>,
+  result: Effect.Success<ReturnType<typeof MCP_BACKEND_TARGET.executeAction>>,
   context: McpRuntimeContext,
 ): McpToolResponse {
   if (result.status !== "completed") {
@@ -197,14 +197,10 @@ function callTool(
     }
 
     const { action, input } = call;
-    const result = yield* Effect.tryPromise({
-      try: () =>
-        MCP_BACKEND_TARGET.executeAction(
-          { toolName, actionId: action.id, input, surface: view.surface },
-          context,
-        ),
-      catch: (error) => error,
-    }).pipe(
+    const result = yield* MCP_BACKEND_TARGET.executeAction(
+      { toolName, actionId: action.id, input, surface: view.surface },
+      context,
+    ).pipe(
       Effect.catch((error) =>
         error instanceof MemexActionInputError || !isInputErrorStatus(error)
           ? Effect.fail(error)

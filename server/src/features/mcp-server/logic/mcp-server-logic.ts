@@ -198,26 +198,11 @@ function chargeMcpApiRequestEffect(params: {
   });
 }
 
-function chargeMcpApiRequest(params: {
-  deps: FunctionHandlerDeps;
-  userId: string;
-  parsedBody: unknown;
-  authType?: "session" | "oauth" | "apiKey" | "runtime";
-  grantedScopes?: string[] | null;
-}): Promise<Response | null> {
-  return runBoundaryEffect(chargeMcpApiRequestEffect(params));
-}
-
-async function executeMcpServer(
-  payload: unknown,
+/** Answers every request that is not for the MCP resource itself. */
+function routeAuthorizationRequest(
+  request: Request,
   deps: FunctionHandlerDeps,
-): Promise<Response> {
-  const { request } = deps;
-
-  if (!request) {
-    throw new Error("Missing request object");
-  }
-
+): Response | Promise<Response> | undefined {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204 });
   }
@@ -289,103 +274,150 @@ async function executeMcpServer(
     return handleTokenRevocation(request, deps);
   }
 
-  if (!isMcpResourceRequest(request)) {
-    return new Response("Not Found", { status: 404 });
-  }
+  return isMcpResourceRequest(request)
+    ? undefined
+    : new Response("Not Found", { status: 404 });
+}
 
-  const authContext = buildMcpAuthContext(request);
-  const authentication = await ensureAuthenticatedMcpUser(
-    request,
-    deps,
-    authContext,
-  );
-  if (authentication instanceof Response) {
-    return authentication;
-  }
-  // MCP authenticates here instead of using the function dispatcher's session.
-  assertUserCanWrite(authentication.userId);
-  const sourceProtocolVersion = resolveSourceProtocolVersion(
-    request,
-    authentication.authType,
-  );
-  if (sourceProtocolVersion instanceof Response) {
-    return sourceProtocolVersion;
-  }
+function executeMcpServer(
+  payload: unknown,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<Response, unknown> {
+  return Effect.gen(function* () {
+    const { request } = deps;
+    if (!request) {
+      return yield* Effect.fail(new Error("Missing request object"));
+    }
+    const routed = yield* Effect.tryPromise({
+      try: async () => routeAuthorizationRequest(request, deps),
+      catch: (error) => error,
+    });
+    if (routed) {
+      return routed;
+    }
 
-  const userDeps: FunctionHandlerDeps = {
-    ...deps,
-    userId: authentication.userId,
-    invokeRegisteredFunction: deps.invokeRegisteredFunction
-      ? (name, input, options) =>
-          deps.invokeRegisteredFunction!(name, input, {
-            ...options,
-            userId: options?.userId ?? authentication.userId,
-          })
-      : undefined,
-  };
+    const authentication = yield* Effect.tryPromise({
+      try: () =>
+        ensureAuthenticatedMcpUser(request, deps, buildMcpAuthContext(request)),
+      catch: (error) => error,
+    });
+    if (authentication instanceof Response) {
+      return authentication;
+    }
+    // MCP authenticates here instead of using the function dispatcher's session.
+    yield* Effect.try({
+      try: () => assertUserCanWrite(authentication.userId),
+      catch: (error) => error,
+    });
+    const sourceProtocolVersion = resolveSourceProtocolVersion(
+      request,
+      authentication.authType,
+    );
+    if (sourceProtocolVersion instanceof Response) {
+      return sourceProtocolVersion;
+    }
 
-  const server = new McpServer(MEMEX_MCP_SERVER_INFO, {
-    instructions: MEMEX_MCP_SERVER_INSTRUCTIONS,
-  });
-
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-
-  await runBoundaryEffect(
-    registerMcpToolsFromCatalog(server, {
+    const userDeps: FunctionHandlerDeps = {
+      ...deps,
+      userId: authentication.userId,
+      invokeRegisteredFunction: deps.invokeRegisteredFunction
+        ? (name, input, options) =>
+            deps.invokeRegisteredFunction!(name, input, {
+              ...options,
+              userId: options?.userId ?? authentication.userId,
+            })
+        : undefined,
+    };
+    const server = new McpServer(MEMEX_MCP_SERVER_INFO, {
+      instructions: MEMEX_MCP_SERVER_INSTRUCTIONS,
+    });
+    const access = {
       userDeps,
       enforceScopes:
         authentication.authType === "oauth" ||
         authentication.authType === "runtime",
       grantedScopes: authentication.grantedScopes ?? undefined,
       authType: authentication.authType,
+    };
+    yield* registerMcpToolsFromCatalog(server, {
+      ...access,
       oauthClientId: authentication.clientId,
       runtimeExecutionId: authentication.runtimeExecutionId,
       sourceProtocolVersion,
-    }),
-  );
-  registerMemexApp(server, {
-    userDeps,
-    enforceScopes:
-      authentication.authType === "oauth" ||
-      authentication.authType === "runtime",
-    grantedScopes: authentication.grantedScopes ?? undefined,
-    authType: authentication.authType,
-  });
+    });
+    registerMemexApp(server, access);
 
-  try {
-    let parsedBody: unknown = payload;
-
-    if (request.method === "POST") {
-      parsedBody = await request
-        .json()
-        .catch(() => (typeof payload === "object" ? payload : {}));
-    }
-
-    const creditError = await chargeMcpApiRequest({
-      deps: userDeps,
+    return yield* answerMcpRequest({
+      payload,
+      request,
+      server,
+      userDeps,
       userId: authentication.userId,
-      parsedBody,
       authType: authentication.authType,
       grantedScopes: authentication.grantedScopes,
+    });
+  });
+}
+
+function answerMcpRequest(params: {
+  payload: unknown;
+  request: Request;
+  server: McpServer;
+  userDeps: FunctionHandlerDeps;
+  userId: string;
+  authType: "session" | "oauth" | "apiKey" | "runtime";
+  grantedScopes?: string[] | null;
+}): Effect.Effect<Response> {
+  const { payload, request, server, userDeps } = params;
+  return Effect.gen(function* () {
+    const parsedBody =
+      request.method === "POST"
+        ? yield* Effect.tryPromise({
+            try: (): Promise<unknown> => request.json(),
+            catch: (error) => error,
+          }).pipe(
+            Effect.catch(() =>
+              Effect.succeed(typeof payload === "object" ? payload : {}),
+            ),
+          )
+        : payload;
+
+    const creditError = yield* chargeMcpApiRequestEffect({
+      deps: userDeps,
+      userId: params.userId,
+      parsedBody,
+      authType: params.authType,
+      grantedScopes: params.grantedScopes,
     });
     if (creditError) {
       return creditError;
     }
 
-    await server.connect(transport);
-    return await transport.handleRequest(request, {
-      parsedBody,
+    return yield* Effect.tryPromise({
+      try: async () => {
+        const transport = new WebStandardStreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
+          enableJsonResponse: true,
+        });
+        await server.connect(transport);
+        return transport.handleRequest(request, { parsedBody });
+      },
+      catch: (error) => error,
     });
-  } catch (error) {
-    userDeps.services.logger.error("MCP request failed", { error });
-    return new Response(JSON.stringify({ error: "Internal Server Error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        userDeps.services.logger.error("MCP request failed", { error });
+        return new Response(
+          JSON.stringify({ error: "Internal Server Error" }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }),
+    ),
+  );
 }
 
 /** Keeps HTTP handler composition thin while owning the MCP request workflow. */
@@ -398,5 +430,5 @@ export class McpServerLogic extends Logic<
   }
 
   execute = (payload: unknown): Promise<Response> =>
-    executeMcpServer(payload, this.deps);
+    runBoundaryEffect(executeMcpServer(payload, this.deps));
 }

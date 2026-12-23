@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { MEMEX_ACTION_CATALOG } from "./agent-action-catalog";
 import { requireMemexActionInput } from "./agent-action-tree";
 import type {
@@ -24,7 +25,6 @@ export type MemexActionExecutorRegistry<TContext, TOutput> = Readonly<
 
 export interface CompiledMemexMcpTarget<TContext, TOutput> {
   target: string;
-  /** The actions that this target can execute. */
   actions: readonly MemexActionDefinition[];
   executeAction: (
     request: ExecuteMemexActionInput & {
@@ -32,7 +32,7 @@ export interface CompiledMemexMcpTarget<TContext, TOutput> {
       surface: MemexActionSurface;
     },
     context: TContext,
-  ) => Promise<TOutput>;
+  ) => Effect.Effect<TOutput, unknown>;
 }
 
 export interface CompileMemexMcpTargetInput<TContext, TOutput> {
@@ -95,29 +95,40 @@ export function compileMemexMcpTarget<TContext, TOutput>(
     actions: Object.freeze(
       [...executorById.values()].map(({ action }) => action),
     ),
-    executeAction: async (
+    executeAction: Effect.fnUntraced(function* (
       request: ExecuteMemexActionInput & {
         toolName: MemexMcpToolName;
         surface: MemexActionSurface;
       },
       context: TContext,
-    ) => {
+    ) {
       const compiled = executorById.get(request.actionId);
       if (!compiled) {
-        throw new Error(
-          `Memex action ${request.actionId} has no executor for target ${target}`,
+        return yield* Effect.fail(
+          new Error(
+            `Memex action ${request.actionId} has no executor for target ${target}`,
+          ),
         );
       }
       const { action, execute } = compiled;
       const requiredTool = action.api.mcpToolName;
       if (request.toolName !== requiredTool) {
-        throw new Error(
-          `${action.id} runs through the ${requiredTool} tool, not ${request.toolName}. Call ${requiredTool} with the same path and input.`,
+        return yield* Effect.fail(
+          new Error(
+            `${action.id} runs through the ${requiredTool} tool, not ${request.toolName}. Call ${requiredTool} with the same path and input.`,
+          ),
         );
       }
-      requireMemexActionInput(action, request.input, request.surface);
+      yield* Effect.try({
+        try: () =>
+          requireMemexActionInput(action, request.input, request.surface),
+        catch: (error) => error,
+      });
 
-      return execute({ action, input: request.input, context });
-    },
+      return yield* Effect.tryPromise({
+        try: async () => execute({ action, input: request.input, context }),
+        catch: (error) => error,
+      });
+    }),
   });
 }

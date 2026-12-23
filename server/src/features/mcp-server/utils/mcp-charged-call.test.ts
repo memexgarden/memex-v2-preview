@@ -18,10 +18,15 @@ describe("getChargedMcpToolCall", () => {
         call("write", { path: " tags.create ", input: {} }),
       ),
     ).toEqual({ toolName: "write", requiredScope: "api:write" });
-    expect(getChargedMcpToolCall(call("open_memex"))).toEqual({
-      toolName: "open_memex",
-      requiredScope: "api:read",
-    });
+    // An app tool ignores the path, so the path cannot make it free.
+    for (const args of [undefined, { path: "billing.checkout" }]) {
+      expect(
+        getChargedMcpToolCall(call("search_memex_mentions", args)),
+      ).toEqual({
+        toolName: "search_memex_mentions",
+        requiredScope: "api:read",
+      });
+    }
   });
 
   it.each([
