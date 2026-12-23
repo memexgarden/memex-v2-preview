@@ -300,7 +300,7 @@ export const OAuthConnectorConsent: FC<{
         className="w-full max-w-xs animate-in fade-in zoom-in-98 slide-in-from-bottom-3 duration-300 ease-out fill-mode-both motion-reduce:animate-none"
       >
         <CardHeader className="justify-items-center text-center">
-          <div className="mb-2.5 flex items-center justify-center gap-4 pt-4 text-foreground">
+          <div className="mb-2.5 flex items-center justify-center gap-4 pt-4">
             <Icon
               icon={providerIcon.icon}
               originalImage={providerIcon.originalImage}
