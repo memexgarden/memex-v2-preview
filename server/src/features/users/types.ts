@@ -10,6 +10,7 @@ import type { XProfileSetupLogic } from "./logic/x-profile-setup-logic";
 export type UsersAccountLogic = Pick<
   UsersLogic,
   | "getUser"
+  | "getUserEffect"
   | "getUserByEmail"
   | "updateUser"
   | "getEntitlement"
