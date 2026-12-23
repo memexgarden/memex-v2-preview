@@ -77,7 +77,16 @@ it.each([
 ])(
   "starts no step of a $title when the caller leaves during sign-in",
   async ({ actionId, input }) => {
-    const { requests, send, sendAndLeaveDuring, toRequest } = await setup();
+    const { backend, user, requests, send, sendAndLeaveDuring, toRequest } =
+      await setup();
+    // The shared link actions are in a private beta.
+    await backend.db.query(
+      `update public.user_profiles
+        set beta_channel = true,
+            settings = jsonb_set(settings, '{featureFlags}', '{"sharingViews":true}')
+      where id = $1`,
+      [user.id],
+    );
     const read = toRequest(toolCall("read_action", actionId, input));
 
     const complete = async () => {
