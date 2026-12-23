@@ -1,5 +1,6 @@
 // The video information, the captions and the channel are captured answers of
 // the YouTube provider.
+import { Effect } from "effect";
 import {
   createRecordedDeps,
   type RecordedCall,
@@ -30,7 +31,8 @@ export function createYoutubeTranscriptWorld(
   const world = createRecordedDeps({
     events,
     answers: {
-      "storage.contentBodies.hydrateBodies": (body: unknown) => body,
+      "storage.contentBodies.hydrateBodiesEffect": (body: unknown) =>
+        Effect.succeed(body),
       "storage.pageInteractions.getYoutubeTranscriptByExternalId": null,
       "storage.youtube.hasImageAsset": false,
       "storage.youtube.uploadImageAsset": undefined,

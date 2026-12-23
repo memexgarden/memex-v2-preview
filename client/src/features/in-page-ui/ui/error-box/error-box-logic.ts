@@ -34,6 +34,7 @@ type ErrorBoxLogicInputs = Omit<
   | "globalState"
   | "events"
 > & {
+  onListening?: (signal: AbortSignal) => void;
   /** Replaces the help desk, which needs the user's account. */
   onOpenHelpDesk?: () => void;
   readHelpDeskToken: () => string | null | undefined;
@@ -103,6 +104,7 @@ export class ErrorBoxLogic extends Logic<
       }
     });
 
+    this.currentInputs.onListening?.(this.signal);
     this.addKeyboardListeners();
   }
 

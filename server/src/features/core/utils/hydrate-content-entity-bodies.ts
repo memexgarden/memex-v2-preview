@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   type ContentBodyHydrationOptions,
   isContentBodyRef,
@@ -5,28 +6,43 @@ import {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeWebContentEntities } from "@app/common/features/core/utils/content/normalize-web-content-entity";
 import type { BackendStorageModules } from "../types";
+import { runBoundaryEffect } from "./boundary-effect";
 
 // Loads the requested stored bodies into entities read through page
 // interactions storage. Web entities then get `full_text` derived from the
 // loaded HTML, as the storage read derived it while HTML was inline; their
 // `html` stays only with `keepHtml`.
-export async function hydrateContentEntityBodies<
+export function hydrateContentEntityBodiesEffect<
   T extends ContentEntity,
 >(params: {
   contentBodies: BackendStorageModules["contentBodies"];
   entities: T[];
   bodies: ContentBodyHydrationOptions;
   keepHtml?: boolean;
+}): Effect.Effect<T[], unknown> {
+  return Effect.gen(function* () {
+    const hydrated = yield* params.contentBodies.hydrateManyBodies(
+      params.entities as Array<T & Record<string, unknown>>,
+      params.bodies,
+    );
+    if (!params.bodies.html) return hydrated;
+    return yield* Effect.try({
+      try: () =>
+        normalizeWebContentEntities(hydrated, {
+          includeHtml: params.keepHtml,
+        }),
+      catch: (cause) => cause,
+    });
+  });
+}
+
+export function hydrateContentEntityBodies<T extends ContentEntity>(params: {
+  contentBodies: BackendStorageModules["contentBodies"];
+  entities: T[];
+  bodies: ContentBodyHydrationOptions;
+  keepHtml?: boolean;
 }): Promise<T[]> {
-  const hydrated = await params.contentBodies.hydrateManyBodies(
-    params.entities as Array<T & Record<string, unknown>>,
-    params.bodies,
-  );
-  return params.bodies.html
-    ? normalizeWebContentEntities(hydrated, {
-        includeHtml: params.keepHtml,
-      })
-    : hydrated;
+  return runBoundaryEffect(hydrateContentEntityBodiesEffect(params));
 }
 
 function hasUnloadedTranscript(entity: object): boolean {
