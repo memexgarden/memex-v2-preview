@@ -47,6 +47,7 @@ export class ViewReadAccessLogic extends Logic<
   async resolveViewAccessById(
     userId: string | null,
     viewId?: string,
+    signal?: AbortSignal,
   ): Promise<ViewAccess> {
     if (!viewId) {
       throw new Error("View identifier is required");
@@ -54,6 +55,7 @@ export class ViewReadAccessLogic extends Logic<
 
     const view = await requireViewsStorage(this.deps.storage.views).getViewById(
       viewId,
+      signal,
     );
     if (!view) {
       throw new Error("View not found");
@@ -70,7 +72,7 @@ export class ViewReadAccessLogic extends Logic<
     if (!userId) {
       const publicSharedResource = await requireViewsStorage(
         this.deps.storage.views,
-      ).getPublicSharedResourceByViewId(view.id);
+      ).getPublicSharedResourceByViewId(view.id, signal);
       if (publicSharedResource) {
         return {
           view: viewRowToEntity(view),
@@ -85,10 +87,13 @@ export class ViewReadAccessLogic extends Logic<
     const granteeUserId = requireUserId(userId);
     const grant = await requireViewsStorage(
       this.deps.storage.views,
-    ).getActiveGrantForView({
-      viewId: view.id,
-      userId: granteeUserId,
-    });
+    ).getActiveGrantForView(
+      {
+        viewId: view.id,
+        userId: granteeUserId,
+      },
+      signal,
+    );
     if (!grant) {
       throw new Error("View access not granted");
     }

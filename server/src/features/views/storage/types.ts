@@ -36,15 +36,18 @@ export interface ViewsStorageInterface {
     ownerUserId: string;
     expectedRevision?: number;
   }): Promise<void>;
-  getViewById(viewId: string): Promise<ViewRow | null>;
-  listOwnedViews(userId: string): Promise<ViewRow[]>;
+  getViewById(viewId: string, signal?: AbortSignal): Promise<ViewRow | null>;
+  listOwnedViews(userId: string, signal?: AbortSignal): Promise<ViewRow[]>;
   listOwnedAiFilterRuleIds(params: {
     userId: string;
     viewId: string;
   }): Promise<string[]>;
   listAiFilterRuleIds(userId: string): Promise<Set<string>>;
   listAiFilterTagIds(userId: string): Promise<Set<string>>;
-  listGrantedViewResources(userId: string): Promise<
+  listGrantedViewResources(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<
     Array<{
       view: ViewRow;
       sharedResource: SharedResourceRow;
@@ -55,15 +58,22 @@ export interface ViewsStorageInterface {
     viewId: string;
     userId?: string;
   }): Promise<SharedResourceRow | null>;
-  listSharedResourcesForViews(viewIds: string[]): Promise<SharedResourceRow[]>;
+  listSharedResourcesForViews(
+    viewIds: string[],
+    signal?: AbortSignal,
+  ): Promise<SharedResourceRow[]>;
   getPublicSharedResourceByViewId(
     viewId: string,
+    signal?: AbortSignal,
   ): Promise<SharedResourceRow | null>;
-  getActiveGrantForView(params: {
-    viewId: string;
-    userId: string;
-  }): Promise<SharedResourceGrantRow | null>;
-  listTagEntities(tagIds: string[]): Promise<TagEntity[]>;
+  getActiveGrantForView(
+    params: {
+      viewId: string;
+      userId: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<SharedResourceGrantRow | null>;
+  listTagEntities(tagIds: string[], signal?: AbortSignal): Promise<TagEntity[]>;
   addTagRelationships(params: {
     userId: string;
     contentEntityId: string;

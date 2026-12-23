@@ -4,5 +4,6 @@ import type { CommonJson } from "@app/common/features/core/database/database-cli
 export interface SettingsStorageInterface {
   getOpenRouterShortlistDetails(
     config: UserSettings["aiChat"]["config"],
+    signal?: AbortSignal,
   ): Promise<CommonJson>;
 }

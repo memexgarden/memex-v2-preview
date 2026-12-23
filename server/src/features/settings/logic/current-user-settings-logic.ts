@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import {
@@ -11,6 +12,7 @@ import {
 import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/core/utils/settings/open-router-key-status";
 import { getMcpConnectedProviders } from "@app/common/features/core/utils/settings/mcp-connected-providers";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 
 type CurrentUserSettingsLogicDeps = {
@@ -44,61 +46,77 @@ export class CurrentUserSettingsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(userId: string): Promise<UserSettings> {
-    const [
-      storedSettings,
-      connections,
-      mcpClientSources,
-      openRouterCredential,
-    ] = await Promise.all([
-      this.deps.storage.user.getUserSettingsForSettingsRoute(userId),
-      this.deps.services.providerRuntime?.listConnectionsForUser({
-        userId,
-      }) ?? [],
-      this.deps.mcpRuntimeWorkflow.listActiveClientSourcesForUser(userId),
-      this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
-    ]);
-    const hydratedSettings = sanitizeUserSettingsForProfileCache(
-      storedSettings ?? SETTINGS_CONFIG,
-    );
-    const settings = applyOpenRouterCredentialStatusToSettings(
-      hydratedSettings,
-      openRouterCredential,
-    );
-    // The same catalog join as the memex_get_current_user_settings read.
-    const selectedModelDetails =
-      await this.deps.storage.settings.getOpenRouterShortlistDetails(
-        settings.aiChat.config,
+  execute(userId: string): Effect.Effect<UserSettings, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const [
+        storedSettings,
+        connections,
+        mcpClientSources,
+        openRouterCredential,
+      ] = yield* Effect.all(
+        [
+          readEffect(() =>
+            this.deps.storage.user.getUserSettingsForSettingsRoute(userId),
+          ),
+          readEffect(
+            async () =>
+              this.deps.services.providerRuntime?.listConnectionsForUser({
+                userId,
+              }) ?? [],
+          ),
+          readEffect(() =>
+            this.deps.mcpRuntimeWorkflow.listActiveClientSourcesForUser(userId),
+          ),
+          readEffect(() =>
+            this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
+          ),
+        ],
+        { concurrency: "unbounded" },
       );
-    const aiProviderConnections: AiProviderConnectionSummary[] = connections
-      .filter((connection) => connection.status !== "revoked")
-      .map((connection) => ({
-        id: connection.id,
-        provider: connection.provider,
-        authMode: connection.authMode,
-        status: connection.status,
-      }));
+      const hydratedSettings = sanitizeUserSettingsForProfileCache(
+        storedSettings ?? SETTINGS_CONFIG,
+      );
+      const settings = applyOpenRouterCredentialStatusToSettings(
+        hydratedSettings,
+        openRouterCredential,
+      );
+      // The same catalog join as the memex_get_current_user_settings read.
+      const selectedModelDetails = yield* readEffect((signal) =>
+        this.deps.storage.settings.getOpenRouterShortlistDetails(
+          settings.aiChat.config,
+          signal,
+        ),
+      );
+      const aiProviderConnections: AiProviderConnectionSummary[] = connections
+        .filter((connection) => connection.status !== "revoked")
+        .map((connection) => ({
+          id: connection.id,
+          provider: connection.provider,
+          authMode: connection.authMode,
+          status: connection.status,
+        }));
 
-    return {
-      ...settings,
-      mcpConnected: getMcpConnectedProviders(mcpClientSources),
-      aiChat: {
-        ...settings.aiChat,
-        config: {
-          ...settings.aiChat.config,
-          selectedModelDetails: Array.isArray(selectedModelDetails)
-            ? (selectedModelDetails as unknown[]).filter(
-                isOpenRouterModelSummary,
-              )
-            : [],
-          aiProviderConnections: [
-            ...aiProviderConnections,
-            ...settings.aiChat.config.aiProviderConnections.filter(
-              isOpenRouterKeyStatusConnection,
-            ),
-          ],
+      return {
+        ...settings,
+        mcpConnected: getMcpConnectedProviders(mcpClientSources),
+        aiChat: {
+          ...settings.aiChat,
+          config: {
+            ...settings.aiChat.config,
+            selectedModelDetails: Array.isArray(selectedModelDetails)
+              ? (selectedModelDetails as unknown[]).filter(
+                  isOpenRouterModelSummary,
+                )
+              : [],
+            aiProviderConnections: [
+              ...aiProviderConnections,
+              ...settings.aiChat.config.aiProviderConnections.filter(
+                isOpenRouterKeyStatusConnection,
+              ),
+            ],
+          },
         },
-      },
-    };
+      };
+    });
   }
 }

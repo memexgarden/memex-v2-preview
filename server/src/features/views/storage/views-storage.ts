@@ -6,6 +6,7 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
+import { withReadSignal } from "~/features/core/storage/backend-read-query";
 import type {
   ViewRelevanceClassification,
   ViewRow,
@@ -163,23 +164,31 @@ export class ViewsStorage {
     if (error) throw error;
   }
 
-  async getViewById(viewId: string): Promise<ViewRow | null> {
-    const { data, error } = await this.deps.db
-      .from("views")
-      .select("*")
-      .eq("id", viewId)
-      .maybeSingle();
+  async getViewById(
+    viewId: string,
+    signal?: AbortSignal,
+  ): Promise<ViewRow | null> {
+    const { data, error } = await withReadSignal(
+      this.deps.db.from("views").select("*").eq("id", viewId),
+      signal,
+    ).maybeSingle();
 
     if (error) throw error;
     return data;
   }
 
-  async listOwnedViews(userId: string): Promise<ViewRow[]> {
-    const { data, error } = await this.deps.db
-      .from("views")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false });
+  async listOwnedViews(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<ViewRow[]> {
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("views")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
+      signal,
+    );
 
     if (error) throw error;
     return data ?? [];
@@ -219,20 +228,26 @@ export class ViewsStorage {
     return new Set((data ?? []).map((row) => row.tag_id));
   }
 
-  async listGrantedViewResources(userId: string): Promise<
+  async listGrantedViewResources(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<
     Array<{
       view: ViewRow;
       sharedResource: SharedResourceRow;
       grant: SharedResourceGrantRow;
     }>
   > {
-    const { data, error } = await this.deps.db
-      .from("shared_resource_grants")
-      .select("*, shared_resources!inner(*, views!inner(*))")
-      .eq("grantee_user_id", userId)
-      .is("revoked_at", null)
-      .eq("shared_resources.resource_type", "view")
-      .order("created_at", { ascending: false });
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("shared_resource_grants")
+        .select("*, shared_resources!inner(*, views!inner(*))")
+        .eq("grantee_user_id", userId)
+        .is("revoked_at", null)
+        .eq("shared_resources.resource_type", "view")
+        .order("created_at", { ascending: false }),
+      signal,
+    );
 
     if (error) throw error;
 
@@ -288,6 +303,7 @@ export class ViewsStorage {
 
   async listSharedResourcesForViews(
     viewIds: string[],
+    signal?: AbortSignal,
   ): Promise<SharedResourceRow[]> {
     const normalizedViewIds = [
       ...new Set(
@@ -301,12 +317,15 @@ export class ViewsStorage {
       return [];
     }
 
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("resource_type", "view")
-      .in("view_id", normalizedViewIds)
-      .order("created_at", { ascending: true });
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("shared_resources")
+        .select("*")
+        .eq("resource_type", "view")
+        .in("view_id", normalizedViewIds)
+        .order("created_at", { ascending: true }),
+      signal,
+    );
 
     if (error) throw error;
     return data ?? [];
@@ -314,45 +333,61 @@ export class ViewsStorage {
 
   async getPublicSharedResourceByViewId(
     viewId: string,
+    signal?: AbortSignal,
   ): Promise<SharedResourceRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("resource_type", "view")
-      .eq("access_mode", "public")
-      .eq("view_id", viewId)
-      .order("created_at", { ascending: true })
-      .limit(1);
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("shared_resources")
+        .select("*")
+        .eq("resource_type", "view")
+        .eq("access_mode", "public")
+        .eq("view_id", viewId)
+        .order("created_at", { ascending: true })
+        .limit(1),
+      signal,
+    );
 
     if (error) throw error;
     return data?.[0] ?? null;
   }
 
-  async getActiveGrantForView(params: {
-    viewId: string;
-    userId: string;
-  }): Promise<SharedResourceGrantRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resource_grants")
-      .select("*, shared_resources!inner()")
-      .eq("shared_resources.resource_type", "view")
-      .eq("shared_resources.view_id", params.viewId)
-      .eq("grantee_user_id", params.userId)
-      .is("revoked_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1);
+  async getActiveGrantForView(
+    params: {
+      viewId: string;
+      userId: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<SharedResourceGrantRow | null> {
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("shared_resource_grants")
+        .select("*, shared_resources!inner()")
+        .eq("shared_resources.resource_type", "view")
+        .eq("shared_resources.view_id", params.viewId)
+        .eq("grantee_user_id", params.userId)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1),
+      signal,
+    );
 
     if (error) throw error;
     return data?.[0] ?? null;
   }
 
-  async listTagEntities(tagIds: string[]): Promise<TagEntity[]> {
+  async listTagEntities(
+    tagIds: string[],
+    signal?: AbortSignal,
+  ): Promise<TagEntity[]> {
     if (tagIds.length === 0) return [];
 
-    const { data, error } = await this.deps.db
-      .from("user_tags")
-      .select("*")
-      .in("id", [...new Set(tagIds)]);
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("user_tags")
+        .select("*")
+        .in("id", [...new Set(tagIds)]),
+      signal,
+    );
 
     if (error) throw error;
 
