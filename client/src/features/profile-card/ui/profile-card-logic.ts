@@ -1,4 +1,7 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
@@ -44,7 +47,7 @@ export class ProfileCardLogic extends Logic<
   private readonly overlayId = Symbol("profile-card");
   private openTimeoutId: number | null = null;
   private closeTimeoutId: number | null = null;
-  private profileLoadRequestId = 0;
+  private readonly profileRequest = new LatestRequest(() => this.signal);
 
   constructor(
     deps: ProfileCardLogicDeps & { initialInputs: ProfileCardLogicProps },
@@ -71,7 +74,7 @@ export class ProfileCardLogic extends Logic<
       previous.cachedProfile !== this.currentInputs.cachedProfile;
 
     if (userChanged || cachedProfileChanged) {
-      this.profileLoadRequestId += 1;
+      this.profileRequest.cancel();
       if (this.state.isOpen) {
         void this.loadProfile();
       }
@@ -109,7 +112,7 @@ export class ProfileCardLogic extends Logic<
       activeProfileCardOverlay = null;
     }
 
-    this.profileLoadRequestId += 1;
+    this.profileRequest.cancel();
     this.clearPendingOpen();
     this.clearPendingClose();
     this.setState({ isOpen: false, loadState: "pristine", loadError: null });
@@ -124,12 +127,17 @@ export class ProfileCardLogic extends Logic<
   };
 
   private disconnectProfileCard(): void {
-    this.profileLoadRequestId += 1;
+    this.profileRequest.cancel();
     this.clearPendingOpen();
     this.clearPendingClose();
     if (activeProfileCardOverlay?.id === this.overlayId) {
       activeProfileCardOverlay = null;
     }
+  }
+
+  protected async onInitialize(): Promise<void> {
+    // A cleanup during the load leaves the state at "running".
+    if (this.state.loadState === "running") void this.loadProfile();
   }
 
   protected async onCleanup(): Promise<void> {
@@ -161,36 +169,47 @@ export class ProfileCardLogic extends Logic<
       return;
     }
 
-    const requestId = ++this.profileLoadRequestId;
+    const signal = this.profileRequest.start();
     this.setState({ loadState: "running", loadError: null });
-    try {
-      const profile =
-        await this.deps.globalLogic.loadPublicUserProfileById(userId);
-      if (this.signal.aborted || requestId !== this.profileLoadRequestId) {
-        return;
-      }
-      this.setState({
-        profileState: { userId, profile: profile ?? null },
-        loadState: "success",
-      });
-    } catch (error) {
-      this.deps.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: error instanceof Error ? error : new Error(String(error)),
-        options: {
-          context: "profile-card:load-profile",
-          errorClass: "red",
-        },
-      });
-      if (this.signal.aborted || requestId !== this.profileLoadRequestId) {
-        return;
-      }
-      this.setState({
-        profileState: { userId, profile: null },
-        loadState: "error",
-        loadError: error instanceof Error ? error.message : String(error),
-      });
+    const outcome = await runTask({
+      name: "loadProfile",
+      signal,
+      deps: this.deps,
+      task: () =>
+        Effect.tryPromise({
+          try: (viewer) =>
+            this.deps.globalLogic.loadPublicUserProfileById(userId, viewer),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((profile) => {
+            this.setState({
+              profileState: { userId, profile: profile ?? null },
+              loadState: "success",
+            });
+          }),
+        ),
+    });
+    if (
+      signal.aborted ||
+      outcome.kind === "success" ||
+      outcome.kind === "interrupted"
+    ) {
+      return;
     }
+    const { error } = outcome;
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: error instanceof Error ? error : new Error(String(error)),
+      options: {
+        context: "profile-card:load-profile",
+        errorClass: "red",
+      },
+    });
+    this.setState({
+      profileState: { userId, profile: null },
+      loadState: "error",
+      loadError: error instanceof Error ? error.message : String(error),
+    });
   }
 
   private clearPendingOpen = (): void => {

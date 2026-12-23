@@ -9,6 +9,7 @@ import {
   type WebMcpToolDefinition,
   type WebMcpToolResult,
 } from "@/features/webmcp/services/types";
+import { runPageTool } from "../utils/run-page-tool";
 import type {
   DashboardInPageMcpHandlers,
   InPageMcpServiceDeps,
@@ -61,6 +62,7 @@ const asRecord = (value: unknown): Record<string, unknown> => {
 
 export class InPageMcpService implements InPageMcpServiceInterface {
   private api: DashboardInPageMcpApi | null = null;
+  private mounted: AbortController | null = null;
 
   constructor(private readonly deps: InPageMcpServiceDeps) {}
 
@@ -86,16 +88,16 @@ export class InPageMcpService implements InPageMcpServiceInterface {
           ),
         ),
       );
-    const callTool = (
-      name: string,
-      args: Record<string, unknown>,
-    ): Promise<WebMcpToolResult> =>
-      runBoundaryEffect(
-        loadTarget.pipe(
-          Effect.flatMap(({ call }) => call(name, args)),
-          Effect.map(toWebMcpToolResult),
-        ),
-      );
+
+    const mounted = new AbortController();
+    this.mounted = mounted;
+    const callTool = (name: string, args: Record<string, unknown>) =>
+      runPageTool({
+        signal: mounted.signal,
+        load: loadTarget,
+        execute: ({ call }) =>
+          call(name, args).pipe(Effect.map(toWebMcpToolResult)),
+      });
 
     const request = async (
       rpcRequest: JsonRpcRequest,
@@ -259,6 +261,8 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       delete scopedWindow.memexDashboardMcp;
     }
     this.api = null;
+    this.mounted?.abort();
+    this.mounted = null;
   }
 
   private readonly handleDocumentRequest = (event: Event): void => {
