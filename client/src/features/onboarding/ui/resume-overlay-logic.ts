@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   OnboardingPathDoc,
@@ -195,68 +196,91 @@ export class ResumeOverlayLogic extends Logic<
       return;
     }
 
-    const nextPath = hideOnboardingOverlay(path, new Date().toISOString());
-    await this.executeTask("pause", async () => {
-      this.setState({ pausedOverride: true });
-
-      try {
-        await this.persistPath(nextPath);
-      } catch (error) {
-        this.setState({ pausedOverride: null });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's pause is saved also after the overlay closes, so its failure is still logged.
-        this.currentInputs.context.services.logger.error(
-          "Failed to persist paused onboarding state",
-          { error },
-        );
-        throw error;
-      }
-    });
+    return this.setPaused(path, true);
   };
 
-  continue = async (params: {
+  continue = (params: {
     path: OnboardingPathDoc | null;
     isPersistedPaused: boolean;
     currentStepId: TutorialStepId | null;
   }): Promise<void> => {
-    await this.executeTask("resume", async () => {
-      if (params.path != null && params.isPersistedPaused) {
-        const nextPath = resumeOnboarding(params.path);
-        this.setState({ pausedOverride: false });
-
-        try {
-          await this.persistPath(nextPath);
-        } catch (error) {
-          this.setState({ pausedOverride: null });
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's resume is saved also after the overlay closes, so its failure is still logged.
-          this.currentInputs.context.services.logger.error(
-            "Failed to persist resumed onboarding state",
-            { error },
-          );
-          throw error;
-        }
-      }
-
-      if (this.signal.aborted) return;
-      if (params.currentStepId != null) {
-        this.goToStep(params.currentStepId, params.path);
-      }
-    });
+    if (params.path && params.isPersistedPaused) {
+      return this.setPaused(params.path, false, params.currentStepId);
+    }
+    if (params.currentStepId) this.goToStep(params.currentStepId, params.path);
+    return Promise.resolve();
   };
+
+  private setPaused(
+    path: OnboardingPathDoc,
+    paused: boolean,
+    step?: TutorialStepId | null,
+  ) {
+    const owner = this.owner();
+    const operation = paused ? "pause" : "resume";
+    const logger = this.currentInputs.context.services.logger;
+    const logFailure = (error: unknown) => {
+      if (paused)
+        logger.error("Failed to persist paused onboarding state", {
+          error,
+        });
+      else
+        logger.error("Failed to persist resumed onboarding state", {
+          error,
+        });
+    };
+    return this.executeTask(operation, () => {
+      const next = paused
+        ? hideOnboardingOverlay(path, new Date().toISOString())
+        : resumeOnboarding(path);
+      this.setState({ pausedOverride: paused });
+      return this.persistPath(next, owner).pipe(
+        Effect.map(() => {
+          if (owner.current() && step) this.goToStep(step, path);
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (owner.current()) this.setState({ pausedOverride: null });
+            logFailure(error);
+            this.captureOnboardingError(error, operation);
+          }),
+        ),
+        Effect.uninterruptible,
+      );
+    });
+  }
 
   finish = (path: OnboardingPathDoc | null): void => {
     this.closeCloseMenu();
-
-    void this.executeTask("finish", async () => {
-      try {
-        if (path != null && path.status !== "aborted") {
-          await this.persistPath({ ...path, status: "aborted" });
-        }
-      } catch (error) {
-        this.captureOnboardingError(error, "finish");
-        throw error;
-      }
-      await this.closeCurrentTab();
-    });
+    const owner = this.owner();
+    const { closeCurrentTab } = this.currentInputs.context.bgModules.onboarding;
+    const logger = this.currentInputs.context.services.logger;
+    const browserWindow = this.getBrowserWindow();
+    const closeAfterFailure = (error: unknown) => {
+      logger.error("Failed to close onboarding tab via RPC", { error });
+      this.captureOnboardingError(error, "close-tab");
+      browserWindow.close();
+    };
+    const close = closeCurrentTab
+      ? Effect.tryPromise({
+          try: () => closeCurrentTab(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) => Effect.sync(() => closeAfterFailure(error))),
+        )
+      : Effect.sync(() => browserWindow.close());
+    void this.executeTask("finish", () =>
+      Effect.gen({ self: this }, function* () {
+        if (path && path.status !== "aborted")
+          yield* this.persistPath({ ...path, status: "aborted" }, owner);
+        yield* close;
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.captureOnboardingError(error, "finish")),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   next = async (params: {
@@ -281,9 +305,9 @@ export class ResumeOverlayLogic extends Logic<
       return;
     }
 
-    const signal = this.signal;
-    await this.executeTask("next", async () => {
-      try {
+    const owner = this.owner();
+    await this.executeTask("next", () =>
+      Effect.gen({ self: this }, function* () {
         if (isViewingNonTutorialCurrentStep && resolvedCurrentStepId != null) {
           this.goToResolvedStep(resolvedCurrentStepId, path);
           return;
@@ -304,22 +328,32 @@ export class ResumeOverlayLogic extends Logic<
             upcomingStepId == null &&
             nextPath.progress.onboarding_complete != null
           ) {
-            await this.completeOnboardingAndOpenDashboard(nextPath, signal);
+            yield* Effect.promise(() =>
+              this.completeOnboardingAndOpenDashboard(nextPath),
+            );
             return;
           }
 
-          const persistedPath = await this.persistPath(nextPath);
-          if (signal.aborted) return;
-          await this.goToNextStep(upcomingStepId, persistedPath);
+          const persistedPath = yield* this.persistPath(nextPath, owner);
+          if (!owner.current()) return;
+          yield* Effect.promise(() =>
+            this.goToNextStep(upcomingStepId, persistedPath),
+          );
           return;
         }
 
-        await this.goToNextStep(nextTutorialStepId, path);
-      } catch (error) {
-        this.captureOnboardingError(error, "next");
-        throw error;
-      }
-    });
+        yield* Effect.promise(() =>
+          this.goToNextStep(nextTutorialStepId, path),
+        );
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.captureOnboardingError(error, "next");
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   getSearchSubstepIndex(
@@ -336,13 +370,17 @@ export class ResumeOverlayLogic extends Logic<
     if (path == null || displayStep == null) {
       return;
     }
-    await this.executeTask("searchSubstep", async () => {
-      const previousIndex = this.state.viewedSearchSubstepIndex;
-      const index = this.getSearchSubstepIndex(displayStep);
-      try {
+    const owner = this.owner();
+    const signal = this.signal;
+    const previousIndex = this.state.viewedSearchSubstepIndex;
+    const index = this.getSearchSubstepIndex(displayStep);
+    await this.executeTask("searchSubstep", () =>
+      Effect.gen({ self: this }, function* () {
         if (index >= displayStep.substeps.length - 1) {
-          await this.completeOnboardingAndOpenDashboard(
-            finishOnboarding(path, "search", new Date().toISOString()),
+          yield* Effect.promise(() =>
+            this.completeOnboardingAndOpenDashboard(
+              finishOnboarding(path, "search", new Date().toISOString()),
+            ),
           );
           return;
         }
@@ -351,23 +389,35 @@ export class ResumeOverlayLogic extends Logic<
         if (substep.status === "completed") {
           return;
         }
+        if (signal.aborted) return;
         const { bgModules, globalLogic } = this.currentInputs.context;
-        const nextPath = await bgModules.onboarding.completeSubsteps({
-          substepIds: [substep.id],
+        const nextPath = yield* Effect.tryPromise({
+          try: () =>
+            bgModules.onboarding.completeSubsteps({
+              substepIds: [substep.id],
+            }),
+          catch: (error) => error,
         });
-        if (this.signal.aborted) return;
+        if (signal.aborted || !owner.current()) return;
         const user = this.currentInputs.context.globalState.user;
         if (nextPath != null && user != null) {
           globalLogic.updateOnboardingPath(nextPath);
         }
-      } catch (error) {
-        if (this.state.viewedSearchSubstepIndex === index + 1) {
-          this.setState({ viewedSearchSubstepIndex: previousIndex });
-        }
-        this.captureOnboardingError(error, "search-substep");
-        throw error;
-      }
-    });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (
+              owner.current() &&
+              this.state.viewedSearchSubstepIndex === index + 1
+            ) {
+              this.setState({ viewedSearchSubstepIndex: previousIndex });
+            }
+            this.captureOnboardingError(error, "search-substep");
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   previous = (params: {
@@ -449,46 +499,38 @@ export class ResumeOverlayLogic extends Logic<
     }, ACTIVATION_INTRO_EXIT_DURATION_MS);
   }
 
-  private async persistPath(
-    nextPath: OnboardingPathDoc,
-    options?: { expectedUserId: string },
-    signal = this.signal,
-  ): Promise<OnboardingPathDoc> {
+  private owner() {
+    const signal = this.signal;
     const { globalState, globalLogic, bgModules } = this.currentInputs.context;
-    const userId = options?.expectedUserId ?? globalState.user?.id;
-    if (userId == null) {
-      throw new Error("Sign in to save onboarding progress");
-    }
-
-    const persistedPath = await bgModules.onboarding.saveCurrentOnboardingPath(
-      nextPath,
-      options,
-    );
-    if (
-      !signal.aborted &&
-      this.currentInputs.context.globalState.user?.id === userId
-    ) {
-      globalLogic.updateOnboardingPath(persistedPath);
-    }
-    return persistedPath;
+    const userId = globalState.user?.id;
+    return {
+      userId,
+      globalLogic,
+      onboarding: bgModules.onboarding,
+      current: () =>
+        !signal.aborted &&
+        this.currentInputs.context.globalState.user?.id === userId,
+    };
   }
 
-  private async closeCurrentTab(): Promise<void> {
-    const { onboarding } = this.currentInputs.context.bgModules;
-    if (typeof onboarding.closeCurrentTab === "function") {
-      try {
-        await onboarding.closeCurrentTab();
-        return;
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tab close is the last step of the user's finish, so its failure is still logged after the overlay closes.
-        this.currentInputs.context.services.logger.error(
-          "Failed to close onboarding tab via RPC",
-          { error },
-        );
-      }
-    }
-
-    this.getBrowserWindow().close();
+  private persistPath(
+    path: OnboardingPathDoc,
+    owner: ReturnType<ResumeOverlayLogic["owner"]>,
+  ) {
+    const { userId, onboarding, globalLogic } = owner;
+    if (userId == null)
+      return Effect.fail(new Error("Sign in to save onboarding progress"));
+    return Effect.tryPromise({
+      try: () =>
+        onboarding.saveCurrentOnboardingPath(path, { expectedUserId: userId }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tap((saved) =>
+        Effect.sync(() => {
+          if (owner.current()) globalLogic.updateOnboardingPath(saved);
+        }),
+      ),
+    );
   }
 
   private goToResolvedStep(
@@ -532,46 +574,35 @@ export class ResumeOverlayLogic extends Logic<
 
   private async completeOnboardingAndOpenDashboard(
     nextPath?: OnboardingPathDoc,
-    signal = this.signal,
   ): Promise<void> {
     if (this.state.completeState === "running") return;
-    const { bgModules, globalLogic, globalState } = this.currentInputs.context;
-    const userId = globalState.user?.id;
-    await this.executeTask("complete", async () => {
-      try {
-        const result = await bgModules.onboarding.completeCurrentOnboarding();
-        if (result == null) {
-          throw new Error("Onboarding progress is unavailable");
-        }
-        if (nextPath != null) {
-          if (userId == null) {
-            throw new Error("Sign in to save onboarding progress");
-          }
-          // Keep the overlay open until the completion request succeeds.
-          await this.persistPath(nextPath, { expectedUserId: userId }, signal);
-        } else if (
-          !signal.aborted &&
-          this.currentInputs.context.globalState.user != null
-        ) {
-          globalLogic.updateOnboardingPath(result.path);
-        }
-      } catch (error) {
-        this.captureOnboardingError(error, "complete");
-        throw error;
-      }
-    });
+    const owner = this.owner();
+    await this.executeTask("complete", () =>
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.tryPromise({
+          try: () => owner.onboarding.completeCurrentOnboarding(),
+          catch: (error) => error,
+        });
+        if (result == null)
+          return yield* Effect.fail(
+            new Error("Onboarding progress is unavailable"),
+          );
+        if (nextPath) yield* this.persistPath(nextPath, owner);
+        else if (owner.current() && owner.userId != null)
+          owner.globalLogic.updateOnboardingPath(result.path);
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.captureOnboardingError(error, "complete")),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
     if (
-      signal.aborted ||
+      !owner.current() ||
       this.state.completeState !== "success" ||
-      (nextPath != null &&
-        this.currentInputs.context.globalState.user?.id !== userId)
-    ) {
+      this.isDashboardSearchPage
+    )
       return;
-    }
-    // Already on the dashboard search: the card closes in place instead of reloading.
-    if (this.isDashboardSearchPage) {
-      return;
-    }
     this.getBrowserWindow().location.assign(getMemexUrl("/dashboard/search"));
   }
 
