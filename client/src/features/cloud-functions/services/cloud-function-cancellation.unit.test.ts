@@ -266,6 +266,24 @@ describe("Cloud function read cancellation", () => {
     expect(reports).toHaveLength(0);
   });
 
+  it.each(["fetch-tweet", "fetch-youtube-transcript"] as const)(
+    "finishes %s because it can save content or bill the user",
+    async (name) => {
+      const { service, requests } = setUpCloudFunctionsService({
+        replies: [() => new Response()],
+      });
+      const options = { captureError: true, signal: AbortSignal.abort() };
+      const input =
+        name === "fetch-tweet"
+          ? { tweetId: "123" }
+          : { videoId: "video", language: "en", source: "audio" as const };
+      // @ts-expect-error These operations can write even though their names say fetch.
+      await service.callFunction(name, input, options);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.signal.aborted).toBe(false);
+    },
+  );
+
   it("finishes writes even when an untyped caller supplies an aborted signal", async () => {
     const { service, requests } = setUpCloudFunctionsService({
       replies: [() => new Response(), () => new Response()],

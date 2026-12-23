@@ -34,6 +34,4 @@ export const cloudFunctionReads = [
   "get-openrouter-credential-status",
   "fetch-openrouter-models",
   "fetch-image-proxy",
-  "fetch-tweet",
-  "fetch-youtube-transcript",
 ] as const satisfies readonly CloudFunctionName[];
