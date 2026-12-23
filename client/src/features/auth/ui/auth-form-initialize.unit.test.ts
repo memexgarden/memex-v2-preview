@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { captureLoginHashInFrame } from "@/features/auth/utils/capture-login-hash-in-frame";
@@ -359,8 +360,10 @@ describe.each([
     });
     const service = {
       resume: vi.fn((hash?: string) => Boolean(hash)),
-      start: vi.fn(async () => ({ status: "failed", error: "Stopped" })),
-      cancel: vi.fn(async () => {}),
+      start: vi.fn(() =>
+        Effect.succeed({ status: "failed", error: "Stopped" }),
+      ),
+      cancel: vi.fn(() => Effect.void),
     };
     const { authService } = createAuthFormLogic();
     const form = createAuthFormLogic({

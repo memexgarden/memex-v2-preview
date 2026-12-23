@@ -1,7 +1,10 @@
 import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
@@ -32,7 +35,6 @@ import type {
   AuthPageLogicDependencies,
   AuthPageMode,
   AuthSuccessPayload,
-  SubscriptionLoginRun,
 } from "./logic-types";
 
 export class AuthPageLogic extends Logic<
@@ -40,11 +42,18 @@ export class AuthPageLogic extends Logic<
     services: { logger: LoggerServiceInterface };
     initialInputs: AuthPageLogicDependencies;
   },
-  AuthPageLogicState
+  AuthPageLogicState,
+  never,
+  { loginCancels: KeyedSavesPlugin }
 > {
-  private readonly chatgptRun: SubscriptionLoginRun = { operation: 0 };
-  private readonly claudeRun: SubscriptionLoginRun = { operation: 0 };
-  private readonly grokRun: SubscriptionLoginRun = { operation: 0 };
+  /** Each ends on cancel, on a new login of the provider and on cleanup. */
+  private readonly loginRuns = {
+    chatgpt: new LatestRequest(() => this.signal),
+    claude: new LatestRequest(() => this.signal),
+    grok: new LatestRequest(() => this.signal),
+  };
+  private claudeLoginSignal: AbortSignal | undefined;
+  private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
     { current: null };
 
@@ -57,6 +66,9 @@ export class AuthPageLogic extends Logic<
   }) {
     super({
       deps,
+      plugins: {
+        loginCancels: ({ services }) => new KeyedSavesPlugin({ services }),
+      },
       initialState: {
         mode: "signup",
         email: "",
@@ -241,38 +253,41 @@ export class AuthPageLogic extends Logic<
 
   protected async onCleanup() {
     this.subscriptionLoginFrame.current?.abort();
-    this.chatgptRun.operation++;
-    clearTimeout(this.chatgptRun.pollTimer);
-    this.claudeRun.operation++;
-    clearTimeout(this.claudeRun.pollTimer);
-    this.grokRun.operation++;
-    clearTimeout(this.grokRun.pollTimer);
   }
 
   private resumeLogin(providerId: SubscriptionLoginProvider): void {
-    const page = {
-      getSignal: () => this.signal,
-      setState: this.applyPatch,
+    const signal = this.loginRuns[providerId].start();
+    if (providerId === "claude") this.claudeLoginSignal = signal;
+    const { chatgptLogin, claudeLogin, grokLogin } = this.currentInputs;
+    const setState = this.applyPatch;
+    const logins = {
+      chatgpt: () => runChatgptLogin({ service: chatgptLogin!, setState }),
+      claude: () => runClaudeLogin({ service: claudeLogin!, setState }),
+      grok: () => runGrokLogin({ service: grokLogin!, setState }),
     };
-    if (providerId === "chatgpt") {
-      void runChatgptLogin({
-        ...page,
-        service: this.currentInputs.chatgptLogin!,
-        run: this.chatgptRun,
-      });
-    } else if (providerId === "claude") {
-      void runClaudeLogin({
-        ...page,
-        service: this.currentInputs.claudeLogin!,
-        run: this.claudeRun,
-      });
-    } else {
-      void runGrokLogin({
-        ...page,
-        service: this.currentInputs.grokLogin!,
-        run: this.grokRun,
-      });
-    }
+    void runTask({
+      name: "subscriptionLogin",
+      signal,
+      deps: this.deps,
+      task: logins[providerId],
+    });
+  }
+
+  /**
+   * The card closes first; the server-side cancel is not worth waiting for.
+   * Each cancel has its own key: a second login can be cancelled while the
+   * cancel of the first one still runs.
+   */
+  private cancelLoginOnServer(
+    login: { cancel(): Effect.Effect<void, unknown> },
+    logFailure: (error: unknown) => void,
+  ): void {
+    this.loginCancelCount += 1;
+    void this.plugins.loginCancels.save(String(this.loginCancelCount), () =>
+      login
+        .cancel()
+        .pipe(Effect.tapError((error) => Effect.sync(() => logFailure(error)))),
+    );
   }
 
   copyChatgptCodeAndOpen = async (): Promise<void> => {
@@ -291,16 +306,16 @@ export class AuthPageLogic extends Logic<
 
   cancelChatgptLogin = async (): Promise<void> => {
     this.subscriptionLoginFrame.current?.abort();
-    this.chatgptRun.operation++;
-    clearTimeout(this.chatgptRun.pollTimer);
+    this.loginRuns.chatgpt.cancel();
     this.setState({
       chatgptPairing: null,
       isLoading: false,
       pendingOAuthProvider: null,
       error: null,
     });
-    // The card closes first; the server-side cancel is not worth waiting for.
-    void this.currentInputs.chatgptLogin?.cancel().catch((error) => {
+    const login = this.currentInputs.chatgptLogin;
+    if (!login) return;
+    this.cancelLoginOnServer(login, (error) => {
       // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
       this.deps.services.logger.error("Chatgpt login cancel failed", {
         error,
@@ -323,19 +338,27 @@ export class AuthPageLogic extends Logic<
     this.setState({ claudeAuthorizationCode: code });
   };
 
-  submitClaudeAuthorizationCode = (): Promise<void> =>
-    submitClaudeAuthorizationCode({
-      getService: () => this.currentInputs.claudeLogin!,
-      run: this.claudeRun,
-      getSignal: () => this.signal,
-      getState: () => this.state,
-      setState: this.applyPatch,
-    });
+  submitClaudeAuthorizationCode = async (): Promise<void> => {
+    const service = this.currentInputs.claudeLogin;
+    const signal = this.claudeLoginSignal;
+    const { claudePairing, submitCodeState } = this.state;
+    const code = this.state.claudeAuthorizationCode.trim();
+    if (!service || !signal || !code || !claudePairing) return;
+    if (claudePairing.codeSubmitted || submitCodeState === "success") return;
+    await this.executeTask("submitCode", () =>
+      submitClaudeAuthorizationCode({
+        service,
+        code,
+        signal,
+        getState: () => this.state,
+        setState: this.applyPatch,
+      }),
+    );
+  };
 
   cancelClaudeLogin = async (): Promise<void> => {
     this.subscriptionLoginFrame.current?.abort();
-    this.claudeRun.operation++;
-    clearTimeout(this.claudeRun.pollTimer);
+    this.loginRuns.claude.cancel();
     this.setState({
       claudePairing: null,
       claudeAuthorizationCode: "",
@@ -345,8 +368,9 @@ export class AuthPageLogic extends Logic<
       pendingOAuthProvider: null,
       error: null,
     });
-    // The card closes first; the server-side cancel is not worth waiting for.
-    void this.currentInputs.claudeLogin?.cancel().catch((error) => {
+    const login = this.currentInputs.claudeLogin;
+    if (!login) return;
+    this.cancelLoginOnServer(login, (error) => {
       // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
       this.deps.services.logger.error("Claude login cancel failed", {
         error,
@@ -370,16 +394,16 @@ export class AuthPageLogic extends Logic<
 
   cancelGrokLogin = async (): Promise<void> => {
     this.subscriptionLoginFrame.current?.abort();
-    this.grokRun.operation++;
-    clearTimeout(this.grokRun.pollTimer);
+    this.loginRuns.grok.cancel();
     this.setState({
       grokPairing: null,
       isLoading: false,
       pendingOAuthProvider: null,
       error: null,
     });
-    // The card closes first; the server-side cancel is not worth waiting for.
-    void this.currentInputs.grokLogin?.cancel().catch((error) => {
+    const login = this.currentInputs.grokLogin;
+    if (!login) return;
+    this.cancelLoginOnServer(login, (error) => {
       // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
       this.deps.services.logger.error("Grok login cancel failed", {
         error,
