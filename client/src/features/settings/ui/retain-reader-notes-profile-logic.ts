@@ -3,7 +3,7 @@ import {
   SettingsLogic,
   type SettingsLogicDependencies,
   type SettingsLogicDeps,
-} from "@/features/settings/ui/logic";
+} from "./logic";
 
 interface RetainReaderNotesProfileLogicDependencies extends SettingsLogicDependencies {
   user: UserDoc | null;

@@ -84,6 +84,11 @@ export interface MemexAuthClientServiceInterface {
   handleRejectedSession(accessToken: string): Promise<void>;
 }
 
+export interface SignInLinkServiceInterface {
+  /** Consumes a one-time sign-in link token and returns the new session it grants. */
+  exchange(token: string): Effect.Effect<AuthSessionPayload, unknown>;
+}
+
 export interface McpAppSessionServiceInterface {
   confirmAccount(currentUserId: string | null): Promise<void>;
   notify(

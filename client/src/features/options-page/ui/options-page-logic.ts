@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
@@ -154,7 +155,16 @@ export class OptionsPageLogic extends Logic<
       return;
     }
 
-    void this.loadInitialTheme();
+    const signal = this.signal;
+    void Effect.runPromise(this.loadInitialTheme(), { signal }).catch(
+      (error) => {
+        if (signal.aborted) return;
+        this.deps.logger.error("Failed to load initial theme", { error });
+        this.setState({
+          initialTheme: resolveUIThemePreference(DEFAULT_UI_THEME_PREFERENCE),
+        });
+      },
+    );
 
     const isAutoUpdateReq =
       new URLSearchParams(window.location.search).get("request_auto_update") ===
@@ -201,39 +211,28 @@ export class OptionsPageLogic extends Logic<
     this.setState({ route: getRouteFromLocation() });
   };
 
-  private async loadInitialTheme(): Promise<void> {
-    try {
-      let storedTheme = null;
+  /** Reads the stored theme, which can need some tries while the worker starts. */
+  private loadInitialTheme(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      let storedTheme: unknown = null;
       for (let i = 0; i < 5; i++) {
-        try {
-          storedTheme =
-            await this.deps.bgModules.settings.getLocalSetting("ui-theme");
-          if (storedTheme) break;
-        } catch (e) {
-          // Ignore and retry
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        storedTheme = yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.settings.getLocalSetting("ui-theme"),
+          catch: (error) => error,
+        }).pipe(Effect.orElseSucceed(() => null));
+        if (storedTheme) break;
+        yield* Effect.sleep(100);
       }
-
-      if (
-        storedTheme === "light" ||
-        storedTheme === "dark" ||
-        storedTheme === "system"
-      ) {
-        this.setState({
-          initialTheme: resolveUIThemePreference(storedTheme),
-        });
-      } else {
-        this.setState({
-          initialTheme: resolveUIThemePreference(DEFAULT_UI_THEME_PREFERENCE),
-        });
-      }
-    } catch (e) {
-      this.deps.logger.error("Failed to load initial theme", { error: e });
       this.setState({
-        initialTheme: resolveUIThemePreference(DEFAULT_UI_THEME_PREFERENCE),
+        initialTheme: resolveUIThemePreference(
+          storedTheme === "light" ||
+            storedTheme === "dark" ||
+            storedTheme === "system"
+            ? storedTheme
+            : DEFAULT_UI_THEME_PREFERENCE,
+        ),
       });
-    }
+    });
   }
 
   private markPermissionAttemptFailed(): void {
