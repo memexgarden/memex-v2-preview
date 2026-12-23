@@ -35,6 +35,7 @@
 //   E2E_FULL_IOS_SIMULATORS (comma-separated UDIDs, default one), E2E_FULL_ANDROID_SERIAL,
 //   E2E_FULL_ANDROID_AVD.
 
+import { addIdleSleep, overridesMarker } from "./namespace-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createBrowserSlotPool } from "./run-full-browser-slots.mjs";
 import { createHash } from "node:crypto";
@@ -60,7 +61,6 @@ const repoRoot = path.resolve(
 );
 const e2eHome = path.join(repoRoot, ".cache/e2e");
 const nsTool = "testing/e2e/scripts/backend-namespace.mjs";
-const overridesMarker = "# >>> e2e namespace overrides (backend-namespace.mjs)";
 const mobileRecordFile = path.join(e2eHome, "mobile-last-run.json");
 
 // ---------------------------------------------------------------- options
@@ -228,15 +228,17 @@ const filesUnder = (dir) => {
   return out.sort();
 };
 
-// What a running namespace's processes were started with: the launcher (runs
-// from the repository), the namespace tool (writes the .env overrides),
-// provider-keys.env and the .env base part. Hashed, never printed.
+// What started a running namespace: the launcher, the tools that write the .env
+// overrides, provider-keys.env and the .env base part. Hashed, never printed.
 function launcherStamp(ns) {
   const files = [
     ...filesUnder(path.join(repoRoot, "server/launcher")),
-    path.join(repoRoot, "scripts/dev/local-functions-env.mjs"),
-    path.join(repoRoot, "server/services/railway/auth/credential.mjs"),
-    path.join(repoRoot, nsTool),
+    ...[
+      "scripts/dev/local-functions-env.mjs",
+      "server/services/railway/auth/credential.mjs",
+      "testing/e2e/scripts/namespace-overrides.mjs",
+      nsTool,
+    ].map((file) => path.join(repoRoot, file)),
   ];
   const hash = createHash("sha256");
   for (const file of files) {
@@ -624,21 +626,6 @@ function writeProviderKeys(name) {
   });
 }
 
-function addIdleSleep(name) {
-  const file = path.join(nsHome(name), ".env");
-  const text = readFileSync(file, "utf8");
-  if (/^MEMEX_IDLE_SLEEP_MINUTES=/m.test(text)) return false;
-  const [base, ...rest] = text.split(overridesMarker);
-  const lines =
-    "MEMEX_IDLE_SLEEP_MINUTES=1\nMEMEX_REALTIME_IDLE_SLEEP_MINUTES=1\n";
-  writeFileSync(
-    file,
-    [base.replace(/\n*$/, "\n") + lines, ...rest].join(overridesMarker),
-    { mode: 0o600 },
-  );
-  return true;
-}
-
 // Up to date and running afterwards; resolves true on success.
 async function ensureNamespace(name) {
   const { offset, idleSleep } = namespaces[name];
@@ -650,7 +637,11 @@ async function ensureNamespace(name) {
   if (!info) {
     writeProviderKeys(name);
     code = await ns(step, up, { phase: "setup" });
-    if (code === 0 && idleSleep && addIdleSleep(name)) {
+    if (
+      code === 0 &&
+      idleSleep &&
+      addIdleSleep(path.join(nsHome(name), ".env"))
+    ) {
       code = await ns(`${step}-down`, ["down", name], { phase: "setup" });
       if (code === 0) code = await ns(`${step}-up`, up, { phase: "setup" });
     }
