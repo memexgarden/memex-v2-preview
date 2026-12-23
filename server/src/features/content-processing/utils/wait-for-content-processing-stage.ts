@@ -65,7 +65,7 @@ const waitForStageEffect = (
 
     while (true) {
       const data = yield* Effect.tryPromise({
-        try: () =>
+        try: async () =>
           waitForCanonicalChunks
             ? contentProcessing.loadIndexingWaitStatus(requestId)
             : contentProcessing.loadWaitStatus(requestId),
