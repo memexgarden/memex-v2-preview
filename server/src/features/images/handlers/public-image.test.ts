@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createBackendObjectStorage } from "../../core/live/object-storage";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { createTestBackend } from "../../core/tests/api";
@@ -29,7 +29,7 @@ async function setup(
   } = {},
 ) {
   const backend = await createTestBackend();
-  const gateway = createBackendObjectStorage({
+  const { objectStorage: gateway } = openObjectStorage({
     publicOrigin: backend.stack.baseUrl,
     serviceKey: backend.stack.serviceRoleKey,
     fetch: withMemexApiRequests(fetch, [backend.stack.baseUrl]),
@@ -100,7 +100,7 @@ async function setup(
   const proxyFetch = withMemexApiRequests(fetch, [origin]);
   const controller = new AbortController();
   const requests: Request[] = [];
-  const objectStorage = createBackendObjectStorage({
+  const objects = openObjectStorage({
     publicOrigin: origin,
     serviceKey: backend.stack.serviceRoleKey,
     fetch: async (input, init) => {
@@ -118,7 +118,7 @@ async function setup(
     },
   });
   const images: FunctionHandlerDeps["storage"]["images"] = new ImagesStorage({
-    objectStorage,
+    ...objects,
     db: backend.serviceClient,
   });
   const captured: unknown[] = [];

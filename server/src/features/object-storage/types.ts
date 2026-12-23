@@ -1,15 +1,16 @@
-import type { Effect } from "effect";
-import type {
-  ObjectStorageResult,
-  ObjectStorageServiceInterface,
-} from "@app/common/features/object-storage/types";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
-/** Object storage with reads that an Effect can interrupt. */
-export interface BackendObjectStorageServiceInterface extends ObjectStorageServiceInterface {
-  downloadEffect(
-    params: Parameters<ObjectStorageServiceInterface["download"]>[0],
-  ): Effect.Effect<ObjectStorageResult<Blob>, unknown>;
-  createSignedUrlEffect(
-    params: Parameters<ObjectStorageServiceInterface["createSignedUrl"]>[0],
-  ): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown>;
-}
+/**
+ * Opens object storage for one read. The HTTP request and its response body end
+ * with `signal`. Uploads, moves and deletions have no such form, because an
+ * accepted write must finish (Rule W).
+ */
+type OpenObjectReads = (
+  signal: AbortSignal,
+) => Pick<ObjectStorageServiceInterface, "download" | "createSignedUrl">;
+
+/** What the composition roots give to the Storage classes. */
+export type ObjectStorageAccess = {
+  objectStorage: ObjectStorageServiceInterface;
+  openObjectReads: OpenObjectReads;
+};

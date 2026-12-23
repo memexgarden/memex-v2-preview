@@ -12,7 +12,7 @@ import {
   buildContentBodyObjectPath,
   CONTENT_BODY_CONTENT_TYPES,
 } from "@app/common/features/content-bodies/utils/content-body-metadata";
-import type { BackendObjectStorageServiceInterface } from "../../object-storage/types";
+import type { ObjectStorageAccess } from "../../object-storage/types";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentBodyStorageInterface } from "../types";
@@ -55,11 +55,7 @@ function transcriptLanguages(transcript: MetadataRecord): string[] {
 // Stored page HTML, legacy full text and media transcripts in object storage.
 // Metadata holds only their references (see content-bodies/types).
 export class ContentBodyStorage implements ContentBodyStorageInterface {
-  constructor(
-    private readonly deps: {
-      objectStorage: BackendObjectStorageServiceInterface;
-    },
-  ) {}
+  constructor(private readonly deps: ObjectStorageAccess) {}
 
   private async uploadBody(
     contentEntityId: string,
@@ -84,9 +80,13 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
 
   readBodyEffect(ref: ContentBodyRef): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { data, error } = yield* this.deps.objectStorage.downloadEffect({
-        bucket: CONTENT_BODIES_STORAGE_BUCKET,
-        path: ref.path,
+      const { data, error } = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.deps.openObjectReads(signal).download({
+            bucket: CONTENT_BODIES_STORAGE_BUCKET,
+            path: ref.path,
+          }),
+        catch: (cause) => cause,
       });
       if (error) return yield* Effect.fail(error);
       return yield* Effect.tryPromise({

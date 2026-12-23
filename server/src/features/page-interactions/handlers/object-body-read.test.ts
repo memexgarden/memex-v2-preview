@@ -4,7 +4,7 @@ import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodi
 import type { Json } from "@app/common/features/core/database/database.types";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
-import { createBackendObjectStorage } from "../../core/live/object-storage";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";
@@ -59,7 +59,7 @@ async function setup(
   const uploadedTargets: Array<{ bucket: string; path: string }> = [];
   const createdEntityIds: string[] = [];
   const release = Promise.withResolvers<void>();
-  const adminStorage = createBackendObjectStorage({
+  const adminStorage = openObjectStorage({
     publicOrigin: backend.stack.baseUrl,
     serviceKey: backend.stack.serviceRoleKey,
     fetch: withMemexApiRequests(fetch, [backend.stack.baseUrl]),
@@ -69,7 +69,7 @@ async function setup(
     release.resolve();
     try {
       for (const { bucket, path } of uploadedTargets) {
-        await adminStorage.remove({ bucket, paths: [path] });
+        await adminStorage.objectStorage.remove({ bucket, paths: [path] });
       }
       for (const entityId of createdEntityIds) {
         await backend.db.query(
@@ -93,7 +93,7 @@ async function setup(
   let audioFetchCalls = 0;
   const gatewayFetch = withMemexApiRequests(fetch, [backend.stack.baseUrl]);
 
-  const objectStorage = createBackendObjectStorage({
+  const objects = openObjectStorage({
     publicOrigin: backend.stack.baseUrl,
     serviceKey: backend.stack.serviceRoleKey,
     fetch: async (input, init) => {
@@ -117,10 +117,8 @@ async function setup(
     },
   });
 
-  const contentBodies = new ContentBodyStorage({ objectStorage });
-  const seedContentBodies = new ContentBodyStorage({
-    objectStorage: adminStorage,
-  });
+  const contentBodies = new ContentBodyStorage(objects);
+  const seedContentBodies = new ContentBodyStorage(adminStorage);
 
   const metadata: Record<string, unknown> =
     type === "web"
@@ -162,7 +160,7 @@ async function setup(
     // Use a pending upload path distinct from the `${id}/${id}.pdf` fallback so
     // the test proves `getLatestPdfIngestionSourcePath` read `pdf_ingestion_jobs`.
     pdfSourcePath = `pending/${user.id}/${id}.pdf`;
-    const { error: uploadError } = await adminStorage.upload({
+    const { error: uploadError } = await adminStorage.objectStorage.upload({
       bucket: "pdf-assets",
       path: pdfSourcePath,
       body: pdfBytes,
@@ -194,7 +192,7 @@ async function setup(
       getServerTimestamp: Date.now,
     }),
     pageInteractionObjects: new PageInteractionsObjectStorage({
-      objectStorage,
+      ...objects,
     }),
     contentBodies,
   };
