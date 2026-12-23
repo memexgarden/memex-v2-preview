@@ -54,9 +54,9 @@ export async function setupNotesList(options?: {
     initialInputs: withAccount(),
   } as never);
   onTestFinished(() => logic.cleanup());
-  const receive = (change: Partial<NotesListProps>) => {
+  const changeInputs = (change: Partial<NotesListProps>) => {
     inputs = { ...inputs, ...change };
-    logic.receiveInputs(withAccount());
+    return withAccount();
   };
   const newNoteEditor = buildEditor({
     id: DEFAULT_NOTES_EDITOR_ID,
@@ -78,7 +78,7 @@ export async function setupNotesList(options?: {
     logic,
     note,
     externalId,
-    receive,
+    changeInputs,
     newNoteEditor,
     openNewNote,
     noteIds,

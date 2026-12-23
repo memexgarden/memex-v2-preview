@@ -53,7 +53,7 @@ it("keeps a manual source choice when discovery finishes later", async () => {
 });
 
 it("discards an old account's failure after the content changes", async () => {
-  const { logic, globalLogic, holdNext, receive, switchTo, ...app } =
+  const { logic, globalLogic, holdNext, changeInputs, switchTo, ...app } =
     await setupNotesList();
   await logic.initialize();
   const read = holdNext(OWN_NOTES);
@@ -61,7 +61,7 @@ it("discards an old account's failure after the content changes", async () => {
   await read.reached;
   await switchTo(app.second);
   globalLogic.acceptAuthenticatedUser(app.secondUser);
-  receive({ contentEntityId: crypto.randomUUID() });
+  logic.receiveInputs(changeInputs({ contentEntityId: crypto.randomUUID() }));
   await pending;
   read.fail(new Error("Connection closed"));
   await expect.poll(() => logic.state.notesLoadState).toBe("success");
@@ -70,7 +70,7 @@ it("discards an old account's failure after the content changes", async () => {
 });
 
 it("finishes a submitted note after reload and cleanup", async () => {
-  const { logic, cloud, openNewNote, receive, globalLogic } =
+  const { logic, cloud, openNewNote, changeInputs, globalLogic } =
     await setupNotesList();
   await logic.initialize();
   openNewNote();
@@ -81,7 +81,7 @@ it("finishes a submitted note after reload and cleanup", async () => {
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });
   const { input, reply } = await saves.next();
-  receive({ forceLoadRequestKey: 1 });
+  logic.receiveInputs(changeInputs({ forceLoadRequestKey: 1 }));
   await logic.cleanup();
   reply.resolve({ entities: [] });
   expect(await submitted).toBe(id);
@@ -92,7 +92,7 @@ it("finishes a submitted note after reload and cleanup", async () => {
 });
 
 it("hides the previous public notes while a new token loads", async () => {
-  const { logic, cloud, receive } = await setupNotesList({
+  const { logic, cloud, changeInputs } = await setupNotesList({
     signedOut: true,
     sourceContext: { publicToken: crypto.randomUUID() },
   });
@@ -101,7 +101,7 @@ it("hides the previous public notes while a new token loads", async () => {
   expect(logic.state.notesLoadState).toBe("success");
   const reads = holdCloudCalls(cloud, "get-references-for-content-id");
   const sourceContext = { publicToken: crypto.randomUUID() };
-  receive({ sourceContext });
+  logic.receiveInputs(changeInputs({ sourceContext }));
   expect(logic.state.loadedAccess).toBeNull();
   const { reply } = await reads.next();
   expect(logic.state.notesLoadState).toBe("running");
@@ -125,7 +125,7 @@ it("stops waiting for source discovery after cleanup", async () => {
 it.each(["finishes", "fails"])(
   "shows a submitted note while a forced reload runs and after it %s",
   async (outcome) => {
-    const { logic, cloud, openNewNote, receive, noteIds, note, ...app } =
+    const { logic, cloud, openNewNote, changeInputs, noteIds, note, ...app } =
       await setupNotesList();
     await logic.initialize();
     openNewNote();
@@ -134,7 +134,7 @@ it.each(["finishes", "fails"])(
     const submitted = logic.saveNote({ id });
     const { reply } = await saves.next();
     const read = app.holdNext(OWN_NOTES);
-    receive({ forceLoadRequestKey: 1 });
+    logic.receiveInputs(changeInputs({ forceLoadRequestKey: 1 }));
     await read.reached;
     expect(logic.state.loadedAccess).not.toBeNull();
     expect(noteIds()?.toSorted()).toEqual([id, note].toSorted());
@@ -151,16 +151,18 @@ it.each(["finishes", "fails"])(
 );
 
 it("shows the cached own notes of the next page while its shared source loads", async () => {
-  const { logic, globalLogic, holdNext, receive, ...app } =
+  const { logic, globalLogic, holdNext, changeInputs, ...app } =
     await setupNotesList();
   await logic.initialize();
   const next = await seedOwnNote(app);
   await globalLogic.loadNotesForContentId(next.page, true, null);
   const read = holdNext(OWN_NOTES);
-  receive({
-    contentEntityId: next.page,
-    sourceContext: { sharedResourceId: crypto.randomUUID() },
-  });
+  logic.receiveInputs(
+    changeInputs({
+      contentEntityId: next.page,
+      sourceContext: { sharedResourceId: crypto.randomUUID() },
+    }),
+  );
   await read.reached;
   await logic.selectMyNotes();
   expect(logic.state.loadedAccess?.contentEntityId).toBe(next.page);
@@ -182,8 +184,14 @@ it("shows the page again when the first read of a public link fails", async () =
 
 async function setupPendingSharedSave() {
   const setup = await setupNotesList();
-  const { logic, cloud, globalLogic, receive, openNewNote, newNoteEditor } =
-    setup;
+  const {
+    logic,
+    cloud,
+    globalLogic,
+    changeInputs,
+    openNewNote,
+    newNoteEditor,
+  } = setup;
   const shared = crypto.randomUUID();
   cloud.setMockResponse(SOURCES, { sources: [buildSharedSource(shared)] });
   await logic.initialize();
@@ -206,7 +214,7 @@ async function setupPendingSharedSave() {
   const openPage = (externalId: string) => {
     const next = buildSavedPage(crypto.randomUUID(), externalId);
     globalLogic.addContentEntitiesToCache([next]);
-    receive({ contentEntityId: next.id });
+    logic.receiveInputs(changeInputs({ contentEntityId: next.id }));
   };
   return { ...setup, id, shared, finishSave, openPage };
 }
