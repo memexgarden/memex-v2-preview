@@ -17,7 +17,7 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    inputSummary: 'Input: { contentId, format?: "sanitized_html" | "text" }.',
+    inputSummary: "Input: { contentId }.",
   }),
   defineHeadlessAction({
     id: "library.get_transcript",
@@ -28,19 +28,17 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    inputSummary:
-      'Input: { contentId, format?: "segments" | "text" | "srt" | "vtt" }.',
+    inputSummary: "Input: { contentId }.",
   }),
   defineHeadlessAction({
     id: "library.get_pdf_document",
     title: "Read a PDF document",
-    description:
-      "Read normalized text and page metadata for a saved PDF, optionally restricted to selected pages.",
+    description: "Read normalized text and page metadata for a saved PDF.",
     intents: ["pdf", "document", "pages", "read pdf"],
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    inputSummary: "Input: { contentId, pages?: number[] }.",
+    inputSummary: "Input: { contentId }.",
   }),
   defineHeadlessAction({
     id: "library.search_pdf",
@@ -51,7 +49,8 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    inputSummary: "Input: { contentIds: string[], query, limit? }.",
+    inputSummary:
+      "Input: { contentIds: string[], query, limitPerContent?, snippetLength? }.",
   }),
   defineHeadlessAction({
     id: "library.list_content_tags",
@@ -131,7 +130,7 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: [],
     targets: ["dashboard-ui"],
-    bindings: { mcp: "execute_action" },
+    bindings: { mcp: "read" },
     inputSummary:
       "Input: { query?, tags?: visibleTagName[], tagMatchStrategy?, contentTypes?, dateFrom?, dateTo?, sortBy?, limit?, includeNotes? }. Database and session IDs are not accepted.",
     outputDescription:
@@ -147,7 +146,7 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: [],
     targets: ["dashboard-ui"],
-    bindings: { mcp: "execute_action" },
+    bindings: { mcp: "read" },
     inputSummary:
       "Input: { title: visibleViewTitle }. Database and public-token IDs are not accepted.",
     outputDescription:
@@ -172,7 +171,7 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
       approval: "none",
       requiredScopes: [],
       targets: ["dashboard-ui"],
-      bindings: { mcp: "execute_action" },
+      bindings: { mcp: "read" },
       inputSummary: "No input.",
       outputDescription: `Confirmation that the ${surface} surface is visible.`,
     }),
@@ -272,13 +271,13 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     id: "profile.update",
     title: "Update the public profile",
     description:
-      "Update allow-listed public profile fields such as name, bio, handle, picture, and social links.",
+      "Update allow-listed public profile fields such as name, bio, handle, and social links.",
     intents: ["edit profile", "update bio", "set memex handle"],
     effect: "external",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
     inputSummary:
-      "Input: any non-empty subset of { name, bio, memexHandle, picture, socialLinks }.",
+      "Input: any non-empty subset of { displayName, bio, memexHandle, socialLinks }.",
   }),
   defineHeadlessAction({
     id: "library.save_entity",
@@ -290,10 +289,10 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
     inputSummary:
-      "Input: { contentEntity, waitForFetch?, waitForEnrichment?, waitForIndexing? }.",
+      "Input: { data: contentEntity, waitForFetch?, waitForEnrichment?, waitForIndexing? }.",
   }),
   defineHeadlessAction({
-    id: "annotations.list_for_content",
+    id: "notes.list_for_content",
     title: "List notes and annotations",
     description:
       "List annotations, replies, and related tag entities for one saved content item.",
@@ -301,7 +300,7 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    inputSummary: "Input: { contentId, includePrivate?, includeShared? }.",
+    inputSummary: "Input: { contentId }.",
   }),
   defineHeadlessAction({
     id: "sharing.update_visited_link",
@@ -312,7 +311,8 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "write",
     approval: "none",
     requiredScopes: ["api:write"],
-    inputSummary: "Input: { linkId, title }.",
+    inputSummary:
+      "Input: { sharedResourceId, alias? }. Without alias the name is cleared.",
   }),
   defineHeadlessAction({
     id: "sharing.delete_visited_link",
@@ -323,10 +323,10 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "write",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    inputSummary: "Input: { linkId }.",
+    inputSummary: "Input: { sharedResourceId }.",
   }),
   defineHeadlessAction({
-    id: "views.join",
+    id: "sharing.join_view",
     title: "Join a shared view",
     description: "Join a shared Memex view using its public or invite token.",
     intents: ["join view", "shared view", "accept view invite"],
@@ -356,8 +356,8 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
     effect: "external",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    bindings: { mcp: "checkout", api: "checkout" },
-    mcp: { inputSchema: MCP_CHECKOUT_INPUT_SCHEMA, order: 11 },
+    bindings: { mcp: "write", api: "checkout" },
+    inputSchema: MCP_CHECKOUT_INPUT_SCHEMA,
     inputSummary:
       'Input: { planId: "credit-pack-1000" | "credit-pack-2625" | "credit-pack-5500" | "credit-pack-12500", payment?: { provider: "stripe", sharedPaymentToken } }. Ask the user before paying. Without payment, give the user the returned checkoutUrl.',
     outputDescription:
@@ -376,7 +376,7 @@ export const MEMEX_SECONDARY_ACTIONS: readonly MemexActionDefinition[] = [
       "No input. Returns { apiKey, userId }: the existing key, or a new one when the account had none.",
   }),
   defineHeadlessAction({
-    id: "content.get",
+    id: "library.get_content",
     title: "Get the content of a social URL",
     description:
       'Fetch the full content of a social post, profile or video URL (X, YouTube, TikTok, Instagram, Facebook, LinkedIn, Reddit, Rumble), transcript included. Mode "save" adds it to the library at the save price; mode "fetch" only returns it, at half that price. Web pages and PDFs are not supported.',

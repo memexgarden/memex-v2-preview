@@ -15,7 +15,7 @@ Use the same base URL for both OAuth and API-key clients. Do not point clients a
 ## Before your first call
 
 1. Connect with your client's OAuth flow. No API keys or bearer-token exports are required for the default setup.
-2. Call `discover_actions` with no input to list the available purposes, then call it with a `purpose` to get its action IDs and input descriptions.
+2. Call `read` with no arguments to list the sections, then with the path of a section to list its actions and their inputs.
 3. Parse responses using [Response shape](/general/response-shape).
 4. If credits run out, follow [Buy credits](/general/buy-credits).
 
@@ -23,11 +23,19 @@ To add usage balance, open https://memex.garden/dashboard?pricing=1 in your brow
 
 ## Available tools
 
-- `discover_actions`
-- `read_action`
-- `write_action`
+- `read` searches and reads. It declares `readOnlyHint: true`.
+- `write` saves, changes, shares and deletes, and runs actions that cost credits. It declares `destructiveHint: true`.
 
-Use the execution tool in the discovered card's `name` field. Reads use `read_action`; mutations and external effects use `write_action`. Both take the chosen `actionId` and its input object. The server enforces that separation. Read tools declare `readOnlyHint: true`; write tools declare `destructiveHint: true`. Additional app-only tools have their own permission annotations. See the [Action catalog](/for-agents/action-catalog).
+Both take the same two optional arguments:
+
+| Arguments                     | Result                                 |
+| ----------------------------- | -------------------------------------- |
+| none                          | The sections                           |
+| `path` of a section           | The actions of that section            |
+| `path` of an action           | The details of that action             |
+| `path` of an action + `input` | The action runs. Use `{}` for no input |
+
+If you already know the path, one call is enough. Each action names its tool in `tool`; the server refuses an action sent to the other tool and names the right one. A wrong input returns an error with the details of the action. Both tools list every action, so you can look around with `read` only. Additional app-only tools have their own permission annotations. See the [Action catalog](/for-agents/action-catalog).
 
 This inventory is registered from the shared action catalogue. Tool identity, descriptions, schemas, ordering, and required scopes must be changed there rather than in the MCP server bootstrap.
 
@@ -37,7 +45,7 @@ These wrap the Memex operations documented on [Available endpoints](/general/ava
 
 REST-only operations are also documented in [Available endpoints](/general/available-endpoints). For example, use authenticated REST calls to `POST /list-auto-tagging-rules` and `POST /create-auto-tagging-rule` when a client needs to read or create auto-tagging rules.
 
-For `library.search` through `read_action`:
+For `library.search` through `read`:
 
 - pass `responseMode: "lightweight"` for discovery cards: each result has transport-only `contentEntityId` and `url`, plus a type-specific semantic `context` object. URLs and IDs are not intended for model context.
 - pass `responseMode: "compact"` for the existing LLM-ready source response, or `responseMode: "full"` for the rich raw payload. `responseMode` takes precedence over the legacy `raw` boolean.
@@ -58,7 +66,7 @@ For saved views:
 - use authenticated REST `POST /create-view` and `POST /list-views` to create or list saved views
 - use authenticated or public-token REST `POST /execute-view-search` only when the full/raw shape is acceptable or when searching a public shared view token
 
-For `sharing.create_link` through `write_action`:
+For `sharing.create_link` through `write`:
 
 - pass a saved `contentId` returned by `library.search` or `library.save_url`
 - set `access` to `view` for read-only sharing or `collaborate` for collaborative access
@@ -170,11 +178,14 @@ The server checks the key with memex.garden before it saves it.
   "id": "call-1",
   "method": "tools/call",
   "params": {
-    "name": "search_content",
+    "name": "read",
     "arguments": {
-      "query": "vector databases",
-      "contentTypes": ["web", "pdf"],
-      "limit": 5
+      "path": "library.search",
+      "input": {
+        "query": "vector databases",
+        "contentTypes": ["web", "pdf"],
+        "limit": 5
+      }
     }
   }
 }
@@ -188,12 +199,15 @@ The server checks the key with memex.garden before it saves it.
   "id": "call-2",
   "method": "tools/call",
   "params": {
-    "name": "search_content",
+    "name": "read",
     "arguments": {
-      "query": "vector databases",
-      "limit": 5,
-      "raw": true,
-      "includeNotes": true
+      "path": "library.search",
+      "input": {
+        "query": "vector databases",
+        "limit": 5,
+        "raw": true,
+        "includeNotes": true
+      }
     }
   }
 }
@@ -209,12 +223,15 @@ Use this shape for the LLM-ready response:
   "id": "call-3",
   "method": "tools/call",
   "params": {
-    "name": "search_content",
+    "name": "read",
     "arguments": {
-      "viewIds": ["view_id"],
-      "query": "vector database benchmarks",
-      "limit": 10,
-      "raw": false
+      "path": "library.search",
+      "input": {
+        "viewIds": ["view_id"],
+        "query": "vector database benchmarks",
+        "limit": 10,
+        "raw": false
+      }
     }
   }
 }
@@ -228,13 +245,16 @@ Use this shape for the full response:
   "id": "call-4",
   "method": "tools/call",
   "params": {
-    "name": "search_content",
+    "name": "read",
     "arguments": {
-      "viewIds": ["view_id"],
-      "query": "vector database benchmarks",
-      "limit": 10,
-      "raw": true,
-      "includeNotes": true
+      "path": "library.search",
+      "input": {
+        "viewIds": ["view_id"],
+        "query": "vector database benchmarks",
+        "limit": 10,
+        "raw": true,
+        "includeNotes": true
+      }
     }
   }
 }
