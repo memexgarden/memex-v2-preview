@@ -1,18 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createToolSession } from "./test-tool-session";
+import { openToolPage } from "./test-tool-session";
 import { YoutubeToolLandingLogic } from "./youtube-tool-landing-logic";
 
-function createLogic() {
-  const session = createToolSession();
-  const logic = new YoutubeToolLandingLogic({
-    initialInputs: {
-      mode: "transcript",
-      window: session.window,
-      loadWebPlatform: session.loadWebPlatform,
-    },
-  });
-  return { logic, session };
-}
+const TOOL_PATH = "/tools/youtube-transcriber";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -20,24 +10,34 @@ afterEach(() => {
 
 describe("YoutubeToolLandingLogic", () => {
   it("starts an anonymous session", async () => {
-    const { logic, session } = createLogic();
+    const page = await openToolPage(TOOL_PATH);
+    const logic = new YoutubeToolLandingLogic({
+      initialInputs: { ...page, mode: "transcript" },
+    });
 
     await logic.initialize();
 
-    expect(session.bgModules.auth.ensureAnonymousUser).toHaveBeenCalledOnce();
+    expect(await page.currentUserId()).toBe(page.userId);
     expect(logic.state.sessionState).toBe("success");
-  });
+  }, 30000);
 
   it("records why the session did not start", async () => {
     vi.spyOn(console, "warn").mockReturnValue(undefined);
-    const { logic, session } = createLogic();
-    session.loadWebPlatform.mockRejectedValue(new Error("offline"));
+    const page = await openToolPage(TOOL_PATH);
+    const logic = new YoutubeToolLandingLogic({
+      initialInputs: {
+        ...page,
+        mode: "transcript",
+        loadWebPlatform: () => Promise.reject(new Error("offline")),
+      },
+    });
 
     await logic.initialize();
 
+    expect(await page.currentUserId()).toBeUndefined();
     expect(logic.state).toMatchObject({
       sessionState: "error",
       sessionError: "offline",
     });
-  });
+  }, 30000);
 });

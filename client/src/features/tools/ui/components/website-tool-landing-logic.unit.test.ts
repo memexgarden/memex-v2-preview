@@ -1,20 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createToolSession } from "./test-tool-session";
+import { LANDING_DEMO_WEB_SOURCE_URL } from "@/features/demo-mode/types";
+import { openToolPage } from "./test-tool-session";
 import { WebsiteToolLandingLogic } from "./website-tool-landing-logic";
 
-const TOOL_PAGE = "https://memex.test/tools/website";
-const OPEN_LINK_PAGE = `${TOOL_PAGE}?openUrl=${encodeURIComponent("https://example.com/post")}`;
-
-function createLogic(href: string) {
-  const session = createToolSession(href);
-  const logic = new WebsiteToolLandingLogic({
-    initialInputs: {
-      window: session.window,
-      loadWebPlatform: session.loadWebPlatform,
-    },
-  });
-  return { logic, session };
-}
+const TOOL_PATH = "/tools/website-annotate-export";
+const OPEN_LINK_PATH = `${TOOL_PATH}?openUrl=${encodeURIComponent(LANDING_DEMO_WEB_SOURCE_URL)}`;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -22,37 +12,42 @@ afterEach(() => {
 
 describe("WebsiteToolLandingLogic", () => {
   it("only starts a session when the address has no link", async () => {
-    const { logic, session } = createLogic(TOOL_PAGE);
+    const page = await openToolPage(TOOL_PATH);
+    const logic = new WebsiteToolLandingLogic({ initialInputs: page });
 
     await logic.initialize();
 
-    expect(session.bgModules.auth.ensureAnonymousUser).toHaveBeenCalledOnce();
-    expect(
-      session.bgModules.pageInteractions.saveContentEntity,
-    ).not.toHaveBeenCalled();
-    expect(session.window.location.href).toBe(TOOL_PAGE);
-  });
+    expect(await page.currentUserId()).toBe(page.userId);
+    expect(await page.library()).toEqual([]);
+    expect(page.window.location.pathname).toBe(TOOL_PATH);
+  }, 30000);
 
   it("saves the link of the address and opens the reader", async () => {
-    const { logic, session } = createLogic(OPEN_LINK_PAGE);
+    const page = await openToolPage(OPEN_LINK_PATH);
+    const logic = new WebsiteToolLandingLogic({ initialInputs: page });
 
     await logic.initialize();
 
-    expect(
-      session.bgModules.pageInteractions.saveContentEntity,
-    ).toHaveBeenCalledExactlyOnceWith({
-      data: {
-        url: "https://example.com/post",
-        title: "https://example.com/post",
+    const library = await page.library();
+    expect(library).toEqual([
+      {
+        id: expect.any(String),
+        type: "web",
+        url: LANDING_DEMO_WEB_SOURCE_URL,
       },
-    });
-    expect(session.window.location.href).toBe("/read/entry-1");
-  });
+    ]);
+    expect(page.window.location.pathname).toBe(`/read/${library[0].id}`);
+  }, 30000);
 
   it("shows the form with an error when the session does not start", async () => {
     vi.spyOn(console, "warn").mockReturnValue(undefined);
-    const { logic, session } = createLogic(OPEN_LINK_PAGE);
-    session.loadWebPlatform.mockRejectedValue(new Error("offline"));
+    const page = await openToolPage(OPEN_LINK_PATH);
+    const logic = new WebsiteToolLandingLogic({
+      initialInputs: {
+        ...page,
+        loadWebPlatform: () => Promise.reject(new Error("offline")),
+      },
+    });
 
     await logic.initialize();
 
@@ -61,5 +56,6 @@ describe("WebsiteToolLandingLogic", () => {
       sessionState: "error",
       error: "Unable to initialize the reader. Please try again.",
     });
-  });
+    expect(await page.library()).toEqual([]);
+  }, 30000);
 });
