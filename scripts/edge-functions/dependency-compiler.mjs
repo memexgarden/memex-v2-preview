@@ -5,6 +5,7 @@ import {
   isType,
   propertyName,
 } from "./dependency-compiler-helpers.mjs";
+import { collectNames } from "./dependency-names.mjs";
 import { pruneLocals, pruneModule } from "./dependency-pruning.mjs";
 
 const groups = ["services", "storage", "workflows"];
@@ -78,224 +79,317 @@ export class EdgeDependencyCompiler {
     this.templateFiles = new Set(
       Object.values(this.sources).map((source) => source.fileName),
     );
+    const names = collectNames(
+      this.program
+        .getSourceFiles()
+        .filter((source) => this.#isApplicationSource(source)),
+    );
+    this.#contractNames = names.contract;
+    this.#declaredNames = names.declared;
   }
 
-  analyze(entry) {
-    const selected = Object.fromEntries(
-      groups.map((group) => [group, new Set()]),
+  // What the checker says about a declaration is the same for every entry,
+  // and the functions share most of their modules. So each declaration is
+  // read once, into the dependencies that it selects and the declarations
+  // that it leads to. The analysis of an entry only follows these links.
+  #units = new Map();
+  #groups = new Map();
+  #recipeUnits = new Map();
+  #infrastructure;
+  #specialized = new Map();
+  #contractNames;
+  #declaredNames;
+
+  #isApplicationSource(source) {
+    return (
+      source.fileName.startsWith(this.root + path.sep) &&
+      !source.isDeclarationFile &&
+      !source.fileName.includes("/node_modules/")
     );
-    const visited = new Set();
-    const activeFiles = new Set();
-    const reasons = new Map();
-    const { checker } = this;
-    let usesWrapper = false;
-    const select = (group, key, node) => {
-      if (key === "runtimeConfig" && group === "services") return;
-      if (!this.recipes[group].has(key)) {
-        // The backend contract contains capabilities not implemented by
-        // the edge runtime. Do not silently synthesize them.
-        throw new Error(
-          `${path.basename(path.dirname(entry))}: edge ${group}.${key} has no factory (${node.getSourceFile().fileName})`,
-        );
+  }
+
+  #classify(symbol) {
+    if (!symbol) return undefined;
+    if (!this.#groups.has(symbol))
+      this.#groups.set(symbol, this.#findGroup(symbol));
+    return this.#groups.get(symbol);
+  }
+
+  #findGroup(symbol) {
+    for (const declaration of symbol.declarations ?? []) {
+      let parent = declaration.parent;
+      while (parent && !ts.isSourceFile(parent)) {
+        const name = parent.name?.text;
+        if (
+          name === "CoreServices" ||
+          name === "BackendServicesModules" ||
+          name === "EdgeServicesModules"
+        )
+          return "services";
+        if (name === "BackendStorageModules" || name === "EdgeStorageModules")
+          return "storage";
+        if (
+          (name === "FunctionHandlerDeps" || name === "WrapperDeps") &&
+          symbol.name.endsWith("Workflow")
+        )
+          return "workflows";
+        parent = parent.parent;
       }
-      selected[group].add(key);
-      reasons.set(
-        `${group}.${key}`,
-        path.relative(this.root, node.getSourceFile().fileName),
+    }
+    return undefined;
+  }
+
+  // The declarations that the analysis enters through a symbol.
+  #targetsOf(symbol) {
+    if (!symbol) return [];
+    const resolved =
+      symbol.flags & ts.SymbolFlags.Alias
+        ? this.checker.getAliasedSymbol(symbol)
+        : symbol;
+    return (resolved.declarations ?? []).filter((declaration) => {
+      const source = declaration.getSourceFile();
+      if (!this.#isApplicationSource(source)) return false;
+      if (this.templateFiles.has(source.fileName))
+        return this.#createsHandler(declaration);
+      return (
+        !isType(declaration) &&
+        !ts.isPropertySignature(declaration) &&
+        !ts.isMethodSignature(declaration)
       );
-    };
-    const classify = (symbol) => {
-      for (const declaration of symbol?.declarations ?? []) {
-        let parent = declaration.parent;
-        while (parent && !ts.isSourceFile(parent)) {
-          const name = parent.name?.text;
-          if (
-            name === "CoreServices" ||
-            name === "BackendServicesModules" ||
-            name === "EdgeServicesModules"
-          )
-            return "services";
-          if (name === "BackendStorageModules" || name === "EdgeStorageModules")
-            return "storage";
-          if (
-            (name === "FunctionHandlerDeps" || name === "WrapperDeps") &&
-            symbol.name.endsWith("Workflow")
-          )
-            return "workflows";
-          parent = parent.parent;
-        }
-      }
-    };
-    const inspectProperty = (type, name, node) => {
-      const symbol = checker.getPropertyOfType(
-        checker.getNonNullableType(type),
+    });
+  }
+
+  #createsHandler(declaration) {
+    return (
+      declaration.getSourceFile() === this.sources.wrapper &&
+      propertyName(declaration) === "createFunctionHandler"
+    );
+  }
+
+  #propertySelections(getType, name, node) {
+    if (!this.#contractNames.has(name)) return [];
+    const group = this.#classify(
+      this.checker.getPropertyOfType(
+        this.checker.getNonNullableType(getType()),
         name,
-      );
-      const group = classify(symbol);
-      if (group) select(group, name, node);
+      ),
+    );
+    return group ? [{ group, key: name, node }] : [];
+  }
+
+  #objectSelections(type, node, includeWorkflows = true) {
+    return this.checker
+      .getPropertiesOfType(this.checker.getNonNullableType(type))
+      .flatMap((symbol) => {
+        const group = this.#classify(symbol);
+        return group && (includeWorkflows || group !== "workflows")
+          ? [{ group, key: symbol.name, node }]
+          : [];
+      });
+  }
+
+  // What one node contributes by itself.
+  #readNode(node, { selections, targets }) {
+    const { checker } = this;
+    const follow = (symbol) => {
+      for (const target of this.#targetsOf(symbol)) targets.add(target);
     };
-    const inspectWholeObject = (type, node, includeWorkflows = true) => {
-      for (const symbol of checker.getPropertiesOfType(
-        checker.getNonNullableType(type),
-      )) {
-        const group = classify(symbol);
-        if (group && (includeWorkflows || group !== "workflows"))
-          select(group, symbol.name, node);
-      }
-    };
-    const followSymbol = (symbol) => {
-      if (!symbol) return;
-      if (symbol.flags & ts.SymbolFlags.Alias)
-        symbol = checker.getAliasedSymbol(symbol);
-      for (const declaration of symbol.declarations ?? []) {
-        const source = declaration.getSourceFile();
-        if (
-          !source.fileName.startsWith(this.root + path.sep) ||
-          source.isDeclarationFile ||
-          source.fileName.includes("/node_modules/")
-        )
-          continue;
-        if (
-          source === this.sources.wrapper &&
-          symbol.name === "createFunctionHandler"
-        )
-          usesWrapper = true;
-        if (this.templateFiles.has(source.fileName)) continue;
-        if (
-          isType(declaration) ||
-          ts.isPropertySignature(declaration) ||
-          ts.isMethodSignature(declaration)
-        )
-          continue;
-        activate(source);
-        visit(declaration);
-      }
-    };
-    const activate = (source) => {
-      if (activeFiles.has(source.fileName)) return;
-      activeFiles.add(source.fileName);
-      // Preserve dependencies of module initialization, including side-effect imports.
-      for (const statement of source.statements) {
-        if (
-          ts.isExpressionStatement(statement) ||
-          ts.isIfStatement(statement) ||
-          ts.isVariableStatement(statement)
-        )
-          visit(statement);
-        if (ts.isImportDeclaration(statement) && !statement.importClause) {
-          followSymbol(checker.getSymbolAtLocation(statement.moduleSpecifier));
-        }
-      }
-    };
-    const visit = (node) => {
-      if (!node || visited.has(node) || isType(node)) return;
-      visited.add(node);
-      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
-      if (ts.isPropertyAccessExpression(node))
-        inspectProperty(
-          checker.getTypeAtLocation(node.expression),
+    if (ts.isPropertyAccessExpression(node))
+      selections.push(
+        ...this.#propertySelections(
+          () => checker.getTypeAtLocation(node.expression),
           node.name.text,
           node,
-        );
-      if (ts.isElementAccessExpression(node)) {
-        const argumentType = checker.getTypeAtLocation(node.argumentExpression);
-        const choices = argumentType.isUnion()
-          ? argumentType.types
-          : [argumentType];
-        if (choices.every((type) => type.isStringLiteral())) {
-          for (const type of choices)
-            inspectProperty(
-              checker.getTypeAtLocation(node.expression),
+        ),
+      );
+    if (ts.isElementAccessExpression(node)) {
+      const argumentType = checker.getTypeAtLocation(node.argumentExpression);
+      const choices = argumentType.isUnion()
+        ? argumentType.types
+        : [argumentType];
+      if (choices.every((type) => type.isStringLiteral())) {
+        for (const type of choices)
+          selections.push(
+            ...this.#propertySelections(
+              () => checker.getTypeAtLocation(node.expression),
               type.value,
               node,
-            );
-        } else
-          inspectWholeObject(checker.getTypeAtLocation(node.expression), node);
-      }
-      if (ts.isObjectBindingPattern(node)) {
-        const type = checker.getTypeAtLocation(node);
-        for (const binding of node.elements) {
-          if (binding.dotDotDotToken) inspectWholeObject(type, binding);
-          else
-            inspectProperty(
-              type,
+            ),
+          );
+      } else
+        selections.push(
+          ...this.#objectSelections(
+            checker.getTypeAtLocation(node.expression),
+            node,
+          ),
+        );
+    }
+    if (ts.isObjectBindingPattern(node)) {
+      for (const binding of node.elements) {
+        if (binding.dotDotDotToken)
+          selections.push(
+            ...this.#objectSelections(checker.getTypeAtLocation(node), binding),
+          );
+        else
+          selections.push(
+            ...this.#propertySelections(
+              () => checker.getTypeAtLocation(node),
               binding.propertyName?.text ?? binding.name.text,
               binding,
-            );
-        }
+            ),
+          );
       }
-      if (ts.isSpreadAssignment(node))
-        inspectWholeObject(
+    }
+    if (ts.isSpreadAssignment(node))
+      selections.push(
+        ...this.#objectSelections(
           checker.getTypeAtLocation(node.expression),
           node,
           false,
+        ),
+      );
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.expression.getText() === "Object"
+    ) {
+      for (const argument of node.arguments)
+        selections.push(
+          ...this.#objectSelections(
+            checker.getTypeAtLocation(argument),
+            argument,
+          ),
         );
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.expression.getText() === "Object"
-      ) {
-        for (const argument of node.arguments)
-          inspectWholeObject(checker.getTypeAtLocation(argument), argument);
-      }
-      if (
-        ts.isCallExpression(node) &&
-        node.expression.kind === ts.SyntaxKind.ImportKeyword
-      ) {
-        const specifier = node.arguments[0];
-        if (!specifier || !ts.isStringLiteral(specifier))
-          throw new Error(
-            `Nonliteral dynamic import requires an explicit dependency contract: ${node.getSourceFile().fileName}`,
-          );
-        followSymbol(checker.getSymbolAtLocation(specifier));
-      }
-      if (ts.isIdentifier(node))
-        followSymbol(checker.getSymbolAtLocation(node));
-      if (ts.isShorthandPropertyAssignment(node))
-        followSymbol(checker.getShorthandAssignmentValueSymbol(node));
-      runtimeChildren(node, visit);
-    };
-    const visitRecipe = (recipe) => {
-      // Recipe-local bindings live in the canonical factory and are
-      // deliberately excluded from ordinary application traversal.
-      const localVisited = new Set();
-      const walk = (node) => {
-        if (!node || localVisited.has(node) || isType(node)) return;
-        localVisited.add(node);
-        visit(node);
-        if (ts.isIdentifier(node)) {
-          const symbol = ts.isShorthandPropertyAssignment(node.parent)
-            ? checker.getShorthandAssignmentValueSymbol(node.parent)
-            : checker.getSymbolAtLocation(node);
-          for (const declaration of symbol?.declarations ?? []) {
-            // Follow workflow references by property, not through
-            // the entire catalog or its request-bound copy.
-            if (
-              declaration === this.catalogs.workflows.binding ||
-              (ts.isVariableDeclaration(declaration) &&
-                ts.isIdentifier(declaration.name) &&
-                declaration.name.text === "searchHandlers" &&
-                declaration.getSourceFile() === this.sources.workflows)
-            )
-              continue;
-            if (
-              this.templateFiles.has(declaration.getSourceFile().fileName) &&
-              !isType(declaration) &&
-              !ts.isPropertySignature(declaration)
-            )
-              walk(declaration);
-          }
-        }
-        runtimeChildren(node, walk);
-      };
-      walk(recipe);
-    };
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword
+    ) {
+      const specifier = node.arguments[0];
+      if (!specifier || !ts.isStringLiteral(specifier))
+        throw new Error(
+          `Nonliteral dynamic import requires an explicit dependency contract: ${node.getSourceFile().fileName}`,
+        );
+      follow(checker.getSymbolAtLocation(specifier));
+    }
+    if (ts.isIdentifier(node) && this.#canLeadToDeclaration(node))
+      follow(checker.getSymbolAtLocation(node));
+    if (ts.isShorthandPropertyAssignment(node))
+      follow(checker.getShorthandAssignmentValueSymbol(node));
+  }
 
-    const entrySource = this.program.getSourceFile(entry);
-    visit(entrySource);
-    // HTTP/auth infrastructure is shared by every profile. Only workflow
-    // recipes and the full catalogs are excluded from this traversal.
-    const visitInfrastructure = (node) => {
+  #canLeadToDeclaration(identifier) {
+    const { parent } = identifier;
+    return (
+      !ts.isPropertyAccessExpression(parent) ||
+      parent.name !== identifier ||
+      this.#declaredNames.has(identifier.text)
+    );
+  }
+
+  // Everything below a declaration, or for a whole module its complete source.
+  #unitOf(declaration) {
+    let unit = this.#units.get(declaration);
+    if (unit) return unit;
+    unit = this.#readUnit([declaration]);
+    // They were read as part of this declaration.
+    for (const target of unit.targets) {
+      if (ts.findAncestor(target, (node) => node === declaration))
+        unit.targets.delete(target);
+    }
+    this.#units.set(declaration, unit);
+    return unit;
+  }
+
+  #readUnit(roots) {
+    const unit = { selections: [], targets: new Set() };
+    const visit = (node) => {
+      if (isType(node)) return;
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+      this.#readNode(node, unit);
+      ts.forEachChild(node, visit);
+    };
+    roots.forEach(visit);
+    return unit;
+  }
+
+  // The dependencies of module initialization, including side-effect imports.
+  #initializationOf(source) {
+    const key = `initialization ${source.fileName}`;
+    if (!this.#units.has(key)) {
+      const unit = this.#readUnit(
+        source.statements.filter(
+          (statement) =>
+            ts.isExpressionStatement(statement) ||
+            ts.isIfStatement(statement) ||
+            ts.isVariableStatement(statement),
+        ),
+      );
+      for (const statement of source.statements) {
+        if (!ts.isImportDeclaration(statement) || statement.importClause)
+          continue;
+        const symbol = this.checker.getSymbolAtLocation(
+          statement.moduleSpecifier,
+        );
+        for (const target of this.#targetsOf(symbol)) unit.targets.add(target);
+      }
+      this.#units.set(key, unit);
+    }
+    return this.#units.get(key);
+  }
+
+  // Recipe-local bindings live in the canonical factory and are deliberately
+  // excluded from ordinary application traversal.
+  #recipeUnitsOf(recipe) {
+    const known = this.#recipeUnits.get(recipe);
+    if (known) return known;
+    const { checker } = this;
+    const units = [];
+    const walked = new Set();
+    const enter = (root) => {
+      if (walked.has(root) || isType(root)) return;
+      units.push(this.#unitOf(root));
+      walk(root);
+    };
+    const walk = (node) => {
+      if (walked.has(node) || isType(node)) return;
+      walked.add(node);
+      if (ts.isIdentifier(node)) {
+        const symbol = ts.isShorthandPropertyAssignment(node.parent)
+          ? checker.getShorthandAssignmentValueSymbol(node.parent)
+          : checker.getSymbolAtLocation(node);
+        for (const declaration of symbol?.declarations ?? []) {
+          // Follow workflow references by property, not through the entire
+          // catalog or its request-bound copy.
+          if (
+            declaration === this.catalogs.workflows.binding ||
+            (ts.isVariableDeclaration(declaration) &&
+              ts.isIdentifier(declaration.name) &&
+              declaration.name.text === "searchHandlers" &&
+              declaration.getSourceFile() === this.sources.workflows)
+          )
+            continue;
+          if (
+            this.templateFiles.has(declaration.getSourceFile().fileName) &&
+            !ts.isPropertySignature(declaration)
+          )
+            enter(declaration);
+        }
+      }
+      ts.forEachChild(node, walk);
+    };
+    if (recipe) enter(recipe);
+    this.#recipeUnits.set(recipe, units);
+    return units;
+  }
+
+  // HTTP/auth infrastructure is shared by every profile. Only workflow
+  // recipes and the full catalogs are excluded from this traversal.
+  #infrastructureUnit() {
+    if (this.#infrastructure) return this.#infrastructure;
+    const { checker } = this;
+    const unit = { selections: [], targets: new Set() };
+    const visit = (node) => {
       if (isType(node) || ts.isImportDeclaration(node)) return;
       if (
         ts.isCallExpression(node) &&
@@ -305,41 +399,110 @@ export class EdgeDependencyCompiler {
         if (specifier && ts.isStringLiteral(specifier)) {
           const source =
             checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-          if (source && !this.templateFiles.has(source.fileName)) visit(source);
+          if (source && !this.templateFiles.has(source.fileName))
+            unit.targets.add(source);
         }
       }
-      if (ts.isIdentifier(node))
-        followSymbol(checker.getSymbolAtLocation(node));
+      if (ts.isIdentifier(node)) {
+        const symbol = checker.getSymbolAtLocation(node);
+        for (const target of this.#targetsOf(symbol)) unit.targets.add(target);
+      }
       if (ts.isPropertyAccessExpression(node))
-        inspectProperty(
-          checker.getTypeAtLocation(node.expression),
-          node.name.text,
-          node,
+        unit.selections.push(
+          ...this.#propertySelections(
+            () => checker.getTypeAtLocation(node.expression),
+            node.name.text,
+            node,
+          ),
         );
-      runtimeChildren(node, visitInfrastructure);
+      ts.forEachChild(node, visit);
     };
-    if (usesWrapper) {
-      visitInfrastructure(this.sources.wrapper);
-      // Accessed by the transport's authenticated internal-invoke closure.
-      select("services", "cloudFunctions", entrySource);
-      // Shared configuration also comes from the workflow factory.
-      select("workflows", "mediaTranscriptionTimingLogs", entrySource);
-      select("workflows", "contentEnrichmentTiming", entrySource);
-    }
-    let previousSize = -1;
-    while (
-      groups.reduce((sum, group) => sum + selected[group].size, 0) !==
-      previousSize
-    ) {
-      previousSize = groups.reduce(
-        (sum, group) => sum + selected[group].size,
-        0,
+    visit(this.sources.wrapper);
+    this.#infrastructure = unit;
+    return unit;
+  }
+
+  analyze(entry) {
+    const selected = Object.fromEntries(
+      groups.map((group) => [group, new Set()]),
+    );
+    const reasons = new Map();
+    const select = ({ group, key, node }) => {
+      if (key === "runtimeConfig" && group === "services") return;
+      if (!this.recipes[group].has(key)) {
+        // The backend contract contains capabilities not implemented by
+        // the edge runtime. Do not silently synthesize them.
+        throw new Error(
+          `${path.basename(path.dirname(entry))}: edge ${group}.${key} has no factory (${node.getSourceFile().fileName})`,
+        );
+      }
+      if (selected[group].has(key)) return;
+      selected[group].add(key);
+      reasons.set(
+        `${group}.${key}`,
+        path.relative(this.root, node.getSourceFile().fileName),
       );
+    };
+    let usesWrapper = false;
+    const entered = new Set();
+    const enter = (declaration) => {
+      const pending = [declaration];
+      while (pending.length) {
+        const next = pending.pop();
+        if (entered.has(next)) continue;
+        entered.add(next);
+        const source = next.getSourceFile();
+        if (this.#createsHandler(next)) {
+          usesWrapper = true;
+          continue;
+        }
+        if (next !== source && !entered.has(source.fileName)) {
+          entered.add(source.fileName);
+          follow(this.#initializationOf(source), pending);
+        }
+        follow(this.#unitOf(next), pending);
+      }
+    };
+    const follow = (unit, pending) => {
+      unit.selections.forEach(select);
+      for (const target of unit.targets) {
+        if (!entered.has(target)) pending.push(target);
+      }
+    };
+    const include = (unit) => {
+      const targets = [];
+      follow(unit, targets);
+      targets.forEach(enter);
+    };
+
+    const entrySource = this.program.getSourceFile(entry);
+    enter(entrySource);
+    if (usesWrapper) {
+      include(this.#infrastructureUnit());
+      // Accessed by the transport's authenticated internal-invoke closure.
+      select({ group: "services", key: "cloudFunctions", node: entrySource });
+      // Shared configuration also comes from the workflow factory.
+      for (const key of [
+        "mediaTranscriptionTimingLogs",
+        "contentEnrichmentTiming",
+      ])
+        select({ group: "workflows", key, node: entrySource });
+    }
+    // A recipe can select more dependencies, also of an earlier group.
+    const included = new Set();
+    let previousSize = -1;
+    while (included.size !== previousSize) {
+      previousSize = included.size;
       for (const group of groups) {
         for (const key of selected[group]) {
-          visitRecipe(this.recipes[group].get(key));
+          const recipe = this.recipes[group].get(key);
+          if (included.has(recipe)) continue;
+          included.add(recipe);
+          this.#recipeUnitsOf(recipe).forEach(include);
           if (group === "workflows")
-            visitRecipe(this.boundWorkflowRecipes.get(key));
+            this.#recipeUnitsOf(this.boundWorkflowRecipes.get(key)).forEach(
+              include,
+            );
         }
       }
     }
@@ -349,6 +512,18 @@ export class EdgeDependencyCompiler {
       ),
       reasons: Object.fromEntries([...reasons].sort()),
     };
+  }
+
+  /** The specialized source of each template module, by file name. */
+  templates(profile) {
+    return new Map(
+      Object.keys(this.sources).map((kind) => {
+        const key = `${kind} ${(profile[kind] ?? []).join(" ")}`;
+        if (!this.#specialized.has(key))
+          this.#specialized.set(key, this.specialize(kind, profile));
+        return [this.sources[kind].fileName, this.#specialized.get(key)];
+      }),
+    );
   }
 
   specialize(kind, profile) {
