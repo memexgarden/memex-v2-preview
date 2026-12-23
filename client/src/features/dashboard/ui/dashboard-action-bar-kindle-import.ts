@@ -125,8 +125,9 @@ export function listenToKindleImportStatus(
 
 async function refreshKindleImportStatus(
   core: StatusRequestCore &
-    Pick<ActionBarKindleImportCore, "deps" | "statusUser">,
+    Pick<ActionBarKindleImportCore, "deps" | "statusUser" | "getSignal">,
 ): Promise<void> {
+  const signal = core.getSignal();
   const userId = core.deps.globalLogic.state.user?.id;
   if (!userId) {
     return;
@@ -161,6 +162,7 @@ async function refreshKindleImportStatus(
   });
 
   if (
+    signal.aborted ||
     requestSignal.aborted ||
     core.deps.globalLogic.state.user?.id !== userId ||
     outcome.kind === "interrupted"
@@ -200,7 +202,10 @@ async function refreshKindleImportStatus(
  */
 export function readKindleImportStateForUser(
   core: StatusRequestCore &
-    Pick<ActionBarKindleImportCore, "deps" | "statusUser" | "getInputs">,
+    Pick<
+      ActionBarKindleImportCore,
+      "deps" | "statusUser" | "getInputs" | "getSignal"
+    >,
 ): void {
   const user = core.deps.globalLogic.state.user;
   if (user == null || user.id === core.statusUser.id) {
@@ -249,28 +254,24 @@ export function syncKindleImportNow(
           marketplaceDomain:
             core.getState().kindleImportMarketplaceDomain ?? undefined,
         }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          core.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "kindle-import:manual-sync",
-              errorClass: "yellow",
-            },
-          });
-          core.deps.services.logger.error("Failed to sync Kindle import", {
-            error,
-          });
-          // The flag stays set over a close, so a reopened action bar needs this too.
-          if (core.deps.globalLogic.state.user?.id === userId)
-            core.setState({ isKindleImportSyncing: false });
-        }),
-      ),
-      Effect.uninterruptible,
-    ),
+      catch: (error) => {
+        core.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "kindle-import:manual-sync",
+            errorClass: "yellow",
+          },
+        });
+        core.deps.services.logger.error("Failed to sync Kindle import", {
+          error,
+        });
+        // The flag stays set over a close, so a reopened action bar needs this too.
+        if (core.deps.globalLogic.state.user?.id === userId)
+          core.setState({ isKindleImportSyncing: false });
+        return error;
+      },
+    }).pipe(Effect.uninterruptible),
   );
 }
 

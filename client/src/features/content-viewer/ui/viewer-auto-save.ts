@@ -112,6 +112,31 @@ async function saveCurrentPdf(deps: ViewerAutoSaveDeps): Promise<void> {
   await deps.getContext().globalLogic.saveCurrentPage?.();
 }
 
+/** `signal` aborts when the page closes. */
+async function loadSavedEntityNotes({
+  deps,
+  contentEntityId,
+  documentSignal,
+  signal,
+}: {
+  deps: ViewerAutoSaveDeps;
+  contentEntityId: string;
+  /** Also aborts when the saved document replaces the unsaved one. */
+  documentSignal: AbortSignal;
+  signal: AbortSignal;
+}): Promise<void> {
+  try {
+    await deps.getContext().globalLogic.loadNotesForContentId(contentEntityId);
+    if (signal.aborted || documentSignal.aborted) return;
+    deps.getContext().events.emitDetached({ type: "rerenderHighlights" });
+  } catch (error) {
+    if (signal.aborted) return;
+    deps
+      .getContext()
+      .services.logger.error("Error loading viewer notes", { error });
+  }
+}
+
 async function saveViewerEntity({
   deps,
   entity,
@@ -140,20 +165,12 @@ async function saveViewerEntity({
   globalLogic.activateViewerContent(currentContentEntityId, {
     readyForStorageOps: true,
   });
-  void globalLogic
-    .loadNotesForContentId(currentContentEntityId)
-    .then(() => {
-      if (!signal.aborted) {
-        deps.getContext().events.emitDetached({ type: "rerenderHighlights" });
-      }
-    })
-    .catch((error) => {
-      // `signal` also aborts when the saved document replaces the unsaved one.
-      if (deps.pageSignal.aborted) return;
-      deps
-        .getContext()
-        .services.logger.error("Error loading viewer notes", { error });
-    });
+  void loadSavedEntityNotes({
+    deps,
+    contentEntityId: currentContentEntityId,
+    documentSignal: signal,
+    signal: deps.pageSignal,
+  });
 
   deps.rememberLoadedDocument({ entityId: savedEntity.id, sourceUrl });
   deps.setResolution((currentResolution) =>
