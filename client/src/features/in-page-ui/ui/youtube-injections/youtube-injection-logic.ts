@@ -228,7 +228,7 @@ export class YouTubeInjectionLogic extends Logic<
     }
     this.checkMountPoints();
 
-    void this.session.findVideoPlayerWithRetry(generation);
+    this.session.startPlayerSearch(generation);
   }
 
   private resetVideoSession() {
