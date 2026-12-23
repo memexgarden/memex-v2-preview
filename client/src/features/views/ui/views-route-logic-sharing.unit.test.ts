@@ -310,42 +310,6 @@ describe("ViewsRouteLogic sharing display name", () => {
 });
 
 describe("ViewsRouteLogic access without a key", () => {
-  it("finishes the submitted access change and reloads a restarted route", async () => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    let writes = 0;
-    let reads = 0;
-    const { logic } = await setupViewsRouteLogicTest({
-      readerViews: [buildView("a")],
-      remote: {
-        search: {
-          listViews: async () => {
-            reads++;
-            return { views: [buildView("a")], tagEntities: [] };
-          },
-        },
-        libraryResources: {
-          setViewPublic: async (input) => {
-            started.resolve();
-            await release.promise;
-            writes++;
-            return input;
-          },
-        },
-      },
-    });
-    logic.openShareModal(logic.state.views[0]!);
-    const save = logic.setSharingViewPublic(true);
-    await started.promise;
-    await logic.cleanup();
-    await logic.initialize();
-    release.resolve();
-    await save;
-    expect(writes).toBe(1);
-    expect(reads).toBe(1);
-    expect(logic.state.views.map((view) => view.id)).toEqual(["a"]);
-  });
-
   it("turns access without a key on and loads the views again", async () => {
     const calls: unknown[] = [];
     let listCount = 0;

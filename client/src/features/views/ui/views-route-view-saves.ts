@@ -157,50 +157,50 @@ export async function deleteViewsRouteView(
     | "setState"
     | "runQueuedMutation"
     | "confirm"
-    | "loadViews"
+    | "reloadAfterWrite"
     | "discardCreateModal"
   >,
   view: ViewListItem,
 ): Promise<void> {
   const signal = core.getSignal();
-  const userId = core.deps.globalReader.state.user?.id;
   if (!(await core.confirm(`Delete view "${view.title}"?`))) {
     return;
   }
 
   core.setState({ deletingViewId: view.id, createError: null });
-  await core.runQueuedMutation("deleteView", async () => {
-    try {
-      await core.deps.bgModules.search.deleteView({
-        viewId: view.id,
-      });
-      const cache = core.deps.viewsReader;
-      if (
-        core.deps.globalReader.state.user?.id === userId &&
-        cache?.state.loadState === "success"
-      ) {
-        cache.setCachedViews(
-          cache.state.views.filter((candidate) => candidate.id !== view.id),
-        );
-      }
-      if (!signal.aborted) core.discardCreateModal();
-      await core.loadViews({ force: true });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's view deletion is reported also after the views page closes.
-      core.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "View deletion failed",
-          errorClass: "red",
-        },
-      });
-      if (!signal.aborted)
-        core.setState({ createError: normalizeErrorMessage(error) });
-      throw new Error(normalizeErrorMessage(error));
-    } finally {
-      if (core.getState().deletingViewId === view.id)
-        core.setState({ deletingViewId: null });
-    }
-  });
+  await core.runQueuedMutation("deleteView", () =>
+    Effect.tryPromise({
+      try: () => core.deps.bgModules.search.deleteView({ viewId: view.id }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's view deletion is reported also after the views page closes.
+          core.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "View deletion failed",
+              errorClass: "red",
+            },
+          });
+          if (!signal.aborted)
+            core.setState({ createError: normalizeErrorMessage(error) });
+        }),
+      ),
+      Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
+      Effect.tap(() =>
+        Effect.sync(() => {
+          if (!signal.aborted) core.discardCreateModal();
+        }),
+      ),
+      Effect.andThen(core.reloadAfterWrite()),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (core.getState().deletingViewId === view.id)
+            core.setState({ deletingViewId: null });
+        }),
+      ),
+    ),
+  );
 }
