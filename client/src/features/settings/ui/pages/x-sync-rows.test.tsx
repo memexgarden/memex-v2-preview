@@ -127,11 +127,7 @@ describe("XSyncRows", () => {
     };
     const own = renderRows({ xSyncStatus: off });
 
-    expect(
-      screen.getByText(
-        "X sync for @memex is off. Reconnect X to turn it on again.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("X sync for @memex is off.")).toBeTruthy();
     expect(screen.getByText(off.lastErrorMessage)).toBeTruthy();
     expect(own.buttons()).toEqual(["Reconnect X", "Disconnect X"]);
     own.click("Reconnect X");

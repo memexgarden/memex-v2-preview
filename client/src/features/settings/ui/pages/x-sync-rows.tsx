@@ -32,7 +32,7 @@ export function XSyncRows({
             <h3 className="text-sm font-medium">{"X sync"}</h3>
             <div className="text-sm text-muted-foreground">
               {isOff
-                ? `X sync for @${status.xUsername} is off. Reconnect X to turn it on again.`
+                ? `X sync for @${status.xUsername} is off.`
                 : status?.connected
                   ? `Connected as @${status.xUsername}${status.authMode === "own_keys" ? " with your own X keys." : "."}`
                   : "Connect X to save new bookmarks, likes, retweets and your own posts automatically. Only items from after you connect are saved. Importing your history needs your own X keys."}
@@ -165,7 +165,7 @@ export function XSyncRows({
             data-slot={"setting-row"}
           >
             <div className="flex w-full flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-64">
                 <h3 className="text-sm font-medium">
                   {X_SYNC_IMPORT_FEED_LABELS[feed as XSyncImportFeed]}
                 </h3>
