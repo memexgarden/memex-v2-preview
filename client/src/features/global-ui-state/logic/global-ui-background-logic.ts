@@ -37,9 +37,9 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
       // A submitted write finishes when the page that sent it closes.
       setSaveContentBulkImportProgressCache: (value) =>
         Effect.runPromise(storage.setSaveContentBulkImportProgressCache(value)),
-      clearSaveContentBulkImportProgressCache: (userId) =>
+      clearSaveContentBulkImportProgressCache: (userId, knownJobIds) =>
         Effect.runPromise(
-          storage.clearSaveContentBulkImportProgressCache(userId),
+          storage.clearSaveContentBulkImportProgressCache(userId, knownJobIds),
         ),
       getAskAiDebugPreference: storage.getAskAiDebugPreference.bind(storage),
       getUnsavedAnnotationSaves:

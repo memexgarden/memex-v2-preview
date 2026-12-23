@@ -51,8 +51,8 @@ export class GlobalUIBulkImportCacheController {
 
   private readonly hydration = new LatestRequest(() => this.signal);
   private owner: string | null | undefined;
-  /** The account whose stored jobs are in the live state. */
-  private restored: string | null | undefined;
+  /** The jobs of the owner that this tab showed. Another tab owns the others. */
+  private readonly knownJobIds = new Set<string>();
   private readonly writes = new Map<string | undefined, Promise<void>>();
 
   private readStoredJobs(
@@ -79,50 +79,51 @@ export class GlobalUIBulkImportCacheController {
     const userId = change ? change.userId : this.state.user?.id;
     if (!change && this.owner !== undefined && this.owner !== (userId ?? null))
       return;
-    const progress = this.state.saveContentBulkImportProgress;
-    const snapshot = getCachedSaveContentBulkImportProgressJobs(progress);
-    const liveIds = new Set(progress?.jobs.map((job) => job.id));
     const { globalUI } = this.deps.bgModules;
-    const isRestored = this.restored === (userId ?? null);
-    const previous = this.writes.get(userId);
-    const write = Effect.gen({ self: this }, function* () {
-      if (previous) yield* Effect.promise(() => previous);
-      let jobs = snapshot;
-      if (change && "job" in change) {
-        const { job } = change;
-        const stored = yield* this.readStoredJobs(userId);
-        jobs = [...stored.filter(({ id }) => id !== job.id), job];
-      } else if (change) {
-        // A closed page or another account cannot update the live state of
-        // this account. Patch only the saved requests that finished.
-        const stored = yield* this.readStoredJobs(userId);
-        if (!stored.length) return;
-        jobs = stored
-          .map((job) => ({
-            ...job,
-            items: job.items.map((item) =>
-              change.requestIds.has(item.processingRequestId)
-                ? { ...item, entityFetched: true }
-                : item,
-            ),
-          }))
-          .filter(
-            (job) => !job.items.every(isSaveContentBulkImportItemTerminal),
-          );
-      } else if (!isRestored) {
-        // Another tab can finish a stored job at any time, so read each time.
-        const stored = yield* this.readStoredJobs(userId);
-        jobs = [...snapshot, ...stored.filter((job) => !liveIds.has(job.id))];
-      }
-      yield* tryAsync(() =>
+    const state = {
+      version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
+      userId,
+    } as const;
+    let store: () => Promise<void>;
+    if (change && "job" in change) {
+      const { job } = change;
+      store = () =>
+        globalUI.setSaveContentBulkImportProgressCache({
+          ...state,
+          jobs: [job],
+          change: { knownJobIds: [job.id] },
+        });
+    } else if (change) {
+      // A closed page or another account cannot update the live state of
+      // this account. Patch only the saved requests that finished.
+      const fetchedRequestIds = [...change.requestIds];
+      store = () =>
+        globalUI.setSaveContentBulkImportProgressCache({
+          ...state,
+          jobs: [],
+          change: { fetchedRequestIds },
+        });
+    } else {
+      const progress = this.state.saveContentBulkImportProgress;
+      const jobs = getCachedSaveContentBulkImportProgressJobs(progress);
+      for (const { id } of progress?.jobs ?? []) this.knownJobIds.add(id);
+      const knownJobIds = [...this.knownJobIds];
+      store = () =>
         jobs.length
           ? globalUI.setSaveContentBulkImportProgressCache({
-              version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
-              userId,
+              ...state,
               jobs,
+              change: { knownJobIds },
             })
-          : globalUI.clearSaveContentBulkImportProgressCache(userId),
-      );
+          : globalUI.clearSaveContentBulkImportProgressCache(
+              userId,
+              knownJobIds,
+            );
+    }
+    const previous = this.writes.get(userId);
+    const write = Effect.gen(function* () {
+      if (previous) yield* Effect.promise(() => previous);
+      yield* tryAsync(store);
     });
     const pending = Effect.runPromise(write).catch((error) => {
       this.deps.services.logger.error(
@@ -140,7 +141,7 @@ export class GlobalUIBulkImportCacheController {
     if (this.owner !== undefined && this.owner !== (userId ?? null)) {
       this.deps.stopSaveContentBulkImportPolling();
       this.deps.setSharedState({ saveContentBulkImportProgress: null });
-      this.restored = undefined;
+      this.knownJobIds.clear();
       if (this.owner)
         this.deps.getDashboardUrlImportController().hideItemsOf(this.owner);
     }
@@ -169,7 +170,6 @@ export class GlobalUIBulkImportCacheController {
             stored = yield* this.readStoredJobs(userId);
             if (!active()) return;
           } while (pending !== this.writes.get(userId));
-          this.restored = userId ?? null;
           const jobs = this.state.saveContentBulkImportProgress?.jobs ?? [];
           if (userId)
             this.deps

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
@@ -10,13 +11,18 @@ import type { UserDoc } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import type { GlobalUICachedBulkImportProgressState } from "@/features/global-ui-state/storage/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
+import type {
+  BulkImportProgressUpdate,
+  GlobalUICachedBulkImportProgressState,
+} from "@/features/global-ui-state/storage/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import type {
   KindleImportBackgroundEvent,
   KindleImportBackgroundState,
 } from "@/features/kindle-import/logic/types";
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import {
   createRpcClient,
@@ -58,14 +64,35 @@ export async function setupImportProgressTest(options?: {
   });
   const kindleImportEvents = new EventEmitter<KindleImportBackgroundEvent>();
 
-  let storedCache: unknown =
-    options?.initialCachedProgress !== undefined
-      ? structuredClone(options.initialCachedProgress)
-      : null;
-  const clearCache = async (): Promise<void> => {
-    storedCache = null;
-    cacheClears.push(undefined);
-  };
+  // The browser storage is the only double of the stored progress.
+  const stored = new Map<string, unknown>();
+  const initialProgress = options?.initialCachedProgress;
+  if (initialProgress) {
+    const userId =
+      initialProgress.userId ?? options.initialUser?.id ?? "signed-out";
+    stored.set(
+      `dashboardSaveContentBulkImportProgressJobs:v1:${userId}`,
+      structuredClone(initialProgress),
+    );
+  }
+  const storageArea = {
+    get: async (keys: string | string[]) =>
+      Object.fromEntries(
+        [keys].flat().map((key) => [key, structuredClone(stored.get(key))]),
+      ),
+    set: async (values: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(values))
+        stored.set(key, structuredClone(value));
+    },
+    remove: async (key: string) => {
+      stored.delete(key);
+      cacheClears.push(undefined);
+    },
+  } as BrowserStorageArea;
+  const globalUIStorage = new GlobalUIStorage({
+    storage: storageArea,
+    locks: navigator.locks,
+  });
 
   const getSaveContentBulkImportProgress: PageInteractionsBackgroundRemoteInterface["getSaveContentBulkImportProgress"] =
     bulkReads.call;
@@ -88,14 +115,26 @@ export async function setupImportProgressTest(options?: {
     globalUI: {
       events: new EventEmitter<unknown>(),
       remoteInterface: {
-        getSaveContentBulkImportProgressCache: async () =>
-          structuredClone(storedCache),
-        setSaveContentBulkImportProgressCache: async (
-          value: GlobalUICachedBulkImportProgressState,
-        ) => {
-          storedCache = structuredClone(value);
-        },
-        clearSaveContentBulkImportProgressCache: clearCache,
+        getSaveContentBulkImportProgressCache: (userId?: string) =>
+          Effect.runPromise(
+            globalUIStorage.getSaveContentBulkImportProgressCache(userId),
+          ),
+        setSaveContentBulkImportProgressCache: (
+          value: BulkImportProgressUpdate,
+        ) =>
+          Effect.runPromise(
+            globalUIStorage.setSaveContentBulkImportProgressCache(value),
+          ),
+        clearSaveContentBulkImportProgressCache: (
+          userId?: string,
+          knownJobIds?: string[],
+        ) =>
+          Effect.runPromise(
+            globalUIStorage.clearSaveContentBulkImportProgressCache(
+              userId,
+              knownJobIds,
+            ),
+          ),
       },
     },
     pageInteractions: {
@@ -174,7 +213,7 @@ export async function setupImportProgressTest(options?: {
     logger,
     hydrate: () => globalLogic.hydrateSaveContentBulkImportProgressFromCache(),
     bulkJob: () => globalLogic.state.saveContentBulkImportProgress?.jobs[0],
-    getCache: () => storedCache,
+    getCache: () => [...stored.values()][0] ?? null,
     expectNoErrors: () => {
       expect(capturedErrors).toEqual([]);
       expect(logger.entries).toEqual([]);
