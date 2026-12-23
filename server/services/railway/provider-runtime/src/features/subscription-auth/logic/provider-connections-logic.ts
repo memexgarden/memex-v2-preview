@@ -172,14 +172,17 @@ export class ProviderConnectionsLogic extends Logic<
       catch: (error) => error,
     }).pipe(
       Effect.tapError((error) =>
-        Effect.tryPromise({
-          try: async () => {
-            // Keep newly rotated credentials even when a later provider call fails.
-            await lease.flush();
-            if (subscriptionAuthenticationFailure(error))
-              await lease.requireReauthentication();
-          },
-          catch: (reason) => reason,
+        Effect.gen(function* () {
+          // Keep newly rotated credentials even when a later provider call fails.
+          yield* Effect.tryPromise({
+            try: () => lease.flush(),
+            catch: (reason) => reason,
+          });
+          if (!subscriptionAuthenticationFailure(error)) return;
+          yield* Effect.tryPromise({
+            try: () => lease.requireReauthentication(),
+            catch: (reason) => reason,
+          });
         }),
       ),
     );

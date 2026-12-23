@@ -61,10 +61,16 @@ export class ModelCatalogRefreshLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  /** Ends every discovery, and waits until its resources are released. */
-  async stop(): Promise<void> {
+  /** Cancels every discovery. */
+  stop(): void {
     this.abort.abort(new Error("Provider runtime is shutting down"));
-    await Promise.allSettled(this.pending.values());
+  }
+
+  /** Waits until each discovery released its process, home and credential. */
+  awaitDiscoveries(): Effect.Effect<void> {
+    return Effect.promise(() => Promise.allSettled(this.pending.values())).pipe(
+      Effect.asVoid,
+    );
   }
 
   hasActiveWork(): boolean {
