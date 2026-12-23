@@ -26,10 +26,8 @@ export interface ViewsRouteOperationCore {
     task: () => Effect.Effect<void, unknown>,
   ) => Promise<void>;
   confirm: (message: string) => Promise<boolean>;
-  /** Reads the views again after a write. A closed page only applies the change to the shared cache. */
-  reloadAfterWrite: (
-    applyToViews?: (views: ViewListItem[]) => ViewListItem[],
-  ) => Effect.Effect<void>;
+  /** Reads the views again after a write. A closed page does not read. */
+  reloadAfterWrite: () => Effect.Effect<void>;
   discardCreateModal: () => void;
   handleOpenViewActionRequest: () => void;
   /** Counts the share modal opens and closes, so a late result can see that its modal is gone. */
