@@ -1,3 +1,4 @@
+import { Effect, Exit, Scope } from "effect";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
@@ -27,9 +28,14 @@ import { getBearerToken, writeJson } from "./features/core/utils/http";
 import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
 import { applyBackendNetworkDefaults } from "../../../../launcher/network-defaults.mjs";
 import { createProviderRuntime } from "./features/core/live/create-provider-runtime";
+import {
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "./features/core/utils/runtime-scope";
 
 applyBackendNetworkDefaults();
 const env = loadEnv();
+const processScope = createRuntimeScope();
 const {
   executionCapacity,
   executionCoordinator,
@@ -44,7 +50,7 @@ const {
   connectionRoutes,
   preferenceRoutes,
   executionRoutes,
-} = createProviderRuntime(env);
+} = createProviderRuntime(env, { processScope });
 
 function resolveAllowedOrigin(origin: string | undefined): string {
   if (env.allowedOrigins.length === 0) return "*";
@@ -200,6 +206,7 @@ const server = createServer((request, response) => {
     response,
     beginActive: () => idleSleep.beginActive(),
     handle: handleRequest,
+    processScope,
   });
   pendingRequests.add(pending);
   void pending.finally(() => pendingRequests.delete(pending));
@@ -209,25 +216,30 @@ async function shutdown(): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
   stopping = true;
   idleSleep.stop();
-  shutdownPromise = (async () => {
-    const serverClosed = server.listening
-      ? new Promise<void>((resolve) => {
-          server.close(() => resolve());
-        })
-      : Promise.resolve();
-    modelCatalogRefresh.stop();
-    subscriptionKeepAlive.stop();
-    subscriptionAuth.shutdown();
-    credentials.shutdown();
-    await processes.shutdown();
-    await Promise.allSettled([
-      executionCoordinator.shutdown(),
-      ...pendingRequests,
-    ]);
-    server.closeIdleConnections?.();
-    server.closeAllConnections();
-    await serverClosed;
-  })();
+  shutdownPromise = runRuntimeEffect(
+    Effect.gen(function* () {
+      const serverClosed = server.listening
+        ? new Promise<void>((resolve) => {
+            server.close(() => resolve());
+          })
+        : Promise.resolve();
+      modelCatalogRefresh.stop();
+      subscriptionKeepAlive.stop();
+      subscriptionAuth.shutdown();
+      credentials.shutdown();
+      yield* Effect.promise(() => processes.shutdown());
+      yield* Effect.promise(() =>
+        Promise.allSettled([
+          executionCoordinator.shutdown(),
+          ...pendingRequests,
+        ]),
+      );
+      yield* Scope.close(processScope, Exit.void);
+      server.closeIdleConnections?.();
+      server.closeAllConnections();
+      yield* Effect.promise(() => serverClosed);
+    }),
+  );
   return shutdownPromise;
 }
 

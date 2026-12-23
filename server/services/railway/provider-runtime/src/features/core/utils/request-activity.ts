@@ -1,4 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { Effect, type Scope } from "effect";
+import {
+  addSyncRuntimeFinalizer,
+  closeRuntimeScopeSync,
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "./runtime-scope";
 
 function isHealthRequest(request: IncomingMessage): boolean {
   if (request.method !== "GET") return false;
@@ -14,44 +21,60 @@ function isHealthRequest(request: IncomingMessage): boolean {
 }
 
 /**
- * Answers a request, and counts it as activity until its handler settled and
- * its response ended. A health request does not keep the service awake.
+ * Answers a request inside a per-request Effect scope, counting it as activity
+ * until both its handler settles and its response ends. Health requests do not
+ * keep the service awake.
  */
 export function answerWithActivity(params: {
   request: IncomingMessage;
   response: ServerResponse;
   beginActive: () => () => void;
   handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
+  processScope?: Scope.Scope;
 }): Promise<void> {
   const { request, response } = params;
-  let endActivity = isHealthRequest(request) ? null : params.beginActive();
+  const requestScope = createRuntimeScope({ parent: params.processScope });
   let handlerSettled = false;
   let responseEnded = false;
   const releaseIfDone = () => {
     if (handlerSettled && responseEnded) {
-      endActivity?.();
-      endActivity = null;
+      closeRuntimeScopeSync(requestScope);
     }
   };
-  if (endActivity) {
+  if (!isHealthRequest(request)) {
+    const endActivity = params.beginActive();
     const onResponseDone = () => {
       responseEnded = true;
       releaseIfDone();
     };
+    addSyncRuntimeFinalizer(requestScope, () => {
+      response.off("finish", onResponseDone);
+      response.off("close", onResponseDone);
+      endActivity();
+    });
     response.once("finish", onResponseDone);
     response.once("close", onResponseDone);
   }
 
-  return params
-    .handle(request, response)
-    .catch(() => {
-      response.destroy();
-    })
-    .finally(() => {
-      handlerSettled = true;
-      if (response.writableEnded || response.destroyed) {
-        responseEnded = true;
-      }
-      releaseIfDone();
-    });
+  return runRuntimeEffect(
+    Effect.tryPromise({
+      try: () => params.handle(request, response),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
+          response.destroy();
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          handlerSettled = true;
+          if (response.writableEnded || response.destroyed) {
+            responseEnded = true;
+          }
+          releaseIfDone();
+        }),
+      ),
+    ),
+  );
 }
