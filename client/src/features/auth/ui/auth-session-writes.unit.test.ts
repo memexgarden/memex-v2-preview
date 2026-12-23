@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
 import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
@@ -17,9 +18,9 @@ it.each(["sign-in", "update", "sign-out", "refresh"])(
       token_type: "bearer",
       user: { id: LOCAL_LANDING_DEMO_OWNER_USER_ID },
     };
-    const storage = new Map<string, string>();
+    localStorage.clear();
     if (operation !== "sign-in") {
-      storage.set(
+      localStorage.setItem(
         "session",
         JSON.stringify({
           ...session,
@@ -41,15 +42,7 @@ it.each(["sign-in", "update", "sign-out", "refresh"])(
         url: vi.fn(),
       }),
       storageKey: "session",
-      storage: {
-        getItem: (key) => storage.get(key) ?? null,
-        setItem: (key, value) => {
-          storage.set(key, value);
-        },
-        removeItem: (key) => {
-          storage.delete(key);
-        },
-      },
+      storage: localStorage,
       detectSessionInUrl: false,
       observeStorage: () => vi.fn(),
       reportError: vi.fn(),
@@ -95,10 +88,10 @@ it.each(["sign-in", "update", "sign-out", "refresh"])(
     expect(request).toHaveBeenCalledOnce();
     if (operation === "sign-out") {
       expect(current).toBeNull();
-      expect(storage.has("session")).toBe(false);
+      expect(localStorage.getItem("session")).toBeNull();
     } else {
       expect(current?.user).toEqual(session.user);
-      expect(storage.get("session")).toBe(JSON.stringify(current));
+      expect(localStorage.getItem("session")).toBe(JSON.stringify(current));
     }
   },
 );
