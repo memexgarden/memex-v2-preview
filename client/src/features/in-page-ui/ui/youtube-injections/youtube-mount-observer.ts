@@ -1,4 +1,4 @@
-import { debounce } from "@/features/core/utils/debounce";
+import { Cause, Effect, Exit } from "effect";
 import {
   CHAPTER_SUMMARIZE_CONTAINER_ID,
   MOBILE_SPEED_CONTROL_CONTAINER_ID,
@@ -9,6 +9,7 @@ import {
 
 const MAIN_ROOT_SELECTOR = "#" + REACT_ROOTS.youtubeInterface;
 const SPEED_ANCHOR_SELECTOR = "#" + MOBILE_SPEED_CONTROL_CONTAINER_ID;
+const MOUNT_CHECK_DEBOUNCE_MS = 200;
 
 function isInjectedNode(node: Node) {
   if (!(node instanceof HTMLElement)) {
@@ -99,8 +100,17 @@ export function createYoutubeMountObserver(ctx: {
   onPageChange: (generation: number) => void;
 }) {
   let observer: MutationObserver | null = null;
+  let cancelPendingCheck: (() => void) | null = null;
+  let pendingCheckId = 0;
+
+  const cancelDebounce = () => {
+    pendingCheckId += 1;
+    cancelPendingCheck?.();
+    cancelPendingCheck = null;
+  };
 
   const disconnect = () => {
+    cancelDebounce();
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -108,16 +118,36 @@ export function createYoutubeMountObserver(ctx: {
   };
 
   const start = (generation: number) => {
-    const debouncedCheck = debounce(() => {
-      if (observer !== created || !ctx.isCurrentGeneration(generation)) {
-        return;
-      }
-      ctx.onPageChange(generation);
-    }, 200);
+    disconnect();
+
+    const scheduleCheck = () => {
+      cancelDebounce();
+      const checkId = pendingCheckId;
+      cancelPendingCheck = Effect.runCallback(
+        Effect.sleep(MOUNT_CHECK_DEBOUNCE_MS),
+        {
+          onExit(exit) {
+            if (pendingCheckId === checkId) {
+              cancelPendingCheck = null;
+            }
+            if (!Exit.isSuccess(exit)) {
+              if (!Cause.hasInterruptsOnly(exit.cause)) {
+                throw Cause.squash(exit.cause);
+              }
+              return;
+            }
+            if (observer !== created || !ctx.isCurrentGeneration(generation)) {
+              return;
+            }
+            ctx.onPageChange(generation);
+          },
+        },
+      );
+    };
 
     const created = new MutationObserver((mutations) => {
       if (shouldCheckMountPoints(mutations, ctx.consumeInternalRemoval)) {
-        debouncedCheck();
+        scheduleCheck();
       }
     });
     observer = created;

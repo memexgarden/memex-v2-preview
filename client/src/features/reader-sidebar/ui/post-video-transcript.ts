@@ -1,3 +1,4 @@
+import { Cause, Effect, Exit, Result } from "effect";
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
@@ -334,6 +335,72 @@ async function loadPostVideoTranscript(
  * Looks up the job enriching the post by the post's id until one is
  * found. Null when the save replies first or the load is cancelled.
  */
+function findPostJobEffect(
+  deps: PostJobLookupDeps,
+  params: {
+    contentEntityId: string;
+    save: Promise<PostSaveOutcome>;
+  },
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    let hasSaveReplied = false;
+    void params.save.then(() => {
+      hasSaveReplied = true;
+    });
+    const isSaveReplied = () => hasSaveReplied;
+    const createdAfter = new Date(
+      Date.now() - POST_JOB_LOOKUP_WINDOW_MS,
+    ).toISOString();
+    // Rule W: params.save keeps running if this lookup is interrupted.
+    const waitForSave = Effect.as(
+      Effect.promise(() => params.save),
+      "saved" as const,
+    );
+
+    while (!isSaveReplied() && !deps.signal.aborted) {
+      const lookup = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            deps.pageInteractions.getActiveContentProcessingJobIdForContentEntity(
+              {
+                contentEntityId: params.contentEntityId,
+                createdAfter,
+              },
+            ),
+          catch: (error) => error,
+        }),
+      );
+      if (Result.isFailure(lookup)) {
+        if (!deps.signal.aborted) {
+          deps.errorHandling.events.emitDetached({
+            type: "captureError",
+            error: lookup.failure,
+            options: {
+              context: "reader-sidebar:find-post-transcription-job",
+              errorClass: "red",
+            },
+          });
+        }
+        return yield* Effect.fail(lookup.failure);
+      }
+      if (lookup.success != null) {
+        return lookup.success;
+      }
+      if (isSaveReplied() || deps.signal.aborted) {
+        return null;
+      }
+      const winner = yield* Effect.raceFirst(
+        Effect.as(Effect.sleep(POST_JOB_LOOKUP_INTERVAL_MS), "poll" as const),
+        waitForSave,
+      );
+      if (winner === "saved") {
+        return null;
+      }
+    }
+    return null;
+  });
+}
+
 async function findPostJob(
   deps: PostJobLookupDeps,
   params: {
@@ -341,49 +408,23 @@ async function findPostJob(
     save: Promise<PostSaveOutcome>;
   },
 ): Promise<string | null> {
-  let hasSaveReplied = false;
-  void params.save.then(() => {
-    hasSaveReplied = true;
-  });
-  const createdAfter = new Date(
-    Date.now() - POST_JOB_LOOKUP_WINDOW_MS,
-  ).toISOString();
-
-  // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- hasSaveReplied is flipped asynchronously by params.save.then(...) while the loop awaits each poll
-  while (!hasSaveReplied && !deps.signal.aborted) {
-    let jobId: string | null;
-    try {
-      jobId =
-        await deps.pageInteractions.getActiveContentProcessingJobIdForContentEntity(
-          {
-            contentEntityId: params.contentEntityId,
-            createdAfter,
-          },
-        );
-    } catch (error) {
-      if (!deps.signal.aborted) {
-        deps.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reader-sidebar:find-post-transcription-job",
-            errorClass: "red",
-          },
-        });
-      }
-      throw error;
-    }
-    if (jobId != null) {
-      return jobId;
-    }
-    await Promise.race([
-      params.save,
-      new Promise((resolve) =>
-        setTimeout(resolve, POST_JOB_LOOKUP_INTERVAL_MS),
-      ),
-    ]);
+  if (deps.signal.aborted) {
+    return null;
   }
-  return null;
+  const exit = await Effect.runPromiseExit(findPostJobEffect(deps, params), {
+    signal: deps.signal,
+  });
+  if (deps.signal.aborted) {
+    return null;
+  }
+  if (Exit.isSuccess(exit)) {
+    return exit.value;
+  }
+  const expected = Cause.findError(exit.cause);
+  if (Result.isSuccess(expected)) {
+    throw expected.success;
+  }
+  throw Cause.squash(exit.cause);
 }
 
 async function readPostTranscript(
