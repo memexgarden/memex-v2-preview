@@ -20,14 +20,12 @@ export interface ViewsRouteOperationCore {
     name: TaskName<ViewsRouteState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
-  /** Runs a write after the earlier writes; a closed route still finishes it. */
+  /** Runs a write after the earlier writes, then an open route loads the views again. A closed route still finishes the write. */
   runQueuedMutation: (
     name: TaskName<ViewsRouteState>,
     task: () => Effect.Effect<void, unknown>,
   ) => Promise<void>;
   confirm: (message: string) => Promise<boolean>;
-  /** Reads the views again after a write. A closed page does not read. */
-  reloadAfterWrite: () => Effect.Effect<void>;
   discardCreateModal: () => void;
   handleOpenViewActionRequest: () => void;
   /** Counts the share modal opens and closes, so a late result can see that its modal is gone. */
