@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   OutboundRequestOptions,
   SafeOutboundBytesResponse,
@@ -33,13 +34,41 @@ export interface InternalCallCloudFunctionOptions {
  * `setSafeOutboundTransport`; elsewhere `fetch` resolves the name again, and
  * only a network egress rule stops DNS rebinding.
  */
-export type SafeOutboundTransport = (
+export type SafeOutboundTransportEffect = (
   url: URL,
   init: RequestInit,
   addresses: readonly string[],
-) => Promise<Response>;
+) => Effect.Effect<Response, unknown>;
+
+export type SafeOutboundTransport = ((
+  url: URL,
+  init: RequestInit,
+  addresses: readonly string[],
+) => Promise<Response>) & {
+  readonly effect?: SafeOutboundTransportEffect;
+};
 
 export interface SafeOutboundRequestServiceInterface {
+  fetchTextEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<SafeOutboundResponse, unknown>;
+  fetchBytesEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<SafeOutboundBytesResponse, unknown>;
+  /**
+   * Returns a lazy Effect producing a `Response` whose `url` is the final hop
+   * and whose body enforces the byte limit and total deadline while it is read.
+   */
+  fetchResponseEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<Response, unknown>;
+  assertAllowedDestinationEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<void, unknown>;
   fetchText(
     rawUrl: string | URL,
     options?: OutboundRequestOptions,
