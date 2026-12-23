@@ -3,7 +3,8 @@ export class QdrantHttpError extends Error {
   constructor(
     method: string,
     readonly status: number,
+    message = `Qdrant ${method} request failed with HTTP ${status}`,
   ) {
-    super(`Qdrant ${method} request failed with HTTP ${status}`);
+    super(message);
   }
 }
