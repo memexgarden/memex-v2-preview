@@ -9,6 +9,10 @@ import type {
 
 const SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY =
   "dashboardSaveContentBulkImportProgressJobs:v1";
+function progressKey(userId?: string): string {
+  return `${SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY}:${userId ?? "signed-out"}`;
+}
+
 const ASK_AI_DEBUG_STORAGE_KEY = "__MEMEX_DEBUG_ASK_AI";
 const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
   "memex-unsaved-annotation-saves-v1";
@@ -27,26 +31,32 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     private readonly deps: { storage: BrowserStorageArea; locks: LockManager },
   ) {}
 
-  getSaveContentBulkImportProgressCache(): Promise<unknown> {
-    return this.deps.storage
-      .get(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY)
-      .then(
-        (values) => values[SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY] ?? null,
-      );
+  getSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<unknown, unknown> {
+    const { storage } = this.deps;
+    const key = progressKey(userId);
+    // Old versions stored the progress without an account, so no account gets it.
+    const oldKey = SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY;
+    return Effect.gen(function* () {
+      const values = yield* attempt(() => storage.get([key, oldKey]));
+      if (values[oldKey] != null) yield* attempt(() => storage.remove(oldKey));
+      return values[key] ?? null;
+    });
   }
 
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
-  ): Promise<void> {
-    return this.deps.storage.set({
-      [SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY]: value,
-    });
+  ): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      this.deps.storage.set({ [progressKey(value.userId)]: value }),
+    );
   }
 
-  clearSaveContentBulkImportProgressCache(): Promise<void> {
-    return this.deps.storage.remove(
-      SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY,
-    );
+  clearSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<void, unknown> {
+    return attempt(() => this.deps.storage.remove(progressKey(userId)));
   }
 
   async getAskAiDebugPreference(): Promise<boolean> {
@@ -90,12 +100,40 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     });
   }
 
+  removeDeletedDrafts(params: {
+    userId: string;
+    annotationIds: string[];
+    pageId?: string;
+  }): Effect.Effect<void, unknown> {
+    const { userId, annotationIds, pageId } = params;
+    return this.withDraftLock(
+      Effect.gen({ self: this }, function* () {
+        const drafts = yield* this.drafts();
+        const kept = drafts.filter(
+          (entry) =>
+            entry.noteEntity.user_id !== userId ||
+            !(
+              annotationIds.includes(entry.annotationId) ||
+              (pageId !== undefined &&
+                (entry.targetContentId === pageId ||
+                  entry.relatedContentIds?.includes(pageId)))
+            ),
+        );
+        if (kept.length < drafts.length) yield* this.storeDrafts(kept);
+      }),
+    );
+  }
+
   setUnsavedAnnotationSaves(
     value: UnsavedAnnotationSavesUpdate,
   ): Effect.Effect<void, unknown> {
+    return this.withDraftLock(this.mergeDrafts(value));
+  }
+
+  private withDraftLock(work: Effect.Effect<void, unknown>) {
     return Effect.acquireUseRelease(
       this.lockDrafts(),
-      () => Effect.uninterruptible(this.mergeDrafts(value)),
+      () => Effect.uninterruptible(work),
       (release) => Effect.sync(release),
     );
   }
@@ -131,14 +169,18 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
         if (!change.remove && others.some(isSameNote)) return;
         entries = change.remove ? others : [value.entries[0], ...others];
       }
-      yield* attempt(() =>
-        entries.length === 0
-          ? this.clearUnsavedAnnotationSaves()
-          : this.deps.storage.set({
-              [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: { entries },
-            }),
-      );
+      yield* this.storeDrafts(entries);
     });
+  }
+
+  private storeDrafts(entries: Draft[]): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      entries.length === 0
+        ? this.clearUnsavedAnnotationSaves()
+        : this.deps.storage.set({
+            [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: { entries },
+          }),
+    );
   }
 
   clearUnsavedAnnotationSaves(): Promise<void> {

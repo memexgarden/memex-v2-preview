@@ -1,58 +1,32 @@
+import { Effect } from "effect";
 import type {
   ChatgptLoginServiceInterface,
   ChatgptLoginStatus,
 } from "@/features/auth/services/types";
-import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
-import type { AuthPageLogicState, SubscriptionLoginRun } from "./logic-types";
+import type { AuthPageLogicState } from "./logic-types";
+import { followSubscriptionLogin } from "./subscription-login-operations";
 
-export async function runChatgptLogin({
+export function runChatgptLogin({
   service,
-  run,
-  getSignal,
   setState,
 }: {
   service: ChatgptLoginServiceInterface;
-  run: SubscriptionLoginRun;
-  getSignal: () => AbortSignal;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Promise<void> {
-  const operation = ++run.operation;
-  setState({
-    chatgptPairing: { status: "pending" },
-    isLoading: true,
-    pendingOAuthProvider: "chatgpt",
-    error: null,
-  });
-  const update = async (status: ChatgptLoginStatus): Promise<void> => {
-    if (operation !== run.operation) return;
-    setState({ chatgptPairing: status });
-    if (status.status === "completed") {
-      await service.complete();
-    } else if (["failed", "expired", "cancelled"].includes(status.status)) {
-      setState({
-        isLoading: false,
-        error: status.error || "ChatGPT sign-in ended. Go back and try again.",
-      });
-    } else {
-      run.pollTimer = setTimeout(() => {
-        if (getSignal().aborted) return;
-        void service.getStatus().then(update).catch(failed);
-      }, 2000);
-    }
-  };
-  const failed = (error: unknown) => {
-    if (getSignal().aborted || operation !== run.operation) return;
+}): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
     setState({
-      chatgptPairing: { status: "failed" },
-      isLoading: false,
-      error: formatAuthError(error),
+      chatgptPairing: { status: "pending" },
+      isLoading: true,
+      pendingOAuthProvider: "chatgpt",
+      error: null,
     });
-  };
-  try {
-    await update(await service.start());
-  } catch (error) {
-    failed(error);
-  }
+    return followSubscriptionLogin<ChatgptLoginStatus>({
+      service,
+      providerName: "ChatGPT",
+      getPairingUpdate: (status) => ({ chatgptPairing: status }),
+      setState,
+    });
+  });
 }
 
 export async function copyChatgptCode({

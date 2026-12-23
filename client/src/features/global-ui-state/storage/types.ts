@@ -64,15 +64,20 @@ type GlobalUICachedBulkImportProgressJob = {
 
 export type GlobalUICachedBulkImportProgressState = {
   version: 1;
+  userId?: string;
   jobs: GlobalUICachedBulkImportProgressJob[];
 };
 
 export interface GlobalUIStorageInterface {
-  getSaveContentBulkImportProgressCache(): Promise<unknown>;
+  getSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<unknown, unknown>;
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
-  ): Promise<void>;
-  clearSaveContentBulkImportProgressCache(): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  clearSaveContentBulkImportProgressCache(
+    userId?: string,
+  ): Effect.Effect<void, unknown>;
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(

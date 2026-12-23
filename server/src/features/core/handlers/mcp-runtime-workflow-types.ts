@@ -51,6 +51,8 @@ export type McpRuntimeWorkflow = {
     youtubeId: string,
     language?: string,
   ) => Promise<YoutubeContentEntity>;
+  /** True when a caller that disconnects may release the action. */
+  isReadAction: (actionId: string) => boolean;
   isFeatureEnabledForUser: FeatureFlagOperations["isFeatureEnabledForUser"];
   listSharedLibraryEntryLinks: SharedLibraryEntryLinkOperations["listSharedLibraryEntryLinks"];
   resolveServerVerifiedRequestUser: McpRequestAuthOperations["resolveServerVerifiedRequestUser"];
