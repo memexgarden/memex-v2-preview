@@ -21,6 +21,11 @@ export interface PageInteractionsBackgroundDeps extends BackgroundModuleDeps {
       annotationId: string;
       savedAt: number;
     }): Effect.Effect<void, unknown>;
+    setDraftPrivacy(params: {
+      userId: string;
+      annotationId: string;
+      isPrivate: boolean;
+    }): Effect.Effect<void, unknown>;
     removeDeletedDrafts(params: {
       userId: string;
       annotationIds: string[];

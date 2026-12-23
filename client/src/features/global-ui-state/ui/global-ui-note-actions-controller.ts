@@ -64,23 +64,22 @@ export class GlobalUINoteActionsController {
       }
 
       const annotation = note as AnnotationEntity;
-      const previousAnnotation = annotation;
-      const nextAnnotation: AnnotationEntity = {
-        ...annotation,
-        updated_at: Date.now(),
+      const changedAt = Date.now();
+      const showPrivacy = (value: boolean, updatedAt: number) => {
+        // The note can change or go away while the request runs.
+        const current = this.state.contentEntities[noteId];
+        if (current?.type !== "annotation") return;
+        const next: AnnotationEntity = {
+          ...current,
+          updated_at: updatedAt,
+        };
+        if (value) next.private = true;
+        else delete next.private;
+        this.deps.setSharedState({
+          contentEntities: { ...this.state.contentEntities, [noteId]: next },
+        });
       };
-      if (isPrivate) {
-        nextAnnotation.private = true;
-      } else {
-        delete nextAnnotation.private;
-      }
-
-      this.deps.setSharedState({
-        contentEntities: {
-          ...this.state.contentEntities,
-          [noteId]: nextAnnotation,
-        },
-      });
+      showPrivacy(isPrivate, changedAt);
 
       try {
         await this.deps.bgModules.pageInteractions.setAnnotationPrivate({
@@ -88,12 +87,13 @@ export class GlobalUINoteActionsController {
           isPrivate,
         });
       } catch (error) {
-        this.deps.setSharedState({
-          contentEntities: {
-            ...this.state.contentEntities,
-            [noteId]: previousAnnotation,
-          },
-        });
+        const current = this.state.contentEntities[noteId];
+        showPrivacy(
+          annotation.private === true,
+          current?.updated_at === changedAt
+            ? annotation.updated_at
+            : (current?.updated_at ?? changedAt),
+        );
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the privacy write runs to the end after cleanup, so its failure is still reported.
         this.deps.events.emitDetached({
           type: "showError",
