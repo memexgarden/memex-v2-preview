@@ -15,7 +15,14 @@ export interface GlobalUIBackgroundRemoteInterface extends BackgroundModuleRemot
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(
-    value: GlobalUIUnsavedAnnotationSavesStorage,
+    value: GlobalUIUnsavedAnnotationSavesStorage & {
+      change?: {
+        userId: string;
+        annotationId: string;
+        savedAt: number;
+        remove: boolean;
+      };
+    },
   ): Promise<void>;
   clearUnsavedAnnotationSaves(): Promise<void>;
 }

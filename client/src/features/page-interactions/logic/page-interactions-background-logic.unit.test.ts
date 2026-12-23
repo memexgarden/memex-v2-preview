@@ -73,6 +73,7 @@ function createFakeDeps({
   const captureError = vi.fn();
   const fetchPdfSource = vi.fn();
   const deps = {
+    annotationLocks: navigator.locks,
     services: {
       auth: {
         getCurrentUser: vi.fn(async () => (userId ? { uid: userId } : null)),
@@ -596,4 +597,27 @@ describe("PageInteractionsBackgroundLogic tab URL tracking", () => {
       message: "Sender is not a configured Memex instance",
     });
   });
+});
+
+it("retires a failed annotation when the next edit succeeds", async () => {
+  const outbox = createOutbox();
+  const { logic, callFunction } = createLogic({
+    outboxStorage: outbox.storage,
+  });
+  const save = (text: string, expectedUserId = USER_ID) =>
+    logic.saveAnnotationWithRelationships({
+      expectedUserId,
+      annotationId: CONTENT_ID,
+      annotationMetadata: { text },
+      tag_ids: [],
+      isUpdate: true,
+    });
+  callFunction.mockRejectedValueOnce(new Error("offline"));
+  await expect(save("old")).rejects.toThrow("offline");
+  expect(await outbox.rows()).toHaveLength(1);
+  callFunction.mockResolvedValue({});
+  await save("new");
+  expect(await outbox.rows()).toEqual([]);
+  await expect(save("other", "other")).rejects.toThrow();
+  expect(callFunction).toHaveBeenCalledTimes(2);
 });

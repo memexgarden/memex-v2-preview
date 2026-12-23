@@ -78,6 +78,13 @@ export function createOutbox() {
         params,
       );
     },
+    async listAnnotationRequests(params) {
+      const { store } = await open();
+      return store.evaluate(
+        (db, input) => db.listAnnotationRequests(input),
+        params,
+      );
+    },
     async listDueSaveRequests(params) {
       const { store } = await open();
       reads.push(params.userId);

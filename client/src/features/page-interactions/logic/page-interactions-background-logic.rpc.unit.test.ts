@@ -49,7 +49,10 @@ function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
     tag_ids: [],
     external_id: "12345",
   };
+  const annotationBackups = { removeDraft: vi.fn(async () => undefined) };
   const deps: any = {
+    annotationLocks: navigator.locks,
+    annotationBackups,
     services: {
       auth: {
         getCurrentUser,
@@ -106,6 +109,7 @@ function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
   };
   return {
     logic: new PageInteractionsBackgroundLogic(deps),
+    annotationBackups,
     callFunction,
     getCurrentUser,
     user,
@@ -526,4 +530,39 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(f.getTab).toHaveBeenCalledWith(42);
   });
+});
+
+it("orders a live edit behind replay and keeps only the latest failed revision", async () => {
+  const { logic, outbox, callFunction, annotationBackups } = make();
+  const save = (text: string) =>
+    logic.saveAnnotationWithRelationships({
+      annotationId: CONTENT_ID,
+      expectedUserId: "u",
+      annotationMetadata: { text },
+      tag_ids: [],
+      isUpdate: true,
+    });
+  await expect(save("old")).rejects.toThrow("offline");
+  await expect(save("latest")).rejects.toThrow("offline");
+  expect(await outbox.rows()).toMatchObject([
+    { payload: { data: { text: "latest" } } },
+  ]);
+  const gate = Promise.withResolvers<void>();
+  callFunction.mockImplementationOnce(() => gate.promise.then(() => ({})));
+  const replay = logic.replayQueuedSaveRequests();
+  await vi.waitFor(() => expect(callFunction).toHaveBeenCalledTimes(3));
+  const edit = save("new");
+  callFunction.mockResolvedValueOnce({});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(callFunction).toHaveBeenCalledTimes(3);
+  gate.resolve();
+  await Promise.all([replay, edit]);
+  expect(annotationBackups.removeDraft).toHaveBeenCalledWith(
+    expect.objectContaining({ userId: "u", annotationId: CONTENT_ID }),
+  );
+  expect(callFunction.mock.calls[3]?.[1]).toMatchObject({
+    data: { text: "new" },
+  });
+  expect(await outbox.rows()).toEqual([]);
+  await logic.cleanup();
 });

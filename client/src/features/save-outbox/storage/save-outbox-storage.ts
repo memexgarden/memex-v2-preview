@@ -7,6 +7,13 @@ import type {
 
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 
+function annotationIdOf(row: QueuedSaveRequest) {
+  if (row.functionName !== "save-content-entity" || !("data" in row.payload))
+    return;
+  const { data } = row.payload;
+  return "type" in data && data.type === "annotation" ? data.id : undefined;
+}
+
 export class SaveOutboxStorage implements SaveOutboxStorageInterface {
   private dbName = "save-outbox";
   private storeName = "queued-save-requests";
@@ -85,7 +92,22 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(this.storeName, "readwrite");
       const store = transaction.objectStore(this.storeName);
-      store.put(request);
+      const annotationId = annotationIdOf(request);
+      if (annotationId) {
+        // Retire the old revision in the same transaction as its replacement.
+        const read = store.index("userId").getAll(request.userId);
+        read.onsuccess = () => {
+          for (const row of read.result as QueuedSaveRequest[]) {
+            if (
+              (row.publicOrigin == null ||
+                row.publicOrigin === request.publicOrigin) &&
+              annotationIdOf(row) === annotationId
+            )
+              store.delete(row.id);
+          }
+          store.put(request);
+        };
+      } else store.put(request);
 
       transaction.oncomplete = () => {
         resolve();
@@ -99,6 +121,33 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     });
 
     return request;
+  }
+
+  listAnnotationRequests(
+    params: Parameters<SaveOutboxStorageInterface["listAnnotationRequests"]>[0],
+  ) {
+    return this.getDB().then(
+      (db) =>
+        new Promise<QueuedSaveRequest[]>((resolve, reject) => {
+          const transaction = db.transaction(this.storeName, "readonly");
+          const read = transaction
+            .objectStore(this.storeName)
+            .index("userId")
+            .getAll(params.userId);
+          transaction.onabort = () => reject(transaction.error);
+          transaction.oncomplete = () =>
+            resolve(
+              (read.result as QueuedSaveRequest[])
+                .filter(
+                  (row) =>
+                    (row.publicOrigin == null ||
+                      row.publicOrigin === params.publicOrigin) &&
+                    annotationIdOf(row) === params.annotationId,
+                )
+                .sort((a, b) => b.createdAt - a.createdAt),
+            );
+        }),
+    );
   }
 
   async listDueSaveRequests(

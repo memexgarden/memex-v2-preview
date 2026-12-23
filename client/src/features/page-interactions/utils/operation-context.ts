@@ -8,6 +8,19 @@ import type { SignedObjectUploadStorageInterface } from "../storage/signed-objec
 import type { PageInteractionsEvent } from "../logic/types";
 
 export interface PageInteractionsBackgroundDeps extends BackgroundModuleDeps {
+  annotationLocks: LockManager;
+  annotationBackups: {
+    hasDraft(params: {
+      userId: string;
+      annotationId: string;
+      savedAt: number;
+    }): Promise<boolean>;
+    removeDraft(params: {
+      userId: string;
+      annotationId: string;
+      savedAt: number;
+    }): Promise<void>;
+  };
   browser: PageInteractionsBrowserServiceInterface;
   recentlyUsedTagsStorage: RecentlyUsedTagsStorageInterface;
   remoteMediaService: RemoteMediaServiceInterface;

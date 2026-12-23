@@ -38,6 +38,11 @@ export type EnqueueSaveRequestParams = SaveOutboxOperation & {
 };
 
 export interface SaveOutboxStorageInterface {
+  listAnnotationRequests(params: {
+    userId: string;
+    publicOrigin: string;
+    annotationId: string;
+  }): Promise<QueuedSaveRequest[]>;
   enqueueSaveRequest(
     params: EnqueueSaveRequestParams,
   ): Promise<QueuedSaveRequest>;

@@ -350,6 +350,7 @@ export function setupCoreBackgroundModules(
     globalUI: new GlobalUIBackgroundLogic({
       ...deps,
       globalUIStorage: new GlobalUIStorage({
+        locks: navigator.locks,
         storage: deps.webExtAPIs.storage.local,
       }),
     }),
