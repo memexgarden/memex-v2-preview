@@ -44,6 +44,7 @@
 @source inline("max-w-3xs max-w-5xl text-3xl leading-normal tracking-tight tracking-wide text-sky-400 text-sky-600 border-(--color-border)");
 
 /* The public website owns these pages. The Kindle tools also render in the dashboard. */
-@source not "../../../../touchpoints/web/website/features/{blog,comparison,direct-comparison,highlight-animator,ios-preview,legal,skills,tools}";
+@source not "../../../../touchpoints/web/website/features/{blog,highlight-animator,tools}";
+@source not "../../{comparison,direct-comparison,ios-preview,legal,skills}";
 @source not "../../landing-page/ui";
 @source "../../../../touchpoints/web/website/features/tools/ui/components/kindle-*.tsx";

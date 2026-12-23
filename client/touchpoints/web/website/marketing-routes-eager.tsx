@@ -7,17 +7,17 @@ import {
 } from "@/features/landing-page/ui/chrome";
 import { COMPARISON_PAGE_CONFIGS } from "./route-manifest";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
-import type { ComparisonPageConfig } from "./features/comparison/types";
+import type { ComparisonPageConfig } from "@/features/comparison/types";
 import { LandingPageRoute } from "./landing-page-route";
-import { DynamicComparisonPage } from "./features/comparison/ui/dynamic-page";
-import { DynamicDirectComparisonPage } from "./features/direct-comparison/ui";
-import { PrivacyPage } from "./features/legal/ui/privacy";
-import { TermsPage } from "./features/legal/ui/terms";
+import { AppComparisonPage } from "@/features/app-runtime/ui/comparison-page";
+import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
+import { PrivacyPage } from "@/features/legal/ui/privacy";
+import { TermsPage } from "@/features/legal/ui/terms";
 import { BlogPostRoute } from "./features/blog/composition";
 import { DynamicToolPage, ToolsOverviewPage } from "./features/tools/ui/ssr";
 import { HighlightAnimatorTool } from "./features/highlight-animator/ui";
-import { SkillDetailPage, SkillsOverviewPage } from "./features/skills/ui";
-import IosPreviewPage from "./features/ios-preview/ui";
+import { SkillDetailPage, SkillsOverviewPage } from "@/features/skills/ui";
+import IosPreviewPage from "@/features/ios-preview/ui";
 
 // Match the browser's lazy route boundaries when hydrating pre-rendered pages.
 const PublicWebsiteLayout: FC = () => (
@@ -86,7 +86,7 @@ export const EagerMarketingRouteTree: FC = () => (
             key={page.slug}
             path={`/${page.slug}`}
             element={
-              <DynamicComparisonPage config={page as ComparisonPageConfig} />
+              <AppComparisonPage config={page as ComparisonPageConfig} />
             }
           />
         ))}

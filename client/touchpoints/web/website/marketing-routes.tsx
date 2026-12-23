@@ -9,23 +9,23 @@ import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
 import { LandingPageRoute } from "./landing-page-route";
 export { MarketingProviders } from "./marketing-providers";
 
-const DynamicComparisonPage = lazy(() =>
-  import("./features/comparison/ui/dynamic-page").then((m) => ({
-    default: m.DynamicComparisonPage,
+const ComparisonPage = lazy(() =>
+  import("@/features/app-runtime/ui/comparison-page").then((m) => ({
+    default: m.AppComparisonPage,
   })),
 );
 const DynamicDirectComparisonPage = lazy(() =>
-  import("./features/direct-comparison/ui").then((m) => ({
+  import("@/features/direct-comparison/ui").then((m) => ({
     default: m.DynamicDirectComparisonPage,
   })),
 );
 const PrivacyPage = lazy(() =>
-  import("./features/legal/ui/privacy").then((m) => ({
+  import("@/features/legal/ui/privacy").then((m) => ({
     default: m.PrivacyPage,
   })),
 );
 const TermsPage = lazy(() =>
-  import("./features/legal/ui/terms").then((m) => ({
+  import("@/features/legal/ui/terms").then((m) => ({
     default: m.TermsPage,
   })),
 );
@@ -50,16 +50,16 @@ const HighlightAnimatorTool = lazy(() =>
   })),
 );
 const SkillDetailPage = lazy(() =>
-  import("./features/skills/ui").then((m) => ({
+  import("@/features/skills/ui").then((m) => ({
     default: m.SkillDetailPage,
   })),
 );
 const SkillsOverviewPage = lazy(() =>
-  import("./features/skills/ui").then((m) => ({
+  import("@/features/skills/ui").then((m) => ({
     default: m.SkillsOverviewPage,
   })),
 );
-const IosPreviewPage = lazy(() => import("./features/ios-preview/ui"));
+const IosPreviewPage = lazy(() => import("@/features/ios-preview/ui"));
 
 const LazyRoute: FC<{ children: ReactNode }> = ({ children }) => (
   <Suspense fallback={null}>{children}</Suspense>
@@ -128,7 +128,7 @@ export const MarketingRouteTree: FC = () => (
           element={<HighlightAnimatorTool />}
         />
         <Route path="/tools/:slug" element={<DynamicToolPage />} />
-        <Route path="/:slug" element={<DynamicComparisonPage />} />
+        <Route path="/:slug" element={<ComparisonPage />} />
       </Route>
       <Route
         path="/iospreview"
