@@ -94,7 +94,7 @@ function isMediaEntryRequiredReady(
   return true;
 }
 
-export function hasRequiredMediaEnrichment(
+function hasRequiredMediaEnrichment(
   entity: Partial<ContentEntity>,
   options?: RequiredMediaReadinessOptions,
 ): boolean {

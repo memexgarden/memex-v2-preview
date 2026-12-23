@@ -23,8 +23,3 @@ export interface NormalizationOptions {
   sortQueryParameters?: boolean;
   removeDirectoryIndex?: RegExp[];
 }
-
-export type URLNormalizer = (
-  url: string,
-  customOpts?: NormalizationOptions,
-) => string;
