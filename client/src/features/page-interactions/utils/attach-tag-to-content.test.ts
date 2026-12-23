@@ -1,0 +1,112 @@
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+/** A signed-in account with one saved page and the ID of a tag that is not stored yet. */
+async function setup() {
+  const app = await setupSharedReadApp();
+  const { cloud, first, modules, paths, sql } = app;
+  const userId = first.user.id;
+  const url = `https://example.com/${crypto.randomUUID()}`;
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.content_entities (type, external_id, metadata) values ('web', $1, jsonb_build_object('url', $1::text)) returning id",
+    [url],
+  );
+  const contentId = rows[0].id;
+  await sql.query(
+    "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'web')",
+    [userId, contentId],
+  );
+  const tagId = crypto.randomUUID();
+  const librarySaves: string[] = [];
+  cloud.setMockResponse("save-user-library-entry", async () => {
+    librarySaves.push(contentId);
+    return { ok: true };
+  });
+  paths.length = 0;
+  return {
+    ...app,
+    librarySaves,
+    attach: () =>
+      modules.pageInteractions.addTagRelationship({
+        contentEntityId: contentId,
+        tagId,
+        startSaveIfMissing: true,
+      }),
+    storeTag: () =>
+      sql.query(
+        "insert into public.user_tags (id, user_id, name) values ($1, $2, 'Baking')",
+        [tagId, userId],
+      ),
+    storedTagIds: async () => {
+      const stored = await sql.query<{ tag_id: string }>(
+        "select tag_id from public.user_content_entity_tags where user_id = $1 and content_entity_id = $2",
+        [userId, contentId],
+      );
+      return stored.rows.map((row) => row.tag_id);
+    },
+    tagWrites: () =>
+      paths.filter((path) => path === "user_content_entity_tags").length,
+    tagId,
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it("saves the library entry once when the database rejects the first tag write", async () => {
+  const consoleCalls = installExpectedConsoleCallTracker([
+    {
+      method: "error",
+      messageIncludes: "user_content_entity_tags_tag_id_fkey",
+    },
+  ]);
+  onTestFinished(() => consoleCalls.restore());
+  const app = await setup();
+  const rejected = app.holdNext("user_content_entity_tags");
+  const outcome = app.attach();
+  // The tag is missing, so the foreign key rejects the first write.
+  await rejected.reached;
+  expect(await app.storedTagIds()).toEqual([]);
+  await app.storeTag();
+  rejected.release();
+
+  await outcome;
+
+  expect(await app.storedTagIds()).toEqual([app.tagId]);
+  expect(app.tagWrites()).toBe(2);
+  expect(app.librarySaves).toHaveLength(1);
+}, 30_000);
+
+it("does not repeat a stored tag write when its readback fails", async () => {
+  const app = await setup();
+  await app.storeTag();
+  const write = app.holdNext("user_content_entity_tags");
+  const outcome = app.attach().catch((error: unknown) => error);
+  await write.reached;
+  const readback = app.holdNext("get_content_entities");
+  write.release();
+  await readback.reached;
+  readback.fail(new Error("The connection closed"));
+
+  expect(await outcome).toMatchObject({
+    message: expect.stringContaining("The connection closed"),
+  });
+
+  expect(await app.storedTagIds()).toEqual([app.tagId]);
+  expect(app.tagWrites()).toBe(1);
+}, 30_000);
+
+it("does not repeat a stored tag write when tag usage cannot be stored", async () => {
+  const app = await setup();
+  await app.storeTag();
+  // The message matches a retryable write error, so only the retry scope protects the write.
+  const failure = new Error("Content entity not found for id tag-usage");
+  vi.spyOn(app.webExtAPIs.storage.local, "set").mockRejectedValue(failure);
+
+  expect(await app.attach().catch((error: unknown) => error)).toBe(failure);
+
+  expect(await app.storedTagIds()).toEqual([app.tagId]);
+  expect(app.tagWrites()).toBe(1);
+}, 30_000);
