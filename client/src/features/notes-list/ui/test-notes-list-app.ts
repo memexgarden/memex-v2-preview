@@ -30,6 +30,7 @@ export async function setupNotesList(options?: {
   let inputs: Partial<NotesListProps> = {
     contentEntityId: page,
     sourceContext: options?.sourceContext,
+    events: globalLogic.events as NotesListProps["events"],
   };
   const withAccount = () =>
     ({

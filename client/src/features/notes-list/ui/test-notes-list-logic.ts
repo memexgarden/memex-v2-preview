@@ -142,20 +142,14 @@ export async function setupNotesListLogicTest(options?: {
     copyText: vi.fn(async (_text: string) => {}),
     copyRichContent: vi.fn(async (_content: unknown, _options: unknown) => {}),
   };
-  const captureErrors = vi.fn((_event: unknown) => {});
-  const showMessage = vi.fn((_event: unknown) => {});
   const initialInputs = {
     contentEntityId: CONTENT_ID,
-    events: { emitDetached: showMessage },
     ...options?.inputs,
-  } as unknown as NotesListProps;
+  } as NotesListProps;
   const deps = {
     services: { logger, clipboard, runtimeConfig: createAppRuntimeConfig() },
     storage: {},
-    bgModules: {
-      search: { listSharedNoteSourcesForContent },
-      errorHandling: { events: { emitDetached: captureErrors } },
-    },
+    bgModules: { search: { listSharedNoteSourcesForContent } },
     globalLogic,
     initialInputs,
   };
@@ -177,8 +171,6 @@ export async function setupNotesListLogicTest(options?: {
     listSharedNoteSourcesForContent,
     logger,
     clipboard,
-    captureErrors,
-    showMessage,
     initialInputs,
   };
 }
