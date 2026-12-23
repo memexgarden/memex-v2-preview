@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { z } from "zod";
 import type {
   XCredentialSetupEnvelope,
@@ -36,6 +37,17 @@ function decodeBase64(value: string): ArrayBuffer {
     .buffer;
 }
 
+const invalidSetup = () =>
+  badRequest(
+    "Invalid or expired encrypted X credential setup. Prepare a new setup for this Memex account and encrypt the keys again.",
+  );
+
+const attempt = <Value>(run: () => Value) =>
+  Effect.try({ try: run, catch: invalidSetup });
+
+const attemptAsync = <Value>(run: () => Promise<Value>) =>
+  Effect.tryPromise({ try: run, catch: invalidSetup });
+
 export class XCredentialSetupService implements XCredentialSetupServiceInterface {
   constructor(private readonly deps: { encryptionKey: string }) {}
 
@@ -68,60 +80,68 @@ export class XCredentialSetupService implements XCredentialSetupServiceInterface
     };
   }
 
-  async decrypt(
+  decrypt(
     userId: string,
     input: XCredentialSetupSaveInput,
-  ): Promise<unknown> {
-    try {
-      const encryptedTicket = setupTokenSchema.parse(
-        JSON.parse(atob(input.setupToken)),
+  ): Effect.Effect<unknown, Error> {
+    const { encryptionKey } = this.deps;
+    return Effect.gen(function* () {
+      const encryptedTicket = yield* attempt(() =>
+        setupTokenSchema.parse(JSON.parse(atob(input.setupToken))),
       );
-      const ticket = setupTicketSchema.parse(
-        JSON.parse(
-          await decryptToken(encryptedTicket, {
-            ...SETUP_ENCRYPTION,
-            secret: this.deps.encryptionKey,
-          }),
-        ),
+      const ticketText = yield* attemptAsync(() =>
+        decryptToken(encryptedTicket, {
+          ...SETUP_ENCRYPTION,
+          secret: encryptionKey,
+        }),
+      );
+      const ticket = yield* attempt(() =>
+        setupTicketSchema.parse(JSON.parse(ticketText)),
       );
       if (ticket.userId !== userId || ticket.expiresAt <= Date.now()) {
-        throw new Error("Invalid setup ticket");
+        return yield* Effect.fail(invalidSetup());
       }
-      const privateKey = await crypto.subtle.importKey(
-        "pkcs8",
-        decodeBase64(ticket.privateKey),
-        { name: "ECDH", namedCurve: "P-256" },
-        false,
-        ["deriveKey"],
+      const privateKey = yield* attemptAsync(() =>
+        crypto.subtle.importKey(
+          "pkcs8",
+          decodeBase64(ticket.privateKey),
+          { name: "ECDH", namedCurve: "P-256" },
+          false,
+          ["deriveKey"],
+        ),
       );
-      const publicKey = await crypto.subtle.importKey(
-        "spki",
-        decodeBase64(input.encryptedCredentials.publicKey),
-        { name: "ECDH", namedCurve: "P-256" },
-        false,
-        [],
+      const publicKey = yield* attemptAsync(() =>
+        crypto.subtle.importKey(
+          "spki",
+          decodeBase64(input.encryptedCredentials.publicKey),
+          { name: "ECDH", namedCurve: "P-256" },
+          false,
+          [],
+        ),
       );
-      const key = await crypto.subtle.deriveKey(
-        { name: "ECDH", public: publicKey },
-        privateKey,
-        { name: "AES-GCM", length: 256 },
-        false,
-        ["decrypt"],
+      const key = yield* attemptAsync(() =>
+        crypto.subtle.deriveKey(
+          { name: "ECDH", public: publicKey },
+          privateKey,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["decrypt"],
+        ),
       );
-      const plaintext = await crypto.subtle.decrypt(
-        {
-          name: "AES-GCM",
-          iv: decodeBase64(input.encryptedCredentials.iv),
-          additionalData: new TextEncoder().encode(input.setupToken),
-        },
-        key,
-        decodeBase64(input.encryptedCredentials.ciphertext),
+      const plaintext = yield* attemptAsync(() =>
+        crypto.subtle.decrypt(
+          {
+            name: "AES-GCM",
+            iv: decodeBase64(input.encryptedCredentials.iv),
+            additionalData: new TextEncoder().encode(input.setupToken),
+          },
+          key,
+          decodeBase64(input.encryptedCredentials.ciphertext),
+        ),
       );
-      return JSON.parse(new TextDecoder().decode(plaintext));
-    } catch {
-      throw badRequest(
-        "Invalid or expired encrypted X credential setup. Prepare a new setup for this Memex account and encrypt the keys again.",
+      return yield* attempt((): unknown =>
+        JSON.parse(new TextDecoder().decode(plaintext)),
       );
-    }
+    });
   }
 }
