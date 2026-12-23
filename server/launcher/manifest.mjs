@@ -1,10 +1,12 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const launcherDir = path.dirname(fileURLToPath(import.meta.url));
-export const MANIFEST_PATH = path.join(launcherDir, "manifest.json");
+const MANIFEST_PATH = path.join(launcherDir, "manifest.json");
 
 const PLATFORM_MAP = {
   "darwin:arm64": "darwin-arm64",
@@ -28,12 +30,14 @@ export function detectPlatform(
 
 let cachedManifest = null;
 
-export async function loadManifest() {
+export const loadManifest = Effect.fnUntraced(function* () {
   if (!cachedManifest) {
-    cachedManifest = JSON.parse(await readFile(MANIFEST_PATH, "utf8"));
+    cachedManifest = JSON.parse(
+      yield* io(() => readFile(MANIFEST_PATH, "utf8")),
+    );
   }
   return cachedManifest;
-}
+});
 
 export function resolveProgramEntry(manifest, programName, platform) {
   const program = manifest.programs[programName];

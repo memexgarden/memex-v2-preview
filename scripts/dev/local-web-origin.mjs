@@ -1,4 +1,4 @@
-export const DEFAULT_MEMEX_WEB_PORT = "3002";
+const DEFAULT_MEMEX_WEB_PORT = "3002";
 
 export function resolveMemexWebPort(environment = process.env) {
   const value = environment.MEMEX_WEB_PORT?.trim() || DEFAULT_MEMEX_WEB_PORT;

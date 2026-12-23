@@ -1,9 +1,16 @@
+import { Effect } from "effect";
 import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 
-export async function blobToBase64(
-  blob: Blob,
-  browserFileService: Pick<BrowserFileServiceInterface, "readBlobAsDataUrl">,
-): Promise<string> {
-  const dataUrl = await browserFileService.readBlobAsDataUrl(blob);
-  return dataUrl.split(",")[1];
+export function blobToBase64({
+  blob,
+  browserFile,
+  signal,
+}: {
+  blob: Blob;
+  browserFile: Pick<BrowserFileServiceInterface, "readBlobAsDataUrl">;
+  signal?: AbortSignal;
+}): Effect.Effect<string, unknown> {
+  return browserFile
+    .readBlobAsDataUrl(blob, signal)
+    .pipe(Effect.map((dataUrl) => dataUrl.split(",")[1]));
 }

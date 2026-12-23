@@ -17,9 +17,13 @@ import process from "node:process";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { Effect } from "effect";
 import { watchServiceBundles } from "../server/launcher/functions-watch.mjs";
-import { startServices, stopServices } from "../server/launcher/supervisor.mjs";
-import { tailServiceLogs } from "../server/launcher/tail-service-logs.mjs";
+import {
+  startServices,
+  stopServices,
+  tailServiceLogs,
+} from "../server/launcher/supervisor.mjs";
 
 function makeTempDir(t: TestContext): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "memex-dev-watch-"));
@@ -76,26 +80,27 @@ test("a rebuilt bundle in a custom runtime directory restarts its service", asyn
           BACKGROUND_WORKER_DATABASE_URL:
             "postgresql://memex_worker_listener:x@localhost/postgres",
         },
-        ready: async () => true,
+        ready: () => Effect.succeed(true),
       },
     ],
   ]);
   const services = { config, registry, targets: ["workers"], log: () => {} };
 
   writeBundle("first build");
-  let stopWatching = async () => {};
+  let watcher: ReturnType<typeof watchServiceBundles> | undefined;
   // Hooks run in the order they were added, and the first one deletes the PID
   // file that `stopServices` needs.
   try {
-    await startServices(services);
+    await Effect.runPromise(startServices(services));
     assert.equal(await waitUntil(() => runningBuild() === "first build"), true);
 
-    stopWatching = watchServiceBundles({
+    watcher = watchServiceBundles({
       config,
-      reload: async (targets: string[]) => {
-        await stopServices({ ...services, targets });
-        await startServices({ ...services, targets });
-      },
+      reload: (targets: string[]) =>
+        Effect.andThen(
+          stopServices({ ...services, targets }),
+          startServices({ ...services, targets }),
+        ),
     });
 
     // The watcher compares with its first look at the file.
@@ -107,23 +112,25 @@ test("a rebuilt bundle in a custom runtime directory restarts its service", asyn
       true,
     );
   } finally {
-    await stopWatching();
-    await stopServices(services);
+    watcher?.cleanup();
+    if (watcher) await Effect.runPromise(watcher.settled);
+    await Effect.runPromise(stopServices(services));
   }
 });
 
 test("following a service that has not woken yet shows its later output", async (t) => {
   const logsDir = makeTempDir(t);
   const moduleUrl = pathToFileURL(
-    path.resolve("server/launcher/tail-service-logs.mjs"),
+    path.resolve("server/launcher/service-status.mjs"),
   ).href;
   const follower = spawn(
     process.execPath,
     [
       "--input-type=module",
       "-e",
-      `import { tailServiceLogs } from ${JSON.stringify(moduleUrl)};
-       await tailServiceLogs({ config: { logsDir: process.argv[1] }, serviceName: "workers", follow: true });`,
+      `import { Effect } from "effect";
+       import { tailServiceLogs } from ${JSON.stringify(moduleUrl)};
+       await Effect.runPromise(tailServiceLogs({ config: { logsDir: process.argv[1] }, serviceName: "workers", follow: true }));`,
       logsDir,
     ],
     { stdio: ["ignore", "pipe", "inherit"] },
@@ -147,11 +154,13 @@ test("following a service that has not woken yet shows its later output", async 
 test("following an unknown service fails and creates no log", async (t) => {
   const logsDir = makeTempDir(t);
   await assert.rejects(
-    tailServiceLogs({
-      config: { logsDir },
-      serviceName: "wrokers",
-      follow: true,
-    }),
+    Effect.runPromise(
+      tailServiceLogs({
+        config: { logsDir },
+        serviceName: "wrokers",
+        follow: true,
+      }),
+    ),
     /No log file found for "wrokers"/,
   );
   assert.equal(existsSync(path.join(logsDir, "wrokers.log")), false);

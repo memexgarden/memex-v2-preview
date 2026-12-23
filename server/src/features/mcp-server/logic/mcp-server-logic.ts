@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {

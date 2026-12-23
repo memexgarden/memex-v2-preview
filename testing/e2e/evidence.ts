@@ -57,7 +57,7 @@ export interface Evidence {
   ): Promise<void>;
 }
 
-export interface CaptureOptions {
+interface CaptureOptions {
   /** CSS pixels per image pixel: 0.75 (default) or 1 for thin lines, close colours and small text. */
   scale?: 0.75 | 1;
   /** The whole viewport instead of the target, for a state about page layout. */

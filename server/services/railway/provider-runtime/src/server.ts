@@ -9,7 +9,7 @@ import { handleExecutionRequest } from "./features/provider-execution/handlers/e
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { answerWithActivity } from "./features/core/utils/request-activity";
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   ReadOnlyDemoAccountError,
   isDemoUserId,

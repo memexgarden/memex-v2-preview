@@ -1,5 +1,7 @@
+import { Effect } from "effect";
+import { io, pathExists } from "./io.mjs";
 import { spawn } from "node:child_process";
-import { access, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
@@ -10,8 +12,7 @@ import { resolveDependencyOrder } from "./supervisor.mjs";
 
 export const DEFAULT_SYSTEMD_UNIT_DIR = "/etc/systemd/system";
 export const DEFAULT_SYSTEMD_ENV_FILE = "/etc/memex/memex.env";
-export const SYSTEMD_SOCKET_PROXYD_BIN =
-  "/usr/lib/systemd/systemd-socket-proxyd";
+const SYSTEMD_SOCKET_PROXYD_BIN = "/usr/lib/systemd/systemd-socket-proxyd";
 
 const NATIVE_SOCKET_SLEEP_SERVICES = new Set(["workers", "provider-runtime"]);
 const PROXIED_SOCKET_SLEEP_SERVICES = new Set([
@@ -534,13 +535,6 @@ export function renderSystemdUnits({
   return units;
 }
 
-function pathExists(filePath) {
-  return access(filePath).then(
-    () => true,
-    () => false,
-  );
-}
-
 function runSystemctl(args) {
   return new Promise((resolve, reject) => {
     const child = spawn("systemctl", args, { stdio: "inherit" });
@@ -552,23 +546,23 @@ function runSystemctl(args) {
   });
 }
 
-export async function writeSystemdUnits({
+export const writeSystemdUnits = Effect.fnUntraced(function* ({
   units,
   outputDir,
   log = (line) => process.stdout.write(`[launcher:systemd] ${line}\n`),
 }) {
-  await mkdir(outputDir, { recursive: true });
+  yield* io(() => mkdir(outputDir, { recursive: true }));
   const written = [];
   for (const [filename, content] of units.entries()) {
     const filePath = path.join(outputDir, filename);
-    await writeFile(filePath, content, { mode: 0o644 });
+    yield* io(() => writeFile(filePath, content, { mode: 0o644 }));
     written.push(filePath);
     log(`Wrote ${filePath}`);
   }
   return written;
-}
+});
 
-export async function installSystemdUnits({
+export const installSystemdUnits = Effect.fnUntraced(function* ({
   config,
   registry,
   services = null,
@@ -592,7 +586,7 @@ export async function installSystemdUnits({
     nodeBin,
     repoRoot,
   });
-  const written = await writeSystemdUnits({ units, outputDir: unitDir, log });
+  const written = yield* writeSystemdUnits({ units, outputDir: unitDir, log });
 
   // Older releases installed separate units for services that now run inside
   // gateway (public-proxy) or core (auth, storage-gateway, functions, server).
@@ -617,17 +611,19 @@ export async function installSystemdUnits({
   for (const obsoleteUnitName of removableUnits) {
     if (units.has(obsoleteUnitName)) continue;
     const obsoleteUnitPath = path.join(unitDir, obsoleteUnitName);
-    if (await pathExists(obsoleteUnitPath)) {
+    if (yield* pathExists(obsoleteUnitPath)) {
       log(`Removing obsolete ${obsoleteUnitName}...`);
-      await runSystemctl(["disable", "--now", obsoleteUnitName]).catch(
-        () => undefined,
+      yield* io(() =>
+        runSystemctl(["disable", "--now", obsoleteUnitName]).catch(
+          () => undefined,
+        ),
       );
-      await rm(obsoleteUnitPath, { force: true });
+      yield* io(() => rm(obsoleteUnitPath, { force: true }));
     }
   }
 
   log("Reloading systemd daemon...");
-  await runSystemctl(["daemon-reload"]);
+  yield* io(() => runSystemctl(["daemon-reload"]));
 
   const socketUnitNames = [...units.keys()].filter((name) =>
     name.endsWith(".socket"),
@@ -639,32 +635,39 @@ export async function installSystemdUnits({
       ...socketUnitNames,
     ];
     log(`Enabling ${enableUnits.join(", ")}...`);
-    await runSystemctl(["enable", ...enableUnits]);
+    yield* io(() => runSystemctl(["enable", ...enableUnits]));
   }
   if (start) {
     if (socketUnitNames.length > 0) {
       for (const serviceName of ALL_SOCKET_SLEEP_SERVICES) {
         if (!units.has(socketUnitNameForService(serviceName))) continue;
         if (PROXIED_SOCKET_SLEEP_SERVICES.has(serviceName)) {
-          await runSystemctl([
-            "stop",
-            proxyUnitNameForService(serviceName),
-          ]).catch(() => undefined);
+          yield* io(() =>
+            runSystemctl(["stop", proxyUnitNameForService(serviceName)]).catch(
+              () => undefined,
+            ),
+          );
         }
-        await runSystemctl(["stop", unitNameForService(serviceName)]).catch(
-          () => undefined,
+        yield* io(() =>
+          runSystemctl(["stop", unitNameForService(serviceName)]).catch(
+            () => undefined,
+          ),
         );
       }
       // A running core may hold its ports itself; stop it so
       // memex-core.socket can bind them.
       if (units.has(socketUnitNameForService("core"))) {
-        await runSystemctl(["stop", unitNameForService("core")]).catch(
-          () => undefined,
+        yield* io(() =>
+          runSystemctl(["stop", unitNameForService("core")]).catch(
+            () => undefined,
+          ),
         );
       }
     }
     log("Starting memex.target and memex-pgbackrest.timer...");
-    await runSystemctl(["start", "memex.target", "memex-pgbackrest.timer"]);
+    yield* io(() =>
+      runSystemctl(["start", "memex.target", "memex-pgbackrest.timer"]),
+    );
   }
   return { written, unitNames: [...units.keys()] };
-}
+});

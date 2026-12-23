@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { blobToBase64 } from "@/features/core/utils/blob-utils.browser";
 import type {
@@ -151,7 +152,9 @@ export class ContentPageSiteToolsLogic extends Logic<
           openWorldHint: true,
         },
         execute: async () =>
-          toWebMcpToolResult(await this.getCurrentTranscript()),
+          toWebMcpToolResult(
+            await Effect.runPromise(this.getCurrentTranscript()),
+          ),
       },
       {
         name: "memex_highlight_passages",
@@ -231,52 +234,55 @@ export class ContentPageSiteToolsLogic extends Logic<
     });
   }
 
-  private async getCurrentTranscript(): Promise<MediaTranscription> {
-    const video = this.findCurrentVideo();
-    if (video == null) {
-      throw new Error("No video found on the current page");
-    }
+  private getCurrentTranscript(): Effect.Effect<MediaTranscription, unknown> {
+    // The agent still waits for the requested transcription after the tools unmount.
+    return Effect.suspend(() => {
+      const video = this.findCurrentVideo();
+      if (video == null) {
+        return Effect.fail(new Error("No video found on the current page"));
+      }
 
-    const metadata = this.deps.videoMetadata.extractVideoMetadata({
-      video,
-      pageUrl: this.deps.window.location.href,
-      pageTitle: this.deps.document.title,
-    });
-    const identifiers =
-      this.deps.videoMetadata.getVideoTranscriptionLookupKeys(metadata);
-    const existingTranscription =
-      await this.deps.bgModules.mediaTranscription.findExistingTranscription(
-        identifiers,
-      );
-    if (existingTranscription != null) {
-      return existingTranscription;
-    }
-
-    // The server fetches and transcribes remote media URLs; only
-    // page-local blob: sources are extracted in the browser.
-    const audioUrl =
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the agent that called the tool still waits for this transcription after the tools unmount.
-      await this.deps.services.audioExtraction.getServerTranscriptionUrl(
+      const metadata = this.deps.videoMetadata.extractVideoMetadata({
         video,
-        metadata,
-      );
-    let audioBase64: string | null = null;
-    if (audioUrl == null) {
-      const audio =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the agent that called the tool still waits for this transcription after the tools unmount.
-        await this.deps.services.audioExtraction.extractAudioFromVideo(video);
-      audioBase64 = await blobToBase64(
-        audio.audioBlob,
-        this.deps.services.browserFile,
-      );
-    }
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the transcription that the agent asked for runs to its result also after the tools unmount.
-    return this.deps.bgModules.mediaTranscription.transcribeMedia(
-      audioBase64,
-      metadata,
-      identifiers,
-      audioUrl ?? undefined,
-    );
+        pageUrl: this.deps.window.location.href,
+        pageTitle: this.deps.document.title,
+      });
+      const identifiers =
+        this.deps.videoMetadata.getVideoTranscriptionLookupKeys(metadata);
+      const { mediaTranscription } = this.deps.bgModules;
+      const { audioExtraction, browserFile } = this.deps.services;
+      return Effect.gen(function* () {
+        const existingTranscription = yield* Effect.tryPromise({
+          try: () => mediaTranscription.findExistingTranscription(identifiers),
+          catch: (error) => error,
+        });
+        if (existingTranscription != null) return existingTranscription;
+
+        // Only page-local blob: sources need extraction in the browser.
+        const audioUrl = yield* Effect.tryPromise({
+          try: () => audioExtraction.getServerTranscriptionUrl(video, metadata),
+          catch: (error) => error,
+        });
+        let audioBase64: string | null = null;
+        if (audioUrl == null) {
+          const audio = yield* audioExtraction.extractAudioFromVideo(video);
+          audioBase64 = yield* blobToBase64({
+            blob: audio.audioBlob,
+            browserFile,
+          });
+        }
+        return yield* Effect.tryPromise({
+          try: () =>
+            mediaTranscription.transcribeMedia(
+              audioBase64,
+              metadata,
+              identifiers,
+              audioUrl ?? undefined,
+            ),
+          catch: (error) => error,
+        });
+      });
+    });
   }
 
   private findCurrentVideo(): HTMLVideoElement | null {

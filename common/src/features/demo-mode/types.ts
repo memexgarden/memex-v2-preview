@@ -18,11 +18,10 @@ export const LANDING_DEMO_CONVERSION_QUERY_VALUE = "signup";
 export const LANDING_DEMO_PRICING_HANDOFF_QUERY_VALUE = "pricing";
 export const LANDING_DEMO_CONVERSION_USER_ID_QUERY_PARAM = "demoUserId";
 export const LANDING_DEMO_DEFAULT_SLUG = "landing-real-user";
-export const LANDING_DEMO_EDGE_ORIGIN = "https://demo.memex.garden";
-export const LANDING_DEMO_WEB_APP_ORIGIN = LANDING_DEMO_EDGE_ORIGIN;
+export const LANDING_DEMO_WEB_APP_ORIGIN = "https://demo.memex.garden";
 
 export function isSeededLandingDemoOrigin(origin?: string): boolean {
-  return origin === LANDING_DEMO_EDGE_ORIGIN;
+  return origin === LANDING_DEMO_WEB_APP_ORIGIN;
 }
 
 export const PRODUCTION_LANDING_DEMO_OWNER_USER_ID =

@@ -5,7 +5,6 @@ import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_ENTRY_ROUTE_PREFIX_PATHS } from "../../client/src/features/app-entry-points/utils/paths.ts";
 import { getWebsiteClientRouteEntry } from "../../client/touchpoints/web/website/client-route-entry.ts";
-import type { WebsiteRouteManifestEntry } from "../../client/touchpoints/web/website/route-manifest.ts";
 
 export const APP_ENTRY_HTML_REWRITE_PREFIX_PATHS = [
   ...APP_ENTRY_ROUTE_PREFIX_PATHS,
@@ -16,9 +15,6 @@ const APP_ENTRY_HTML_SHELLS_DIR = "_app-route-shells";
 const getAppEntryHtmlShellName = (appPrefixPath: string): string =>
   appPrefixPath.replace(/^\//, "");
 
-export const buildAppEntryHtmlShellPath = (appPrefixPath: string): string =>
-  `/${APP_ENTRY_HTML_SHELLS_DIR}/${getAppEntryHtmlShellName(appPrefixPath)}.shell`;
-
 export const buildAppEntryHtmlShellOutputPath = (
   appPrefixPath: string,
 ): string =>
@@ -27,7 +23,7 @@ export const buildAppEntryHtmlShellOutputPath = (
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-export const ROOT_DIR = resolve(__dirname, "../..");
+const ROOT_DIR = resolve(__dirname, "../..");
 export const WEBSITE_DIST_DIR = resolve(ROOT_DIR, "dist/client/web");
 export const WEBSITE_PUBLIC_FILES_DIR = resolve(
   WEBSITE_DIST_DIR,
@@ -180,7 +176,7 @@ const resolveFilesystemPath = async (
   return resolve(WEBSITE_DIST_DIR, "index.html");
 };
 
-export const routePathToOutputFile = (routePath: string): string =>
+const routePathToOutputFile = (routePath: string): string =>
   routePath === "/"
     ? resolve(WEBSITE_DIST_DIR, "index.html")
     : resolve(WEBSITE_DIST_DIR, routePath.slice(1), "index.html");
@@ -200,7 +196,7 @@ export const writeRouteHtml = async (routePath: string, html: string) => {
   await writeFile(targetFile, html);
 };
 
-export const getRouteLastmod = async (sources: string[]): Promise<string> => {
+const getRouteLastmod = async (sources: string[]): Promise<string> => {
   const timestamps = await Promise.all(
     sources.map(async (source) => {
       try {
@@ -458,9 +454,3 @@ export const assertBuiltWebsiteExists = async () => {
     );
   }
 };
-
-export const loadFileFromDist = async (relativePath: string) =>
-  readFile(resolve(WEBSITE_DIST_DIR, relativePath), "utf8");
-
-export const isMarketingRoute = (route: WebsiteRouteManifestEntry) =>
-  route.surface === "public";

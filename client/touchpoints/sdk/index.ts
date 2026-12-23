@@ -1,3 +1,4 @@
+import { Cause, Effect, Exit } from "effect";
 import type {
   AgentCreateUserInput,
   AgentCreateUserOutput,
@@ -113,21 +114,21 @@ export class MemexClient {
     input: SaveContentByUrlInput,
     options?: MemexRequestOptions,
   ): Promise<SaveContentByUrlOutput> {
-    return this.postJson("/save-content-by-url", input, options);
+    return this.postCommand("/save-content-by-url", input, options);
   }
 
   async saveContentEntity(
     input: SaveContentEntityInput,
     options?: MemexRequestOptions,
   ): Promise<SaveContentEntityOutput> {
-    return this.postJson("/save-content-entity", input, options);
+    return this.postCommand("/save-content-entity", input, options);
   }
 
   async addNoteToContent(
     input: AddNoteToContentInput,
     options?: MemexRequestOptions,
   ): Promise<AddNoteToContentOutput> {
-    return this.postJson("/add-note-to-content", input, options);
+    return this.postCommand("/add-note-to-content", input, options);
   }
 
   async getAvailablePlans(
@@ -149,7 +150,7 @@ export class MemexClient {
     const headers = buildHeaders(options.headers);
     headers.set("x-agent-service-token", options.agentServiceToken);
 
-    return this.postJson("/agent-create-user", input, {
+    return this.postCommand("/agent-create-user", input, {
       ...options,
       headers,
     });
@@ -173,11 +174,21 @@ export class MemexClient {
     return undefined;
   }
 
+  private postCommand<ResponseBody>(
+    path: string,
+    body: JsonBody,
+    { signal: _signal, ...options }: MemexRequestOptions = {},
+  ): Promise<ResponseBody> {
+    return this.postJson(path, body, options);
+  }
+
   private async postJson<ResponseBody>(
     path: string,
     body: JsonBody,
     options?: MemexRequestOptions,
   ): Promise<ResponseBody> {
+    const signal = options?.signal;
+    signal?.throwIfAborted();
     const headers = buildHeaders(this.defaultHeaders);
     headers.set("Content-Type", "application/json");
 
@@ -190,45 +201,60 @@ export class MemexClient {
       headers.set(key, value);
     }
 
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      signal: options?.signal,
-    });
+    const request = Effect.gen({ self: this }, function* () {
+      const response = yield* requestStep(() =>
+        this.fetchImpl(`${this.baseUrl}${path}`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal,
+        }),
+      );
 
-    if (response.ok) {
-      const body: unknown = await response.json();
-      if (body == null || typeof body !== "object" || Array.isArray(body)) {
-        throw new MemexApiError(
-          "Expected a JSON object in the Memex API response",
-          response.status,
+      if (!response.ok) {
+        const contentType = response.headers.get("content-type")?.toLowerCase();
+        // Keep the HTTP status even when the server sends an unreadable error body.
+        const payload: unknown = yield* requestStep(() =>
+          contentType?.includes("application/json")
+            ? response.json()
+            : response.text(),
+        ).pipe(Effect.catch(() => Effect.succeed(undefined)));
+        return yield* Effect.fail(apiError(response, payload));
+      }
+
+      const data: unknown = yield* requestStep(() => response.json());
+      if (data == null || typeof data !== "object" || Array.isArray(data)) {
+        return yield* Effect.fail(
+          new MemexApiError(
+            "Expected a JSON object in the Memex API response",
+            response.status,
+          ),
         );
       }
-      return body as ResponseBody;
-    }
+      return data as ResponseBody;
+    });
 
-    const contentType =
-      response.headers.get("content-type")?.toLowerCase() ?? "";
-    const parsedBody = contentType.includes("application/json")
-      ? await response.json().catch(() => undefined)
-      : await response.text().catch(() => undefined);
-
-    const errorMessage =
-      readErrorMessage(parsedBody) ??
-      `${response.status} ${response.statusText}`.trim();
-    const errorCode =
-      parsedBody &&
-      typeof parsedBody === "object" &&
-      typeof (parsedBody as Record<string, unknown>).errorCode === "string"
-        ? ((parsedBody as Record<string, unknown>).errorCode as string)
-        : undefined;
-
-    throw new MemexApiError(
-      errorMessage,
-      response.status,
-      parsedBody,
-      errorCode,
-    );
+    const exit = await Effect.runPromiseExit(request, { signal });
+    signal?.throwIfAborted();
+    if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+    return exit.value;
   }
+}
+
+function requestStep<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}
+
+function apiError(response: Response, payload: unknown): MemexApiError {
+  const message =
+    readErrorMessage(payload) ??
+    `${response.status} ${response.statusText}`.trim();
+  const errorCode =
+    payload &&
+    typeof payload === "object" &&
+    "errorCode" in payload &&
+    typeof payload.errorCode === "string"
+      ? payload.errorCode
+      : undefined;
+  return new MemexApiError(message, response.status, payload, errorCode);
 }

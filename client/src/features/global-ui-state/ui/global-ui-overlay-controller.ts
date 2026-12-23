@@ -1,7 +1,7 @@
 import {
   getAIProviderConnectionRequiredErrorProvider,
   isAIProviderConnectionRequiredError,
-} from "@app/common/features/core/errors/ai-connection-errors";
+} from "@app/common/features/core/utils/ai-connection-errors";
 import {
   extractYoutubeIdFromUrl,
   isUrlYTVideo,

@@ -8,8 +8,8 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 export const lintDirectory = path.dirname(fileURLToPath(import.meta.url));
-export const repoRoot = path.resolve(lintDirectory, "..");
-export const oxlint = path.join(repoRoot, "node_modules/.bin/oxlint");
+const repoRoot = path.resolve(lintDirectory, "..");
+const oxlint = path.join(repoRoot, "node_modules/.bin/oxlint");
 
 let isolatedPlugins: Promise<string> | undefined;
 

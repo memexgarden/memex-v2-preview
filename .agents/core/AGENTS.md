@@ -90,7 +90,7 @@ Use ASD-STE100 Simplified Technical English and [unslop](writing/unslop.md) for 
 1. Test by risk. Run focused black-box checks for changed user workflows during development.
 2. Never synthetic data in expectations.
 3. Run the tests the change created or affected; a full suite only on request plus a second confirmation.
-4. Never `:human` scripts; never the production database (tests wipe the database).
+4. Never `:human` scripts; never the production database (tests add and delete accounts).
 5. Never weaken production RLS, schema, interfaces or architecture to pass a test.
 
 **Code review, pull requests, agent review** → leaf [`docs/for-agents-internal/review/AGENTS.md`](../../docs/for-agents-internal/review/AGENTS.md).

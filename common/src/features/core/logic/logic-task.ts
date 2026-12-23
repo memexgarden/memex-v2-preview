@@ -7,7 +7,18 @@ type TaskOutcome =
   | { kind: "success" }
   | { kind: "interrupted" }
   | { kind: "error"; error: unknown; message: string }
-  | { kind: "defect"; message: string };
+  | { kind: "defect"; error: unknown; message: string; reported: boolean };
+
+// A page save crosses a rejecting Promise boundary before executeTask sees it.
+export class TaskExitError extends Error {
+  constructor(
+    readonly outcome: Extract<TaskOutcome, { kind: "interrupted" | "defect" }>,
+  ) {
+    super(outcome.kind === "defect" ? outcome.message : "Task interrupted", {
+      cause: outcome.kind === "defect" ? outcome.error : undefined,
+    });
+  }
+}
 
 function readTaskErrorMessage(error: unknown): string {
   if (
@@ -47,64 +58,74 @@ function readLogger(
     : null;
 }
 
-function reportTaskDefect(deps: unknown, task: string, defect: unknown): void {
+function taskDefect(deps: unknown, task: string, error: unknown): TaskOutcome {
   const logger = readLogger(deps);
-  if (!logger) {
-    return;
-  }
   try {
-    logger.error("Logic task failed with an unexpected defect", {
+    logger?.error("Logic task failed with an unexpected defect", {
       task,
-      error: defect,
+      error,
     });
   } catch {
     // Defect reporting must never reject the task promise.
-    return;
   }
+  return {
+    kind: "defect",
+    error,
+    message: UNEXPECTED_TASK_ERROR,
+    reported: !!logger,
+  };
+}
+
+function taskFailure({
+  error,
+  deps,
+  name,
+  defect = false,
+}: {
+  error: unknown;
+  deps: unknown;
+  name: string;
+  defect?: boolean;
+}): TaskOutcome {
+  if (error instanceof TaskExitError) {
+    const { outcome } = error;
+    return outcome.kind === "defect" && !outcome.reported
+      ? taskDefect(deps, name, outcome.error)
+      : outcome;
+  }
+  return defect
+    ? taskDefect(deps, name, error)
+    : { kind: "error", error, message: readTaskErrorMessage(error) };
 }
 
 function resolveEffectExit<E>(
   exit: Exit.Exit<void, E>,
   deps: unknown,
-  task: string,
+  name: string,
 ): TaskOutcome {
   if (Exit.isSuccess(exit)) {
     return { kind: "success" };
   }
 
   const { cause } = exit;
-  const defect = Cause.findDefect(cause);
-  if (Result.isSuccess(defect)) {
-    reportTaskDefect(deps, task, defect.success);
-  }
-
-  const expected = Cause.findError(cause);
-  if (Result.isSuccess(expected)) {
-    return {
-      kind: "error",
-      error: expected.success,
-      message: readTaskErrorMessage(expected.success),
-    };
-  }
-
-  if (Result.isSuccess(defect)) {
-    return { kind: "defect", message: UNEXPECTED_TASK_ERROR };
-  }
-
   if (Cause.hasInterruptsOnly(cause)) {
     return { kind: "interrupted" };
   }
-
-  reportTaskDefect(deps, task, Cause.squash(cause));
-  return { kind: "defect", message: UNEXPECTED_TASK_ERROR };
-}
-
-function promiseError(error: unknown): TaskOutcome {
-  return {
-    kind: "error",
-    error,
-    message: error instanceof Error ? error.message : String(error),
-  };
+  const defect = Cause.findDefect(cause);
+  const expected = Cause.findError(cause);
+  if (Result.isSuccess(expected)) {
+    // A failed finalizer can add a defect to a validation failure.
+    if (Result.isSuccess(defect)) {
+      taskDefect(deps, name, defect.success);
+    }
+    return taskFailure({ error: expected.success, deps, name });
+  }
+  return taskFailure({
+    error: Result.isSuccess(defect) ? defect.success : Cause.squash(cause),
+    deps,
+    name,
+    defect: true,
+  });
 }
 
 export function runTask<E>({
@@ -114,17 +135,18 @@ export function runTask<E>({
   name,
 }: {
   task: () => Promise<void> | Effect.Effect<void, E>;
-  signal: AbortSignal;
+  signal?: AbortSignal;
   deps: unknown;
   name: string;
 }): Promise<TaskOutcome> {
+  const promiseError = (error: unknown) => taskFailure({ error, deps, name });
   try {
     const work = task();
     if (Effect.isEffect(work)) {
-      if (signal.aborted) {
+      if (signal?.aborted) {
         return Promise.resolve({ kind: "interrupted" });
       }
-      return Effect.runPromiseExit(work, { signal }).then((exit) =>
+      return Effect.runPromiseExit(work, signal && { signal }).then((exit) =>
         resolveEffectExit(exit, deps, name),
       );
     }

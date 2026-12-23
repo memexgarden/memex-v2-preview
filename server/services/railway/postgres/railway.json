@@ -2,7 +2,7 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "RAILPACK",
-    "buildCommand": "node server/launcher/cli.mjs install postgres --mode railway --cache-dir /app/.memex-programs"
+    "buildCommand": "pnpm --dir server/launcher install --frozen-lockfile --prod --ignore-workspace && node server/launcher/cli.mjs install postgres --mode railway --cache-dir /app/.memex-programs"
   },
   "deploy": {
     "startCommand": "/bin/sh server/launcher/exec.sh postgres --mode railway --cache-dir /app/.memex-programs",

@@ -54,7 +54,7 @@ export function extractTargetPaths(
   return [];
 }
 
-export function parsePatchTargetPaths(patchText: string): string[] {
+function parsePatchTargetPaths(patchText: string): string[] {
   const paths = parsePatchFiles(patchText)
     .filter((file) => file.operation !== "Delete")
     .map((file) => file.moveTo ?? file.path);

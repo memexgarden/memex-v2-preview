@@ -13,7 +13,7 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
  * Subscribes to each field alone, so other settings or user changes do not
  * rerender the caller.
  */
-export function useFeatureFlagWithLogic(
+function useFeatureFlagWithLogic(
   flagId: FeatureFlagId,
   globalLogic: ExtUIContextType["globalLogic"],
   runtimeConfig: ExtUIContextType["services"]["runtimeConfig"],

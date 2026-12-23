@@ -26,7 +26,7 @@ export type HistoryEvent =
   | "upstream-skipped"
   | "retired";
 
-export interface CustomizationCheck extends Check {
+interface CustomizationCheck extends Check {
   /** The outcome that this check proves, in plain language. */
   proves: string;
 }

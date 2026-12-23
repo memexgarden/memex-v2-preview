@@ -17,7 +17,7 @@ import type { AiRuntimeJsonObject } from "@app/common/features/ai-runtime/types"
 import {
   AiConnectionUnavailableError,
   isAIProviderConnectionRequiredError,
-} from "@app/common/features/core/errors/ai-connection-errors";
+} from "@app/common/features/core/utils/ai-connection-errors";
 
 type SummarySourceStorage = Pick<
   FunctionHandlerDeps["storage"],

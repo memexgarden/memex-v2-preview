@@ -42,7 +42,7 @@ interface BackendCredentials {
 }
 
 let cachedCredentials: BackendCredentials | undefined;
-export const cachedSeededSessions = new Map<string, Session>();
+const cachedSeededSessions = new Map<string, Session>();
 export const seededAccountIds = new Set<string>();
 
 export function credentials(): BackendCredentials {
@@ -130,7 +130,7 @@ export function serviceHeaders(): Record<string, string> {
   };
 }
 
-export async function passwordSession(
+async function passwordSession(
   account: Pick<TestAccount, "email" | "password">,
 ): Promise<{ status: number; session: Session | null }> {
   const { publishableKey } = credentials();

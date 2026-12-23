@@ -108,6 +108,8 @@
     ".agents/core/deployment/",
     ".agents/core/writing/",
     "scripts/change.mjs",
+    "scripts/change-clean.ts",
+    "scripts/change-clean.test.ts",
     "scripts/instructions.mjs",
     "scripts/instructions.test.ts",
     "scripts/verify-publication.ts",

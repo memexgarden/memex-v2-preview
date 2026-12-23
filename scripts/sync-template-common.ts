@@ -70,7 +70,7 @@ export interface SyncTarget {
   finalizedHead?: string;
 }
 
-export const targetFile = (): string =>
+const targetFile = (): string =>
   path.resolve(
     root,
     read("rev-parse", "--git-path", "template-sync-target.json"),

@@ -54,3 +54,7 @@ One request covers the following steps unless the owner limits the scope.
    destination worktree. Confirm both parents and the verified tree.
 5. Hand the actual merged revision to the deployment guide. Report the live
    link and outcome or the last completed stage and any blocker.
+6. Stop the servers and test environments that you started for this change.
+   From another checkout run `pnpm run change clean --apply <worktree>`. It
+   keeps the branch, and it refuses a worktree with work that could be lost.
+   Report its reason. Never use `git worktree remove --force` or `rm -rf`.

@@ -101,7 +101,7 @@ const changedFiles = (
     .filter(Boolean);
 
 /** A new document needs a person's request, which no model can see. */
-export function newDocuments({ base, head }: Range): Finding[] {
+function newDocuments({ base, head }: Range): Finding[] {
   return git(
     "diff",
     "--name-only",
@@ -135,7 +135,7 @@ export function newDocuments({ base, head }: Range): Finding[] {
  * added line gets its own finding, so that an entry that a later commit adds
  * does not match an approved finding of an earlier entry.
  */
-export function decisionFiles(range: Range): Finding[] {
+function decisionFiles(range: Range): Finding[] {
   return changedFiles(range, "AM", ...Object.keys(DECISION_FILES)).flatMap(
     (file) => {
       const explanation = DECISION_FILES[file] ?? "";
@@ -168,7 +168,7 @@ export function decisionFiles(range: Range): Finding[] {
   );
 }
 
-export function planLines(range: Range): Finding[] {
+function planLines(range: Range): Finding[] {
   const found: Finding[] = [];
   for (const file of changedFiles(range, "AM", "docs/agents/")) {
     if (!file.endsWith(".md")) {

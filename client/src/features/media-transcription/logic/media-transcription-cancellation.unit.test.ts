@@ -481,6 +481,30 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
     expect(h.uiErrors).toEqual([]);
   });
 
+  it("stops an audio file read on switch before submitting transcription", async () => {
+    const h = setupSidebar(INSTAGRAM_REEL);
+    h.audioExtraction.setServerTranscriptionUrl(null);
+    const reading = Promise.withResolvers<FileReader>();
+    const read = vi
+      .spyOn(FileReader.prototype, "readAsDataURL")
+      .mockImplementationOnce(function (this: FileReader) {
+        reading.resolve(this);
+      });
+    onTestFinished(() => {
+      read.mockRestore();
+    });
+    await h.logic.initialize();
+    (await nextLookup(h.postgrest)).respondJson([]);
+    const reader = await reading.promise;
+    const abort = vi.spyOn(reader, "abort");
+    h.switchTo(YOUTUBE_VIDEO);
+    await nextLookup(h.postgrest);
+    expect(abort).toHaveBeenCalledOnce();
+    expect(h.savedIds).toEqual([]);
+    expect(h.uiErrors).toEqual([]);
+    expect(h.bgErrors).toEqual([]);
+  });
+
   it("drops late preparation before transcribeMedia on switch and keeps submitted save after view close", async () => {
     const h = setupSidebar(INSTAGRAM_REEL);
 

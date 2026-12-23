@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import process from "node:process";
 import { loadLauncherConfig } from "../../server/launcher/config.mjs";
-import { PROXIED_BACKEND_PORT_SPECS } from "../../server/launcher/idle-sleep.mjs";
+import { PROXIED_BACKEND_PORT_SPECS } from "../../server/launcher/socket-sleep.mjs";
 
 function available(port) {
   return new Promise((resolve, reject) => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Effect } from "effect";
 import {
   ALL_SOCKET_SLEEP_SERVICES,
   LOCAL_DEFAULT_IDLE_SLEEP_MINUTES,
@@ -7,7 +8,7 @@ import {
   resolveIdleSleepMinutes,
   resolveServiceIdleSleepMinutes,
   shouldWatchLocalRuntime,
-} from "../server/launcher/idle-sleep.mjs";
+} from "../server/launcher/socket-sleep.mjs";
 import { applyPerformanceSettings } from "../server/launcher/performance.mjs";
 
 test("local mode enables idle sleep by default while self-hosted and railway stay off", () => {
@@ -118,10 +119,12 @@ test("applyPerformanceSettings propagates local idle-sleep default and respects 
       ],
     ]);
 
-  const localDefault = await applyPerformanceSettings(makeRegistry(), {
-    mode: "local",
-    env: {},
-  });
+  const localDefault = await Effect.runPromise(
+    applyPerformanceSettings(makeRegistry(), {
+      mode: "local",
+      env: {},
+    }),
+  );
   for (const name of ["core", "workers", "provider-runtime"]) {
     assert.equal(
       localDefault.get(name)?.env.MEMEX_IDLE_SLEEP_MINUTES,
@@ -129,10 +132,12 @@ test("applyPerformanceSettings propagates local idle-sleep default and respects 
     );
   }
 
-  const localDisabled = await applyPerformanceSettings(makeRegistry(), {
-    mode: "local",
-    env: { MEMEX_IDLE_SLEEP_MINUTES: "0" },
-  });
+  const localDisabled = await Effect.runPromise(
+    applyPerformanceSettings(makeRegistry(), {
+      mode: "local",
+      env: { MEMEX_IDLE_SLEEP_MINUTES: "0" },
+    }),
+  );
   for (const name of ["core", "workers", "provider-runtime"]) {
     assert.equal(
       localDisabled.get(name)?.env.MEMEX_IDLE_SLEEP_MINUTES,
@@ -140,10 +145,12 @@ test("applyPerformanceSettings propagates local idle-sleep default and respects 
     );
   }
 
-  const selfHostedDefault = await applyPerformanceSettings(makeRegistry(), {
-    mode: "self-hosted",
-    env: {},
-  });
+  const selfHostedDefault = await Effect.runPromise(
+    applyPerformanceSettings(makeRegistry(), {
+      mode: "self-hosted",
+      env: {},
+    }),
+  );
   for (const name of ["core", "workers", "provider-runtime"]) {
     assert.equal(
       selfHostedDefault.get(name)?.env.MEMEX_IDLE_SLEEP_MINUTES,

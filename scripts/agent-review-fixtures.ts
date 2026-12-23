@@ -26,7 +26,6 @@ export const PULL = `repos/${REPOSITORY}/pulls/7`;
 export const SUMMARY_POST = `POST repos/${REPOSITORY}/issues/7/comments`;
 export const REVIEW_POST = `POST repos/${REPOSITORY}/pulls/7/reviews`;
 export const LINE_COMMENTS = `repos/${REPOSITORY}/pulls/7/comments?per_page=100`;
-export const EVENTS = `repos/${REPOSITORY}/issues/7/events?per_page=100`;
 export const OVERRIDE =
   "Where this document and the setup disagree, this document is correct.";
 export const PROJECT_RULES = `# Project rules
@@ -335,7 +334,7 @@ export async function run({
   };
 }
 
-export const encode = (findings: unknown): string =>
+const encode = (findings: unknown): string =>
   Buffer.from(JSON.stringify(findings)).toString("base64");
 export const decode = <T = unknown>(text: string | undefined): T =>
   JSON.parse(Buffer.from(text ?? "", "base64").toString("utf8")) as T;
