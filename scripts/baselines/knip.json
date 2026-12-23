@@ -16,25 +16,6 @@
         ".agents/hooks/guard-template-owned-files.ts": {}
       }
     },
-    "client/package.json": {
-      "dependencies": {
-        "@supabase/auth-js": {},
-        "@tiptap/extension-mathematics": {},
-        "@tiptap/extension-mention": {},
-        "@types/marked": {},
-        "lodash.debounce": {},
-        "lodash.throttle": {},
-        "minisearch": {},
-        "node-fetch": {},
-        "scroll-into-view": {},
-        "uuid": {}
-      },
-      "devDependencies": {
-        "@shadcn/lint": {},
-        "@types/lodash.throttle": {},
-        "vite-plugin-checker": {}
-      }
-    },
     "client/src/features/auth/utils/new-user-onboarding-url.ts": {
       "exports": {
         "getNewUserOnboardingUrl": {}
@@ -204,75 +185,6 @@
         "client/touchpoints/web/web-app-wrapper.tsx": {}
       }
     },
-    "common/package.json": {
-      "dependencies": {
-        "@base-ui/react": {},
-        "@daypicker/react": {},
-        "@dnd-kit/core": {},
-        "@dnd-kit/modifiers": {},
-        "@dnd-kit/sortable": {},
-        "@dnd-kit/utilities": {},
-        "@floating-ui/dom": {},
-        "@fontsource-variable/geist-mono": {},
-        "@fontsource-variable/inter": {},
-        "@tiptap/extension-blockquote": {},
-        "@tiptap/extension-bullet-list": {},
-        "@tiptap/extension-code": {},
-        "@tiptap/extension-code-block": {},
-        "@tiptap/extension-collaboration": {},
-        "@tiptap/extension-color": {},
-        "@tiptap/extension-drag-handle": {},
-        "@tiptap/extension-drag-handle-react": {},
-        "@tiptap/extension-emoji": {},
-        "@tiptap/extension-font-family": {},
-        "@tiptap/extension-heading": {},
-        "@tiptap/extension-highlight": {},
-        "@tiptap/extension-horizontal-rule": {},
-        "@tiptap/extension-image": {},
-        "@tiptap/extension-list": {},
-        "@tiptap/extension-list-item": {},
-        "@tiptap/extension-mathematics": {},
-        "@tiptap/extension-mention": {},
-        "@tiptap/extension-node-range": {},
-        "@tiptap/extension-ordered-list": {},
-        "@tiptap/extension-paragraph": {},
-        "@tiptap/extension-placeholder": {},
-        "@tiptap/extension-subscript": {},
-        "@tiptap/extension-superscript": {},
-        "@tiptap/extension-table": {},
-        "@tiptap/extension-table-cell": {},
-        "@tiptap/extension-table-header": {},
-        "@tiptap/extension-table-row": {},
-        "@tiptap/extension-task-item": {},
-        "@tiptap/extension-task-list": {},
-        "@tiptap/extension-text-align": {},
-        "@tiptap/extension-text-style": {},
-        "@tiptap/extension-typography": {},
-        "@tiptap/extension-underline": {},
-        "@tiptap/extension-unique-id": {},
-        "@tiptap/extensions": {},
-        "@tiptap/html": {},
-        "@tiptap/react": {},
-        "@tiptap/starter-kit": {},
-        "@tiptap/static-renderer": {},
-        "@tiptap/suggestion": {},
-        "@tiptap/y-tiptap": {},
-        "class-variance-authority": {},
-        "clsx": {},
-        "frimousse": {},
-        "lodash.throttle": {},
-        "react-hotkeys-hook": {},
-        "tailwind-merge": {},
-        "tailwindcss": {},
-        "tinycolor2": {},
-        "tw-animate-css": {},
-        "yjs": {}
-      },
-      "devDependencies": {
-        "@types/lodash.throttle": {},
-        "@types/tinycolor2": {}
-      }
-    },
     "common/src/features/core/database/base-types.ts": {
       "files": {
         "common/src/features/core/database/base-types.ts": {}
@@ -358,68 +270,6 @@
         "common/src/features/testing/utils/instagram-fixtures.ts": {}
       }
     },
-    "package.json": {
-      "dependencies": {
-        "@react-three/drei": {},
-        "@react-three/fiber": {},
-        "@tiptap/extension-blockquote": {},
-        "@tiptap/extension-bullet-list": {},
-        "@tiptap/extension-code": {},
-        "@tiptap/extension-code-block": {},
-        "@tiptap/extension-collaboration": {},
-        "@tiptap/extension-color": {},
-        "@tiptap/extension-drag-handle": {},
-        "@tiptap/extension-drag-handle-react": {},
-        "@tiptap/extension-emoji": {},
-        "@tiptap/extension-font-family": {},
-        "@tiptap/extension-heading": {},
-        "@tiptap/extension-highlight": {},
-        "@tiptap/extension-horizontal-rule": {},
-        "@tiptap/extension-image": {},
-        "@tiptap/extension-list": {},
-        "@tiptap/extension-list-item": {},
-        "@tiptap/extension-mathematics": {},
-        "@tiptap/extension-mention": {},
-        "@tiptap/extension-node-range": {},
-        "@tiptap/extension-ordered-list": {},
-        "@tiptap/extension-paragraph": {},
-        "@tiptap/extension-placeholder": {},
-        "@tiptap/extension-subscript": {},
-        "@tiptap/extension-superscript": {},
-        "@tiptap/extension-table": {},
-        "@tiptap/extension-table-cell": {},
-        "@tiptap/extension-table-header": {},
-        "@tiptap/extension-table-row": {},
-        "@tiptap/extension-task-item": {},
-        "@tiptap/extension-task-list": {},
-        "@tiptap/extension-text-align": {},
-        "@tiptap/extension-text-style": {},
-        "@tiptap/extension-typography": {},
-        "@tiptap/extension-underline": {},
-        "@tiptap/extension-unique-id": {},
-        "@tiptap/extensions": {},
-        "@tiptap/html": {},
-        "@tiptap/react": {},
-        "@tiptap/starter-kit": {},
-        "@tiptap/suggestion": {},
-        "@tiptap/y-tiptap": {},
-        "@types/three": {},
-        "approx-string-match": {},
-        "classnames": {},
-        "entities": {},
-        "moment-guess": {},
-        "scroll-into-view": {},
-        "three": {},
-        "tinycolor2": {}
-      },
-      "devDependencies": {
-        "@iarna/toml": {},
-        "@types/scroll-into-view": {},
-        "clsx": {},
-        "nodemon": {},
-        "supabase": {}
-      }
-    },
     "scripts/agent-review-script-findings.ts": {
       "exports": {
         "decisionFiles": {},
@@ -437,11 +287,6 @@
         "scripts/check-react-compiler.ts": {}
       }
     },
-    "scripts/checks/ui-composition.mjs": {
-      "files": {
-        "scripts/checks/ui-composition.mjs": {}
-      }
-    },
     "scripts/dev/local-functions-env.mjs": {
       "unlisted": {
         "dotenv": {}
@@ -450,11 +295,6 @@
     "scripts/dev/local-service-ports.mjs": {
       "files": {
         "scripts/dev/local-service-ports.mjs": {}
-      }
-    },
-    "scripts/dev/watch-prepare-functions.mjs": {
-      "unlisted": {
-        "chokidar": {}
       }
     },
     "scripts/pr-ready-checks.ts": {
@@ -513,15 +353,8 @@
       }
     },
     "server/package.json": {
-      "dependencies": {
-        "date-fns": {},
-        "google-auth-library": {},
-        "moment-guess": {}
-      },
       "devDependencies": {
-        "@types/express": {},
-        "@types/moment-guess": {},
-        "chokidar": {}
+        "@types/express": {}
       }
     },
     "server/services/database-setup/setup.mjs": {
