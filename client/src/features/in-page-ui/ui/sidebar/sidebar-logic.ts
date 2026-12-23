@@ -34,7 +34,7 @@ import { changeSidebarMode } from "./sidebar-mode-change";
 import {
   closeSidebarTagPicker,
   requestTagPicker,
-  showRequestedTagPicker,
+  showRequestedTagPickerEffect,
   type SidebarTagPickerDeps,
   type SidebarTagPickerRequest,
 } from "./sidebar-tag-picker-request";
@@ -549,7 +549,10 @@ export class SidebarLogic extends Logic<
   openTagPicker = async (options?: { targetElement?: HTMLElement }) => {
     const deps = this.tagPickerDeps();
     requestTagPicker(deps, options);
-    await this.executeTask("openTagPicker", () => showRequestedTagPicker(deps));
+    const signal = this.signal;
+    await this.executeTask("openTagPicker", () =>
+      showRequestedTagPickerEffect(deps, signal),
+    );
   };
 
   closeTagPicker = (options?: { keepRibbonOpen?: boolean }) => {

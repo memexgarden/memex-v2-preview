@@ -9,12 +9,9 @@ import {
 } from "./settings-route-operations";
 
 export async function checkInstanceAdminAccess(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "instanceAdminAccessRequest" | "setState" | "getInputs"
-  >,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
+  signal: AbortSignal,
 ): Promise<void> {
-  const signal = ctx.instanceAdminAccessRequest.start();
   const context = ctx.getInputs().instanceAdminContext;
   ctx.setState({
     instanceAdminAccess: context ? null : false,
