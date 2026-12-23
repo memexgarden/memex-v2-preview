@@ -23,7 +23,7 @@ import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
 import type { AiExecutionRequest } from "@app/common/features/ai-runtime/services/types";
 
-export type AIChatBackgroundEvent =
+type AIChatBackgroundEvent =
   | {
       type: "chatMessageStreamPart";
       message: string;
@@ -95,7 +95,7 @@ export type AIChatStreamEvent =
       errorCode?: string;
     };
 
-export interface AIChatBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<AIChatBackgroundEvent> {
+interface AIChatBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<AIChatBackgroundEvent> {
   saveThread(
     thread: Omit<AIChatThreadSaveInput, "created_at" | "updated_at">,
     isUpdate: boolean,
@@ -125,8 +125,6 @@ export interface AIChatBackgroundRemoteInterface extends BackgroundModuleRemoteI
     options?: unknown,
   ): AsyncIterableIterator<AIChatStreamEvent>;
 }
-
-export interface AIChatBackgroundState {}
 
 export type AgentChatBackgroundEvent = AIChatBackgroundEvent;
 

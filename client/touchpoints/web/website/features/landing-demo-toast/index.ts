@@ -27,13 +27,3 @@ export function getLandingDemoToastFromSearch(
     subtitle,
   };
 }
-export function setLandingDemoToastSearchParams(
-  params: URLSearchParams,
-  config: LandingDemoToastConfig,
-): void {
-  const title = config.title?.trim();
-  if (title && title !== LANDING_DEMO_TOAST_TITLE_FALLBACK) {
-    params.set(LANDING_DEMO_TOAST_TITLE_QUERY_PARAM, title);
-  }
-  params.set(LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM, config.subtitle);
-}

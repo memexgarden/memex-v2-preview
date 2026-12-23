@@ -1,4 +1,4 @@
-import type { Element, Nodes, Root } from "hast";
+import type { Element, Nodes, Root } from "./hast-types";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { urlAttributes } from "html-url-attributes";
 import type { ReactElement } from "react";
@@ -10,11 +10,7 @@ import { VFile } from "vfile";
 import { hastText } from "./markdown-fragments";
 import { getMemexReferenceId } from "./markdown-plugins";
 
-export type MarkdownUrlTransform = (
-  url: string,
-  key: string,
-  node: Element,
-) => string;
+type MarkdownUrlTransform = (url: string, key: string, node: Element) => string;
 
 interface MarkdownRendererOptions {
   readonly remarkPlugins: PluggableList;

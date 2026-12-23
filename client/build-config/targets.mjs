@@ -1,7 +1,7 @@
 // Which touchpoint builds each BUILD_TARGET. Node scripts (run-*.mjs, the
 // throttled watcher) and the Vite configs read this one list, so a target has
 // one config file everywhere.
-export const TOUCHPOINT_TARGETS = {
+const TOUCHPOINT_TARGETS = {
   extension: [
     "content-script",
     "content-script-ui",

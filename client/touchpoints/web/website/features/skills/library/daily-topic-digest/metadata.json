@@ -29,6 +29,5 @@
       "answer": "The topic list starts from the user's own Memex saves, annotations, titles, descriptions, tags, and summaries, so web updates are selected because they connect to demonstrated interests rather than broad news categories."
     }
   ],
-  "tags": ["productivity", "research", "writing"],
-  "featured": true
+  "tags": ["productivity", "research", "writing"]
 }

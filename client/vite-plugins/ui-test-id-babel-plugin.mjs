@@ -243,7 +243,7 @@ function isDocumentCreateElementCall(node) {
   );
 }
 
-export function createUiTestIdBabelPlugin(api, options = {}) {
+function createUiTestIdBabelPlugin(api, options = {}) {
   const projectRoot = options.projectRoot;
 
   if (typeof projectRoot !== "string") {

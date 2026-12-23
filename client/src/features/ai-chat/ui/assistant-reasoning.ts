@@ -7,7 +7,7 @@ import type {
  * The reasoning a provider exposed while it wrote a stored assistant answer.
  * The provider runtime stores it as `reasoning` parts next to the answer text.
  */
-export function getStoredAssistantReasoning(
+function getStoredAssistantReasoning(
   message: ChatMessageEntity,
 ): string | null {
   if (message.role !== "assistant") {

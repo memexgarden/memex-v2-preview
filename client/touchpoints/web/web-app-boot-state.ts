@@ -27,7 +27,7 @@ import type {
 
 const DASHBOARD_AUTH_REDIRECT_TTL_MS = 10000;
 
-export interface WebAppBootStateParams {
+interface WebAppBootStateParams {
   loadState: TaskState;
   hasAuthSession: boolean | null;
   user: UserDoc | null;
@@ -191,9 +191,7 @@ export function getDashboardRouteBoot(
   };
 }
 
-export function getWebAppBootState(
-  params: WebAppBootStateParams,
-): WebAppBootState {
+function getWebAppBootState(params: WebAppBootStateParams): WebAppBootState {
   // The dashboard shows no full-page loader: until it renders, it shows nothing.
   const showBlockingLoader = !isDashboardRootPath(params.pathname);
   if (params.loadState === "running" || params.loadState === "pristine") {

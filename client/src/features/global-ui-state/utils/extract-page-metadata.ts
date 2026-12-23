@@ -1,5 +1,3 @@
-import { sleep } from "@/features/core/utils/sleep";
-
 export function waitForPageLoad(): Promise<void> {
   return new Promise((resolve) => {
     if (
@@ -158,27 +156,4 @@ export async function waitForYouTubeTitle(
     tryResolve(extractFromDom());
     tryResolve(document.title);
   });
-}
-
-export async function waitForTwitterTitle(): Promise<string> {
-  while (document.title === "X" || document.title === "Profile / X") {
-    await sleep(50);
-  }
-  return document.title;
-}
-
-export async function waitForYouTubeMetadata(): Promise<string | undefined> {
-  let initialText = document
-    .querySelector("#attributed-snippet-text")
-    ?.textContent?.trim();
-  await sleep(50);
-  for (let i = 0; i < 3; i++) {
-    const element = document.querySelector("#attributed-snippet-text");
-    const text = element?.textContent?.trim();
-    if (text && text !== initialText) {
-      return text;
-    }
-    await sleep(1000);
-  }
-  return undefined;
 }

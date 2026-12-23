@@ -18,7 +18,7 @@ export interface NotesNamedEntitiesLoadCore {
   getInputs: () => NotesListViewLogicProps;
 }
 
-export interface LoadNamedEntityAssociationsParams {
+interface LoadNamedEntityAssociationsParams {
   search: NotesListViewLogicProps["namedEntityAssociationsSearch"];
   resolvedContentEntity: NonNullable<
     NotesListViewLogicProps["resolvedContentEntity"]
@@ -28,7 +28,7 @@ export interface LoadNamedEntityAssociationsParams {
 }
 
 /** Loads and keeps the named entities of one content entity. */
-export async function loadNotesNamedEntities(
+async function loadNotesNamedEntities(
   core: Omit<NotesNamedEntitiesLoadCore, "getInputs">,
   params: LoadNamedEntityAssociationsParams,
 ): Promise<void> {

@@ -1,10 +1,6 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { ObsidianAuthServiceInterface } from "@/features/obsidian/services/obsidian-auth-service";
 import type { ObsidianAuthSessionStorageInterface } from "./storage/obsidian-auth-session-storage";
-export {
-  parseStoredObsidianAuthSession,
-  serializeObsidianAuthSession,
-} from "./storage/obsidian-auth-session-storage";
 
 interface ObsidianAuthSessionPersistenceOptions {
   storage: ObsidianAuthSessionStorageInterface;
@@ -81,6 +77,3 @@ export class ObsidianAuthSessionLogic {
     this.onWarning?.(message, error);
   }
 }
-
-/** Compatibility alias for existing Obsidian entry consumers. */
-export class ObsidianAuthSessionPersistence extends ObsidianAuthSessionLogic {}

@@ -16,10 +16,6 @@ export const SIDEBAR_RUNTIME_PROTOCOL_VERSION = 3;
 export const SIDEBAR_RUNTIME_MIN_APP_VERSION = "2026.7.120";
 export const SAVE_URL_RUNTIME_PROTOCOL_VERSION = 1;
 export const SAVE_URL_RUNTIME_MIN_APP_VERSION = "1.0.3";
-export const LOCAL_MEMEX_API_URL =
-  process.env.VITE_MEMEX_URL ||
-  process.env.MEMEX_API_URL ||
-  "http://127.0.0.1:54321";
 export const LOCAL_MEMEX_GATEWAY_URL =
   process.env.VITE_MEMEX_PUBLIC_ORIGIN || "http://localhost:8787";
 export const GENERATED_STATIC_SYNC_TOKEN_FILE =

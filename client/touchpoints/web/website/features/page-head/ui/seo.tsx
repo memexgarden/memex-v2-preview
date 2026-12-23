@@ -85,7 +85,7 @@ const toStructuredDataArray = (
       : [structuredData]
     : [];
 
-export const resolveSEOMeta = (
+const resolveSEOMeta = (
   props: SEOMetaProps,
   defaultCanonicalUrl?: string,
 ): ResolvedSEOMeta => {
@@ -156,7 +156,7 @@ const updateMetaTag = (
   element.setAttribute("content", String(content));
 };
 
-export const syncDocumentSEO = (meta: ResolvedSEOMeta) => {
+const syncDocumentSEO = (meta: ResolvedSEOMeta) => {
   if (meta.title) {
     document.title = meta.title;
   }

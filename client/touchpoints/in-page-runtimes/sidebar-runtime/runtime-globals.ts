@@ -13,7 +13,7 @@ import type { SidebarRuntimeStage1Handoff } from "./stage-handoff";
  * What the app sets on the page before it injects the page helper. It holds
  * no session, key or backend address: the page is a third-party website.
  */
-export interface SidebarRuntimeConfig {
+interface SidebarRuntimeConfig {
   savedUrl?: string;
   runtimeVersion?: string;
 }

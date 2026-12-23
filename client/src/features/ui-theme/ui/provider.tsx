@@ -68,4 +68,3 @@ export function useThemeState(): ThemeStateContextType {
     toggleTheme: context.logic.toggleTheme,
   };
 }
-export const useThemeContext = useThemeState;

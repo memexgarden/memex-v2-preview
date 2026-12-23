@@ -122,7 +122,7 @@ export function rewriteDynamicChunkImports(
 }
 
 /** Wraps chunk code as a classic script that registers with the registry. */
-export function wrapChunkCode(params: {
+function wrapChunkCode(params: {
   chunkId: string;
   code: string;
   entry?: { staticGraph: Record<string, string[]>; mainExport?: string };

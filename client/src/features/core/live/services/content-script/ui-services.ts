@@ -9,17 +9,6 @@ import { getFunctionsUrl, getApiUrl } from "@/features/core/utils/api-url";
 import { getImportBridgeDeps } from "./import-bridge-deps";
 import { buildSharedUIServices } from "./shared-ui-services";
 
-export function setupUIServices(
-  _deps: Omit<UIServicesDeps, "getServices">,
-): UIServices {
-  const deps: UIServicesDeps = {
-    ..._deps,
-    getServices: () => services,
-  };
-  const services = buildUIServices(deps);
-  return services;
-}
-
 export function buildUIServices(deps: UIServicesDeps): UIServices {
   const sharedServices = buildSharedUIServices(deps);
   const importBridgeDeps = getImportBridgeDeps(sharedServices.webExtension);

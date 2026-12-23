@@ -29,37 +29,12 @@ import { GlobeIcon } from "@/features/icons/ui";
 
 type ToolOverviewContentType = "pdf" | "web" | "youtube" | "kindle" | "x-posts";
 type DynamicToolRenderer = (pageConfig: ToolPageConfig) => ReactNode;
-const PdfToolLanding = lazy(() =>
-  import("./components/pdf-tool-landing").then((m) => ({
-    default: m.PdfToolLanding,
-  })),
-);
-const WebsiteToolLanding = lazy(() =>
-  import("./components/website-tool-landing").then((m) => ({
-    default: m.WebsiteToolLanding,
-  })),
-);
-const YoutubeToolLanding = lazy(() =>
-  import("./components/youtube-tool-landing").then((m) => ({
-    default: m.YoutubeToolLanding,
-  })),
-);
-const YoutubeRssFeedToolLanding = lazy(() =>
-  import("./components/youtube-rss-feed-tool-landing").then((m) => ({
-    default: m.YoutubeRssFeedToolLanding,
-  })),
-);
 const KindleClippingsToolLanding = lazy(() =>
   // The tool shows the books as result cards, so both load together.
   Promise.all([
     import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing"),
     lazySearchResultCards.load(),
   ]).then(([m]) => ({ default: m.KindleClippingsToolLanding })),
-);
-const XPostsExportToolLanding = lazy(() =>
-  import("./components/x-posts-export-tool-landing").then((m) => ({
-    default: m.XPostsExportToolLanding,
-  })),
 );
 export const WebsiteKindleClippingsToolLanding: FC = () => {
   const { bgModules } = useOptionsContext();
@@ -170,47 +145,6 @@ export const DynamicToolPageBase: FC<{
     </ToolLayout>
   );
 };
-const renderLazyTool: DynamicToolRenderer = (pageConfig) => {
-  switch (pageConfig.toolType) {
-    case "pdf":
-      return (
-        <Suspense fallback={null}>
-          <PdfToolLanding />
-        </Suspense>
-      );
-    case "web":
-      return (
-        <Suspense fallback={null}>
-          <WebsiteToolLanding />
-        </Suspense>
-      );
-    case "youtube":
-      return (
-        <Suspense fallback={null}>
-          <YoutubeToolLanding mode={pageConfig.mode ?? "transcript"} />
-        </Suspense>
-      );
-    case "youtube-rss":
-      return (
-        <Suspense fallback={null}>
-          <YoutubeRssFeedToolLanding />
-        </Suspense>
-      );
-    case "kindle":
-      return <WebsiteKindleClippingsToolLanding />;
-    case "x-posts":
-      return (
-        <Suspense fallback={null}>
-          <XPostsExportToolLanding />
-        </Suspense>
-      );
-    default:
-      return null;
-  }
-};
-export const DynamicToolPage: FC = () => (
-  <DynamicToolPageBase renderTool={renderLazyTool} />
-);
 export const ToolsOverviewPage: FC = () => {
   const pages = (toolsData as unknown as ToolsData).pages;
   const overviewPages = sortToolPagesByStatus(pages);

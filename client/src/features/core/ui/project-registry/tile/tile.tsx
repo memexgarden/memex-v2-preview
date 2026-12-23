@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
-export const tileVariants = cva("gap-6 rounded-3xl bg-muted/60", {
+const tileVariants = cva("gap-6 rounded-3xl bg-muted/60", {
   defaultVariants: {
     size: "default",
   },

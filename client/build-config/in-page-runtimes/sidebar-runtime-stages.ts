@@ -2,9 +2,7 @@
 // runtime and paints the page chrome; `drawer` adds the full in-page UI. Both
 // come from one build: the core is its entry and loads the drawer as a lazy
 // chunk, so the drawer reuses every module the core already holds.
-export const SIDEBAR_RUNTIME_STAGES = ["core", "drawer"] as const;
-
-export type SidebarRuntimeStage = (typeof SIDEBAR_RUNTIME_STAGES)[number];
+export type SidebarRuntimeStage = "core" | "drawer";
 
 export const SIDEBAR_RUNTIME_STAGE_BUNDLE_FILE_NAMES: Record<
   SidebarRuntimeStage,

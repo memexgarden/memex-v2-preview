@@ -1,5 +1,4 @@
 import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
-import type React from "react";
 import { UIFrontendAppProvider } from "@/features/core/live/ui/frontend-app-runtime";
 import { InPageUiRoot } from "@/features/in-page-ui/ui/root";
 import { LinkedInPostTagPickerBridge } from "@/features/linkedin/ui/post-tag-picker-bridge";
@@ -37,11 +36,3 @@ export function mountBundledInPageUi(
     },
   };
 }
-
-export const FrontendInPageUiRoot: React.FC<
-  React.ComponentProps<typeof InPageUiRoot>
-> = (props) => (
-  <UIFrontendAppProvider context={props}>
-    <InPageUiRoot {...props} />
-  </UIFrontendAppProvider>
-);

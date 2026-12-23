@@ -30,15 +30,6 @@ import { Capture, Capabilities } from "./research-showcase";
 import { ConnectAgent } from "./connect-agent";
 import { OpenSource, Pricing, useLandingPricing } from "./hosting";
 import { Button } from "@/features/core/ui/coss/button";
-export { getLandingDemoContentConfigForOrigin } from "../demo-content";
-export {
-  buildLandingDashboardDemoUrl,
-  buildLandingPdfDemoUrl,
-  buildLandingSidebarDemoUrl,
-  buildLandingWebDemoUrl,
-  buildLandingYoutubeDemoUrl,
-  getLandingDemoAppOrigin,
-} from "./demo-urls";
 
 function Statement() {
   const { logic } = useLogic({ LogicClass: StatementLogic, deps: {} });
@@ -406,4 +397,3 @@ export function LandingPage() {
     </main>
   );
 }
-export default LandingPage;

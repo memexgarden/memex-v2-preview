@@ -36,15 +36,5 @@ export function createAliases({
     });
   }
 
-  if (isExtensionBuild) {
-    alias.push({
-      find: "@tiptap/extension-mathematics",
-      replacement: resolve(
-        clientDir,
-        "src/features/editor/utils/extensions/offscreen-mathematics-extension.ts",
-      ),
-    });
-  }
-
   return alias;
 }

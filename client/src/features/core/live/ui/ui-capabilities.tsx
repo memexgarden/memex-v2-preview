@@ -86,7 +86,6 @@ import type { HostEnvironment } from "@/features/ui-environment/types";
 import type { MobileInstanceSelection } from "@/features/self-hosting/ui/mobile-instance-selection";
 import type { ThemePreferenceSwitch } from "@/features/core/ui/components/theme-preference-switch";
 import type { isObsidianHostedDashboard } from "@/features/obsidian/utils/sidebar-iframe-bridge";
-import type { ResultTemplateEditor as ResultTemplateEditorComponent } from "@/features/obsidian/ui/result-template-editor";
 import type { Sidebar } from "@/features/in-page-ui/ui/sidebar";
 import type { HighlightingTooltip as HighlightingTooltipComponent } from "@/features/in-page-ui/ui/highlighting-tooltip";
 import type { YouTubeInjection as YouTubeInjectionComponent } from "@/features/in-page-ui/ui/youtube-injections";
@@ -205,9 +204,6 @@ export type ExtUICapabilities = {
   };
   obsidian: {
     isObsidianHostedDashboard: typeof isObsidianHostedDashboard;
-    ResultTemplateEditor: ComponentType<
-      ComponentProps<typeof ResultTemplateEditorComponent>
-    >;
     MEMEX_RESULT_CARD_DRAG_MIME_TYPE: typeof import("@/features/obsidian/utils/result-card-format").MEMEX_RESULT_CARD_DRAG_MIME_TYPE;
   };
   dashboard: {
@@ -425,9 +421,6 @@ export const MemexReferenceChip = lazyModuleComponent(
 export const InPageSidebar = suspendedCapability(
   (capabilities) => capabilities.inPageUi.Sidebar,
 );
-export const HighlightingTooltip = suspendedCapability(
-  (capabilities) => capabilities.inPageUi.HighlightingTooltip,
-);
 export const YouTubeInjection = suspendedCapability(
   (capabilities) => capabilities.inPageUi.YouTubeInjection,
 );
@@ -439,11 +432,7 @@ export const ResolvedImage: typeof import("@/features/image-support/ui/resolved-
 // Re-exported directly: a hook read from context breaks the rules of hooks.
 export { useResolvedImageCandidateWithBgModules } from "@/features/image-support/ui/use-resolved-image-candidate";
 export type { UnavailableImageRetryOptions } from "@/features/image-support/ui/use-resolved-image-candidate";
-export type { SearchSelectionController } from "@/features/search/ui/search-container/selection-controller";
 export type { SearchResultEntity } from "@/features/search/ui/search-container/logic";
 export type { SearchLogicDependencies } from "@/features/search/ui/search-container/search-logic-types";
 export type { SearchResultCardOverrides } from "@/features/search/ui/search-container/search-result-types";
 export const useObsidianCapabilities = () => useUICapabilities().obsidian;
-export const ResultTemplateEditor = suspendedCapability(
-  (capabilities) => capabilities.obsidian.ResultTemplateEditor,
-);

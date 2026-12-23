@@ -2,10 +2,7 @@ function normalizeCspSource(source: string): string {
   return source.trim().replace(/\/$/, "");
 }
 
-export function getCspDirectiveSources(
-  csp: string,
-  directiveName: string,
-): string[] {
+function getCspDirectiveSources(csp: string, directiveName: string): string[] {
   const directive = csp
     .split(";")
     .map((segment) => segment.trim())

@@ -8,7 +8,7 @@ import type { OptionsContextType } from "../options-script/types";
 import type { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
 
-export const OptionsContext = createContext<OptionsContextType | null>(null);
+const OptionsContext = createContext<OptionsContextType | null>(null);
 
 export type OptionsContextProviderProps = PropsWithChildren<{}>;
 

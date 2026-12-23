@@ -1331,8 +1331,6 @@
     "common/src/features/core/errors/**",
     "common/src/features/core/utils/log-level.ts",
     "**/vitest.config.ts",
-    "**/featurebase-sdk.js",
-    "**/featurebase-boot.js",
-    "**/featurebase-show.js"
+    "**/featurebase-sdk.js"
   ]
 }

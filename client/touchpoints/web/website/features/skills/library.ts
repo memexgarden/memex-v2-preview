@@ -1,5 +1,4 @@
 import type { SkillDetail, SkillMetadata } from "./types";
-import { FEATURED_SKILL_IDS } from "./skill-ids";
 
 type SkillMetadataModule = {
   default: SkillMetadata;
@@ -43,7 +42,7 @@ function normalizeSkillMetadata(metadata: SkillMetadata): SkillMetadata {
   };
 }
 
-export async function loadSkillMetadataById(
+async function loadSkillMetadataById(
   id: string,
 ): Promise<SkillMetadata | null> {
   if (!Object.hasOwn(metadataModuleById, id)) {
@@ -53,16 +52,6 @@ export async function loadSkillMetadataById(
   const metadataModule = await metadataModuleById[id]();
 
   return normalizeSkillMetadata(metadataModule.default);
-}
-
-export async function loadFeaturedSkillMetadata(): Promise<SkillMetadata[]> {
-  const skills = await Promise.all(
-    FEATURED_SKILL_IDS.map((id) => loadSkillMetadataById(id)),
-  );
-
-  return skills.filter(
-    (skill): skill is SkillMetadata => skill?.featured === true,
-  );
 }
 
 export async function loadAllSkillMetadata(): Promise<SkillMetadata[]> {

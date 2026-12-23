@@ -368,16 +368,13 @@ export const WebsiteFooter: FC<HTMLAttributes<HTMLElement>> = (footerProps) => {
     />
   );
 };
-export interface LandingPageFooterProps extends HTMLAttributes<HTMLElement> {
+interface LandingPageFooterProps extends HTMLAttributes<HTMLElement> {
   currentThemePreference: ThemeType;
   isFooterThemeMenuOpen: boolean;
   setIsFooterThemeMenuOpen: Dispatch<SetStateAction<boolean>>;
   handleFooterThemeSelect: (colorTheme: ThemeType) => void;
 }
-export const LandingPageFooter = forwardRef<
-  HTMLElement,
-  LandingPageFooterProps
->(
+const LandingPageFooter = forwardRef<HTMLElement, LandingPageFooterProps>(
   (
     {
       currentThemePreference,

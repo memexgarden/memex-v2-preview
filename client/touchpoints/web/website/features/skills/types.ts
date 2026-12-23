@@ -10,12 +10,9 @@ export interface SkillMetadata {
     answer: string;
   }[];
   tags: string[];
-  featured?: boolean;
 }
 
 export interface SkillDetail {
   metadata: SkillMetadata;
   markdown: string;
 }
-
-export type SkillLoadState = "idle" | "loading" | "success" | "error";

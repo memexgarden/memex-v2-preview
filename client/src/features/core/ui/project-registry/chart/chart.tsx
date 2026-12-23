@@ -11,9 +11,9 @@ import {
 } from "@/features/core/ui/vendor/shadcn/chart";
 
 /** A stock chart colour token: `1` is `--chart-1`, up to `--chart-5`. */
-export type ChartColor = 1 | 2 | 3 | 4 | 5;
+type ChartColor = 1 | 2 | 3 | 4 | 5;
 
-export interface ChartSeries<Key extends string> {
+interface ChartSeries<Key extends string> {
   /** Key of the series value in each data row. */
   key: Key;
   /** Name of the series in the legend and the tooltip. */
@@ -28,7 +28,7 @@ export interface ChartProps<Category extends string, Key extends string> {
   description?: string;
   /** One row for each category: its name and one value for each series. `null` leaves a gap. */
   data: ReadonlyArray<Record<Category, string> & Record<Key, number | null>>;
-  /** Key of the category name in each row: a row label of a BarChart, an x-axis label of a LineChart. */
+  /** Key of the category name in each row: a row label of a BarChart. */
   categoryKey: Category;
   series: ReadonlyArray<ChartSeries<Key>>;
   /** Text for a value on the value axis and in the tooltip, for example with its unit. */
@@ -223,92 +223,6 @@ function isIsolatedPoint(
   );
 }
 
-/**
- * One smooth line for each series across the categories, with a tooltip and a legend. A value
- * with no value beside it, such as a single row, shows as a dot. When the x-axis labels do not all fit, Recharts leaves some out.
- */
-export function LineChart<Category extends string, Key extends string>({
-  label,
-  description,
-  data,
-  categoryKey,
-  series,
-  formatValue,
-  formatCategory,
-  className,
-}: ChartProps<Category, Key>): React.ReactElement {
-  return (
-    <ChartContainer
-      config={seriesConfig(series)}
-      className={cn(CONTAINER_CLASS, className)}
-    >
-      <Recharts.AreaChart
-        data={data}
-        title={label}
-        desc={description}
-        // The top margin keeps the highest y-axis label inside the chart.
-        margin={{ top: 12, left: 12, right: 12 }}
-      >
-        <Recharts.CartesianGrid vertical={false} />
-        <Recharts.XAxis
-          tick={AXIS_TICK}
-          interval="preserveStartEnd"
-          minTickGap={24}
-          dataKey={categoryKey}
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          tickFormatter={formatCategory}
-        />
-        <Recharts.YAxis
-          {...VALUE_AXIS_PROPS}
-          width="auto"
-          tickFormatter={formatValue}
-        />
-        {tooltip(seriesOrder(series), formatValue, formatCategory)}
-        <ChartLegend
-          itemSorter={seriesOrder(series)}
-          content={<ChartLegendContent />}
-        />
-        {series.map((item) => (
-          <Recharts.Area
-            fill={seriesColor(item.color)}
-            fillOpacity={TREND_FILL_OPACITY}
-            key={item.key}
-            dataKey={item.key}
-            stroke={seriesColor(item.color)}
-            {...TREND_PROPS}
-            dot={makeIsolatedDotRenderer(
-              data,
-              item.key,
-              seriesColor(item.color),
-            )}
-          />
-        ))}
-      </Recharts.AreaChart>
-    </ChartContainer>
-  );
-}
-
-function makeIsolatedDotRenderer<Row extends Record<string, unknown>>(
-  data: readonly Row[],
-  key: string,
-  color: string,
-) {
-  return (dot: Recharts.DotItemDotProps) =>
-    isIsolatedPoint(data, key, dot.index) ? (
-      <Recharts.Dot
-        key={dot.index}
-        cx={dot.cx}
-        cy={dot.cy}
-        r={dot.r}
-        stroke={color}
-        strokeWidth={2}
-        fill={color}
-      />
-    ) : null;
-}
-
 export interface RangeChartRow<Key extends string> {
   /** Position on the x-axis, for example a time in milliseconds. */
   x: number;
@@ -318,7 +232,7 @@ export interface RangeChartRow<Key extends string> {
   >;
 }
 
-export interface RangeChartPoint<Key extends string> {
+interface RangeChartPoint<Key extends string> {
   x: number;
   y: number;
   /** The series whose colour the dot takes. */
@@ -347,7 +261,7 @@ export interface RangeLineChartProps<Key extends string> {
   formatValue?: (value: number) => string;
   /** Text for an x position on its axis and in the tooltip. */
   formatX?: (x: number) => string;
-  /** Layout classes only, as for LineChart. */
+  /** Layout classes only, as for BarChart. */
   className?: string;
 }
 

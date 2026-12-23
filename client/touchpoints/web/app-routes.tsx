@@ -48,7 +48,7 @@ import {
 import { NoteRoute } from "./note-routes";
 import { SearchRoute, ViewRoute } from "./shared-link-dashboard-routes";
 
-export const AuthPageWrapper = lazy(() =>
+const AuthPageWrapper = lazy(() =>
   import("./auth-page-wrapper").then((m) => ({ default: m.AuthPageWrapper })),
 );
 const CheckoutRoute = lazy(() =>
@@ -134,7 +134,7 @@ const LegacyLandingDemoRedirect: FC<{ surface: "web" | "youtube" }> = ({
     />
   );
 };
-export const AppRoutes: FC<{ dashboardBoot?: DashboardBoot }> = ({
+const AppRoutes: FC<{ dashboardBoot?: DashboardBoot }> = ({
   dashboardBoot,
 }) => (
   <>
@@ -295,8 +295,7 @@ const RedirectWithSearch: FC<{ to: string }> = ({ to }) => {
   const location = useLocation();
   return <Navigate to={{ pathname: to, search: location.search }} replace />;
 };
-export const WebsiteRouteTree = AppRoutes;
-export const WebsiteProviders: FC<{
+const WebsiteProviders: FC<{
   app?: App;
   children: ReactNode;
 }> = ({ children, app = getPublicWebApp() }) => {
@@ -318,7 +317,7 @@ const WebsiteApp: FC<{ dashboardBoot?: DashboardBoot }> = ({
 }) => (
   <WebsiteProviders>
     <BrowserRouter>
-      <WebsiteRouteTree dashboardBoot={dashboardBoot} />
+      <AppRoutes dashboardBoot={dashboardBoot} />
     </BrowserRouter>
   </WebsiteProviders>
 );
