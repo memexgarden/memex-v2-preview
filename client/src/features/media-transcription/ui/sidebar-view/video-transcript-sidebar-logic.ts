@@ -2,10 +2,10 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { LatestRequest } from "@/features/cancellation/latest-request";
-import { blobToBase64 } from "@/utils/blob-utils.browser";
-import { parseTimestamp } from "@app/common/utils/format-time";
-import type { CSContextType } from "@/content-script/types";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { blobToBase64 } from "@/features/core/utils/blob-utils.browser";
+import { parseTimestamp } from "@app/common/features/core/utils/format-time";
+import type { CSContextType } from "@/features/core/live/content-script/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
 

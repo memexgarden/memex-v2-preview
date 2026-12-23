@@ -1,6 +1,7 @@
 // Architecture rules about imports, feature boundaries, and what each role may use.
 import path from "node:path";
-import { importVisitors, isListed } from "./paths.ts";
+import { declaresAbstractClass } from "./logic-classes.ts";
+import { importVisitors, isListed, resolveImport } from "./paths.ts";
 import type { FileDescription } from "./paths.ts";
 import type {
   ArchitectureOptions,
@@ -165,7 +166,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
     type: "problem",
     docs: {
       description:
-        "Storage and Service classes depend on no other layer and on no Service except a Core Service, and Logic classes do not import each other.",
+        "Storage and Service classes depend on no other layer and on no Service except a Core Service, and a Logic class imports no other Logic class except its abstract base class.",
     },
     schema: [{ type: "object" }],
     messages: {
@@ -177,6 +178,10 @@ export const layerImports: Rule<ArchitectureOptions> = {
         "A file in {{from}}/ may depend on a Service of another feature only when it is a Core Service. Coordinate other Services in a Logic class. " +
         DOC +
         " (Class roles).",
+      coreService:
+        "'{{feature}}' and '{{target}}' both have a Core Service, and Core Services must not depend on each other. Coordinate them in a Logic class. " +
+        DOC +
+        " (Core Services).",
       ownService:
         "A file in {{from}}/ must not depend on '{{name}}', a Service of its own feature that it does not implement. Coordinate Services in a Logic class. " +
         DOC +
@@ -186,7 +191,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
         DOC +
         " (Dependency flow).",
       logic:
-        "A Logic class must not import another Logic class. Use an event or a LogicPlugin. " +
+        "A Logic class must not import another Logic class, except the abstract base class of its own feature that it extends. Use an event or a LogicPlugin. " +
         DOC +
         " (Dependency flow).",
     },
@@ -199,8 +204,19 @@ export const layerImports: Rule<ArchitectureOptions> = {
     }
 
     const isolated = file.role === "storage" || file.role === "services";
+    const templateCore = options.coreServiceFeatures ?? [];
+    const allCore = [...templateCore, ...projectOptions.coreServiceFeatures];
+    // Two Core Services that use each other start a cycle. This also keeps the
+    // boundaries when a project lists each feature.
+    const allowedCore = allCore.includes(file.feature) ? templateCore : allCore;
     const ownFeatureServices: { node: Node; name: string }[] = [];
     const implemented = new Set<string | undefined>();
+    const logicImports: {
+      node: Node;
+      source: string;
+      names: (string | undefined)[] | null;
+    }[] = [];
+    const extended = new Set<string | undefined>();
     const imports = importVisitors((node, source, names) => {
       const target = importedFile(context, source);
       if (!target?.feature) {
@@ -229,13 +245,19 @@ export const layerImports: Rule<ArchitectureOptions> = {
       if (
         isolated &&
         target.feature !== file.feature &&
-        !(options.coreServiceFeatures ?? []).includes(target.feature) &&
+        !allowedCore.includes(target.feature) &&
         (names ?? []).some((name) => name?.endsWith("ServiceInterface"))
       ) {
         context.report({
           node,
-          messageId: "service",
-          data: { from: file.role },
+          messageId: allCore.includes(target.feature)
+            ? "coreService"
+            : "service",
+          data: {
+            from: file.role,
+            feature: file.feature,
+            target: target.feature,
+          },
         });
         return;
       }
@@ -253,7 +275,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
         return;
       }
       if (file.base.endsWith("-logic") && target.base.endsWith("-logic")) {
-        context.report({ node, messageId: "logic" });
+        logicImports.push({ node, source, names });
       }
     });
 
@@ -262,6 +284,9 @@ export const layerImports: Rule<ArchitectureOptions> = {
       ClassDeclaration(node: ClassDeclaration) {
         for (const item of node.implements ?? []) {
           implemented.add(item.expression?.name);
+        }
+        if (node.superClass?.type === "Identifier") {
+          extended.add(node.superClass.name);
         }
       },
       // A Service file imports the interface that its class implements from
@@ -275,6 +300,27 @@ export const layerImports: Rule<ArchitectureOptions> = {
               messageId: "ownService",
               data: { from: file.role, name },
             });
+          }
+        }
+        // A Logic class may extend an abstract one of its own feature. An import
+        // that also takes anything else from that file is a dependency on it.
+        for (const { node, source, names } of logicImports) {
+          const target = resolveImport(
+            context.filename ?? context.getFilename(),
+            source,
+          );
+          const isBase =
+            target !== null &&
+            importedFile(context, source)?.feature === file.feature &&
+            names?.length &&
+            names.every(
+              (name) =>
+                name !== undefined &&
+                extended.has(name) &&
+                declaresAbstractClass(target, name),
+            );
+          if (!isBase) {
+            context.report({ node, messageId: "logic" });
           }
         }
       },
@@ -398,7 +444,7 @@ export const handlerDependencies: Rule<ArchitectureOptions> = {
     type: "problem",
     docs: {
       description:
-        "A handler calls backend Logic. It takes no Storage, and no Service except a Core Service.",
+        "A handler calls backend Logic. It takes no Storage, and no Service except a Core Service in `core`.",
     },
     schema: [{ type: "object" }],
     messages: {

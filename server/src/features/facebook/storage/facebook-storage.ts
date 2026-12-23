@@ -1,0 +1,43 @@
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type { FacebookContentRow } from "./types";
+
+export class FacebookStorage {
+  constructor(
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
+  ) {}
+
+  async getContentEntity(entityId: string): Promise<FacebookContentRow | null> {
+    const { data, error } = await this.deps.db
+      .from("content_entities")
+      .select("id, type, metadata, user_id")
+      .eq("id", entityId)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+    return data;
+  }
+
+  async uploadImageAsset(params: {
+    assetPath: string;
+    bytes: Uint8Array;
+    contentType: string;
+  }): Promise<void> {
+    const { error } = await this.deps.objectStorage.upload({
+      bucket: "images",
+      path: `images/${params.assetPath}`,
+      body: params.bytes,
+      contentType: params.contentType,
+      upsert: true,
+    });
+
+    if (error) {
+      throw error;
+    }
+  }
+}

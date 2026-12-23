@@ -2,16 +2,16 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import type React from "react";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type {
   ResultCardChildren,
   ResultCardDataProps,
   ResultCardResolvedProps,
   ResultCardShrinkMode,
   UniversalResultCardResolvedProps,
-} from "../result-cards";
+} from "../result-cards/result-card-types";
 import {
   SHRUNK_TEXT_LINES_WITH_MEDIA,
   SHRUNK_TEXT_LINES_WITHOUT_MEDIA,
@@ -22,15 +22,13 @@ import type {
   ResultCardActions,
   ResultCardViewMode,
 } from "../result-cards/logic";
-import type { CachedImageSourceMode } from "./image";
+import type { CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 import type {
   ResultCardAnnotationHydrationState,
   SearchResultPreviewMode,
 } from "../result-cards/utils/top-level-helpers";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 
 export type ContentTypeRenderSpec = {
   children?: ResultCardChildren;

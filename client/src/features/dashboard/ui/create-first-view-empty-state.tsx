@@ -6,7 +6,7 @@ import {
   EmptyContent,
 } from "@/features/core/ui/coss/empty";
 import { Button } from "@/features/core/ui/coss/button";
-import { PlusIcon } from "@/features/icons";
+import { PlusIcon } from "@/features/icons/ui";
 
 type CreateFirstViewEmptyStateProps = { onCreateView: () => void };
 export const CreateFirstViewEmptyState = (

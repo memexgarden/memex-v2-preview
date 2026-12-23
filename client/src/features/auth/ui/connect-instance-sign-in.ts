@@ -1,5 +1,5 @@
-import { parseConnectInstanceSearch } from "@app/common/features/memex-services/contracts";
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/background/connect-instance-approval-background";
+import { parseConnectInstanceSearch } from "@app/common/features/core/utils/instance/memex-services-contracts";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import type { AuthPageProps } from "@/features/auth/ui";
 
 type AuthService = AuthPageProps["authService"];

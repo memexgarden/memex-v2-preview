@@ -3,10 +3,11 @@ import type {
   BaseGlobalUILogicType,
   ExtUIContextType,
   ExtUIEvent,
-} from "@/ui-scripts/types";
+} from "@/features/core/live/ui/types";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
-import type { Mode, SidebarHostLayoutUpdate } from "./sidebar-logic";
+import type { Mode } from "./sidebar-logic";
 import type { Tab } from "../../types";
+import type { SidebarViewInputs } from "./view-logic-types";
 
 interface ImageSaveRemoteInterface {
   contextMenu: {
@@ -49,6 +50,28 @@ interface SidebarTaskState {
   saveDraggedImageError: string | null;
   setAskAiDisplayState: TaskState;
   setAskAiDisplayError: string | null;
+}
+
+/** No sidebar task has run yet. */
+function createSidebarTaskInitialState(): SidebarTaskState {
+  return {
+    enableAutoModeState: "pristine",
+    enableAutoModeError: null,
+    openDashboardState: "pristine",
+    openDashboardError: null,
+    savePageState: "pristine",
+    savePageError: null,
+    confirmPageDeleteState: "pristine",
+    confirmPageDeleteError: null,
+    toggleThemeState: "pristine",
+    toggleThemeError: null,
+    openTagPickerState: "pristine",
+    openTagPickerError: null,
+    saveDraggedImageState: "pristine",
+    saveDraggedImageError: null,
+    setAskAiDisplayState: "pristine",
+    setAskAiDisplayError: null,
+  };
 }
 
 export interface SidebarLogicState extends SidebarTaskState {
@@ -112,6 +135,12 @@ export const canSidebarFloat = (
   deps.onHostLayoutUpdate == null &&
   !isMobileActionSidebarRuntime(deps);
 
+type SidebarHostLayoutUpdate = {
+  displayMode: "overlay" | "sidepanel";
+  width?: number;
+  sidebarMode: Mode;
+};
+
 export interface SidebarLogicDependencies extends ExtUIContextType<BaseGlobalUILogicType> {
   ribbonCloseDelayMs?: number;
   shortcutSaveRibbonVisibleMs?: number;
@@ -137,6 +166,22 @@ export interface SidebarLogicDependencies extends ExtUIContextType<BaseGlobalUIL
   suppressLoadStateReinitialize?: boolean;
   onMobileActionSidebarHiddenChange?: (isHidden: boolean) => void;
 }
+
+export type SidebarLogicInputs = Omit<
+  SidebarLogicDependencies,
+  "services" | "globalLogic" | "bgModules" | "storage" | "globalState"
+> &
+  SidebarViewInputs & {
+    /** The global page load state, subscribed by the component: a page reload disconnects the sidebar. */
+    loadState: TaskState;
+  };
+
+export type SidebarLogicDeps = Pick<
+  SidebarLogicDependencies,
+  "services" | "globalLogic" | "bgModules" | "storage"
+> & {
+  initialInputs: SidebarLogicInputs;
+};
 
 export function createSidebarInitialState(
   dependencies: Omit<SidebarLogicDependencies, "globalState">,
@@ -214,5 +259,15 @@ export function createSidebarInitialState(
     ...(shouldForceInitialSidebarOpen ? { setForceOpen: true } : {}),
     actionRibbonOrder: undefined,
     isActionRibbonDragging: false,
+  };
+}
+
+/** The state of a sidebar that has not started and ran no task. */
+export function createSidebarLogicState(
+  deps: SidebarLogicDeps,
+): SidebarLogicState {
+  return {
+    ...createSidebarInitialState({ ...deps, ...deps.initialInputs }),
+    ...createSidebarTaskInitialState(),
   };
 }

@@ -1,6 +1,7 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
-import { backgroundWorkerServiceAuth } from "../../../functions/background-worker-service-auth";
-import { callInternalCloudFunction } from "../../../functions/utils/internal-call-cloud-function";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
+import { callInternalCloudFunction } from "../utils/internal-call-cloud-function";
 import type {
   TwitterBotBackendDeps,
   TwitterBotMentionRow,
@@ -566,8 +567,13 @@ async function processWebhook(
   };
 }
 
-export class TwitterBotWebhookLogic {
-  constructor(private readonly deps: TwitterBotWebhookDeps) {}
+export class TwitterBotWebhookLogic extends Logic<
+  TwitterBotWebhookDeps,
+  Record<string, never>
+> {
+  constructor(deps: TwitterBotWebhookDeps) {
+    super({ deps, initialState: {} });
+  }
 
   getCrcResponseToken(crcToken: string): string | null {
     return this.deps.services.twitterBot.getWebhookCrcResponseToken(crcToken);

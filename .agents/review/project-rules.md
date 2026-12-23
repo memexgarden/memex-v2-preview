@@ -9,8 +9,8 @@ The agent review gives the models this file from its first `###` heading.
 Resolution: maintainer-approval
 
 The pull request adds a fallback implementation: a second way to do the work
-that runs when the main way fails, is missing, or is not ready. `.agents/core/development/working-rules.md`
-("While you work") permits one only when the user confirmed it. Look for
+that runs when the main way fails, is missing, or is not ready. `.agents/core/AGENTS.md`
+("Always") permits one only when the user confirmed it. Look for
 that confirmation only in the description of the pull request and in the commit
 messages. Ordinary error handling, a retry of the same call, and a default
 value for an optional setting are not fallbacks.
@@ -25,7 +25,7 @@ replaces.
 Resolution: fix-required
 
 Text that the pull request adds uses `client-side` as a synonym for `frontend`.
-`.agents/memex/AGENTS.md` ("Product rules") forbids this, because web, extension, and
+`.agents/core/AGENTS.md` ("Always") forbids this, because web, extension, and
 mobile runtimes have both frontend and background responsibilities. Text that
 talks about a real difference between the client and the server is correct.
 
@@ -103,7 +103,7 @@ changes or removes a recorded decision there, or changes code so that it goes
 against one. The rule `decision-change` covers `docs/agents/`.
 
 Example: a script that sends production SQL to the direct `psql` endpoint, which
-`docs/agents/database.md` ("Gate") forbids. Quote the changed text,
+`.agents/core/AGENTS.md` ("Backend, database, migrations") forbids. Quote the changed text,
 and name the decision that it goes against.
 
 ### memex-new-document
@@ -112,7 +112,7 @@ Resolution: maintainer-approval
 
 The pull request adds a Markdown document in `docs/for-agents-internal/`, and
 neither its description nor a commit message says that a person asked for it.
-`.agents/memex/development/rules.md` ("Documents") permits a new documentation file only on request. Quote
+`.agents/core/AGENTS.md` ("Always") permits a new documentation file only on request. Quote
 the first heading of the document.
 
 ### landing-demo-profiles

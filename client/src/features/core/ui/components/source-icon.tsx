@@ -2,10 +2,13 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import Icon, { type IconProps } from "./icon";
 import type { IconSource } from "@/features/icons/types";
 
-type SourceIconProps = Omit<IconProps, "icon" | "filePath"> & {
+export type SourceIconProps = Omit<IconProps, "icon" | "filePath"> & {
   icon: IconSource;
-  /** Fills an interface icon with the text colour; brand logos ignore it. */
-  filled?: boolean;
+  /**
+   * Fills an interface icon with the text colour, or with a light tint of it;
+   * brand logos ignore it.
+   */
+  filled?: boolean | "tinted";
 };
 
 /**
@@ -32,8 +35,12 @@ export function SourceIcon({
   return (
     <Glyph
       size={size}
-      className={cn("shrink-0", className)}
-      fill={filled === true ? "currentColor" : "none"}
+      className={cn(
+        "shrink-0",
+        className,
+        filled === "tinted" && "fill-current/30",
+      )}
+      fill={filled ? "currentColor" : "none"}
     />
   );
 }

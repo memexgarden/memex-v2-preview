@@ -1,6 +1,6 @@
 import type { TiktokContentEntity } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../functions/types";
-import type { EnrichContentResult } from "../../functions/utils/deferred-enrichment";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { EnrichContentResult } from "../core/utils/deferred-enrichment";
 
 export interface TiktokServiceInterface {
   fetchPostDetail(videoId: string): Promise<unknown>;

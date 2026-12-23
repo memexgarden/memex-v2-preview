@@ -1,7 +1,7 @@
 import type { IconSource } from "@/features/icons/types";
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";
 import { buildSearchShareSummary } from "./search-share-summary";
-import { BookmarkIcon, SearchIcon } from "@/features/icons";
+import { BookmarkIcon, SearchIcon } from "@/features/icons/ui";
 
 const MAX_VISITED_SHARED_LINK_SUMMARY_LENGTH = 120;
 

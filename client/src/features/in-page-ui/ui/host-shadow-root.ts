@@ -1,4 +1,4 @@
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 
 export function getInjectionShadowRoot(host: HTMLElement): ShadowRoot {
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });

@@ -3,9 +3,9 @@ import { createRoot } from "react-dom/client";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { IconsContext } from "@/features/icons/ui/provider";
-import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { ThemeProvider } from "@/features/ui-theme/provider";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { getPublicWebApp } from "../../../../public-frontend-app";
 
 export function mountSetupPage(page: ReactNode) {

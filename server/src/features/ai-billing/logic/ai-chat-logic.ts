@@ -1,36 +1,37 @@
-import { AIProviderConnectionRequiredError } from "@app/common/features/ai-runtime";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { AIProviderConnectionRequiredError } from "@app/common/features/core/errors/ai-connection-errors";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import {
   hasActiveAiChatSubscription,
   hasSufficientAiChatUsageBalance,
-} from "@app/common/features/entitlements/ai-chat-access";
-import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+} from "@app/common/features/core/utils/billing/ai-chat-access";
+import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type {
   FunctionHandlerDeps,
   NonStreamingChatRequest,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   AIChatInsufficientCreditsError,
   normalizeAIChatOpenRouterError,
   resolveAIThinkingConfig,
   resolveAIChatTargetModel,
 } from "../utils/ai-chat-models";
-import { CUSTOM_MODEL_KEY_REQUIRED_MESSAGE } from "./provider-gateway-contract";
-import { createOpenRouterChatModelConfig } from "../../../utils/open-router-model-config";
+import { CUSTOM_MODEL_KEY_REQUIRED_MESSAGE } from "../utils/provider-gateway-contract";
+import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 
-export class AiChatLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<
-        FunctionHandlerDeps["storage"],
-        "user" | "openRouterCredentials"
-      >;
-      services: Pick<FunctionHandlerDeps["services"], "openRouter">;
-      isOpenRouterApiError: (
-        value: unknown,
-      ) => value is Error & { status: number };
-    },
-  ) {}
+type AiChatLogicDeps = {
+  storage: Pick<
+    FunctionHandlerDeps["storage"],
+    "user" | "openRouterCredentials"
+  >;
+  services: Pick<FunctionHandlerDeps["services"], "openRouter">;
+  isOpenRouterApiError: (value: unknown) => value is Error & { status: number };
+};
+
+export class AiChatLogic extends Logic<AiChatLogicDeps, Record<string, never>> {
+  constructor(deps: AiChatLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async fetchOpenRouterModels(
     signal: AbortSignal,

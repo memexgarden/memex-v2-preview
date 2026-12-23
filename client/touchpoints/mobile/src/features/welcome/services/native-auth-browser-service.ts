@@ -61,18 +61,3 @@ export class NativeAuthBrowserService implements NativeAuthBrowserServiceInterfa
     return this.webBrowserPromise;
   }
 }
-
-let expoWebBrowserPromise: Promise<typeof import("expo-web-browser")> | null =
-  null;
-
-export async function loadExpoWebBrowser(): Promise<
-  typeof import("expo-web-browser")
-> {
-  if (!expoWebBrowserPromise) {
-    expoWebBrowserPromise = import("expo-web-browser").then((module) => {
-      module.maybeCompleteAuthSession();
-      return module;
-    });
-  }
-  return expoWebBrowserPromise;
-}

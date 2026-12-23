@@ -1,13 +1,12 @@
 import type {
   LinkedInContentEntity,
-  LinkedInProfileContentEntity,
   SocialPostMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import type { RecoverableEnrichContentOutput } from "../../../functions/utils/deferred-enrichment";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { RecoverableEnrichContentOutput } from "../../core/utils/deferred-enrichment";
 
 export function toLinkedInMetadata(
   metadata: unknown,
@@ -55,18 +54,6 @@ export function stripStoragePath(
 
   const { storage_path: _storagePath, ...rest } = entry;
   return rest;
-}
-
-function getPreferredString(
-  ...values: Array<string | undefined | null>
-): string | undefined {
-  for (const value of values) {
-    const trimmed = value?.trim();
-    if (trimmed) {
-      return trimmed;
-    }
-  }
-  return undefined;
 }
 
 function normalizeTranscriptLanguage(language?: string): string {
@@ -163,50 +150,6 @@ export function getLinkedInTranscriptSourceCandidates(
         .filter((url): url is string => !!url),
     ),
   ];
-}
-
-export function buildLinkedInProfileSaveEntity(
-  metadata: Partial<LinkedInContentEntity>,
-):
-  | (Partial<LinkedInProfileContentEntity> & {
-      type: "linkedinProfile";
-      external_id: string;
-    })
-  | null {
-  const externalId = getPreferredString(
-    metadata.author_url,
-    metadata.author_id,
-    metadata.author_handle,
-  );
-  const authorName = getPreferredString(metadata.author_name);
-
-  if (!externalId || !authorName) {
-    return null;
-  }
-
-  const authorAvatarUrl = getPreferredString(metadata.author_avatar_url);
-  const media = authorAvatarUrl
-    ? [{ type: "avatar" as const, original_url: authorAvatarUrl }]
-    : undefined;
-
-  return {
-    type: "linkedinProfile",
-    external_id: externalId,
-    title: authorName,
-    author_name: authorName,
-    ...(metadata.author_handle?.trim()
-      ? { author_handle: metadata.author_handle.trim() }
-      : {}),
-    ...(metadata.author_id?.trim()
-      ? { author_id: metadata.author_id.trim() }
-      : {}),
-    ...(metadata.author_url?.trim() ? { url: metadata.author_url.trim() } : {}),
-    ...(authorAvatarUrl ? { author_avatar_url: authorAvatarUrl } : {}),
-    ...(metadata.author_follower_count != null
-      ? { follower_count: metadata.author_follower_count }
-      : {}),
-    ...(media ? { media } : {}),
-  };
 }
 
 type MediaTranscriptionResponse = Awaited<

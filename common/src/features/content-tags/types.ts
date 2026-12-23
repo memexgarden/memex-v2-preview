@@ -1,5 +1,3 @@
-export const SPECIAL_FOLDER_IDS = new Set(["twitter"]);
-
 export const SPECIAL_TAG_TYPES = [
   "like",
   "retweet",
@@ -23,7 +21,7 @@ export const INSTAGRAM_SAVE_TYPES = [
 ] as const;
 export type InstagramSaveType = (typeof INSTAGRAM_SAVE_TYPES)[number];
 export const X_BOOKMARK_FOLDER_TAG_TYPE = "XBookmarkFolder";
-export const TAG_TYPES = [X_BOOKMARK_FOLDER_TAG_TYPE] as const;
+const TAG_TYPES = [X_BOOKMARK_FOLDER_TAG_TYPE] as const;
 export type TagType = (typeof TAG_TYPES)[number];
 
 export const SPECIAL_TAG_TYPE_TO_NAME: Record<SpecialTagType, string> = {
@@ -100,8 +98,4 @@ export const getTagTypeFromTag = (
     return tag.tag_type;
   }
   return undefined;
-};
-
-export const SPECIAL_FOLDER_UUIDS = {
-  twitter: "a1b2c3d4-e5f6-4a7b-8000-111100000001",
 };

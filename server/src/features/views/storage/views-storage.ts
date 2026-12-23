@@ -1,19 +1,22 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type {
   ViewAiFilterDefinition,
   ViewEntity,
   ViewScopeV1,
 } from "@app/common/features/views/types";
-import type { BackendDatabaseClient } from "~/types/database";
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/constants";
+import type { BackendDatabaseClient } from "~/features/core/database/database";
+import type {
+  ViewRelevanceClassification,
+  ViewRow,
+  SharedResourceRow,
+  SharedResourceGrantRow,
+} from "./types";
+import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 
-export type ViewRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["views"]["Row"];
-type SharedResourceRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resources"]["Row"];
-type SharedResourceGrantRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resource_grants"]["Row"];
+// views-logic.ts is over the size limit. Remove this line when its import
+// can name the types file.
+export type { ViewRow } from "./types";
 
 const VIEW_QUERY_CHUNK_SIZE = 500;
 
@@ -25,15 +28,8 @@ function chunkArray<T>(items: readonly T[], size: number): T[][] {
   return chunks;
 }
 
-export type ViewRelevanceClassification = {
-  contentEntityId: string;
-  relevanceScore: 1 | 2 | 3 | 4 | 5 | null;
-  explanation: string;
-  classifiedAt: string;
-};
-
 export class ViewsStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async listCurrentRelevanceClassifications(params: {
     userId: string;
@@ -48,7 +44,7 @@ export class ViewsStorage {
       VIEW_QUERY_CHUNK_SIZE,
     )) {
       if (ids.length === 0) continue;
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("view_ai_filter_classifications")
         .select(
           "content_entity_id, relevance_score, explanation, classified_at",
@@ -83,7 +79,7 @@ export class ViewsStorage {
     userId: string;
     contentEntityId: string;
   }): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_content_entities")
       .select("id")
       .eq("user_id", params.userId)
@@ -102,14 +98,17 @@ export class ViewsStorage {
     editorScope: ViewScopeV1;
     aiFilters: ViewAiFilterDefinition[];
   }): Promise<ViewRow> {
-    const { data: viewId, error } = await this.db.rpc("create_view_with_ai", {
-      p_user_id: params.userId,
-      p_title: params.title,
-      p_description: params.description,
-      p_favicon: params.favicon,
-      p_editor_scope: viewScopeToJson(params.editorScope),
-      p_ai_filters: toJson(params.aiFilters),
-    });
+    const { data: viewId, error } = await this.deps.db.rpc(
+      "create_view_with_ai",
+      {
+        p_user_id: params.userId,
+        p_title: params.title,
+        p_description: params.description,
+        p_favicon: params.favicon,
+        p_editor_scope: viewScopeToJson(params.editorScope),
+        p_ai_filters: toJson(params.aiFilters),
+      },
+    );
 
     if (error) throw error;
     const view = await this.getViewById(viewId);
@@ -127,7 +126,7 @@ export class ViewsStorage {
     editorScope?: ViewScopeV1;
     aiFilters?: ViewAiFilterDefinition[];
   }): Promise<ViewRow> {
-    const { error } = await this.db.rpc("update_view_with_ai", {
+    const { error } = await this.deps.db.rpc("update_view_with_ai", {
       p_user_id: params.ownerUserId,
       p_view_id: params.viewId,
       p_expected_revision: params.expectedRevision,
@@ -153,7 +152,7 @@ export class ViewsStorage {
     ownerUserId: string;
     expectedRevision?: number;
   }): Promise<void> {
-    const { error } = await this.db.rpc("delete_view_with_ai", {
+    const { error } = await this.deps.db.rpc("delete_view_with_ai", {
       p_user_id: params.ownerUserId,
       p_view_id: params.viewId,
       ...(params.expectedRevision !== undefined
@@ -165,7 +164,7 @@ export class ViewsStorage {
   }
 
   async getViewById(viewId: string): Promise<ViewRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("views")
       .select("*")
       .eq("id", viewId)
@@ -176,7 +175,7 @@ export class ViewsStorage {
   }
 
   async listOwnedViews(userId: string): Promise<ViewRow[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("views")
       .select("*")
       .eq("user_id", userId)
@@ -190,7 +189,7 @@ export class ViewsStorage {
     userId: string;
     viewId: string;
   }): Promise<string[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("view_ai_filter_artifacts")
       .select("auto_tagging_rule_id")
       .eq("user_id", params.userId)
@@ -201,7 +200,7 @@ export class ViewsStorage {
   }
 
   async listAiFilterRuleIds(userId: string): Promise<Set<string>> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("view_ai_filter_artifacts")
       .select("auto_tagging_rule_id")
       .eq("user_id", userId);
@@ -211,7 +210,7 @@ export class ViewsStorage {
   }
 
   async listAiFilterTagIds(userId: string): Promise<Set<string>> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("view_ai_filter_artifacts")
       .select("tag_id")
       .eq("user_id", userId);
@@ -227,7 +226,7 @@ export class ViewsStorage {
       grant: SharedResourceGrantRow;
     }>
   > {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("shared_resource_grants")
       .select("*, shared_resources!inner(*, views!inner(*))")
       .eq("grantee_user_id", userId)
@@ -270,7 +269,7 @@ export class ViewsStorage {
     viewId: string;
     userId?: string;
   }): Promise<SharedResourceRow | null> {
-    let query = this.db
+    let query = this.deps.db
       .from("shared_resources")
       .select("*")
       .eq("resource_type", "view")
@@ -302,7 +301,7 @@ export class ViewsStorage {
       return [];
     }
 
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("shared_resources")
       .select("*")
       .eq("resource_type", "view")
@@ -316,7 +315,7 @@ export class ViewsStorage {
   async getPublicSharedResourceByViewId(
     viewId: string,
   ): Promise<SharedResourceRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("shared_resources")
       .select("*")
       .eq("resource_type", "view")
@@ -333,7 +332,7 @@ export class ViewsStorage {
     viewId: string;
     userId: string;
   }): Promise<SharedResourceGrantRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("shared_resource_grants")
       .select("*, shared_resources!inner()")
       .eq("shared_resources.resource_type", "view")
@@ -350,7 +349,7 @@ export class ViewsStorage {
   async listTagEntities(tagIds: string[]): Promise<TagEntity[]> {
     if (tagIds.length === 0) return [];
 
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_tags")
       .select("*")
       .in("id", [...new Set(tagIds)]);
@@ -385,18 +384,20 @@ export class ViewsStorage {
       );
     }
 
-    const { error } = await this.db.from("user_content_entity_tags").upsert(
-      params.tagIds.map((tagId) => ({
-        user_library_id: userLibraryId,
-        user_id: params.userId,
-        content_entity_id: params.contentEntityId,
-        tag_id: tagId,
-      })),
-      {
-        onConflict: "user_library_id,tag_id",
-        ignoreDuplicates: true,
-      },
-    );
+    const { error } = await this.deps.db
+      .from("user_content_entity_tags")
+      .upsert(
+        params.tagIds.map((tagId) => ({
+          user_library_id: userLibraryId,
+          user_id: params.userId,
+          content_entity_id: params.contentEntityId,
+          tag_id: tagId,
+        })),
+        {
+          onConflict: "user_library_id,tag_id",
+          ignoreDuplicates: true,
+        },
+      );
 
     if (error) throw error;
   }
@@ -408,7 +409,7 @@ export class ViewsStorage {
   }): Promise<void> {
     if (params.tagIds.length === 0) return;
 
-    let query = this.db
+    let query = this.deps.db
       .from("user_content_entity_tags")
       .delete()
       .eq("content_entity_id", params.contentEntityId)
@@ -439,7 +440,7 @@ export class ViewsStorage {
     ];
     if (normalizedUserIds.length === 0) return [];
 
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_content_entities")
       .select("content_id")
       .in("user_id", normalizedUserIds);
@@ -478,7 +479,7 @@ export class ViewsStorage {
     ];
     if (tagIds.length === 0) return [];
 
-    const { data, error } = await this.db.rpc("get_content_ids_by_tags", {
+    const { data, error } = await this.deps.db.rpc("get_content_ids_by_tags", {
       p_tag_ids: tagIds,
       p_user_ids: userIds.length > 0 ? userIds : undefined,
       p_match_strategy: params.matchStrategy ?? "OR",
@@ -504,7 +505,7 @@ export function viewRowToEntity(row: ViewRow): ViewEntity {
   };
 }
 
-export function viewScopeToJson(scope: ViewScopeV1): CommonJson {
+function viewScopeToJson(scope: ViewScopeV1): CommonJson {
   return JSON.parse(JSON.stringify(scope)) as CommonJson;
 }
 

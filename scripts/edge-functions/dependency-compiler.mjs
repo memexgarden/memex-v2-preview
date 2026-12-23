@@ -1,5 +1,6 @@
 import ts from "typescript";
 import path from "node:path";
+import { isType } from "./dependency-compiler-helpers.mjs";
 
 const groups = ["services", "storage", "workflows"];
 
@@ -8,22 +9,6 @@ function propertyName(node) {
     (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))
     ? node.name.text
     : undefined;
-}
-
-function isType(node) {
-  if (
-    ts.isExpressionWithTypeArguments(node) &&
-    node.parent?.token === ts.SyntaxKind.ExtendsKeyword &&
-    (ts.isClassDeclaration(node.parent.parent) ||
-      ts.isClassExpression(node.parent.parent))
-  )
-    return false;
-  return (
-    ts.isTypeNode(node) ||
-    ts.isInterfaceDeclaration(node) ||
-    ts.isTypeAliasDeclaration(node) ||
-    ts.isImportTypeNode(node)
-  );
 }
 
 function pruneModule(source, rootNames) {
@@ -217,9 +202,9 @@ export class EdgeDependencyCompiler {
       wrapper: "wrapper.ts",
       edgeServices: "services.ts",
       edgeStorage: "storage.ts",
-      services: "../../src/services/index.ts",
-      storage: "../../src/storage/backend-storage.ts",
-      workflows: "../../src/functions/workflows.ts",
+      services: "../../src/features/core/live/backend-services.ts",
+      storage: "../../src/features/core/live/backend-storage.ts",
+      workflows: "../../src/features/core/live/workflows.ts",
     };
     this.sources = Object.fromEntries(
       Object.entries(sourcePaths).map(([name, file]) => {

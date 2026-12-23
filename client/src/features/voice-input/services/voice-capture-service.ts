@@ -1,24 +1,9 @@
-export interface VoiceCaptureSample {
-  amplitude: number;
-  durationMs: number;
-}
-export class VoiceCaptureBusyError extends Error {
-  constructor() {
-    super("Another recording is already in progress.");
-  }
-}
+import type {
+  VoiceCaptureSample,
+  VoiceCaptureServiceInterface,
+} from "../types";
+import { VoiceCaptureBusyError } from "../utils/voice-capture-busy-error";
 
-export interface VoiceCaptureServiceInterface {
-  hasMicrophoneAccess(): boolean;
-  hasRecordingSupport(): boolean;
-  start(params: {
-    sampleIntervalMs: number;
-    onSample: (sample: VoiceCaptureSample) => void;
-    signal?: AbortSignal;
-  }): Promise<void>;
-  stop(): Promise<Blob>;
-  release(): void;
-}
 export class VoiceCaptureService implements VoiceCaptureServiceInterface {
   private stream: MediaStream | null = null;
   private audioContext: AudioContext | null = null;

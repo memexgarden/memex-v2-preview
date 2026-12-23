@@ -4,15 +4,15 @@ import type {
   ResolveSharedInviteOutput,
 } from "@app/common/features/sharing/types";
 import type { NavigateFunction } from "react-router-dom";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { classifySharedInviteError } from "../utils/shared-invite-error";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
-import { getPreservedMobileViewerSearch } from "@/utils/open-in-viewer";
+import { getPreservedMobileViewerSearch } from "@/features/core/utils/open-in-viewer";
 import {
   buildSharedAskPath,
   buildSharedReadPath,
   buildSharedViewPath,
-} from "@app/common/features/sharing/shared-link-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
 
 const SHARED_RESOURCE_INVITE_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -285,33 +285,9 @@ export class SharedInviteRouteLogic extends Logic<
 
       if (authUser) {
         await this.resolveForAuthenticatedUser({ requestId, signal });
-        return;
+      } else {
+        await this.resolveForAnonymousUser({ requestId, signal });
       }
-
-      if (SHARED_RESOURCE_INVITE_ID_PATTERN.test(this.currentInputs.key)) {
-        this.currentInputs.navigate(
-          this.currentInputs.buildAuthRedirectPath({
-            pathname: this.currentInputs.pathname,
-            search: this.currentInputs.searchString,
-          }),
-          { replace: true },
-        );
-        return;
-      }
-
-      const claimed = await this.deps.auth.ensureAnonymousUserForSharedInvite({
-        key: this.currentInputs.key,
-      });
-      if (signal.aborted || requestId !== this.requestId) {
-        return;
-      }
-      this.currentInputs.navigate(
-        buildResolvedSharedInvitePath({
-          resolved: claimed.sharedInvite,
-          search: this.currentInputs.searchString,
-        }),
-        { replace: true },
-      );
     } catch (error) {
       if (signal.aborted || requestId !== this.requestId) {
         return;
@@ -331,6 +307,39 @@ export class SharedInviteRouteLogic extends Logic<
         errorMessage: classified.message,
       });
     }
+  }
+
+  private async resolveForAnonymousUser({
+    requestId,
+    signal,
+  }: {
+    requestId: number;
+    signal: AbortSignal;
+  }): Promise<void> {
+    if (SHARED_RESOURCE_INVITE_ID_PATTERN.test(this.currentInputs.key)) {
+      this.currentInputs.navigate(
+        this.currentInputs.buildAuthRedirectPath({
+          pathname: this.currentInputs.pathname,
+          search: this.currentInputs.searchString,
+        }),
+        { replace: true },
+      );
+      return;
+    }
+
+    const claimed = await this.deps.auth.ensureAnonymousUserForSharedInvite({
+      key: this.currentInputs.key,
+    });
+    if (signal.aborted || requestId !== this.requestId) {
+      return;
+    }
+    this.currentInputs.navigate(
+      buildResolvedSharedInvitePath({
+        resolved: claimed.sharedInvite,
+        search: this.currentInputs.searchString,
+      }),
+      { replace: true },
+    );
   }
 
   private async resolveForAuthenticatedUser({

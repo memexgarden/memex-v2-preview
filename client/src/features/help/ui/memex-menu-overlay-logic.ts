@@ -7,7 +7,7 @@ export interface MemexMenuOverlayLogicState {
   isHelpLoading: boolean;
 }
 
-export interface MemexMenuOverlayLogicInputs {
+interface MemexMenuOverlayLogicInputs {
   openChatWithUsInHelpView: boolean;
   onClose: () => void;
   /** The mobile sheet sizes itself to the menu, and fills the screen for the other views. */

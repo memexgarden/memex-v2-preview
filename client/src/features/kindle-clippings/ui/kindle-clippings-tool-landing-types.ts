@@ -11,16 +11,16 @@ import type {
   BookContentEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/background/types";
-import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/background/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
+import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/logic/types";
 import type {
   KindleClippingsDateFilterFromPreset,
   KindleClippingsDateFilterToPreset,
-} from "@/features/kindle-clippings/storage/import-state";
+} from "@/features/kindle-clippings/storage/types";
 
-export type ProcessStatus =
+type ProcessStatus =
   "pristine" | "restoring" | "parsing" | "enriching" | "success" | "error";
 
 export interface KindleClippingsDatePresetOption {

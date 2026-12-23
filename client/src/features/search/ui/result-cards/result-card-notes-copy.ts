@@ -6,11 +6,11 @@ import { getContentEntityReferenceIds } from "@app/common/features/page-interact
 import {
   getResultTemplateSetting,
   type ResultTemplateSettings,
-} from "@app/common/features/result-templates";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { buildAnnotationCopyText } from "@/utils/annotation-export";
-import { resolveEntityFromCache } from "@/utils/content-entity";
-import { lazyResultCardTransfer } from "@/ui-scripts/lazy-ui-modules";
+} from "@app/common/features/result-templates/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { buildAnnotationCopyText } from "@/features/core/utils/annotation-export";
+import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
+import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { ResultCardCopyActionContext } from "./logic-state";
 

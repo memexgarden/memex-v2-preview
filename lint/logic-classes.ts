@@ -149,3 +149,13 @@ export const isLogicClassName = (
     isLogicClassName(file, base, [...seen, name])
   );
 };
+
+/** Whether a file, named by its path without or with the extension, declares the class as abstract. */
+export const declaresAbstractClass = (target: string, name: string) =>
+  new RegExp(
+    `^[ \\t]*(?:export\\s+)?(?:default\\s+)?abstract\\s+class\\s+${RegExp.escape(name)}(?![\\w$])`,
+    "m",
+  ).test(
+    // A comment can show a declaration that the file does not have.
+    (readSource(target)?.text ?? "").replace(/\/\*[\s\S]*?\*\//g, ""),
+  );

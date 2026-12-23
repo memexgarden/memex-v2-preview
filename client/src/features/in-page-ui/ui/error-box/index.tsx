@@ -1,6 +1,6 @@
 import type React from "react";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ErrorBoxLogic } from "./error-box-logic";
 

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BlogPost } from "@app/common/features/blog/types";
 import type { BlogServiceInterface } from "../types";
 
@@ -12,8 +13,13 @@ export interface BlogLogicDependencies {
   };
 }
 
-export class BlogLogic {
-  constructor(private readonly deps: BlogLogicDependencies) {}
+export class BlogLogic extends Logic<
+  BlogLogicDependencies,
+  Record<string, never>
+> {
+  constructor(deps: BlogLogicDependencies) {
+    super({ deps, initialState: {} });
+  }
 
   async publishArticles(articles: BlogPost[]): Promise<void> {
     for (const article of articles) {

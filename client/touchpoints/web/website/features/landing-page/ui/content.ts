@@ -1,4 +1,4 @@
-import { FileTextIcon, GlobeIcon } from "@/features/icons";
+import { FileTextIcon, GlobeIcon } from "@/features/icons/ui";
 import type { IconSource } from "@/features/icons/types";
 
 export const LANDING_PAGE_SECTION_IDS = [

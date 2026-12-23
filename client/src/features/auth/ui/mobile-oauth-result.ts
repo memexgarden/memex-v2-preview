@@ -2,12 +2,12 @@ import type {
   AuthSessionPayload,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
-import type { MobileOAuthBridgeResult } from "@/features/auth/ui/mobile-oauth-bridge";
-import { OAuthTwoFactorRequired } from "@/features/auth/services/oauth-callback";
+import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
+import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
 type AuthResult = {
   isNewUser?: boolean;
 };
-type AuthBackground = {
+type AuthBackgroundLogic = {
   completeOAuthFromCallbackUrl(
     callbackUrl: string,
     provider?: OAuthProviderId,
@@ -16,7 +16,7 @@ type AuthBackground = {
 };
 export async function resolveMobileOAuthResult(params: {
   detail: MobileOAuthBridgeResult;
-  auth: AuthBackground;
+  auth: AuthBackgroundLogic;
 }): Promise<AuthResult> {
   if (params.detail.challenge) {
     throw new OAuthTwoFactorRequired(params.detail.challenge);

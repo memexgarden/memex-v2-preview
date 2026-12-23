@@ -1,42 +1,40 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/providers";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import {
+  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
+  createProviderRuntimeModelSelectionValue,
+} from "@app/common/features/ai-runtime/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   getAgentPluginInstallPrompt,
   getAgentPluginProvider,
 } from "./agent-plugin-prompts";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
-import {
-  buildExternalAgentLaunchUrl,
-  type ExternalAgentLaunchTarget,
-} from "../../logic";
-import {
-  connectProviderSubscription,
-  type ProviderSubscriptionConnectionOperation,
-} from "@/features/ai-runtime/logic/connect-provider-subscription";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
+import { buildExternalAgentLaunchUrl } from "../../types";
+import type {
+  AgentPluginId,
+  AgentPluginLaunchContext,
+  ExternalAgentLaunchTarget,
+} from "../../types";
+import type {
+  ConnectProviderSubscription,
+  ProviderSubscriptionConnectionOperation,
+} from "@/features/ai-runtime/logic/types";
 
 const PLUGIN_CONNECTION_POLL_INTERVAL_MS = 1_500;
 
-export type AgentPluginId = "chatgpt" | "claude" | "grok";
-export interface AgentPluginLaunchContext {
-  target: ExternalAgentLaunchTarget;
-  window: Window | null;
-}
-export type AgentPluginSetupStep =
+type AgentPluginSetupStep =
   | "select-provider"
   | "oauth-code"
   | "oauth-waiting"
   | "choose-destination"
   | "plugin-waiting"
   | "complete";
-export type AgentPluginConnectionState =
-  "idle" | "connecting" | "started" | "error";
+type AgentPluginConnectionState = "idle" | "connecting" | "started" | "error";
 
-export interface AgentPluginSetupLogicDependencies {
+interface AgentPluginSetupLogicDependencies {
   context: ExtUIContextType;
   source: "onboarding" | "dashboard-ask";
   initialAgentPlugin?: AgentPluginId;
@@ -63,7 +61,9 @@ export interface AgentPluginSetupLogicState {
 
 type CurrentUser = NonNullable<ExtUIContextType["globalState"]["user"]>;
 
-export type AgentPluginSetupLogicIdentityDependencies = Record<never, never>;
+export type AgentPluginSetupLogicIdentityDependencies = {
+  connectProviderSubscription: ConnectProviderSubscription;
+};
 export type AgentPluginSetupLogicProps = AgentPluginSetupLogicDependencies;
 
 export class AgentPluginSetupLogic extends Logic<
@@ -224,7 +224,7 @@ export class AgentPluginSetupLogic extends Logic<
         claudeCodeSubmissionState: "submitted",
       });
     } catch (error) {
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
+      if (this.signal.aborted || attemptId !== this.authAttemptId) return;
       this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -378,7 +378,10 @@ export class AgentPluginSetupLogic extends Logic<
       })
       .catch((error) => {
         appWindow?.close();
-        if (pluginInstallAttemptId !== this.pluginInstallAttemptId) {
+        if (
+          this.signal.aborted ||
+          pluginInstallAttemptId !== this.pluginInstallAttemptId
+        ) {
           return;
         }
         this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
@@ -415,7 +418,7 @@ export class AgentPluginSetupLogic extends Logic<
     }
 
     try {
-      const operation = connectProviderSubscription({
+      const operation = this.deps.connectProviderSubscription({
         aiExecutions: this.currentInputs.context.bgModules.aiExecutions,
         provider,
         onCeremonyUpdate: (ceremony) => {
@@ -454,7 +457,7 @@ export class AgentPluginSetupLogic extends Logic<
         connectionError: null,
       });
     } catch (error) {
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
+      if (this.signal.aborted || attemptId !== this.authAttemptId) return;
       this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -514,7 +517,7 @@ export class AgentPluginSetupLogic extends Logic<
         },
       });
 
-    if (!this.isCurrentAuthAttempt(attemptId)) return;
+    if (this.signal.aborted || attemptId !== this.authAttemptId) return;
     if (execution.status === "completed") return;
 
     let completed = false;

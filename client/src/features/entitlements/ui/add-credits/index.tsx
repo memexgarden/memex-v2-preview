@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Badge } from "@/features/core/ui/coss/badge";
 import {
@@ -7,16 +6,9 @@ import {
   CollapsibleTrigger,
 } from "@/features/core/ui/coss/collapsible";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
-} from "@/features/core/ui/coss/table";
-import {
-  CREDIT_PRICE_ITEMS,
-  type CreditPriceItem,
-} from "@/features/entitlements/ui/credit-price-rows";
+import type { AddCreditsViewProps } from "../../types";
+import { CREDIT_PRICE_ITEMS } from "../credit-price-rows";
+import { CreditPriceTable } from "../credit-price-table";
 import { Button } from "@/features/core/ui/coss/button";
 import {
   Empty,
@@ -27,11 +19,10 @@ import {
 } from "@/features/core/ui/coss/empty";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { SourceIcon } from "@/features/icons/source-icon";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ContextualActionHeader } from "@/features/contextual-actions/ui";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+import { ContextualActionHeader } from "@/features/core/ui/components/contextual-actions/contextual-action-header";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import {
   AddCreditsLogic,
   type AddCreditsLogicState,
@@ -42,7 +33,7 @@ import {
   CircleCheckIcon,
   CoinsIcon,
   CreditCardIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 function formatPackCredits(pack: CreditPackOption): string {
   return `${pack.credits.toLocaleString("en-US")} credits`;
@@ -63,18 +54,7 @@ export function AddCreditsOverlay() {
 }
 
 /** The Add Credits view of the account menu: packs, confirm, payment and success. */
-export function AddCreditsView(props: {
-  /** Without it, the view offers no way back from the packs. */
-  onBack?: () => void;
-  onPaid?: () => void;
-  /** Below the packs, in place of the prices of hosted content. */
-  packsFooter?: ReactNode;
-  /**
-   * In the mobile sheet: the view fills the sheet and scrolls as a whole, and
-   * the Cancel and Go back buttons sit at the sheet's bottom edge.
-   */
-  pinActionsToBottom?: boolean;
-}) {
+export function AddCreditsView(props: AddCreditsViewProps) {
   const context = useUIContext();
   const { logic, state } = useLogic({
     LogicClass: AddCreditsLogic,
@@ -251,45 +231,11 @@ function PackList(props: {
 }
 
 /** The credit price of each kind of item, folded away until opened. */
-export function CreditPrices(props: {
+function CreditPrices(props: {
   /** The surrounding view scrolls, so the list shows at full height. */
   scrollsWithView?: boolean;
-  /** Hosted prices when left out. */
-  items?: readonly CreditPriceItem[];
-  /** Only the table, at full height, where the prices are the point of the view. */
-  unfolded?: boolean;
 }) {
-  const table = (
-    <Table>
-      <TableBody>
-        {(props.items ?? CREDIT_PRICE_ITEMS).map((item) => (
-          <TableRow key={item.label}>
-            <TableCell>
-              <span className={"flex items-center gap-2"}>
-                <SourceIcon
-                  icon={item.icon}
-                  originalImage={item.originalImage}
-                  size={16}
-                />
-                {item.label}
-              </span>
-            </TableCell>
-            <TableCell className={"text-end"}>
-              {item.micros === 0 ? (
-                "Free"
-              ) : (
-                <span className={"inline-flex items-center gap-1"}>
-                  <CoinsIcon aria-hidden={"true"} className={"size-4"} />
-                  {formatCredits(item.micros)}
-                </span>
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-  if (props.unfolded) return table;
+  const table = <CreditPriceTable items={CREDIT_PRICE_ITEMS} />;
   return (
     <Collapsible className={"mx-1 mt-4"}>
       <CollapsibleTrigger

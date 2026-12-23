@@ -1,4 +1,16 @@
-export interface MediaTranscriptionSegment {
+import type {
+  TranscriptionProvider,
+  TranscriptionQuality,
+} from "@app/common/features/transcription/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type {
+  BackendServicesModules,
+  BackendStorageModules,
+} from "../core/types";
+import type { ContentBillingWorkflow } from "../entitlements/types";
+import type { BackendDatabaseClient } from "../core/database/database";
+
+interface MediaTranscriptionSegment {
   start: number;
   end: number;
   text: string;
@@ -38,3 +50,91 @@ export interface MediaTranscriptionResponse {
     };
   };
 }
+
+export interface MediaTranscriptionTestModeOptions {
+  enabled: true;
+  includeDebugReport?: boolean;
+  mockTranscript: MediaTranscriptionResponse;
+}
+
+export type MediaTranscriptionOptions = {
+  testMode?: MediaTranscriptionTestModeOptions;
+  transcriptionProvider?: TranscriptionProvider;
+  elevenLabsApiKey?: string;
+  speakerId?: boolean;
+  mediaMimeType?: string;
+  language?: string;
+  chunkDurationSeconds?: number;
+  chunkConcurrency?: number;
+  sampleSeconds?: number;
+  minSpeakerSeconds?: number;
+  minSpeakerRatio?: number;
+  reconciliationThreshold?: number;
+  requestTimeoutMs?: number;
+  mediaBytesPayload?: {
+    mediaBase64: string;
+    mimeType: string;
+    fileName?: string;
+  };
+  progress?: {
+    processingRequestId: string;
+    mediaKey: string;
+  };
+};
+
+export interface MediaTranscriptionServiceInterface {
+  transcribeMediaUrl(
+    url: string,
+    options?: MediaTranscriptionOptions,
+  ): Promise<MediaTranscriptionResponse>;
+  transcribeMediaBytes(
+    media: {
+      bytes: Uint8Array;
+      mimeType: string;
+      fileName?: string;
+    },
+    options?: MediaTranscriptionOptions,
+  ): Promise<MediaTranscriptionResponse>;
+}
+
+export type MediaTranscriptionOperations = {
+  transcribeMediaUrlWithBilling: (params: {
+    deps: MediaTranscriptionDeps;
+    url: string;
+    redactMediaUrlFromTrace?: boolean;
+    billing?: MediaTranscriptionBilling | null;
+    speakerId?: boolean;
+    transcriptionQuality?: TranscriptionQuality;
+    transcriptionProvider?: TranscriptionProvider;
+    mediaMimeType?: string;
+    mediaDurationMs?: number | null;
+    transcriptionProgress?: {
+      processingRequestId: string;
+      mediaKey: string;
+    };
+  }) => Promise<MediaTranscriptionResponse>;
+};
+
+export type MediaTranscriptionDeps = {
+  mediaEnrichmentWorkflow: Pick<
+    FunctionHandlerDeps["mediaEnrichmentWorkflow"],
+    "prepareTranscriptionCharge"
+  >;
+  services: Pick<
+    BackendServicesModules,
+    "backendSentry" | "logger" | "mediaTranscription" | "xaiSpeechToText"
+  >;
+  contentBillingWorkflow: Pick<
+    ContentBillingWorkflow,
+    "assertCanStartSaveStep" | "chargeUsageBalance"
+  >;
+  storage?: BackendStorageModules | null;
+  db?: BackendDatabaseClient | null;
+  mediaTranscriptionTimingLogs: boolean;
+};
+
+export type MediaTranscriptionBilling = {
+  userId: string;
+  action: string;
+  details?: Record<string, unknown>;
+};

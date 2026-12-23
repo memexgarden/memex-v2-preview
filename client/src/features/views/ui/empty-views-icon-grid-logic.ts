@@ -1,6 +1,6 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { IconKeys } from "@/features/icons/types";
-import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 
 export type EmptyViewsIconGridItem = {
   id: string;

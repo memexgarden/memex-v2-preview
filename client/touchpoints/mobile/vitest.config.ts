@@ -6,6 +6,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "~": resolve(__dirname, "src"),
+      // Metro and tsconfig resolve `@app/common/` to common/src and `@/` to
+      // client/src the same way.
+      "@app/common": resolve(__dirname, "../../../common/src"),
+      "@": resolve(__dirname, "../../src"),
     },
   },
   test: {

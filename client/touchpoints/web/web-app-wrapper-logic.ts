@@ -1,6 +1,6 @@
 import { startWebsiteContextApp } from "./frontend-app";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { OnboardingOfferBackgroundRemoteInterface } from "@/features/entitlements/types";
 import { setupWebPlatformContext } from "./web-platform-setup";
 

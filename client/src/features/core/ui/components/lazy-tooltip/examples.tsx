@@ -7,7 +7,7 @@ import {
   CardTitle,
 } from "@/features/core/ui/coss/card";
 import { LazyTooltip } from "./index";
-import { InfoIcon } from "@/features/icons";
+import { InfoIcon } from "@/features/icons/ui";
 
 /** The `/components` gallery section for `LazyTooltip`. */
 export function LazyTooltipExamples() {

@@ -1,5 +1,5 @@
 import { useDeferredValue, type ComponentType } from "react";
-import type { SearchResultsPaneProps } from "./index";
+import type { SearchResultsPaneProps } from "./search-results-pane-props";
 
 type DeferredSearchResultsPaneProps = SearchResultsPaneProps & {
   Pane: ComponentType<SearchResultsPaneProps>;

@@ -1,29 +1,29 @@
 import { Effect } from "effect";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
-import type { MemexServicesEmbeddings } from "../../memex-services/services/create-memex-services-client";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
+import type { MemexServicesEmbeddings } from "../../memex-services/types";
 import type {
   OpenRouterEmbeddingDispatchResult,
   OpenRouterEmbeddingServiceInterface,
+  EmbeddingResponse,
 } from "../types";
 import {
   requestOpenRouterEmbeddings,
   type EmbeddingInput,
-  type EmbeddingResponse,
-} from "./embedding-request";
-import { createRequestAbortController } from "./request-abort-controller";
+} from "../utils/embedding-request";
+import { createRequestAbortController } from "../utils/request-abort-controller";
+
+interface OpenRouterEmbeddingServiceDeps {
+  apiKey: string;
+  requestTimeoutMs?: number;
+  /** Embeddings billed in Memex credits, for an instance without its own key. */
+  memexServices?: MemexServicesEmbeddings;
+}
 
 export class OpenRouterEmbeddingService implements OpenRouterEmbeddingServiceInterface {
-  constructor(
-    private config: {
-      apiKey: string;
-      requestTimeoutMs?: number;
-      /** Embeddings billed in Memex credits, for an instance without its own key. */
-      memexServices?: MemexServicesEmbeddings;
-    },
-  ) {}
+  constructor(private readonly deps: OpenRouterEmbeddingServiceDeps) {}
 
   hasApiKey(): boolean {
-    return Boolean(this.config.apiKey);
+    return Boolean(this.deps.apiKey);
   }
 
   supportsEmbeddings(): Effect.Effect<boolean, never> {
@@ -35,13 +35,13 @@ export class OpenRouterEmbeddingService implements OpenRouterEmbeddingServiceInt
     requestApiKey?: string,
     memexServicesCredential?: MemexServicesCredential | null,
   ): Effect.Effect<OpenRouterEmbeddingDispatchResult<number[][]>, unknown> {
-    const apiKey = requestApiKey || this.config.apiKey;
-    const { memexServices } = this.config;
+    const apiKey = requestApiKey || this.deps.apiKey;
+    const { memexServices } = this.deps;
     // Retries belong to the OpenRouter logic, which only repeats a
     // dropped connection.
     return Effect.acquireUseRelease(
       Effect.sync(() =>
-        createRequestAbortController(undefined, this.config.requestTimeoutMs),
+        createRequestAbortController(undefined, this.deps.requestTimeoutMs),
       ),
       ({ signal }) =>
         Effect.gen(function* () {

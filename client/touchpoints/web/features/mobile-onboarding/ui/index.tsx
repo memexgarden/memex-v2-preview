@@ -6,21 +6,21 @@ import {
   CardPanel,
   CardFooter,
 } from "@/features/core/ui/coss/card";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { Button } from "@/features/core/ui/coss/button";
 
 import { useLocation, useNavigate } from "react-router-dom";
 
 import type { IconSource } from "@/features/icons/types";
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/mobile-oauth-bridge";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
 
-import { buildAuthRedirectPath } from "@/features/auth";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { buildAuthRedirectPath } from "@/features/auth/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { MobileOnboardingLogic } from "./logic";
-import { GlobeIcon } from "@/features/icons";
+import { GlobeIcon } from "@/features/icons/ui";
 
 const SOURCE_ICONS: Array<{
   label: string;

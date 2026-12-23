@@ -118,7 +118,6 @@ function resolveGuides(directory, args) {
     .map((field) => field.slice("worktree ".length));
   const local = path.join(root, ".agents/project");
   const core = path.join(root, ".agents/core");
-  const memex = path.join(root, ".agents/memex");
   const personal = path.join(trees[0], ".agents/personal");
   const external = directory !== undefined;
   const project = external ? path.normalize(directory) : local;
@@ -162,8 +161,6 @@ function resolveGuides(directory, args) {
   return [
     guide(core, "AGENTS.md", true),
     ...matching(core),
-    guide(memex, "AGENTS.md"),
-    ...matching(memex),
     entry,
     ...matching(project),
     preferences,

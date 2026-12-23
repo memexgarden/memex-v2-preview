@@ -7,10 +7,10 @@ import {
   type SearchPerformancePlatform,
   type SearchPerformanceTrigger,
   type SearchServerTiming,
-} from "@app/common/features/search/performance-types";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+} from "@app/common/features/search-performance/types";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import { areSearchContentTypeFiltersDefault } from "./filter-scope-expression";
-import type { SearchLogicState } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 
 export type TrackedSearchState = Pick<
   SearchLogicState,

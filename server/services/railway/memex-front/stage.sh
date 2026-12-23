@@ -11,6 +11,7 @@ rsync -aR --exclude=node_modules --exclude='.env*' --exclude='*.map' --exclude='
     package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json patches config common \
     client/package.json client/touchpoints/{mobile,sdk}/package.json \
     server/{package.json,tsconfig.json,src,launcher,database,scripts/database,scripts/dev/seed-landing-demo-search.ts,functions/functions.json} \
+    server/services/cloudflare/{edge-router,web-static-assets}/package.json \
     server/services/railway/{memex-front,auth,storage-gateway,provider-runtime/package.json,rest-gateway,qdrant,realtime} \
     scripts/dev/{local-functions-env,local-web-origin}.mjs dist/server/self-hosted "$stage/"
 # Object keys have no extension. Give Caddy the media type without a running image worker.

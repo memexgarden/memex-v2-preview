@@ -3,8 +3,8 @@ import type {
   IndexingHandlerResult,
   PendingEmbedding,
 } from "./types";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
-import { triggerRegisteredFunctionBestEffort } from "../../../../functions/internal-invoke";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
+import { triggerRegisteredFunctionBestEffort } from "../../../core/utils/internal-function-invocation";
 import {
   buildEmbeddingGenerationIssue,
   insertPendingEmbeddings,
@@ -13,9 +13,9 @@ import { syncAndEmbedContentEntity } from "../../logic/content-entity-embedding-
 import {
   persistSelectorChunks,
   type PersistSelectorChunksResult,
-  type SelectorChunkSpec,
 } from "./selector-chunks";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import type { SelectorChunkSpec } from "../../types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 
 const DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE = 25;
 const DEFAULT_PDF_EMBEDDING_MAX_ATTEMPTS = 5;

@@ -1,10 +1,10 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { InstanceBackupSettings } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminRow, AdminSection } from "./admin-section";
 import { BackupSetupForm } from "./backup-setup-form";
 import { operationDate } from "./format-date";

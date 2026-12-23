@@ -1,4 +1,4 @@
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import {
@@ -12,7 +12,7 @@ import {
   useResponsiveDialog,
 } from "@/features/core/ui/components/responsive-dialog";
 import { MemexGardenFrame } from "./frame";
-import type { MemexGardenFramePlugin } from "./frame-plugin";
+import type { MemexGardenFramePlugin } from "./memex-garden-frame-plugin";
 
 const TITLE = "memex.garden account";
 

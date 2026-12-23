@@ -287,7 +287,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     surface: "app",
     renderStrategy: "runtime-ssr",
     lastmodSources: [
-      "client/src/features/self-hosting/web/extension-pairing-page.tsx",
+      "client/src/features/self-hosting/ui/extension-pairing-page.tsx",
     ],
   },
   {

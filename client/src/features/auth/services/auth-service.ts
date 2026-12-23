@@ -1,9 +1,9 @@
-import { isResponseObject } from "@app/common/utils/response-object";
+import { isResponseObject } from "@app/common/features/core/utils/response-object";
 import {
   parseInstanceSettings,
   parseTwoFactorStatus,
   parseTwoFactorEnrollment,
-} from "./instance-response-parser";
+} from "../utils/instance-response-parser";
 import type {
   AuthSessionPayload,
   OAuthProviderId,
@@ -14,26 +14,27 @@ import {
   normalizeOAuthProviderId,
   toAuthSessionPayload,
   toAuthUser,
-} from "./memex-auth-payload";
-import { accessTokenSessionId, authForDataClient } from "./memex-auth-client";
+} from "../utils/memex-auth-payload";
+import { accessTokenSessionId } from "../utils/access-token-claims";
+import { authForDataClient } from "../utils/data-client-auth";
 import {
   EXTENSION_SESSION_LINK_MISSING_CODE,
   EXTENSION_SESSION_LINK_PATH,
   EXTENSION_SESSION_LINK_SESSION_PATH,
-} from "@app/common/features/auth/extension-session-link";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/auth/utils/extension-session-link";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import { withAuthTimeout } from "../utils/with-auth-timeout";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { completeOAuthCallback } from "@/features/auth/services/oauth-callback";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { completeOAuthCallback } from "@app/common/features/core/utils/instance/oauth-callback";
 import {
   installInstanceSession,
   createInstanceAuthRequest,
   InstanceAuthRequestError,
   readSecondFactorChallenge,
   type InstanceAuthDeps,
-} from "./instance-api";
-export type Deps = InstanceAuthDeps & { db: CommonDataClient };
+} from "../utils/instance-api";
+type Deps = InstanceAuthDeps & { db: CommonDataClient };
 const ANONYMOUS_SIGNUP_EMAIL_DOMAIN = "memex.garden";
 const buildAnonymousSignupMetadataEmail = (): string =>
   `anonymous-${generateUUID()}@${ANONYMOUS_SIGNUP_EMAIL_DOMAIN}`;

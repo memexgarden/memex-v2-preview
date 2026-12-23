@@ -3,7 +3,7 @@ import {
   type SelectorType,
   type YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../../../functions/types";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import type { ContentEmbeddingType } from "./types";
 import { fetchWithInFilter } from "./in-filter";
 
@@ -21,7 +21,7 @@ type TranscriptSelectorContent = {
   text: string;
 };
 
-export function getPreferredSelectorText(...values: unknown[]): string | null {
+function getPreferredSelectorText(...values: unknown[]): string | null {
   for (const value of values) {
     if (typeof value !== "string") {
       continue;
@@ -44,7 +44,7 @@ function parseOptionalNumber(value: unknown): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-export function normalizeSelectorType(value: unknown): SelectorType | null {
+function normalizeSelectorType(value: unknown): SelectorType | null {
   if (typeof value !== "string") {
     return null;
   }
@@ -239,7 +239,7 @@ function selectMediaRangeTranscriptText(params: {
   return getPreferredSelectorText(selectedTexts.join(" "));
 }
 
-export function extractExplicitSearchableSelectorContent(
+function extractExplicitSearchableSelectorContent(
   contentRow: Record<string, unknown>,
 ): SearchableSelectorContent | null {
   const selectorType = normalizeSelectorType(contentRow.selector_type);

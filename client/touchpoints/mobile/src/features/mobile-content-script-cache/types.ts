@@ -25,7 +25,7 @@ export interface MobileContentScriptDrawerStageManifest extends MobileContentScr
   chunks: Record<string, MobileContentScriptStageManifest>;
 }
 
-export interface MobileContentScriptStagesManifest {
+interface MobileContentScriptStagesManifest {
   core: MobileContentScriptStageManifest;
   drawer: MobileContentScriptDrawerStageManifest;
 }

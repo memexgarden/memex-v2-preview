@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { expect, it } from "vitest";
-import { normalizeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags";
+import { normalizeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags/types";
 import type {
   AnnotationEntity,
   ContentReferences,

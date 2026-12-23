@@ -1,4 +1,4 @@
-import type { DBDocument } from "../../storage/types";
+import type { DBDocument } from "../core/database/types";
 import { FEATURE_FLAGS_SETTINGS_ID } from "@app/common/features/feature-flags/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "../onboarding/types";
@@ -9,13 +9,12 @@ import {
   YOUTUBE_SHORTS_SAVE_TYPES,
 } from "@app/common/features/content-tags/types";
 import type { ResultTemplatesConfig } from "@app/common/features/result-templates/types";
-import type { McpConnectedProviders } from "./mcp-connections";
-import type { PublicUserProfile } from "./cloud-functions/types";
+import type { PublicUserProfile } from "./handlers/types";
 import type { LibraryResourceSnapshot } from "../library-resources/types";
 import type {
   FirestoreMigrationExecutionState,
   FirestoreMigrationState,
-} from "./firestore-migration-types";
+} from "./utils/firestore-migration-types";
 import type {
   AIChatConfig,
   BlocklistConfig,
@@ -36,10 +35,15 @@ import type {
   TikTokIntegrationConfig,
   XIntegrationConfig,
   YoutubeShortsIntegrationConfig,
-} from "./settings-config-types";
+} from "./utils/settings-config-types";
 
-export type * from "./firestore-migration-types";
-export type * from "./settings-config-types";
+export type * from "./utils/firestore-migration-types";
+export type * from "./utils/settings-config-types";
+
+export type McpConnectedProviders = Record<
+  "codex" | "claude" | "grok",
+  boolean
+>;
 
 export interface UserDoc extends DBDocument {
   email: string;

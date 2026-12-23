@@ -2,58 +2,13 @@ import type {
   XSyncAuthMode,
   XSyncImportState,
 } from "@app/common/features/x-sync/types";
-import type { BackendDatabaseClient } from "../../../types/database";
-import { decryptToken, encryptToken } from "../../../utils/token-encryption";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
+import type { ConnectionRow, XSyncConnection } from "./types";
 
 const TOKEN_ENCRYPTION = {
   missingKeyMessage:
     "X_SYNC_TOKEN_ENCRYPTION_KEY is required to store X refresh tokens",
-};
-
-export type XSyncBaselineFeed = "bookmark" | "like";
-
-type ConnectionRow = {
-  user_id: string;
-  x_user_id: string;
-  x_username: string | null;
-  auth_mode: XSyncAuthMode;
-  refresh_token_ciphertext: string | null;
-  refresh_token_iv: string | null;
-  status: "connected" | "syncing" | "failed";
-  like_subscription_id: string | null;
-  own_webhook_id: string | null;
-  own_webhook_key: string | null;
-  posts_since_id: string | null;
-  baseline_ids: Partial<Record<XSyncBaselineFeed, string[]>>;
-  import_state: XSyncImportState;
-  connected_at: string;
-  last_memex_active_at: string;
-  last_folder_sync_at: string | null;
-  resync_requested: boolean;
-  paused_at: string | null;
-  last_success_at: string | null;
-  last_error_message: string | null;
-};
-
-export type XSyncConnection = {
-  userId: string;
-  xUserId: string;
-  xUsername: string | null;
-  authMode: XSyncAuthMode;
-  refreshToken: string | null;
-  status: ConnectionRow["status"];
-  likeSubscriptionId: string | null;
-  ownWebhookId: string | null;
-  ownWebhookKey: string | null;
-  postsSinceId: string | null;
-  baselineIds: ConnectionRow["baseline_ids"];
-  importState: XSyncImportState;
-  connectedAt: string;
-  lastMemexActiveAt: string;
-  lastFolderSyncAt: string | null;
-  pausedAt: string | null;
-  lastSuccessAt: string | null;
-  lastErrorMessage: string | null;
 };
 
 type DbError = { message?: string };
@@ -97,12 +52,14 @@ const TABLE = "x_sync_connections";
 
 export class XSyncStorage {
   constructor(
-    private readonly client: BackendDatabaseClient,
-    private readonly encryptionKey: string,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      encryptionKey: string;
+    },
   ) {}
 
   private get db(): XSyncDb {
-    return this.client as unknown as XSyncDb;
+    return this.deps.db as unknown as XSyncDb;
   }
 
   private async mapRow(row: ConnectionRow): Promise<XSyncConnection> {
@@ -118,7 +75,7 @@ export class XSyncStorage {
                 ciphertext: row.refresh_token_ciphertext,
                 iv: row.refresh_token_iv,
               },
-              { ...TOKEN_ENCRYPTION, secret: this.encryptionKey },
+              { ...TOKEN_ENCRYPTION, secret: this.deps.encryptionKey },
             )
           : null,
       status: row.status,
@@ -145,7 +102,7 @@ export class XSyncStorage {
     const encrypted = await encryptToken({
       token: refreshToken,
       ...TOKEN_ENCRYPTION,
-      secret: this.encryptionKey,
+      secret: this.deps.encryptionKey,
     });
     return {
       refresh_token_ciphertext: encrypted.ciphertext,

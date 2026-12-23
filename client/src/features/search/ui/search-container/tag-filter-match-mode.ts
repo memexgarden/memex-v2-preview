@@ -17,15 +17,6 @@ export const TAG_FILTER_MATCH_MODE_LABELS: Record<TagFilterMatchMode, string> =
     notAny: "Not Any",
   };
 
-export function isTagFilterMatchMode(
-  value: unknown,
-): value is TagFilterMatchMode {
-  return (
-    typeof value === "string" &&
-    TAG_FILTER_MATCH_MODE_ORDER.includes(value as TagFilterMatchMode)
-  );
-}
-
 export function getNextTagFilterMatchMode(
   mode: TagFilterMatchMode,
 ): TagFilterMatchMode {

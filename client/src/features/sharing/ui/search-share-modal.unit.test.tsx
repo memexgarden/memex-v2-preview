@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
+import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay/context";
+import { renderInApp } from "../../core/logic/use-logic-test-app";
+import { SearchShareModal } from "./search-share-modal";
+
+afterEach(cleanup);
+
+const createLink = (id: string, title?: string): SharedSearchLinkListItem =>
+  ({
+    sharedResourceId: id,
+    title,
+    description: undefined,
+    definition: { query: "hypertext" },
+    createdAt: "2026-01-02T03:04:05.000Z",
+  }) as SharedSearchLinkListItem;
+
+async function renderModal(options: {
+  deletingId?: string;
+  onUpdate?: () => Promise<void>;
+}) {
+  const calls: unknown[][] = [];
+  const record =
+    (name: string) =>
+    (...args: unknown[]) => {
+      calls.push([name, ...args]);
+    };
+  const links = [createLink("first", "Memex research"), createLink("second")];
+  renderInApp(
+    <OverlayEnvironmentProvider anchor={document.body}>
+      <SearchShareModal
+        isOpen
+        onClose={() => {}}
+        onCreateLink={record("create")}
+        onCopyLink={record("copy")}
+        title=""
+        description=""
+        onTitleChange={record("title")}
+        onDescriptionChange={record("description")}
+        definition={links[0]!.definition}
+        canCreateLink
+        hasEquivalentPublicLink={false}
+        creationState="idle"
+        existingLinks={links}
+        existingLinksLoadState="success"
+        deletingSharedResourceId={options.deletingId}
+        buildExistingLinkUrl={(link) =>
+          `https://x.test/${link.sharedResourceId}`
+        }
+        onCopyExistingLink={(link) =>
+          calls.push(["copy", link.sharedResourceId])
+        }
+        onDeleteExistingLink={(link) =>
+          calls.push(["delete", link.sharedResourceId])
+        }
+        onUpdateExistingLink={({ link, ...changes }) => {
+          calls.push(["update", link.sharedResourceId, changes]);
+          return options.onUpdate?.();
+        }}
+      />
+    </OverlayEnvironmentProvider>,
+  );
+  // The scroll area measures itself after the first render.
+  await act(async () => {});
+  return calls;
+}
+
+const button = (name: string, index = 0) =>
+  screen.getAllByRole("button", { name })[index] as HTMLButtonElement;
+
+test("lists each link with its URL and its actions", async () => {
+  const calls = await renderModal({ deletingId: "second" });
+  expect(screen.getByText("Memex research")).toBeTruthy();
+  expect(screen.getByText("Untitled link").dataset.placeholder).toBe("true");
+  expect(screen.getAllByText("No description")).toHaveLength(2);
+  expect(
+    screen
+      .getAllByLabelText<HTMLInputElement>("Shared search URL")
+      .map((input) => input.value),
+  ).toEqual(["https://x.test/first", "https://x.test/second"]);
+  fireEvent.click(button("Copy", 1));
+  fireEvent.click(button("Revoke"));
+  expect(calls).toEqual([
+    ["copy", "second"],
+    ["delete", "first"],
+  ]);
+});
+
+test.each([
+  ["title", "Memex research", "Renamed", { title: "Renamed" }],
+  [
+    "description",
+    "",
+    "Notes",
+    { title: "Memex research", description: "Notes" },
+  ],
+])("edits the %s of one link", async (field, before, after, changes) => {
+  let finish = () => {};
+  const calls = await renderModal({
+    onUpdate: () => new Promise((resolve) => (finish = resolve)),
+  });
+  const label = `Shared link ${field}`;
+  fireEvent.click(button(`Edit ${field}`));
+  const input = screen.getByLabelText<HTMLInputElement>(label);
+  expect(input.value).toBe(before);
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { value: after } });
+  fireEvent.click(button(`Save ${field}`));
+  await waitFor(() => expect(button(`Save ${field}`).disabled).toBe(true));
+  expect(button(`Cancel ${field} edit`).disabled).toBe(true);
+  expect(calls).toEqual([["update", "first", { ...changes }]]);
+  finish();
+  await waitFor(() => expect(screen.queryByLabelText(label)).toBeNull());
+});
+
+test.each(["title", "description"])(
+  "cancels a %s edit and saves with Enter",
+  async (field) => {
+    const calls = await renderModal({});
+    const label = `Shared link ${field}`;
+    fireEvent.click(button(`Edit ${field}`, 1));
+    fireEvent.keyDown(screen.getByLabelText(label), { key: "Escape" });
+    expect(screen.queryByLabelText(label)).toBeNull();
+    fireEvent.click(button(`Edit ${field}`, 1));
+    fireEvent.click(button(`Cancel ${field} edit`));
+    expect(screen.queryByLabelText(label)).toBeNull();
+    expect(calls).toEqual([]);
+
+    fireEvent.click(button(`Edit ${field}`, 1));
+    fireEvent.keyDown(screen.getByLabelText(label), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByLabelText(label)).toBeNull());
+    expect(calls).toMatchObject([["update", "second", { [field]: "" }]]);
+  },
+);

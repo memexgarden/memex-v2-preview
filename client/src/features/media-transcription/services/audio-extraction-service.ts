@@ -1,13 +1,13 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
-import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
-import type { UIServicesDeps } from "@/services/content-script/types";
+import { extractTwitterVideoMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
+import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
 
 import type { AudioExtractionServiceInterface } from "./types";
 
 export class AudioExtractionService implements AudioExtractionServiceInterface {
   constructor(
-    private deps: Pick<UIServicesDeps, "bgModules"> & {
+    private readonly deps: Pick<UIServicesDeps, "bgModules"> & {
       logger: LoggerServiceInterface;
     },
   ) {}

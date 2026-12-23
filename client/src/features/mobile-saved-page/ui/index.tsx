@@ -1,8 +1,8 @@
 import { useEffect, type ComponentType, type PropsWithChildren } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { ThemeProviderProps } from "@/features/ui-theme/types";
-import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/native-bridge";
-import { MobileSavedPageRootLogic } from "./root-logic";
+import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
+import { MobileSavedPageRootLogic } from "./mobile-saved-page-root-logic";
 import { SavedPageContent } from "./saved-page-content";
 
 /** The screen the mobile app shows after the person shares a link. */

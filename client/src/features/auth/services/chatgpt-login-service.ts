@@ -1,7 +1,7 @@
 import type {
   ChatgptLoginServiceInterface,
   ChatgptLoginStatus,
-} from "@/features/auth/services/chatgpt-login-types";
+} from "@/features/auth/services/types";
 
 /** Browser transport for a single, server-owned ChatGPT login ceremony. */
 export class ChatgptLoginService implements ChatgptLoginServiceInterface {
@@ -9,7 +9,7 @@ export class ChatgptLoginService implements ChatgptLoginServiceInterface {
     id: string;
     secret: string;
   } | null = null;
-  constructor(private readonly origin: string) {}
+  constructor(private readonly deps: { origin: string }) {}
   /** Reads the login from the page URL, or from a hash captured elsewhere (the sign-in frame). */
   resume(capturedHash?: string): boolean {
     if (this.login && capturedHash == null) return true;
@@ -65,7 +65,7 @@ export class ChatgptLoginService implements ChatgptLoginServiceInterface {
   private async request<T>(action?: string): Promise<T> {
     if (!this.login) throw new Error("Start ChatGPT sign-in again.");
     const response = await fetch(
-      `${this.origin}/identity/chatgpt/login?id=${encodeURIComponent(this.login.id)}`,
+      `${this.deps.origin}/identity/chatgpt/login?id=${encodeURIComponent(this.login.id)}`,
       {
         method: action ? "POST" : "GET",
         headers: {

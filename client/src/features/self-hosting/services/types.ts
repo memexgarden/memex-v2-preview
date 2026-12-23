@@ -1,30 +1,32 @@
+import type {
+  InstanceStorageSettings,
+  InstanceStorageUpdate,
+} from "@app/common/features/self-hosting/utils/storage-settings";
 import type { Effect } from "effect";
-import type { MemexPrices } from "@app/common/features/memex-services/prices";
+import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type {
   MemexPerformanceStatusResponse,
   MemexPerformanceUpdatePayload,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,
   InstanceMemexServices,
   InstanceSearchBackfill,
-} from "@app/common/features/self-hosting/feature-settings";
+} from "@app/common/features/self-hosting/utils/feature-settings";
 import type {
   MemexReleaseRecord,
   MemexUpdateChoice,
   MemexUpdatePreferences,
   MemexUpdateState,
-} from "@app/common/features/self-hosting/releases";
-import type {
-  MemexCompatibilityErrorEnvelope,
-  MemexCompatibilityResponse,
-} from "@app/common/features/self-hosting/contracts";
+} from "@app/common/features/self-hosting/utils/releases";
+import type { MemexCompatibilityResponse } from "@app/common/features/self-hosting/utils/contracts";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type {
   InstanceBackupSettings,
   InstanceBackupUpdate,
-} from "@app/common/features/self-hosting/backup-settings";
-import type { memexExchangePairingCodeResponseSchema } from "@app/common/features/self-hosting/pairing";
+} from "@app/common/features/self-hosting/utils/backup-settings";
+import type { memexExchangePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
 
 export type AdminUpdatePrompt = {
   state: MemexUpdateState;
@@ -95,6 +97,12 @@ export interface AdminUpdateServiceInterface {
       payload: MemexPerformanceUpdatePayload;
     },
   ): Promise<MemexPerformanceStatusResponse>;
+  getStorage(
+    params: AdminUpdateCredentials & { signal: AbortSignal },
+  ): Promise<InstanceStorageSettings>;
+  saveStorage(
+    params: AdminUpdateCredentials & { payload: InstanceStorageUpdate },
+  ): Promise<InstanceStorageSettings>;
   getBackups(
     params: AdminUpdateCredentials & { signal: AbortSignal },
   ): Promise<InstanceBackupsResponse>;
@@ -153,6 +161,12 @@ export interface AdminUpdateServiceInterface {
   saveSetupFeatures(
     params: AdminUpdateCredentials & { features: InstanceSetupFeatures },
   ): Promise<{ restarting: boolean }>;
+  /** Creates the first admin account of an instance that has none. */
+  createSetupAdmin(params: {
+    publicOrigin: string;
+    email: string;
+    password: string;
+  }): Promise<void>;
 }
 
 export interface ExtensionUpdateServiceInterface {

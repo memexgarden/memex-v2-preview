@@ -10,7 +10,7 @@ import {
 } from "@/features/core/ui/coss/card";
 import { Field, FieldLabel } from "@/features/core/ui/coss/field";
 import { SettingsPageProps } from "./types";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { Input } from "@/features/core/ui/coss/input";
 import { Button } from "@/features/core/ui/coss/button";
 import { Switch } from "@/features/core/ui/coss/switch";
@@ -20,7 +20,7 @@ import {
   AlertAction,
   AlertDescription,
 } from "@/features/core/ui/coss/alert";
-import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/download-target";
+import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/types";
 import {
   Dialog,
   DialogDescription,
@@ -33,12 +33,8 @@ import { useOverlay } from "@/features/core/ui/components/overlay";
 import {
   SPECIAL_TAG_TYPE_TO_NAME,
   SPECIAL_TAG_TYPES,
-} from "@app/common/features/page-interactions/constants";
-import { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/x-developer-credentials";
-import {
-  X_SYNC_IMPORT_FEEDS,
-  type XSyncImportFeed,
-} from "@app/common/features/x-sync/types";
+} from "@app/common/features/content-tags/types";
+import { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/types";
 import {
   X_DEVELOPER_CREDENTIAL_CONFIG,
   X_FULL_SYNC_DESCRIPTION,
@@ -50,11 +46,11 @@ import {
   X_IN_FEED_SAVE_TYPES,
   X_PEOPLE_SAVE_TYPE_ROWS,
   X_INTEGRATION_DESCRIPTIONS,
-  X_SYNC_IMPORT_FEED_LABELS,
 } from "../constants";
-import { InfoIcon, RotateCwIcon } from "@/features/icons";
+import { InfoIcon, RotateCwIcon } from "@/features/icons/ui";
 import { SaveTypeRow } from "./save-type-row";
 import { SocialFeedIntegrations } from "./social-feed-integrations";
+import { XSyncRows } from "./x-sync-rows";
 function XFullSyncNoticeDialog({
   context,
   open,
@@ -120,157 +116,6 @@ function SyncStatus({
     );
   }
   return taskState === "success" && showSuccess ? <>Sync completed.</> : null;
-}
-function XSyncRows({
-  logic,
-  state,
-}: Pick<SettingsPageProps, "logic" | "state">) {
-  const status = state.xSyncStatus;
-  const estimate = state.xSyncEstimate;
-  const running = state.xSyncState === "running";
-  const importStates = Object.entries(status?.importState ?? {});
-  const error = state.xSyncError ?? status?.lastErrorMessage;
-  return (
-    <>
-      <Separator />
-      <Field
-        className={"@container/setting-row mx-6 my-4 min-h-12 justify-center"}
-        data-slot={"setting-row"}
-      >
-        <div className="flex w-full flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-medium">{"X sync"}</h3>
-            <div className="text-sm text-muted-foreground">
-              {status?.connected
-                ? `Connected as @${status.xUsername}${status.authMode === "own_keys" ? " with your own X keys." : "."}`
-                : "Connect X to save new bookmarks, likes, retweets and your own posts automatically. Only items from after you connect are saved. Importing your history needs your own X keys."}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {error ? (
-                <span className={cn("text-destructive-foreground", undefined)}>
-                  {<>{error}</>}
-                </span>
-              ) : undefined}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {
-              <>
-                {status?.connected ? (
-                  <Button
-                    onClick={() => void logic.disconnectXSync()}
-                    disabled={running}
-                    variant={"outline"}
-                    size={"sm"}
-                  >
-                    {"Disconnect X"}
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={() => void logic.connectXSync()}
-                    disabled={running}
-                    variant={"outline"}
-                    size={"sm"}
-                  >
-                    {"Connect X"}
-                  </Button>
-                )}
-                {status?.authMode !== "own_keys" ? (
-                  <Button
-                    onClick={() => void logic.connectXSyncWithOwnKeys()}
-                    disabled={running}
-                    variant={"outline"}
-                    size={"sm"}
-                  >
-                    {"Use my own X keys"}
-                  </Button>
-                ) : null}
-                {status?.canImport ? (
-                  <Button
-                    onClick={() => void logic.loadXSyncImportEstimate()}
-                    disabled={running}
-                    variant={"outline"}
-                    size={"sm"}
-                  >
-                    {"Estimate history import"}
-                  </Button>
-                ) : null}
-              </>
-            }
-          </div>
-        </div>
-      </Field>
-      {status?.canImport && estimate ? (
-        <>
-          <Separator />
-          <Field
-            className={
-              "@container/setting-row mx-6 my-4 min-h-12 justify-center"
-            }
-            data-slot={"setting-row"}
-          >
-            <div className="flex w-full flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-medium">{"History import"}</h3>
-                <div className="text-sm text-muted-foreground">
-                  {
-                    <>
-                      {estimate.items.map((item) => (
-                        <span key={item.feed}>
-                          {X_SYNC_IMPORT_FEED_LABELS[item.feed]}:{" "}
-                          {item.isUpperLimit ? "up to " : ""}
-                          {item.count.toLocaleString()} items, up to $
-                          {item.xCostUsd.toFixed(2)} on your X bill and{" "}
-                          {item.memexCredits.toLocaleString()} credits
-                          <br />
-                        </span>
-                      ))}
-                      These are maximums. Items already in your library cost no
-                      credits. Video transcripts are charged on top.
-                    </>
-                  }
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {
-                  <Button
-                    onClick={() =>
-                      void logic.startXSyncImport([...X_SYNC_IMPORT_FEEDS])
-                    }
-                    disabled={running}
-                    variant={"outline"}
-                    size={"sm"}
-                  >
-                    {"Start import"}
-                  </Button>
-                }
-              </div>
-            </div>
-          </Field>
-        </>
-      ) : null}
-      {importStates.map(([feed, importState]) => (
-        <Fragment key={feed}>
-          <Separator />
-          <Field
-            className={
-              "@container/setting-row mx-6 my-4 min-h-12 justify-center"
-            }
-            data-slot={"setting-row"}
-          >
-            <div className="flex w-full flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-medium">
-                  {X_SYNC_IMPORT_FEED_LABELS[feed as XSyncImportFeed]}
-                </h3>
-                <div className="text-sm text-muted-foreground">{`${importState.status}, ${importState.processedCount.toLocaleString()} items${importState.errorMessage ? ` (${importState.errorMessage})` : ""}`}</div>
-              </div>
-            </div>
-          </Field>
-        </Fragment>
-      ))}
-    </>
-  );
 }
 export function IntegrationsPage({
   context,

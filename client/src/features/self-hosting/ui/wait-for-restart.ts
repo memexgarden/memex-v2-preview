@@ -1,6 +1,6 @@
 import { Effect, Result } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/utils/feature-settings";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,

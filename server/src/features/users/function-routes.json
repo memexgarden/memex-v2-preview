@@ -1,36 +1,36 @@
 {
   "delete-user-account": {
-    "source": "functions/delete-account.ts",
+    "source": "handlers/delete-account.ts",
     "handler": "deleteUserAccount",
     "options": "deleteUserAccountOptions"
   },
   "get-user-profiles-by-ids": {
-    "source": "functions/get-user-profiles-by-ids.ts",
+    "source": "handlers/get-user-profiles-by-ids.ts",
     "handler": "getUserProfilesByIds",
     "options": "getUserProfilesByIdsOptions"
   },
   "sync-x-profile": {
-    "source": "functions/sync-x-profile.ts",
+    "source": "handlers/sync-x-profile.ts",
     "handler": "syncXProfile",
     "options": "syncXProfileOptions"
   },
   "unlink-x-profile": {
-    "source": "functions/unlink-x-profile.ts",
+    "source": "handlers/unlink-x-profile.ts",
     "handler": "unlinkXProfile",
     "options": "unlinkXProfileOptions"
   },
   "update-user-profile": {
-    "source": "functions/update-user-profile.ts",
+    "source": "handlers/update-user-profile.ts",
     "handler": "updateUserProfile",
     "options": "updateUserProfileOptions"
   },
   "upload-user-avatar": {
-    "source": "functions/upload-user-avatar.ts",
+    "source": "handlers/upload-user-avatar.ts",
     "handler": "uploadUserAvatar",
     "options": "uploadUserAvatarOptions"
   },
   "upload-user-banner": {
-    "source": "functions/upload-user-banner.ts",
+    "source": "handlers/upload-user-banner.ts",
     "handler": "uploadUserBanner",
     "options": "uploadUserBannerOptions"
   }

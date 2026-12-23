@@ -3,10 +3,10 @@ import type { ModelCreditTopUpUsd } from "@app/common/features/entitlements/type
 import {
   MODEL_CREDIT_TOP_UP_PRESET_MICROS,
   USD_MICROS_PER_USD,
-} from "@app/common/features/entitlements/ai-billing";
+} from "@app/common/features/core/utils/billing/ai-billing";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
-import type { StripeModelCreditPaymentContext } from "../services";
+import type { BackendLogicProps } from "../../core/handlers/types";
+import type { StripeModelCreditPaymentContext } from "../services/types";
 import type {
   ModelCreditStripeEventResult,
   ModelCreditTopUpMetadata,
@@ -19,7 +19,7 @@ const STRIPE_MODEL_CREDIT_DISPUTE_EVENT_TYPES = new Set([
   "charge.dispute.closed",
 ]);
 
-export function isModelCreditTopUpUsd(
+function isModelCreditTopUpUsd(
   amountUsd: unknown,
 ): amountUsd is ModelCreditTopUpUsd {
   return (
@@ -44,7 +44,7 @@ function assertValidModelCreditTopUp(metadata: ModelCreditTopUpMetadata): void {
   }
 }
 
-export function assertPaidModelCreditCheckout(params: {
+function assertPaidModelCreditCheckout(params: {
   resource: StripeModelCreditWebhookResource;
   metadata: ModelCreditTopUpMetadata;
 }): void {

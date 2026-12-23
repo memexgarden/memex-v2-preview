@@ -1,11 +1,11 @@
 import {
-  SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
   SAVE_CONTENT_BULK_IMPORT_INITIAL_QUEUE_SIZE,
   SAVE_CONTENT_BULK_IMPORT_REFILL_QUEUE_SIZE,
   SAVE_CONTENT_BULK_IMPORT_STALE_AFTER_MS,
   type SaveContentBulkImportDrainConfig,
   type SaveContentBulkImportDrainInput,
 } from "./save-content-entity-shared";
+import { SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY } from "./types";
 
 import { normalizePositiveInteger } from "./normalize-positive-integer";
 

@@ -98,22 +98,6 @@ test("a fork discovers an unlinked scope and routes the next rule without editin
   guides(root, "--verify");
 });
 
-test("the Memex addendum loads after the shared guides and stays protected in a fork", (t) => {
-  const { root, core, testing, git } = repo(t);
-  const memex = write(path.join(root, ".agents/memex/AGENTS.md"));
-  const area = write(path.join(root, ".agents/memex/testing/AGENTS.md"));
-  const project = write(path.join(root, ".agents/project/AGENTS.md"));
-  assert.deepEqual(guides(root, "testing"), [
-    core,
-    testing,
-    memex,
-    area,
-    project,
-  ]);
-  git("add", ".agents/memex");
-  refused(root, "--check-index");
-});
-
 test("linked worktrees share external team rules and primary checkout preferences", (t) => {
   const { root, dir, git } = repo(t, false);
   refused(root, "--target", "development");

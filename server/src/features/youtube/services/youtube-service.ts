@@ -1,12 +1,12 @@
 import type { YoutubeServiceInterface } from "./types";
 
 export class YoutubeService implements YoutubeServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async fetchChannelAvatar(
     avatarUrl: string,
   ): Promise<{ bytes: Uint8Array; contentType: string }> {
-    const response = await this.fetch(avatarUrl);
+    const response = await this.deps.fetch(avatarUrl);
     if (!response.ok) {
       throw new Error(
         `Failed to fetch channel avatar (status ${response.status})`,

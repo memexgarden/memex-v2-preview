@@ -1,6 +1,6 @@
 # Coverage plan: imports, exports and social-platform integrations
 
-Area owner: mapping subagent, Dec 2026 test round. Read-only map; no tests written.
+Area owner: mapping subagent, Dec 2026 test round. Read-only map, no tests.
 Scope: `client/src/features/{kindle-clippings, kindle-import, substack-import,
 substack2markdown, obsidian, social, twitter, twitter-bot, reddit, linkedin,
 instagram, facebook, tiktok, user-data-migration}`, the Obsidian touchpoint
@@ -8,43 +8,44 @@ instagram, facebook, tiktok, user-data-migration}`, the Obsidian touchpoint
 twitter-bot, kindle-clippings, reddit, linkedIn, instagram, tiktok, facebook,
 social-content}`.
 
-## Facts that decide the test layer for this whole area
+## Facts that decide the test layer for this area
 
 1. **Server-side social acquisition is off on a local stack.** Every X, Reddit,
-   LinkedIn, Instagram, TikTok, Facebook (and YouTube) post/profile fetch goes
-   through the social-provider adapter
-   (`server/src/features/social-content/services/index.ts`,
+   LinkedIn, Instagram, TikTok, Facebook and YouTube post/profile fetch uses the
+   social-provider adapter
+   (`server/src/features/social-content/utils/provider-config.ts`,
    `resolveSocialContentProviderConfig`). The native launcher writes
    `MEMEX_SOCIAL_PROVIDER_MODE=disabled` (`server/launcher/config.mjs:404`). The
    per-platform services throw "must be supplied by the configured
-   social-provider adapter" (`server/src/features/{tiktok,instagram,facebook,reddit,linkedIn,twitter}/services/index.ts`).
+   social-provider adapter"
+   (`server/src/features/{tiktok,instagram,facebook,reddit,twitter}/services/*-service.ts`).
    Enabling it needs `MEMEX_SOCIAL_API_KEY` (Memex Social API on Railway) or
-   `SOCIALCRAWL_API_KEY` (paid). So on localhost a feed save creates the
-   content row and its interaction tag, but title/body/media enrichment fails.
-   Content-level assertions (title, author, text) for these platforms belong
-   in **provider adapter replay** tests, or in a live E2E only if Oliver
-   provides a social-provider key for the test namespace (open question 1).
-2. **Captured real responses already exist** and are the replay base:
+   `SOCIALCRAWL_API_KEY` (paid). So a local feed save creates the content row
+   and its interaction tag, but enrichment (title/body/media) fails.
+   Content-level assertions (title, author, text) for these platforms belong in
+   **provider adapter replay** tests, or in a live E2E only if Oliver provides a
+   social-provider key for the test namespace (open question 1).
+2. **Captured real responses exist** as the replay base:
    `server/src/features/twitter/testing/` (tweets 2033205282717741395,
    2038284524535316686, twttrapi gz captures, a profile),
    `server/src/features/reddit/testing/` (posts 1r46b4r, 1n7e3n9, r/PKMS about),
    `server/src/features/linkedIn/testing/` (post HTML with and without a quote,
    transcription), `server/src/features/tiktok/testing/` (post 7603570874620382478
    with cover, avatar, VTT subtitle, OpenRouter recording),
-   `server/src/features/books/services/testing/fixtures/` (Open Library). No
-   Instagram or Facebook captures exist yet. Note: `profile-andrewyang.json`
+   `server/src/features/books/services/testing/fixtures/` (Open Library). None
+   exist for Instagram or Facebook. Note: `profile-andrewyang.json`
    (a former US presidential candidate) and the Open Library fixture
-   `mindfck-inside-cambridge-analytica` are politically adjacent; new
-   scenarios should not use them (open question 3).
-3. **The site scripts only run on the real third-party hosts** (`isUrlOnDomain`
-   / hostname checks in each content script). A fabricated host page is
-   forbidden by `e2e-testing.md`, so extension black-box tests need
-   the real site. Logged-out public pages work for Reddit only. X, LinkedIn,
-   Instagram, Facebook and TikTok inject or listen on controls that appear
-   only when signed in (like/bookmark/repost buttons, LinkedIn's post control
-   menu, TikTok's context menu, Facebook's reel menu). Those need a dedicated
-   test account per platform (open question 2), or stay at the replay layer.
-4. **Several flows need a third-party sign-in that cannot run on localhost:**
+   `mindfck-inside-cambridge-analytica` are politically adjacent; do not use
+   them in new scenarios (open question 3).
+3. **The site scripts run only on the real hosts** (`isUrlOnDomain` / hostname
+   checks in each content script). `testing/e2e/AGENTS.md` forbids fabricated
+   host pages, so extension black-box tests need the real site. Logged-out pages
+   work for Reddit only. X, LinkedIn, Instagram, Facebook and TikTok inject or
+   listen on controls that appear only when signed in (like/bookmark/repost
+   buttons, LinkedIn's post control menu, TikTok's context menu, Facebook's reel
+   menu). Those need a test account per platform (open question 2), or stay at
+   the replay layer.
+4. **Several flows need a third-party sign-in, not possible locally:**
    Amazon (Kindle Notebook sync), X OAuth (X sync "Connect X", bot account
    claim), Memex V1 Firebase (user data migration), Obsidian Desktop (plugin).
 
@@ -72,8 +73,8 @@ lazy loading; no behaviour churn).
 - Steps: drop file → wait for books list "Parsed Kindle books" → optionally search "Search books and highlights" → "Save with Memex".
 - Acceptance: visible: the overlay lists each book with its clipping count; after save the dashboard shows the book cards with their highlights as annotations; books without ISBN produce the yellow notice "Skipped because this book is missing ISBN metadata." Persisted: new `content_entities` rows `type='book'` with `source_identity='isbn'` and `isbn_13` from Open Library, linked through `user_content_entities` to the user; highlight/note annotations linked to each book (`content_entities_relationships` / `user_content_entity_references`), all created after the drop (before/after count).
 - Cases: main path + reload (books stay); a book whose title/author Open Library cannot match → skipped with the yellow notice and not persisted; re-import of the same file → no duplicate books (dedupe by ISBN); file named without "clippings" → no overlay; empty or non-Kindle `.txt` named `clippings.txt` → parse error state, nothing saved; offline during save → error shown on the book rows ("kindleImportSaveState: error"), recovery after going online and saving again.
-- Layer: black-box E2E (web). Parser edge cases (page vs location, multi-language "Added on" dates, bookmarks without text) → unit tests on `kindle-clippings/index.ts` with real clipping lines.
-- Real data needed: a real `My Clippings.txt` from a Kindle (non-political books, ideally public-domain titles with Open Library ISBNs). Network to openlibrary.org (`server/src/features/books/services/index.ts`), no key, no credits.
+- Layer: black-box E2E (web). Parser edge cases (page vs location, multi-language "Added on" dates, bookmarks without text) → unit tests on `kindle-clippings/utils/kindle-clippings.ts` with real clipping lines.
+- Real data needed: a real `My Clippings.txt` from a Kindle (non-political books, ideally public-domain titles with Open Library ISBNs). Network to openlibrary.org (`server/src/features/books/services/google-books-service.ts`), no key, no credits.
 - Blockers: confirm the `@e2e-dev/web` engine can dispatch a file drop (DataTransfer) on the dashboard; real clippings file from Oliver (open question 4).
 - Priority: P1
 
@@ -104,7 +105,7 @@ lazy loading; no behaviour churn).
 
 ## kindle-import (client/src/features/kindle-import)
 
-Surfaces: web + extension Settings → Integrations → "Kindle" section ("Kindle highlights" sync button), only when the user has feature flag `kindleImport` (`common/src/features/feature-flags/index.ts:26`, `settings/ui/pages/integrations.tsx:806`); dashboard action bar alerts and overlays ("Install Kindle importer", "Kindle import is starting", `dashboard/action-bar/integration-overlays.tsx`); extension content scripts on Amazon Kindle Notebook (`read.amazon.*/notebook`): sync button, login-complete overlay with "Sync frequency" and "Start first sync" (`kindle-import/ui/content-script/*`); background alarm `memex-kindle-import-sync` for periodic syncs.
+Surfaces: web + extension Settings → Integrations → "Kindle" section ("Kindle highlights" sync button), only when the user has feature flag `kindleImport` (`settings/ui/pages/integrations.tsx:806`); dashboard action bar alerts and overlays ("Install Kindle importer", "Kindle import is starting", `dashboard/action-bar/integration-overlays.tsx`); extension content scripts on Amazon Kindle Notebook (`read.amazon.*/notebook`): sync button, login-complete overlay with "Sync frequency" and "Start first sync" (`kindle-import/ui/content-script/*`); background alarm `memex-kindle-import-sync` for periodic syncs.
 Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parser.ts`) which changes without notice.
 
 ### Workflow: kindle-setup-without-extension
@@ -124,7 +125,7 @@ Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parse
 - Entry point(s): extension Settings → Kindle → set up → extension opens Kindle Notebook tab → login-complete overlay → "Sync frequency" → "Start first sync".
 - Starting state: extension installed, `kindleImport` flag, a real Amazon account with Kindle highlights.
 - Acceptance: visible: overlay progress, then books on the dashboard. Persisted: `content_entities` type `book` + annotations; `user_profiles.settings.kindleImport.config.lastSyncAt` set; alarm `memex-kindle-import-sync` exists with period `1440/syncsPerDay`.
-- Layer: not black-box on localhost. Localhost black-box: no (Amazon sign-in, 2FA, bot checks). Use: (a) unit/replay on `notebook-dom-parser.ts` with real saved Kindle Notebook HTML captured from a real account; (b) background integration for `kindle-import/background/index.ts` (`updateSettings`, `pause`, `resume`, alarm reconcile) with `setupBackgroundTestServices`.
+- Layer: not black-box on localhost. Localhost black-box: no (Amazon sign-in, 2FA, bot checks). Use: (a) unit/replay on `notebook-dom-parser.ts` with real saved Kindle Notebook HTML captured from a real account; (b) background integration for `KindleImportBackgroundLogic` (`updateSettings`, `pause`, `resume`, alarm reconcile) with `setupBackgroundTestServices`.
 - Real data needed: a captured real Kindle Notebook page (HTML) and Amazon book list response.
 - Blockers: Amazon account for capture; captures contain personal reading data (store a non-political test account's captures only).
 - Priority: P1 (feature-flagged)
@@ -151,7 +152,7 @@ Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parse
 
 ## substack-import (client/src/features/substack-import) and substack2markdown (client/src/features/substack2markdown)
 
-Surfaces: none reachable. `SubstackImportBackground.importFromUrl` (`substack-import/background/index.ts:244`) runs when the extension receives `START_SUBSTACK_IMPORT` (`common/src/features/web-extension-api/command-bridge-protocol.ts:37`), but nothing in `client/` or the website sends it: `startSubstackImportFlow` and `sendStartImportCommand` have no caller. There is no Substack **export file** (zip/CSV) import anywhere in the repo. `substack2markdown` is a vendored library (`browser.js`, `LICENSE`).
+Surfaces: none reachable. `SubstackImportBackgroundLogic.importFromUrl` runs when the extension receives `START_SUBSTACK_IMPORT` (`command-bridge-protocol.ts:37`), but nothing in `client/` or the website sends it: `startSubstackImportFlow` and `sendStartImportCommand` have no caller. There is no Substack **export file** (zip/CSV) import anywhere in the repo. `substack2markdown` is a vendored library (`browser.js`, `LICENSE`).
 Stability: not-applicable (no user entry point) for substack-import; not-applicable (vendored library) for substack2markdown.
 
 ### Workflow: import-substack-publication (planned only if an entry point is added)
@@ -167,7 +168,7 @@ Saving a single Substack article by URL belongs to the add-content area.
 
 ## obsidian (client/src/features/obsidian) + Obsidian touchpoint (client/touchpoints/obsidian)
 
-Surfaces: web/extension search result cards → action menu "Copy" and "Edit copy template" (`search/ui/result-cards/index.tsx:2858`) → `ResultTemplateEditor` dialog ("Embed card" / "Custom Markdown", "Markdown result template", "Insert {{…}}", "Save template", "Cancel"); Obsidian Desktop plugin: commands "Toggle Memex Sidebar", "Login with Memex", "Paste Memex Callback URL", "Run Memex Pull Import" (`touchpoints/obsidian/main.tsx:717-741`), `obsidian://memex-auth` callback, sidebar iframe of `/dashboard?host=obsidian` (`obsidian/hosted-dashboard.ts`, `sidebar-iframe-bridge.ts`), `memex` code-block result cards, pull-import rules (content types → vault folder, templates under `Memex Plugin/Templates`).
+Surfaces: web/extension search result cards → action menu "Copy" and "Edit copy template" (`search/ui/result-cards/index.tsx:2858`) → `ResultTemplateEditor` dialog ("Embed card" / "Custom Markdown", "Markdown result template", "Insert {{…}}", "Save template", "Cancel"); Obsidian Desktop plugin: commands "Toggle Memex Sidebar", "Login with Memex", "Paste Memex Callback URL", "Run Memex Pull Import" (`touchpoints/obsidian/main.tsx:717-741`), `obsidian://memex-auth` callback, sidebar iframe of `/dashboard?host=obsidian` (`obsidian/utils/hosted-dashboard.ts`, `sidebar-iframe-bridge.ts`), `memex` code-block result cards, pull-import rules (content types → vault folder, templates under `Memex Plugin/Templates`).
 Stability: stable (last changes: token callback hardening, object storage move).
 
 ### Workflow: edit-copy-template
@@ -200,7 +201,7 @@ Stability: stable (last changes: token callback hardening, object storage move).
 
 ---
 
-## social (client/src/features/social)
+## social (client)
 
 Surfaces: none of its own; `utils/social-link-display.ts` formats social profile links for `profile-card`.
 Stability: not-applicable (internal helper; behaviour shows through the profile card, covered in that area). Unit tests for username parsing per platform if wanted.
@@ -209,7 +210,7 @@ Stability: not-applicable (internal helper; behaviour shows through the profile 
 
 ## twitter (client/src/features/twitter)
 
-Surfaces: extension content script on `x.com` / `twitter.com` (`twitter/content-script/index.ts`): **no injected button**; it listens to X's own controls `[data-testid=like|bookmark|retweet|retweetConfirm|repostDropdownRepostBtn]` and saves the post with a special tag (Liked / Bookmarked / Retweeted) through `pageInteractions.saveTweetFromFeed` (`page-interactions/background/index.ts:1959`); shows the Memex save notification ("Error saving tweet (like): …" on failure); a network bridge collects tweet metadata from X's own responses (`content-script/network-bridge.ts`). Settings → Integrations → "X Integration" (`id="settings-x"`): switch "Toggle X Integration", per-type rows "Toggle Liked/Retweeted/Bookmarked" (`X_IN_FEED_SAVE_TYPES`), people rows (followers/following, behind X sync's flag), "Full sync + 50% cheaper" with own-key fields (API key, API key secret, access token, access token secret; saved on blur; "Delete credentials"). Timeline scroll anchor util keeps position in the in-page sidebar.
+Surfaces: extension content script on `x.com` / `twitter.com` (`twitter/content-script/index.ts`): **no injected button**; it listens to X's own controls `[data-testid=like|bookmark|retweet|retweetConfirm|repostDropdownRepostBtn]` and saves the post with a special tag (Liked / Bookmarked / Retweeted) through `pageInteractions.saveTweetFromFeed` (`PageInteractionsBackgroundLogic`); shows the Memex save notification ("Error saving tweet (like): …" on failure); a network bridge collects tweet metadata from X's own responses (`utils/network-bridge.ts`). Settings → Integrations → "X Integration" (`id="settings-x"`): switch "Toggle X Integration", per-type rows "Toggle Liked/Retweeted/Bookmarked" (`X_IN_FEED_SAVE_TYPES`), people rows (followers/following, behind X sync's flag), "Full sync + 50% cheaper" with own-key fields (API key, API key secret, access token, access token secret; saved on blur; "Delete credentials"). Timeline scroll anchor util keeps position in the in-page sidebar.
 Stability: stable client; X's DOM `data-testid`s change without notice.
 
 ### Workflow: x-integration-save-types-setting
@@ -419,7 +420,7 @@ Stability: stable (no behaviour changes in recent history).
 
 - Intent: user sees that a migration is running and can dismiss it.
 - Starting state: fixture inserts a `user_data_migration_runs` row with status `running` for the user (prerequisite).
-- Acceptance: banner visible; "Dismiss" hides it and it stays hidden after reload (stored in `user-data-migration/local-storage.ts`, browser storage); status `completed` → no banner.
+- Acceptance: banner visible; "Dismiss" hides it and it stays hidden after reload (stored in `utils/local-storage.ts`, browser storage); status `completed` → no banner.
 - Layer: black-box E2E (web). Localhost black-box: yes.
 - Priority: P2
 
@@ -434,150 +435,7 @@ Stability: stable (no behaviour changes in recent history).
 
 ## black-box-coverage.json fragment
 
-```json
-{
-  "features": {
-    "kindle-clippings": {
-      "workflows": {
-        "import-clippings-file": { "status": "planned" },
-        "filter-and-export-clippings": { "status": "planned" },
-        "resume-unsaved-import": { "status": "planned" }
-      }
-    },
-    "kindle-import": {
-      "workflows": {
-        "kindle-setup-without-extension": { "status": "planned" },
-        "kindle-sync-needs-attention": { "status": "planned" },
-        "kindle-first-sync": {
-          "status": "unstable",
-          "note": "Needs an Amazon sign-in; covered by parser replay and background integration tests, not black-box."
-        },
-        "kindle-sync-frequency-and-pause": {
-          "status": "unstable",
-          "note": "Runs on the Amazon Kindle Notebook page; background integration tests instead."
-        }
-      }
-    },
-    "substack-import": {
-      "status": "not-applicable",
-      "reason": "No user entry point: nothing sends START_SUBSTACK_IMPORT and startSubstackImportFlow has no caller."
-    },
-    "substack2markdown": {
-      "status": "not-applicable",
-      "reason": "Vendored third-party library used by substack-import."
-    },
-    "obsidian": {
-      "workflows": {
-        "edit-copy-template": { "status": "planned" },
-        "copy-result-with-template": { "status": "planned" },
-        "obsidian-plugin-sign-in-sidebar-and-pull-import": {
-          "status": "unstable",
-          "note": "Runs only inside Obsidian Desktop; plugin integration tests instead."
-        }
-      }
-    },
-    "social": {
-      "status": "not-applicable",
-      "reason": "Internal link-formatting helper; its output is covered through the profile card."
-    },
-    "twitter": {
-      "workflows": {
-        "x-integration-save-types-setting": { "status": "planned" },
-        "save-post-by-x-interaction": {
-          "status": "unstable",
-          "note": "Needs an X login and a social-provider key; UI Logic integration and adapter replay instead."
-        },
-        "x-own-developer-keys": {
-          "status": "unstable",
-          "note": "Validation calls X with real keys; backend entry tests with replayed X responses."
-        }
-      }
-    },
-    "twitter-bot": {
-      "workflows": {
-        "view-bot-dashboard-by-handle": { "status": "planned" },
-        "claim-bot-account": {
-          "status": "unstable",
-          "note": "Needs X OAuth identity."
-        },
-        "bot-replies-to-mention": {
-          "status": "unstable",
-          "note": "Server-only X webhook flow; backend entry tests with captured payloads."
-        }
-      }
-    },
-    "reddit": {
-      "workflows": {
-        "save-reddit-post-from-page": { "status": "planned" },
-        "save-reddit-post-via-native-save": {
-          "status": "unstable",
-          "note": "Needs a Reddit login."
-        }
-      }
-    },
-    "linkedin": {
-      "workflows": {
-        "save-linkedin-post-from-menu": {
-          "status": "unstable",
-          "note": "Post control menu exists only when signed in to LinkedIn; needs Memex Social API."
-        },
-        "tag-saved-linkedin-post": {
-          "status": "unstable",
-          "note": "Depends on save-linkedin-post-from-menu."
-        }
-      }
-    },
-    "instagram": {
-      "workflows": {
-        "instagram-save-types-setting": { "status": "planned" },
-        "save-instagram-post-by-interaction": {
-          "status": "unstable",
-          "note": "Needs an Instagram login and social provider; no real capture yet."
-        },
-        "instagram-video-controls": {
-          "status": "unstable",
-          "note": "Instagram login wall in headless browsers."
-        }
-      }
-    },
-    "facebook": {
-      "workflows": {
-        "facebook-reels-save-types-setting": { "status": "planned" },
-        "save-facebook-reel-by-interaction": {
-          "status": "unstable",
-          "note": "Needs a Facebook login and social provider; no real capture yet."
-        }
-      }
-    },
-    "tiktok": {
-      "workflows": {
-        "tiktok-save-types-setting": { "status": "planned" },
-        "save-tiktok-video-from-menu": {
-          "status": "unstable",
-          "note": "TikTok blocks headless browsers; content needs the social provider."
-        },
-        "save-tiktok-video-by-like-or-favourite": {
-          "status": "unstable",
-          "note": "Needs a TikTok login."
-        }
-      }
-    },
-    "user-data-migration": {
-      "workflows": {
-        "migration-progress-banner": { "status": "planned" },
-        "migrate-page-error-states": { "status": "planned" },
-        "migrate-v1-account": {
-          "status": "unstable",
-          "note": "Needs a real Memex V1 Firebase account; backend entry tests instead."
-        }
-      }
-    }
-  }
-}
-```
-
-`planned` is not a boilerplate status; the coordinator should translate it
-(drop until a scenario exists, or mark `unstable` with a note) before the check runs.
+Moved to [imports-and-social-black-box-fragment.md](./imports-and-social-black-box-fragment.md).
 
 ## Shared page objects and fixtures needed
 

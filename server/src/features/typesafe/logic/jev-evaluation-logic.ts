@@ -1,40 +1,29 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   OpenRouterDecisionTransportError,
   type OpenRouterBillingContext,
-  type OpenRouterServiceInterface,
 } from "~/features/open-router/types";
-import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type {
   TypeSafeEvaluateOptions,
-  TypeSafeEvaluation,
   TypeSafeQuestions,
-  TypeSafeServiceInterface,
 } from "../services/types";
 
-import { OPENROUTER_JEV_MODEL } from "../types";
+import {
+  OPENROUTER_JEV_MODEL,
+  type JevEvaluationLogicDeps,
+  type JevEvaluation,
+  type JevBillingEvaluator,
+} from "../types";
 
-export { OPENROUTER_JEV_MODEL } from "../types";
-
-export type JevEvaluation<Q extends TypeSafeQuestions> =
-  TypeSafeEvaluation<Q> & { source: "openrouter" | "typesafe" };
-
-export type JevBillingEvaluator = {
-  hasApiKey(): boolean;
-  evaluate<const Q extends TypeSafeQuestions>(
-    options: TypeSafeEvaluateOptions<Q>,
-  ): Effect.Effect<JevEvaluation<Q>, unknown>;
-};
-
-export class JevEvaluationLogic {
-  constructor(
-    private readonly deps: {
-      openRouter: OpenRouterServiceInterface;
-      typeSafe: TypeSafeServiceInterface;
-      backendSentry: BackendSentryServiceInterface;
-    },
-  ) {}
+export class JevEvaluationLogic extends Logic<
+  JevEvaluationLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: JevEvaluationLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   hasApiKey(): boolean {
     return this.deps.openRouter.hasApiKey() || this.deps.typeSafe.hasApiKey();

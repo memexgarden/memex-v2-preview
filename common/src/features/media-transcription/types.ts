@@ -42,7 +42,7 @@ export interface MediaTranscription {
 export type TranscriptionProgressStage =
   "downloading" | "transcribing" | "identifying-speakers";
 
-export interface MediaTranscriptionProgress {
+interface MediaTranscriptionProgress {
   stage: TranscriptionProgressStage;
   totalChunks: number | null;
   completedChunks: number;

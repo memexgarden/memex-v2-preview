@@ -1,44 +1,23 @@
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
-
-export interface RedditContentEntityRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-  user_id: string | null;
-}
-
-export interface SubredditContentEntityRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-}
-
-export interface RedditStorageInterface {
-  getRedditContentEntity(
-    entityId: string,
-  ): Promise<RedditContentEntityRow | null>;
-  getSubredditContentEntity(
-    entityId: string,
-  ): Promise<SubredditContentEntityRow | null>;
-  hasMediaAsset(assetPath: string): Promise<boolean>;
-  uploadMediaAsset(params: {
-    assetPath: string;
-    bytes: Uint8Array;
-    contentType: string;
-  }): Promise<void>;
-}
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type {
+  RedditContentEntityRow,
+  SubredditContentEntityRow,
+  RedditStorageInterface,
+} from "./types";
 
 export class RedditStorage implements RedditStorageInterface {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async getRedditContentEntity(
     entityId: string,
   ): Promise<RedditContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata, user_id")
       .eq("id", entityId)
@@ -54,7 +33,7 @@ export class RedditStorage implements RedditStorageInterface {
   async getSubredditContentEntity(
     entityId: string,
   ): Promise<SubredditContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata")
       .eq("id", entityId)
@@ -68,7 +47,7 @@ export class RedditStorage implements RedditStorageInterface {
   }
 
   async hasMediaAsset(assetPath: string): Promise<boolean> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: "images",
       path: `images/${assetPath}`,
     });
@@ -81,7 +60,7 @@ export class RedditStorage implements RedditStorageInterface {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: `images/${params.assetPath}`,
       body: params.bytes,

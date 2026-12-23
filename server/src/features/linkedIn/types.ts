@@ -4,10 +4,10 @@ import type {
   LinkedInProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 
-export const LINKEDIN_PUBLIC_POST_ERROR_CODE =
+const LINKEDIN_PUBLIC_POST_ERROR_CODE =
   "LINKEDIN_POST_NOT_PUBLIC_OR_UNSUPPORTED";
 
-export const LINKEDIN_PUBLIC_POST_ERROR_MESSAGE =
+const LINKEDIN_PUBLIC_POST_ERROR_MESSAGE =
   "This LinkedIn post is not public or could not be fetched while logged out.";
 
 export type LinkedInPublicPostFailureReason =
@@ -75,3 +75,60 @@ export interface LinkedInServiceInterface {
   fetchPublicCompany(url: string): Promise<LinkedInCompanyAcquisition>;
   fetchPublicPostHtml(url: string): Promise<string>;
 }
+
+export type EnrichLinkedInContentInput = {
+  entity_id?: string;
+  waitForEnrichment?: boolean;
+  skipMediaTranscription?: boolean;
+  processingRequestId?: string;
+};
+
+export type EnrichLinkedInProfileContentInput = {
+  entity_id?: string;
+  waitForEnrichment?: boolean;
+};
+
+export type LinkedInSaveDataOperations = {
+  getLinkedInCompanySaveData: (
+    inputUrl: string,
+    service: LinkedInServiceInterface,
+  ) => Promise<LinkedInCompanySaveData>;
+  getLinkedInPostSaveData: (
+    inputUrl: string,
+    service: LinkedInServiceInterface,
+  ) => Promise<LinkedInPostSaveData>;
+  getLinkedInProfileSaveData: (
+    inputUrl: string,
+    service: LinkedInServiceInterface,
+  ) => Promise<LinkedInProfileSaveData>;
+};
+
+export type LinkedInCompanySaveData = Partial<LinkedInCompanyContentEntity> & {
+  type: "linkedinCompany";
+  external_id: string;
+  title: string;
+  url: string;
+  canonical_url: string;
+};
+
+export interface LinkedInPostSaveData {
+  entity: LinkedInPostSaveEntity;
+  profile?: LinkedInProfileSaveEntity;
+  quotedPostUrl?: string;
+}
+
+export type LinkedInPostSaveEntity = Partial<LinkedInContentEntity> & {
+  type: "linkedin";
+  external_id: string;
+  text: string;
+};
+
+export type LinkedInProfileSaveEntity =
+  Partial<LinkedInProfileContentEntity> & {
+    type: "linkedinProfile";
+    external_id: string;
+    title: string;
+    author_name: string;
+  };
+
+export type LinkedInProfileSaveData = LinkedInProfileSaveEntity;

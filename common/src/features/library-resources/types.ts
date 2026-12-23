@@ -14,7 +14,7 @@ export type LibraryResourceSnapshot = {
   tagsIncluded?: boolean;
 };
 
-export type LibraryResourcesScopeInput =
+type LibraryResourcesScopeInput =
   { type: "currentUser" } | { type: "user"; userId: string };
 
 export type ListLibraryResourcesInput = {

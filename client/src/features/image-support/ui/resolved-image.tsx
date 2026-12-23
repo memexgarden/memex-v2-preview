@@ -1,7 +1,7 @@
 import { useContext, type ElementType, type ImgHTMLAttributes } from "react";
-import type { ExtDependencies } from "@/types";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
-import { isDirectUiSafeImageUrl } from "../allowed-remote-image-hosts";
+import type { ExtDependencies } from "@/features/core/live/types";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
+import { isDirectUiSafeImageUrl } from "../utils/allowed-remote-image-hosts";
 import { useResolvedImageCandidateWithBgModules } from "./use-resolved-image-candidate";
 
 type ResolvedImageBaseProps = {

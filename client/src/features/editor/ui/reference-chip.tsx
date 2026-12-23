@@ -1,37 +1,35 @@
-import { referencePopoutEvents } from "../reference-popout-events";
+import { referencePopoutEvents } from "../utils/reference-popout-events";
 import { useContext } from "react";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { ViewListItem } from "@app/common/features/views/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import {
   VIEW_REFERENCE_PREFIX,
   parsePrefixedReferenceId,
-} from "@app/common/features/annotations/util/memex-reference-ids";
+} from "@app/common/features/annotations/types";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/use-logic-state";
-import { getFaviconByUrl } from "@/utils/favicon";
+} from "@app/common/features/core/logic/use-logic-state";
+import { getFaviconByUrl } from "@/features/core/utils/favicon";
 import {
   UniversalResultCard,
   useResolvedImageCandidateWithBgModules,
-} from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/ui-capabilities";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { MemexEditorContext, MemexEditorRuntimeContext } from "./contexts";
 import { ReferenceChipLogic } from "./reference-chip-logic";
 import {
   createReferenceMediaNavigation,
   createReferenceNavigation,
 } from "./reference-navigation";
-import {
-  buildReferenceRuntimeFromDisplayData,
-  toStorageReference,
-} from "../reference-utils";
+import { buildReferenceRuntimeFromDisplayData } from "../utils/reference-utils";
+import { toStorageReference } from "../utils/reference-storage";
 import {
   resolveReferencePillEntity,
   useMemexContentEntityResolver,

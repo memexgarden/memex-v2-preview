@@ -4,13 +4,6 @@ import type {
   MobileContentScriptServiceInterface,
 } from "./types";
 
-export type {
-  MobileContentScriptCacheServiceInterface,
-  MobileContentScriptFetchResponse,
-  MobileContentScriptServiceDeps,
-  MobileContentScriptServiceInterface,
-} from "./types";
-
 export class MobileContentScriptService implements MobileContentScriptServiceInterface {
   constructor(private readonly deps: MobileContentScriptServiceDeps) {}
 

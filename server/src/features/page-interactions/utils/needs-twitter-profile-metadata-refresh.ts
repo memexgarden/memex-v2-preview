@@ -1,6 +1,6 @@
 import { type TwitterProfileContentEntity } from "./save-content-entity-shared";
 
-import { isNonEmptyString } from "./is-non-empty-string";
+import { isNonEmptyString } from "~/features/core/utils/is-non-empty-string";
 
 export function needsTwitterProfileMetadataRefresh(
   entity: Partial<TwitterProfileContentEntity> | null,

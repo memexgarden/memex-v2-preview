@@ -20,8 +20,9 @@ import {
   SIDEBAR_RUNTIME_DRAWER_CHUNK_NAME,
   SIDEBAR_RUNTIME_STAGE_BUNDLE_FILE_NAMES,
 } from "../../build-config/in-page-runtimes/sidebar-runtime-stages";
-import { clientDir } from "../../build-config/paths";
+import { clientDir, repoRoot } from "../../build-config/paths";
 import { getSharedIconRegistryAssetPaths } from "../../build-config/plugins/shared-public-files";
+import { createBackgroundLogicBundlesPlugin } from "../../build-config/plugins/background-logic-bundles";
 import { createClientConfig } from "../../build-config/preset";
 
 // The mobile app injects the sidebar runtime in two stages: a small core
@@ -179,6 +180,9 @@ export default defineConfig(async ({ mode, command }) => {
     ],
     pluginsAfterSsl: [
       createWatchBuildOptionsPlugin(),
+      // These runtimes run in web pages and the mobile app, never in the
+      // extension background worker.
+      createBackgroundLogicBundlesPlugin({ rootDir: repoRoot, target }),
       ...(isSidebarRuntime
         ? [
             createMobileChunkLoaderPlugin({
@@ -245,7 +249,7 @@ export default defineConfig(async ({ mode, command }) => {
   }
 
   // The sidebar runtime forwards its errors to the app, so its build drops
-  // the Sentry defaults (see `setup/database-client.ts`).
+  // the Sentry defaults (see `core/live/setup/database-client.ts`).
   config.define = {
     ...config.define,
     "import.meta.env.VITE_IS_SIDEBAR_RUNTIME": ctx.isSidebarRuntime,

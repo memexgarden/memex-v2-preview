@@ -1,8 +1,11 @@
 import {
   extractTwitterVideoTranscriptGroups,
   flattenTwitterVideoTranscriptText,
-} from "@app/common/features/twitter/utils/video-transcripts";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+} from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 
 // Rumble media holds standard `VideoMediaEntry` objects, which the shared
 // social video transcript helpers read regardless of platform.

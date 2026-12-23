@@ -1,38 +1,36 @@
 # Coverage plan: library, search and views
 
-Area owner: mapping subagent, Dec 2026 test round. Read-only map; no tests
-written here. Scope: the dashboard/library, search, saved views and shared
-views, bulk actions, keyboard navigation, empty states, pagination and the
-content-change feed.
+Area owner: mapping subagent, Dec 2026 test round. Read-only map, no tests.
+Scope: the dashboard/library, search, saved and shared views, bulk actions,
+keyboard navigation, empty states, pagination and the content-change feed.
 
 ## Ground rules this plan assumes
 
 - Black-box scenarios follow the boilerplate "Black box tests" rules: page
-  objects locate by role/label/text only, setup in `testing/e2e/fixtures.ts`
-  never performs the tested action, `resetApp` before each test.
-- Real data (binding, `e2e-testing.md`): library content is created
-  by saving **real public URLs through the real save pipeline** (recorded
-  fetch), never by inserting content rows. Expected titles come from the live page or
+  objects locate by role/label/text, fixtures never perform the tested action,
+  and `resetApp` runs before each test.
+- Real data (binding, `testing/e2e/AGENTS.md`): library content is created
+  by saving **real public URLs through the real save pipeline** (live fetch),
+  never by content rows. Expected titles come from the live page or
   from a capture with recorded provenance (URL + capture date) in
-  `fixtures.ts`. Text the test types as a user (view names, note text, tag
-  names, search terms) is user input, not source data.
+  `fixtures.ts`. Text that the test types (view names, note text, tag
+  names, search terms) is user input.
 - The older notes `testing/test-flows/05-views-and-content-filters.md` and
   `08-comprehensive-search.md` prescribe a **synthetic** corpus with exact ID
-  truth tables. That conflicts with the binding real-data rule for E2E. Their
-  truth-table matrices (tag match modes × types × time × view expressions,
-  ranking, session paging) move to **backend-entry tests over real saved
-  pages** (`server/src/features/search`, `server/src/features/views`), not
-  black-box E2E. Black-box covers one value per equivalence group.
+  truth tables, which conflicts with the real-data rule for E2E. Their
+  matrices (tag match modes × types × time × view expressions, ranking,
+  session paging) move to **backend-entry tests over real saved pages**
+  (`server/src/features/search`, `server/src/features/views`). Black-box E2E
+  covers one value per equivalence group.
 - Search results depend on asynchronous indexing (Qdrant + embeddings via
   OpenRouter, `server/src/features/search/logic/process-content-embeddings.ts`).
-  Scenarios must wait for an observable condition ("result card with the
-  title appears after re-running the search"), never a fixed delay.
+  Scenarios wait for an observable condition ("result card with the title
+  appears after a new search"), never a fixed delay.
 - Persisted assertions are action-scoped: use ids returned by the action or a
-  before/after probe through a fixture read helper (never `fetch()` in
-  scenarios).
+  before/after probe through a fixture read helper, never `fetch()`.
 
-Page size facts used below: search page size is 15
-(`DEFAULT_SEARCH_LIMIT`, `common/src/features/search/logic/constants.ts:3`);
+Page sizes: search pages hold 15
+(`DEFAULT_SEARCH_LIMIT` in `common`);
 domain filter options page at 50 (`search-container/logic.ts:2615`).
 
 ---
@@ -106,7 +104,7 @@ Stability: stable for library/search shell; unstable for mobile chrome
 - Steps: set grid view, a tag filter and a query; reload.
 - Acceptance: grid view, tag filter chip and query are restored; result set
   equals the pre-reload set. Persisted: page-local storage (browser-session
-  mutation → visible survival of reload is the proof per `e2e-testing.md` rule 5).
+  mutation → visible survival of reload is the proof per `testing/e2e/AGENTS.md` rule 6).
 - Cases: main path; "Clear filters" then reload → defaults restored.
 - Layer: black-box E2E (web)
 - Real data needed: saved real pages
@@ -416,7 +414,7 @@ visibility, never rank positions beyond "appears".
   "Move" in Memex = tagging/folders (views are rule-based), covered by add tag
   and the folder drop below.
 - Layer: black-box E2E (web); drag-rectangle → UI Logic integration
-  (`drag-selection-logic.ts`) unless the engine supports pointer drags.
+  (`SearchDragSelectionLogic`) unless the engine supports pointer drags.
 - Real data needed: real pages
 - Blockers: none
 - Priority: P0
@@ -680,13 +678,13 @@ mark not-applicable with that reason; recommended: not-applicable
 Internal "Show actions" menu button used by cards. Not-applicable: generic
 UI part; covered by search/card-actions.
 
-## contextual-actions (client/src/features/contextual-actions)
+## contextual-actions (client core/ui/components)
 
 Phone footer / tablet ribbon / contextual header used by sidebar, tag
 picker, content viewer, add-credits. Not-applicable: layout part; covered by
 the workflows of the screens that use it.
 
-## resource-picker (client/src/features/resource-picker)
+## resource-picker (client core/ui/components)
 
 Shared virtualised row list for tags, folders, views, domains (filter
 sidebar, tag picker, view list). Not-applicable as a feature: its user
@@ -732,7 +730,7 @@ Stability: unstable — the content-change subscription changed on
 ### Workflow: processing-status-updates
 
 - Intent: a freshly saved item updates from "processing" to ready.
-- Entry point(s): `subscribeToContentProcessingRealtime` (base-logic.ts:1661).
+- Entry point(s): `subscribeToContentProcessingRealtime`.
 - Acceptance: card leaves its processing state without reload.
 - Layer: black-box E2E (web) — add-content area may own.
 - Priority: P1

@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
 
 import { cn } from "@/features/core/ui/coss/lib/utils";
 

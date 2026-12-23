@@ -12,7 +12,7 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ReactNode } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { IconKeys } from "@/features/icons/types";
 import {
   Dialog,
@@ -22,22 +22,22 @@ import {
   DialogDescription,
   DialogPanel,
 } from "@/features/core/ui/coss/dialog";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { SupportedContentPills } from "@/features/core/ui/components/supported-content-pills";
 import {
   getSubscriptionLoginText,
   SubscriptionLogin,
-} from "@/features/ai-runtime/ui/subscription-login";
+} from "@/features/core/ui/subscription-login";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   AgentPluginSetupLogic,
-  type AgentPluginId,
-  type AgentPluginLaunchContext,
   type AgentPluginSetupLogicState,
 } from "./logic";
+import type { AgentPluginId, AgentPluginSetupProps } from "../../types";
+import type { ConnectProviderSubscription } from "@/features/ai-runtime/logic/types";
 import {
   BookmarkIcon,
   CheckIcon,
@@ -47,7 +47,7 @@ import {
   MessageSquareIcon,
   MonitorIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 const AGENT_PLUGIN_OPTIONS: Array<{
   id: AgentPluginId;
@@ -81,25 +81,6 @@ const AGENT_PLUGIN_LABELS: Record<AgentPluginId, string> = {
   grok: "Grok",
 };
 const TITLE_ID = "external-agent-connection-title";
-export interface AgentPluginSetupProps {
-  source: "onboarding" | "dashboard-ask";
-  entryAnimationDelayMs?: number;
-  allowSkipPluginSetup?: boolean;
-  initialTitle?: ReactNode;
-  initialSubtitle?: ReactNode;
-  initialAgentPlugin?: AgentPluginId;
-  initialAgentConnectionEstablished?: boolean;
-  useExternalAppSetupForGrok?: boolean;
-  /** The host shows the setup in a phone bottom sheet; nested overlays open as sheets too. */
-  isMobile?: boolean;
-  /** Only the AI subscription sign-in, without the agent plugin (MCP) steps. */
-  subscriptionOnly?: boolean;
-  onConnected?: (
-    agentPlugin: AgentPluginId,
-    launchContext?: AgentPluginLaunchContext,
-  ) => void;
-  onClose?: () => void;
-}
 type AgentPluginSetupViewProps = {
   logic: AgentPluginSetupLogic;
   state: AgentPluginSetupLogicState;
@@ -123,7 +104,10 @@ export function AgentPluginSetup({
   subscriptionOnly = false,
   onConnected,
   onClose,
-}: AgentPluginSetupProps) {
+  connectProviderSubscription,
+}: AgentPluginSetupProps & {
+  connectProviderSubscription: ConnectProviderSubscription;
+}) {
   const context = useUIContext() as ExtUIContextType;
   const logicInputs1 = {
     context,
@@ -136,7 +120,7 @@ export function AgentPluginSetup({
   };
   const { logic, state } = useLogic({
     LogicClass: AgentPluginSetupLogic,
-    deps: {},
+    deps: { connectProviderSubscription },
     inputs: logicInputs1,
   });
   if (source === "dashboard-ask") {

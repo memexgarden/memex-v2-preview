@@ -7,23 +7,34 @@ import type {
 import type {
   ChatgptLoginServiceInterface,
   ChatgptLoginStatus,
-} from "@/features/auth/services/chatgpt-login-types";
-import type {
   ClaudeLoginServiceInterface,
   ClaudeLoginStatus,
-} from "@/features/auth/services/claude-login-types";
-import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
-} from "@/features/auth/services/grok-login-types";
-import type {
-  AuthPageMode,
-  AuthOAuthMode,
-  AuthMigrationState,
-  AuthPreflightStage,
-  MobileOAuthBridge,
-  AuthSuccessPayload,
-} from "./logic";
+} from "@/features/auth/services/types";
+import type { UserDoc } from "@app/common/features/users/types";
+
+type AuthMode = "login" | "signup" | "forgot-password";
+type AuthRecoveryMode = "recovery";
+/** A self-hosted instance without an admin account creates that account first. */
+type AuthCreateAdminMode = "create-admin";
+export type AuthPageMode = AuthMode | AuthRecoveryMode | AuthCreateAdminMode;
+export type AuthOAuthMode = "redirect" | "mobile-bridge";
+type AuthMigrationState = "idle" | "migrating" | "complete" | "error";
+type AuthPreflightStage =
+  | "checking-auth"
+  | "syncing-extension"
+  | "completing-existing-session"
+  | "ready";
+
+interface MobileOAuthBridge {
+  requestOAuth(providerId: OAuthProviderId): Promise<AuthSuccessPayload | void>;
+}
+
+export interface AuthSuccessPayload {
+  isNewUser?: boolean;
+  user?: UserDoc | null;
+}
 
 export interface AuthPageLogicState {
   mode: AuthPageMode;
@@ -59,7 +70,13 @@ export interface AuthPageLogicState {
   grokPairing: GrokLoginStatus | null;
 }
 
-export interface AuthPreflightHooks {
+/** The login run of one provider. A new operation number ends the run before it. */
+export interface SubscriptionLoginRun {
+  operation: number;
+  pollTimer?: ReturnType<typeof setTimeout>;
+}
+
+interface AuthPreflightHooks {
   hasInstalledExtension?: boolean;
   waitForExtensionSyncIfInstalled?: () => Promise<void>;
   subscribeMigrationState?: (

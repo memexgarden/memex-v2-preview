@@ -1,8 +1,8 @@
 import {
   SocialMediaPreviewGrid,
   type SocialMediaPreviewItem,
-} from "../result-cards/utils/top-level-helpers";
-import { ExtUIContextType } from "@/ui-scripts/types";
+} from "../result-cards/utils/social-media-preview-grid";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -10,7 +10,7 @@ import {
   getInstagramCarouselView,
   InstagramCarouselLogic,
 } from "./instagram-carousel-logic";
-import { ChevronLeftIcon, ChevronRightIcon } from "@/features/icons";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/features/icons/ui";
 
 export const InstagramMediaCarousel = ({
   bgModules,

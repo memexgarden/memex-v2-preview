@@ -188,7 +188,7 @@ for (const [index, suite] of runs.entries()) {
   );
 }
 
-// docs/agents/e2e-testing.md, "Isolation": the command tears down what it started.
+// Rule 5 of testing/e2e/AGENTS.md: the command tears down what it started.
 // `down` keeps the data, so the next run starts it again in ~15 s.
 if (process.env.E2E_EXTENSION_KEEP_BACKEND !== "1") {
   exitCode ||= await run("node", [

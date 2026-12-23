@@ -8,13 +8,13 @@ const LINKED_SESSION_KEY = "memex-auth-extension-link-session-v1";
  * restart does not undo a sign-out on the other side.
  */
 export class AuthExtensionSessionLinkStorage {
-  constructor(private readonly storage: BrowserStorageArea) {}
+  constructor(private readonly deps: { storage: BrowserStorageArea }) {}
   async getLinkedSessionId(): Promise<string | null> {
-    const values = await this.storage.get(LINKED_SESSION_KEY);
+    const values = await this.deps.storage.get(LINKED_SESSION_KEY);
     const value: unknown = values[LINKED_SESSION_KEY];
     return typeof value === "string" ? value : null;
   }
   setLinkedSessionId(sessionId: string): Promise<void> {
-    return this.storage.set({ [LINKED_SESSION_KEY]: sessionId });
+    return this.deps.storage.set({ [LINKED_SESSION_KEY]: sessionId });
   }
 }

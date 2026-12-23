@@ -32,11 +32,8 @@ const DEFAULT_IGNORED_FEATURES = new Set([
 // - bridge-protocol.ts reads MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT from
 //   common/src/features/mobile-browser/types.ts (already covered by
 //   MOBILE_APP_BUNDLE_PATHSPECS via common/src/**).
-// - mobile-bottom-sheet/lazy.ts is a desktop-only lazy portal wrapper not
-//   imported by mobile-saved-page-main.tsx.
 const DEFAULT_ALLOWED_IMPORTS = new Set([
-  "common/src/features/mobile-saved-page/bridge-protocol.ts->common/src/features/mobile-browser",
-  "client/src/features/mobile-bottom-sheet/lazy.ts->client/src/features/global-ui-state",
+  "common/src/features/mobile-saved-page/utils/bridge-protocol.ts->common/src/features/mobile-browser",
 ]);
 
 function tokenize(source) {

@@ -1,4 +1,4 @@
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   EnqueueSaveRequestParams,
   QueuedSaveRequest,
@@ -13,7 +13,9 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
   private version = 1;
   private db: IDBDatabase | null = null;
 
-  constructor(private readonly getIndexedDB: () => IDBFactory | undefined) {}
+  constructor(
+    private readonly deps: { getIndexedDB: () => IDBFactory | undefined },
+  ) {}
 
   private isIndexedDBUnavailableError(error: unknown): boolean {
     return (
@@ -26,7 +28,7 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
       return this.db;
     }
 
-    const indexedDB = this.getIndexedDB();
+    const indexedDB = this.deps.getIndexedDB();
     if (!indexedDB) {
       throw new Error(INDEXED_DB_UNAVAILABLE_ERROR);
     }

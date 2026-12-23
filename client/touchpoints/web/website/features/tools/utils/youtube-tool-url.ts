@@ -1,7 +1,7 @@
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { getPreservedMobileViewerSearch } from "@/utils/open-in-viewer";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { getPreservedMobileViewerSearch } from "@/features/core/utils/open-in-viewer";
 import type { YoutubeToolMode } from "../types";
-import { buildSharedExternalUrlPath } from "@app/common/features/sharing/shared-link-url";
+import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
 
 function extractYoutubeToolVideoId(url: string): string | null {
   const sharedParserVideoId = extractYoutubeIdFromUrl(url);

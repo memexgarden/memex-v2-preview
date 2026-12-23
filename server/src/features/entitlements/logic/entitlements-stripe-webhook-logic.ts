@@ -1,22 +1,23 @@
-import type { StripeCreditPackCharge } from "../services";
+import type { StripeCreditPackCharge } from "../services/types";
 import {
   getBillingPlanIncludedUsageBalanceMicros,
-  isCreditPackPlanId,
   isLifetimeBillingPlan,
   LEGACY_LIFETIME_BILLING_PLAN_ID,
-} from "@app/common/features/entitlements/plan-catalog";
-import { creditsToUsageMicros } from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
+import { creditsToUsageMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   resolveBillingPlanByPriceId,
   SAVED_CARD_PAYMENT_SOURCE,
-  type StripePriceIds,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 import type {
   ModelCreditStripeEventResult,
   StripeWebhookResource,
+  StripePriceIds,
+  StripeWebhookEvent,
 } from "../types";
 import { calculateCreditReversalMicros } from "../utils/calculate-credit-reversal-micros";
 
@@ -24,12 +25,6 @@ const STRIPE_CREDIT_PACK_DISPUTE_EVENT_TYPES = new Set([
   "charge.dispute.created",
   "charge.dispute.closed",
 ]);
-
-export interface StripeWebhookEvent {
-  id?: string;
-  type?: string;
-  data?: { object?: StripeWebhookResource };
-}
 
 function resolveCreditPackPaymentContext(
   charge: StripeCreditPackCharge | null,

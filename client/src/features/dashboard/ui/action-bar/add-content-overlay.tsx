@@ -12,22 +12,22 @@ import {
 } from "@/features/core/ui/coss/card";
 import { CardTitle } from "@/features/core/ui/coss/card";
 import { Button } from "@/features/core/ui/coss/button";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { SupportedContentIcons } from "@/features/core/ui/components/supported-content-pills";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import { TagPicker } from "@/features/tag-picker/ui";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { AddContentTagSelectorLogic } from "./add-content-tag-selector-logic";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
 import { DashboardAddContentPanelLogic } from "./dashboard-add-content-panel-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { PlusIcon, XIcon } from "@/features/icons";
+import { PlusIcon, XIcon } from "@/features/icons/ui";
 
 const ADD_CONTENT_DESKTOP_SAVE_TARGETS: Array<{
   label: string;

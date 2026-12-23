@@ -1,6 +1,9 @@
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
-import type { ExtDependencies } from "@/types";
-import type { SearchLogicState, SearchResultGridNavigationItem } from "./logic";
+import type { ExtDependencies } from "@/features/core/live/types";
+import type {
+  SearchLogicState,
+  SearchResultGridNavigationItem,
+} from "./search-logic-types";
 import type { GridCardPosition } from "./grid-rearrange-animator";
 import type { SearchResultsPaneViewLogic } from "./search-results-pane-view-logic";
 import type { SearchResultsNavigationScrollRequest } from "./search-component-inner-view-logic";
@@ -10,7 +13,7 @@ import type {
   SearchResultsListItem,
   SearchResultsVirtualItem,
   SearchResultsVirtualResultItem,
-} from "./index";
+} from "./search-result-types";
 
 export function observeVirtualItemHeightOnce(
   paneLogic: SearchResultsPaneViewLogic,

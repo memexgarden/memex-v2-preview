@@ -14,26 +14,26 @@ import {
   PricingTableLogicDependencies,
   type HostedBillingPeriod,
 } from "./pricing-table-logic";
-import type {
-  AvailablePlan,
-  AvailablePlansOutput,
-  BillingPlanId,
+import {
+  type AvailablePlan,
+  type AvailablePlansOutput,
+  type BillingPlanId,
+  CREDIT_PACK_PLAN_IDS,
 } from "@app/common/features/entitlements/types";
 import {
-  CREDIT_PACK_PLAN_IDS,
   getAvailablePlans,
   LIFETIME_BILLING_PLAN_ID,
   PRO_MONTHLY_BILLING_PLAN_ID,
   PRO_YEARLY_BILLING_PLAN_ID,
   resolveBillingPlanCatalogEntry,
   SELF_HOST_PREORDER_PLAN_ID,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import {
-  NEW_USER_TRIAL_USAGE_BALANCE_MICROS,
   PDF_PAGES_PER_BILLING_BLOCK,
   USAGE_LIST_PRICE_MICROS,
-} from "@app/common/features/entitlements/constants";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/content-save-prices";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import {
   ToggleGroup,
   ToggleGroupItem,

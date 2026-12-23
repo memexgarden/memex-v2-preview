@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export interface DashboardSettingsOverlayBodyInputs {
   searchQuery: string | undefined;
@@ -53,7 +53,9 @@ export class DashboardSettingsOverlayBodyLogic extends Logic<
     if (settings != null || settingsLoadState !== "pristine") {
       return;
     }
+    const signal = this.signal;
     this.deps.settingsLogic.loadSettings().catch((error: unknown) => {
+      if (signal.aborted) return;
       this.deps.services.logger.error(
         "Failed to load settings for the overlay",
         { error },

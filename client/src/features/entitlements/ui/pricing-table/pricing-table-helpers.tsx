@@ -1,9 +1,9 @@
 import type { FC, ReactNode } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { AvailablePlan } from "@app/common/features/entitlements/types";
 import type { IconKeys } from "@/features/icons/types";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CheckIcon } from "@/features/icons";
+import { CheckIcon } from "@/features/icons/ui";
 
 export type MeteredService = {
   icon: IconKeys;

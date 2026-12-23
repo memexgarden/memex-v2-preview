@@ -1,7 +1,7 @@
 import { fail, git } from "../template-files.ts";
 
 export const isCoreInstruction = (file: string): boolean =>
-  /^(?:AGENTS\.md$|\.agents\/(?:core|memex|skills)(?:\/|$)|\.claude\/(?:skills|rules)(?:\/|$)|docs\/for-agents-internal\/[^/]+\/AGENTS\.md$)/i.test(
+  /^(?:AGENTS\.md$|\.agents\/(?:core|skills)(?:\/|$)|\.claude\/(?:skills|rules)(?:\/|$)|docs\/for-agents-internal\/[^/]+\/AGENTS\.md$)/i.test(
     file,
   );
 

@@ -5,7 +5,7 @@ import type {
   BootPrefetchServiceInterface,
 } from "./types";
 
-export const BOOT_PREFETCH_ENTRY_TTL_MS = 60_000;
+const BOOT_PREFETCH_ENTRY_TTL_MS = 60_000;
 
 type BootPrefetchOutcome =
   | { status: "pending" }
@@ -33,7 +33,7 @@ export interface Deps {
  * a stream (a non-string body or a Request with a body) or that has no
  * absolute URL; such a request never matches a boot request.
  */
-export function getBootPrefetchRequestKey(
+function getBootPrefetchRequestKey(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): string | null {

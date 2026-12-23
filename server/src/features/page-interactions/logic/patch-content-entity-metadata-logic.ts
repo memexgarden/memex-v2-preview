@@ -1,20 +1,26 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PatchContentEntityMetadataInput,
   PatchContentEntityMetadataOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type { BackendStorageModules } from "~/storage/types";
+} from "@app/common/features/page-interactions/handlers/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import type { BackendStorageModules } from "~/features/core/types";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export class PatchContentEntityMetadataLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractions">;
-    },
-  ) {}
+type PatchContentEntityMetadataLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractions">;
+};
+
+export class PatchContentEntityMetadataLogic extends Logic<
+  PatchContentEntityMetadataLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PatchContentEntityMetadataLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: PatchContentEntityMetadataInput;

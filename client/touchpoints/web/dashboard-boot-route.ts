@@ -1,5 +1,5 @@
-import { DASHBOARD_PATH } from "@/features/app-entry-points/paths";
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/ui/mobile-oauth-bridge";
+import { DASHBOARD_PATH } from "@/features/app-entry-points/utils/paths";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
 
 // Query parameters of flows that set up their own session, share payload, or
 // scope: auth callbacks and relays, Obsidian and MCP hosts, demos, shared

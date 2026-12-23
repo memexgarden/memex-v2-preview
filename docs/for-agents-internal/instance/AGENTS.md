@@ -22,7 +22,7 @@ copy of Memex that its owner changes, usually with agents. Memex itself has no
    cannot both hold, halt the sync for the owner. Only the owner runs
    `memex:sync decide` and `memex:sync skip`, in a terminal.
 4. Never edit a migration that already ran; add a new one.
-5. The gate of every other guide holds, as it does for Memex.
+5. Every other gate of the root `AGENTS.md` holds, as it does for Memex.
 
 ## Instruction ownership
 

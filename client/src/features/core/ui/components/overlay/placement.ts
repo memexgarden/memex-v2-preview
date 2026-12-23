@@ -11,7 +11,6 @@ export type Placement =
   | "right"
   | "right-start"
   | "right-end";
-export type OverlayPlacement = Placement;
 export type Strategy = "fixed" | "absolute";
 
 export function getOverlayPosition(placement: Placement) {

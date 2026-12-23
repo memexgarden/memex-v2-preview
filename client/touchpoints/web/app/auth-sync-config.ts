@@ -1,5 +1,5 @@
 import { isForcedMobileDashboard } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 
 interface Params {
   search: string;

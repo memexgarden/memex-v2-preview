@@ -1,4 +1,4 @@
-import type { YouTubeInjectionLogicDeps } from "./youtube-injection-logic";
+import type { YouTubeInjectionLogicDeps } from "./youtube-injection-types";
 
 const FALLBACK_RUNTIME_VERSION = "test";
 export function getCurrentRuntimeVersion(

@@ -7,17 +7,13 @@ import {
   type ReactNode,
 } from "react";
 
-import { applyThemeModeToTarget } from "../mode";
+import { applyThemeModeToTarget } from "../utils/mode";
 
 import type { ThemeStateContextType, ThemeProviderProps } from "../types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { IconsContext } from "@/features/core/ui/icons-context";
 import { ThemeProviderLogic } from "./logic";
-const ThemeStateContext = createContext<ThemeStateContextType | undefined>(
-  undefined,
-);
-const ThemeContext = ThemeStateContext;
 const ThemeLogicContext = createContext<
   | {
       logic: ThemeProviderLogic;
@@ -58,7 +54,6 @@ export const ThemeProvider: FC<
     </ThemeLogicContext.Provider>
   );
 };
-export { ThemeContext, ThemeStateContext };
 export function useThemeState(): ThemeStateContextType {
   const context = useContext(ThemeLogicContext);
   if (context == null)

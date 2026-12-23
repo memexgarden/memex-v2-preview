@@ -1,9 +1,9 @@
-import type { ChatMessageEntity } from "@app/common/features/page-interactions/types";
 import {
   getChatMessageText,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
-import { joinNonEmptyParts, toTrimmedString } from "./scalar";
+  type ChatMessageEntity,
+} from "@app/common/features/ai-chat/types";
+import { toTrimmedString } from "~/features/core/utils/scalar-text";
 
 export function extractChatThreadFtsText(row: Record<string, unknown>): string {
   return toTrimmedString(row.title);

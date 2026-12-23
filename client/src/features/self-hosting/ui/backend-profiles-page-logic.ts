@@ -1,16 +1,16 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type {
   MemexBackendProfileStore,
   MemexStoredCompatibility,
-} from "@/features/self-hosting/profiles";
+} from "@/features/self-hosting/utils/profiles";
 import {
   MEMEX_BACKEND_PROFILE_COMMAND,
   type MemexBackendProfileCommand,
-} from "../extension/backend-profiles";
-import type { MemexServerUpdatePageStatus } from "../extension/server-update";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "../utils/backend-profile-command";
+import type { MemexServerUpdatePageStatus } from "../utils/extension/server-update";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 const SERVER_UPDATE_POLL_MS = 3_000;
 

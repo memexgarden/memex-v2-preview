@@ -1,9 +1,9 @@
 import type {
   UploadUserBannerInput,
   UploadUserBannerOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { BackendStorageModules } from "../../core/types";
 import { UserBannerPlugin } from "./user-banner-plugin";
 
 type UploadUserBannerDeps = {

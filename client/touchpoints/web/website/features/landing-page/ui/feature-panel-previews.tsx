@@ -18,7 +18,7 @@ import {
   lazyFeaturePanelDeferredContent,
   useDeferredFeaturePreview,
 } from "./deferred-feature-preview";
-import { createLazyUIModule } from "@/ui-scripts/lazy-ui-modules";
+import { createLazyUIModule } from "@/features/core/live/ui/lazy-ui-modules";
 import { SAVE_FEATURE_PREVIEW_IMAGE_URL } from "./preview-image-urls";
 
 export { IntegrationTypingPreview } from "./integration-typing-preview";

@@ -1,9 +1,7 @@
-import { splitLatexSegments } from "@/utils/latex-segments";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
-import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/top-level-helpers";
+import { splitLatexSegments } from "@/features/search/utils/latex-segments";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
+import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/result-card-match-snippets";
 import { describeClampedMarkdownTextBody } from "../result-cards/utils/markdown-text-body-layout";
 import { describeSnippetTextBody } from "../result-cards/utils/snippet-text-body-layout";
 import {

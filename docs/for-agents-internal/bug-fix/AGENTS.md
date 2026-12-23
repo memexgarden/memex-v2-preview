@@ -22,8 +22,7 @@
   [Writing code, Error capture](../writing-code.mdx#error-capture).
 - The bug is in a layer boundary (Logic, Service, Storage, background module):
   [Architecture](../../agents/code-architecture.md).
-- The bug is in UI or UI Logic: the gates of the
-  [UI](../ui-components/AGENTS.md#gate) and
-  [frontend logic](../frontend-logic/AGENTS.md#gate) guides apply to the fix.
+- The bug is in UI or UI Logic: the UI and frontend logic gates in the root
+  `AGENTS.md` apply to the fix.
 - Production data or the database is involved: [Database](../../agents/database.md)
   before any command.

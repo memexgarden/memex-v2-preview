@@ -1,0 +1,526 @@
+import type {
+  PageContentRetrieval,
+  FetchedPublicUrlContent,
+  EnrichContentOperations,
+} from "../types";
+import type {
+  PageInteractionsRuntimeWorkflow,
+  TranscribeSavedContentMedia,
+} from "../../core/handlers/page-interactions-workflow-types";
+import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
+import type {
+  SaveContentInput,
+  SaveContentOutput,
+  SaveContentUrlInput,
+  SaveContentUrlOutput,
+  SaveContentItemInput,
+  SaveContentBatchInput,
+  SaveContentBatchOutput,
+  SaveContentReceiptOutput,
+  ProcessQueuedSaveContentBulkImportItemInput,
+  ProcessQueuedSaveContentBulkImportItemOutput,
+  RetryFailedSaveContentProcessingRequestInput,
+  DeleteContentEntityInput,
+  DeleteContentEntityOutput,
+  GetContentEntitiesInput,
+  GetContentEntitiesOutput,
+  GetContentReferencesInput,
+  GetContentReferencesOutput,
+  GetPdfSearchSnippetsInput,
+  GetPdfSearchSnippetsOutput,
+  GetPdfViewerSourceInput,
+  GetPdfViewerSourceOutput,
+  PatchContentEntityMetadataInput,
+  PatchContentEntityMetadataOutput,
+  PreparePdfSourceUploadInput,
+  PreparePdfSourceUploadOutput,
+  SaveContentProvider,
+  PrefetchedXPost,
+  SaveContentByUrlInput,
+  SaveContentByUrlOutput,
+  SaveUserLibraryEntryInput,
+  SaveUserLibraryEntryOutput,
+  SetAnnotationPrivateInput,
+  SetAnnotationPrivateOutput,
+} from "@app/common/features/page-interactions/handlers/types";
+import type {
+  TagEntity,
+  ContentEntity,
+} from "@app/common/features/page-interactions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { PageInteractionsServiceInterface } from "../services/types";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
+
+export type UrlSaveOperations = {
+  retrievePage: PageContentRetrieval["retrieve"];
+  buildSavePayloadFromUrlInput: PageInteractionsRuntimeWorkflow["urlSave"]["buildSavePayloadFromUrlInput"];
+  patchProcessingResult: (
+    input: Omit<
+      Parameters<ContentProcessingWorkflow["patchContentProcessingResult"]>[0],
+      "deps"
+    >,
+  ) => ReturnType<ContentProcessingWorkflow["patchContentProcessingResult"]>;
+  readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
+  save: (input: SaveContentInputInternal) => Promise<CoreSaveContentOutput>;
+};
+
+export type SaveContentInputInternal = SaveContentInput & {
+  relatedContentIds?: string[];
+  skipFetchHydration?: boolean;
+  requireSharedWebPage?: boolean;
+  tags?: string[];
+  tag_ids?: TagEntity["id"][];
+  linkedInQuoteAncestorUrls?: string[];
+};
+
+export type CoreSaveContentOutput = SaveContentOutput & {
+  tags?: TagEntity[];
+};
+
+export type SaveContentWorkflowPorts = {
+  saveContentEntity: SaveContentEntityOperation;
+  saveContentEntityWithProcessingRequest: SaveContentEntityWithProcessingRequestOperation;
+  fetchPublicUrlContent: FetchPublicUrlContentOperation;
+  fetchPublicWebPageContent: FetchPublicWebPageContentOperation;
+};
+
+export type SaveContentEntityOperation = {
+  (
+    payload: SaveContentUrlInput,
+    deps: FunctionHandlerDeps,
+    options?: { source?: string },
+  ): Promise<SaveContentUrlOutput>;
+  (
+    payload: SaveContentInputInternal,
+    deps: FunctionHandlerDeps,
+    options?: { source?: string },
+  ): Promise<SaveContentOutput>;
+};
+
+export type SaveContentEntityWithProcessingRequestOperation = (params: {
+  payload: SaveContentItemInput;
+  deps: FunctionHandlerDeps;
+  processingRequestId: string;
+}) => Promise<SaveContentOutput | SaveContentUrlOutput>;
+
+export type FetchPublicUrlContentOperation = (params: {
+  url: string;
+  service: PageInteractionsServiceInterface;
+  logger: LoggerServiceInterface;
+  ignoreConfiguredPrivateHosts?: boolean;
+}) => Promise<FetchedPublicUrlContent>;
+
+export type FetchPublicWebPageContentOperation = (params: {
+  url: string;
+  service: PageInteractionsServiceInterface;
+  logger: LoggerServiceInterface;
+}) => Promise<{
+  html: string;
+  title?: string;
+  description?: string;
+  image_url?: string;
+  published_at?: number;
+}>;
+
+export type SaveContentOperations = {
+  saveContentBatch: (params: {
+    payload: SaveContentBatchInput;
+    deps: FunctionHandlerDeps;
+  }) => Promise<SaveContentBatchOutput>;
+  saveContentEntity: {
+    (
+      payload: SaveContentUrlInput,
+      deps: FunctionHandlerDeps,
+      options?: SaveContentEntityOptions,
+    ): Promise<SaveContentUrlOutput>;
+    (
+      payload: SaveContentInputInternal,
+      deps: FunctionHandlerDeps,
+      options?: SaveContentEntityOptions,
+    ): Promise<SaveContentOutput>;
+  };
+  saveContentEntityFunction: {
+    (
+      payload: SaveContentItemInput & { responseMode: "receipt" },
+      deps: FunctionHandlerDeps,
+    ): Promise<SaveContentReceiptOutput>;
+    (
+      payload: SaveContentUrlInput,
+      deps: FunctionHandlerDeps,
+    ): Promise<SaveContentUrlOutput>;
+    (
+      payload: SaveContentInput,
+      deps: FunctionHandlerDeps,
+    ): Promise<SaveContentOutput>;
+    (
+      payload: ProcessQueuedSaveContentBulkImportItemInput,
+      deps: FunctionHandlerDeps,
+    ): Promise<ProcessQueuedSaveContentBulkImportItemOutput>;
+    (
+      payload: SaveContentBatchInput,
+      deps: FunctionHandlerDeps,
+    ): Promise<SaveContentBatchOutput>;
+    (
+      payload: RetryFailedSaveContentProcessingRequestInput,
+      deps: FunctionHandlerDeps,
+    ): Promise<SaveContentOutput>;
+  };
+};
+
+export type SaveContentEntityOptions = {
+  source?: string;
+};
+
+export interface AnnotationSaveLogicInterface {
+  saveAnnotationContentEntity(params: {
+    payload: SaveContentInputInternal;
+    userId: string | null;
+    processingRequestId?: string;
+    saveContentEntity: Parameters<
+      AnnotationSaveOperations["resolveReferences"]
+    >[0]["saveContentEntity"];
+    operations: AnnotationSaveOperations;
+  }): Promise<SaveContentOutput>;
+}
+
+export type AnnotationSaveOperations = {
+  resolveReferences: PageInteractionsRuntimeWorkflow["resolveUnsavedReferencesForSave"];
+  completeStage: WithoutHandlerDeps<
+    ContentProcessingWorkflow["markContentProcessingStageCompleted"]
+  >;
+  completePipeline: WithoutHandlerDeps<
+    ContentProcessingWorkflow["markContentProcessingPipelineCompleted"]
+  >;
+  waitForStage: WithoutHandlerDeps<
+    ContentProcessingWorkflow["waitForContentProcessingStage"]
+  >;
+  invokeEnrichment: WithoutHandlerDeps<
+    EnrichContentOperations["invokeEnrichContentFunction"]
+  >;
+  scheduleEnrichment: WithoutHandlerDeps<
+    PageInteractionsRuntimeWorkflow["scheduleEnrichContentInvocation"]
+  >;
+};
+
+export type WithoutHandlerDeps<Operation extends (input: never) => unknown> = (
+  input: Omit<Parameters<Operation>[0], "deps">,
+) => ReturnType<Operation>;
+
+export interface DeleteContentEntityLogicInterface {
+  execute(params: {
+    input: DeleteContentEntityInput;
+    userId: string | null;
+  }): Promise<DeleteContentEntityOutput>;
+}
+
+export interface FetchPdfProxyLogicInterface {
+  execute(input: {
+    sourceUrl: URL;
+    rangeHeader: string | null;
+  }): Promise<{ response: Response; sourceUrl: URL }>;
+}
+
+export interface GetContentEntitiesLogicInterface {
+  execute(params: {
+    input: GetContentEntitiesInput;
+    userId: string | null;
+  }): Promise<GetContentEntitiesOutput>;
+}
+
+export interface GetContentReferencesLogicInterface {
+  getReferences(params: {
+    input: GetContentReferencesInput;
+    userId: string | null;
+  }): Promise<GetContentReferencesOutput>;
+  getReferencedContent(params: {
+    input: GetContentReferencesInput;
+    userId: string | null;
+  }): Promise<GetContentReferencesOutput>;
+}
+
+export interface GetPdfSearchSnippetsLogicInterface {
+  execute(params: {
+    input: GetPdfSearchSnippetsInput;
+    userId: string | null;
+  }): Promise<GetPdfSearchSnippetsOutput>;
+}
+
+export interface GetPdfViewerSourceLogicInterface {
+  execute(params: PdfViewerSourceOperation): Promise<GetPdfViewerSourceOutput>;
+}
+
+export type PdfViewerSourceOperation = {
+  input: GetPdfViewerSourceInput;
+  userId: string | null;
+  resolvePublicSharedAccessContext: (
+    publicToken: string,
+  ) => ReturnType<
+    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContext"]
+  >;
+  isContentIdWithinSharedLibraryEntryReadScope: (
+    input: Omit<
+      Parameters<
+        FunctionHandlerDeps["sharingAccessWorkflow"]["isContentIdWithinSharedLibraryEntryReadScope"]
+      >[0],
+      "deps"
+    >,
+  ) => Promise<boolean>;
+  getPublicStorageUrl: (signedUrl: string) => string | null;
+};
+
+export interface MemexV1WebHtmlFallbackLogicInterface {
+  readForFailedFetch(params: {
+    userId: string | null;
+    processingRequestId?: string;
+    url: string;
+    error: unknown;
+  }): Promise<{ html: string; sourceId: string; fetchError: string } | null>;
+}
+
+export interface PatchContentEntityMetadataLogicInterface {
+  execute(params: {
+    input: PatchContentEntityMetadataInput;
+    userId: string | null;
+    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+  }): Promise<PatchContentEntityMetadataOutput>;
+}
+
+export interface PdfSaveLogicInterface {
+  normalizeSelectorExternalId(
+    entity: Partial<ContentEntity>,
+  ): Promise<Partial<ContentEntity>>;
+  uploadInlineSource(params: {
+    userId: string;
+    pdfSource?: SaveContentInput["pdfSource"];
+  }): Promise<SaveContentInput["pdfSourceStorage"] | undefined>;
+}
+
+export interface PreparePdfSourceUploadLogicInterface {
+  execute(params: {
+    input: PreparePdfSourceUploadInput;
+    userId: string | null;
+  }): Promise<PreparePdfSourceUploadOutput>;
+}
+
+export interface ReferencedContentSaveLogicInterface {
+  resolveUnsavedReferencesForSave(params: {
+    payload: SaveContentInputInternal;
+    userId: string;
+    saveContentEntity: SaveReferencedContent;
+  }): Promise<{
+    payload: SaveContentInputInternal;
+    savedReferenceEntities: ContentEntity[];
+  }>;
+  saveQuotedLinkedInPostViaSaveFlow(params: {
+    quotedPostUrl?: string;
+    parentPostUrl?: string;
+    parentPostExternalId?: string;
+    ancestorPostUrls?: string[];
+    saveContentEntity: SaveReferencedContent;
+  }): Promise<SaveContentOutput | null>;
+  /**
+   * Starts saving the quoted post and returns its id at once: the id is
+   * deterministic, so the quoting post can be stored and processed without
+   * waiting for the quoted post (and the posts it quotes) to be fetched.
+   */
+  saveQuotedTweetViaSaveFlow(params: {
+    quotedTweetExternalId?: string;
+    parentTweetExternalId: string;
+    saveContentEntity: SaveReferencedContent;
+    provider?: SaveContentProvider;
+    parentPrefetchedXPost?: PrefetchedXPost;
+  }): { contentEntityId: string; saved: Promise<SaveContentOutput> } | null;
+}
+
+/** Saves a content item that another content item refers to. */
+export type SaveReferencedContent = (
+  payload: SaveContentInputInternal,
+) => Promise<SaveContentOutput>;
+
+export interface SaveContentBatchLogicInterface {
+  saveContentEntityBatch(
+    payload: SaveContentBatchInput,
+    runtime: SaveBatchQueueRuntime,
+    saveContentEntity: SaveBatchItem,
+  ): Promise<SaveContentBatchOutput>;
+  processQueuedSaveContentBulkImportItem(params: {
+    failStage: SaveBatchProcessingOperations["failStage"];
+    itemRequestId: string;
+    claimUserId?: string;
+    staleAfterMs: number;
+    saveContentEntityWithProcessingRequest: SaveQueuedItem;
+  }): Promise<{
+    claimed: boolean;
+    failed: boolean;
+    parentRequestId?: string;
+  }>;
+  refreshSaveContentBulkImportParent(params: {
+    operations: Pick<
+      SaveBatchProcessingOperations,
+      "completePipeline" | "patchResult"
+    >;
+    parentRequestId: string;
+  }): Promise<void>;
+  saveContentEntityReceipt(
+    payload: SaveContentItemInput,
+    runtime: {
+      createRequest: SaveBatchProcessingOperations["createRequest"];
+      backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
+      save: (input: {
+        payload: SaveContentItemInput;
+        processingRequestId: string;
+      }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
+    },
+  ): Promise<SaveContentReceiptOutput>;
+}
+
+export type SaveBatchQueueRuntime = Pick<
+  SaveBatchProcessingOperations,
+  "createRequest" | "createQueuedChild" | "patchResult"
+> & {
+  userId: FunctionHandlerDeps["userId"];
+};
+
+export type SaveBatchProcessingOperations = {
+  createRequest: SaveBatchProcessingOperation<
+    ContentProcessingWorkflow["createContentProcessingRequest"]
+  >;
+  createQueuedChild: SaveBatchProcessingOperation<
+    ContentProcessingWorkflow["createQueuedContentProcessingChild"]
+  >;
+  completePipeline: SaveBatchProcessingOperation<
+    ContentProcessingWorkflow["markContentProcessingPipelineCompleted"]
+  >;
+  patchResult: SaveBatchProcessingOperation<
+    ContentProcessingWorkflow["patchContentProcessingResult"]
+  >;
+  failStage: SaveBatchProcessingOperation<
+    ContentProcessingWorkflow["failCurrentContentProcessingStage"]
+  >;
+};
+
+export type SaveBatchProcessingOperation<
+  Operation extends (input: never) => unknown,
+> = (input: Omit<Parameters<Operation>[0], "deps">) => ReturnType<Operation>;
+
+export type SaveBatchItem = (
+  payload: SaveContentItemInput,
+) => Promise<Pick<SaveContentOutput, "entity" | "isNew">>;
+
+export type SaveQueuedItem = (
+  input: Omit<
+    Parameters<SaveContentEntityWithProcessingRequestOperation>[0],
+    "deps"
+  > & {
+    userId: FunctionHandlerDeps["userId"];
+  },
+) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
+
+export interface SaveContentByUrlLogicInterface {
+  execute(params: {
+    input: SaveContentByUrlInput;
+    saveContent: (input: SaveContentUrlInput) => Promise<SaveContentUrlOutput>;
+  }): Promise<SaveContentByUrlOutput>;
+}
+
+export interface SaveEnrichmentLogicInterface {
+  scheduleEnrichContentInvocation(params: {
+    runtime: SaveEnrichmentRuntime;
+    contentEntityId: string;
+    contentType: string;
+    reason: "insert" | "update";
+    skipMediaTranscription?: boolean;
+    deferIndexing?: boolean;
+    deferProcessingStageCompletion?: boolean;
+    skipBilling?: boolean;
+    provider?: SaveContentProvider;
+    processingRequestId?: string;
+    takeId?: string;
+    afterEnrichment?: (result: EnrichContentOutput) => Promise<void>;
+  }): void;
+  scheduleDirectIndexContentInvocation(params: {
+    runtime: SaveIndexingRuntime;
+    contentEntityId: string;
+    contentType: string;
+    force?: boolean;
+    processingRequestId?: string;
+  }): void;
+}
+
+export type SaveEnrichmentRuntime = SaveIndexingRuntime & {
+  invokeEnrich: (
+    params: Omit<
+      Parameters<EnrichContentOperations["invokeEnrichContentFunction"]>[0],
+      "deps"
+    >,
+  ) => ReturnType<EnrichContentOperations["invokeEnrichContentFunction"]>;
+};
+
+export type SaveIndexingRuntime = {
+  userId: FunctionHandlerDeps["userId"];
+  backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
+  indexContent: (
+    payload: Parameters<PageInteractionsRuntimeWorkflow["indexContent"]>[0],
+  ) => ReturnType<PageInteractionsRuntimeWorkflow["indexContent"]>;
+};
+
+export interface SaveTagsLogicInterface {
+  resolveRequestedSaveTags(params: {
+    userId: string;
+    payload: Pick<SaveContentInputInternal, "tags" | "tag_ids">;
+  }): Promise<TagEntity[]>;
+}
+
+export interface SaveUserLibraryEntryLogicInterface {
+  execute(params: {
+    input: SaveUserLibraryEntryInput;
+    userId: string | null;
+    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSocialTargets: (
+      postId: string,
+      libraryId: string,
+      tweet?: Record<string, unknown>,
+    ) => Promise<void>;
+  }): Promise<SaveUserLibraryEntryOutput>;
+}
+
+export interface SavedContentMediaLogicInterface {
+  transcribeAndPersistContentMedia(params: {
+    userId: string | null;
+    transcribe: TranscribeSavedContentMedia;
+    contentEntityId: string;
+    contentType: string;
+    mediaIndex: number;
+    urls: string[];
+    skipBilling?: boolean;
+    processingRequestId?: string;
+  }): Promise<
+    | {
+        status: "completed" | "already-completed" | "empty";
+        transcriptTextLength: number;
+        segmentCount: number;
+        usedUrl?: string;
+        language?: string | null;
+        duration?: number | null;
+      }
+    | { status: "superseded"; reason: string }
+  >;
+}
+
+export interface SetAnnotationPrivateLogicInterface {
+  execute(params: {
+    input: SetAnnotationPrivateInput;
+    userId: string | null;
+    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+  }): Promise<SetAnnotationPrivateOutput>;
+}
+
+export interface UrlSaveLogicInterface {
+  saveContentUrl(params: {
+    payload: SaveContentUrlInput;
+    userId: string | null;
+    processingRequestId?: string;
+    operations: UrlSaveOperations;
+  }): Promise<SaveContentUrlOutput>;
+}

@@ -1,7 +1,7 @@
 import type {
   CommonJson,
   CommonDataClient,
-} from "@app/common/storage/database-client-types";
+} from "@app/common/features/core/database/database-client-types";
 
 type UnknownRecord = Record<string, unknown>;
 

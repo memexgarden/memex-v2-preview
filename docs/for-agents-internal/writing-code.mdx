@@ -46,7 +46,7 @@ Avoid comments that just restate the code.
 - For services, prefer an interface plus separate real and test implementations.
 - The real implementation should contact the actual external dependency.
 - The test implementation should satisfy the same interface while avoiding real external calls and allowing tests to override responses.
-- When creating a new `Service` class, design the interface so a test counterpart can be added, usually as `services/test.ts`.
+- When creating a new `Service` class, design the interface so a test counterpart can be added, usually as `services/test-<name>-service.ts`.
 - Create and wire a test-only service implementation when a test of the change needs it.
 - If a service boundary cannot support a later test implementation cleanly, call that out explicitly in your handoff.
 - In tests, prefer configuring those shared test service implementations over building ad hoc partial service objects with `vi.fn()` method bags.

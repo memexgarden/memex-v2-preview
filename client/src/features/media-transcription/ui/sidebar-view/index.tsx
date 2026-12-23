@@ -4,20 +4,20 @@ import {
   subscribeToBrowserDeviceInfo,
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/utils/device-info";
 import { EmptyDescription } from "@/features/core/ui/coss/empty";
 import { Empty } from "@/features/core/ui/coss/empty";
 import { Button } from "@/features/core/ui/coss/button";
 import { AlertDescription } from "@/features/core/ui/coss/alert";
 import { Alert } from "@/features/core/ui/coss/alert";
 
-import { TranscriptDisplay } from "@/features/transcript-display/ui";
+import { TranscriptDisplay } from "@/features/core/ui/components/transcript-display";
 import { type TranscriptSegment } from "@app/common/features/transcript-display/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { CSContextType } from "@/content-script/types";
+import type { CSContextType } from "@/features/core/live/content-script/types";
 import { VideoTranscriptSidebarLogic } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { RotateCwIcon } from "@/features/icons";
+import { RotateCwIcon } from "@/features/icons/ui";
 
 export interface VideoTranscriptSidebarProps extends CSContextType {
   videoElement?: HTMLVideoElement;

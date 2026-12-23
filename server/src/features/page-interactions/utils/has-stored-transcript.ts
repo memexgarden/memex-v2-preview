@@ -1,4 +1,4 @@
-import { transcriptRefHasSegments } from "@app/common/features/content-bodies/utils";
+import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 
 export function hasStoredTranscript(
   transcript: Record<string, unknown> | undefined,

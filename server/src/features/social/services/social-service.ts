@@ -1,5 +1,4 @@
-import { fetchRemoteRasterImage } from "../../../services/remote-image-service";
-import { SafeOutboundRequestService } from "../../../services/safe-outbound-request-service";
+import type { FetchRasterImage } from "../../images/services/types";
 
 import type { SocialRemoteImageAsset, SocialServiceInterface } from "../types";
 
@@ -13,22 +12,14 @@ function normalizeSourceUrl(value: string): string {
 }
 
 export class SocialService implements SocialServiceInterface {
-  private readonly outbound: SafeOutboundRequestService;
-
-  constructor(fetchFn: typeof fetch) {
-    this.outbound = new SafeOutboundRequestService(fetchFn);
-  }
+  constructor(private readonly deps: { fetchRasterImage: FetchRasterImage }) {}
 
   async fetchRemoteImageAsset(
     sourceUrl: string,
   ): Promise<SocialRemoteImageAsset> {
-    return fetchRemoteRasterImage(
-      this.outbound,
-      normalizeSourceUrl(sourceUrl),
-      {
-        failureMessage: "Failed to fetch remote image asset",
-        headers: REMOTE_IMAGE_REQUEST_HEADERS,
-      },
-    );
+    return this.deps.fetchRasterImage(normalizeSourceUrl(sourceUrl), {
+      failureMessage: "Failed to fetch remote image asset",
+      headers: REMOTE_IMAGE_REQUEST_HEADERS,
+    });
   }
 }

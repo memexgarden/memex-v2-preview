@@ -14,19 +14,16 @@ import {
 } from "@tiptap/static-renderer";
 import { createContext, useContext, type ReactNode } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { LatexFormulaLogic } from "@/utils/latex-renderer/latex-formula-logic";
-import { MEMEX_KATEX_OPTIONS } from "../document-extensions";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { LatexFormulaLogic } from "@/features/core/utils/latex-renderer/latex-formula-logic";
+import { MEMEX_KATEX_OPTIONS } from "../utils/document-extensions";
 import {
   getStaticDocumentSchema,
   type StaticDocument,
-} from "../static-document";
+} from "../utils/static-document";
 import { MemexImageView } from "./image-node";
-import {
-  BlockMentionDispatcher,
-  InlineMentionDispatcher,
-  InlineUserLabel,
-} from "./nodes";
+import { BlockMentionDispatcher, InlineMentionDispatcher } from "./nodes";
+import { InlineUserLabel } from "./inline-user-label";
 
 type StaticChildren = ReactNode | ReactNode[];
 type StaticNodeProps = NodeProps<ProseMirrorNode, StaticChildren>;

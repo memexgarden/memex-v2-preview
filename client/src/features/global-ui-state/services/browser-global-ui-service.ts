@@ -1,7 +1,7 @@
 import {
   waitForPageLoad,
   waitForYouTubeTitle,
-} from "@/content-script/services/cache/utils/extract-page-metadata";
+} from "@/features/global-ui-state/utils/extract-page-metadata";
 import type { GlobalUIBrowserServiceInterface } from "./types";
 
 const CONTENT_CHANGES_ACTIVITY_EVENTS = [

@@ -3,12 +3,12 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Button } from "@/features/core/ui/coss/button";
 import type { ReactNode } from "react";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   MCP_SETUP_PROVIDERS,
   getMcpSetupProvider,
-} from "@/features/onboarding/mcp-setup-providers";
-import { CopyButtonWithFeedback } from "@/features/ui-components/copy-button";
+} from "@/features/onboarding/utils/mcp-setup-providers";
+import { CopyButtonWithFeedback } from "@/features/core/ui/components/copy-button";
 import { Textarea } from "@/features/core/ui/coss/textarea";
 import {
   Tabs,

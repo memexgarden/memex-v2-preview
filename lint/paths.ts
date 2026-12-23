@@ -4,6 +4,7 @@ import type {
   ExportNamedDeclaration,
   ImportDeclaration,
   ImportExpression,
+  ImportType,
   Node,
   Specifier,
   Visitors,
@@ -116,10 +117,21 @@ const names = (specifiers: Specifier[]) =>
     (specifier) => specifier.imported?.name ?? specifier.local?.name,
   );
 
+/** `import("./types.js").Billing.Id` imports `Billing`. */
+export function importTypeName(node: ImportType): string | undefined {
+  let name = node.qualifier;
+  while (name?.left) {
+    name = name.left;
+  }
+  return name?.name;
+}
+
 /**
- * Report every import in a file, including re-exports and dynamic imports.
+ * Report every import in a file, including re-exports, dynamic imports and
+ * type expressions such as `import("./types.js").Note`.
  * `visit` receives the AST node, the import source, and the imported names
- * (null when the names are not listed, as in `import *` or `import()`).
+ * (null when the names are not listed, as in `import *`, `import()` or
+ * `typeof import()`).
  */
 export function importVisitors(
   visit: (
@@ -144,6 +156,10 @@ export function importVisitors(
       if (node.source.type === "Literal") {
         visit(node, node.source.value, null);
       }
+    },
+    TSImportType(node: ImportType) {
+      const name = importTypeName(node);
+      visit(node, node.source.value, name ? [name] : null);
     },
   };
 }

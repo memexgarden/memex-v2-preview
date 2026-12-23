@@ -1,5 +1,5 @@
 name = "memex-web-static-assets"
-main = "src/index.js"
+main = "src/features/web-static-assets/handlers/serve-web-static-assets.js"
 compatibility_date = "2026-08-26"
 workers_dev = false
 preview_urls = false

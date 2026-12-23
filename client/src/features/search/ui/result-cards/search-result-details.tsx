@@ -11,9 +11,9 @@ import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/use-logic-state";
-import type { SearchLogicState } from "../search-container/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@app/common/features/core/logic/use-logic-state";
+import type { SearchLogicState } from "../search-container/search-logic-types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 type SearchResultDetailsState = Pick<
   SearchLogicState,

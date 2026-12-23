@@ -6,14 +6,14 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentEntityPersistence } from "../../page-interactions/types";
-import type { EnrichContentResult } from "../../../functions/utils/deferred-enrichment";
+import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
 import {
   getTwitterProfileAvatarAssetPath,
   getTwitterProfileBannerAssetPath,
 } from "../utils/image-assets";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import type { TwitterWorkflow } from "../types";
 
 type TwitterProfileEnrichmentLogicProps = BackendLogicProps<

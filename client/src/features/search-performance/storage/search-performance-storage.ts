@@ -1,9 +1,9 @@
-import type { ClientStorageModuleDeps } from "@app/common/storage/types";
+import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
 import type {
   RecentSearchEntry,
   SearchPerformanceEvent,
   SearchPerformanceSummary,
-} from "@app/common/features/search/performance-types";
+} from "@app/common/features/search-performance/types";
 
 export class SearchPerformanceStorage {
   constructor(private readonly deps: ClientStorageModuleDeps) {}

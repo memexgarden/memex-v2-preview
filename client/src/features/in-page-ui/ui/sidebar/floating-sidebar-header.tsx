@@ -1,12 +1,12 @@
 import type { FC } from "react";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { SidebarLogicState } from "./logic-state";
 import { SidebarLayoutMenu } from "./sidebar-layout-menu";
-import type { SidebarLayout } from "./sidebar-layout-menu-logic";
+import type { SidebarLayout } from "../../utils/sidebar-mode";
 import {
   isButtonSelected,
   type ActionRibbonButtonConfig,

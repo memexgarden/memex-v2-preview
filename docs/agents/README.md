@@ -1,9 +1,8 @@
 # Agent documentation
 
 This directory holds the reference documents for coding agents that work on
-Memex. The root `AGENTS.md` is the entry point: it loads the [shared instructions](../../.agents/core/AGENTS.md),
-the [Memex addendum](../../.agents/memex/AGENTS.md) and optional project and
-personal instructions. Keep it short.
+Memex. The root `AGENTS.md` is the entry point: it loads the [core task gates](../../.agents/core/AGENTS.md)
+and optional project and personal instructions. Keep it short.
 
 ## Documents
 
@@ -17,6 +16,8 @@ documents in `project/` belong to Memex alone (`personOnly` in
   reverses everywhere (RX-01 to RX-03).
 - [Review exceptions](project/review-exceptions.md): the places in the code
   that break a UI or React rule on purpose (RX-04 to RX-12).
+- [Server layout](project/server-layout.md): where server and provider runtime
+  code lives, the entry points and the extra roles in `lint.project.json`.
 
 - [Code architecture](code-architecture.md): the layers, the class roles, and
   where code belongs. Read before changing code in any workspace.
@@ -38,8 +39,6 @@ documents in `project/` belong to Memex alone (`personOnly` in
   production database. Read before changing a table or a migration.
 - [Testing](testing.md): when tests are written, what they contain, and how to
   run them. Read before writing or changing a test.
-- [UI end-to-end tests](e2e-testing.md): the rules of the suites in
-  `testing/e2e/`.
 - [Decisions](decisions.md): the choices of Memex and their reasons.
 - [Automated release pipeline](release-pipeline.md): what a merge into `main`
   ships, the ledger and the setup.
@@ -53,7 +52,7 @@ documents in `project/` belong to Memex alone (`personOnly` in
 - [Beads](beads.md): the issue tracker and how to join it.
 
 `docs/for-agents-internal/` holds the documents that only Memex has: one
-`AGENTS.md` for each other type of work, which the [Memex addendum](../../.agents/memex/AGENTS.md) routes to,
+`AGENTS.md` for each other type of work, which the root `AGENTS.md` routes to,
 and guides on single topics, such as
 [writing code](../for-agents-internal/writing-code.mdx).
 
@@ -62,9 +61,7 @@ and guides on single topics, such as
 Do not describe what the code does. The code and its comments do that. Record
 only what a reader cannot get from the code:
 
-- A rule for each task goes in the [working rules](../../.agents/core/development/working-rules.md),
-  which the boilerplate owns. A rule that only Memex needs goes in the
-  [Memex addendum](../../.agents/memex/AGENTS.md).
+- A rule for each task goes in the root `AGENTS.md`.
 - A rule about layers and class roles goes in
   [code architecture](code-architecture.md).
 - A rule about tables, migrations, or production data goes in

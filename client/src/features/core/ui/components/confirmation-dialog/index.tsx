@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AlertDialog,
   AlertDialogPopup,
@@ -16,9 +16,9 @@ import {
   DialogDescription,
 } from "@/features/core/ui/coss/dialog";
 import { useOverlay, type OverlaySurface } from "../overlay";
-import { ConfirmationDialogLogic } from "./logic";
+import { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
-export { ConfirmationDialogLogic, type ConfirmationRequest } from "./logic";
+export { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
 interface ConfirmationDialogSurfaceProps {
   documentSurface?: OverlaySurface;
@@ -45,7 +45,7 @@ export interface ConfirmationDialogViewProps extends ConfirmationDialogSurfacePr
 
 /**
  * The one confirmation overlay of the app. Use `ConfirmationDialog` with
- * `ConfirmationDialogLogic.request()` for a yes/no question; render this view
+ * `ConfirmationDialogPlugin.request()` for a yes/no question; render this view
  * directly when the owner already keeps the open and pending state.
  */
 export function ConfirmationDialogView({
@@ -143,7 +143,7 @@ export function ConfirmationDialogView({
 }
 
 export interface ConfirmationDialogProps extends ConfirmationDialogSurfaceProps {
-  logic: ConfirmationDialogLogic;
+  logic: ConfirmationDialogPlugin;
 }
 
 export function ConfirmationDialog({
@@ -151,7 +151,7 @@ export function ConfirmationDialog({
   ...surfaceProps
 }: ConfirmationDialogProps) {
   const state = useLogicState(logic);
-  // Effect: registers this mounted dialog with the externally owned ConfirmationDialogLogic, so request() can check that one dialog is mounted, and cancels a pending request on unmount.
+  // Effect: registers this mounted dialog with the externally owned ConfirmationDialogPlugin, so request() can check that one dialog is mounted, and cancels a pending request on unmount.
   useLayoutEffect(() => logic.mountDialog(), [logic]);
 
   const request = state.request;

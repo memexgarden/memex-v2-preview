@@ -1,8 +1,8 @@
 import {
   APP_ENTRY_EXACT_PATHS,
   APP_ENTRY_ROUTE_PREFIX_PATHS,
-} from "../../../src/features/app-entry-points/paths";
-import { usesDashboardAskShell } from "../../../../common/src/features/self-hosting/app-shell";
+} from "../../../src/features/app-entry-points/utils/paths";
+import { usesDashboardAskShell } from "../../../../common/src/features/self-hosting/utils/app-shell";
 
 export const APP_SHELL_ROUTES = new Map(
   [...APP_ENTRY_ROUTE_PREFIX_PATHS, "/components"].map((path) => [
@@ -235,7 +235,7 @@ export class CloudflarePagesWorkerLogic {
     // Memex itself, ChatGPT's app host and the Obsidian plugin (desktop,
     // iOS, Android) may frame the app. Kept equal to the self-hosted list.
     // Every self-hosted instance may frame the page for Memex credits
-    // (common/src/features/memex-services/contracts.ts). Browsers give a
+    // (common/src/features/core/utils/instance/memex-services-contracts.ts). Browsers give a
     // page in a frame of another site its own storage, so it opens without
     // the session of a visitor.
     const isInstancePage =

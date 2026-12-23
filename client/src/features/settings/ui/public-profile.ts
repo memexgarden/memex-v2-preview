@@ -1,4 +1,4 @@
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { UserDoc } from "@app/common/features/users/types";
 
 export function mapUserDocToPublicProfile(user: UserDoc): PublicUserProfile {

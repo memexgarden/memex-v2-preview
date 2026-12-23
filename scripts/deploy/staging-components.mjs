@@ -24,16 +24,13 @@ const defaultRepoRoot = path.resolve(
   "../..",
 );
 
-// Files that never reach a build. A change to them must not start a release.
-const NON_RUNTIME_EXCLUDES = [
+const TEST_EXCLUDES = [
   ":(exclude,glob)**/*.test.*",
   ":(exclude,glob)**/*.spec.*",
   ":(exclude,glob)**/*.e2e.ts",
   ":(exclude,glob)**/vitest.config.*",
   ":(exclude,glob)**/*.log",
   ":(exclude,glob)**/__tests__/**",
-  ":(exclude,glob)**/AGENTS.md",
-  ":(exclude,glob)**/CLAUDE.md",
 ];
 
 export const COMPONENT_SPECS = {
@@ -167,6 +164,8 @@ export const COMPONENT_SPECS = {
       "client/touchpoints/mobile/package.json",
       "client/touchpoints/sdk/package.json",
       "client/touchpoints/self-hosting/runtime-dependencies/package.json",
+      "server/services/cloudflare/edge-router/package.json",
+      "server/services/cloudflare/web-static-assets/package.json",
       "server/services/railway/provider-runtime/package.json",
       "server/services/railway/auth/package.json",
       "server/services/railway/auth/pnpm-lock.yaml",
@@ -252,7 +251,7 @@ export async function hashSpec(
   spec,
   { ref = null, indexFile } = {},
 ) {
-  const pathspecs = ["--", ...spec.paths, ...NON_RUNTIME_EXCLUDES];
+  const pathspecs = ["--", ...spec.paths, ...TEST_EXCLUDES];
   const hash = createHash("sha256");
   hash.update(
     `schema=${STAGING_ARTIFACT_SCHEMA_VERSION}\0proto=${STAGING_PROTOCOL_VERSION}\0spec=${name}\0`,

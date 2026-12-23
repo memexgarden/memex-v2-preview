@@ -77,7 +77,7 @@ function create(context) {
       for (const spec of node.specifiers) {
         const name = spec.imported?.name;
         if (
-          /(?:^lucide(?:-react)?$|(?:^|\/)features\/icons$)/.test(
+          /(?:^lucide(?:-react)?$|(?:^|\/)features\/icons(?:\/ui)?$)/.test(
             node.source.value,
           ) &&
           /sparkle/i.test(name)

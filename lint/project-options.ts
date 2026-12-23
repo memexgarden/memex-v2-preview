@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 const FILE = "lint.project.json";
 const LISTS = [
   "compositionFiles",
+  "coreServiceFeatures",
   "removedNames",
   "roles",
   "sharedFeatures",
@@ -45,6 +46,8 @@ interface RawDialog {
 
 export interface ProjectOptions {
   compositionFiles: string[];
+  /** Features whose Services each Storage and Service class may depend on. */
+  coreServiceFeatures: string[];
   /** Folders from the repository root that `pnpm run check:effect` also reads. */
   effectSourceRoots: string[];
   localLoads: LocalLoad[];
@@ -178,6 +181,7 @@ export function readProjectOptions(root: string): ProjectOptions {
   });
   return {
     compositionFiles: [],
+    coreServiceFeatures: [],
     effectSourceRoots: [],
     localLoads: [],
     noCacheRoutes: [],

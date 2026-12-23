@@ -1,22 +1,23 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ContentSummaryWorkflow,
   EnrichDefaultSummaryInput,
-  FunctionHandlerDeps,
   SummarizeForIndexingArgs,
-} from "../../../functions/types";
-import type { ContentEntityRow } from "../../../utils/content-entity";
-import { createOpenRouterChatModelConfig } from "../../../utils/open-router-model-config";
-import { formatTranscriptForSummary } from "../../../utils/transcript-summary-references";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+} from "../../core/handlers/content-enrichment-workflow-types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { ContentEntityRow } from "../../core/utils/content-entity";
+import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
+import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AiExecutionInstructionProfile,
-  AiRuntimeJsonObject,
   AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/services/types";
+import type { AiRuntimeJsonObject } from "@app/common/features/ai-runtime/types";
 import {
   AiConnectionUnavailableError,
   isAIProviderConnectionRequiredError,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/core/errors/ai-connection-errors";
 
 type SummarySourceStorage = Pick<
   FunctionHandlerDeps["storage"],
@@ -221,33 +222,38 @@ async function getSummarySource(params: {
   );
 }
 
-export class ContentSummaryLogic implements ContentSummaryWorkflow {
-  constructor(
-    private readonly deps: {
-      storage: SummarySourceStorage;
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "providerRuntime" | "openRouter" | "backendSentry" | "logger"
-      >;
-      aiBillingWorkflow: FunctionHandlerDeps["aiBillingWorkflow"];
-      executeProviderRuntimeTask: (params: {
-        userId: string;
-        taskKind: AiRuntimeTaskKind;
-        input: string;
-        instructionProfile: AiExecutionInstructionProfile;
-        metadata: AiRuntimeJsonObject;
-      }) => Promise<{ outputText?: string }>;
-      recordSummaryAiConnectionUnavailable: (params: {
-        requestId?: string;
-        contentEntityId: string;
-        error: unknown;
-      }) => Promise<void>;
-      saveSummary: (params: {
-        contentEntityId: string;
-        summary: string;
-      }) => Promise<void>;
-    },
-  ) {}
+type ContentSummaryLogicDeps = {
+  storage: SummarySourceStorage;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "providerRuntime" | "openRouter" | "backendSentry" | "logger"
+  >;
+  aiBillingWorkflow: FunctionHandlerDeps["aiBillingWorkflow"];
+  executeProviderRuntimeTask: (params: {
+    userId: string;
+    taskKind: AiRuntimeTaskKind;
+    input: string;
+    instructionProfile: AiExecutionInstructionProfile;
+    metadata: AiRuntimeJsonObject;
+  }) => Promise<{ outputText?: string }>;
+  recordSummaryAiConnectionUnavailable: (params: {
+    requestId?: string;
+    contentEntityId: string;
+    error: unknown;
+  }) => Promise<void>;
+  saveSummary: (params: {
+    contentEntityId: string;
+    summary: string;
+  }) => Promise<void>;
+};
+
+export class ContentSummaryLogic
+  extends Logic<ContentSummaryLogicDeps, Record<string, never>>
+  implements ContentSummaryWorkflow
+{
+  constructor(deps: ContentSummaryLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichDefaultContentSummary(
     params: EnrichDefaultSummaryInput,

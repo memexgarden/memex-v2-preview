@@ -1,8 +1,8 @@
 import { Fragment } from "react";
-import { getMeaningfulSearchTerms } from "../../utils";
-import { splitLatexSegments } from "@/utils/latex-segments";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { LatexFormulaLogic } from "@/utils/latex-renderer/latex-formula-logic";
+import { getMeaningfulSearchTerms } from "../../utils/search-snippets";
+import { splitLatexSegments } from "@/features/search/utils/latex-segments";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { LatexFormulaLogic } from "@/features/core/utils/latex-renderer/latex-formula-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 
 type HighlightPattern = {

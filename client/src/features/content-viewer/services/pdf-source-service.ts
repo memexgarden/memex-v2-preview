@@ -1,6 +1,4 @@
-export interface PdfSourceServiceInterface {
-  fetchPdfSource(sourceUrl: string): Promise<Uint8Array>;
-}
+import type { PdfSourceServiceInterface } from "./types";
 
 export interface PdfSourceServiceDeps {
   fetch: typeof fetch;

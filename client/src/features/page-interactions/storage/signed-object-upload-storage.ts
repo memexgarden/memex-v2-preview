@@ -1,4 +1,5 @@
-import { getUploadLimitError } from "@app/common/features/object-storage/service";
+import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
+import { SignedObjectUploadError } from "../utils/signed-object-upload-error";
 
 export interface SignedObjectUploadStorageInterface {
   upload(params: {
@@ -8,15 +9,8 @@ export interface SignedObjectUploadStorageInterface {
   }): Promise<void>;
 }
 
-export class SignedObjectUploadError extends Error {
-  constructor(readonly status: number) {
-    super(`Signed object upload failed: ${status}`);
-    this.name = "SignedObjectUploadError";
-  }
-}
-
 export class SignedObjectUploadStorage implements SignedObjectUploadStorageInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async upload(params: {
     signedUploadUrl: string;
@@ -32,7 +26,7 @@ export class SignedObjectUploadStorage implements SignedObjectUploadStorageInter
       new Blob([bodyBytes.buffer], { type: params.mimeType }),
     );
 
-    const response = await this.fetch(params.signedUploadUrl, {
+    const response = await this.deps.fetch(params.signedUploadUrl, {
       method: "PUT",
       headers: { "x-upsert": "true" },
       body: formData,

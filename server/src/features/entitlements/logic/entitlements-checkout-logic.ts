@@ -1,19 +1,20 @@
 import { Effect } from "effect";
 import {
   getBillingPlanIncludedUsageBalanceMicros,
-  isCreditPackPlanId,
   PRO_YEARLY_BILLING_PLAN_ID,
   resolveBillingPlanCatalogEntry,
   type BillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type {
   CheckoutInput,
   CheckoutOutput,
   GetSavedCardOutput,
+  BillingCatalogConfig,
 } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   signCheckoutLinkToken,
@@ -24,8 +25,7 @@ import {
   resolveBillingCatalog,
   resolveBillingPlanByPriceId,
   SAVED_CARD_PAYMENT_SOURCE,
-  type BillingCatalogConfig,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 
 const ONBOARDING_CHECKOUT_OFFER_WINDOW_MS = 20 * 60 * 1000;
 const CHECKOUT_LINK_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;

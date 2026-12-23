@@ -1,14 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 
-/**
- * Small, reusable state host for dashboard presentation surfaces. Keeping the
- * state transition here lets the dashboard page remain a renderer while still
- * preserving React's `SetStateAction` contract for existing callbacks.
- */
-export type DashboardSetStateAction<Value> =
-  Value | ((previous: Value) => Value);
-
 export interface DashboardBootstrapLogicProps<Value> {
   getInitialBootstrap: () => Value;
   /** The persisted bootstrap where it can be read before the first render, else null. */

@@ -9,23 +9,27 @@ import {
   LOCAL_LANDING_DEMO_OWNER_USER_ID,
   PRODUCTION_LANDING_DEMO_OWNER_USER_ID,
 } from "@app/common/features/demo-mode/types";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
-import type { SearchPerformanceEvent } from "@app/common/features/search/performance-types";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
+import type { SearchPerformanceEvent } from "@app/common/features/search-performance/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { mapDeterministicContentUuid } from "@app/common/utils/deterministic-content-uuid";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
-import type { SearchPerformanceBackgroundRemoteInterface } from "@/features/search-performance/background/types";
+import { mapDeterministicContentUuid } from "@app/common/features/core/utils/deterministic-content-uuid";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
+import type { SearchPerformanceBackgroundRemoteInterface } from "@/features/search-performance/logic/types";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { setupContentScriptTestServices } from "@/services/content-script/tests";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { SearchLogic, type SearchResultEntity } from "./logic";
 
 type YoutubeFixture = {
@@ -217,6 +221,7 @@ async function setupTest(options?: { initialUser?: UserDoc }) {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,

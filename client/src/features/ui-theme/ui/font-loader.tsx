@@ -149,10 +149,6 @@ function buildFontFaceCss(): string {
 
 const LOCAL_FONT_FACES_CSS = buildFontFaceCss();
 
-export function getLocalFontFacesCss(): string {
-  return LOCAL_FONT_FACES_CSS;
-}
-
 // The website and injected readers both install a mock chrome.runtime.id.
 // Only the website entry loads the static font stylesheet.
 let staticWebFontRuntime: typeof chrome.runtime | undefined;

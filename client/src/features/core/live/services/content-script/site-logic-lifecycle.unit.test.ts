@@ -1,0 +1,149 @@
+import { expect, it, vi } from "vitest";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { createSiteLogicLifecycle } from "./site-logic-lifecycle";
+
+type SiteLogicDeps = { log: string[]; name: string; startError?: Error };
+
+/** A site Logic that records each start and stop in one shared log. */
+class RecordingSiteLogic extends Logic<SiteLogicDeps, Record<string, never>> {
+  constructor(deps: SiteLogicDeps) {
+    super({ deps, initialState: {} });
+  }
+
+  protected override async onInitialize(): Promise<void> {
+    const { log, name, startError } = this.deps;
+    if (startError) {
+      throw startError;
+    }
+    log.push(`start ${name}`);
+    this.registerCleanup(() => log.push(`stop ${name}`));
+  }
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("starts, stops and starts the site logic again", async () => {
+  const log: string[] = [];
+  const logics = ["a", "b"].map(
+    (name) => new RecordingSiteLogic({ log, name }),
+  );
+  const lifecycle = createSiteLogicLifecycle({ getLogics: () => logics });
+  await settle();
+  expect(log).toEqual([]);
+
+  await lifecycle.initialize();
+  expect(log).toEqual(["start a", "start b"]);
+
+  await lifecycle.cleanup();
+  expect(log.slice(2)).toEqual(["stop a", "stop b"]);
+
+  await lifecycle.initialize();
+  expect(log.slice(4)).toEqual(["start a", "start b"]);
+});
+
+it("does not fail a start that a stop interrupts", async () => {
+  const log: string[] = [];
+  const logic = new RecordingSiteLogic({ log, name: "a" });
+  const lifecycle = createSiteLogicLifecycle({ getLogics: () => [logic] });
+
+  const started = lifecycle.initialize();
+  await lifecycle.cleanup();
+  await expect(started).resolves.toBeUndefined();
+  expect(log).toEqual([]);
+});
+
+it("rejects when site logic cannot start", async () => {
+  const startError = new Error("no document");
+  const logic = new RecordingSiteLogic({ log: [], name: "a", startError });
+  const lifecycle = createSiteLogicLifecycle({ getLogics: () => [logic] });
+
+  await expect(lifecycle.initialize()).rejects.toBe(startError);
+});
+
+it("stops all site logic when one of them fails to stop", async () => {
+  const log: string[] = [];
+  const stopError = new Error("stop failed");
+  const failing = {
+    initialize: async () => {},
+    cleanup: () => Promise.reject(stopError),
+  };
+  const logics = [failing, new RecordingSiteLogic({ log, name: "a" })];
+  const lifecycle = createSiteLogicLifecycle({ getLogics: () => logics });
+
+  await lifecycle.initialize();
+  await expect(lifecycle.cleanup()).rejects.toBe(stopError);
+  expect(log).toEqual(["start a", "stop a"]);
+});
+
+it("starts late logic after its load, without a wait in the start", async () => {
+  const log: string[] = [];
+  const load = createDeferred<RecordingSiteLogic>();
+  const onError = vi.fn();
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [],
+    lateLogic: { load: () => load.promise, onError },
+  });
+
+  await lifecycle.initialize();
+  expect(log).toEqual([]);
+  load.resolve(new RecordingSiteLogic({ log, name: "late" }));
+  await settle();
+  expect(log).toEqual(["start late"]);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("does not start late logic that loads after the stop, until a restart", async () => {
+  const log: string[] = [];
+  const load = createDeferred<RecordingSiteLogic>();
+  const onError = vi.fn();
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [],
+    lateLogic: { load: () => load.promise, onError },
+  });
+
+  await lifecycle.initialize();
+  await lifecycle.cleanup();
+  load.resolve(new RecordingSiteLogic({ log, name: "late" }));
+  await settle();
+  expect(log).toEqual([]);
+
+  await lifecycle.initialize();
+  await settle();
+  expect(log).toEqual(["start late"]);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("reports a failed load and a failed start of late logic", async () => {
+  const loadError = new Error("chunk is missing");
+  const startError = new Error("no document");
+  const load = vi
+    .fn<() => Promise<RecordingSiteLogic>>()
+    .mockRejectedValueOnce(loadError)
+    .mockResolvedValueOnce(
+      new RecordingSiteLogic({ log: [], name: "late", startError }),
+    );
+  const onError = vi.fn();
+  const lifecycle = createSiteLogicLifecycle({
+    getLogics: () => [],
+    lateLogic: { load, onError },
+  });
+
+  await lifecycle.initialize();
+  await settle();
+  expect(onError.mock.calls).toEqual([[loadError]]);
+
+  await lifecycle.cleanup();
+  await lifecycle.initialize();
+  await settle();
+  expect(onError.mock.calls).toEqual([[loadError], [startError]]);
+});

@@ -1,13 +1,13 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { ChevronRightIcon, ExternalLinkIcon } from "@/features/icons";
+import { ChevronRightIcon, ExternalLinkIcon } from "@/features/icons/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ViewerSidebarHostLogic } from "./viewer-sidebar-host-logic";
 import type { FC, RefObject } from "react";
 
-import type { OptionsContextType } from "@/options-script/types";
-import type { PhoneShellHostAdapter } from "@/features/in-page-ui/phone-shell/types";
-import { InPageSidebar as Sidebar } from "@/ui-scripts/ui-capabilities";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { PhoneShellHostAdapter } from "@/features/in-page-ui/ui/phone-shell/types";
+import { InPageSidebar as Sidebar } from "@/features/core/live/ui/ui-capabilities";
 
 type ViewerSidebarDefaultTab = "notes" | "agent-chat" | "reader";
 

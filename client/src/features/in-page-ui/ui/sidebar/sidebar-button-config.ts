@@ -9,7 +9,7 @@ import type { ThemeColorToken } from "@/features/ui-theme/types";
 import type { Tab } from "../../types";
 import type { SidebarLogicState } from "./logic-state";
 
-export type ButtonContext = "sidebar" | "ribbon";
+type ButtonContext = "sidebar" | "ribbon";
 
 export interface ButtonConfig {
   icon: IconSource;

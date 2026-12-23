@@ -1,39 +1,21 @@
-import { type DashboardImportProgressModel } from "../import-progress-model";
-import type { MouseEventHandler, ReactNode } from "react";
+import type { DashboardImportProgressButtonProps } from "../types";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   isDashboardImportProgressFinished,
   isDashboardImportProgressStatusTerminal,
-} from "../import-progress-model";
+} from "../utils/import-progress-model";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { MOBILE_GLASS_TOP_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
-import { CheckIcon, PlusIcon, XIcon } from "@/features/icons";
+import { CheckIcon, PlusIcon, XIcon } from "@/features/icons/ui";
 
-export { isDashboardImportProgressFinished } from "../import-progress-model";
 /** Told to assistive tech while the Add button's next press only hides a finished import's summary. */
 export const ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION =
   "Imports finished. Press to hide the import summary, then press again to add content.";
-export function DashboardImportProgressButton(props: {
-  progress: DashboardImportProgressModel | null | undefined;
-  isImportActive?: boolean;
-  label?: ReactNode;
-  ariaLabel: string;
-  /**
-   * Accessible description while a finished import shows, for a button
-   * whose press then only hides that import's summary.
-   */
-  finishedAriaDescription?: string;
-  actionId?: string;
-  tooltip?: string;
-  tooltipPlacement?: "top" | "bottom" | "left" | "right";
-  onClick?: MouseEventHandler<HTMLButtonElement>;
-  showPrimaryChrome?: boolean;
-  fullWidth?: boolean;
-  /** The round glass button of the mobile top bar. */
-  isGlass?: boolean;
-}) {
+export function DashboardImportProgressButton(
+  props: DashboardImportProgressButtonProps,
+) {
   const isFinished = isDashboardImportProgressFinished(props.progress);
   const isFinishedWithFailures =
     isFinished &&

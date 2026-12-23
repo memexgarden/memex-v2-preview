@@ -1,5 +1,5 @@
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { isNativeHostCapabilityAvailable } from "@/features/core/ui/host-environment";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 import {
   MOBILE_SHARE_REQUEST_MESSAGE_TYPE,
   MOBILE_SHARE_RESULT_EVENT_TYPE,

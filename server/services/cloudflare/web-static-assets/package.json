@@ -1,0 +1,10 @@
+{
+  "license": "MIT",
+  "name": "memex-web-static-assets",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./worker": "./src/features/web-static-assets/handlers/serve-web-static-assets.js"
+  }
+}

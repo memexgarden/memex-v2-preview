@@ -1,0 +1,17 @@
+import type { ContentProcessingOperations } from "../../content-processing/types";
+
+export type ContentProcessingWorkflow = {
+  createContentProcessingRequest: ContentProcessingOperations["createContentProcessingRequest"];
+  createQueuedContentProcessingChild: ContentProcessingOperations["createQueuedContentProcessingChild"];
+  failCurrentContentProcessingStage: ContentProcessingOperations["failCurrentContentProcessingStage"];
+  findActiveContentProcessingRequestForContentEntity: ContentProcessingOperations["findActiveContentProcessingRequestForContentEntity"];
+  loadContentProcessingRequest: ContentProcessingOperations["loadContentProcessingRequest"];
+  markContentProcessingPipelineCompleted: ContentProcessingOperations["markContentProcessingPipelineCompleted"];
+  markContentProcessingStageCompleted: ContentProcessingOperations["markContentProcessingStageCompleted"];
+  markContentProcessingStageFailedAndContinue: ContentProcessingOperations["markContentProcessingStageFailedAndContinue"];
+  markContentProcessingStageRunning: ContentProcessingOperations["markContentProcessingStageRunning"];
+  markContentProcessingStageSkipped: ContentProcessingOperations["markContentProcessingStageSkipped"];
+  patchContentProcessingResult: ContentProcessingOperations["patchContentProcessingResult"];
+  restartFailedContentProcessingRequestById: ContentProcessingOperations["restartFailedContentProcessingRequestById"];
+  waitForContentProcessingStage: ContentProcessingOperations["waitForContentProcessingStage"];
+};

@@ -1,10 +1,10 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
   type MemexServerUpdateNoticeMessage,
   type MemexServerUpdateNoticeResponse,
-} from "../extension/server-update-messages";
+} from "../utils/extension/server-update-messages";
 
 type Dependencies = {
   bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;

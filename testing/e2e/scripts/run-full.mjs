@@ -52,6 +52,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mobileNative } from "./run-full-helpers.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -272,11 +273,6 @@ const mobileIgnored = [
   /^client\/touchpoints\/mobile\/(docs|store-listings|\.cursor|\.vscode)\//,
   /^client\/touchpoints\/mobile\/(README\.md|tsconfig[^/]*\.json|vitest\.config\.ts|\.gitignore)$/,
   /\.(test|spec)\.[cm]?[jt]sx?$/,
-];
-// Needs a native build (iOS: full Xcode build instead of a bundle swap).
-const mobileNative = [
-  /^client\/touchpoints\/mobile\/(plugins|assets)\//,
-  /^client\/touchpoints\/mobile\/(app\.config\.ts|app\.base\.json|package\.json|eas\.json)$/,
 ];
 const mobileTests = [
   /^testing\/e2e\/mobile\//,
@@ -906,8 +902,10 @@ function backendJob(job, name, files, ready, slots = 0) {
   );
 }
 
-const idleFile = "src/features/self-hosting/launcher-idle-sleep.test.ts";
-const noStripeFile = "src/features/users/delete-account-without-stripe.test.ts";
+const idleFile =
+  "src/features/self-hosting/runtime/launcher-idle-sleep.test.ts";
+const noStripeFile =
+  "src/features/users/handlers/delete-account-without-stripe.test.ts";
 const backendFiles = filesUnder(path.join(repoRoot, "server/src"))
   .map((f) => path.relative(path.join(repoRoot, "server"), f))
   .filter(

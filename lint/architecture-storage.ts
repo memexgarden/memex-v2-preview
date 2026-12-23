@@ -1,11 +1,12 @@
 // The rule that a feature uses its own Storage and, when the project allows
 // Storage contracts, the methods it selects from another feature's contract.
-import { camelCase } from "./paths.ts";
+import { camelCase, importTypeName } from "./paths.ts";
 import { projectOptions } from "./project-options.ts";
 import type {
   ArchitectureOptions,
   AstNode,
   ImportDeclaration,
+  ImportType,
   Rule,
   TypeReference,
 } from "./plugin-types.ts";
@@ -41,6 +42,17 @@ function indexedKey(node: AstNode): unknown {
   return parent.indexType?.type === "TSLiteralType"
     ? parent.indexType.literal?.value
     : null;
+}
+
+/** The name in the source file of a named type or an `import()` expression. */
+const typeName = (node: AstNode | undefined) =>
+  node?.type === "TSImportType"
+    ? importTypeName(node as ImportType)
+    : (node as TypeReference | undefined)?.typeName?.name;
+
+interface ForeignStorage {
+  imported: string;
+  owner: string;
 }
 
 export const ownStorage: Rule<ArchitectureOptions> = {
@@ -93,7 +105,7 @@ export const ownStorage: Rule<ArchitectureOptions> = {
     // An entry such as `App.storage` names the collection `App["storage"]`.
     const memberCollections = collections.filter((name) => name?.includes("."));
     /** Local name to the imported name and the feature that owns it. */
-    const foreign = new Map<string, { imported: string; owner: string }>();
+    const foreign = new Map<string, ForeignStorage>();
     /** Local name of an imported collection, or of `App` in `App.storage`. */
     const aliases = new Map<string, string>();
     const roots = new Set(collections.map((name) => name?.split(".")[0]));
@@ -130,6 +142,59 @@ export const ownStorage: Rule<ArchitectureOptions> = {
       });
     };
 
+    /** Another feature's Storage that code imports from `source`. */
+    const foreignStorage = (
+      source: string,
+      imported: string | undefined,
+    ): ForeignStorage | null => {
+      const owner = importedFile(context, source)?.feature;
+      return imported &&
+        STORAGE_TYPE.test(imported) &&
+        owner &&
+        owner !== feature &&
+        !exempt.includes(owner)
+        ? { imported, owner }
+        : null;
+    };
+
+    const checkType = (
+      node: TypeReference,
+      storage: ForeignStorage | null | undefined,
+    ) => {
+      const name = typeName(node) ?? "";
+      if ((options.propsTypes ?? []).includes(name)) {
+        const typeArguments = node.typeArguments ?? node.typeParameters;
+        reportForeignKeys(node, literalKeys(typeArguments?.params[0]));
+        return;
+      }
+      if (collections.includes(importedName(name))) {
+        checkCollection(node, name);
+        return;
+      }
+      if (!storage) {
+        return;
+      }
+      if (!projectOptions.storageContracts) {
+        context.report({
+          node,
+          messageId: "owner",
+          data: { name: storage.imported, owner: storage.owner, feature },
+        });
+      } else if (!storage.imported.endsWith("StorageInterface")) {
+        context.report({
+          node,
+          messageId: "contract",
+          data: { name: storage.imported, owner: storage.owner },
+        });
+      } else if (!pickedKeys(node)) {
+        context.report({
+          node,
+          messageId: "select",
+          data: { name: storage.imported },
+        });
+      }
+    };
+
     return {
       ImportDeclaration(node: ImportDeclaration) {
         for (const specifier of node.specifiers) {
@@ -137,62 +202,25 @@ export const ownStorage: Rule<ArchitectureOptions> = {
           if (imported && roots.has(imported) && specifier.local?.name) {
             aliases.set(specifier.local.name, imported);
           }
-        }
-        const target = importedFile(context, node.source.value);
-        if (
-          !target?.feature ||
-          target.feature === feature ||
-          exempt.includes(target.feature)
-        ) {
-          return;
-        }
-        for (const specifier of node.specifiers) {
-          const imported = specifier.imported?.name;
-          const local = specifier.local?.name;
-          if (imported && local && STORAGE_TYPE.test(imported)) {
-            foreign.set(local, { imported, owner: target.feature });
+          const storage = foreignStorage(node.source.value, imported);
+          if (storage && specifier.local?.name) {
+            foreign.set(specifier.local.name, storage);
           }
         }
       },
       TSTypeReference(node: TypeReference) {
-        const name = node.typeName?.name ?? "";
-        if ((options.propsTypes ?? []).includes(name)) {
-          const typeArguments = node.typeArguments ?? node.typeParameters;
-          reportForeignKeys(node, literalKeys(typeArguments?.params[0]));
-          return;
-        }
-        if (collections.includes(importedName(name))) {
-          checkCollection(node, name);
-          return;
-        }
-        const storage = foreign.get(name);
-        if (!storage) {
-          return;
-        }
-        if (!projectOptions.storageContracts) {
-          context.report({
-            node,
-            messageId: "owner",
-            data: { name: storage.imported, owner: storage.owner, feature },
-          });
-        } else if (!storage.imported.endsWith("StorageInterface")) {
-          context.report({
-            node,
-            messageId: "contract",
-            data: { name: storage.imported, owner: storage.owner },
-          });
-        } else if (!pickedKeys(node)) {
-          context.report({
-            node,
-            messageId: "select",
-            data: { name: storage.imported },
-          });
-        }
+        checkType(node, foreign.get(typeName(node) ?? ""));
+      },
+      TSImportType(node: ImportType) {
+        checkType(
+          node,
+          foreignStorage(node.source.value, importTypeName(node)),
+        );
       },
       TSIndexedAccessType(
         node: AstNode & { objectType?: TypeReference; indexType?: AstNode },
       ) {
-        const objectName = node.objectType?.typeName?.name;
+        const objectName = typeName(node.objectType);
         const member =
           node.indexType?.type === "TSLiteralType"
             ? node.indexType.literal?.value

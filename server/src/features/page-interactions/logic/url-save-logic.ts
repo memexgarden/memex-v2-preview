@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   detectContentType,
   getAbsoluteLinkedInPostUrlFromRelativeUrl,
@@ -5,25 +6,21 @@ import {
   normalizeUrl,
   normalizeWebContentEntityForResponse,
   type ContentEntity,
-  type CoreSaveContentOutput,
   type FetchedPublicUrlContent,
   type FunctionHandlerDeps,
-  type SaveContentInputInternal,
   type SaveContentUrlInput,
   type SaveContentUrlOutput,
 } from "../utils/save-content-entity-shared";
-import type { patchContentProcessingResult } from "../../content-processing/logic/processing-requests";
 
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { getContentProcessingBillingContext } from "../../../functions/utils/content-processing-billing-context";
-import type { PageContentRetrieval } from "../types";
-import { getReturnedContentEntityId } from "../utils/get-returned-content-entity-id";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
+import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-content-entity-id";
 import { getUserLibraryEntryForContentId } from "../utils/get-user-library-entry-for-content-id";
 import { isForcedRetryProcessingPayload } from "../utils/is-forced-retry-processing-payload";
 import { isImageUrl } from "../utils/is-image-url";
 import { resolveSaveContentUrlInputRedirects } from "../utils/resolve-save-content-url-input-redirects";
-import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
-import type { PersonalCopyEvidence } from "./page-content-retrieval-logic";
+import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
+import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
 
 const getFetchedImageMimeType = (
   contentType: string | undefined,
@@ -57,29 +54,24 @@ const getFetchedImageFileName = (url: string, mimeType: string): string => {
   return `shared-image.${extensionByMimeType[mimeType] ?? "png"}`;
 };
 
-import type { PageInteractionsRuntimeWorkflow } from "../../../functions/types";
+import type { UrlSaveOperations } from "./types";
 
-export type UrlSaveOperations = {
-  retrievePage: PageContentRetrieval["retrieve"];
-  buildSavePayloadFromUrlInput: PageInteractionsRuntimeWorkflow["urlSave"]["buildSavePayloadFromUrlInput"];
-  patchProcessingResult: (
-    input: Omit<Parameters<typeof patchContentProcessingResult>[0], "deps">,
-  ) => ReturnType<typeof patchContentProcessingResult>;
-  readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
-  save: (input: SaveContentInputInternal) => Promise<CoreSaveContentOutput>;
+type UrlSaveLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "reddit" | "pageInteractions"
+  >;
+  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
 };
 
-export class UrlSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "reddit" | "pageInteractions"
-      >;
-      hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
-    },
-  ) {}
+export class UrlSaveLogic extends Logic<
+  UrlSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: UrlSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveContentUrl(params: {
     payload: SaveContentUrlInput;

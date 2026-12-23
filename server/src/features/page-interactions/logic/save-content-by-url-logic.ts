@@ -1,9 +1,10 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveContentByUrlInput,
   SaveContentByUrlOutput,
   SaveContentUrlInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { SaveContentUrlOutput } from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
+import type { SaveContentUrlOutput } from "@app/common/features/page-interactions/handlers/types";
 
 function mapSaveContentByUrlInput(
   payload: SaveContentByUrlInput,
@@ -32,7 +33,14 @@ function mapSaveContentByUrlInput(
   return mapped;
 }
 
-export class SaveContentByUrlLogic {
+export class SaveContentByUrlLogic extends Logic<
+  Record<string, never>,
+  Record<string, never>
+> {
+  constructor() {
+    super({ deps: {}, initialState: {} });
+  }
+
   async execute(params: {
     input: SaveContentByUrlInput;
     saveContent: (input: SaveContentUrlInput) => Promise<SaveContentUrlOutput>;

@@ -1,6 +1,6 @@
-import type { LogicStateStore } from "@/features/core/use-logic-state";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import type { IconKeys } from "../icons/types";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import type { IconUrls } from "@/features/core/ui/icons-context";
 
 export type MediaQueryBreakpoint = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
 
@@ -20,7 +20,7 @@ export type CssVariableTarget = Document | ShadowRoot | HTMLElement | null;
 export interface ThemeProviderProps {
   defaultTheme?: ThemeType;
   theme?: ThemeType;
-  icons?: Partial<Record<IconKeys, string | null>>;
+  icons?: IconUrls;
   cssVariableTarget?: CssVariableTarget;
 }
 

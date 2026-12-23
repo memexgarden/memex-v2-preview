@@ -1,25 +1,13 @@
-import { lazy, Suspense, type ComponentProps } from "react";
-import {
-  ContentEntityNotesOverlay,
-  ContentEntityOverlayFrame,
-} from "@/features/content-entity-actions/overlays";
-import type { ReaderSidebar as ReaderSidebarComponent } from "@/features/reader-sidebar/ui";
+import { Suspense } from "react";
+import type { ContentEntityNotesOverlayProps } from "@/features/content-entity-actions/types";
+import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import { getOverlayMeta } from "../../utils/dashboard-overlay-meta";
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardOverlayType } from "../../utils/dashboard-overlay-meta";
 import DashboardMobileSheet from "../dashboard-mobile-sheet";
-
-const ReaderSidebar = lazy(() =>
-  import("@/features/reader-sidebar/ui").then((module) => ({
-    default: module.ReaderSidebar,
-  })),
-);
-
-type ContentEntityNotesOverlayProps = ComponentProps<
-  typeof ContentEntityNotesOverlay
->;
 
 /**
  * Notes and transcript shown as an overlay: a mobile notes overlay or sheet on
@@ -34,14 +22,17 @@ export function DashboardRouteOverlays(props: {
   selectedOverlayContentTitle: string | undefined;
   dashboardViewType: ContentEntityNotesOverlayProps["dashboardViewType"];
   portalContainer: HTMLElement | null;
-  transcriptContent: ComponentProps<
-    typeof ReaderSidebarComponent
-  >["readerContent"];
+  transcriptContent: ReaderSidebarContent | undefined;
   onClose: () => void;
   shouldClose: () => boolean;
 }) {
   const { logic, activeOverlayType, selectedNotesContentId } = props;
   const state = useLogicState(logic);
+  const {
+    ContentEntityNotesOverlay,
+    ContentEntityOverlayFrame,
+    ReaderSidebar,
+  } = useUICapabilities().dashboard;
   const renderTranscriptBody = () => {
     if (activeOverlayType !== "transcript") {
       return null;

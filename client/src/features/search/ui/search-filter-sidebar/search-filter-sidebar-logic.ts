@@ -1,8 +1,4 @@
-import type { LogicStateStore } from "@/features/core/use-logic-state";
-import {
-  getSpecialTagTypeFromTag,
-  type SpecialTagType,
-} from "@app/common/features/page-interactions/constants";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -11,25 +7,20 @@ import type {
   FilterSidebarGroupKey,
   FilterSectionKey,
   SearchFilterRelativeTimeRange,
-  SearchFilterRelativeTimeUnit,
 } from "../search-container/filter-sidebar-model";
 import {
   buildCustomSearchFilterRelativeTimeRange,
   parseCustomSearchFilterRelativeTimeRange,
 } from "../search-container/filter-sidebar-model";
 import type { TagPickerSearchHandle } from "@/features/tag-picker/types";
-import type { SearchFilterSidebarContentProps } from "./index";
+import type { SearchFilterSidebarContentProps } from "./search-filter-sidebar-types";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { ResourcePickerRow } from "@/features/resource-picker/ui";
-import {
-  getListKeyboardMove,
-  isListKeyboardKey,
-  scrollHighlightedRowIntoView,
-} from "@/features/resource-picker/ui/list-keyboard";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import {
   FILTER_SIDEBAR_GROUP_SECTION_KEYS,
   getDomainRowId,
   getNamedEntityRowId,
+  handleFlatListKey,
   isBulkCollapseClick,
   isLibraryResourceLoading,
   type SidebarKeyboardEvent,
@@ -39,64 +30,18 @@ import {
   type ViewListScope,
   X_POST_SAVE_TYPE_FILTERS,
 } from "./search-filter-sidebar-helpers";
-
-export {
-  getDomainRowId,
-  getNamedEntityRowId,
-  isLibraryResourceLoading,
-  X_POST_SAVE_TYPE_FILTERS,
-  type ViewListScope,
-};
+import type { SearchFilterSidebarLogicState } from "./search-filter-sidebar-logic-state";
+import { getXPostRefinementTagIds } from "./x-post-refinement-tag-ids";
 
 let nextFilterSidebarId = 0;
-
-type XPostRefinementTagIds = Partial<Record<SpecialTagType, string>>;
-
-export function getXPostRefinementTagIds(
-  tagEntitiesById: Record<string, TagEntity>,
-): XPostRefinementTagIds {
-  const entities = Object.values(tagEntitiesById);
-  const ids: XPostRefinementTagIds = {};
-  for (const { type } of X_POST_SAVE_TYPE_FILTERS) {
-    const tag = entities.find(
-      (entity) => getSpecialTagTypeFromTag(entity) === type,
-    );
-    if (tag != null) ids[type] = tag.id;
-  }
-  return ids;
-}
 
 type SearchFilterSidebarLogicDependencies = FrontendLogicProps & {
   initialInputs: SearchFilterSidebarLogicProps;
   tagsStore: LogicStateStore<{ tagEntities: Record<string, TagEntity> }>;
 };
 
-export interface SearchFilterSidebarLogicProps {
+interface SearchFilterSidebarLogicProps {
   props: SearchFilterSidebarContentProps;
-}
-
-export interface SearchFilterSidebarLogicState {
-  cachedXPostRefinementTagIds: XPostRefinementTagIds;
-  isRelativeTimeRangeOpen: boolean;
-  relativeTimeRangeButtonElement: HTMLButtonElement | null;
-  /** Button width measured when the menu opens; the menu matches it. */
-  relativeTimeRangeMenuWidth: number;
-  isCustomRelativeTimeRangeOpen: boolean;
-  customRelativeTimeAmount: string;
-  customRelativeTimeUnit: SearchFilterRelativeTimeUnit;
-  viewListScope: ViewListScope;
-  isViewsListExpanded: boolean;
-  areSelectedViewsExpanded: boolean;
-  isFavouritesSearchOpen: boolean;
-  favouritesQuery: string;
-  /** The favourites "add" menu or popout is open, so the My Library row keeps its plus visible. */
-  isFavouritesAddPinned: boolean;
-  isViewsSearchOpen: boolean;
-  viewsQuery: string;
-  /** The rows the arrow keys reached in the Views, Domains and Named Entities search fields. */
-  highlightedViewId?: string;
-  highlightedDomain?: string;
-  highlightedNamedEntityId?: string;
 }
 
 export class SearchFilterSidebarLogic extends Logic<
@@ -150,7 +95,7 @@ export class SearchFilterSidebarLogic extends Logic<
   handleDomainSearchKeyDown = (event: SidebarKeyboardEvent) => {
     event.stopPropagation();
     const { values, actions } = this.currentInputs.props;
-    this.handleFlatListKey({
+    handleFlatListKey({
       event,
       rowIds: values.domainOptions.map(getDomainRowId),
       highlightedRowId:
@@ -176,7 +121,7 @@ export class SearchFilterSidebarLogic extends Logic<
     event.stopPropagation();
     const { values, actions } = this.currentInputs.props;
     const ids = values.namedEntityOptions.map((entity) => entity.id);
-    this.handleFlatListKey({
+    handleFlatListKey({
       event,
       rowIds: ids.map(getNamedEntityRowId),
       highlightedRowId:
@@ -194,37 +139,6 @@ export class SearchFilterSidebarLogic extends Logic<
       },
     });
   };
-
-  /** Applies the shared arrow-key move to a flat list, and Enter to its highlighted row. */
-  private handleFlatListKey(params: {
-    event: SidebarKeyboardEvent;
-    rowIds: string[];
-    highlightedRowId: string | undefined;
-    listElement: Element | null;
-    onHighlight: (index: number) => void;
-    onActivate: () => void;
-  }) {
-    const { event } = params;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      params.onActivate();
-      return;
-    }
-    if (!isListKeyboardKey(event.key)) {
-      return;
-    }
-    const move = getListKeyboardMove(
-      event.key,
-      params.rowIds.map((rowId) => ({ rowId })),
-      params.highlightedRowId,
-    );
-    if (move?.type !== "highlight") {
-      return;
-    }
-    event.preventDefault();
-    params.onHighlight(params.rowIds.indexOf(move.rowId));
-    scrollHighlightedRowIntoView(params.listElement, move.rowId);
-  }
 
   handleDomainListScroll = (event: SidebarScrollEvent) => {
     // The coss ScrollArea viewport scrolls, so the event target is the scroller.
@@ -503,7 +417,7 @@ export class SearchFilterSidebarLogic extends Logic<
   ) => {
     if (event.key !== "Escape") {
       const rowIds = views.map((view) => `view-${view.id}`);
-      this.handleFlatListKey({
+      handleFlatListKey({
         event,
         rowIds,
         highlightedRowId:

@@ -4,7 +4,7 @@ import {
   type YoutubeVideoLikeContentEntity,
 } from "./save-content-entity-shared";
 
-import { transcriptRefHasSegments } from "@app/common/features/content-bodies/utils";
+import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 import { hasStoredTranscript } from "./has-stored-transcript";
 
 export function needsYoutubeTranscriptEnrichment(

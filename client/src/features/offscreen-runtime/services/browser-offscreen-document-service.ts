@@ -2,15 +2,17 @@ import type { OffscreenDocumentServiceInterface } from "../types";
 
 export class BrowserOffscreenDocumentService implements OffscreenDocumentServiceInterface {
   constructor(
-    private readonly browser: Pick<typeof chrome, "runtime" | "offscreen">,
+    private readonly deps: {
+      browser: Pick<typeof chrome, "runtime" | "offscreen">;
+    },
   ) {}
 
   isSupported(): boolean {
-    return Boolean(this.browser.offscreen);
+    return Boolean(this.deps.browser.offscreen);
   }
 
   getRuntimeUrl(path: string): string {
-    return this.browser.runtime.getURL(path);
+    return this.deps.browser.runtime.getURL(path);
   }
 
   async getOffscreenDocumentUrls(): Promise<string[]> {
@@ -28,7 +30,7 @@ export class BrowserOffscreenDocumentService implements OffscreenDocumentService
   }
 
   async createDocument(path: string): Promise<void> {
-    await this.browser.offscreen.createDocument({
+    await this.deps.browser.offscreen.createDocument({
       url: path,
       reasons: ["DOM_PARSER", "DOM_SCRAPING"],
       justification: "Run extension DOM rendering and authentication services",

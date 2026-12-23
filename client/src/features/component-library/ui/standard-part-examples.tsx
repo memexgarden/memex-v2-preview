@@ -6,7 +6,7 @@ import {
   CardTitle,
 } from "../../core/ui/coss/card.js";
 import { SortableList } from "../../core/ui/registry/sortable/sortable-list.js";
-import { useLogicState } from "@/features/core/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { ComponentLibraryLogic } from "./component-library-logic.js";
 
 export function StandardPartExamples({

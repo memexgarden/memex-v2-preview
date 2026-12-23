@@ -1,16 +1,14 @@
-export interface ServiceWorkerServiceInterface {
-  unregisterMatchingWorkers(
-    matchesScriptUrl: (scriptUrl: string) => boolean,
-  ): Promise<boolean[]>;
-}
+import type { ServiceWorkerServiceInterface } from "./types";
 
 export class BrowserServiceWorkerService implements ServiceWorkerServiceInterface {
-  constructor(private readonly serviceWorkers: ServiceWorkerContainer) {}
+  constructor(
+    private readonly deps: { serviceWorkers: ServiceWorkerContainer },
+  ) {}
 
   unregisterMatchingWorkers(
     matchesScriptUrl: (scriptUrl: string) => boolean,
   ): Promise<boolean[]> {
-    return this.serviceWorkers
+    return this.deps.serviceWorkers
       .getRegistrations()
       .then((registrations) =>
         Promise.all(

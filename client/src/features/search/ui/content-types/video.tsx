@@ -3,15 +3,16 @@ import {
   type ContentTypeRenderSpec,
 } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import type { ReactNode, Ref } from "react";
 import { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
 import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePreferredSummary,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import { getVideoMediaDurationSeconds } from "./video-duration";
 import { formatSearchResultDate } from "../result-cards/utils/format-search-result-date";
 import {
@@ -21,7 +22,7 @@ import {
   getYoutubeThumbnailFallbackUrls,
   getYoutubeThumbnailUrl,
   getYoutubeVideoId,
-} from "../result-cards/youtube-utils";
+} from "@/features/core/utils/social-media/youtube-media-urls";
 import { YoutubeCardMedia } from "./youtube-card-media";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import {
@@ -37,7 +38,7 @@ type ShrinkableTextBodyRenderProps = {
   isPreviewCollapsed?: boolean;
   collapsedTextLines?: number;
 };
-export const VideoContent = ({
+const VideoContent = ({
   entity,
   showAuthorImageLoading = false,
   snippets = [],

@@ -4,10 +4,10 @@ import {
   ClockIcon,
   CodeIcon,
   CommentIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useWebsiteDependencies } from "../../../website-dependencies";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   BOOK_CALL_URL,
   MarketingPricingLogic,

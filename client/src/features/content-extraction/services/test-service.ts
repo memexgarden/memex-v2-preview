@@ -1,7 +1,7 @@
 import type { PageContent } from "@/features/page-interactions/types";
 import type { PageEntity } from "@app/common/features/page-interactions/types";
-import type { ContentExtractionServiceInterface } from "./index";
-import type { FetchImageResult } from "@/features/image-support/background/types";
+import type { ContentExtractionServiceInterface } from "./types";
+import type { FetchImageResult } from "@/features/images/logic/types";
 
 function buildDefaultPageMetadata(): Omit<
   PageEntity,
@@ -44,11 +44,19 @@ export class TestContentExtractionService implements ContentExtractionServiceInt
     this.pageMetadata = pageMetadata;
   }
 
+  private fetchImageError: Error | null = null;
+
   setFetchImageResult(fetchImageResult: FetchImageResult) {
     this.fetchImageResult = fetchImageResult;
   }
 
+  /** Makes each later `fetchImage` call fail with `error`, or not with null. */
+  setFetchImageError(error: Error | null) {
+    this.fetchImageError = error;
+  }
+
   async fetchImage(_url: string): Promise<FetchImageResult> {
+    if (this.fetchImageError) throw this.fetchImageError;
     return this.fetchImageResult;
   }
 

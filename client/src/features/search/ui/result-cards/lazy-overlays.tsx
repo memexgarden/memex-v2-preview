@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import type { ContentEntityTagPickerOverlayProps } from "@/features/content-entity-actions/types";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { TagPickerProps } from "@/features/tag-picker/types";
 import {
   Alert,
@@ -8,15 +8,15 @@ import {
   AlertDescription,
 } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
-import { CircleXIcon } from "@/features/icons";
+import { CircleXIcon } from "@/features/icons/ui";
 import {
-  lazyContentEntityTagPickerOverlay,
+  lazyContentEntityOverlays,
   lazyResultCardActionMenu,
   lazyResultCardMobileActionSheet,
   lazyResultCardTemplateEditor,
   lazyTagPicker,
-} from "@/ui-scripts/lazy-ui-modules";
-import { useLazyUIModule } from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/lazy-ui-modules";
+import { useLazyUIModule } from "@/features/core/live/ui/ui-capabilities";
 import type { ResultCardActionMenu } from "./action-menu-overlays";
 import type { ResultCardMobileActionSheetOverlayProps } from "./mobile-action-sheet-overlay";
 import type { ResultCardTemplateEditorOverlayProps } from "./template-editor-overlay";
@@ -77,7 +77,7 @@ export function LazyResultCardTagPickerOverlay({
   errorHandling?: ErrorHandlingBackgroundRemoteInterface;
 }) {
   const { module, loadError } = useLazyUIModule(
-    lazyContentEntityTagPickerOverlay,
+    lazyContentEntityOverlays,
     "Failed to load the tag picker",
     errorHandling,
   );

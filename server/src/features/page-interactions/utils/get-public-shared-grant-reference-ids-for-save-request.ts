@@ -5,7 +5,7 @@ import {
 } from "./save-content-entity-shared";
 
 import { extractAnnotationRelationshipIdsFromContent } from "./extract-annotation-relationship-ids-from-content";
-import { isSaveContentUrlInput } from "./is-save-content-url-input";
+import { isSaveContentUrlInput } from "~/features/core/utils/is-save-content-url-input";
 
 export function getPublicSharedGrantReferenceIdsForSaveRequest(
   payload: SaveContentItemInput,

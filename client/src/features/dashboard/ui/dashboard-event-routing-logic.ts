@@ -1,9 +1,9 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   routeDashboardEventCommands,
   type DashboardEventRouterHandlers,
-} from "../event-router";
+} from "../utils/event-router";
 import type { DashboardInnerProps } from "../types";
 import { withDefaultInstantExecutePrompt } from "../utils/dashboard-instant-execute-prompt";
 import { normalizeDashboardEventWithDiagnostics } from "./dashboard-event-diagnostics";
@@ -95,6 +95,7 @@ export class DashboardEventRoutingLogic extends Logic<
     try {
       await routeDashboardEventCommands(commands, this.getHandlers());
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the requested dashboard command is logged also after the dashboard closes.
       this.deps.services.logger.error("Error routing dashboard event", {
         error,
       });

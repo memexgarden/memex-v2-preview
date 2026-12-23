@@ -1,5 +1,5 @@
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import type { MemexGardenFrameState } from "./frame-plugin";
+import type { MemexGardenFrameState } from "./memex-garden-frame-plugin";
 
 /** `hidden` keeps the frame's sign-in while an error replaces it. */
 export function MemexGardenFrame({

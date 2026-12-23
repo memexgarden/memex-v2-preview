@@ -54,7 +54,7 @@ test("each routed source exports its handler and options", async () => {
 test("a wrong export name in a route fails the check", async () => {
   const errors = await missingRouteExports({
     "index-content": {
-      source: "features/search/logic/index-content.ts",
+      source: "features/search/handlers/index-content.ts",
       handler: "indexContentTypo",
       options: "indexContentOptions",
     },

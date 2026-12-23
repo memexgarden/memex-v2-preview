@@ -1,8 +1,8 @@
 import {
   getSearchPerformanceBucketShares,
   SEARCH_PERFORMANCE_BUCKET_LABELS,
-} from "@app/common/features/search/performance-format";
-import type { SearchPerformanceDistribution } from "@app/common/features/search/performance-types";
+} from "@/features/settings/utils/search-performance-format";
+import type { SearchPerformanceDistribution } from "@app/common/features/search-performance/types";
 
 export function hasWeeklySpeedTrend(
   rows: ReadonlyArray<{ values: { you: unknown; everyone: unknown } }>,

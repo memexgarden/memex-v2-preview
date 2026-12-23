@@ -1,0 +1,415 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MemexCompatibilityResponse } from "@app/common/features/self-hosting/utils/contracts";
+import {
+  addBackendProfile,
+  getActiveBackendProfile,
+  initializeExtensionBackendProfile,
+  isConfiguredExternalOrigin,
+  loadBackendProfileStore,
+} from "./backend-profiles";
+import {
+  HOSTED_ID,
+  HOSTED_ORIGIN,
+  LAB_ID,
+  LAB_ORIGIN,
+  NOW,
+  TEAM_ID,
+  TEAM_ORIGIN,
+  configure,
+  createBackendProfileRuntime,
+  disposeBackendProfileRuntime,
+  runtimeConfig,
+} from "./test-backend-profile-runtime";
+import { EXTENSION_VERSION, instanceDiscovery } from "./test-extension-browser";
+
+vi.mock("@app/common/features/self-hosting/utils/min-server-version", () => ({
+  MEMEX_MIN_SERVER_VERSION: "2.0.0",
+}));
+
+const STORE_KEY = "memex-self-hosting:backend-profiles:v1";
+const COMPATIBILITY_KEY = "memex-self-hosting:compatibility:v1";
+
+let runtime: ReturnType<typeof createBackendProfileRuntime>;
+let browser: (typeof runtime)["browser"];
+
+beforeEach(() => {
+  runtime = createBackendProfileRuntime();
+  browser = runtime.browser;
+});
+
+afterEach(disposeBackendProfileRuntime);
+
+describe("default server", () => {
+  it("describes Memex Cloud without a request and keeps the store unwritten", async () => {
+    const profile = await initializeExtensionBackendProfile();
+
+    expect(profile).toEqual({
+      id: HOSTED_ID,
+      kind: "hosted",
+      authStorageKey: `memex-auth:${HOSTED_ID}:${HOSTED_ORIGIN}`,
+      createdAt: NOW,
+      lastUsedAt: NOW,
+      discovery: {
+        schemaVersion: 2,
+        instanceId: HOSTED_ID,
+        displayName: "Memex Cloud",
+        serverVersion: EXTENSION_VERSION,
+        protocolVersion: expect.any(Number),
+        minExtensionVersion: "0.0.0",
+        maxExtensionVersion: null,
+        recommendedExtensionVersion: EXTENSION_VERSION,
+        compatibilityUrl: `${HOSTED_ORIGIN}/api/compatibility`,
+        publicOrigin: HOSTED_ORIGIN,
+        appUrl: `${HOSTED_ORIGIN}/dashboard`,
+        apiUrl: `${HOSTED_ORIGIN}/api`,
+        functionsUrl: `${HOSTED_ORIGIN}/api/v1/functions`,
+        providerRuntimeUrl: `${HOSTED_ORIGIN}/api/provider`,
+        transcriptionUrl: `${HOSTED_ORIGIN}/api/transcription`,
+        publishableKey: "mx_publishable_cloud",
+        authUrl: `${HOSTED_ORIGIN}/auth`,
+        extensionPairingUrl: `${HOSTED_ORIGIN}/auth/extension-pairing`,
+        adminUrl: `${HOSTED_ORIGIN}/settings`,
+        serverUpdateUrl: `${HOSTED_ORIGIN}/settings`,
+        authApiUrl: `${HOSTED_ORIGIN}/api/v1/auth`,
+        storageUrl: `${HOSTED_ORIGIN}/api/v1/storage`,
+        realtimeUrl: "wss://memex.garden/api/v1/realtime",
+        imagesUrl: `${HOSTED_ORIGIN}/media`,
+        mediaUrl: `${HOSTED_ORIGIN}/media`,
+        permissionOrigins: [`${HOSTED_ORIGIN}/*`],
+        extensionIds: ["jafcdndekgfbdajgmkiogbjackacckdp"],
+        capabilities: { emailAuth: true, crossInstanceCollaboration: false },
+      },
+    });
+    expect(browser.stored(STORE_KEY)).toBeUndefined();
+    expect(runtimeConfig()).toMatchObject({
+      publicOrigin: HOSTED_ORIGIN,
+    });
+  });
+
+  it("uses the local web app and its permission in a local runtime", async () => {
+    configure({
+      hostedAppOrigin: "http://localhost:8787",
+      hostedWebAppOrigin: "http://localhost:3002",
+      bundledWebAppOrigin: "http://localhost:3002",
+      isLocalWebRuntime: true,
+    });
+
+    const { kind, discovery } = await initializeExtensionBackendProfile({
+      persistDefault: true,
+    });
+
+    expect(kind).toBe("hosted");
+    expect(discovery).toMatchObject({
+      publicOrigin: "http://localhost:8787",
+      appUrl: "http://localhost:3002/dashboard",
+      realtimeUrl: "ws://localhost:8787/api/v1/realtime",
+      permissionOrigins: ["http://localhost:8787/*", "http://localhost:3002/*"],
+    });
+    expect(browser.stored(STORE_KEY)).toMatchObject({
+      defaultPublicOrigin: "http://localhost:8787",
+      activeProfileId: HOSTED_ID,
+    });
+  });
+
+  it("follows a new default server unless another server is active", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    runtime.addServer(LAB_ORIGIN, LAB_ID);
+    await initializeExtensionBackendProfile({ persistDefault: true });
+    configure({ hostedAppOrigin: LAB_ORIGIN });
+    await expect(getActiveBackendProfile()).resolves.toMatchObject({
+      id: LAB_ID,
+      kind: "self-hosted",
+    });
+
+    configure();
+    await addBackendProfile(TEAM_ORIGIN);
+    configure({ hostedAppOrigin: LAB_ORIGIN });
+    await expect(getActiveBackendProfile()).resolves.toMatchObject({
+      id: TEAM_ID,
+    });
+  });
+
+  it("accepts the origins of the stored servers only", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await addBackendProfile(TEAM_ORIGIN);
+
+    for (const [url, accepted] of [
+      [`${TEAM_ORIGIN}/dashboard`, true],
+      [`${HOSTED_ORIGIN}/x`, true],
+      [`${LAB_ORIGIN}/`, false],
+      ["not a url", false],
+      [undefined, false],
+    ] as const) {
+      expect(await isConfiguredExternalOrigin(url), url).toBe(accepted);
+    }
+  });
+});
+
+describe("server commands", () => {
+  beforeEach(() => runtime.startBackground());
+
+  it("adds a server, makes it active and reloads the extension", async () => {
+    browser.instances.set(TEAM_ORIGIN, instanceDiscovery(TEAM_ORIGIN, TEAM_ID));
+    expect(
+      await runtime.command({ action: "add", origin: "team.example" }),
+    ).toEqual({
+      ok: false,
+      error: "Grant access to the instance origin before adding this server.",
+    });
+
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    expect(
+      await runtime.command({ action: "add", origin: "team.example" }),
+    ).toMatchObject({
+      ok: true,
+      reloadRequired: true,
+      profile: { id: TEAM_ID, kind: "self-hosted" },
+    });
+    expect(await runtime.command({ action: "list" })).toMatchObject({
+      ok: true,
+      compatibility: {},
+      store: {
+        activeProfileId: TEAM_ID,
+        profiles: [{ id: HOSTED_ID }, { id: TEAM_ID }],
+      },
+    });
+    expect(browser.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(250);
+    expect(browser.reload).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a server that claims the ID of another server", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+
+    for (const id of [HOSTED_ID, TEAM_ID]) {
+      runtime.addServer(LAB_ORIGIN, id);
+      expect(
+        await runtime.command({ action: "add", origin: LAB_ORIGIN }),
+      ).toEqual({
+        ok: false,
+        error: `Instance ${LAB_ORIGIN} claims an instance ID that belongs to another server`,
+      });
+    }
+  });
+
+  it("switches between servers and records the use", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    vi.setSystemTime(NOW + 5_000);
+
+    expect(
+      await runtime.command({ action: "switch", profileId: LAB_ID }),
+    ).toEqual({
+      ok: false,
+      error: "Backend profile does not exist",
+    });
+    expect(
+      await runtime.command({ action: "switch", profileId: HOSTED_ID }),
+    ).toEqual({
+      ok: true,
+      reloadRequired: true,
+    });
+    expect(await loadBackendProfileStore()).toMatchObject({
+      activeProfileId: HOSTED_ID,
+      profiles: [{ lastUsedAt: NOW + 5_000 }, { lastUsedAt: NOW }],
+    });
+  });
+
+  it("removes a server with its session and its unused permission", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    const authKey = `memex-auth:${TEAM_ID}:${TEAM_ORIGIN}`;
+    browser.store(authKey, { access_token: "token" });
+
+    expect(
+      await runtime.command({ action: "remove", profileId: HOSTED_ID }),
+    ).toEqual({
+      ok: false,
+      error: "The default Memex server cannot be removed",
+    });
+    expect(
+      await runtime.command({ action: "remove", profileId: TEAM_ID }),
+    ).toEqual({
+      ok: true,
+      reloadRequired: true,
+    });
+    expect(browser.stored(authKey)).toBeUndefined();
+    expect(browser.grantedOrigins).toEqual(new Set());
+    expect(await loadBackendProfileStore()).toMatchObject({
+      activeProfileId: HOSTED_ID,
+      profiles: [{ id: HOSTED_ID }],
+    });
+  });
+
+  it("answers extension pages only", async () => {
+    const refusal = {
+      ok: false,
+      error: "Only pages from this extension can change server settings",
+    };
+    const { id, url } = browser.extensionPage;
+    for (const sender of [
+      { id, url: `${TEAM_ORIGIN}/page` },
+      { id: "abcdefghijklmnopabcdefghijklmnop", url },
+      { id },
+      { id, url: "not a url" },
+    ]) {
+      expect(await runtime.command({ action: "list" }, sender)).toEqual(
+        refusal,
+      );
+    }
+    expect(
+      await browser.send({ type: "OTHER" }, browser.extensionPage),
+    ).toBeUndefined();
+  });
+
+  it("opens the server settings from the toolbar menu and the in-page notice", async () => {
+    const notice = { type: "MEMEX_SERVER_UPDATE_NOTICE" };
+    const [[menuId, menu]] = [...browser.menus];
+    expect(menu).toEqual({
+      title: "Memex server settings",
+      contexts: ["action"],
+    });
+    browser.clickMenu("another-menu");
+    browser.clickMenu(menuId);
+    expect(browser.openedTabs).toEqual([
+      `chrome-extension://${browser.extensionPage.id}/options.html#instances`,
+    ]);
+
+    const page = { id: browser.extensionPage.id, url: "https://news.example/" };
+    expect(
+      await browser.send({ ...notice, action: "open-settings" }, page),
+    ).toEqual({ ok: true });
+    expect(browser.extensionUpdate.openExtensionPage).toHaveBeenCalledWith(
+      "options.html#instances",
+    );
+    expect(await browser.send({ ...notice, action: "status" }, page)).toEqual({
+      ok: true,
+      required: false,
+      isAdmin: null,
+      signedIn: null,
+    });
+    expect(
+      await browser.send({ ...notice, action: "status" }, { id: "other" }),
+    ).toEqual({
+      ok: false,
+      error: "Server update notices come from Memex only",
+    });
+  });
+});
+
+describe("compatibility check", () => {
+  const answer: MemexCompatibilityResponse = {
+    status: "extension_update_required",
+    blocked: true,
+    componentToUpdate: "extension",
+    message: "Update the extension.",
+    clientVersion: EXTENSION_VERSION,
+    serverVersion: "2.1.0",
+    protocolVersion: 1,
+    minExtensionVersion: "4.0.0",
+    maxExtensionVersion: null,
+    recommendedExtensionVersion: "4.0.0",
+    compatibilityRecordId: "record",
+    helpUrl: "https://help.example/update",
+  };
+  const badge = () => browser.extensionUpdate.setBadgeText.mock.calls;
+
+  beforeEach(async () => {
+    runtime.startBackground();
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+  });
+
+  it("stores the answer of the active server beside the others and shows it", async () => {
+    browser.store(COMPATIBILITY_KEY, { [LAB_ID]: { profileId: LAB_ID } });
+    runtime.http.getCompatibility.mockResolvedValue(answer);
+
+    const compatibility = {
+      profileId: TEAM_ID,
+      status: "extension_update_required",
+      blocked: true,
+      componentToUpdate: "extension",
+      message: "Update the extension.",
+      serverVersion: "2.1.0",
+      extensionVersion: EXTENSION_VERSION,
+      checkedAt: NOW,
+      helpUrl: "https://help.example/update",
+    };
+    expect(await runtime.command({ action: "check-compatibility" })).toEqual({
+      ok: true,
+      compatibility,
+    });
+    expect(runtime.http.getCompatibility).toHaveBeenCalledWith({
+      publicOrigin: TEAM_ORIGIN,
+      extensionVersion: EXTENSION_VERSION,
+      instanceId: TEAM_ID,
+    });
+    expect(browser.stored(COMPATIBILITY_KEY)).toEqual({
+      [LAB_ID]: { profileId: LAB_ID },
+      [TEAM_ID]: compatibility,
+    });
+    expect(badge()).toEqual([["EXT"]]);
+  });
+
+  it("reads the error code of a refused client", async () => {
+    const { status: errorCode, helpUrl: _, ...rest } = answer;
+    runtime.http.getCompatibility.mockResolvedValue({
+      ...rest,
+      error: "memex_incompatible_client",
+      errorCode,
+    });
+
+    const result = await runtime.command({ action: "check-compatibility" });
+
+    expect(result).toMatchObject({ compatibility: { status: errorCode } });
+    expect(result).not.toHaveProperty("compatibility.helpUrl");
+  });
+
+  it("asks for a server update when the server is below the minimum", async () => {
+    runtime.http.getCompatibility.mockResolvedValue({
+      ...answer,
+      status: "compatible",
+      blocked: false,
+      componentToUpdate: null,
+      serverVersion: "1.9.9",
+    });
+
+    expect(
+      await runtime.command({ action: "check-compatibility" }),
+    ).toMatchObject({
+      compatibility: {
+        status: "server_update_required",
+        blocked: true,
+        componentToUpdate: "server",
+        message:
+          "This extension needs Memex server 2.0.0 or newer. The server runs 1.9.9.",
+      },
+    });
+    expect(badge()).toEqual([["SRV"]]);
+  });
+
+  it("answers for Memex Cloud itself, without a signal when it is not active", async () => {
+    expect(
+      await runtime.command({
+        action: "check-compatibility",
+        profileId: HOSTED_ID,
+      }),
+    ).toMatchObject({
+      compatibility: {
+        status: "compatible",
+        blocked: false,
+        message: "The extension is connected to Memex Cloud.",
+        serverVersion: EXTENSION_VERSION,
+      },
+    });
+    expect(runtime.http.getCompatibility).not.toHaveBeenCalled();
+    expect(badge()).toEqual([]);
+    expect(
+      await runtime.command({
+        action: "check-compatibility",
+        profileId: LAB_ID,
+      }),
+    ).toEqual({ ok: false, error: "Backend profile does not exist" });
+  });
+});

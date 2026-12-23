@@ -15,15 +15,15 @@ import {
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import {
   normalizeLocalizedTranscriptMap,
   normalizeLocalizedSummaryMap,
-} from "@app/common/features/youtube/utils/localized-metadata";
-import type { MediaTranscriptionResponse } from "../../media-transcription/services";
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
-import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "~/utils/youtube-transcript";
+} from "@app/common/features/core/utils/content/localized-metadata";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
+import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "~/features/core/utils/youtube-transcript";
 
 export function normalizeLanguage(language: string): string {
   const normalized = language.trim().toLowerCase();
@@ -147,8 +147,6 @@ export function withYoutubeSummary(
     summary,
   }));
 }
-
-export { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT };
 
 function normalizeTranscriptLanguage(language?: string): string {
   const normalized = language?.trim().toLowerCase() ?? "";
@@ -371,50 +369,6 @@ export function normalizeStoredYoutubeEntity(
   };
 }
 
-export function hasStoredYoutubeTranscript(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  const transcript = normalizeLocalizedTranscriptMap(
-    getYoutubePrimaryTranscriptMap(entity),
-    {
-      defaultLanguage: "en",
-    },
-  );
-
-  return Object.values(transcript).some(
-    (segments) => Array.isArray(segments) && segments.length > 0,
-  );
-}
-
-export function hasStoredYoutubeNoSpeechTranscript(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  const transcript = normalizeLocalizedTranscriptMap(
-    getYoutubePrimaryTranscriptMap(entity),
-    {
-      defaultLanguage: "en",
-    },
-  );
-
-  return Object.values(transcript).some(
-    (segments) =>
-      Array.isArray(segments) && isYoutubeNoSpeechTranscript(segments),
-  );
-}
-
-export function hasStoredYoutubeSummary(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  const summary = normalizeLocalizedSummaryMap(
-    getYoutubePrimarySummaryMap(entity),
-    {
-      defaultLanguage: "en",
-    },
-  );
-
-  return Object.values(summary).some((value) => value.trim().length > 0);
-}
-
 export function hasYoutubeTranscriptKey(
   entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
 ): boolean {
@@ -433,12 +387,6 @@ export function hasYoutubeSummaryKey(
     primaryVideo != null &&
     Object.prototype.hasOwnProperty.call(primaryVideo, "summary")
   );
-}
-
-export function needsYoutubePostProcessing(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-): boolean {
-  return !hasYoutubeTranscriptKey(entity) || !hasYoutubeSummaryKey(entity);
 }
 
 function hasPlayableYoutubeMedia(

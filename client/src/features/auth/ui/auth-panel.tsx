@@ -7,7 +7,7 @@ import {
   CardFrameTitle,
   CardPanel,
 } from "@/features/core/ui/coss/card";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { IconKeys } from "@/features/icons/types";
 
 /** The card around the sign-in form. In the dialog of an instance, the dialog is that card. */

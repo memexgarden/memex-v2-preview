@@ -1,24 +1,22 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/handlers/types";
 import type {
   ContentEntity,
   ContentEntityReference,
+  ContentType,
 } from "@app/common/features/page-interactions/types";
-import type { LogicStateStore } from "@/features/core/use-logic-state";
-import type { FeedSaveNotificationRequest } from "@/ui-scripts/types";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
+import type { FeedSaveNotificationRequest } from "@/features/core/live/ui/types";
 import type { GlobalUIOptimisticAnnotationEntity as OptimisticAnnotationEntity } from "./storage/types";
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { PageContent } from "@/features/page-interactions/types";
-import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
-import type { BrowserDeviceInfo } from "@/features/ui-environment/device-info";
-import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import type {
-  PendingSearchEntry,
-  SaveContentBulkImportProgressState,
-} from "./ui/base-logic";
+import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
+import type { BrowserDeviceInfo } from "@/features/core/utils/device-info";
+import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
@@ -159,13 +157,82 @@ export interface ExternalCurrentPage {
   saveCurrentPage(): Promise<void>;
 }
 
+export type { BaseGlobalUILogic } from "./ui/base-global-ui-logic";
 export type {
-  BaseGlobalUILogic,
   ExtUIDependencies,
   ExtUIRemoteInterface,
   ExtUIPlugins,
-} from "./ui/base-logic";
+} from "./ui/global-ui-logic-types";
 export type { FullScreenOverlayGlobalLogic } from "./ui/full-screen-overlay/logic";
 
 export type GlobalUIReader =
-  import("@/ui-scripts/types").BaseGlobalUILogicType["reader"];
+  import("@/features/core/live/ui/types").BaseGlobalUILogicType["reader"];
+
+export type SaveContentBulkImportProgressListItem = {
+  processingRequestId: string;
+  url: string;
+  status: SaveContentBulkImportProgressItem["status"];
+  contentEntityId?: string;
+  error?: string;
+  entityFetched?: boolean;
+};
+
+export type SaveContentBulkImportProgressTrigger = "add-content" | "search-bar";
+
+export type SaveContentBulkImportProgressJob = {
+  id: string;
+  trigger: SaveContentBulkImportProgressTrigger;
+  items: SaveContentBulkImportProgressListItem[];
+  tagIds: string[];
+  isExpanded: boolean;
+  pollState: TaskState;
+  errorMessage?: string;
+  createdAt: number;
+};
+
+export type SaveContentBulkImportProgressState = {
+  jobs: SaveContentBulkImportProgressJob[];
+};
+
+/** Whether an import that this trigger started has items that are not settled. */
+export function isBulkImportRunning(
+  progress: SaveContentBulkImportProgressState | null | undefined,
+  trigger: SaveContentBulkImportProgressTrigger,
+): boolean {
+  return (
+    progress?.jobs.some(
+      (job) =>
+        job.trigger === trigger &&
+        job.items.some(
+          (item) => item.status === "queued" || item.status === "running",
+        ),
+    ) === true
+  );
+}
+
+export interface PendingSearchEntry {
+  url: string;
+  loadState: TaskState;
+  errorMessage?: string;
+  contentType?: ContentType;
+  tagIds?: string[];
+  createdAt?: number;
+  failedUrlInboxEntryId?: string;
+}
+
+export type FullScreenOverlayState = {
+  type: string;
+  props?: Record<string, unknown>;
+  portalContainer?: "shadow-root" | "document-body";
+  isClickThrough?: boolean;
+  dismissible?: boolean;
+  closing?: boolean;
+  lockScroll?: boolean;
+} | null;
+
+export interface FullScreenOverlayStoreContract {
+  getSnapshot(): FullScreenOverlayState;
+  subscribe(listener: () => void): () => void;
+}
+
+export type { ContentScriptGlobalUILogic } from "./ui/content-script-global-ui-logic";

@@ -12,7 +12,10 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { getVideoMediaDurationSeconds } from "./video-duration";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
 import { ProfileCardContent } from "./profile-card";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { SocialAuthorHeader } from "./social-author-header";

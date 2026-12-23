@@ -1,10 +1,10 @@
-import type { UIServicesDeps } from "@/services/content-script/types";
-import { requestFocusedEditorVoiceInput } from "@/ui-scripts/events/editor-voice-input";
+import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
+import { requestFocusedEditorVoiceInput } from "@/features/keyboard-shortcuts/utils/editor-voice-input";
 import {
   createMobileHotkeyDiagnosticRuntimeId,
   postMobileHotkeyDiagnostic,
-} from "@/features/mobile-browser/ui/hotkey-diagnostics";
-import { isInsideEditor } from "../utils/editor-detection";
+} from "@/features/core/utils/mobile-hotkey-diagnostics";
+import { isInsideEditor } from "@/features/core/utils/editor-detection";
 import { convertNormalizedToSorensen } from "../utils/sorensen-conversion";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type {
@@ -42,7 +42,7 @@ export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServic
     createMobileHotkeyDiagnosticRuntimeId("keyboard-shortcuts");
   private diagnosticBindingSequence = 0;
 
-  constructor(private deps: UIServicesDeps) {}
+  constructor(private readonly deps: UIServicesDeps) {}
 
   async initialize(): Promise<void> {
     if (this.isInitialized) {

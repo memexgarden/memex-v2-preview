@@ -1,6 +1,6 @@
-import type { CommonStorageModuleDeps } from "@app/common/storage/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import { getNowIso } from "@app/common/storage/database-helpers";
+import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import type { BlogPost } from "../types";
 
 const toCommonJson = (value: unknown): CommonJson => value as CommonJson;

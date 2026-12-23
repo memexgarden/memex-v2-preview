@@ -1,7 +1,7 @@
 # Memex UI E2E
 
 Before authoring, running, repairing, or validating a UI E2E scenario, read and
-follow the repository's binding [UI E2E testing rules](../../../docs/agents/e2e-testing.md).
+follow the repository's binding [UI E2E testing instructions](../../../testing/e2e/AGENTS.md).
 
 ## Local development and publishing
 

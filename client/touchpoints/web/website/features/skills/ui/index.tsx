@@ -24,13 +24,13 @@ import { FeaturedSkillsPreviewScrollLogic } from "./featured-skills-preview-scro
 import { FeaturedSkillsSectionLogic } from "./featured-skills-section-logic";
 import { SkillDetailPageLogic } from "./skill-detail-page-logic";
 import { SkillsOverviewPageLogic } from "./skills-overview-page-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { createSkillFaqSchema } from "./skill-faq-schema";
 import { getSkillPath, SkillCard } from "./skill-card";
 

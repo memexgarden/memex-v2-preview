@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
 import {
   getFeaturebaseHelpUrl,
   hasFeaturebaseJwtToken,
-} from "@/utils/featurebase-url";
+} from "@/features/core/utils/featurebase-url";
 import { toastManager } from "@/features/core/ui/coss/toast";
 
 // A toast shows a few lines at most; the full error is in the error system.

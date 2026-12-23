@@ -6,12 +6,12 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { Field, FieldLabel } from "@/features/core/ui/coss/field";
 import { Form } from "@/features/core/ui/coss/form";
 import { Input } from "@/features/core/ui/coss/input";
-import Icon from "@/features/icons/icon";
-import { MailIcon, ZapIcon } from "@/features/icons";
+import Icon from "@/features/core/ui/components/icon";
+import { MailIcon, ZapIcon } from "@/features/icons/ui";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/use-logic-state";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import {
   PreviousButton,
@@ -19,7 +19,7 @@ import {
   renderAnimatedQuestionTitle,
 } from "../step-layout";
 import { InstanceSetupLogic, type SetupStep } from "./logic";
-import { EMBED_MODEL } from "@app/common/features/search/embedding-model";
+import { EMBED_MODEL } from "@app/common/features/core/utils/search/embedding-model";
 import { SetupContentTypes } from "./content-types";
 import { ProviderCredentialsDialog } from "@/features/self-hosting/ui/provider-credentials-dialog";
 import {

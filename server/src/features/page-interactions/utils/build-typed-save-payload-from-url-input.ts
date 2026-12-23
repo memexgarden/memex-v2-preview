@@ -1,14 +1,14 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getInstagramKindFromUrl } from "@app/common/utils/url-utils/instagram-url";
+import { getInstagramKindFromUrl } from "@app/common/features/social-media/utils/instagram-url";
 import {
   detectContentType,
   getTikTokProfileHandleFromUrl,
   getTikTokVideoIdFromUrl,
   parseSubredditUrl,
-  type SaveContentInputInternal,
   type SaveContentUrlInput,
 } from "./save-content-entity-shared";
 import { getRequestedSaveTagsPayload } from "./get-requested-save-tags-payload";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export function buildTypedSavePayloadFromUrlInput(params: {
   payload: SaveContentUrlInput;

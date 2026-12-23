@@ -15,7 +15,7 @@ For a new feature, a new content type, and for an implementation plan.
 4. Put each piece in its layer and feature folder, as
    [Architecture](../../agents/code-architecture.md) says. No direct cross-feature
    imports: use public types or typed events.
-5. Each part that you touch also obeys the gate of its own guide:
+5. Each part that you touch also obeys its own gate in the root `AGENTS.md`:
    UI, frontend logic, backend.
 6. A new content type follows the
    [content type checklist](../adding-content-types-checklist.mdx) from its

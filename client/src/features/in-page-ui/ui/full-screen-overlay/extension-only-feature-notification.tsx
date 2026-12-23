@@ -1,8 +1,8 @@
 import type { FC } from "react";
 
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 
 export const ExtensionOnlyFeatureNotification: FC = () => {
   const context = useUIContext();

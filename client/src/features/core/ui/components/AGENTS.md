@@ -1,6 +1,6 @@
 # Shared UI component decision matrix
 
-Obey the gate of the UI guide before you edit here. Its leaf,
+Obey the UI gate in the root `AGENTS.md` before you edit here. Its leaf,
 [Developing UI](../../../../../../docs/for-agents-internal/ui-components/AGENTS.md),
 maps each need to a part and to an in-repo usage. This file lists the kept
 Memex composites and the direct replacements for deleted wrappers. Paths below
@@ -12,7 +12,7 @@ not import Base UI or Floating UI directly; engine imports belong in the
 designated shared layer. Shared components accept resolved `data:`/`blob:`
 images, not remote URLs. Extend a suitable API narrowly; keep domain adapters
 and layout-only wrappers local. Use `pnpm run ui:add` for registry
-installation; follow the [approval policy](../../../../../../.agents/memex/development/rules.md#approval-policy) for new dependencies. A template fork needs approval. Logic in these
+installation; follow the [approval policy](../../../../../../.agents/core/AGENTS.md#approval-policy) for new dependencies. A template fork needs approval. Logic in these
 components follows the
 [frontend logic rules](../../../../../../docs/for-agents-internal/frontend-logic/AGENTS.md).
 
@@ -42,8 +42,16 @@ components follows the
 | `user-profile-identity`              | Resolved user identity and avatar composition.                                                                                                                                                                                                                                                                                                                                     |
 | `icon.tsx`                           | Static glyph/asset adapter: `icon`/`filePath`, `size`, `originalImage`, `className`; actions belong on coss Button.                                                                                                                                                                                                                                                                |
 | `keep-alive-activity`                | `KeepAliveActivity`: keeps a hidden panel mounted in React `Activity`, with its Logic classes and their state, until its owner unmounts it. Routes of the sidebar and the content of a kept bottom sheet use it.                                                                                                                                                                   |
+| `theme-preference-switch`            | `ThemePreferenceSwitch`: light, dark or system theme as a segmented control.                                                                                                                                                                                                                                                                                                       |
 | `lazy-tooltip`                       | `LazyTooltip`: mounts the coss Tooltip root and popup on the trigger's first hover or keyboard focus.                                                                                                                                                                                                                                                                              |
 | `message-panel`                      | `MessagePanel`: icon, title, subtitle, primary and secondary action (label and action each) in the stock coss `Empty` composition, with an optional `compact` size. Use it for empty states, errors, upsells and other panels that stand in for content, instead of composing `Empty` parts by hand.                                                                               |
+
+Presentational parts of former features, shared by several features:
+`contextual-actions`, `context-sidebar`, `copy-button`, `date-time-picker`,
+`feature-flag` (`useFeatureFlag`), `full-screen-overlay`, `inline-error-box`,
+`lazy-emoji-picker` (loads `emoji-picker` on first use), `profile-card`,
+`resource-picker`, `search-select-overlay`, `shared-composer`,
+`transcript-display` and `view-options-list`.
 
 ## Use the coss part directly
 

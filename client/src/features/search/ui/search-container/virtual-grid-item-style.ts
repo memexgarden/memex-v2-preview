@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import { SEARCH_RESULTS_SINGLE_GRID_CARD_MAX_WIDTH_PX } from "./layout";
 
 const SEARCH_RESULTS_SINGLE_GRID_CARD_HORIZONTAL_CLAMP_PX = 20;
@@ -19,7 +18,12 @@ export const getSearchResultsVirtualGridItemStyle = ({
   cardWidthPx: number;
   gapPx: number;
   numColumns: number;
-}): CSSProperties => {
+}): {
+  left: number | string;
+  width: string;
+  maxWidth?: string;
+  transform: string;
+} => {
   const transform = `translateY(${start}px)`;
   if (isSingleColumnGrid) {
     if (fullWidthSingleColumnCards) {

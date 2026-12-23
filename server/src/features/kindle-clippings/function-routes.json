@@ -1,6 +1,6 @@
 {
   "enrich-kindle-clippings-books": {
-    "source": "functions/enrich-kindle-clippings-books.ts",
+    "source": "handlers/enrich-kindle-clippings-books.ts",
     "handler": "enrichKindleClippingsBooks",
     "options": "enrichKindleClippingsBooksOptions"
   }

@@ -1,0 +1,20 @@
+import type { AuthBackgroundRemoteInterface } from "~/features/auth/logic/types";
+import type { GlobalUIBackgroundRemoteInterface } from "~/features/global-ui-state/logic/types";
+import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/types";
+import type {
+  LinkSaveQueueRemoteInterface,
+  MobileInstanceBackgroundRemoteInterface,
+  SavedPageBackgroundRemoteInterface,
+  WelcomeBackgroundRemoteInterface,
+} from "~/features/welcome/logic/types";
+
+export interface Background {
+  linkSaveQueue: LinkSaveQueueRemoteInterface;
+  savedPage: SavedPageBackgroundRemoteInterface;
+  auth: AuthBackgroundRemoteInterface;
+  globalUI: GlobalUIBackgroundRemoteInterface;
+  mobileContentScriptCache: MobileContentScriptBackgroundRemoteInterface;
+  welcome: WelcomeBackgroundRemoteInterface;
+  /** Absent where setup runs without an instance selection (test setups). */
+  mobileInstance?: MobileInstanceBackgroundRemoteInterface;
+}

@@ -1,7 +1,7 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { useLogicState } from "@/features/core/use-logic-state";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { getHostedMemexUrl } from "@/utils/memex-url-utils";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { getHostedMemexUrl } from "@/features/core/utils/memex-url-utils";
 export const DashboardAccountMenuSheetBody = (props: {
   legalPageQuery: string;
   onClose: () => void;

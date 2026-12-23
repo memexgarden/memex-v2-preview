@@ -9,14 +9,14 @@ subscription auth, credentials, keep-alive, executions) and the "provider
 connection required" flow (`client/src/features/ai-runtime/ui/provider-connection-required.ts`).
 
 Older notes: `testing/test-flows/02-ask-ai.md` (reference-addition and
-reference-processing matrix). Its IDs `ASK-CHAT-*`, `ASK-REF-UI-*`,
-`ASK-REF-PROC-*` are mapped below where they still apply. Its "fake
-`streamChat` boundary" no longer exists: chat now goes through
+reference-processing matrix). IDs `ASK-CHAT-*`, `ASK-REF-UI-*`,
+`ASK-REF-PROC-*` are mapped below where they apply. Its "fake
+`streamChat` boundary" is gone: chat goes through
 `bgModules.aiExecutions.startExecution/streamExecution` to the provider
-runtime (`client/src/features/ai-runtime/background/index.ts`,
+runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts`,
 `server/services/railway/provider-runtime/src/server.ts`).
 
-## How the AI path works today (facts the tests depend on)
+## How the AI path works today (facts for the tests)
 
 - Send: `agent-chat/ui/ai-chat-logic.ts` → `aiExecutions.startExecution` →
   provider runtime `POST /executions` → the runtime spawns a provider CLI as a
@@ -30,16 +30,16 @@ runtime (`client/src/features/ai-runtime/background/index.ts`,
   - thread: `content_entities` row with `type = 'chatThread'` + `user_content_entities` link;
   - messages: `chat_thread_messages` (`thread_id, id, role, type, content, sequence, agent_run_id, visibility, is_draft`), written by RPC `persist_ai_runtime_chat_messages`;
   - run: `chat_thread_executions` (`thread_id, run_id, status, state`) and `ai_runtime_executions` (`status, input, result, error, connection_id, task_kind, completed_at`), events in `ai_runtime_events`;
-  - references: `content_entities_relationships` from the thread to referenced content (`agent-chat/background/thread-persistence.ts`), unsaved pages saved through `save-content-entity`;
+  - references: `content_entities_relationships` from the thread to referenced content (`ThreadPersistencePlugin`), unsaved pages saved through `save-content-entity`;
   - connections: `ai_runtime_connections` (`provider, auth_mode, status, credential_ciphertext, credential_hint, last_error, validated_at`); task model choices: `ai_runtime_task_preferences`;
   - OpenRouter key: settings (`bgModules.settings.saveOpenRouterApiKey/removeOpenRouterApiKey`);
   - prompt templates: `user_prompt_templates` (`id, user_id, data, deleted_at`), mirrored in IndexedDB `memex-prompt-templates`.
-- Credits: Memex does not pay for chat models. A custom model needs the user's
-  own subscription or OpenRouter key
-  (`server/src/features/ai-billing/logic/provider-gateway-contract.ts`).
+- Credits: Memex pays for no chat model. A custom model needs the user's
+  subscription or OpenRouter key
+  (`server/src/features/ai-billing/utils/provider-gateway-contract.ts`).
 - The PGlite E2E app (`testing/e2e/pglite/start-app.ts`) has no provider
   runtime (`PROVIDER_RUNTIME_URL` = app origin) and rejects every outbound
-  request (`External E2E request`). **No AI chat workflow can run there.** AI
+  request (`External E2E request`). **No AI chat workflow runs there.** AI
   black-box scenarios need the native launcher stack
   (`server/launcher/services.mjs:738` starts `provider-runtime`) in an
   isolated namespace, with outbound network to the provider.
@@ -48,22 +48,23 @@ runtime (`client/src/features/ai-runtime/background/index.ts`,
 
 ## Live LLM strategy (real-data rule)
 
-`docs/agents/testing.md` requires recorded real
-responses, so option A is out. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
+`testing/e2e/AGENTS.md` forbids provider replay and fabricated responses in
+product E2E. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
 provider only in app business-logic integration tests and requires real
 captures for provider adapter tests. Three layers, each with its tradeoff:
 
-| Option                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | What it proves                                                                                 | Cost / risk                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. Live provider in black-box E2E. A real API key from an untracked local env file (proposal: `.env.e2e.local` → `E2E_OPENROUTER_API_KEY`, cheapest model; optional `E2E_ANTHROPIC_API_KEY`). The key is entered through the "Connect your AI provider" UI by a fixture-free test step or by a fixture when the connection is not under test.                                                                                                                                                        | The whole user path, real wire format, real persistence.                                       | Costs money per run, needs network, answer text is non-deterministic, provider outages fail the run (recorded as provider failure, never retried into green). Assert structure, not wording.                                             |
-| B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`client/src/features/ai-runtime/services/index.ts`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
-| C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                                                         | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
+| Option                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | What it proves                                                                                 | Cost / risk                                                                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Live provider in black-box E2E. A real API key from an untracked local env file (proposal: `.env.e2e.local` → `E2E_OPENROUTER_API_KEY`, cheapest model; optional `E2E_ANTHROPIC_API_KEY`). The key is entered through the "Connect your AI provider" UI by a fixture-free test step or by a fixture when the connection is not under test.                                                                                                                              | The whole user path, real wire format, real persistence.                                       | Costs money per run, needs network, answer text is non-deterministic, provider outages fail the run (recorded as provider failure, never retried into green). Assert structure, not wording.                                             |
+| B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`AiRuntimeClientService`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
+| C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                               | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
 
-Recommendation: B for every provider adapter and the subscription token refresh.
-A small P0 browser smoke set (one Ask per surface, stop, error when no provider)
-waits for provider replay. C needs approval.
+Recommendation: A for a small P0 smoke set (one Ask per surface, stop, error
+when no provider), B for every provider adapter and the subscription token
+refresh, C only if Oliver approves the composition-root hook. Until then A
+covers the deterministic chat rules with structural assertions.
 
-What is deterministic in the smoke set (assert exactly): new `chatThread` entity and
+Deterministic under A (assert exactly): new `chatThread` entity and
 link; `chat_thread_messages` user row with the typed prompt text and
 `sequence` order; one assistant row for the run with non-empty `content`;
 `chat_thread_executions.status` and `ai_runtime_executions.status`
@@ -72,12 +73,11 @@ contains the submitted reference ids; `content_entities_relationships` thread
 → reference; visible thread title in history after reload. Not deterministic:
 assistant wording, length, citations, timing, which tools the agent calls.
 Allowed soft content check: the answer about a real page mentions a proper
-noun taken from that page's real title (record as warning, not failure, if
-the model paraphrases).
+noun from that page's real title (a paraphrase is a warning, not a failure).
 
 ---
 
-## agent-chat (client/src/features/agent-chat)
+## agent-chat (client/src/features/ai-chat)
 
 Surfaces: web (dashboard Ask mode, `features/dashboard/ui/routes/dashboard-route-layout.ts` 'ask' column; search page side column `features/search/ui/search-container`), extension (in-page sidebar `features/in-page-ui/ui/sidebar/logic.ts:1561` 'askAi', highlight tooltip "Ask AI" `features/in-page-ui/ui/highlighting-tooltip/index.tsx:501`), mobile (phone dashboard Ask, mobile sidebar runtime)
 Stability: unstable in parts (chat renderer replacement planned — see memory "Agent chat T3-style replacement"; restyle 0460292cd; mobile model picker fix 23d7f962f). Core send/persist/history is stable enough to protect now.
@@ -85,7 +85,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 ### Workflow: ask-library-new-thread
 
 - Intent: ask a question about my library and get an answer in a new chat.
-- Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ui/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
+- Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
 - Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API with the real key from local env — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
 - Steps: switch to Ask, type a question naming a saved page's topic, Send, wait for the answer to finish (Stop button disappears).
 - Acceptance: user bubble with the exact prompt, assistant bubble with non-empty text, thread appears in "History"; persisted: new `content_entities` (`type='chatThread'`) + `chat_thread_messages` user row (prompt text) and assistant row, `ai_runtime_executions.status='completed'` for the run id. Reload → thread reopens with both messages.
@@ -103,7 +103,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Starting state: extension installed, signed in, provider connected; real public article open in a tab (not yet saved).
 - Steps: open sidebar, Ask, type "Summarise this page", Send.
 - Acceptance: page reference chip visible in the sent message; answer streams; persisted: page saved through `save-content-entity` (new `content_entities` row for the URL if it was unsaved), thread → page relationship in `content_entities_relationships`, `ai_runtime_executions.input` names that content id.
-- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference, `agent-chat/utils/get-youtube-transcript-sections.ts`), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `agent-chat/background/index.ts:140`).
+- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference, `ai-chat/utils/get-youtube-transcript-sections.ts`), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `AgentChatBackgroundLogic`).
 - Layer: black-box E2E (extension). Reference resolution exactness (ASK-REF-PROC-01/02/03) → UI Logic integration (option C) when approved.
 - Real data needed: real article URL, real YouTube video with captions; live provider.
 - Blockers: headless extension harness; provider key; YouTube transcript fetch needs network.
@@ -309,7 +309,7 @@ Stability: unstable in details (connector modal rebuilt d4df64e01, phone sheet 7
 - Steps: open Ask, send → overlay appears; choose OpenRouter (or Claude), paste key, connect.
 - Acceptance: overlay closes, provider listed as connected in Settings; persisted `ai_runtime_connections` row (`provider`, `auth_mode='api_key'`, `status='connected'`, `credential_hint` set, `credential_ciphertext` not equal to the key; `GET /connections` never returns the raw key). OpenRouter goes to settings key instead (`saveOpenRouterApiKey`).
 - Cases: empty key (blocked, `logic.ts:185`); wrong key → visible error, no `connected` row; valid key; "Choose another AI provider" back navigation.
-- Layer: black-box E2E (web); credential encryption → backend entry test in provider-runtime (`security/encryption.ts`, `auth/api-key-credential.ts`).
+- Layer: black-box E2E (web); credential encryption → backend entry test in provider-runtime (`utils/encryption.ts`, `utils/api-key-credential.ts`).
 - Real data needed: real API key + real invalid-key response; network.
 - Blockers: key.
 - Priority: P0
@@ -317,11 +317,11 @@ Stability: unstable in details (connector modal rebuilt d4df64e01, phone sheet 7
 ### Workflow: connect-provider-with-subscription
 
 - Intent: use my Claude / ChatGPT subscription.
-- Entry point(s): overlay → provider → subscription → sign-in (`ai-runtime/ui/subscription-login.tsx`, "Claude authorization code" field; "<Provider> temporary login code"); `startSubscription` → ceremony stream → `submitSubscriptionCode`; cancel (`cancelSubscription`).
+- Entry point(s): overlay → provider → subscription → sign-in (`core/ui/subscription-login.tsx`, "Claude authorization code" field; "<Provider> temporary login code"); `startSubscription` → ceremony stream → `submitSubscriptionCode`; cancel (`cancelSubscription`).
 - Starting state: no connections.
 - Acceptance (automatable part): ceremony starts, login URL/temporary code shown, cancel returns to provider list and leaves no `connected` row. Completion (real OAuth at claude.ai / chatgpt.com) is not automatable.
-- Cases: start + cancel; wrong authorization code → error from runtime; login capacity reached (`auth/login-capacity.ts`) → visible message.
-- Layer: black-box E2E (web) up to the external login; completion → manual check by Oliver; login bridges (`auth/claude-login-bridge.ts`, `chatgpt-login-bridge.ts`) → provider adapter replay with real captured ceremony output.
+- Cases: start + cancel; wrong authorization code → error from runtime; login capacity reached (`utils/login-capacity.ts`) → visible message.
+- Layer: black-box E2E (web) up to the external login; completion → manual check by Oliver; login bridges (`claude-login-bridge.ts`, `chatgpt-login-bridge.ts`) → provider adapter replay with real captured ceremony output.
 - Real data needed: real ceremony output from the CLIs (captured once).
 - Blockers: OAuth needs a human and real accounts; CLIs must be installed in the namespace runtime.
 - Priority: P1
@@ -376,7 +376,7 @@ Stability: unstable (uncommitted work right now in `auth/subscription-*`, `execu
 ### Workflow: subscription-token-refresh-and-keep-alive
 
 - Intent (system): keep subscription logins alive and mark revoked ones.
-- Entry point(s): `auth/subscription-token-refresh.ts` (Claude token URL `https://platform.claude.com/v1/oauth/token`), `auth/subscription-keep-alive-logic.ts` (daily sweep, Claude + Codex only, refresh after 20 h), `claim_ai_runtime_subscription_refresh` single-flight lease.
+- Entry point(s): `auth/subscription-token-refresh.ts` (Claude token URL `https://platform.claude.com/v1/oauth/token`), `subscription-keep-alive-logic.ts` (daily sweep, Claude + Codex only, refresh after 20 h), `claim_ai_runtime_subscription_refresh` single-flight lease.
 - Acceptance: refresh writes a new credential version; two concurrent refreshes → one claims, the other waits/reuses (lease 5–300 s); revoked refresh token → `status='reauthentication_required'` and the app shows reconnect.
 - Layer: provider adapter replay (real redacted token responses incl. `invalid_grant`) + backend entry for the SQL claim on local Postgres.
 - Real data needed: real captured token-endpoint responses (redacted).
@@ -419,7 +419,7 @@ Stability: stable logic; UI restyled with Ask (0460292cd).
 - Real data needed: live provider only for the send.
 - Priority: P1
 
-## shared-composer (client/src/features/shared-composer)
+## shared-composer (client core/ui/components)
 
 Surfaces: web dashboard, mobile phone dashboard (unified ask/search surface)
 Stability: unstable (mobile keyboard/navigation-bar fixes 6dfcdf5a6, 63c9439a3, 2234abb99)
@@ -427,7 +427,7 @@ Stability: unstable (mobile keyboard/navigation-bar fixes 6dfcdf5a6, 63c9439a3, 
 ### Workflow: switch-ask-and-search
 
 - Intent: move between searching and asking from one box.
-- Entry point(s): "Search mode" / "Ask mode" toggle (`ui/ask-search-mode-switch.tsx:37`).
+- Entry point(s): "Search mode" / "Ask mode" toggle (`shared-composer/ask-search-mode-switch.tsx:37`).
 - Acceptance: mode switches; typed text carries over (confirm rule); route reflects mode after reload (`dashboard-route-layout.ts` `askSearchMode`).
 - Cases: keyboard toggle; mobile 390 px keeps top bar above keyboard (regression 6dfcdf5a6) — mobile E2E.
 - Layer: black-box E2E (web + mobile).
@@ -521,7 +521,7 @@ Stability: stable
 
 Stability: not-applicable (internal: model catalog storage/service, model search, provider display, markdown utils; exercised through `choose-model-and-thinking-level` and the chat timeline).
 
-## agent-runs (client/src/features/agent-runs)
+## agent-runs (client/src/features/ai-chat/utils)
 
 Stability: not-applicable (one constant: `MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS`, sent with executions; its effect is LLM behaviour, not assertable).
 

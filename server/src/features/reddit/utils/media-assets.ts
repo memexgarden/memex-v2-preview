@@ -1,4 +1,4 @@
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 import type { WrapperDeps } from "@shared/wrapper.ts";
 
 export const getRedditMediaAssetPath = (assetId: string): string =>

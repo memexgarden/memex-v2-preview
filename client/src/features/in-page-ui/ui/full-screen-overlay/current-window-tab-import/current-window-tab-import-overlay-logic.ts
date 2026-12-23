@@ -5,7 +5,7 @@ import type {
   CurrentWindowTabImportPreview,
   SupportedCurrentWindowTabImportPreview,
 } from "@/features/page-interactions/services/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { TagsReader } from "@/features/tag-picker/types";
 
 export type CurrentWindowTabImportList = "supported" | "unsupported";

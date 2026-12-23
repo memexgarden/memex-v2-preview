@@ -143,7 +143,7 @@ export default {
     // Interface icons come by name from the central icon module, so each
     // build bundles only the icons that it imports.
     "no-lucide-import": restrict(
-      "Import interface icons by name from @/features/icons.",
+      "Import interface icons by name from @/features/icons/ui.",
       ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^lucide-react(\\/|$)/]",
     ),
     "no-icon-namespace": restrict(

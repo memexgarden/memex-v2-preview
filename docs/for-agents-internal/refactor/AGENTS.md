@@ -19,6 +19,5 @@
 - Layers, dependency flow and the check before you hand off a structural
   change: [Architecture](../../agents/code-architecture.md).
 - Naming, imports and comments: [Writing code](../writing-code.mdx).
-- A UI or UI Logic refactor: the gates of the
-  [UI](../ui-components/AGENTS.md#gate) and
-  [frontend logic](../frontend-logic/AGENTS.md#gate) guides.
+- A UI or UI Logic refactor: the UI and frontend logic gates in the root
+  `AGENTS.md`.

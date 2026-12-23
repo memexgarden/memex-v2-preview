@@ -1,12 +1,12 @@
-import { UIFrontendAppProvider } from "@/ui-scripts/frontend-app-runtime";
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { UIFrontendAppProvider } from "@/features/core/live/ui/frontend-app-runtime";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type { ComponentProps, ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { ObsidianSidebarSurface } from "./sidebar-surface";
 import type { ObsidianRuntime } from "./runtime";
-import type { MemexSidebarHostMessage } from "@/features/obsidian/sidebar-iframe-bridge";
+import type { MemexSidebarHostMessage } from "@/features/obsidian/utils/sidebar-iframe-bridge";
 
 const OVERLAY_HOST_ATTRIBUTE = "data-memex-obsidian-sidebar-overlay";
 

@@ -7,7 +7,7 @@ const MEMEX_V1_FIREBASE_PROJECT_ID = "worldbrain-1057";
 
 export class FirebaseMigrationAuthService implements LegacyMigrationAuthServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       apiKey: string | undefined;
       authDomain: string | undefined;
       projectId: string | undefined;
@@ -19,7 +19,7 @@ export class FirebaseMigrationAuthService implements LegacyMigrationAuthServiceI
       import("firebase/app"),
       import("firebase/auth"),
     ]);
-    const config = this.config;
+    const config = this.deps;
     if (!config.apiKey || !config.authDomain || !config.projectId) {
       throw new Error("V1 login is not configured for this environment.");
     }

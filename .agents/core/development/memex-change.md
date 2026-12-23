@@ -180,7 +180,7 @@ knows what the change is for. So each change of the owner has an entry in
 
 ### Rules
 
-- Follow the root `AGENTS.md` and each guide that it routes you to. Their gates
+- Follow the root `AGENTS.md` and each leaf that it routes you to. Its gates
   hold for an instance as they do for Memex.
 - One entry per customization, in the commit that makes or changes it. A
   later change to the same customization updates its entry and adds a
@@ -260,7 +260,7 @@ a refactor by Memex does not break it, while a lost behaviour does.
 
 - Check the outcome of `intendedOutcome`, not an implementation detail.
 - Use real data, never synthetic data in expectations, as
-  [UI end-to-end tests](../../../docs/agents/e2e-testing.md#real-data) requires.
+  [`testing/e2e/AGENTS.md`](../../../testing/e2e/AGENTS.md) requires.
 - Never point a check at a production database.
 - Give the check a `pnpm run` script, and put its command in the entry.
 

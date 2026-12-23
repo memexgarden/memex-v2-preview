@@ -1,10 +1,12 @@
+import type { AppUpdateServiceInterface } from "./types";
+
 const APP_SHELL_MANIFEST_URL = "/app-shell/manifest.json";
 const APP_SHELL_MANIFEST_PROTOCOL_VERSION = 1;
 const APP_SHELL_RESET_MESSAGE = "MEMEX_APP_SHELL_RESET";
 const APP_SHELL_RESET_TIMEOUT_MS = 1_000;
 
 /** Compares the running web build with the deployed one, and loads the latter. */
-export class DashboardAppUpdateService {
+export class AppUpdateService implements AppUpdateServiceInterface {
   async isUpdateAvailable(signal?: AbortSignal): Promise<boolean> {
     // Only a built web app runs hashed scripts from its own web server:
     // the dev server and the extension have nothing to compare.
@@ -43,7 +45,6 @@ export class DashboardAppUpdateService {
     );
   }
 
-  /** Reloads the current URL into the deployed build. */
   async reload(): Promise<void> {
     await resetAppShellCache();
     window.location.reload();

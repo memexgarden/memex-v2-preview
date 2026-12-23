@@ -1,7 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { isAnonymousAuthUser } from "../../../utils/anonymous-auth-user";
-
-export { isAnonymousAuthUser } from "../../../utils/anonymous-auth-user";
+import { isAnonymousAuthUser } from "./anonymous-auth-user";
 
 const INTERNAL_EMAIL_DOMAIN = "memex.garden";
 const AGENT_IDENTITY_PROVIDERS = new Set([
@@ -10,7 +8,7 @@ const AGENT_IDENTITY_PROVIDERS = new Set([
   "custom:memex-grok",
 ]);
 
-export function buildAnonymousUserEmail(userId: string): string {
+function buildAnonymousUserEmail(userId: string): string {
   const safeUserId =
     userId
       .trim()
@@ -21,7 +19,7 @@ export function buildAnonymousUserEmail(userId: string): string {
   return `anonymous-${safeUserId}@${INTERNAL_EMAIL_DOMAIN}`;
 }
 
-export function buildAgentUserEmail(userId: string): string {
+function buildAgentUserEmail(userId: string): string {
   const safeUserId =
     userId
       .trim()

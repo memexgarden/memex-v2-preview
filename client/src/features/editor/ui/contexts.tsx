@@ -1,7 +1,7 @@
 import { createContext, type MouseEvent, type ReactNode } from "react";
 import type { Content } from "@tiptap/react";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 
 type RenderNestedContent = (options: {
   content: Content;
@@ -18,6 +18,8 @@ export type MemexReferenceActivation = {
   endTime?: number;
   attrs: Record<string, unknown>;
 };
+
+export type ReferenceMouseEvent = MemexReferenceActivation["event"];
 
 export type MemexEditorContextValue = {
   assetUserId?: string;

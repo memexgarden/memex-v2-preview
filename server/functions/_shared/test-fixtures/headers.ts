@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database as EdgeDatabase } from "@app/common/storage/database.types.ts";
+import type { Database as EdgeDatabase } from "@app/common/features/core/database/database.types.ts";
 
 export const MEMEX_TEST_FIXTURE_BUNDLE_HEADER = "x-memex-test-fixture-bundle";
 

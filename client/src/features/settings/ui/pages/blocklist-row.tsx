@@ -1,4 +1,4 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { Field, FieldDescription } from "@/features/core/ui/coss/field";
 import { Input } from "@/features/core/ui/coss/input";
 import { Button } from "@/features/core/ui/coss/button";
@@ -17,7 +17,7 @@ import {
   PlusIcon,
   SquarePenIcon,
   Trash2Icon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export function BlocklistRow({
   label,

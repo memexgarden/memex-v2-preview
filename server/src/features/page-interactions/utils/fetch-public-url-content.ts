@@ -10,7 +10,7 @@ import { extractDescriptionFromHtml } from "./extract-description-from-html";
 import { extractPublishedAtFromHtml } from "./extract-published-at-from-html";
 import { extractSocialPreviewImageFromHtml } from "./extract-social-preview-image-from-html";
 import { extractTitleFromHtml } from "./extract-title-from-html";
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 export async function fetchPublicUrlContent({
   url,

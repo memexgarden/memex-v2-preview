@@ -15,7 +15,7 @@ Class names signal responsibility:
 - Service class (e.g., `FooService`): thin wrapper around a stateful or I/O-based external service, API, SDK, or platform capability. Pure utility packages do not need Service wrappers. Each Service has an interface named after the capability, `FooServiceInterface`, and one or more implementations named after what backs them, such as `BetterAuthService`, `SupabaseAuthService`, or `FakeAuthService`. Other code depends only on the interface. Keep vendor types and details inside the implementation, so another one can replace it behind the same interface.
 - Storage class (e.g., `FooStorage`): thin persistence abstraction with query and data-mapping logic only. A feature has one Storage class for all its tables, not one class for each table. Persistence includes databases, database RPCs, object storage, browser storage, IndexedDB, AsyncStorage, secure storage, caches, cookies, and local files used as application data.
 - UI Logic class (e.g., `FooLogic`): frontend state, UI behavior, and business logic. A Logic class may be stateless; state features are available but not required. Exists to hold **all** non-presentational logic for a part of the UI.
-- Background Logic class (e.g., `FooBackground`): business logic that UI Logic classes reach through a remote interface. It runs in the background service worker in the web extension, and on the main thread in runtimes without that worker boundary. Use it for behavior that must not be tightly coupled to one UI component, and for all workflows that use Storage.
+- Background Logic class (e.g., `FooBackgroundLogic` in `logic/foo-background-logic.ts`): business logic that UI Logic classes reach through a remote interface. It runs in the background service worker in the web extension, and on the main thread in runtimes without that worker boundary. Use it for behavior that must not be tightly coupled to one UI component, and for all workflows that use Storage.
 - Backend Logic class (e.g., `FooLogic`): backend business logic. Backend code does not need the UI/Background distinction.
 
 LogicPlugin classes encapsulate a reusable slice of state and the methods that
@@ -44,13 +44,12 @@ interfaces where implementations must be replaceable.
 
 ### Core Services
 
-A Core Service is a Service that classes in every layer need. The logger and
-the frontend capture channel are Core Services. Each has one interface and
-implementations named after what backs them. Two rules differ:
+Classes in every layer need a Core Service, such as the logger. Each has one
+interface and implementations named after what backs them. Two rules differ:
 
-- Any Service, Storage, Logic, or LogicPlugin class, and any handler or
-  middleware, may depend on a Core Service's interface. No other rule lets a
-  Service or a Storage class depend on a Service.
+- Any Service, Storage, Logic, or LogicPlugin class may depend on a Core
+  Service's interface, and handlers and middleware on those in `core`. No other
+  rule lets a Service or a Storage class depend on a Service.
 - A Core Service depends on no other class. That includes other Core Services.
   If two must work together, a composition root combines them.
 
@@ -60,12 +59,13 @@ Keep the set small. A Service is a Core Service only when both hold:
 - It carries no product behavior. A caller reports to it or reads a plain value
   from it, and no business decision depends on which implementation runs.
 
-A Core Service's interface and implementations live in the `core` feature, in
-`common` when both workspaces use them. Each workspace lists its Core Services
-in the `CoreServices` interface in its `core/types.ts`. A composition root
-constructs them first and passes each one to the classes that need it: to a
-Logic class in `deps.services`, and to a Service or Storage class as a field of
-that class's own `deps`.
+Object storage is a feature, listed under
+[`coreServiceFeatures`](sync.md#lint-rules-of-a-project). It may use only the
+Core Services in `core`. Those live in the `core` feature, in `common` when both
+workspaces use them. Each workspace lists them in `CoreServices`
+(`core/types.ts`). A composition root constructs them first and passes each one to
+a Logic class in `deps.services`, and to a Service or Storage class as a field
+of its own `deps`.
 
 ## File organization
 
@@ -77,12 +77,11 @@ This list is not exhaustive. Put other feature-local files in the directory that
 best matches their responsibility.
 
 - `src/features/<feature>/services/`: Service classes related to feature X
-- `src/features/<feature>/background/`: Background Logic classes, their LogicPlugins, and their remote interface types related to feature X
-- `src/features/<feature>/logic/`: Backend Logic classes and their LogicPlugins related to feature X. In the frontend, only `features/core/logic/` uses this directory, for hooks and helpers that UI Logic classes in every feature share; a feature's own UI Logic lives in `ui/`
+- `src/features/<feature>/logic/`: Background Logic and Backend Logic classes, their LogicPlugins and their remote interface types related to feature X. In the frontend, `features/core/logic/` also holds hooks and helpers that UI Logic classes in every feature share; a feature's own UI Logic lives in `ui/`
 - `src/features/<feature>/storage/`: Storage classes related to feature X
 - `src/features/<feature>/ui/`: UI components, UI Logic classes, and their LogicPlugins related to feature X
 - `src/features/<feature>/utils/`: re-usable utility functions that might be used by multiple other parts of the feature X
-- `src/features/<feature>/functions/`: backend function handlers related to feature X. The template names this directory `handlers/`; Memex keeps `functions/`.
+- `src/features/<feature>/handlers/`: backend function handlers related to feature X.
 - `src/features/<feature>/scripts/`: command-line entry points related to feature X
 - `src/features/<feature>/workers/`: modules that run on a thread of their own, such as a browser Web Worker. A worker module is not a Service class. A Service of the feature starts it and exchanges messages with it, and tests use a fake of that Service
 
@@ -96,8 +95,8 @@ Utility functions shared by features in one workspace belong in that workspace's
 ### Layout of `src/`
 
 Every source file lives in a feature directory under `src/features/`. The only
-exception is an ambient declaration file (`*.d.ts`). Do not add other files or
-directories at the top of `src/`. The entry point of each client runtime (web,
+exception is an ambient declaration file (`*.d.ts`). Add nothing else at the top
+of `src/`. The entry point of each client runtime (web,
 extension, mobile, Obsidian) lives outside `src/`, in
 `client/touchpoints/<runtime>/`.
 
@@ -111,13 +110,12 @@ extension, mobile, Obsidian) lives outside `src/`, in
 - Frontend `ui/`: the route table, the App provider, the error boundary,
   `GlobalLogic` and its plugin list, and global styles.
 
-The frontend's live composition roots are the factories in
-`features/app-runtime/`. With the test root, they are the only frontend
-modules that construct Storage, Service, and Logic instances across features.
+Composition roots: `features/core/live/`, `features/app-runtime/` and
+`compositionFiles` in `lint.project.json`. Only they and the test root
+construct instances across features.
 
-Product code that two features need does not go in `core`. Name a shared
-feature for it. Each feature may import a shared feature, and a shared feature
-imports only `core`.
+Product code that two features need goes in a named shared feature, not in
+`core`. Each feature may import it, and it imports only `core`.
 
 Put useful tests beside their code as `<file>.test.ts`; no file needs a paired
 test. Cross-feature tests and shared fixtures live in `features/core/tests/`.
@@ -141,12 +139,12 @@ Import these modules through their public package subpaths:
 - `LogicPlugin`: `@app/common/features/core/logic/logic-plugin`
 - `EventEmitter`, `Unsubscribe`: `@app/common/features/core/events/event-emitter`
 - the logger interface: `@app/common/features/core/services/types`
-- `LatestRequest`: `@app/common/features/cancellation/latest-request`
-- `combineSignals`: `@app/common/features/cancellation/combine-signals`
+- `LatestRequest`: `@app/common/features/cancellation/utils/latest-request`
+- `combineSignals`: `@app/common/features/core/utils/combine-signals`
 - `useLogic`: `@/features/core/logic/use-logic`
-- `useLogicState`: `@/features/core/use-logic-state`
+- `useLogicState`: `@app/common/features/core/logic/use-logic-state`
 - `FrontendLogicProps`: `@/features/core/logic/types`
-- `LogicWithRPC`: `@/features/web-extension-rpc/stateful-logic/logic`
+- `LogicWithRPC`: `@/features/core/utils/rpc/logic-with-rpc`
 
 [UI Logic in React](ui-logic.md) has the rules for a UI Logic in a component:
 deps and `inputs`, effects, render reads, memoization, and `<Activity>`.
@@ -160,7 +158,7 @@ over RPC extends `LogicWithRPC`; keep its transport and its RPC cancellation.
 
 Mount `FrontendAppProvider` from `@/features/core/ui/frontend-app-context` above
 all DOM Logic owners. Give it the Memex App that the factories in
-`client/src/features/app-runtime/` create one time. Start the App in browser
+`client/src/features/core/live/` create one time. Start the App in browser
 setup, never during SSR, and dispose it at runtime teardown. Public
 compositions expose only public capabilities. For Expo native screens, use
 `useNativeLogic`, `useNativeLogicInstance`, and `useNativeLogicValue` from
@@ -276,9 +274,9 @@ Two exceptions apply:
   feature's classes.
 
 Logic classes should not call or depend on other Logic classes directly. The
-exceptions are Logic dependencies on LogicPlugins, dependencies on typed
-remote or event interfaces, and the reader of a global plugin. A local UI Logic gets the
-reader in `deps` and imports only its type, from the feature's `types.ts`.
+exceptions are LogicPlugins, typed remote or event interfaces, the reader of a
+global plugin, and an abstract base Logic of the same feature. A local UI Logic
+gets the reader in `deps` and imports only its type, from `types.ts`.
 
 Use events when one Logic class must react to state or behavior owned by another
 part of the application. Events may be notifications or request/response. A Logic
@@ -387,19 +385,18 @@ keeps separate requests and paging state for `currentPage` and `allChats`.
 
 ## Backend function handlers
 
-Backend function handlers are transport entrypoints. New handlers should validate and
-normalize their input, apply transport-level authentication when required,
-delegate to a backend Logic entrypoint, and map the result to the transport
-response. Business logic belongs in backend Logic classes, while external calls
-and persistence remain in Service and Storage classes.
+Backend function handlers are transport entrypoints. A new handler validates and
+normalizes its input, authenticates at transport level when required, calls a
+backend Logic, and maps the result to the transport response. Business logic
+belongs in backend Logic classes, external calls in Services, and persistence
+in Storage.
 
-A handler takes no Storage, and no Service except a Core Service. Keep
+A handler takes no Storage, and no Service except a Core Service in `core`. Keep
 handlers in the feature that owns the operation.
 
-Business logic that already exists inside a handler breaks this rule, and a
-review reports it as legacy debt. A normal coding task does not have to
-refactor that structure only to correct it. Put new business logic, and
-business logic that a change rewrites, behind a backend Logic class.
+Business logic that already exists inside a handler is legacy debt, and a review
+reports it. A normal coding task does not have to refactor it. Put new or
+rewritten business logic behind a backend Logic class.
 
 ## Access decisions
 
@@ -410,17 +407,16 @@ or a usage limit stopped the read, it fails with an error that says the
 service is unavailable. It does not catch the failure and return `null`,
 `false`, or an empty list.
 
-A client follows the same rule. It ends access only on an answer from the
-backend that says so, and never on a status alone, because a proxy can answer
-with any status. After any other failure the user stays signed in, an open
-page and an open socket stay open, and data on the device stays.
+A client follows the same rule. It ends access only when the backend's answer
+says so, never on a status alone, because a proxy can answer with any status.
+After any other failure the user stays signed in, open pages and sockets stay
+open, and data on the device stays.
 
 ## Logging
 
-Write diagnostic output through the logger Core Service. Do not call `console`,
-except in the console logger and in command-line scripts, whose output is for
-the person who runs them. Memex's lint still permits `console.warn` and
-`console.error`.
+Write diagnostic output through the logger Core Service. Only the console logger
+and command-line scripts, whose output is for the person who runs them, call
+`console`. Memex's lint still permits `console.warn` and `console.error`.
 
 - Keep the message constant and put the details in fields:
   `logger.warn("Readiness check failed", { error })`. Entries with one message

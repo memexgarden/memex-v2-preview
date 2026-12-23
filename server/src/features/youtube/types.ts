@@ -3,6 +3,15 @@ import type {
   YoutubeAudioStream,
   YoutubeVideoInfo,
 } from "@app/common/features/youtube/types";
+import type {
+  FunctionHandlerDeps,
+  YoutubeTranscriptDataPorts,
+} from "../core/handlers/types";
+import type {
+  YoutubeVideoLikeContentEntity,
+  YoutubeContentEntity,
+  VideoMediaEntry,
+} from "@app/common/features/page-interactions/types";
 
 interface YoutubeApiImage {
   url: string;
@@ -37,7 +46,7 @@ export interface YoutubeChannelVideoPage {
   nextPageToken?: string;
 }
 
-export interface YoutubeChannelVideoPageFetchOptions {
+interface YoutubeChannelVideoPageFetchOptions {
   pageToken?: string;
 }
 
@@ -86,3 +95,89 @@ export interface SummarizeYoutubeTranscriptInput {
   /** Awaited after a failed summary has been reported. */
   onSummaryError?: (error: unknown) => Promise<void>;
 }
+
+type YoutubeCaptionOperations = {
+  readYoutubeCaptions: (
+    deps: YoutubeCaptionsDeps,
+    params: {
+      userId: string | null;
+      youtubeId: string;
+      language?: string;
+      currentEntity?: Partial<YoutubeVideoLikeContentEntity> | null;
+    },
+  ) => Promise<Partial<YoutubeContentEntity>>;
+};
+
+export type YoutubeCaptionsDeps = Pick<
+  YoutubeTranscriptDataDeps,
+  "isMissingCaptionError"
+> & {
+  services: Pick<
+    YoutubeTranscriptDataDeps["services"],
+    "backendSentry" | "logger" | "youtubeTranscripts"
+  >;
+};
+
+export type YoutubeTranscriptDataDeps = Pick<
+  FunctionHandlerDeps,
+  | "db"
+  | "services"
+  | "storage"
+  | "contentBillingWorkflow"
+  | "mediaEnrichmentWorkflow"
+  | "mediaTranscriptionTimingLogs"
+> &
+  YoutubeTranscriptDataPorts;
+
+export interface YoutubeTranscriptDataLogicInterface {
+  hydrateStoredYoutubeTranscript<
+    T extends Partial<YoutubeVideoLikeContentEntity>,
+  >(
+    entity: T,
+  ): Promise<T>;
+  getYoutubeMetadataAndTranscriptForSave(params: {
+    userId: string | null;
+    youtubeId: string;
+    contentEntityId: string;
+    currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
+    language?: string;
+  }): Promise<Partial<YoutubeContentEntity>>;
+  getYoutubeMetadataData(
+    userId: string | null,
+    youtubeId: string,
+    currentEntity?: Partial<YoutubeVideoLikeContentEntity>,
+    options?: YoutubeVideoMetadataOptions,
+  ): Promise<Partial<YoutubeContentEntity>>;
+  getYoutubeTranscriptDataOnly(
+    params: Parameters<YoutubeCaptionOperations["readYoutubeCaptions"]>[1],
+  ): Promise<Partial<YoutubeContentEntity>>;
+  /**
+   * Transcribes the audio of a video without captions, on the user's request
+   * and at their cost. The stream link is short-lived and is not stored.
+   * Returns the transcript map, or the no-speech marker when the audio has no
+   * speech.
+   */
+  transcribeYoutubeAudio(params: {
+    youtubeId: string;
+    billingUserId: string;
+  }): Promise<NonNullable<VideoMediaEntry["transcript"]>>;
+  getYoutubeTranscriptData(
+    userId: string | null,
+    youtubeId: string,
+    language?: string,
+  ): Promise<YoutubeContentEntity>;
+  getFormattedYoutubeTranscript(
+    userId: string | null,
+    youtubeId: string,
+    options?: {
+      startTime?: number;
+      endTime?: number;
+      language?: string;
+    },
+  ): Promise<string | null>;
+}
+
+export type YoutubeVideoMetadataOptions = {
+  initialVideoInfo?: YoutubeVideoInfo | null;
+  persistAssets?: boolean;
+};

@@ -1,9 +1,9 @@
-import { API_DOCS_URL } from "@/features/help/docs-url";
+import { API_DOCS_URL } from "@/features/help/utils/docs-url";
 import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding/download-target";
+} from "@/features/onboarding/types";
 
 export interface FooterLinkConfig {
   label: string;

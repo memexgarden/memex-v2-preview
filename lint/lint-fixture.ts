@@ -47,7 +47,7 @@ const select = (rules: Record<string, unknown>) =>
     ),
   );
 
-/** The repository's own rule options. `templateRules` replaces some of them. */
+/** The repository's own rule options, so the tests cover the real configuration. */
 async function projectRules() {
   const config = JSON.parse(
     await readFile(path.join(repoRoot, ".oxlintrc.json"), "utf8"),
@@ -61,19 +61,6 @@ async function projectRules() {
       }))
       .filter((override) => Object.keys(override.rules).length),
   };
-}
-
-/**
- * The template's options for the rules that Memex turns off or sets differently.
- * The template's tests of those rules expect them.
- */
-async function templateRules() {
-  return JSON.parse(
-    await readFile(
-      path.join(repoRoot, "scripts/fixtures/template-lint-rules.json"),
-      "utf8",
-    ),
-  ) as Record<string, unknown>;
 }
 
 /**
@@ -111,7 +98,7 @@ export async function lint(
       ],
       ...project,
       // A rule that `.oxlintrc.json` leaves off, such as one that a check runs.
-      rules: { ...project.rules, ...(await templateRules()), ...rules },
+      rules: { ...project.rules, ...rules },
     }),
   );
 

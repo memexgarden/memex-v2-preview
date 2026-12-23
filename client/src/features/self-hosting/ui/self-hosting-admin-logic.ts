@@ -1,18 +1,18 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { InstanceBackupSettings } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import type {
   MemexReleaseRecord,
   MemexUpdateState,
-} from "@app/common/features/self-hosting/releases";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
-import type { FeatureSettingsReader } from "../types";
+} from "@app/common/features/self-hosting/utils/releases";
+import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type { AdminActionMessage, FeatureSettingsReader } from "../types";
 import {
   cachedBackups,
   isBackupOperation,
@@ -60,9 +60,6 @@ export type AdminStatus = {
     }>;
   };
 };
-
-/** What an action reported; the page shows it in the section of that action. */
-export type AdminActionMessage = { action: string; message: string };
 
 type UpdateResponse = {
   state: MemexUpdateState;

@@ -1,9 +1,10 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PreparePdfSourceUploadInput,
   PreparePdfSourceUploadOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { BackendStorageModules } from "../../../storage/types";
-import { mapPdfTemporaryUploadIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/page-interactions/handlers/types";
+import type { BackendStorageModules } from "../../core/types";
+import { mapPdfTemporaryUploadIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 
 const PDF_SOURCE_STORAGE_BUCKET = "pdf-assets";
 
@@ -30,12 +31,17 @@ function normalizePdfSourceFileName(sourceFileName?: string): string {
   return sanitized || fallback;
 }
 
-export class PreparePdfSourceUploadLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractionObjects">;
-    },
-  ) {}
+type PreparePdfSourceUploadLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractionObjects">;
+};
+
+export class PreparePdfSourceUploadLogic extends Logic<
+  PreparePdfSourceUploadLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PreparePdfSourceUploadLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: PreparePdfSourceUploadInput;

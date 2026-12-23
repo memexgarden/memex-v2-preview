@@ -1,7 +1,7 @@
 import {
   SIDEBAR_TRANSITION_CLASS,
   SIDEBAR_TRANSITION_MS,
-} from "@/features/context-sidebar/ui/transition";
+} from "@/features/core/ui/components/context-sidebar/types";
 
 const parseCssPair = (value: string): number[] =>
   value === "none" || value === ""
