@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io, guarded } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -10,7 +12,7 @@ import {
 } from "./backup.mjs";
 import { applySelfHostedGatewayProxy } from "./caddy.mjs";
 import { applyPerformanceSettings } from "./performance.mjs";
-import { resolveInstalledBinaries } from "./services.mjs";
+import { resolveInstalledBinariesEffect } from "./services.mjs";
 import { isPortListeningOnLoopback } from "./supervisor.mjs";
 
 const LAUNCHER_OWNED_ENV_KEYS = new Set([
@@ -132,38 +134,43 @@ function runCommand(command, args, { env = {} } = {}) {
   });
 }
 
-async function ensureRailwayPostgresInitialized(config, pgDataDir, pgPort) {
-  if (existsSync(path.join(pgDataDir, "PG_VERSION"))) return;
-  const { resolveBin } = await resolveInstalledBinaries(config);
-  const initdbBin = await resolveBin("postgres", "initdb");
-  await mkdir(pgDataDir, { recursive: true, mode: 0o700 });
-  await mkdir(config.stateDir, { recursive: true, mode: 0o700 });
-  const pwFile = path.join(config.stateDir, ".pg-init-pw");
-  const password =
-    process.env.POSTGRES_PASSWORD?.trim() ||
-    config.credentials.databasePassword ||
-    "postgres";
-  await writeFile(pwFile, `${password}\n`, { mode: 0o600 });
-  try {
-    process.stdout.write(
-      `[launcher] Initializing Postgres cluster at ${pgDataDir} (port ${pgPort})...\n`,
+const ensureRailwayPostgresInitialized = Effect.fnUntraced(
+  function* (config, pgDataDir, pgPort) {
+    if (existsSync(path.join(pgDataDir, "PG_VERSION"))) return;
+    const { resolveBin } = yield* resolveInstalledBinariesEffect(config);
+    const initdbBin = yield* resolveBin("postgres", "initdb");
+    yield* io(() => mkdir(pgDataDir, { recursive: true, mode: 0o700 }));
+    yield* io(() => mkdir(config.stateDir, { recursive: true, mode: 0o700 }));
+    const pwFile = path.join(config.stateDir, ".pg-init-pw");
+    const password =
+      process.env.POSTGRES_PASSWORD?.trim() ||
+      config.credentials.databasePassword ||
+      "postgres";
+    yield* io(() => writeFile(pwFile, `${password}\n`, { mode: 0o600 }));
+    yield* Effect.ensuring(
+      Effect.gen(function* () {
+        process.stdout.write(
+          `[launcher] Initializing Postgres cluster at ${pgDataDir} (port ${pgPort})...\n`,
+        );
+        yield* io(() =>
+          runCommand(initdbBin, [
+            "-D",
+            pgDataDir,
+            "-U",
+            config.pgUser,
+            "--auth-host=scram-sha-256",
+            "--auth-local=trust",
+            "--encoding=UTF8",
+            "--locale=C",
+            "--pwfile",
+            pwFile,
+          ]),
+        );
+      }),
+      io(() => rm(pwFile, { force: true }).catch(() => {})),
     );
-    await runCommand(initdbBin, [
-      "-D",
-      pgDataDir,
-      "-U",
-      config.pgUser,
-      "--auth-host=scram-sha-256",
-      "--auth-local=trust",
-      "--encoding=UTF8",
-      "--locale=C",
-      "--pwfile",
-      pwFile,
-    ]);
-  } finally {
-    await rm(pwFile, { force: true }).catch(() => {});
-  }
-}
+  },
+);
 
 function replaceFlagValue(args, flag, newValue) {
   const next = [...args];
@@ -235,21 +242,25 @@ export function buildLegacyServerService(config) {
           : path.join(config.repoRoot, "dist/web")),
       TSX_TSCONFIG_PATH: path.join(config.repoRoot, "server/tsconfig.json"),
     },
-    ready: async () => {
-      try {
-        const res = await fetch(
-          `http://127.0.0.1:${serverPort}/api/v1/health`,
-          { signal: AbortSignal.timeout(3_000) },
-        );
-        return res.ok;
-      } catch {
-        return false;
-      }
-    },
+    ready: () =>
+      Effect.gen(function* () {
+        try {
+          const res = yield* guarded(
+            io((signal) =>
+              fetch(`http://127.0.0.1:${serverPort}/api/v1/health`, {
+                signal: AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+              }),
+            ),
+          );
+          return res.ok;
+        } catch {
+          return false;
+        }
+      }),
   };
 }
 
-async function buildAdditionalCloudServices(config) {
+const buildAdditionalCloudServices = Effect.fnUntraced(function* (config) {
   const serverPort = resolveSelfHostedServerPort(config);
 
   // On self-hosted hosts, gateway serves both the internal API routes and the
@@ -259,8 +270,8 @@ async function buildAdditionalCloudServices(config) {
     return [];
   }
 
-  const { resolveBin } = await resolveInstalledBinaries(config);
-  const caddyBin = await resolveBin("caddy", "caddy", { optional: true });
+  const { resolveBin } = yield* resolveInstalledBinariesEffect(config);
+  const caddyBin = yield* resolveBin("caddy", "caddy", { optional: true });
   const proxyPort = Number(
     process.env.PORT?.trim() ||
       config.env.MEMEX_PUBLIC_PROXY_PORT?.trim() ||
@@ -309,229 +320,242 @@ async function buildAdditionalCloudServices(config) {
         config.env.XDG_CONFIG_HOME?.trim() ||
         path.join(config.stateDir, "caddy"),
     },
-    async beforeStart() {
-      if (!caddyBin) {
-        throw new Error(
-          `Program "caddy" is not installed in ${config.cacheDir}. Run: node server/launcher/cli.mjs install caddy`,
+    beforeStart() {
+      return Effect.gen(function* () {
+        if (!caddyBin) {
+          return yield* Effect.fail(
+            new Error(
+              `Program "caddy" is not installed in ${config.cacheDir}. Run: node server/launcher/cli.mjs install caddy`,
+            ),
+          );
+        }
+        yield* io(() =>
+          mkdir(path.join(config.dataDir, "caddy"), {
+            recursive: true,
+            mode: 0o700,
+          }),
         );
-      }
-      await mkdir(path.join(config.dataDir, "caddy"), {
-        recursive: true,
-        mode: 0o700,
-      });
-      await mkdir(path.join(config.stateDir, "caddy"), {
-        recursive: true,
-        mode: 0o700,
+        yield* io(() =>
+          mkdir(path.join(config.stateDir, "caddy"), {
+            recursive: true,
+            mode: 0o700,
+          }),
+        );
       });
     },
     ready: () => isPortListeningOnLoopback(readinessPort),
   };
 
   return [proxyService];
-}
+});
 
-export async function applyRuntimeModeOverrides(registry, config) {
-  for (const [name, key] of [
-    ["realtime", "MEMEX_REALTIME_ENABLED"],
-    ["provider-runtime", "MEMEX_PROVIDER_RUNTIME_ENABLED"],
-    ["workers", "MEMEX_WORKERS_ENABLED"],
-  ]) {
-    const enabled = config.env[key]?.trim();
-    if (enabled === undefined) continue;
-    if (enabled !== "true" && enabled !== "false") {
-      throw new Error(`${key} must be true or false`);
+export const applyRuntimeModeOverrides = Effect.fnUntraced(
+  function* (registry, config) {
+    for (const [name, key] of [
+      ["realtime", "MEMEX_REALTIME_ENABLED"],
+      ["provider-runtime", "MEMEX_PROVIDER_RUNTIME_ENABLED"],
+      ["workers", "MEMEX_WORKERS_ENABLED"],
+    ]) {
+      const enabled = config.env[key]?.trim();
+      if (enabled === undefined) continue;
+      if (enabled !== "true" && enabled !== "false") {
+        return yield* Effect.fail(new Error(`${key} must be true or false`));
+      }
+      const core = registry.get("core");
+      if (core) core.env[key] = enabled;
+      if (enabled === "false") {
+        registry.delete(name);
+        for (const service of registry.values()) {
+          service.dependsOn = service.dependsOn.filter(
+            (dependency) => dependency !== name,
+          );
+        }
+      }
     }
-    const core = registry.get("core");
-    if (core) core.env[key] = enabled;
-    if (enabled === "false") {
-      registry.delete(name);
-      for (const service of registry.values()) {
-        service.dependsOn = service.dependsOn.filter(
-          (dependency) => dependency !== name,
+
+    if (config.mode === "local") {
+      return registry;
+    }
+
+    for (const extra of yield* buildAdditionalCloudServices(config)) {
+      if (!registry.has(extra.name)) {
+        registry.set(extra.name, extra);
+      }
+    }
+
+    // In self-hosted mode, serve both the internal gateway site and the public
+    // TLS proxy site from the single `gateway` Caddy process.
+    if (config.mode === "self-hosted") {
+      const gateway = registry.get("gateway");
+      if (gateway) {
+        applySelfHostedGatewayProxy(
+          gateway,
+          config,
+          resolveSelfHostedServerPort(config),
         );
       }
     }
-  }
 
-  if (config.mode === "local") {
-    return registry;
-  }
+    // Postgres PITR (cloud-only: railway + self-hosted).
+    const postgres = registry.get("postgres");
+    if (postgres) {
+      const pgDataDir = config.env.PGDATA?.trim() || config.pgDataDir;
+      const pgPort =
+        config.mode === "railway"
+          ? Number(
+              process.env.POSTGRES_PORT?.trim() ||
+                process.env.PGPORT?.trim() ||
+                "5432",
+            )
+          : config.ports.postgres;
+      const listenAddr =
+        config.env.POSTGRES_LISTEN_ADDRESSES?.trim() ||
+        (config.mode === "railway" ? "0.0.0.0" : config.pgHost);
 
-  for (const extra of await buildAdditionalCloudServices(config)) {
-    if (!registry.has(extra.name)) {
-      registry.set(extra.name, extra);
-    }
-  }
-
-  // In self-hosted mode, serve both the internal gateway site and the public
-  // TLS proxy site from the single `gateway` Caddy process.
-  if (config.mode === "self-hosted") {
-    const gateway = registry.get("gateway");
-    if (gateway) {
-      applySelfHostedGatewayProxy(
-        gateway,
-        config,
-        resolveSelfHostedServerPort(config),
+      const baseArgs = replaceFlagValue(
+        replaceFlagValue(
+          replaceFlagValue(postgres.args, "-D", pgDataDir),
+          "-h",
+          listenAddr,
+        ),
+        "-p",
+        String(pgPort),
       );
-    }
-  }
 
-  // Postgres PITR (cloud-only: railway + self-hosted).
-  const postgres = registry.get("postgres");
-  if (postgres) {
-    const pgDataDir = config.env.PGDATA?.trim() || config.pgDataDir;
-    const pgPort =
-      config.mode === "railway"
-        ? Number(
-            process.env.POSTGRES_PORT?.trim() ||
-              process.env.PGPORT?.trim() ||
-              "5432",
-          )
-        : config.ports.postgres;
-    const listenAddr =
-      config.env.POSTGRES_LISTEN_ADDRESSES?.trim() ||
-      (config.mode === "railway" ? "0.0.0.0" : config.pgHost);
+      const effectiveConfig = {
+        ...config,
+        pgDataDir,
+        ports: { ...config.ports, postgres: pgPort },
+      };
 
-    const baseArgs = replaceFlagValue(
-      replaceFlagValue(
-        replaceFlagValue(postgres.args, "-D", pgDataDir),
-        "-h",
-        listenAddr,
-      ),
-      "-p",
-      String(pgPort),
-    );
+      const originalBeforeStart = postgres.beforeStart;
+      postgres.port = pgPort;
+      postgres.args = baseArgs;
+      postgres.env = {
+        ...postgres.env,
+        PGDATA: pgDataDir,
+        PGPORT: String(pgPort),
+      };
+      postgres.beforeStart = () =>
+        Effect.gen(function* () {
+          if (
+            config.mode === "railway" &&
+            getPitrMode(effectiveConfig) !== "restore"
+          ) {
+            yield* ensureRailwayPostgresInitialized(
+              effectiveConfig,
+              pgDataDir,
+              pgPort,
+            );
+          }
+          if (originalBeforeStart) {
+            yield* originalBeforeStart({ pgDataDir });
+          }
+          const pitrArgs = yield* preparePostgresBackupArgs(effectiveConfig);
+          postgres.args = [...baseArgs, ...pitrArgs];
+        });
 
-    const effectiveConfig = {
-      ...config,
-      pgDataDir,
-      ports: { ...config.ports, postgres: pgPort },
-    };
-
-    const originalBeforeStart = postgres.beforeStart;
-    postgres.port = pgPort;
-    postgres.args = baseArgs;
-    postgres.env = {
-      ...postgres.env,
-      PGDATA: pgDataDir,
-      PGPORT: String(pgPort),
-    };
-    postgres.beforeStart = async () => {
+      // On Railway, there is no systemd timer, so the launcher supervises
+      // the pgBackRest backup loop alongside Postgres when archive mode is on.
       if (
         config.mode === "railway" &&
-        getPitrMode(effectiveConfig) !== "restore"
+        getPitrMode(effectiveConfig) === "archive"
       ) {
-        await ensureRailwayPostgresInitialized(
-          effectiveConfig,
-          pgDataDir,
-          pgPort,
-        );
+        postgres.sidecar = ({ signal, log }) =>
+          Effect.runPromise(
+            runPgBackRestBackupLoop({
+              config: effectiveConfig,
+              signal,
+              log,
+            }),
+          );
       }
-      if (originalBeforeStart) {
-        await originalBeforeStart({ pgDataDir });
+    }
+
+    if (config.mode !== "railway") {
+      return yield* applyPerformanceSettings(registry, config);
+    }
+
+    // Railway container overrides: bind on 0.0.0.0, respect Railway's PORT and
+    // explicit service variables without breaking launcher binary paths.
+    const railwayPort = process.env.PORT?.trim();
+
+    for (const service of registry.values()) {
+      if (config.serviceEnvOnly) {
+        applyServiceEnvOnly(service, process.env);
+        continue;
       }
-      const pitrArgs = await preparePostgresBackupArgs(effectiveConfig);
-      postgres.args = [...baseArgs, ...pitrArgs];
-    };
+      service.env = mergeRailwayEnv(service.env ?? {}, process.env);
 
-    // On Railway, there is no systemd timer, so the launcher supervises
-    // the pgBackRest backup loop alongside Postgres when archive mode is on.
-    if (
-      config.mode === "railway" &&
-      getPitrMode(effectiveConfig) === "archive"
-    ) {
-      postgres.sidecar = ({ signal, log }) =>
-        runPgBackRestBackupLoop({
-          config: effectiveConfig,
-          signal,
-          log,
-        });
-    }
-  }
-
-  if (config.mode !== "railway") {
-    return applyPerformanceSettings(registry, config);
-  }
-
-  // Railway container overrides: bind on 0.0.0.0, respect Railway's PORT and
-  // explicit service variables without breaking launcher binary paths.
-  const railwayPort = process.env.PORT?.trim();
-
-  for (const service of registry.values()) {
-    if (config.serviceEnvOnly) {
-      applyServiceEnvOnly(service, process.env);
-      continue;
-    }
-    service.env = mergeRailwayEnv(service.env ?? {}, process.env);
-
-    if (service.name === "rest") {
-      service.env.PGRST_SERVER_HOST =
-        process.env.PGRST_SERVER_HOST?.trim() || "0.0.0.0";
-      service.env.PGRST_SERVER_PORT =
-        process.env.PGRST_SERVER_PORT?.trim() ||
-        railwayPort ||
-        String(service.port);
-      service.port = Number(service.env.PGRST_SERVER_PORT);
-    } else if (service.name === "qdrant") {
-      service.env.QDRANT__SERVICE__HOST =
-        process.env.QDRANT__SERVICE__HOST?.trim() || "0.0.0.0";
-      service.env.QDRANT__SERVICE__HTTP_PORT =
-        process.env.QDRANT__SERVICE__HTTP_PORT?.trim() ||
-        railwayPort ||
-        String(service.port);
-      service.env.QDRANT_STORAGE_ROOT =
-        process.env.QDRANT_STORAGE_ROOT?.trim() || config.qdrantDataDir;
-      service.port = Number(service.env.QDRANT__SERVICE__HTTP_PORT);
-    } else if (service.name === "object-storage") {
-      const port =
-        process.env.MEMEX_OBJECT_STORAGE_PORT?.trim() ||
-        railwayPort ||
-        String(service.port);
-      const explicitHost = process.env.MEMEX_OBJECT_STORAGE_HOST?.trim();
-      const listenAddress =
-        !explicitHost || explicitHost === "*" || explicitHost === "::"
-          ? `:${port}`
-          : explicitHost.includes(":") && !explicitHost.startsWith("[")
-            ? `[${explicitHost}]:${port}`
-            : `${explicitHost}:${port}`;
-      service.args = replaceFlagValue(service.args, "--port", listenAddress);
-      service.port = Number(port);
-    } else if (service.name === "gateway") {
-      const listenPort =
-        process.env.MEMEX_GATEWAY_LISTEN_PORT?.trim() ||
-        railwayPort ||
-        String(service.port);
-      service.env.MEMEX_GATEWAY_LISTEN_PORT = listenPort;
-      service.port = Number(listenPort);
-    } else if (service.name === "core") {
-      const serverEnabled = service.env.MEMEX_CORE_ENABLE_SERVER === "true";
-      if (serverEnabled) {
-        const serverPort =
-          process.env.MEMEX_SERVER_PORT?.trim() ||
-          process.env.MEMEX_CORE_SERVER_PORT?.trim() ||
+      if (service.name === "rest") {
+        service.env.PGRST_SERVER_HOST =
+          process.env.PGRST_SERVER_HOST?.trim() || "0.0.0.0";
+        service.env.PGRST_SERVER_PORT =
+          process.env.PGRST_SERVER_PORT?.trim() ||
           railwayPort ||
-          "3210";
-        service.env.MEMEX_CORE_SERVER_PORT = serverPort;
-        service.env.PORT = serverPort;
-        service.port = Number(serverPort);
-      } else {
-        const primaryPort =
-          process.env.MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT?.trim() ||
+          String(service.port);
+        service.port = Number(service.env.PGRST_SERVER_PORT);
+      } else if (service.name === "qdrant") {
+        service.env.QDRANT__SERVICE__HOST =
+          process.env.QDRANT__SERVICE__HOST?.trim() || "0.0.0.0";
+        service.env.QDRANT__SERVICE__HTTP_PORT =
+          process.env.QDRANT__SERVICE__HTTP_PORT?.trim() ||
           railwayPort ||
-          "8081";
-        service.env.MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT = primaryPort;
-        service.env.PORT = primaryPort;
-        service.port = Number(primaryPort);
+          String(service.port);
+        service.env.QDRANT_STORAGE_ROOT =
+          process.env.QDRANT_STORAGE_ROOT?.trim() || config.qdrantDataDir;
+        service.port = Number(service.env.QDRANT__SERVICE__HTTP_PORT);
+      } else if (service.name === "object-storage") {
+        const port =
+          process.env.MEMEX_OBJECT_STORAGE_PORT?.trim() ||
+          railwayPort ||
+          String(service.port);
+        const explicitHost = process.env.MEMEX_OBJECT_STORAGE_HOST?.trim();
+        const listenAddress =
+          !explicitHost || explicitHost === "*" || explicitHost === "::"
+            ? `:${port}`
+            : explicitHost.includes(":") && !explicitHost.startsWith("[")
+              ? `[${explicitHost}]:${port}`
+              : `${explicitHost}:${port}`;
+        service.args = replaceFlagValue(service.args, "--port", listenAddress);
+        service.port = Number(port);
+      } else if (service.name === "gateway") {
+        const listenPort =
+          process.env.MEMEX_GATEWAY_LISTEN_PORT?.trim() ||
+          railwayPort ||
+          String(service.port);
+        service.env.MEMEX_GATEWAY_LISTEN_PORT = listenPort;
+        service.port = Number(listenPort);
+      } else if (service.name === "core") {
+        const serverEnabled = service.env.MEMEX_CORE_ENABLE_SERVER === "true";
+        if (serverEnabled) {
+          const serverPort =
+            process.env.MEMEX_SERVER_PORT?.trim() ||
+            process.env.MEMEX_CORE_SERVER_PORT?.trim() ||
+            railwayPort ||
+            "3210";
+          service.env.MEMEX_CORE_SERVER_PORT = serverPort;
+          service.env.PORT = serverPort;
+          service.port = Number(serverPort);
+        } else {
+          const primaryPort =
+            process.env.MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT?.trim() ||
+            railwayPort ||
+            "8081";
+          service.env.MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT = primaryPort;
+          service.env.PORT = primaryPort;
+          service.port = Number(primaryPort);
+        }
+      } else if (
+        railwayPort &&
+        service.name !== "postgres" &&
+        service.name !== "public-proxy"
+      ) {
+        service.env.PORT = railwayPort;
+        service.port = Number(railwayPort);
       }
-    } else if (
-      railwayPort &&
-      service.name !== "postgres" &&
-      service.name !== "public-proxy"
-    ) {
-      service.env.PORT = railwayPort;
-      service.port = Number(railwayPort);
     }
-  }
 
-  return applyPerformanceSettings(registry, config);
-}
+    return yield* applyPerformanceSettings(registry, config);
+  },
+);
