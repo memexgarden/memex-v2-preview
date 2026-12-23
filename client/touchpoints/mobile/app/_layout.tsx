@@ -59,7 +59,7 @@ import { useAppLifecycleSystemColorScheme } from "~/features/mobile-app-update/s
 import { useExpoUpdatesSnapshot } from "~/features/mobile-app-update/services/expo-updates-service";
 import memexLogoImage from "../assets/images/memex_logo.png";
 import { LayoutLogic } from "./layout-logic";
-import { MobileInstanceRecovery } from "./instance-recovery";
+import { MobileInstanceRecovery } from "~/features/core/ui/instance-recovery";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 const withLogger = (boot: MobileInstanceBoot) => {
