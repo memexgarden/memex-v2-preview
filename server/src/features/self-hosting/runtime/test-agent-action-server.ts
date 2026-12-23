@@ -77,6 +77,9 @@ export async function startAgentActionServer() {
         PROVIDER_RUNTIME_URL: stack.apiUrl,
         MEMEX_TRANSCRIPTION_RUNTIME_URL: stack.apiUrl,
         AGENT_RUNTIME_INTERNAL_TOKEN: token,
+        QDRANT_URL: stack.qdrantUrl,
+        QDRANT_API_KEY: stack.qdrantApiKey,
+        QDRANT_COLLECTION: stack.qdrantCollection,
       },
     },
   );
