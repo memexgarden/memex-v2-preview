@@ -76,14 +76,39 @@ export class PromptTemplatesPageObject {
     await this.referenceOption(title).getByText(title).click();
   }
 
-  async chooseFullSummary(query: string, title: string): Promise<void> {
+  async scrollToReferenceMode(title: string): Promise<void> {
+    await this.referenceMode(title).hover();
+  }
+
+  async selectScrolledReference(title: string): Promise<void> {
+    await this.referenceOption(title).click();
+  }
+
+  async searchReferences(query: string): Promise<void> {
     await this.promptField.fill(`@${query}`);
+  }
+
+  async setReferenceMode(
+    title: string,
+    mode: "Add relevant chunks" | "Add full summary",
+  ): Promise<void> {
     await this.referenceMode(title).click({ timeout: 10_000 });
-    await this.#screen
-      .getByRole("option", { name: "Add full summary", exact: true })
-      .click();
+    await this.#screen.getByRole("option", { name: mode, exact: true }).click();
+  }
+
+  async chooseFullSummary(query: string, title: string): Promise<void> {
+    await this.searchReferences(query);
+    await this.setReferenceMode(title, "Add full summary");
     // The first click expands the card. Its center plays the video.
     await this.referenceOption(title).getByText(title).click();
+  }
+
+  referenceError(title: string): Locator {
+    return this.referenceOption(title).getByRole("alert");
+  }
+
+  referenceTag(title: string, tagName: string): Locator {
+    return this.referenceOption(title).getByText(tagName, { exact: true });
   }
 
   get referenceErrors(): Locator {

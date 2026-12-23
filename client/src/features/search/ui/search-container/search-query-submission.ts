@@ -45,6 +45,7 @@ export interface SearchQuerySubmissionContext extends Pick<
     SearchLogicRuntime,
     "activeSearchStreams" | "latestSearchId"
   >;
+  readonly clearSummarySelection: () => void;
   readonly source: () => Pick<
     SearchSourceParams,
     "getActivePageScopeContentEntityId" | "getAllContentSearchSourceParams"
@@ -139,6 +140,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
   };
 
   const submitQuery = async (): Promise<SearchQuerySubmissionResult> => {
+    ctx.clearSummarySelection();
     if (
       isSharedSearchMode({
         ...ctx.deps,
@@ -223,6 +225,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     const isVectorSearchRequired =
       ctx.getState().searchMode === "hybrid" && trimmedQuery !== "";
 
+    ctx.clearSummarySelection();
     ctx.selection().setSelectionViewActive(false);
     ctx.setState({
       query,
@@ -236,6 +239,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
   const setSearchDefinition = async (
     definition: SharedSearchScopeDefinition,
   ) => {
+    ctx.clearSummarySelection();
     const mappedState = mapSearchDefinitionToState(definition);
     const isVectorSearchRequired =
       ctx.getState().searchMode === "hybrid" && mappedState.query.trim() !== "";
@@ -283,6 +287,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     if (signal.aborted) {
       return;
     }
+    ctx.clearSummarySelection();
     const searchId = ++ctx.runtime.latestSearchId;
     const performanceRequestId = ctx.searchPerformance.startSearch(
       options.performance ?? "submit",

@@ -37,6 +37,7 @@ export interface SearchContentLoadingContext extends Pick<
     | "libraryBrowseCursor"
     | "pendingEntityEvents"
   >;
+  readonly clearSummarySelection: () => void;
   readonly streams: () => Pick<
     SearchEventStreams,
     "abortActiveSearchStreams" | "resetAnnotationHydrationTracking"
@@ -82,6 +83,7 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
     if (signal.aborted) {
       return;
     }
+    ctx.clearSummarySelection();
     const searchId = ++ctx.runtime.latestSearchId;
     const performanceRequestId = ctx.searchPerformance.startSearch(
       options.performance ??

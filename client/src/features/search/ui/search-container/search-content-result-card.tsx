@@ -30,7 +30,12 @@ import type { DashboardViewType } from "@/features/dashboard/types";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 
 type SearchResultCardsModule = typeof import("../result-cards");
 type LoadedUniversalResultCardComponent =
@@ -69,6 +74,7 @@ export type SearchContentResultCardProps = ResultCardDataProps & {
   shouldShowReferenceModeSelector: boolean;
   selectedReferenceMode: "chunk" | "summary";
   isReferenceModeLoading: boolean;
+  selectSummaryErrorCount?: number;
   onDeleteEntity: (entityId: string) => void;
   onSelectEntity: (entity: SearchResultEntity) => void;
   getResultLinkUrl?: (entity: SearchResultEntity) => string | null;
@@ -140,6 +146,7 @@ export const SearchContentResultCard = ({
   shouldShowReferenceModeSelector,
   selectedReferenceMode,
   isReferenceModeLoading,
+  selectSummaryErrorCount,
   onDeleteEntity,
   onSelectEntity,
   getResultLinkUrl,
@@ -167,6 +174,34 @@ export const SearchContentResultCard = ({
           hydratedEntity,
         });
   const annotationEditorRef = useRef<MemexEditorRef | null>(null);
+  const summaryErrorAlertRef = useRef<HTMLDivElement | null>(null);
+  const hadSelectSummaryErrorRef = useRef(false);
+  const lastScrolledSummaryErrorCountRef = useRef(0);
+  const hasSelectSummaryError = (selectSummaryErrorCount ?? 0) > 0;
+  // Effect: re-measures this card's virtual row when its summary alert mounts or clears, and scrolls a new failure into view.
+  useLayoutEffect(() => {
+    const hadError = hadSelectSummaryErrorRef.current;
+    hadSelectSummaryErrorRef.current = hasSelectSummaryError;
+    if (hadError !== hasSelectSummaryError && heightMeasurementKey != null) {
+      onResultCardHeightMayChange?.(heightMeasurementKey);
+    }
+    const nextErrorCount = selectSummaryErrorCount ?? 0;
+    if (
+      nextErrorCount > 0 &&
+      lastScrolledSummaryErrorCountRef.current !== nextErrorCount
+    ) {
+      lastScrolledSummaryErrorCountRef.current = nextErrorCount;
+      summaryErrorAlertRef.current?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      });
+    }
+  }, [
+    hasSelectSummaryError,
+    heightMeasurementKey,
+    onResultCardHeightMayChange,
+    selectSummaryErrorCount,
+  ]);
   const annotationEditorId =
     resultCardEditorContext === "notes"
       ? `notes-list-${contentEntity.id}`
@@ -412,10 +447,18 @@ export const SearchContentResultCard = ({
         stickyMetadataFooter={cardOverrides?.stickyMetadataFooter}
         contentHeader={
           annotationState.saveAnnotationError != null ||
+          hasSelectSummaryError ||
           (isEditingAnnotation &&
             cardViewState.focusAnnotationEditorError != null) ? (
             <>
               {cardOverrides?.contentHeader}
+              {hasSelectSummaryError && (
+                <Alert ref={summaryErrorAlertRef} variant="error" role="alert">
+                  <AlertDescription>
+                    Couldn’t load the summary. Select the result again to retry.
+                  </AlertDescription>
+                </Alert>
+              )}
               {annotationState.saveAnnotationError != null && (
                 <Alert variant="error" role="alert">
                   <AlertDescription>

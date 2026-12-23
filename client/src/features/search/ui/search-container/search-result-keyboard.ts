@@ -58,7 +58,24 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
   const getResultLinkUrl = (entity: SearchResultEntity): string | null =>
     getSearchResultLinkUrl(entity, getOpenSearchResultContext());
 
-  const handleSelect = (entity: SearchResultEntity) => {
+  const clearSummarySelection = () => {
+    ctx.runtime.summaryRequest.cancel();
+    const state = ctx.getState();
+    if (
+      state.selectSummaryState === "pristine" &&
+      state.selectSummaryError == null &&
+      state.selectSummaryErrorEntityId == null
+    ) {
+      return;
+    }
+    ctx.setState({
+      selectSummaryState: "pristine",
+      selectSummaryError: null,
+      selectSummaryErrorEntityId: null,
+    });
+  };
+
+  const invokeSelect = (entity: SearchResultEntity) => {
     const inputs = ctx.getInputs();
     if (inputs.onSelect) {
       inputs.onSelect(entity);
@@ -68,15 +85,21 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     ctx.mutations().openResult(entity);
   };
 
+  const handleSelect = (entity: SearchResultEntity) => {
+    clearSummarySelection();
+    invokeSelect(entity);
+  };
+
   const selectSummaryEffect = (
     entity: SearchResultEntity,
+    contentEntityId: string,
     signal: AbortSignal,
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
-      const contentEntityId = getSearchResultContentEntityId(entity);
       ctx.setState({
         selectSummaryState: "running",
         selectSummaryError: null,
+        selectSummaryErrorEntityId: null,
       });
       if (signal.aborted) return yield* Effect.interrupt;
 
@@ -90,9 +113,13 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
       });
       if (signal.aborted) return yield* Effect.interrupt;
 
-      ctx.setState({ selectSummaryState: "success" });
+      ctx.setState({
+        selectSummaryState: "success",
+        selectSummaryError: null,
+        selectSummaryErrorEntityId: null,
+      });
       if (signal.aborted) return yield* Effect.interrupt;
-      handleSelect(
+      invokeSelect(
         searchChunkContext != null ? { ...entity, searchChunkContext } : entity,
       );
     });
@@ -102,12 +129,15 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     onFailure: "inline" | "throw",
   ): Promise<void> => {
     const signal = ctx.runtime.summaryRequest.start();
+    const contentEntityId = getSearchResultContentEntityId(entity);
     const reportFailure = (error: unknown) => {
       if (signal.aborted) return;
       const message = normalizeErrorMessage(error, "Search failed");
       ctx.setState({
         selectSummaryState: "error",
         selectSummaryError: message,
+        selectSummaryErrorEntityId: contentEntityId,
+        selectSummaryErrorCount: ctx.getState().selectSummaryErrorCount + 1,
       });
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
@@ -124,7 +154,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
       signal,
       deps: ctx.deps,
       task: () =>
-        selectSummaryEffect(entity, signal).pipe(
+        selectSummaryEffect(entity, contentEntityId, signal).pipe(
           Effect.tapError((error) => Effect.sync(() => reportFailure(error))),
         ),
     }).then((outcome) => {
@@ -178,6 +208,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     }
 
     if (key === "Escape") {
+      clearSummarySelection();
       ctx.getInputs().onEscape?.();
       return true;
     }
@@ -253,6 +284,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     getOpenSearchResultContext,
     getEntityUrl,
     getResultLinkUrl,
+    clearSummarySelection,
     handleSelect,
     handleSelectSummary: (entity: SearchResultEntity) =>
       selectSummary(entity, "throw"),

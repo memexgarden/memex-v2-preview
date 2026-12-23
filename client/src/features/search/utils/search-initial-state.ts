@@ -237,6 +237,8 @@ export function createInitialSearchState(
     selectedReferenceMode: "chunk",
     selectSummaryState: "pristine",
     selectSummaryError: null,
+    selectSummaryErrorEntityId: null,
+    selectSummaryErrorCount: 0,
     copySelectedResultsState: "pristine",
     copySelectedResultsError: null,
     composerConnectionState: "pristine",

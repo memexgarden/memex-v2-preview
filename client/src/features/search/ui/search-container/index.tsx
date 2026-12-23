@@ -37,7 +37,6 @@ import { useSearchToolbarPopovers } from "./use-search-toolbar-popovers";
 import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/core/ui/components/context-sidebar/types";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
@@ -369,13 +368,6 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
             aria-label={"Select content"}
             showCloseButton={false}
           >
-            {state.selectSummaryError && (
-              <Alert variant="error">
-                <AlertDescription>
-                  Couldn’t load the summary. Select the result again to retry.
-                </AlertDescription>
-              </Alert>
-            )}
             <div
               role="presentation"
               onClick={(e) => e.stopPropagation()}

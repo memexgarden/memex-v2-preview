@@ -372,6 +372,14 @@ export class SearchLogic extends Logic<
   getResultLinkUrl = this.parts.keyboard.getResultLinkUrl;
   handleSelect = this.parts.keyboard.handleSelect;
   handleSelectSummary = this.parts.keyboard.handleSelectSummary;
+  selectSummaryErrorForEntity = this.select(
+    (state, entityId: string) =>
+      state.selectSummaryErrorEntityId === entityId &&
+      state.selectSummaryError != null
+        ? state.selectSummaryErrorCount
+        : 0,
+    { keyed: true },
+  );
   handleYoutubeSegmentSelect = this.parts.keyboard.handleYoutubeSegmentSelect;
   handleKeyboardEvent = this.parts.keyboard.handleKeyboardEvent;
   handleComposerInputKeyboardEvent =
