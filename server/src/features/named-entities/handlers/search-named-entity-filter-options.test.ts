@@ -9,15 +9,10 @@ import {
   type SearchNamedEntityFilterOptionsPayload,
 } from "./search-named-entity-filter-options";
 
-/** A user whose library names three people. The first name is the most frequent. */
 async function setup() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
-  const library = await createNamedEntityLibrary(backend, [
-    "Ada Lovelace",
-    "Grace Hopper",
-    "Alan Turing",
-  ]);
+  const library = await createNamedEntityLibrary(backend);
   return {
     ...library,
     search: (
@@ -36,17 +31,14 @@ async function setup() {
 test("gives the names of a library in pages", async () => {
   const { search } = await setup();
 
-  const first = await search({ limit: 2 });
+  const first = await search({ limit: 1 });
   expect(first).toMatchObject({
-    options: [
-      { canonicalName: "Ada Lovelace", associationCount: 3 },
-      { canonicalName: "Grace Hopper", associationCount: 2 },
-    ],
+    options: [{ canonicalName: "Claude", associationCount: 2 }],
     hasMore: true,
   });
   if (first instanceof Response) throw new Error("Expected a page of names");
-  expect(await search({ limit: 2, cursor: first.nextCursor })).toMatchObject({
-    options: [{ canonicalName: "Alan Turing" }],
+  expect(await search({ limit: 1, cursor: first.nextCursor })).toMatchObject({
+    options: [{ canonicalName: "Quest Nutrition", associationCount: 1 }],
     hasMore: false,
   });
 });
@@ -54,8 +46,8 @@ test("gives the names of a library in pages", async () => {
 test("gives the names that a query matches", async () => {
   const { search } = await setup();
 
-  expect(await search({ query: "Grace" })).toMatchObject({
-    options: [{ canonicalName: "Grace Hopper" }],
+  expect(await search({ query: "Quest" })).toMatchObject({
+    options: [{ canonicalName: "Quest Nutrition" }],
     hasMore: false,
   });
 });
@@ -73,7 +65,7 @@ test.each(reads)(
     holdRead(current);
     const client = new AbortController();
     const outcome = expect(
-      search({ query: "Grace" }, client.signal),
+      search({ query: "Quest" }, client.signal),
     ).rejects.toThrow(RequestCancelledError);
     await readHeld;
 

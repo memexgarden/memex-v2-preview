@@ -11,7 +11,7 @@ import { resolveQueryNamedEntitiesEffect } from "./named-entity-search";
 async function setup() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
-  const library = await createNamedEntityLibrary(backend, ["Julia Child"]);
+  const library = await createNamedEntityLibrary(backend);
   return {
     ...library,
     lookup: (signal?: AbortSignal) =>
@@ -19,7 +19,7 @@ async function setup() {
         resolveQueryNamedEntitiesEffect({
           deps: library.depsOf(signal),
           userId: library.userId,
-          queryText: "bread by Julia Child",
+          queryText: "how Quest Nutrition started",
           filters: {
             tag_ids: [],
             contentTypes: [],
@@ -30,7 +30,7 @@ async function setup() {
           mentions: [
             {
               key: "m1",
-              text: "Julia Child",
+              text: "Quest Nutrition",
               role: "subject",
               certainty: "likely",
               anchorKeys: [],
@@ -50,12 +50,13 @@ const reads = [
 ];
 
 test("finds a name in the scope of the search", async () => {
-  const { lookup, people, requests } = await setup();
+  const { lookup, entities, requests } = await setup();
 
   const { plan } = await lookup();
 
+  const company = entities.find(({ name }) => name === "Quest Nutrition");
   expect(plan.entities).toMatchObject([
-    { namedEntityId: people[0].id, canonicalName: "Julia Child" },
+    { namedEntityId: company?.id, canonicalName: "Quest Nutrition" },
   ]);
   expect(requests).toEqual(reads);
 });

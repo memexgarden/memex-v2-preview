@@ -1,12 +1,38 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import type { TestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { loadYoutubeTweetReferenceFixture } from "../../youtube/testing/fixtures";
+
+const { videoInfo } = loadYoutubeTweetReferenceFixture();
+const { text: postText } = loadFacebookTomBilyeuPostFixture().expected;
+/**
+ * A recorded video and a recorded post. Both name Claude. They are saved without
+ * an external ID, because tests that run together cannot save the same ID.
+ */
+const recordedItems = [
+  {
+    type: "youtube",
+    metadata: { title: videoInfo.title, description: videoInfo.description },
+    text: videoInfo.description,
+  },
+  {
+    type: "facebook",
+    metadata: { text: postText },
+    text: postText,
+  },
+];
+const recordedNames = [
+  { name: "Claude", kind: "product" },
+  // Only the post names it.
+  { name: "Quest Nutrition", kind: "organization" },
+];
 
 /**
  * A proxy to the real gateway and the real Qdrant. It never sends the answer to
@@ -66,14 +92,8 @@ async function startGatedProxy(backend: TestBackend) {
   };
 }
 
-/**
- * A user with saved items that name people. The first name is in every item,
- * and each later name is in one item less.
- */
-export async function createNamedEntityLibrary(
-  backend: TestBackend,
-  names: string[],
-) {
+/** A user who saved the recorded items, with the names that their texts contain. */
+export async function createNamedEntityLibrary(backend: TestBackend) {
   const user = await backend.createUser();
   const proxy = await startGatedProxy(backend);
   pointBackendCodeAtNamespace(backend);
@@ -92,8 +112,11 @@ export async function createNamedEntityLibrary(
 
   const { namedEntities, namedEntitiesQdrant } = depsOf().storage;
   if (!namedEntitiesQdrant) throw new Error("Qdrant is not configured");
-  const people = names.map((name) => ({ id: crypto.randomUUID(), name }));
-  const ids = people.map(({ id }) => id);
+  const entities = recordedNames.map((entity) => ({
+    ...entity,
+    id: crypto.randomUUID(),
+  }));
+  const ids = entities.map(({ id }) => id);
   onTestFinished(async () => {
     await namedEntitiesQdrant.deleteByNamedEntityIds(ids);
     await backend.db.query(
@@ -101,18 +124,21 @@ export async function createNamedEntityLibrary(
       [ids],
     );
   });
-  await backend.db.query(
-    `insert into public.named_entities (id, canonical_name, kind)
-     select id, name, 'person' from unnest($1::uuid[], $2::text[]) as t(id, name)`,
-    [ids, names],
-  );
-  for (const index of people.keys()) {
-    const contentEntityId = crypto.randomUUID();
-    const namedEntityIds = ids.slice(0, index + 1);
+  for (const { id, name, kind } of entities) {
     await backend.db.query(
-      `insert into public.content_entities (id, type, user_id, external_id, metadata)
-       values ($1, 'youtube', $2, $3, '{}')`,
-      [contentEntityId, user.id, crypto.randomUUID()],
+      "insert into public.named_entities (id, canonical_name, kind) values ($1, $2, $3)",
+      [id, name, kind],
+    );
+  }
+  for (const { type, metadata, text } of recordedItems) {
+    const contentEntityId = crypto.randomUUID();
+    const namedEntityIds = entities
+      .filter(({ name }) => text.includes(name))
+      .map(({ id }) => id);
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       values ($1, $2, $3, $4::jsonb)`,
+      [contentEntityId, type, user.id, JSON.stringify(metadata)],
     );
     await backend.db.query(
       "insert into public.user_content_entities (user_id, content_id) values ($1, $2)",
@@ -129,17 +155,17 @@ export async function createNamedEntityLibrary(
     });
   }
   await namedEntitiesQdrant.upsertAliases(
-    people.map(({ id, name }) => ({
+    entities.map(({ id, name, kind }) => ({
       id: crypto.randomUUID(),
       namedEntityId: id,
       alias: name,
       normalizedAlias: name.toLowerCase(),
-      kind: "person",
+      kind,
       extractionCertainty: "likely",
       isPrimary: true,
     })),
   );
   proxy.requests.length = 0;
 
-  return { ...proxy, depsOf, people, userId: user.id };
+  return { ...proxy, depsOf, entities, userId: user.id };
 }
