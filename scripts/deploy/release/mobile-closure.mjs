@@ -14,6 +14,15 @@ function filesUnder(folder) {
 // (metro.config.js: `~/`, `@/`, `@app/common/`) and relative imports.
 // Type-only imports are left out (Metro strips them).
 export function shellClosure(repoRoot) {
+  return readShell(repoRoot).files;
+}
+
+/**
+ * `files` is the closure. `missing` has each path that an import could mean
+ * but that does not exist, to find a deleted file that the app still imports.
+ */
+export function readShell(repoRoot) {
+  const missing = new Set();
   const aliases = [
     ["~/", `${mobileRoot}/src/`],
     ["@/", "client/src/"],
@@ -65,6 +74,15 @@ export function shellClosure(repoRoot) {
           found.push(path.join(stem, `index${ext}`));
       }
     }
+    if (!found.length) {
+      for (const stem of stems) {
+        for (const file of [
+          stem,
+          ...exts.flatMap((ext) => [stem + ext, path.join(stem, `index${ext}`)]),
+        ])
+          missing.add(path.relative(repoRoot, file));
+      }
+    }
     return found;
   };
   const roots = [
@@ -94,7 +112,8 @@ export function shellClosure(repoRoot) {
       }
     }
   }
-  return [...seen]
+  const files = [...seen]
     .map((f) => path.relative(repoRoot, f))
     .filter((f) => !f.startsWith("..") && !f.startsWith(mobileRoot));
+  return { files, missing };
 }

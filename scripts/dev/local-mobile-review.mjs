@@ -24,7 +24,7 @@ import {
   formatShareReceptorViolations,
 } from "../checks/check-share-receptor-paths.mjs";
 import { checkReleaseNotes } from "../deploy/release/check-release-notes.mjs";
-import { shellClosure } from "../deploy/release/mobile-closure.mjs";
+import { readShell, shellClosure } from "../deploy/release/mobile-closure.mjs";
 import {
   compareNativeFingerprintsAgainstBase,
   computeNativeFingerprints,
@@ -134,12 +134,11 @@ async function main() {
 
   const base = resolveMergeBase(repoRoot, process.env, values.base);
   // Most shared code is not in the app. A change there needs no app build.
-  const closure = shellClosure(repoRoot);
-  const bundlePathspecs = mobileBundlePathspecs(closure);
+  const shell = readShell(repoRoot);
+  const bundlePathspecs = mobileBundlePathspecs(shell.files);
   const bundleChanged = filesInMobileApp(
     listChangedFiles(repoRoot, base.commit, MOBILE_APP_BUNDLE_PATHSPECS),
-    closure,
-    (file) => existsSync(path.join(repoRoot, file)),
+    shell,
   );
   const shareReceptorChanged = listChangedFiles(
     repoRoot,

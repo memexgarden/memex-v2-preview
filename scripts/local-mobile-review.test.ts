@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { shellClosure } from "./deploy/release/mobile-closure.mjs";
+import { mobileRoot, readShell } from "./deploy/release/mobile-closure.mjs";
 import {
   MOBILE_APP_BUNDLE_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
@@ -356,25 +356,39 @@ test("selectAndroidAvd skips the Play Store image and an AVD that another progra
   assert.equal(selectAndroidAvd({ avds: [] }), null);
 });
 
-test("shared code outside the mobile app does not count as an app change", () => {
-  const closure = shellClosure(repoRoot);
+test("shared code counts as an app change only when the app imports it", () => {
   assert.deepEqual(
     filesInMobileApp(
       [
         "client/touchpoints/mobile/src/app.ts",
         "common/src/features/agent-actions/types.ts",
-        "common/src/features/core/logic/deleted-by-this-change.ts",
         "common/src/features/core/logic/use-logic-state.ts",
       ],
-      closure,
-      (file) => existsSync(path.join(repoRoot, file)),
+      readShell(repoRoot),
     ),
     [
       "client/touchpoints/mobile/src/app.ts",
-      "common/src/features/core/logic/deleted-by-this-change.ts",
       "common/src/features/core/logic/use-logic-state.ts",
     ],
   );
+});
+
+test("a deleted shared file counts as an app change while the app imports it", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "mobile-shell-"));
+  try {
+    mkdirSync(path.join(root, mobileRoot, "app"), { recursive: true });
+    mkdirSync(path.join(root, mobileRoot, "src"), { recursive: true });
+    writeFileSync(
+      path.join(root, mobileRoot, "index.js"),
+      'import { used } from "@app/common/used";\n',
+    );
+    const deleted = ["common/src/unused.ts", "common/src/used.ts"];
+    assert.deepEqual(filesInMobileApp(deleted, readShell(root)), [
+      "common/src/used.ts",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("validatePrerequisites returns actionable startup instructions for every missing prerequisite", () => {

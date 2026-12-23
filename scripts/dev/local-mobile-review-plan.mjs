@@ -342,19 +342,14 @@ export function selectAndroidAvd({ avds, lockedAvds = [], preferredAvd }) {
   return avd;
 }
 
-/**
- * A deleted shared file counts too: it is no longer in the closure, but an
- * import of it that is still there breaks the app.
- */
-export function filesInMobileApp(
-  files,
-  closure,
-  exists = (file) => existsSync(file),
-) {
-  const outside = new Set(closure);
+/** A deleted shared file counts while the app still imports it. */
+export function filesInMobileApp(files, { files: closure, missing }) {
+  const shared = new Set(closure);
   return files.filter(
     (file) =>
-      file.startsWith(`${mobileRoot}/`) || outside.has(file) || !exists(file),
+      file.startsWith(`${mobileRoot}/`) ||
+      shared.has(file) ||
+      missing.has(file),
   );
 }
 
