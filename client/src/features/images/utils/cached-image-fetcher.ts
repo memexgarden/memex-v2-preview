@@ -8,7 +8,7 @@ import {
 } from "@/features/core/utils/cache-read";
 import { isBackgroundFetchableImageUrl } from "@/features/image-support/utils/allowed-remote-image-hosts";
 import type { ImageHttpServiceInterface } from "../services/types";
-import type { CachedImage } from "../storage/image-support-storage";
+import type { ImageSupportStorage } from "../storage/image-support-storage";
 import type { FetchImageParams } from "../logic/types";
 
 type ImageFetch = PendingCacheRead<FetchCachedImageResult> & {
@@ -16,16 +16,14 @@ type ImageFetch = PendingCacheRead<FetchCachedImageResult> & {
   cacheWrite?: Promise<void>;
 };
 
-export interface CachedImageFetcherStorage {
-  getCachedImage(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<CachedImage | null>;
-  cacheImage(image: CachedImage): Promise<void>;
-  deleteImage(url: string): Promise<void>;
-  getOldestImages(limit: number, signal?: AbortSignal): Promise<CachedImage[]>;
-  getCount(signal?: AbortSignal): Promise<number>;
-}
+export type CachedImageFetcherStorage = Pick<
+  ImageSupportStorage,
+  | "getCachedImage"
+  | "cacheImage"
+  | "deleteImage"
+  | "getOldestImages"
+  | "getCount"
+>;
 
 export interface FetchCachedImageResult {
   bytesBase64: string;
@@ -103,11 +101,9 @@ export class CachedImageFetcher {
 
   private evictOldImages() {
     return Effect.gen({ self: this }, function* () {
-      const count = yield* cacheRead((signal) => this.storage.getCount(signal));
+      const count = yield* this.storage.getCount();
       if (count < this.cacheLimit) return;
-      const oldest = yield* cacheRead((signal) =>
-        this.storage.getOldestImages(10, signal),
-      );
+      const oldest = yield* this.storage.getOldestImages(10);
       for (const image of oldest) {
         yield* cacheRead(() => this.storage.deleteImage(image.url));
       }
@@ -186,9 +182,7 @@ export class CachedImageFetcher {
     key: string;
   }) {
     return Effect.gen({ self: this }, function* () {
-      const cached = yield* cacheRead((signal) =>
-        this.storage.getCachedImage(url, signal),
-      );
+      const cached = yield* this.storage.getCachedImage(url);
       let image = cached;
       if (!cached || !isCachedImageFresh(cached, maxAgeMs)) {
         const result = yield* Effect.result(this.httpService.fetchImage(url));

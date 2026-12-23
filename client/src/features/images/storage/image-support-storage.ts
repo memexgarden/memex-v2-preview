@@ -2,7 +2,6 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 import { Effect } from "effect";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
-import { runCacheRead } from "@/features/core/utils/cache-read";
 
 export interface CachedImage {
   url: string;
@@ -40,33 +39,25 @@ export class ImageSupportStorage {
 
   private read<T>(options: {
     request: Effect.Effect<T, unknown>;
-    signal?: AbortSignal;
     operation: string;
     fallback: T;
-  }): Promise<T> {
-    return runCacheRead(
-      options.request.pipe(
-        Effect.catch((error) => {
-          if (!this.db.isUnavailableError(error)) {
-            this.deps.logger.error("Image cache read failed", {
-              operation: options.operation,
-              error,
-            });
-          }
-          return Effect.succeed(options.fallback);
-        }),
-      ),
-      options.signal,
+  }): Effect.Effect<T> {
+    return options.request.pipe(
+      Effect.catch((error) => {
+        if (!this.db.isUnavailableError(error)) {
+          this.deps.logger.error("Image cache read failed", {
+            operation: options.operation,
+            error,
+          });
+        }
+        return Effect.succeed(options.fallback);
+      }),
     );
   }
 
-  getCachedImage(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<CachedImage | null> {
+  getCachedImage(url: string): Effect.Effect<CachedImage | null> {
     return this.read({
       request: this.db.get<CachedImage>(this.storeName, url),
-      signal,
       operation: "getCachedImage",
       fallback: null,
     });
@@ -127,23 +118,21 @@ export class ImageSupportStorage {
     }
   }
 
-  getOldestImages(limit: number, signal?: AbortSignal): Promise<CachedImage[]> {
+  getOldestImages(limit: number): Effect.Effect<CachedImage[]> {
     return this.read({
       request: this.db.getAllFromIndex<CachedImage>({
         storeName: this.storeName,
         indexName: "lastAccessed",
         limit,
       }),
-      signal,
       operation: "getOldestImages",
       fallback: [],
     });
   }
 
-  getCount(signal?: AbortSignal): Promise<number> {
+  getCount(): Effect.Effect<number> {
     return this.read({
       request: this.db.count(this.storeName),
-      signal,
       operation: "getCount",
       fallback: 0,
     });

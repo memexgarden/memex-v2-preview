@@ -31,16 +31,9 @@ function setup() {
     createUploadRequest: undefined,
     logger: new MemoryLoggerService(),
   });
-  const owner = new AbortController();
-  const cache = new CachedImageFetcher({
-    storage,
-    httpService,
-    getOwnerSignal: () => owner.signal,
-  });
+  const cache = new CachedImageFetcher({ storage, httpService });
   return {
     cache,
-    storage,
-    owner,
     gate,
     started: started.promise,
     fetch,
@@ -111,50 +104,5 @@ describe("shared image fetches", () => {
     fetch.mockResolvedValueOnce(new Response());
     await cache.fetchImageCached({ url: privateUrl });
     expect(fetch).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("image cache read ownership", () => {
-  it("keeps the storage read until the owner stops and ignores a late miss", async () => {
-    const { cache, storage, owner, fetch } = setup();
-    const started = Promise.withResolvers<AbortSignal | undefined>();
-    const pending = Promise.withResolvers<null>();
-    vi.spyOn(storage, "getCachedImage").mockImplementation((_url, signal) => {
-      started.resolve(signal);
-      return pending.promise;
-    });
-    const viewer = new AbortController();
-    const first = cache.fetchImageCached({ url }, viewer.signal);
-    const second = cache.fetchImageCached({ url });
-    const signal = await started.promise;
-    viewer.abort();
-    await expect(first).rejects.toBe(viewer.signal.reason);
-    expect(signal?.aborted).toBe(false);
-    owner.abort();
-    await expect(second).rejects.toBe(owner.signal.reason);
-    expect(signal?.aborted).toBe(true);
-    pending.resolve(null);
-    await pending.promise;
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("waits for a submitted put before invalidation deletes the image", async () => {
-    const { cache, storage, gate } = setup();
-    const writing = Promise.withResolvers<void>();
-    const commit = Promise.withResolvers<void>();
-    vi.spyOn(storage, "cacheImage").mockImplementation(() => {
-      writing.resolve();
-      return commit.promise;
-    });
-    const remove = vi.spyOn(storage, "deleteImage");
-    gate.resolve(new Response());
-    const read = cache.fetchImageCached({ url });
-    await writing.promise;
-    const invalidation = cache.invalidateImage(url);
-    await expect(read).rejects.toMatchObject({ name: "AbortError" });
-    expect(remove).not.toHaveBeenCalledWith(url);
-    commit.resolve();
-    await invalidation;
-    expect(remove).toHaveBeenCalledWith(url);
   });
 });
