@@ -39,6 +39,7 @@ function buildStoredEntry(
     noteEntity: {
       ...buildAnnotationEntity(annotationId, text, {
         content: buildNote(text),
+        user_id: "user-1",
       }),
       unsaved: true,
       localSaveFailed: true,
@@ -310,4 +311,123 @@ describe("global UI annotation save", () => {
     ).toMatchObject([{ id: "note-1" }]);
     expect(errors).toEqual(["Error deleting note: Delete refused"]);
   });
+});
+
+describe("note backup ownership", () => {
+  it("keeps both drafts when two different notes fail together", async () => {
+    const { globalLogic, getStored } = await setupAnnotationSaveTest({
+      save: async () => {
+        throw new Error("Offline");
+      },
+    });
+
+    await Promise.all([
+      globalLogic.saveNoteToPage(buildNote("First text"), "page-1", "note-1"),
+      globalLogic.saveNoteToPage(buildNote("Second text"), "page-1", "note-2"),
+    ]);
+
+    expect(
+      getStored()
+        .map((entry) => entry.annotationId)
+        .sort(),
+    ).toEqual(["note-1", "note-2"]);
+  });
+
+  it("keeps a newer failed edit when an earlier retry succeeds", async () => {
+    const retry = Promise.withResolvers<void>();
+    const { globalLogic, getStored, saveRequests } =
+      await setupAnnotationSaveTest({
+        stored: [buildStoredEntry("note-1", "First text")],
+        save: async (request) => {
+          if (getNoteText(request) === "First text") return retry.promise;
+          throw new Error("Offline");
+        },
+      });
+
+    const pending = globalLogic.retryUnsavedAnnotationSaves();
+    await vi.waitFor(() => expect(saveRequests).toHaveLength(1));
+    const edit = globalLogic.saveNoteToPage(
+      buildNote("Second text"),
+      "page-1",
+      "note-1",
+      true,
+    );
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    retry.resolve();
+    await Promise.all([pending, edit]);
+
+    expect(getStored().map((entry) => entry.annotationId)).toEqual(["note-1"]);
+    expect(JSON.stringify(getStored()[0]?.noteEntity.content)).toContain(
+      "Second text",
+    );
+  });
+
+  it("does not retry a different account's draft", async () => {
+    const draft = buildStoredEntry("note-1", "First text");
+    draft.noteEntity.user_id = "user-2";
+    const { globalLogic, saveRequests, getStored } =
+      await setupAnnotationSaveTest({
+        stored: [draft],
+      });
+
+    await globalLogic.retryUnsavedAnnotationSaves();
+
+    expect(saveRequests).toEqual([]);
+    expect(getStored()).toEqual([draft]);
+  });
+});
+
+it("does not mark a different account's note saved after a switch", async () => {
+  const reply = Promise.withResolvers<void>();
+  const { globalLogic, saveRequests } = await setupAnnotationSaveTest({
+    save: () => reply.promise,
+  });
+  const saving = globalLogic.saveNoteToPage(
+    buildNote("First text"),
+    "page-1",
+    "note-1",
+  );
+  await vi.waitFor(() => expect(saveRequests).toHaveLength(1));
+  expect(saveRequests[0]).toMatchObject({ expectedUserId: "user-1" });
+  globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" }));
+  const other = {
+    ...buildAnnotationEntity("note-1", "Other"),
+    user_id: "user-2",
+    unsaved: true,
+  };
+  globalLogic.addContentEntitiesToCache([other]);
+  reply.resolve();
+  await saving;
+  expect(globalLogic.state.contentEntities["note-1"]).toMatchObject({
+    user_id: "user-2",
+    unsaved: true,
+  });
+});
+
+it("keeps the next edit optimistic while the older failure drains", async () => {
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const { globalLogic, saveRequests } = await setupAnnotationSaveTest({
+    save: (request) =>
+      getNoteText(request) === "First text" ? first.promise : second.promise,
+  });
+  const older = globalLogic.saveNoteToPage(
+    buildNote("First text"),
+    "page-1",
+    "note-1",
+  );
+  await vi.waitFor(() => expect(saveRequests).toHaveLength(1));
+  const newer = globalLogic.saveNoteToPage(
+    buildNote("Second text"),
+    "page-1",
+    "note-1",
+    true,
+  );
+  first.reject(new Error("offline"));
+  await vi.waitFor(() => expect(saveRequests).toHaveLength(2));
+  const cached = globalLogic.state.contentEntities["note-1"];
+  expect(JSON.stringify(cached)).toContain("Second text");
+  expect(cached).not.toHaveProperty("localSaveFailed");
+  second.resolve();
+  await Promise.all([older, newer]);
 });

@@ -1,3 +1,5 @@
+import { Effect, Result, Semaphore } from "effect";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import type {
   QueuedAnnotationSave,
@@ -60,6 +62,10 @@ export class GlobalUIAnnotationSaveQueueController {
     return this.deps.getSignal();
   }
 
+  private key(ownerId: string, id: string) {
+    return JSON.stringify([ownerId, id]);
+  }
+
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
   private queuedAnnotationSaves: Record<
     AnnotationEntity["id"],
@@ -113,43 +119,46 @@ export class GlobalUIAnnotationSaveQueueController {
     return Array.isArray(stored?.entries) ? stored.entries : [];
   }
 
-  private async setUnsavedAnnotationSaveEntries(
-    entries: UnsavedAnnotationSaveEntry[],
-  ): Promise<void> {
-    if (entries.length === 0) {
-      await this.deps.bgModules.globalUI.clearUnsavedAnnotationSaves();
-    } else {
-      await this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
-        entries,
-      });
-    }
-  }
+  private readonly backupLock = Semaphore.makeUnsafe(1);
 
-  async upsertUnsavedAnnotationSaveEntry(
-    entry: UnsavedAnnotationSaveEntry,
-  ): Promise<void> {
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    const nextEntries = [
-      entry,
-      ...entries.filter(
-        (existing) => existing.annotationId !== entry.annotationId,
+  private updateBackups(entry: UnsavedAnnotationSaveEntry, remove: boolean) {
+    return Effect.runPromise(
+      this.backupLock.withPermit(
+        Effect.gen({ self: this }, function* () {
+          const userId = entry.noteEntity.user_id;
+          if (!userId) return yield* Effect.fail(new AccountChangedError());
+          const current = yield* Effect.promise(() =>
+            this.getUnsavedAnnotationSaveEntries(),
+          );
+          const others = current.filter(
+            (item) =>
+              item.annotationId !== entry.annotationId ||
+              item.noteEntity.user_id !== userId ||
+              item.savedAt > entry.savedAt,
+          );
+          if (remove && others.length === current.length) return;
+          yield* Effect.promise(() =>
+            this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
+              entries: remove ? others : [entry, ...others],
+              change: {
+                userId,
+                annotationId: entry.annotationId,
+                savedAt: entry.savedAt,
+                remove,
+              },
+            }),
+          );
+        }),
       ),
-    ];
-    await this.setUnsavedAnnotationSaveEntries(nextEntries);
+    );
   }
 
-  async removeUnsavedAnnotationSaveEntries(
-    annotationIds: AnnotationEntity["id"][],
-  ): Promise<void> {
-    if (annotationIds.length === 0) {
-      return;
-    }
+  upsertUnsavedAnnotationSaveEntry(entry: UnsavedAnnotationSaveEntry) {
+    return this.updateBackups(entry, false);
+  }
 
-    const annotationIdSet = new Set(annotationIds);
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    await this.setUnsavedAnnotationSaveEntries(
-      entries.filter((entry) => !annotationIdSet.has(entry.annotationId)),
-    );
+  removeUnsavedAnnotationSaveEntries(entry: UnsavedAnnotationSaveEntry) {
+    return this.updateBackups(entry, true);
   }
 
   private applyUnsavedAnnotationSaveEntryToCache(
@@ -187,90 +196,150 @@ export class GlobalUIAnnotationSaveQueueController {
     });
   }
 
-  loadUnsavedAnnotationSavesFromLocalStorage = async (): Promise<void> => {
+  loadUnsavedAnnotationSavesFromLocalStorage = (): Promise<void> => {
     const signal = this.signal;
-    try {
-      const entries = await this.getUnsavedAnnotationSaveEntries();
-      for (const entry of entries) {
-        this.applyUnsavedAnnotationSaveEntryToCache(entry);
-      }
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error(
-        "Failed to load unsaved annotation saves",
-        { error },
-      );
-    }
+    const ownerId = this.state.user?.id;
+    return Effect.runPromise(
+      Effect.tryPromise({
+        try: () => this.getUnsavedAnnotationSaveEntries(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((entries) => {
+          if (!ownerId || signal.aborted || this.state.user?.id !== ownerId)
+            return;
+          for (const entry of entries) {
+            if (
+              entry.noteEntity.user_id === ownerId &&
+              !this.activeAnnotationSaveIds.has(
+                this.key(ownerId, entry.annotationId),
+              )
+            )
+              this.applyUnsavedAnnotationSaveEntryToCache(entry);
+          }
+        }),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted)
+              this.deps.services.logger.error(
+                "Failed to load unsaved annotation saves",
+                { error },
+              );
+          }),
+        ),
+      ),
+    );
   };
 
-  retryUnsavedAnnotationSaves = async (
-    annotationIds?: AnnotationEntity["id"][],
-  ): Promise<{
-    succeeded: AnnotationEntity["id"][];
-    failed: AnnotationEntity["id"][];
-  }> => {
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    const requestedAnnotationIds =
-      annotationIds != null ? new Set(annotationIds) : null;
-    const retryEntries =
-      requestedAnnotationIds == null
-        ? entries
-        : entries.filter((entry) =>
-            requestedAnnotationIds.has(entry.annotationId),
-          );
-    const succeeded: AnnotationEntity["id"][] = [];
-    const failed: AnnotationEntity["id"][] = [];
-
-    for (const entry of retryEntries) {
-      try {
-        const saveResult =
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to retry these unsaved notes, so the saves must finish after cleanup.
-          await this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
-            {
-              annotationId: entry.annotationId,
-              annotationMetadata: {
-                content: entry.noteEntity.content,
-                ...(entry.noteEntity.private === true ? { private: true } : {}),
-              },
-              unsavedReferences: entry.unsavedReferences,
-              relatedContentIds: entry.relatedContentIds,
-              publicToken: entry.publicToken,
-              sharedResourceId: entry.sharedResourceId,
-              tag_ids: entry.tag_ids,
-              isUpdate: entry.isUpdate,
-              waitForPersistence: true,
-            },
-          );
-
-        if (saveResult && "processingRequestId" in saveResult) {
-          throw new Error("The note save has not finished processing.");
-        }
-        if (!this.signal.aborted) {
-          this.deps.applySavedUnsavedReferenceEntities({
-            saveResult,
-            unsavedReferences: entry.unsavedReferences,
-          });
-          this.deps.markOptimisticNotePersisted(entry.annotationId);
-        }
-        succeeded.push(entry.annotationId);
-      } catch (error) {
-        failed.push(entry.annotationId);
-        this.deps.services.logger.error(
-          "Failed to retry unsaved annotation save",
-          { error },
+  retryUnsavedAnnotationSaves = (annotationIds?: AnnotationEntity["id"][]) => {
+    const ownerId = this.state.user?.id;
+    const signal = this.signal;
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const succeeded: string[] = [];
+        const failed: string[] = [];
+        const entries = yield* Effect.promise(() =>
+          this.getUnsavedAnnotationSaveEntries(),
         );
-      }
-    }
-
-    await this.removeUnsavedAnnotationSaveEntries(succeeded);
-    return { succeeded, failed };
+        for (const entry of entries) {
+          const id = entry.annotationId;
+          if (
+            !ownerId ||
+            this.state.user?.id !== ownerId ||
+            entry.noteEntity.user_id !== ownerId ||
+            (annotationIds && !annotationIds.includes(id)) ||
+            this.activeAnnotationSaveIds.has(this.key(ownerId, id))
+          )
+            continue;
+          const key = this.key(ownerId, id);
+          this.activeAnnotationSaveIds.add(key);
+          const result = yield* Effect.result(
+            Effect.gen({ self: this }, function* () {
+              const latest = yield* Effect.promise(() =>
+                this.getUnsavedAnnotationSaveEntries(),
+              );
+              if (
+                !latest.some(
+                  (item) =>
+                    item.annotationId === id &&
+                    item.noteEntity.user_id === ownerId &&
+                    item.savedAt === entry.savedAt,
+                )
+              )
+                return false;
+              const saveResult = yield* Effect.tryPromise({
+                // oxlint-disable-next-line architecture/logic-signal -- Rule W: the submitted retry survives view cleanup.
+                try: () =>
+                  this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
+                    {
+                      expectedUserId: ownerId,
+                      retrySavedAt: entry.savedAt,
+                      annotationId: id,
+                      annotationMetadata: {
+                        content: entry.noteEntity.content,
+                        ...(entry.noteEntity.private === true
+                          ? { private: true }
+                          : {}),
+                      },
+                      unsavedReferences: entry.unsavedReferences,
+                      relatedContentIds: entry.relatedContentIds,
+                      publicToken: entry.publicToken,
+                      sharedResourceId: entry.sharedResourceId,
+                      tag_ids: entry.tag_ids,
+                      isUpdate: entry.isUpdate,
+                      waitForPersistence: true,
+                    },
+                  ),
+                catch: (error) => error,
+              });
+              if (saveResult && "processingRequestId" in saveResult)
+                return yield* Effect.fail(
+                  new Error("The note save has not finished processing."),
+                );
+              yield* Effect.tryPromise({
+                try: () => this.removeUnsavedAnnotationSaveEntries(entry),
+                catch: (error) => error,
+              });
+              if (
+                !signal.aborted &&
+                this.state.user?.id === ownerId &&
+                !this.queuedAnnotationSaves[key]
+              ) {
+                this.deps.applySavedUnsavedReferenceEntities({
+                  saveResult,
+                  unsavedReferences: entry.unsavedReferences,
+                });
+                this.deps.markOptimisticNotePersisted(id);
+              }
+              return true;
+            }).pipe(Effect.ensuring(this.finishSave(key))),
+          );
+          if (Result.isFailure(result)) {
+            failed.push(id);
+            this.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error: result.failure,
+              options: {
+                context: "global-ui-state:retry-note",
+                errorClass: "red",
+              },
+            });
+            this.deps.services.logger.error(
+              "Failed to retry unsaved annotation save",
+              { error: result.failure },
+            );
+          } else if (result.success) succeeded.push(id);
+        }
+        return { succeeded, failed };
+      }),
+    );
   };
 
   private enqueueLatestAnnotationSave(
     noteId: AnnotationEntity["id"],
     request: SaveNoteToPageRequest,
   ): Promise<SaveNoteToPageResult> {
-    const previousQueuedSave = this.queuedAnnotationSaves[noteId];
+    const key = this.key(request.ownerId, noteId);
+    const previousQueuedSave = this.queuedAnnotationSaves[key];
     if (previousQueuedSave) {
       previousQueuedSave.resolve(noteId);
     } else {
@@ -278,7 +347,7 @@ export class GlobalUIAnnotationSaveQueueController {
     }
 
     return new Promise((resolve, reject) => {
-      this.queuedAnnotationSaves[noteId] = {
+      this.queuedAnnotationSaves[key] = {
         request,
         resolve,
         reject,
@@ -286,26 +355,20 @@ export class GlobalUIAnnotationSaveQueueController {
     });
   }
 
-  private drainQueuedAnnotationSave = async (
-    noteId: AnnotationEntity["id"],
-  ): Promise<void> => {
-    const queuedSave = this.queuedAnnotationSaves[noteId];
-    if (!queuedSave) {
-      return;
-    }
-
-    delete this.queuedAnnotationSaves[noteId];
-    this.deps.endTabBlocking();
-
-    try {
-      const savedNoteId = await this.runAnnotationSaveRequest(
-        queuedSave.request,
+  private finishSave(id: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.activeAnnotationSaveIds.delete(id);
+      const queued = this.queuedAnnotationSaves[id];
+      if (!queued) return;
+      delete this.queuedAnnotationSaves[id];
+      this.deps.endTabBlocking();
+      const result = yield* Effect.result(
+        this.runAnnotationSaveRequest(queued.request),
       );
-      queuedSave.resolve(savedNoteId);
-    } catch (error) {
-      queuedSave.reject(error);
-    }
-  };
+      if (Result.isFailure(result)) queued.reject(result.failure);
+      else queued.resolve(result.success);
+    });
+  }
 
   saveNoteToPage = async (
     note: JSONContent,
@@ -333,7 +396,16 @@ export class GlobalUIAnnotationSaveQueueController {
             ),
           });
 
+    const ownerId = this.state.user?.id;
+    if (!ownerId) throw new AccountChangedError();
+    const signal = this.signal;
     const request: SaveNoteToPageRequest = {
+      ownerId,
+      isCurrent: () =>
+        !signal.aborted &&
+        this.state.user?.id === ownerId &&
+        (!pregeneratedId ||
+          !this.queuedAnnotationSaves[this.key(ownerId, pregeneratedId)]),
       note: normalizedNote,
       targetContentId,
       pregeneratedId,
@@ -343,7 +415,7 @@ export class GlobalUIAnnotationSaveQueueController {
 
     if (
       pregeneratedId != null &&
-      this.activeAnnotationSaveIds.has(pregeneratedId)
+      this.activeAnnotationSaveIds.has(this.key(ownerId, pregeneratedId))
     ) {
       this.deps.applyQueuedAnnotationSaveOptimisticState(
         request,
@@ -352,24 +424,23 @@ export class GlobalUIAnnotationSaveQueueController {
       return this.enqueueLatestAnnotationSave(pregeneratedId, request);
     }
 
-    return this.runAnnotationSaveRequest(request);
+    return Effect.runPromise(this.runAnnotationSaveRequest(request));
   };
 
-  private runAnnotationSaveRequest = async (
+  private runAnnotationSaveRequest(
     request: SaveNoteToPageRequest,
-  ): Promise<SaveNoteToPageResult> => {
-    const activeSaveId = request.pregeneratedId;
-    if (activeSaveId != null) {
-      this.activeAnnotationSaveIds.add(activeSaveId);
-    }
-
-    try {
-      return await this.deps.executeSaveNoteToPageRequest(request);
-    } finally {
-      if (activeSaveId != null) {
-        this.activeAnnotationSaveIds.delete(activeSaveId);
-        await this.drainQueuedAnnotationSave(activeSaveId);
-      }
-    }
-  };
+  ): Effect.Effect<SaveNoteToPageResult, unknown> {
+    const id =
+      request.pregeneratedId == null
+        ? undefined
+        : this.key(request.ownerId, request.pregeneratedId);
+    if (id != null) this.activeAnnotationSaveIds.add(id);
+    const write = Effect.tryPromise({
+      try: () => this.deps.executeSaveNoteToPageRequest(request),
+      catch: (error) => error,
+    });
+    return id == null
+      ? write
+      : write.pipe(Effect.ensuring(this.finishSave(id)));
+  }
 }
