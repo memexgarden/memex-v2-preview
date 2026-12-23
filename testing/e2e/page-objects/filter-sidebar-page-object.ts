@@ -90,6 +90,12 @@ export class FilterSidebarPageObject {
       name: `Expand folder "${folder}"`,
       exact: true,
     });
+    const collapse = this.#screen.getByRole("button", {
+      name: `Collapse folder "${folder}"`,
+      exact: true,
+    });
+    // The folders can render after the results do.
+    await expand.or(collapse).waitFor({ state: "visible" });
     if (await expand.isVisible()) await expand.click();
   }
 
