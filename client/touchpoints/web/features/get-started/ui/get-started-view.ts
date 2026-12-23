@@ -1,4 +1,4 @@
-import { getSafePostAuthNextPath } from "@/features/auth/utils/post-auth-path";
+import { getSafePostAuthNextPath } from "@/features/auth/types";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import type {
   OnboardingPathDoc,

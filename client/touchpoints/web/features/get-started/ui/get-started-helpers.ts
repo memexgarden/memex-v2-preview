@@ -4,7 +4,7 @@ import type {
   OnboardingStepId,
 } from "@app/common/features/onboarding/types";
 import { normalizeOnboardingContentTypes } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
-import { getSafePostAuthNextPath } from "@/features/auth/utils/post-auth-path";
+import { getSafePostAuthNextPath } from "@/features/auth/types";
 import { getPreservedMobileSearch } from "./get-started-view";
 import type { GetStartedPageLogicState } from "./get-started-types";
 
