@@ -9,14 +9,8 @@ export async function createImageSupportBackground(deps: BackgroundModuleDeps) {
   const imageHttp = new ImageHttpService({
     fetch: globalThis.fetch.bind(globalThis),
     runtimeConfig: deps.services.runtimeConfig,
-    getSession: async () => {
-      const user = await deps.services.auth.getCurrentUser();
-      if (!user) {
-        return null;
-      }
-      const { accessToken } = await deps.services.auth.refreshIdToken();
-      return { userId: user.uid, accessToken };
-    },
+    getCurrentUser: () => deps.services.auth.getCurrentUser(),
+    refreshIdToken: () => deps.services.auth.refreshIdToken(),
   });
 
   return new ImageSupportBackgroundLogic({

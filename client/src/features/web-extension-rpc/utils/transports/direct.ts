@@ -1,9 +1,31 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { isAbortSignal } from "../web-extension-rpc";
-import type { RpcEvent, RpcTransport, RpcContext } from "../../types";
+import { Effect, Exit } from "effect";
+import { directStream } from "./direct-stream";
+import {
+  getRpcAbortError,
+  isAbortSignal,
+  rejectedRemoteCall,
+  containsRpcSignal,
+} from "../web-extension-rpc";
+import type {
+  RpcEvent,
+  RpcTransport,
+  RpcContext,
+  RemoteCall,
+} from "../../types";
+
+function isStream(value: unknown): value is AsyncIterable<unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Symbol.asyncIterator in value &&
+    typeof value[Symbol.asyncIterator] === "function"
+  );
+}
 
 export class DirectRpcTransport implements RpcTransport {
+  private readonly activeReads = new Set<AbortController>();
   registry: RpcTransport["registry"] = new Map();
   events: Map<string | symbol, EventEmitter<unknown>> = new Map();
 
@@ -20,11 +42,21 @@ export class DirectRpcTransport implements RpcTransport {
   }
 
   destroy(): void {
+    for (const read of this.activeReads) read.abort();
+    this.activeReads.clear();
     this.registry.clear();
     this.events.clear();
   }
 
   call: RpcTransport["call"] = (moduleName, methodName, args, options) => {
+    const defaultSignal = this.options?.defaultContext?.signal;
+    const sources = [defaultSignal, options?.signal].filter(isAbortSignal);
+    const aborted = sources.find((source) => source.aborted);
+    if (aborted) return rejectedRemoteCall(getRpcAbortError(aborted));
+    if (containsRpcSignal(args))
+      return rejectedRemoteCall(
+        new TypeError("Pass AbortSignal in RPC call options"),
+      );
     const module = this.registry.get(moduleName);
     if (!module) {
       throw new Error(`Module not found: ${moduleName}`);
@@ -34,26 +66,79 @@ export class DirectRpcTransport implements RpcTransport {
       throw new Error(`Method not found: ${moduleName}.${methodName}`);
     }
 
-    const candidateSignal = options?.signal;
-    const callerSignal = isAbortSignal(candidateSignal)
-      ? candidateSignal
-      : undefined;
-    const defaultSignal = this.options?.defaultContext?.signal;
-    const signal =
-      callerSignal && defaultSignal
-        ? combineSignals(defaultSignal, callerSignal)
-        : (callerSignal ?? defaultSignal ?? new AbortController().signal);
-
+    const lifetime = new AbortController();
+    const signal = sources.length
+      ? combineSignals(...sources, lifetime.signal)
+      : lifetime.signal;
+    if (sources.length) {
+      this.activeReads.add(lifetime);
+      signal.addEventListener(
+        "abort",
+        () => this.activeReads.delete(lifetime),
+        { once: true },
+      );
+    }
+    const finish = () => {
+      if (this.activeReads.delete(lifetime)) lifetime.abort();
+    };
     const rpcContext: RpcContext = {
       ...this.options?.defaultContext,
       ...options,
       signal,
     };
+    const openStream = (source: AsyncIterable<unknown>) => {
+      this.activeReads.add(lifetime);
+      return directStream({ source, signal, finish });
+    };
 
-    // Create a context-bound version of the module so that 'this.rpcContext' can be used
-    const contextualizedMethod = Object.create(module);
-    contextualizedMethod.rpcContext = rpcContext;
-    return method.apply(contextualizedMethod, args);
+    // Direct methods can return an iterator synchronously. Awaiting the
+    // dispatch would turn that iterator into a Promise.
+    const response = Effect.runSync(
+      Effect.try({
+        try: () => {
+          const receiver = Object.create(module);
+          receiver.rpcContext = rpcContext;
+          const result = method.apply(receiver, args);
+          if (isStream(result)) {
+            const stream = openStream(result);
+            return typeof result.then === "function"
+              ? Object.assign(
+                  result.then((value) => value),
+                  stream,
+                )
+              : (stream as RemoteCall<unknown> &
+                  AsyncIterableIterator<unknown>);
+          }
+          return result;
+        },
+        catch: (error) => {
+          finish();
+          return error;
+        },
+      }),
+    );
+    if (typeof response?.[Symbol.asyncIterator] === "function") return response;
+    if (typeof response?.then !== "function") {
+      finish();
+      return response;
+    }
+    // Rule W: the handler knows when a read has committed to a write.
+    // It must be able to finish and return that write's result.
+    return Effect.runPromise(
+      Effect.onExit(
+        Effect.gen(function* () {
+          const result = yield* Effect.tryPromise({
+            try: () => response,
+            catch: (error) => error,
+          });
+          return isStream(result) ? openStream(result) : result;
+        }),
+        (exit) =>
+          Exit.isSuccess(exit) && isStream(exit.value)
+            ? Effect.void
+            : Effect.sync(finish),
+      ),
+    ) as RemoteCall<unknown>;
   };
 
   emit: RpcTransport["emit"] = async (moduleName, event, args) => {

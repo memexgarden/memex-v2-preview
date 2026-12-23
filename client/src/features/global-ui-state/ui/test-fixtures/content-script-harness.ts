@@ -3,7 +3,10 @@ import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type {
+  BackgroundModuleRemoteInterfaces,
+  CoreBackgroundModules,
+} from "@/features/core/live/background-worker/types";
 import type { ContentScriptEvent } from "@/features/core/live/content-script/events";
 import { TestContentExtractionService } from "@/features/content-extraction/services/test-service";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
@@ -24,10 +27,9 @@ type RemoteFunction = (...args: never[]) => unknown;
 type RemoteModule = Record<string, RemoteFunction>;
 
 /**
- * The background modules that a test serves. A call to a function that a
- * test does not give rejects, so each test shows the calls its workflow makes.
- * The names come from the background interfaces, so a wrong module or
- * function name fails the type check.
+ * Background RPC functions that a test overrides. Without `modules`, a call
+ * to a function that neither the harness defaults nor `remote` gives rejects.
+ * With `modules`, omitted functions run the real background modules.
  */
 export type ContentScriptHarnessRemote = GlobalUIHarnessRemote;
 type RemoteModules = Record<string, RemoteModule>;
@@ -90,6 +92,24 @@ export function buildTestEntitlements(): UsageEntitlement {
 
 type RecordedCall = { module: string; name: string; args: unknown[] };
 
+function recordModuleCalls(
+  module: string,
+  functions: RemoteModule,
+  calls: RecordedCall[],
+): RemoteModule {
+  return Object.fromEntries(
+    Object.entries(functions).map(([name, value]) => [
+      name,
+      typeof value === "function"
+        ? function (this: unknown, ...args: never[]) {
+            calls.push({ module, name, args });
+            return value.apply(this, args);
+          }
+        : value,
+    ]),
+  );
+}
+
 /** Records each call of each function in `remote`, then runs it. */
 function recordCalls(
   remote: RemoteModules,
@@ -98,15 +118,7 @@ function recordCalls(
   return Object.fromEntries(
     Object.entries(remote).map(([module, functions]) => [
       module,
-      Object.fromEntries(
-        Object.entries(functions).map(([name, fn]) => [
-          name,
-          (...args: never[]) => {
-            calls.push({ module, name, args });
-            return fn(...args);
-          },
-        ]),
-      ),
+      recordModuleCalls(module, functions, calls),
     ]),
   );
 }
@@ -117,11 +129,15 @@ function recordCalls(
  */
 export async function setupContentScriptLogicTest(options: {
   url: string;
+  modules?: CoreBackgroundModules;
   remote?: ContentScriptHarnessRemote;
   user?: UserDoc;
   initialize?: boolean;
   /** Runs the Logic as the mobile page helper's sidebar view. */
   pageHelperMode?: boolean;
+  initialInputs?: Partial<
+    ConstructorParameters<typeof ContentScriptGlobalUILogic>[0]["initialInputs"]
+  >;
 }) {
   const user =
     options.user ??
@@ -135,61 +151,88 @@ export async function setupContentScriptLogicTest(options: {
   errorHandlingEvents.listen((event) => {
     capturedErrors.push(event);
   });
-  const defaults: ContentScriptHarnessRemote = {
-    auth: {
-      readCachedCurrentUserForBoot: async () => user,
-      hydrateCurrentUserBootBundle: async () => null,
-      hydrateCurrentUserProfile: async () => user,
-    },
-    globalUI: {
-      getAskAiDebugPreference: async () => false,
-    },
-    libraryResources: {
-      listResources: async () => ({
-        views: [],
-        tags: [],
-        tagFolders: [],
-        tagsIncluded: true,
-      }),
-    },
-    pageInteractions: {
-      setBadgeText: async () => undefined,
-      getReferencesForContentId: async () => ({
-        contentEntities: [],
-        tagEntities: [],
-      }),
-    },
-  };
-  const merged = { ...defaults } as RemoteModules;
-  // A function that a test gives replaces the default of the same name.
-  for (const [module, functions] of Object.entries(
-    (options.remote ?? {}) as RemoteModules,
-  )) {
-    merged[module] = { ...merged[module], ...functions };
-  }
-  const remote = recordCalls(merged, calls);
-  const moduleNames = new Set([
-    "errorHandling",
-    "onboarding",
-    ...BACKGROUND_MODULE_NAMES,
-    ...Object.keys(remote),
-  ]);
+  const overrides = (options.remote ?? {}) as RemoteModules;
   const rpcTransport = new DirectRpcTransport();
-  const disposeRpcServer = createRpcServer(
-    rpcTransport,
-    Object.fromEntries(
-      [...moduleNames].map((name) => [
-        name,
-        {
-          events:
-            name === "errorHandling"
-              ? errorHandlingEvents
-              : new EventEmitter<unknown>(),
-          remoteInterface: remote[name] ?? {},
-        },
-      ]),
-    ),
-  );
+  let disposeRpcServer: () => void;
+  let stopCapture: (() => void) | undefined;
+  if (options.modules) {
+    // Keep the real module instance as the RPC receiver while recording calls
+    // and applying any explicit per-test overrides.
+    const serverModules = Object.fromEntries(
+      Object.entries(options.modules).map(([name, module]) => {
+        const base = module.remoteInterface as RemoteModule;
+        const merged = overrides[name]
+          ? { ...base, ...overrides[name] }
+          : { ...base };
+        const remoteInterface = recordModuleCalls(name, merged, calls);
+        const proxy = new Proxy(module, {
+          get(target, prop) {
+            return prop === "remoteInterface"
+              ? remoteInterface
+              : Reflect.get(target, prop, target);
+          },
+        });
+        return [name, proxy];
+      }),
+    );
+    disposeRpcServer = createRpcServer(rpcTransport, serverModules);
+    stopCapture = options.modules.errorHandling.events.listen((event) => {
+      capturedErrors.push(event);
+    });
+  } else {
+    const defaults: ContentScriptHarnessRemote = {
+      auth: {
+        readCachedCurrentUserForBoot: async () => user,
+        hydrateCurrentUserBootBundle: async () => null,
+        hydrateCurrentUserProfile: async () => user,
+      },
+      globalUI: {
+        getAskAiDebugPreference: async () => false,
+      },
+      libraryResources: {
+        listResources: async () => ({
+          views: [],
+          tags: [],
+          tagFolders: [],
+          tagsIncluded: true,
+        }),
+      },
+      pageInteractions: {
+        setBadgeText: async () => undefined,
+        getReferencesForContentId: async () => ({
+          contentEntities: [],
+          tagEntities: [],
+        }),
+      },
+    };
+    const merged = { ...defaults } as RemoteModules;
+    // A function that a test gives replaces the default of the same name.
+    for (const [module, functions] of Object.entries(overrides)) {
+      merged[module] = { ...merged[module], ...functions };
+    }
+    const remote = recordCalls(merged, calls);
+    const moduleNames = new Set([
+      "errorHandling",
+      "onboarding",
+      ...BACKGROUND_MODULE_NAMES,
+      ...Object.keys(remote),
+    ]);
+    disposeRpcServer = createRpcServer(
+      rpcTransport,
+      Object.fromEntries(
+        [...moduleNames].map((name) => [
+          name,
+          {
+            events:
+              name === "errorHandling"
+                ? errorHandlingEvents
+                : new EventEmitter<unknown>(),
+            remoteInterface: remote[name] ?? {},
+          },
+        ]),
+      ),
+    );
+  }
   const bgModules: BackgroundModuleRemoteInterfaces =
     createRpcClient<BackgroundModuleRemoteInterfaces>(rpcTransport);
   const runtimeConfig = createAppRuntimeConfig();
@@ -216,10 +259,12 @@ export async function setupContentScriptLogicTest(options: {
     logger,
   };
   const unmountCalls: string[] = [];
+  // Both servers register an auth module. Keep their RPC routes separate.
+  const logicRpcTransport = new DirectRpcTransport();
   const logic = new ContentScriptGlobalUILogic({
     services,
     bgModules,
-    rpcTransport,
+    rpcTransport: logicRpcTransport,
     createPluginFactories: createGlobalUIPluginFactories,
     ...(options.pageHelperMode ? { pageHelperMode: true } : {}),
     initialInputs: {
@@ -228,6 +273,7 @@ export async function setupContentScriptLogicTest(options: {
       },
       disableSystemThemeDetection: true,
       skipStoredThemePreferenceRead: true,
+      ...options.initialInputs,
     },
   });
   const events: ContentScriptEvent[] = [];
@@ -236,8 +282,10 @@ export async function setupContentScriptLogicTest(options: {
   });
   onTestFinished(async () => {
     await logic.cleanup();
+    stopCapture?.();
     disposeRpcServer();
     rpcTransport.destroy();
+    logicRpcTransport.destroy();
     setCurrentPageUrl(null);
   });
   if (options.initialize !== false) {

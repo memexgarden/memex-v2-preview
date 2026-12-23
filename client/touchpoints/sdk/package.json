@@ -36,5 +36,8 @@
         "test": "vitest run --silent=passed-only",
         "test:human": "vitest",
         "test:run:human": "vitest run"
+    },
+    "dependencies": {
+        "effect": "4.2.1"
     }
 }

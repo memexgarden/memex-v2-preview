@@ -1,3 +1,6 @@
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -12,7 +15,8 @@ import type { ImageHttpFetchResult, ImageHttpServiceInterface } from "./types";
 export interface ImageHttpServiceDeps {
   fetch: typeof fetch;
   runtimeConfig: ImageUrlRuntimeConfig;
-  getSession(): Promise<{ userId: string; accessToken: string } | null>;
+  getCurrentUser(): Promise<{ uid: string } | null>;
+  refreshIdToken(): Promise<{ accessToken: string }>;
 }
 
 const PUBLIC_IMAGE_PATH_PREFIX = "/api/v1/functions/public-image/";
@@ -133,39 +137,45 @@ export class ImageHttpService implements ImageHttpServiceInterface {
     return `${canonicalUrl}${parsed.search}`;
   }
 
-  async assertCacheAccess(url: string): Promise<void> {
-    const ownerId = getUserImageOwnerId(url, this.deps.runtimeConfig);
-    if (ownerId && (await this.deps.getSession())?.userId !== ownerId) {
-      throw new Error("This image is only available to its owner");
-    }
+  assertCacheAccess(url: string) {
+    return Effect.gen({ self: this }, function* () {
+      const ownerId = getUserImageOwnerId(url, this.deps.runtimeConfig);
+      if (!ownerId) return;
+      const user = yield* cacheRead(() => this.deps.getCurrentUser());
+      if (user?.uid !== ownerId)
+        return yield* Effect.fail(new AccountChangedError());
+    });
   }
 
-  async fetchImage(url: string): Promise<ImageHttpFetchResult> {
-    const response = await this.deps.fetch(
-      url,
-      await this.getOwnerRequestInit(url),
-    );
-    if (!response.ok) {
-      throw new Error(response.statusText || String(response.status));
-    }
-
-    return {
-      bytesBase64: arrayBufferToBase64(await response.arrayBuffer()),
-      mimeType: response.headers.get("content-type") || "image/jpeg",
-    };
-  }
-
-  private async getOwnerRequestInit(
-    url: string,
-  ): Promise<RequestInit | undefined> {
-    const ownerId = getUserImageOwnerId(url, this.deps.runtimeConfig);
-    if (!ownerId) {
-      return undefined;
-    }
-
-    const session = await this.deps.getSession();
-    return session?.userId === ownerId
-      ? { headers: { Authorization: `Bearer ${session.accessToken}` } }
-      : undefined;
+  fetchImage(url: string): Effect.Effect<ImageHttpFetchResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const ownerId = getUserImageOwnerId(url, this.deps.runtimeConfig);
+      const session = ownerId
+        ? yield* cacheRead(() => this.deps.refreshIdToken())
+        : null;
+      yield* this.assertCacheAccess(url);
+      // Keep cancellation attached until the response body has been read.
+      const request = new AbortController();
+      return yield* Effect.gen({ self: this }, function* () {
+        const response = yield* cacheRead(() =>
+          this.deps.fetch(url, {
+            signal: request.signal,
+            headers: session
+              ? { Authorization: `Bearer ${session.accessToken}` }
+              : undefined,
+          }),
+        );
+        if (!response.ok) {
+          return yield* Effect.fail(
+            new Error(response.statusText || String(response.status)),
+          );
+        }
+        const bytes = yield* cacheRead(() => response.arrayBuffer());
+        return {
+          bytesBase64: arrayBufferToBase64(bytes),
+          mimeType: response.headers.get("content-type") || "image/jpeg",
+        };
+      }).pipe(Effect.ensuring(Effect.sync(() => request.abort())));
+    });
   }
 }
