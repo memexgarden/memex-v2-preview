@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { RULES_TABLE, setupManagerApp } from "./test-auto-tagging-app";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { AutoTagBackfillQueueLogic } from "./auto-tag-backfill-queue-logic";
+import {
+  RULES_TABLE,
+  setupAutoTaggingApp,
+  setupManagerApp,
+} from "./test-auto-tagging-app";
 import { group } from "./test-auto-tagging-manager-logic";
 
 describe("AutoTaggingManagerLogic saves to Storage", () => {
@@ -100,5 +105,41 @@ describe("AutoTaggingManagerLogic saves to Storage", () => {
         isBackfillQueueOpen: true,
       }),
     );
+  });
+});
+
+describe("auto-tagging reads whose cloud function gives no answer", () => {
+  it("shows a failed library count", async () => {
+    const { logic, cloud } = await setupManagerApp();
+    cloud.setMockResponse(
+      "get-auto-tagging-backfill-estimate",
+      async () => undefined,
+    );
+    logic.openSaveMenu({} as DOMRect);
+    await vi.waitFor(() =>
+      expect(logic.state.fullLibraryScanCountState).toBe("error"),
+    );
+    expect(logic.state.errorMessage).toContain(
+      "Could not count the library items",
+    );
+  });
+
+  it("reports the real error of the queue read", async () => {
+    const { modules, cloud, capturedErrors } = await setupAutoTaggingApp();
+    cloud.setMockResponse(
+      "list-auto-tagging-backfill-queue",
+      async () => undefined,
+    );
+    const logic = new AutoTagBackfillQueueLogic({
+      browserWindow: { setInterval: () => 1, clearInterval: () => {} },
+      bgModules: modules,
+      initialInputs: { isOpen: true, context: { bgModules: modules } },
+    } as unknown as ConstructorParameters<typeof AutoTagBackfillQueueLogic>[0]);
+    onTestFinished(() => logic.cleanup());
+    await logic.initialize();
+    expect(logic.state.loadState).toBe("error");
+    expect(capturedErrors).toMatchObject([
+      { type: "captureError", error: expect.any(TypeError) },
+    ]);
   });
 });
