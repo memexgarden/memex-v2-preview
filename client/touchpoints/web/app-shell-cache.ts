@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { resetAppShellCache } from "@/features/dashboard/services/app-update-service";
 import { isMobileDashboardWebView } from "./mobile-dashboard-offline-cache";
 
@@ -65,5 +66,7 @@ function recoverFromMissingChunk(event: Event): void {
   }
   event.preventDefault();
   window.sessionStorage.setItem(CHUNK_RECOVERY_STORAGE_KEY, String(Date.now()));
-  void resetAppShellCache().finally(() => window.location.reload());
+  void Effect.runPromise(resetAppShellCache()).finally(() =>
+    window.location.reload(),
+  );
 }

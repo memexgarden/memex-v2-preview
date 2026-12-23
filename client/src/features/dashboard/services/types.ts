@@ -1,9 +1,10 @@
+import type { Effect } from "effect";
 import type { WebMcpToolDefinition } from "@/features/webmcp/services/types";
 
 export interface AppUpdateServiceInterface {
-  isUpdateAvailable(signal?: AbortSignal): Promise<boolean>;
+  isUpdateAvailable(signal?: AbortSignal): Effect.Effect<boolean, unknown>;
   /** Reloads the current URL into the deployed build. */
-  reload(): Promise<void>;
+  reload(): Effect.Effect<void, unknown>;
 }
 
 export type DashboardInPageMcpHandlers = {
