@@ -230,7 +230,7 @@ export async function setupSharedReadApp() {
     initialUser: bg.firstUser,
     modules: bg.modules,
   });
-  return { ...ui, ...bg };
+  return { ...ui, ...bg, uiServices: ui.services };
 }
 
 export async function setupSharedContentScriptApp(
