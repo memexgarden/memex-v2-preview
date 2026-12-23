@@ -158,7 +158,7 @@ function runCommand(
   });
 }
 
-export const unpackArchiveEffect = Effect.fnUntraced(
+const unpackArchiveEffect = Effect.fnUntraced(
   function* (archivePath, entry, stagingDir) {
     yield* io(() => mkdir(stagingDir, { recursive: true }));
     const stripArgs =

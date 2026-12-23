@@ -18,6 +18,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { installPrograms } from "../server/launcher/installer.mjs";
+import { resolveInstalledBinaries } from "../server/launcher/services.mjs";
+import { makeSocketDir } from "../server/launcher/state-dirs.mjs";
 
 test("the release launcher installs a program before node_modules exists", async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "memex-release-"));
@@ -119,19 +122,59 @@ test("the release launcher installs a program before node_modules exists", async
   assert.deepEqual(readFileSync(installed), command);
   assert.deepEqual(readdirSync(path.join(home, "programs/.tmp")), []);
 
-  const { makeSocketDir } = await import(
-    pathToFileURL(path.join(launcher, "state-dirs.mjs")).href
+  await t.test(
+    "source and installed Promise callers receive the same errors",
+    async () => {
+      const packagedInstaller = await import(
+        pathToFileURL(path.join(launcher, "installer.mjs")).href
+      );
+      const packagedServices = await import(
+        pathToFileURL(path.join(launcher, "services.mjs")).href
+      );
+      const packagedState = await import(
+        pathToFileURL(path.join(launcher, "state-dirs.mjs")).href
+      );
+      for (const install of [
+        installPrograms,
+        packagedInstaller.installPrograms,
+      ]) {
+        await assert.rejects(
+          install({
+            cacheDir: config.cacheDir,
+            targets: [path.basename(root)],
+          }),
+          /Unknown program/,
+        );
+      }
+      for (const resolve of [
+        resolveInstalledBinaries,
+        packagedServices.resolveInstalledBinaries,
+      ]) {
+        const { resolveBin } = await resolve({ cacheDir: config.cacheDir });
+        await assert.rejects(
+          resolveBin("postgres", "pg_dump"),
+          /is not installed/,
+        );
+        assert.equal(
+          await resolveBin("postgres", "pg_dump", { optional: true }),
+          null,
+        );
+      }
+      for (const create of [makeSocketDir, packagedState.makeSocketDir]) {
+        const parent = mkdtempSync(path.join(home, "state-"));
+        const socket = path.join(parent, "socket");
+        await create(socket);
+        assert.equal(lstatSync(socket).mode & 0o777, 0o700);
+        await create(socket);
+        const link = path.join(parent, "link");
+        symlinkSync(socket, link);
+        await assert.rejects(create(link), /only this user owns/);
+        chmodSync(socket, 0o755);
+        await assert.rejects(create(socket), /only this user owns/);
+        await assert.rejects(create(installed), { code: "EEXIST" });
+      }
+    },
   );
-  const socket = path.join(home, "socket");
-  await makeSocketDir(socket);
-  assert.equal(lstatSync(socket).mode & 0o777, 0o700);
-  await makeSocketDir(socket);
-  const link = path.join(home, "link");
-  symlinkSync(socket, link);
-  await assert.rejects(makeSocketDir(link), /only this user owns/);
-  chmodSync(socket, 0o755);
-  await assert.rejects(makeSocketDir(socket), /only this user owns/);
-  await assert.rejects(makeSocketDir(installed), { code: "EEXIST" });
 
   await t.test(
     "the watchdog starts core and stops it on SIGTERM",
