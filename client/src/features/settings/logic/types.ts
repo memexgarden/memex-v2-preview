@@ -1,3 +1,4 @@
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type {
   ManageXSyncInput,
   ManageXSyncOutput,
@@ -26,7 +27,10 @@ export interface SensitiveSettingHints {
 }
 export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<SettingsBackgroundEvent> {
   getSettings(): Promise<UserSettings | null>;
-  refreshSettings(options?: { afterPending?: boolean }): Promise<UserSettings>;
+  refreshSettings(
+    options?: { afterPending?: boolean },
+    rpcOptions?: RpcCallOptions,
+  ): Promise<UserSettings>;
   getSettingsForSettingsRoute(): Promise<UserSettings | null>;
   updateSettings(settings: UserSettings): Promise<UserSettings>;
   updateSettingsForSettingsRoute(settings: UserSettings): Promise<UserSettings>;
