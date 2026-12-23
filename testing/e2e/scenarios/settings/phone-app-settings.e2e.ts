@@ -1,5 +1,6 @@
 import { expect } from "e2e";
 import { signIn, test } from "../../fixtures.ts";
+import { runInPhoneApp } from "../../mobile/phone-app-host.ts";
 import { PHONE_VIEWPORT } from "../../page-objects/phone-dashboard-page-object.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { SettingsPageObject } from "../../page-objects/settings-page-object.ts";
@@ -11,23 +12,7 @@ test("settings in the phone app leave out what a phone cannot use", async ({
   accounts,
 }) => {
   const { account } = await accounts.seeded("empty");
-  // What the native app tells its web view before the web app starts.
-  await browser.addInitScript(() => {
-    Object.assign(window, {
-      __memexHostEnvironment: {
-        presentation: "touch",
-        deviceType: "phone",
-        capabilities: {
-          nativeShell: true,
-          nativeBrowser: false,
-          nativeOAuth: false,
-          nativePurchases: false,
-          nativeRestorePurchases: false,
-          nativeShare: false,
-        },
-      },
-    });
-  });
+  await runInPhoneApp(browser);
   await signIn(app, browser, account);
   await browser.setViewport(PHONE_VIEWPORT);
   const settings = new SettingsPageObject(app, screen);
