@@ -72,9 +72,6 @@ export async function createSearchBackgroundHarness(options?: {
   storage?: Record<string, Answer>;
   stream?: (signal: AbortSignal) => AsyncIterable<SearchStreamEvent>;
   coverageRanking?: () => Promise<boolean>;
-  onAuthStateChanged?: (
-    listener: (user: { uid: string } | null) => void,
-  ) => () => void;
   getCurrentUser?: () => Promise<{ uid: string } | null>;
 }) {
   const functionCalls: Call[] = [];
@@ -123,7 +120,7 @@ export async function createSearchBackgroundHarness(options?: {
       cloudFunctions,
       auth: {
         getCurrentUser: options?.getCurrentUser ?? (async () => user),
-        onAuthStateChanged: options?.onAuthStateChanged ?? (() => () => {}),
+        onAuthStateChanged: () => () => {},
       },
     },
     storage: {

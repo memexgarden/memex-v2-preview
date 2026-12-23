@@ -1,8 +1,11 @@
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { runTask } from "@app/common/features/core/logic/logic-task";
-import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import {
+  cacheRead,
+  runCacheRead,
+  waitForAbort,
+} from "@/features/core/utils/cache-read";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 export type { ViewsCreateDraft } from "../types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import { TaskQueue } from "@/features/core/utils/tasks";
@@ -75,16 +78,16 @@ export class ViewsRouteLogic extends Logic<
     );
   }
 
-  /** Reads the views again after a write. A closed page renews only the shared cache. */
-  private reloadAfterWrite(): Effect.Effect<void> {
+  /** Reads the views again after a write. A closed page only applies the change to the shared cache. */
+  private reloadAfterWrite(
+    applyToViews?: (views: ViewListItem[]) => ViewListItem[],
+  ): Effect.Effect<void> {
     return Effect.suspend(() => {
       if (!this.signal.aborted) return this.loadViewsEffect({ force: true });
       const { viewsReader } = this.deps;
-      return viewsReader.state.loadState === "pristine"
-        ? Effect.void
-        : Effect.ignore(
-            cacheRead(() => viewsReader.loadViewsIntoCache({ force: true })),
-          );
+      if (applyToViews && viewsReader.state.loadState === "success")
+        viewsReader.setCachedViews(applyToViews(viewsReader.state.views));
+      return Effect.void;
     });
   }
 
@@ -100,7 +103,7 @@ export class ViewsRouteLogic extends Logic<
     executeTask: (name, task) => this.executeTask(name, task),
     runQueuedMutation: (name, task) => this.runQueuedMutation(name, task),
     confirm: (message) => this.plugins.confirmation.request(message),
-    reloadAfterWrite: () => this.reloadAfterWrite(),
+    reloadAfterWrite: (applyToViews) => this.reloadAfterWrite(applyToViews),
     discardCreateModal: () => this.discardCreateModal(),
     handleOpenViewActionRequest: () => this.handleOpenViewActionRequest(),
     getShareModalGeneration: () => this.shareModalGeneration,
@@ -187,40 +190,39 @@ export class ViewsRouteLogic extends Logic<
 
       const userId = this.deps.globalReader.state.user?.id;
       this.setState({ loadState: "running", loadError: null });
-      const outcome = yield* Effect.promise(() =>
-        runTask({
-          name: "load",
-          deps: this.deps,
-          signal: request,
-          task: () =>
-            Effect.gen({ self: this }, function* () {
-              const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
-                typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
-                  ? this.deps.viewsReader.loadViewsIntoCache({
-                      force: options.force ?? false,
-                    })
-                  : this.deps.bgModules.search.listViews(
-                      {},
-                      { signal: readSignal },
-                    ),
-              );
-              if (
-                signal.aborted ||
-                request.aborted ||
-                userId !== this.deps.globalReader.state.user?.id
-              )
-                return;
-              this.deps.globalReader.cachePublicUserProfiles(
-                getListViewPublicProfiles(output),
-              );
-              this.setState({ views: output.views, loadState: "success" });
-              this.handleOpenViewActionRequest();
-            }),
-        }),
+      const read = Effect.gen({ self: this }, function* () {
+        const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
+          typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
+            ? this.deps.viewsReader.loadViewsIntoCache({
+                force: options.force ?? false,
+              })
+            : this.deps.bgModules.search.listViews({}, { signal: readSignal }),
+        );
+        if (
+          signal.aborted ||
+          request.aborted ||
+          userId !== this.deps.globalReader.state.user?.id
+        )
+          return;
+        this.deps.globalReader.cachePublicUserProfiles(
+          getListViewPublicProfiles(output),
+        );
+        this.setState({ views: output.views, loadState: "success" });
+        this.handleOpenViewActionRequest();
+      });
+      // A reload after a write runs in an uninterruptible task, and only its
+      // own request can stop it.
+      const outcome = yield* Effect.exit(
+        Effect.raceFirst(
+          Effect.interruptible(read),
+          Effect.interruptible(waitForAbort(request)),
+        ),
       );
       if (signal.aborted || request.aborted) return;
       const failure =
-        outcome.kind === "error" || outcome.kind === "defect" ? outcome : null;
+        Exit.isFailure(outcome) && !Cause.hasInterruptsOnly(outcome.cause)
+          ? { error: Cause.squash(outcome.cause) }
+          : null;
       const accountChanged =
         userId !== this.deps.globalReader.state.user?.id ||
         isAccountChangedError(failure?.error);

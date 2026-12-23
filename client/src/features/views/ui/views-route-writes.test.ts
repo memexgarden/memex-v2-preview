@@ -2,15 +2,8 @@ import type {
   DeleteSharedViewLinkInput,
   DeleteSharedViewLinkOutput,
 } from "@app/common/features/views/types";
-import { expect, it, onTestFinished, vi } from "vitest";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { ViewsRouteLogic } from "./views-route-logic";
-
-const scope = {
-  version: 1 as const,
-  expression: { type: "library" as const },
-  defaults: { sortBy: "date-desc" as const },
-};
+import { expect, it, vi } from "vitest";
+import { setupViewsPage } from "./test-fixtures/views-page";
 
 /** The server function that removes a link, with its real Logic and storage. */
 async function loadLinkRemoval(db: object, userId: string) {
@@ -33,46 +26,6 @@ async function loadLinkRemoval(db: object, userId: string) {
   });
   return (input: DeleteSharedViewLinkInput) =>
     deleteSharedViewLink(input, { viewsWorkflow, userId });
-}
-
-/** The views page with the real background modules, storage and database. */
-async function setupViewsPage(options?: { savedTitle?: string }) {
-  const app = await setupSharedReadApp();
-  const { globalLogic, sql, firstUser } = app;
-  if (options?.savedTitle) {
-    await app.storage.views.createView(firstUser.id, {
-      title: options.savedTitle,
-      scope,
-    });
-  }
-  await globalLogic.plugins.views.loadViewsIntoCache();
-  const logic = new ViewsRouteLogic({
-    services: app.uiServices,
-    globalReader: globalLogic.reader,
-    viewsReader: globalLogic.plugins.views.reader,
-    events: globalLogic.events,
-    bgModules: app.bgModules,
-    storage: app.storage,
-  } as unknown as ConstructorParameters<typeof ViewsRouteLogic>[0]);
-  await logic.initialize();
-  logic.plugins.confirmation.mountDialog();
-  onTestFinished(() => logic.cleanup());
-  const titles = async () =>
-    (
-      await sql.query<{ title: string }>(
-        "select title from public.views where user_id = $1 order by title",
-        [firstUser.id],
-      )
-    ).rows.map((row) => row.title);
-  const cachedTitles = () =>
-    globalLogic.plugins.views.state.views.map((view) => view.title);
-  const confirm = async () => {
-    await expect
-      .poll(() => logic.plugins.confirmation.state.request)
-      .not.toBeNull();
-    logic.plugins.confirmation.confirm();
-  };
-  return { ...app, logic, titles, cachedTitles, confirm };
 }
 
 it("stores one submitted create after the page restarts and keeps the new editor", async () => {
@@ -110,8 +63,8 @@ it("deletes a view after the page restarts and clears its deleting mark", async 
   expect(logic.state.deletingViewId).toBeNull();
 });
 
-it("stores a submitted access change and renews the cache after the page closes", async () => {
-  const { logic, holdNext, sql, globalLogic } = await setupViewsPage({
+it("stores a submitted access change after the page closes", async () => {
+  const { logic, holdNext, sql, paths } = await setupViewsPage({
     savedTitle: "Open",
   });
   const view = logic.state.views[0]!;
@@ -127,17 +80,38 @@ it("stores a submitted access change and renews the cache after the page closes"
     [view.id],
   );
   expect(rows).toEqual([{ access_mode: "public" }]);
-  expect(globalLogic.plugins.views.state.views[0]?.sharing?.accessMode).toBe(
-    "public",
-  );
+  expect(paths.at(-1)).toBe("set_view_public");
 });
 
-it("renews the cached links when a link removal ends after the page closes", async () => {
-  const { logic, serverDb, sql, cloud, firstUser, globalLogic, confirm } =
-    await setupViewsPage({ savedTitle: "Linked" });
+it("removes a deleted view from the cache after the page closes", async () => {
+  const { logic, holdNext, titles, cachedTitles, confirm, paths } =
+    await setupViewsPage({ savedTitle: "Old" });
+  const gate = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteView(logic.state.views[0]!);
+  await confirm();
+  await gate.reached;
+  await logic.cleanup();
+  gate.release();
+  await deletion;
+  expect(await titles()).toEqual([]);
+  expect(cachedTitles()).toEqual([]);
+  expect(paths.at(-1)).toBe("delete_view_with_ai");
+});
+
+it("removes one link from the cache when its removal ends after the page closes", async () => {
+  const {
+    logic,
+    serverDb,
+    sql,
+    storage,
+    cloud,
+    firstUser,
+    globalLogic,
+    confirm,
+  } = await setupViewsPage({ savedTitle: "Linked" });
   const view = logic.state.views[0]!;
   await sql.query(
-    "insert into public.shared_resources (owner_user_id, resource_type, view_id, access_mode, public_token, public_token_hash) values ($1, 'view', $2, 'public_link', 'token-1', 'hash-1')",
+    "insert into public.shared_resources (owner_user_id, resource_type, view_id, access_mode, public_token, public_token_hash, created_at) values ($1, 'view', $2, 'public_link', 'token-1', 'hash-1', '2026-01-01'), ($1, 'view', $2, 'public_link', 'token-2', 'hash-2', '2026-01-02')",
     [firstUser.id, view.id],
   );
   await logic.loadViews({ force: true });
@@ -161,11 +135,13 @@ it("renews the cached links when a link removal ends after the page closes", asy
   release.resolve();
   await removal;
   const { rows } = await sql.query(
-    "select id from public.shared_resources where view_id = $1",
+    "select public_token from public.shared_resources where view_id = $1",
     [view.id],
   );
-  expect(rows).toEqual([]);
-  const [cached] = globalLogic.plugins.views.state.views;
-  expect(cached?.title).toBe("Linked");
-  expect(cached?.sharing?.links ?? []).toEqual([]);
+  expect(rows).toEqual([{ public_token: "token-1" }]);
+  const cached = globalLogic.plugins.views.state.views;
+  expect(cached[0]?.sharing?.publicToken).toBe("token-1");
+  // The same links as a new read gives.
+  const { views } = await storage.views.listViews(firstUser.id);
+  expect(cached[0]?.sharing).toEqual(views[0]?.sharing);
 });

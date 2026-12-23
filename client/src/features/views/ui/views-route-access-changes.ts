@@ -1,5 +1,8 @@
 import { Effect } from "effect";
-import type { ViewSharingLinkListItem } from "@app/common/features/views/types";
+import type {
+  ViewListItem,
+  ViewSharingLinkListItem,
+} from "@app/common/features/views/types";
 import { normalizeErrorMessage } from "../utils/views-route-format";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
 
@@ -68,6 +71,34 @@ export async function setViewsRoutePublicAccess(
   );
 }
 
+/** The view without one of its links. The newest link that stays becomes the main one, as in the server's list. */
+function withoutShareLink(
+  view: ViewListItem,
+  sharedResourceId: string,
+): ViewListItem {
+  const { sharing } = view;
+  if (
+    !sharing?.links?.some((link) => link.sharedResourceId === sharedResourceId)
+  )
+    return view;
+  const links = sharing.links.filter(
+    (link) => link.sharedResourceId !== sharedResourceId,
+  );
+  if (sharing.sharedResourceId !== sharedResourceId)
+    return { ...view, sharing: { ...sharing, links } };
+  const [main] = links;
+  return {
+    ...view,
+    sharing: main && {
+      sharedResourceId: main.sharedResourceId,
+      accessMode: main.accessMode,
+      publicToken: main.publicToken,
+      grants: sharing.grants,
+      links,
+    },
+  };
+}
+
 /** Removes a share link after the user confirms, then loads the Views again. */
 export async function deleteViewsRouteShareLink(
   core: AccessChangeCore,
@@ -115,7 +146,11 @@ export async function deleteViewsRouteShareLink(
         }),
       ),
       Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-      Effect.andThen(core.reloadAfterWrite()),
+      Effect.andThen(
+        core.reloadAfterWrite((views) =>
+          views.map((view) => withoutShareLink(view, link.sharedResourceId)),
+        ),
+      ),
       Effect.ensuring(
         Effect.sync(() => {
           if (
