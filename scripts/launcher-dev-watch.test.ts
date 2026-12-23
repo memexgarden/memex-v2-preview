@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -6,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -16,6 +18,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { watchServiceBundles } from "../server/launcher/functions-watch.mjs";
+import { startServices, stopServices } from "../server/launcher/supervisor.mjs";
 import { tailServiceLogs } from "../server/launcher/tail-service-logs.mjs";
 
 function makeTempDir(t: TestContext): string {
@@ -30,32 +33,83 @@ async function waitUntil(predicate: () => boolean): Promise<boolean> {
   return predicate();
 }
 
-test("a rebuilt bundle in a custom runtime directory reloads its service", async (t) => {
+test("a rebuilt bundle in a custom runtime directory restarts its service", async (t) => {
   const dir = makeTempDir(t);
   const runtimeRoot = path.join(dir, "custom-runtime");
   mkdirSync(path.join(runtimeRoot, "runtime"), { recursive: true });
   const bundle = path.join(runtimeRoot, "runtime/workers.js");
-  writeFileSync(bundle, "// first build");
+  const outputPath = path.join(dir, "running-build");
+  const writeBundle = (build: string) =>
+    writeFileSync(
+      bundle,
+      `require("node:fs").writeFileSync(${JSON.stringify(outputPath)}, ${JSON.stringify(build)});
+       setInterval(() => {}, 1000);`,
+    );
+  const runningBuild = () =>
+    existsSync(outputPath) ? readFileSync(outputPath, "utf8") : "";
 
-  const reloads: string[][] = [];
-  const stop = watchServiceBundles({
-    config: {
-      mode: "local",
-      repoRoot: path.join(dir, "repo"),
-      env: { MEMEX_RUNTIME_ROOT: runtimeRoot },
+  const config = {
+    mode: "local",
+    repoRoot: dir,
+    logsDir: path.join(dir, "logs"),
+    pidsDir: path.join(dir, "pids"),
+    stateDir: path.join(dir, "state"),
+    // Runs the service as a plain process, without the idle-sleep activator.
+    env: {
+      MEMEX_RUNTIME_ROOT: runtimeRoot,
+      MEMEX_IDLE_SLEEP_MINUTES: "0",
+      MEMEX_LAUNCHER_DISABLE_WATCH: "true",
     },
-    reload: async (targets: string[]) => {
-      reloads.push(targets);
-    },
-  });
-  t.after(stop);
+  };
+  const registry = new Map([
+    [
+      "workers",
+      {
+        name: "workers",
+        dependsOn: [],
+        command: process.execPath,
+        args: [bundle],
+        // The launcher checks the shape of these values before it starts workers.
+        env: {
+          MEMEX_SERVICE_ROLE_KEY: `x.${Buffer.from('{"role":"memex_workers"}').toString("base64url")}.x`,
+          MEMEX_STORAGE_KEY: "x",
+          BACKGROUND_WORKER_DATABASE_URL:
+            "postgresql://memex_worker_listener:x@localhost/postgres",
+        },
+        ready: async () => true,
+      },
+    ],
+  ]);
+  const services = { config, registry, targets: ["workers"], log: () => {} };
 
-  // The watcher compares with its first look at the file.
-  await delay(700);
-  writeFileSync(bundle, "// second build, which is longer");
+  writeBundle("first build");
+  let stopWatching = async () => {};
+  // Hooks run in the order they were added, and the first one deletes the PID
+  // file that `stopServices` needs.
+  try {
+    await startServices(services);
+    assert.equal(await waitUntil(() => runningBuild() === "first build"), true);
 
-  assert.equal(await waitUntil(() => reloads.length > 0), true);
-  assert.deepEqual(reloads, [["workers"]]);
+    stopWatching = watchServiceBundles({
+      config,
+      reload: async (targets: string[]) => {
+        await stopServices({ ...services, targets });
+        await startServices({ ...services, targets });
+      },
+    });
+
+    // The watcher compares with its first look at the file.
+    await delay(700);
+    writeBundle("second build");
+
+    assert.equal(
+      await waitUntil(() => runningBuild() === "second build"),
+      true,
+    );
+  } finally {
+    await stopWatching();
+    await stopServices(services);
+  }
 });
 
 test("following a service that has not woken yet shows its later output", async (t) => {

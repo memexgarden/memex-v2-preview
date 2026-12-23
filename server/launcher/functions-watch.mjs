@@ -41,7 +41,6 @@ async function reloadServices({ config, flags, targets }) {
   });
 }
 
-/** Calls `reload` with the services whose bundle or config changed. Returns a stop function. */
 export function watchServiceBundles({ config, reload }) {
   const corePaths = [
     path.join(config.repoRoot, "server/functions/functions.json"),
