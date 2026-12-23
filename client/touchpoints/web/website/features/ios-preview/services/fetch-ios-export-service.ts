@@ -1,7 +1,7 @@
 import type {
   IosExportServiceInterface,
   IosPreviewExportedFile,
-} from "../types";
+} from "@/features/ios-preview/types";
 
 interface IosPreviewExportResponse {
   success: boolean;

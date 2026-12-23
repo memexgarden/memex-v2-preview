@@ -1,7 +1,7 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { Toolbar, ToolbarButton } from "@/features/core/ui/coss/toolbar";
 import type { Dispatch, FC, SetStateAction } from "react";
-import { CHANGELOG_URL } from "../../../constants";
+import { CHANGELOG_URL } from "@/features/core/utils/website/links";
 import { ChevronDownIcon } from "@/features/icons/ui";
 
 export const LandingPageHeaderToolbar: FC<{

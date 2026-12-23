@@ -5,18 +5,18 @@ import Icon from "@/features/core/ui/components/icon";
 import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
 import { ToolPageConfig, SupportedLanguage } from "../../types";
-import { SEOMeta } from "../../../page-head/ui/seo";
+import { SEOMeta } from "@/features/core/ui/website-seo";
 import {
   createBreadcrumbSchema,
   createFAQPageSchema,
   createWebApplicationSchema,
-} from "../../../../utils/seo-schemas";
+} from "@/features/core/utils/website/seo-schemas";
 import { BlogSection } from "./blog-section";
 import { PdfToolUrlForm } from "./pdf-tool-landing";
 import {
   getCanonicalWebsiteUrl,
   SHARED_OG_IMAGE_URLS,
-} from "../../../../site-config";
+} from "@/features/core/utils/website/site-config";
 import { CameraIcon, FileTextIcon, GlobeIcon } from "@/features/icons/ui";
 
 interface Props {

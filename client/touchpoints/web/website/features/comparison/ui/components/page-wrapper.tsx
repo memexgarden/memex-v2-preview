@@ -14,13 +14,16 @@ import { Card } from "@/features/core/ui/coss/card";
 import { CardDescription } from "@/features/core/ui/coss/card";
 import { CardPanel, CardTitle } from "@/features/core/ui/coss/card";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { SEOMeta } from "../../../page-head/ui/seo";
-import { createBreadcrumbSchema } from "../../../../utils/seo-schemas";
+import { SEOMeta } from "@/features/core/ui/website-seo";
+import { createBreadcrumbSchema } from "@/features/core/utils/website/seo-schemas";
 import { ToolComparisonBlock } from "./tool-block";
 import Icon from "@/features/core/ui/components/icon";
 import { IconKeys } from "@/features/icons/types";
 import { getWebsiteDownloadInfo } from "@/features/onboarding/utils/download-target";
-import { getWebsiteUrl, SHARED_OG_IMAGE_URLS } from "../../../../site-config";
+import {
+  getWebsiteUrl,
+  SHARED_OG_IMAGE_URLS,
+} from "@/features/core/utils/website/site-config";
 interface Props {
   config: ComparisonPageConfig;
   alternatives: ComparisonTool[];

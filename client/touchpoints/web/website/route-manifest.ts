@@ -4,7 +4,10 @@ import toolsData from "./features/tools/content.json";
 import type { ComparisonPageConfig } from "./features/comparison/types";
 import type { DirectComparisonPageConfig } from "./features/direct-comparison/types";
 import type { ToolPageConfig } from "./features/tools/types";
-import { getCanonicalWebsiteUrl, getWebsiteUrl } from "./site-config";
+import {
+  getCanonicalWebsiteUrl,
+  getWebsiteUrl,
+} from "@/features/core/utils/website/site-config";
 import { ALL_SKILL_IDS } from "./features/skills/skill-ids";
 export { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
 
