@@ -48,8 +48,9 @@ runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts
 
 ## Live LLM strategy (real-data rule)
 
-`testing/e2e/AGENTS.md` forbids provider replay and fabricated responses in
-product E2E. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
+`docs/agents/testing.md` requires recorded real
+responses, so option A is out. Where a workflow
+below names a live provider or a provider key, use recorded responses. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
 provider only in app business-logic integration tests and requires real
 captures for provider adapter tests. Three layers, each with its tradeoff:
 
@@ -59,12 +60,11 @@ captures for provider adapter tests. Three layers, each with its tradeoff:
 | B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`AiRuntimeClientService`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
 | C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                               | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
 
-Recommendation: A for a small P0 smoke set (one Ask per surface, stop, error
-when no provider), B for every provider adapter and the subscription token
-refresh, C only if Oliver approves the composition-root hook. Until then A
-covers the deterministic chat rules with structural assertions.
+Recommendation: B for every provider adapter and the subscription token refresh.
+A small P0 browser smoke set (one Ask per surface, stop, error when no provider)
+waits for provider replay. C needs approval.
 
-Deterministic under A (assert exactly): new `chatThread` entity and
+What is deterministic in the smoke set (assert exactly): new `chatThread` entity and
 link; `chat_thread_messages` user row with the typed prompt text and
 `sequence` order; one assistant row for the run with non-empty `content`;
 `chat_thread_executions.status` and `ai_runtime_executions.status`
@@ -86,7 +86,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 
 - Intent: ask a question about my library and get an answer in a new chat.
 - Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
-- Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API with the real key from local env — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
+- Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
 - Steps: switch to Ask, type a question naming a saved page's topic, Send, wait for the answer to finish (Stop button disappears).
 - Acceptance: user bubble with the exact prompt, assistant bubble with non-empty text, thread appears in "History"; persisted: new `content_entities` (`type='chatThread'`) + `chat_thread_messages` user row (prompt text) and assistant row, `ai_runtime_executions.status='completed'` for the run id. Reload → thread reopens with both messages.
 - Cases: main path + reload; empty prompt (Send disabled); very long prompt (boundary: accepted); missing session (signed out → sign-in screen, nothing persisted); offline at send (error shown at composer, no assistant row; back online → resend works).
@@ -648,7 +648,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 ## Open questions for Oliver
 
 1. Decided 2026-12-13: Memex-funded model credits are gone from the app.
-2. Live provider for E2E: may the test round spend on a real key, and which one — an OpenRouter key with a small budget (cheapest model) as the default, plus a Claude API key for the Claude adapter? Where should it live (`.env.e2e.local`, untracked)?
-3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on the live provider with structural assertions only?
+2. Live provider for E2E: settled. Tests replay recorded responses, so no test round spends on a real key.
+3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on recorded responses with structural assertions only?
 4. Edit-and-resend: does editing a user message replace history after it or branch? The persisted assertion depends on it.
 5. Subscription sign-in: is a manual check of the OAuth completion acceptable as the coverage for that step, with automation stopping at the external login?

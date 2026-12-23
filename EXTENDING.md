@@ -30,7 +30,9 @@ or remove the rule later. Say “just for me” for a personal preference.
 
 ### Where instructions live
 
-- **Core** comes from Memex. Only upstream updates change shared rules.
+- **Core** comes from Memex: `.agents/core/`, which Memex shares with its
+  boilerplate, and the Memex addendum in `.agents/memex/`. Only upstream
+  updates change these rules.
 - **Project** applies to everyone using the same project instructions.
   The default is your fork's `.agents/project/` directory. It needs no
   setup, index or application customization record. A private team can
@@ -53,7 +55,8 @@ personal preference cannot turn off a required approval or black-box check.
 | Merging or releasing               | `publishing/AGENTS.md`            |
 | Installing or deploying            | `deployment/AGENTS.md`            |
 
-Matching guides at the same paths in `.agents/core/` are discovered first.
+Matching guides at the same paths in `.agents/core/` and `.agents/memex/` are
+discovered first.
 To inspect the active files, run `node scripts/dev/memex-instructions.mjs`
 from the product root. Append one or more areas such as `development testing`
 to narrow the list. Use `--target development` to see where a rule belongs.
