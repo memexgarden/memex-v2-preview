@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   PageUserProfile,
   UserDoc,
@@ -104,12 +105,8 @@ export class UsersStorage {
   private readRpc<Data>(
     fn: string,
     args: Record<string, unknown>,
-    options?: { signal?: AbortSignal },
-  ): Promise<Data | null> {
-    return runBoundaryEffect(
-      readDatabase(() => this.getRpcClient<Data>().rpc(fn, args)),
-      options,
-    );
+  ): Effect.Effect<Data | null> {
+    return readDatabase(() => this.getRpcClient<Data>().rpc(fn, args));
   }
 
   private getCurrentUserReadDeps(): CurrentUserReadDeps {
@@ -122,38 +119,44 @@ export class UsersStorage {
     };
   }
 
-  async getPageUserProfile(
+  getPageUserProfile(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<PageUserProfile | null> {
-    requireUserId(userId);
-    if (!this.canUseRpc()) {
-      const user = await this.getUser(userId);
-      return user
-        ? {
-            userId: user.id,
-            updated_at: user.updated_at,
-            entitlements: user.entitlements ?? null,
-            settings: user.settings,
-            featurebaseJwtToken: user.featurebaseJwtToken,
-            featurebaseSignedUp: user.featurebaseSignedUp,
-            betaChannel: user.betaChannel,
-            isAdmin: user.isAdmin,
-            onboardingPath: user.onboardingPath,
-          }
-        : null;
-    }
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        requireUserId(userId);
+        if (!this.canUseRpc()) {
+          const user = yield* this.getUserEffect(userId);
+          return user
+            ? {
+                userId: user.id,
+                updated_at: user.updated_at,
+                entitlements: user.entitlements ?? null,
+                settings: user.settings,
+                featurebaseJwtToken: user.featurebaseJwtToken,
+                featurebaseSignedUp: user.featurebaseSignedUp,
+                betaChannel: user.betaChannel,
+                isAdmin: user.isAdmin,
+                onboardingPath: user.onboardingPath,
+              }
+            : null;
+        }
 
-    const data = await this.readRpc<PageUserProfileRpcRow[]>(
-      "memex_get_page_user_profile",
-      { p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS },
+        const data = yield* this.readRpc<PageUserProfileRpcRow[]>(
+          "memex_get_page_user_profile",
+          {
+            p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+          },
+        );
+
+        return mapPageUserProfile(data?.[0]);
+      }),
       options,
     );
-
-    return mapPageUserProfile(data?.[0]);
   }
 
-  async getCurrentUserProfileVersion(
+  getCurrentUserProfileVersion(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<{
@@ -161,88 +164,88 @@ export class UsersStorage {
     updated_at: number;
     betaChannel: boolean;
   } | null> {
-    return readCurrentUserProfileVersion(
-      this.getCurrentUserReadDeps(),
-      userId,
+    return runBoundaryEffect(
+      readCurrentUserProfileVersion(this.getCurrentUserReadDeps(), userId),
       options,
     );
   }
 
-  async getCurrentUserMemexHandle(
+  getCurrentUserMemexHandle(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<{
     userId: string;
     memexHandle: string | null;
   } | null> {
-    return readCurrentUserMemexHandle(
-      this.getCurrentUserReadDeps(),
-      userId,
+    return runBoundaryEffect(
+      readCurrentUserMemexHandle(this.getCurrentUserReadDeps(), userId),
       options,
     );
   }
 
-  async getCurrentUserEntitlement(
+  getCurrentUserEntitlement(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<UsageEntitlement | null> {
-    requireUserId(userId);
-    if (!this.canUseRpc()) {
-      return readEntitlement(this.deps.storage, userId, options);
-    }
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        requireUserId(userId);
+        if (!this.canUseRpc()) {
+          return yield* readEntitlement(this.deps.storage, userId);
+        }
 
-    const data = await this.readRpc<unknown>(
-      "memex_get_current_user_entitlements",
-      {},
+        const data = yield* this.readRpc<unknown>(
+          "memex_get_current_user_entitlements",
+          {},
+        );
+
+        return mapEntitlements(data) ?? null;
+      }),
       options,
     );
-
-    return mapEntitlements(data) ?? null;
   }
 
-  async getCurrentUserSettings(
+  getCurrentUserSettings(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<UserSettings | null> {
-    requireUserId(userId);
-    if (!this.canUseRpc()) {
-      return this.getUserSettingsForSettingsRoute(userId, options);
-    }
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        requireUserId(userId);
+        if (!this.canUseRpc()) {
+          return yield* this.readUserSettings(userId);
+        }
 
-    const data = await this.readRpc<unknown>(
-      "memex_get_current_user_settings",
-      // The default shortlist lives in the app constants, so the read
-      // passes it in to join the shortlist's catalog details.
-      {
-        p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
-      },
+        const data = yield* this.readRpc<unknown>(
+          "memex_get_current_user_settings",
+          // The default shortlist lives in the app constants, so the read
+          // passes it in to join the shortlist's catalog details.
+          {
+            p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+          },
+        );
+
+        return data == null
+          ? null
+          : sanitizeOpenRouterApiKeyForClientSettings(
+              data as Record<string, unknown> | null | undefined,
+            );
+      }),
       options,
     );
-
-    return data == null
-      ? null
-      : sanitizeOpenRouterApiKeyForClientSettings(
-          data as Record<string, unknown> | null | undefined,
-        );
   }
 
-  private async getPublicProfileRowByUserId(
+  private readPublicProfileRow(
     userId: string,
-    options?: { signal?: AbortSignal },
-  ): Promise<UserPublicProfileRow | null> {
-    const data = await runBoundaryEffect(
-      readDatabaseRow((signal) =>
-        this.deps.storage
-          .from("user_public_profiles")
-          .select("*")
-          .eq("user_id", userId)
-          .abortSignal(signal)
-          .maybeSingle(),
-      ),
-      options,
-    );
-
-    return (data as UserPublicProfileRow | null) ?? null;
+  ): Effect.Effect<UserPublicProfileRow | null> {
+    return readDatabaseRow((signal) =>
+      this.deps.storage
+        .from("user_public_profiles")
+        .select("*")
+        .eq("user_id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.map((data) => (data as UserPublicProfileRow | null) ?? null));
   }
 
   private async getPublicProfileRowsByUserIds(
@@ -329,7 +332,8 @@ export class UsersStorage {
     return {
       storage: this.deps.storage,
       clearUserCache: (userId) => this.clearUserCache(userId),
-      getPublicProfileRow: (userId) => this.getPublicProfileRowByUserId(userId),
+      getPublicProfileRow: (userId) =>
+        runBoundaryEffect(this.readPublicProfileRow(userId)),
     };
   }
 
@@ -431,7 +435,9 @@ export class UsersStorage {
     if (!data) {
       return null;
     }
-    const publicProfile = await this.getPublicProfileRowByUserId(userId);
+    const publicProfile = await runBoundaryEffect(
+      this.readPublicProfileRow(userId),
+    );
     return mapRowsToUserDoc(data, publicProfile);
   }
 
@@ -467,32 +473,33 @@ export class UsersStorage {
       .map(mapPublicProfileRowToPublicUserProfile);
   }
 
-  async fetchProfile(
+  fetchProfile(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<PublicUserProfile | null> {
-    const normalizedUserId = userId.trim();
-    if (!normalizedUserId) {
-      return null;
-    }
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const normalizedUserId = userId.trim();
+        if (!normalizedUserId) {
+          return null;
+        }
 
-    const profile = await this.getPublicProfileRowByUserId(
-      normalizedUserId,
+        const profile = yield* this.readPublicProfileRow(normalizedUserId);
+        return profile ? mapPublicProfileRowToPublicUserProfile(profile) : null;
+      }),
       options,
     );
-    return profile ? mapPublicProfileRowToPublicUserProfile(profile) : null;
   }
 
-  async isMemexHandleAvailable(
+  isMemexHandleAvailable(
     params: {
       handle: string;
       currentUserId?: string | null;
     },
     options?: { signal?: AbortSignal },
   ): Promise<boolean> {
-    return readMemexHandleAvailability(
-      this.getCurrentUserReadDeps(),
-      params,
+    return runBoundaryEffect(
+      readMemexHandleAvailability(this.getCurrentUserReadDeps(), params),
       options,
     );
   }
@@ -532,27 +539,30 @@ export class UsersStorage {
     return userDoc?.settings ?? null;
   }
 
-  async getUserSettingsForSettingsRoute(
+  private readUserSettings(userId: string): Effect.Effect<UserSettings | null> {
+    return readDatabaseRow((signal) =>
+      this.deps.storage
+        .from("user_profiles")
+        .select("settings")
+        .eq("id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(
+      Effect.map((data) =>
+        data?.settings == null
+          ? null
+          : hydrateUserSettingsFromStorage(
+              data.settings as Record<string, unknown> | null | undefined,
+            ),
+      ),
+    );
+  }
+
+  getUserSettingsForSettingsRoute(
     userId: string,
     options?: { signal?: AbortSignal },
   ): Promise<UserSettings | null> {
-    const data = await runBoundaryEffect(
-      readDatabaseRow((signal) =>
-        this.deps.storage
-          .from("user_profiles")
-          .select("settings")
-          .eq("id", userId)
-          .abortSignal(signal)
-          .maybeSingle(),
-      ),
-      options,
-    );
-
-    return data?.settings == null
-      ? null
-      : hydrateUserSettingsFromStorage(
-          data.settings as Record<string, unknown> | null | undefined,
-        );
+    return runBoundaryEffect(this.readUserSettings(userId), options);
   }
 
   async setUserSettings(
@@ -604,7 +614,7 @@ export class UsersStorage {
   }
 
   async getEntitlement(userId: string): Promise<UsageEntitlement | null> {
-    return readEntitlement(this.deps.storage, userId);
+    return runBoundaryEffect(readEntitlement(this.deps.storage, userId));
   }
 
   async getEntitlementResolution(

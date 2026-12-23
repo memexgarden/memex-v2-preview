@@ -1,8 +1,8 @@
+import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
-import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
-import { sleep } from "@/features/core/utils/sleep";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { timeDashboardLoadEffect } from "@/features/core/utils/dashboard-load-benchmark";
 import {
   areUserEntitlementsEquivalent,
   mapPageProfileToUserDoc,
@@ -17,19 +17,19 @@ type ReadUserDocContext = Pick<AuthOperationContext, "userStorage"> & {
   currentUser: Pick<AuthOperationContext["currentUser"], "user">;
 };
 
-export async function readUserDoc(
+export function readUserDocEffect(
   { userStorage, currentUser }: ReadUserDocContext,
   authUser: AuthUser,
-  signal?: AbortSignal,
-): Promise<UserDoc | null> {
-  return timeDashboardLoad("auth.user-doc:get-page-user-profile", async () => {
+): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
     const pageProfile =
       typeof userStorage.getPageUserProfile === "function"
-        ? await userStorage.getPageUserProfile(authUser.uid, { signal })
+        ? yield* cacheRead((signal) =>
+            userStorage.getPageUserProfile(authUser.uid, { signal }),
+          )
         : null;
     if (!pageProfile) {
-      signal?.throwIfAborted();
-      return userStorage.getUser(authUser.uid);
+      return yield* cacheRead(() => userStorage.getUser(authUser.uid));
     }
     if (pageProfile.userId !== authUser.uid) {
       return null;
@@ -39,84 +39,92 @@ export async function readUserDoc(
       pageProfile,
       currentUser: currentUser.user,
     });
-  });
+  }).pipe(timeDashboardLoadEffect("auth.user-doc:get-page-user-profile"));
 }
 
-export async function waitForUserDoc(
+export function readUserDoc(
+  context: ReadUserDocContext,
+  authUser: AuthUser,
+): Promise<UserDoc | null> {
+  return runCacheRead(readUserDocEffect(context, authUser));
+}
+
+export function waitForUserDocEffect(
   context: ReadUserDocContext,
   authUser: AuthUser,
   attempts = USER_DOC_RETRY_ATTEMPTS,
-  signal?: AbortSignal,
-): Promise<UserDoc | null> {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const user = await readUserDoc(context, authUser, signal);
-    if (user) {
-      return user;
+): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const user = yield* readUserDocEffect(context, authUser);
+      if (user) {
+        return user;
+      }
+      if (attempt < attempts - 1) {
+        yield* Effect.sleep(USER_DOC_RETRY_INTERVAL_MS);
+      }
     }
-    if (attempt < attempts - 1) {
-      await sleep(USER_DOC_RETRY_INTERVAL_MS);
-      signal?.throwIfAborted();
-    }
-  }
-  return null;
+    return null;
+  });
 }
 
-export async function isCachedCurrentUserStale(
+export function waitForUserDoc(
+  context: ReadUserDocContext,
+  authUser: AuthUser,
+  attempts?: number,
+): Promise<UserDoc | null> {
+  return runCacheRead(waitForUserDocEffect(context, authUser, attempts));
+}
+
+export function isCachedCurrentUserStale(
   { userStorage, logger }: Pick<AuthOperationContext, "userStorage" | "logger">,
   authUser: AuthUser,
   user: UserDoc,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  if (user.id !== authUser.uid) {
-    return true;
-  }
-  if (typeof userStorage.getCurrentUserProfileVersion !== "function") {
-    return true;
-  }
-  let version: {
-    userId: string;
-    updated_at: number;
-    betaChannel: boolean;
-  } | null = null;
-  try {
-    version = await userStorage.getCurrentUserProfileVersion(authUser.uid, {
-      signal,
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    logger.warn(
-      "Failed to check cached user profile freshness; refreshing profile",
-      { error },
+): Effect.Effect<boolean> {
+  return Effect.gen(function* () {
+    if (user.id !== authUser.uid) {
+      return true;
+    }
+    if (typeof userStorage.getCurrentUserProfileVersion !== "function") {
+      return true;
+    }
+    const version = yield* cacheRead((signal) =>
+      userStorage.getCurrentUserProfileVersion(authUser.uid, { signal }),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn(
+            "Failed to check cached user profile freshness; refreshing profile",
+            { error },
+          );
+          return null;
+        }),
+      ),
     );
-    return true;
-  }
-  if (!version || version.userId !== authUser.uid) {
-    return true;
-  }
-  let currentEntitlements: UsageEntitlement | null = null;
-  try {
-    currentEntitlements = await userStorage.getCurrentUserEntitlement(
-      authUser.uid,
-      { signal },
+    if (!version || version.userId !== authUser.uid) {
+      return true;
+    }
+    return yield* cacheRead((signal) =>
+      userStorage.getCurrentUserEntitlement(authUser.uid, { signal }),
+    ).pipe(
+      Effect.map(
+        (currentEntitlements) =>
+          !areUserEntitlementsEquivalent(
+            user.entitlements ?? null,
+            currentEntitlements,
+          ) ||
+          version.updated_at > user.updated_at ||
+          version.betaChannel !== (user.betaChannel === true),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn(
+            "Failed to check cached user entitlement freshness; refreshing profile",
+            { error },
+          );
+          return true;
+        }),
+      ),
     );
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    logger.warn(
-      "Failed to check cached user entitlement freshness; refreshing profile",
-      { error },
-    );
-    return true;
-  }
-  if (
-    !areUserEntitlementsEquivalent(
-      user.entitlements ?? null,
-      currentEntitlements,
-    )
-  ) {
-    return true;
-  }
-  return (
-    version.updated_at > user.updated_at ||
-    version.betaChannel !== (user.betaChannel === true)
-  );
+  });
 }

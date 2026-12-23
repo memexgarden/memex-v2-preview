@@ -10,7 +10,11 @@ import {
   type HydrationContext,
 } from "./hydrate-current-user";
 import type { AuthOperationContext } from "./operation-context";
-import { isCachedCurrentUserStale, readUserDoc } from "./read-user-doc";
+import {
+  isCachedCurrentUserStale,
+  readUserDoc,
+  readUserDocEffect,
+} from "./read-user-doc";
 import {
   withUserHydrationTimeout,
   withUserHydrationTimeoutEffect,
@@ -83,7 +87,7 @@ function refreshCurrentUserEffect(
   openIfNotLoggedIn: boolean,
 ): Effect.Effect<UserDoc | null, unknown> {
   const { auth, authSession, currentUser } = context;
-  const call = <A>(work: (signal: AbortSignal) => Promise<A>) =>
+  const call = <A>(work: () => Promise<A>) =>
     Effect.tryPromise({ try: work, catch: (error) => error });
   return Effect.gen(function* () {
     const authUser = yield* call(() => auth.getCurrentUser());
@@ -94,7 +98,7 @@ function refreshCurrentUserEffect(
     const signal = authSession.profileSignal(authUser.uid);
     const user = yield* Effect.raceFirst(
       withUserHydrationTimeoutEffect(
-        call((readSignal) => readUserDoc(context, authUser, readSignal)),
+        readUserDocEffect(context, authUser),
         "Auth user profile refresh",
       ).pipe(
         Effect.catch((error) =>
@@ -199,10 +203,8 @@ function revalidateInBackground(
     return;
   }
   const revalidation = (async () => {
-    const isStale = await isCachedCurrentUserStale(
-      context,
-      authUser,
-      cachedUser,
+    const isStale = await Effect.runPromise(
+      isCachedCurrentUserStale(context, authUser, cachedUser),
     );
     if (!isStale) {
       return;

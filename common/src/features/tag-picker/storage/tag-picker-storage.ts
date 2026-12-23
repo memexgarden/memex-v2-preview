@@ -76,63 +76,65 @@ export class TagPickerStorage {
     return folders.filter(isRecord).map((row) => this.mapRowToFolder(row));
   }
 
-  getAll = async (
+  getAll = (
     userId: string,
     options?: { signal?: AbortSignal },
-  ): Promise<TagFolder[]> => {
-    assertAuthenticatedUserId(userId);
-    const data = await runBoundaryEffect(
-      readDatabase(() =>
-        this.deps.storage.rpc("list_library_resources", {
-          p_scope: { type: "user", userId },
-        }),
-      ).pipe(
-        Effect.catchDefect((error) =>
-          Effect.die(toStorageError(error, "Failed to load tag folders")),
-        ),
-      ),
+  ): Promise<TagFolder[]> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        assertAuthenticatedUserId(userId);
+        const data = yield* readDatabase(() =>
+          this.deps.storage.rpc("list_library_resources", {
+            p_scope: { type: "user", userId },
+          }),
+        ).pipe(
+          Effect.catchDefect((error) =>
+            Effect.die(toStorageError(error, "Failed to load tag folders")),
+          ),
+        );
+        if (!data) {
+          return [];
+        }
+        return this.mapLibraryResourceFolders(data);
+      }),
       options,
     );
-    if (!data) {
-      return [];
-    }
-    return this.mapLibraryResourceFolders(data);
-  };
 
-  searchUserTags = async (
+  searchUserTags = (
     userId: string,
     params: SearchUserTagsParams = {},
     options?: { signal?: AbortSignal },
-  ): Promise<SearchUserTagsResult> => {
-    assertAuthenticatedUserId(userId);
-    const storage = this.deps.storage as typeof this.deps.storage & {
-      rpc: DynamicDatabaseRpc;
-    };
-    const data = await runBoundaryEffect(
-      readDatabase(() =>
-        storage.rpc("search_user_tags", {
-          p_query: params.query ?? "",
-          p_limit: params.limit ?? 50,
-          p_offset: params.offset ?? 0,
-          p_include_hidden: params.includeHidden ?? false,
-        }),
-      ).pipe(
-        Effect.catchDefect((error) =>
-          Effect.die(toStorageError(error, "Failed to search user tags")),
-        ),
-      ),
+  ): Promise<SearchUserTagsResult> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        assertAuthenticatedUserId(userId);
+        const storage = this.deps.storage as typeof this.deps.storage & {
+          rpc: DynamicDatabaseRpc;
+        };
+        const data = yield* readDatabase(() =>
+          storage.rpc("search_user_tags", {
+            p_query: params.query ?? "",
+            p_limit: params.limit ?? 50,
+            p_offset: params.offset ?? 0,
+            p_include_hidden: params.includeHidden ?? false,
+          }),
+        ).pipe(
+          Effect.catchDefect((error) =>
+            Effect.die(toStorageError(error, "Failed to search user tags")),
+          ),
+        );
+        const payload = isRecord(data) ? data : {};
+        const rawTags = Array.isArray(payload.tags) ? payload.tags : [];
+        const tags = rawTags
+          .map((tag) => mapTagEntity(tag, { userId }))
+          .filter((tag): tag is TagEntity => tag != null);
+        return {
+          tags,
+          hasMore: payload.hasMore === true,
+        };
+      }),
       options,
     );
-    const payload = isRecord(data) ? data : {};
-    const rawTags = Array.isArray(payload.tags) ? payload.tags : [];
-    const tags = rawTags
-      .map((tag) => mapTagEntity(tag, { userId }))
-      .filter((tag): tag is TagEntity => tag != null);
-    return {
-      tags,
-      hasMore: payload.hasMore === true,
-    };
-  };
 
   createFolder = async (userId: string, folder: TagFolder): Promise<void> => {
     assertAuthenticatedUserId(userId);
