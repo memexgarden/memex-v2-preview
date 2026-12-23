@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 export interface PointerTrackingServiceInterface {
   start(): void;
   /** Reads the active trigger center as a share of the viewport height without starting tracking. */
@@ -5,8 +6,14 @@ export interface PointerTrackingServiceInterface {
 }
 
 export interface BrowserFileServiceInterface {
-  readBlobAsText(blob: Blob, signal?: AbortSignal): Promise<string>;
-  readBlobAsDataUrl(blob: Blob, signal?: AbortSignal): Promise<string>;
+  readBlobAsText(
+    blob: Blob,
+    signal?: AbortSignal,
+  ): Effect.Effect<string, unknown>;
+  readBlobAsDataUrl(
+    blob: Blob,
+    signal?: AbortSignal,
+  ): Effect.Effect<string, unknown>;
   createObjectUrl(blob: Blob): string;
   revokeObjectUrl(objectUrl: string): void;
   triggerDownload(params: {

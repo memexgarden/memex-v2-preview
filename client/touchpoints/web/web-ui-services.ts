@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   UIServices,
   UIServicesDeps,
@@ -85,8 +86,16 @@ export function setupWebUIServices(
     audioExtraction: {
       getServerTranscriptionUrl: async (...args) =>
         (await audio()).getServerTranscriptionUrl(...args),
-      extractAudioFromVideo: async (...args) =>
-        (await audio()).extractAudioFromVideo(...args),
+      extractAudioFromVideo: (...args) =>
+        Effect.gen(function* () {
+          if (args[1]?.signal?.aborted)
+            return yield* Effect.fail(args[1].signal.reason);
+          const service = yield* Effect.tryPromise({
+            try: () => audio(),
+            catch: (error) => error,
+          });
+          return yield* service.extractAudioFromVideo(...args);
+        }),
     },
     kindleImportBridge: {
       canUseDirectExtensionRuntime: () => false,
@@ -103,14 +112,22 @@ export function setupWebUIServices(
     voiceCapture: {
       hasMicrophoneAccess: () => navigator.mediaDevices?.getUserMedia != null,
       hasRecordingSupport: () => typeof MediaRecorder !== "undefined",
-      async start(params) {
-        const generation = releaseGeneration;
-        const service = await voice();
-        if (generation !== releaseGeneration) {
-          throw new DOMException("Recording was canceled.", "AbortError");
-        }
-        await service.start(params);
-      },
+      start: (params) =>
+        Effect.gen(function* () {
+          if (params.signal?.aborted)
+            return yield* Effect.fail(params.signal.reason);
+          const generation = releaseGeneration;
+          const service = yield* Effect.tryPromise({
+            try: () => voice(),
+            catch: (error) => error,
+          });
+          if (generation !== releaseGeneration) {
+            return yield* Effect.fail(
+              new DOMException("Recording was canceled.", "AbortError"),
+            );
+          }
+          yield* service.start(params);
+        }),
       stop: async () => (await voice()).stop(),
       release() {
         releaseGeneration++;

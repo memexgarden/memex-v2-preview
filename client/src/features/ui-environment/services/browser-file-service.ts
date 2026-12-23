@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 
 export interface BrowserFileServiceDeps {
@@ -10,49 +11,66 @@ export interface BrowserFileServiceDeps {
 export class BrowserFileService implements BrowserFileServiceInterface {
   constructor(private readonly deps: BrowserFileServiceDeps) {}
 
-  readBlobAsText(blob: Blob, signal?: AbortSignal): Promise<string> {
+  readBlobAsText(
+    blob: Blob,
+    signal?: AbortSignal,
+  ): Effect.Effect<string, unknown> {
     return this.read(signal, (reader) => reader.readAsText(blob));
   }
 
-  readBlobAsDataUrl(blob: Blob, signal?: AbortSignal): Promise<string> {
+  readBlobAsDataUrl(
+    blob: Blob,
+    signal?: AbortSignal,
+  ): Effect.Effect<string, unknown> {
     return this.read(signal, (reader) => reader.readAsDataURL(blob));
   }
 
   private read(
     signal: AbortSignal | undefined,
     start: (reader: FileReader) => void,
-  ): Promise<string> {
-    return new Promise((resolve, reject) => {
-      signal?.throwIfAborted();
-      const reader = this.deps.createFileReader();
-      const cleanup = () => {
-        signal?.removeEventListener("abort", cancel);
-        reader.onload = reader.onerror = reader.onabort = null;
-      };
-      const cancel = () => {
-        cleanup();
-        reader.abort();
-        reject(signal?.reason);
-      };
-      reader.onload = () => {
-        cleanup();
-        resolve(reader.result?.toString() ?? "");
-      };
-      reader.onerror = () => {
-        cleanup();
-        reject(reader.error);
-      };
-      reader.onabort = () => {
-        cleanup();
-        reject(new DOMException("File read was aborted.", "AbortError"));
-      };
-      signal?.addEventListener("abort", cancel, { once: true });
-      try {
-        start(reader);
-      } catch (error) {
-        cleanup();
-        reject(error);
-      }
+  ): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (signal?.aborted) return yield* Effect.fail(signal.reason);
+      const reader = yield* Effect.try({
+        try: () => this.deps.createFileReader(),
+        catch: (error) => error,
+      });
+      let pending = true;
+      let cancel: () => void;
+      return yield* Effect.callback<string, unknown>((resume) => {
+        cancel = () => resume(Effect.fail(signal?.reason));
+        reader.onload = () => {
+          pending = false;
+          resume(Effect.succeed(reader.result?.toString() ?? ""));
+        };
+        reader.onerror = () => {
+          pending = false;
+          resume(Effect.fail(reader.error));
+        };
+        reader.onabort = () => {
+          pending = false;
+          resume(
+            Effect.fail(
+              new DOMException("File read was aborted.", "AbortError"),
+            ),
+          );
+        };
+        signal?.addEventListener("abort", cancel, { once: true });
+        try {
+          start(reader);
+        } catch (error) {
+          pending = false;
+          resume(Effect.fail(error));
+        }
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            signal?.removeEventListener("abort", cancel);
+            reader.onload = reader.onerror = reader.onabort = null;
+            if (pending) reader.abort();
+          }),
+        ),
+      );
     });
   }
 

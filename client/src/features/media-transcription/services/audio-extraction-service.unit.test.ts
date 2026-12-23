@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
@@ -11,7 +12,7 @@ import {
 } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { AudioExtractionService } from "./audio-extraction-service";
 
-it("closes the decoder on cancellation before the platform returns audio", async () => {
+function setup() {
   const transport = new DirectRpcTransport();
   const permissions = new TestPermissionsService();
   const unregister = createRpcServer(transport, {
@@ -26,6 +27,20 @@ it("closes the decoder on cancellation before the platform returns audio", async
     bgModules: createRpcClient<BackgroundModuleRemoteInterfaces>(transport),
     logger: new MemoryLoggerService(),
   });
+  vi.stubGlobal("fetch", async () => new Response(new Blob()));
+  onTestFinished(() => {
+    unregister();
+    transport.destroy();
+    vi.unstubAllGlobals();
+  });
+  const owner = new AbortController();
+  const video = document.createElement("video");
+  video.src = "blob:" + document.URL;
+  return { service, video, owner };
+}
+
+it("closes the decoder on cancellation before the platform returns audio", async () => {
+  const { service, video, owner } = setup();
   const decoding = Promise.withResolvers<void>();
   const decoded = Promise.withResolvers<AudioBuffer>();
   const close = vi.fn(async () => {});
@@ -39,22 +54,76 @@ it("closes the decoder on cancellation before the platform returns audio", async
       }
     },
   );
-  vi.stubGlobal("fetch", async () => new Response(new Blob()));
-  onTestFinished(() => {
-    unregister();
-    transport.destroy();
-    vi.unstubAllGlobals();
-  });
-  const owner = new AbortController();
-  const video = document.createElement("video");
-  video.src = "blob:" + document.URL;
-  const audio = service.extractAudioFromVideo(video, { signal: owner.signal });
+  const read = service.extractAudioFromVideo(video, { signal: owner.signal });
+  const audio = Effect.runPromise(read);
+
   await decoding.promise;
   owner.abort();
+  await expect(audio).rejects.toBe(owner.signal.reason);
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce(), {
     timeout: 300,
   });
   decoded.reject(new DOMException("Aborted", "AbortError"));
-  await expect(audio).rejects.toBe(owner.signal.reason);
+
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("disconnects the render source when the owner stops waiting", async () => {
+  const { service, video, owner } = setup();
+  const rendering = Promise.withResolvers<void>();
+  const rendered = Promise.withResolvers<AudioBuffer>();
+  const disconnect = vi.fn();
+  const close = vi.fn(async () => {});
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      close = close;
+      async decodeAudioData() {
+        return { duration: video.duration };
+      }
+    },
+  );
+  vi.stubGlobal(
+    "OfflineAudioContext",
+    class {
+      createBufferSource() {
+        return { connect: vi.fn(), start: vi.fn(), disconnect };
+      }
+      startRendering() {
+        rendering.resolve();
+        return rendered.promise;
+      }
+    },
+  );
+  const read = service.extractAudioFromVideo(video);
+  const result = Effect.runPromiseExit(read, { signal: owner.signal });
+  await rendering.promise;
+  expect(close).toHaveBeenCalledOnce();
+  owner.abort();
+  expect((await result)._tag).toBe("Failure");
+  expect(disconnect).toHaveBeenCalledOnce();
+  rendered.reject(owner.signal.reason);
+  await Promise.resolve();
+  expect(disconnect).toHaveBeenCalledOnce();
+});
+
+it("preserves the decoder failure as the cause and closes once", async () => {
+  const { service, video } = setup();
+  const failure = new DOMException("Decoding failed", "EncodingError");
+  const close = vi.fn(async () => {});
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      close = close;
+      async decodeAudioData() {
+        throw failure;
+      }
+    },
+  );
+  const error = await Effect.runPromise(
+    Effect.flip(service.extractAudioFromVideo(video)),
+  );
+  expect(error).toBeInstanceOf(Error);
+  if (error instanceof Error) expect(error.cause).toBe(failure);
   expect(close).toHaveBeenCalledOnce();
 });

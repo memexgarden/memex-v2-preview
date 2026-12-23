@@ -111,32 +111,28 @@ export class EditorVoiceInputPlugin
         signal,
         deps: this.deps,
         task: () =>
-          Effect.tryPromise({
-            try: async () => {
-              await recordingResources.start({
-                signal,
-                sampleIntervalMs: VOICE_WAVEFORM_SAMPLE_INTERVAL_MS,
-                onSample: ({ amplitude, durationMs }) => {
-                  if (signal.aborted) return;
-                  this.setState({
-                    samples: [
-                      ...this.state.samples.slice(
-                        -(VOICE_WAVEFORM_MAX_SAMPLES - 1),
-                      ),
-                      amplitude,
-                    ],
-                    durationMs,
-                  });
-                },
-              });
-              if (signal.aborted) {
-                recordingResources.release();
-                return;
-              }
-              this.recordingResources = recordingResources;
-            },
-            catch: (error) => error,
-          }),
+          recordingResources
+            .start({
+              signal,
+              sampleIntervalMs: VOICE_WAVEFORM_SAMPLE_INTERVAL_MS,
+              onSample: ({ amplitude, durationMs }) => {
+                if (signal.aborted) return;
+                this.setState({
+                  samples: [
+                    ...this.state.samples.slice(
+                      -(VOICE_WAVEFORM_MAX_SAMPLES - 1),
+                    ),
+                    amplitude,
+                  ],
+                  durationMs,
+                });
+              },
+            })
+            .pipe(
+              Effect.map(() => {
+                this.recordingResources = recordingResources;
+              }),
+            ),
       });
       if (signal.aborted || outcome.kind === "interrupted") return;
       if (outcome.kind === "error") throw outcome.error;
@@ -204,16 +200,29 @@ export class EditorVoiceInputPlugin
         isExpanded: true,
         isDisabled: true,
       });
-      const audio = await resources.stop();
-      const result = await this.viewInputs.mediaTranscription.processVoiceInput(
-        {
-          userActionId,
-          modelSelection: this.viewInputs.modelSelection,
-          audioBase64: await blobToBase64(audio, this.viewInputs.browserFile),
-          mimeType: audio.type || "audio/webm",
-          cleanup,
-          selectedText,
-        },
+      // The accepted voice command must finish even if the editor closes.
+      const { browserFile, mediaTranscription, modelSelection } =
+        this.viewInputs;
+      const result = await Effect.runPromise(
+        Effect.gen(function* () {
+          const audio = yield* Effect.tryPromise({
+            try: () => resources.stop(),
+            catch: (error) => error,
+          });
+          const audioBase64 = yield* blobToBase64({ blob: audio, browserFile });
+          return yield* Effect.tryPromise({
+            try: () =>
+              mediaTranscription.processVoiceInput({
+                userActionId,
+                modelSelection,
+                audioBase64,
+                mimeType: audio.type || "audio/webm",
+                cleanup,
+                selectedText,
+              }),
+            catch: (error) => error,
+          });
+        }),
       );
       if (this.viewInputs.onTranscription != null) {
         this.viewInputs.onTranscription(

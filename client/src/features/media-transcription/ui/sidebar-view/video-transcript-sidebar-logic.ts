@@ -278,18 +278,14 @@ export class VideoTranscriptSidebarLogic extends Logic<
       });
       let audioBase64: string | null = null;
       if (audioUrl == null) {
-        const { audioBlob } = yield* Effect.tryPromise({
-          try: () =>
-            audioExtraction.extractAudioFromVideo(videoElement, { signal }),
-          catch: (error) => error,
-        });
-        audioBase64 = yield* Effect.tryPromise({
-          try: () =>
-            blobToBase64(audioBlob, {
-              readBlobAsDataUrl: (blob) =>
-                browserFile.readBlobAsDataUrl(blob, signal),
-            }),
-          catch: (error) => error,
+        const { audioBlob } = yield* audioExtraction.extractAudioFromVideo(
+          videoElement,
+          { signal },
+        );
+        audioBase64 = yield* blobToBase64({
+          blob: audioBlob,
+          browserFile,
+          signal,
         });
       }
 
