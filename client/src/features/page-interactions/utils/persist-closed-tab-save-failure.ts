@@ -12,6 +12,7 @@ export async function maybePersistClosedTabSaveFailure(
     url: string;
     error: unknown;
     failureFallbackSource?: FailedUrlInboxEntry["source"];
+    expectedUserId?: string;
   },
 ): Promise<void> {
   if (!params.failureFallbackSource) {
@@ -39,6 +40,7 @@ export async function maybePersistClosedTabSaveFailure(
       source: params.failureFallbackSource,
       failure_code: "initial-save-failed",
       failure_message: normalizeFailureMessage(params.error),
+      expectedUserId: params.expectedUserId,
     });
   } catch (fallbackError) {
     const reportedError =

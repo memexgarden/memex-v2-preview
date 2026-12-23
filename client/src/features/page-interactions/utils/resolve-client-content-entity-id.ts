@@ -24,6 +24,8 @@ export async function resolveClientContentEntityId(
     externalId: string;
     requestedId?: string;
     publicWebScope?: PublicWebScope;
+    /** The account of the save. The default is the current account. */
+    userId?: string;
   },
 ): Promise<string> {
   const { contentType, externalId, requestedId, publicWebScope } = params;
@@ -40,7 +42,8 @@ export async function resolveClientContentEntityId(
   }
 
   if (isDeterministicUserOwnedContentType(contentType)) {
-    const userId = (await deps.services.auth.getCurrentUser())?.uid;
+    const userId =
+      params.userId ?? (await deps.services.auth.getCurrentUser())?.uid;
     if (!userId) {
       throw new Error("User ID is required");
     }

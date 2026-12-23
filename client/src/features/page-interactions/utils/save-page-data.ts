@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   ContentEntity,
   PageEntity,
@@ -12,11 +14,45 @@ import {
 } from "./resolve-client-content-entity-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 
-export async function savePageData(
+/** Saves a page with the session of `userId`, the account that saves it. */
+export function savePageData(
   ctx: OperationContext,
   content: ContentEntity & { url: string },
-  options: { skipFetchHydration?: boolean } = {},
-): Promise<SavedContentEntityWithJob> {
+  options: { userId: string; skipFetchHydration?: boolean },
+): Effect.Effect<SavedContentEntityWithJob, unknown> {
+  const { auth, cloudFunctions } = ctx.deps.services;
+  return Effect.gen(function* () {
+    const pageData = yield* Effect.tryPromise({
+      try: () => buildPageSaveData(ctx, content, options.userId),
+      catch: (error) => error,
+    });
+    const accessToken = yield* readAccountAccessToken(auth, options.userId);
+    const result = yield* Effect.tryPromise({
+      try: () =>
+        cloudFunctions.callFunction(
+          "save-content-entity",
+          {
+            data: pageData as ContentEntity,
+            ...(options.skipFetchHydration && {
+              skipFetchHydration: true,
+            }),
+          },
+          { accessToken },
+        ),
+      catch: (error) => error,
+    });
+    return yield* Effect.try({
+      try: () => normalizeSaveContentOutputForClient(result),
+      catch: (error) => error,
+    });
+  });
+}
+
+async function buildPageSaveData(
+  ctx: OperationContext,
+  content: ContentEntity & { url: string },
+  userId: string,
+) {
   const pageLikeContent = content as Partial<PageEntity | SubstackPostEntity>;
   const pageData = {
     title: pageLikeContent.title ?? "",
@@ -53,17 +89,8 @@ export async function savePageData(
           externalId: pageData.external_id,
           requestedId: pageData.id,
           publicWebScope: pageData.public_web_scope,
+          userId,
         })
       : ensureContentEntityUuid(pageData.id);
-
-  const result = await ctx.deps.services.cloudFunctions.callFunction(
-    "save-content-entity",
-    {
-      data: pageData as ContentEntity,
-      ...(options.skipFetchHydration && {
-        skipFetchHydration: true,
-      }),
-    },
-  );
-  return normalizeSaveContentOutputForClient(result);
+  return pageData;
 }
