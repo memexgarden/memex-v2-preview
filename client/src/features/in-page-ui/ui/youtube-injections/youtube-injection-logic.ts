@@ -61,7 +61,7 @@ export class YouTubeInjectionLogic extends Logic<
       this.stopIfRuntimeContextInvalidated(),
     findPlayerIfDisconnected: () => {
       if (!this.session.isPlayerConnected()) {
-        void this.session.findVideoPlayer(this.initGeneration);
+        this.session.findVideoPlayer(this.initGeneration);
       }
     },
   });
@@ -108,7 +108,7 @@ export class YouTubeInjectionLogic extends Logic<
     onPageChange: (generation) => {
       this.checkMountPoints();
       if (!this.session.isPlayerConnected()) {
-        void this.session.findVideoPlayer(generation);
+        this.session.findVideoPlayer(generation);
       }
     },
   });
@@ -228,7 +228,7 @@ export class YouTubeInjectionLogic extends Logic<
     }
     this.checkMountPoints();
 
-    void this.session.findVideoPlayerWithRetry(generation);
+    this.session.startPlayerSearch(generation);
   }
 
   private resetVideoSession() {

@@ -1,16 +1,51 @@
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
-import type { NotesListProps, NotesListState } from "./logic-types";
+import type {
+  NotesListProps,
+  NotesListState,
+  NotesAccess,
+} from "./logic-types";
 import {
   getSourceSelectionFromContext,
   hasSourceContextChanged,
 } from "./source-selection";
 import type { NotesListSourceContext, NotesSourceSelection } from "../types";
 
+export function notesAccess({
+  contentEntityId,
+  currentUserId,
+  hasAuthSession,
+  cachedPublicToken,
+  sourceContext,
+}: NotesAccess): NotesAccess {
+  return {
+    contentEntityId,
+    currentUserId,
+    hasAuthSession,
+    cachedPublicToken,
+    sourceContext,
+  };
+}
+
+export function hasNotesAccessChanged(
+  previous: NotesAccess,
+  current: NotesAccess,
+) {
+  return (
+    previous.currentUserId !== current.currentUserId ||
+    previous.hasAuthSession !== current.hasAuthSession ||
+    previous.cachedPublicToken !== current.cachedPublicToken ||
+    previous.sourceContext?.publicToken !==
+      current.sourceContext?.publicToken ||
+    previous.sourceContext?.publicNoteId !== current.sourceContext?.publicNoteId
+  );
+}
+
 /** The state of a notes list before its first load. */
 export function getInitialNotesListState(
   props: NotesListProps,
 ): NotesListState {
   return {
+    loadedAccess: null,
     lastFocusedId: null,
     shouldResetNewNoteEditor: false,
     editModes: {},
@@ -50,6 +85,7 @@ export function shouldReloadNotesForInputs(
   previous: NotesListProps,
   current: NotesListProps,
 ): boolean {
+  if (hasNotesAccessChanged(previous, current)) return true;
   if (previous.contentEntityId !== current.contentEntityId) {
     return true;
   }

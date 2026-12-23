@@ -1,4 +1,8 @@
-import { expect, it, onTestFinished } from "vitest";
+import type {
+  DeleteSharedViewLinkInput,
+  DeleteSharedViewLinkOutput,
+} from "@app/common/features/views/types";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { ViewsRouteLogic } from "./views-route-logic";
 
@@ -7,6 +11,29 @@ const scope = {
   expression: { type: "library" as const },
   defaults: { sortBy: "date-desc" as const },
 };
+
+/** The server function that removes a link, with its real Logic and storage. */
+async function loadLinkRemoval(db: object, userId: string) {
+  const server = "../../../../../server/src/features";
+  const { deleteSharedViewLink } = await vi.importActual<{
+    deleteSharedViewLink(
+      input: DeleteSharedViewLinkInput,
+      deps: object,
+    ): Promise<DeleteSharedViewLinkOutput>;
+  }>(`${server}/views/handlers/index.ts`);
+  const { ViewsLogic } = await vi.importActual<{
+    ViewsLogic: new (deps: object) => object;
+  }>(`${server}/views/logic/views-logic.ts`);
+  const { SharingStorage } = await vi.importActual<{
+    SharingStorage: new (deps: object) => object;
+  }>(`${server}/sharing/storage/sharing-storage.ts`);
+  const viewsWorkflow = new ViewsLogic({
+    db,
+    storage: { sharing: new SharingStorage({ db }) },
+  });
+  return (input: DeleteSharedViewLinkInput) =>
+    deleteSharedViewLink(input, { viewsWorkflow, userId });
+}
 
 /** The views page with the real background modules, storage and database. */
 async function setupViewsPage(options?: { savedTitle?: string }) {
@@ -106,7 +133,7 @@ it("stores a submitted access change and renews the cache after the page closes"
 });
 
 it("renews the cached links when a link removal ends after the page closes", async () => {
-  const { logic, sql, cloud, firstUser, globalLogic, confirm } =
+  const { logic, serverDb, sql, cloud, firstUser, globalLogic, confirm } =
     await setupViewsPage({ savedTitle: "Linked" });
   const view = logic.state.views[0]!;
   await sql.query(
@@ -117,20 +144,27 @@ it("renews the cached links when a link removal ends after the page closes", asy
   const link = logic.getSharingLinks(logic.state.views[0]!)[0]!;
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  cloud.setMockResponse("delete-shared-view-link", async () => {
-    await sql.query("delete from public.shared_resources where id = $1", [
-      link.sharedResourceId,
-    ]);
-    reached.resolve();
-    await release.promise;
-    return { success: true };
-  });
+  const removeLink = await loadLinkRemoval(serverDb, firstUser.id);
+  cloud.setMockResponse(
+    "delete-shared-view-link",
+    async (input: DeleteSharedViewLinkInput) => {
+      const answer = await removeLink(input);
+      reached.resolve();
+      await release.promise;
+      return answer;
+    },
+  );
   const removal = logic.deleteSharedViewLink(link);
   await confirm();
   await reached.promise;
   await logic.cleanup();
   release.resolve();
   await removal;
+  const { rows } = await sql.query(
+    "select id from public.shared_resources where view_id = $1",
+    [view.id],
+  );
+  expect(rows).toEqual([]);
   const [cached] = globalLogic.plugins.views.state.views;
   expect(cached?.title).toBe("Linked");
   expect(cached?.sharing?.links ?? []).toEqual([]);
