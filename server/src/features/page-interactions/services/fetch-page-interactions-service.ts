@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { WebFetchFailedError, type FetchedPublicUrlContent } from "../types";
 import { parseFirecrawlResponse } from "../utils/firecrawl-response";
@@ -37,26 +37,18 @@ async function waitBeforeWebFetchRetry(attempt: number): Promise<void> {
 const FIRECRAWL_MAX_ATTEMPTS = 5;
 const FIRECRAWL_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-let activeFirecrawlScrapes = 0;
-const firecrawlScrapeWaiters: Array<() => void> = [];
+// All service instances of the process share one Firecrawl account.
+let firecrawlScrapeSlots:
+  { maxConcurrency: number; semaphore: Semaphore.Semaphore } | undefined;
 
-async function acquireFirecrawlScrapeSlot(
-  maxConcurrency: number,
-): Promise<() => void> {
-  if (activeFirecrawlScrapes >= maxConcurrency) {
-    await new Promise<void>((resolve) => {
-      firecrawlScrapeWaiters.push(resolve);
-    });
+function getFirecrawlScrapeSlots(maxConcurrency: number): Semaphore.Semaphore {
+  if (firecrawlScrapeSlots?.maxConcurrency !== maxConcurrency) {
+    firecrawlScrapeSlots = {
+      maxConcurrency,
+      semaphore: Semaphore.makeUnsafe(maxConcurrency),
+    };
   }
-  activeFirecrawlScrapes += 1;
-
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    activeFirecrawlScrapes -= 1;
-    firecrawlScrapeWaiters.shift()?.();
-  };
+  return firecrawlScrapeSlots.semaphore;
 }
 
 function retryDelayMs(response: Response, attempt: number): number {
@@ -81,10 +73,6 @@ async function discardResponseBody(response: Response): Promise<void> {
   } catch {
     // The retry/failure path below owns reporting the Firecrawl response.
   }
-}
-
-async function wait(delayMs: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 import type { PageInteractionsServiceInterface } from "./types";
@@ -291,50 +279,11 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
     }
 
     try {
-      let response: Response | null = null;
-      const releaseFirecrawlScrapeSlot =
-        await acquireFirecrawlScrapeSlot(maxConcurrency);
-      try {
-        for (let attempt = 0; attempt < FIRECRAWL_MAX_ATTEMPTS; attempt += 1) {
-          response = await this.fetchFirecrawlScrape({
-            url,
-            apiKey,
-            baseUrl,
-            timeoutMs: FIRECRAWL_SCRAPE_TIMEOUT_MS,
-            ...options,
-          });
-          if (
-            response.ok ||
-            !FIRECRAWL_RETRYABLE_STATUSES.has(response.status) ||
-            attempt === FIRECRAWL_MAX_ATTEMPTS - 1
-          ) {
-            break;
-          }
-          const delayMs = retryDelayMs(response, attempt);
-          this.deps.logger.warn(
-            "[page-interactions] retrying Firecrawl scrape after retryable response",
-            {
-              url,
-              status: response.status,
-              attempt: attempt + 1,
-              maxAttempts: FIRECRAWL_MAX_ATTEMPTS,
-              delayMs,
-            },
-          );
-          await discardResponseBody(response);
-          await wait(delayMs);
-        }
-      } finally {
-        releaseFirecrawlScrapeSlot();
-      }
-      if (!response) {
-        throw new WebFetchFailedError(
-          "Firecrawl returned no response",
-          undefined,
-          "provider",
-          { reasonCode: "provider_failed" },
-        );
-      }
+      const response = await runBoundaryEffect(
+        getFirecrawlScrapeSlots(maxConcurrency).withPermit(
+          this.scrapeWithRetries({ url, apiKey, baseUrl, ...options }),
+        ),
+      );
       if (!response.ok) {
         await discardResponseBody(response);
         throw new WebFetchFailedError(
@@ -357,6 +306,47 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
         { reasonCode: "provider_failed" },
       );
     }
+  }
+
+  private scrapeWithRetries(params: {
+    url: string;
+    apiKey: string;
+    baseUrl: string;
+    waitForMs?: number;
+    maxAgeMs?: number;
+  }): Effect.Effect<Response, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      for (let attempt = 0; ; attempt += 1) {
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            this.fetchFirecrawlScrape({
+              ...params,
+              timeoutMs: FIRECRAWL_SCRAPE_TIMEOUT_MS,
+            }),
+          catch: (error) => error,
+        });
+        if (
+          response.ok ||
+          !FIRECRAWL_RETRYABLE_STATUSES.has(response.status) ||
+          attempt === FIRECRAWL_MAX_ATTEMPTS - 1
+        ) {
+          return response;
+        }
+        const delayMs = retryDelayMs(response, attempt);
+        this.deps.logger.warn(
+          "[page-interactions] retrying Firecrawl scrape after retryable response",
+          {
+            url: params.url,
+            status: response.status,
+            attempt: attempt + 1,
+            maxAttempts: FIRECRAWL_MAX_ATTEMPTS,
+            delayMs,
+          },
+        );
+        yield* Effect.promise(() => discardResponseBody(response));
+        yield* Effect.sleep(delayMs);
+      }
+    });
   }
 
   private async fetchFirecrawlScrape(params: {

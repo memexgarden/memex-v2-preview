@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { backendLogger } from "../../core/live/backend-logger";
 import { FetchPageInteractionsService } from "./fetch-page-interactions-service";
 
@@ -19,4 +19,91 @@ it("reports an outbound header timeout as a PDF gateway timeout", async () => {
       maxResponseBytes: 1024,
     }),
   ).rejects.toMatchObject({ status: 504 });
+});
+
+it("keeps the Firecrawl limit when a scrape starts as a place becomes free", async () => {
+  let running = 0;
+  let mostRunning = 0;
+  const started: Array<() => void> = [];
+  const service = new FetchPageInteractionsService({
+    fetch: () => {
+      running += 1;
+      mostRunning = Math.max(mostRunning, running);
+      return new Promise<Response>((resolve) => {
+        started.push(() => {
+          running -= 1;
+          resolve(new Response(null, { status: 400 }));
+        });
+      });
+    },
+    logger: backendLogger,
+    firecrawl: { apiKey: "key", baseUrl: "https://f.test", maxConcurrency: 1 },
+    fetchOutboundResponse: async () => new Response(),
+  });
+  const scrapes: Promise<unknown>[] = [];
+  const scrape = () => {
+    scrapes.push(
+      service
+        .fetchFirecrawlWebContent("https://example.com/")
+        .catch((error: unknown) => error),
+    );
+  };
+
+  scrape();
+  scrape();
+  await vi.waitFor(() => expect(started).toHaveLength(1));
+  started[0]!();
+  for (let step = 0; step < 30; step += 1) {
+    await Promise.resolve();
+    scrape();
+  }
+  for (let next = 1; next < scrapes.length; next += 1) {
+    await vi.waitFor(() => expect(started.length).toBeGreaterThan(next), {
+      interval: 1,
+    });
+    started[next]!();
+  }
+  await Promise.all(scrapes);
+
+  expect(mostRunning).toBe(1);
+});
+
+it("holds a Firecrawl place during the wait that the provider asks for", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const statuses = [429, 400, 400];
+    const calls: number[] = [];
+    const service = new FetchPageInteractionsService({
+      fetch: async () => {
+        const status = statuses[calls.length]!;
+        calls.push(status);
+        return new Response(null, { status, headers: { "retry-after": "7" } });
+      },
+      logger: { ...backendLogger, warn: () => undefined },
+      firecrawl: {
+        apiKey: "key",
+        baseUrl: "https://f.test",
+        maxConcurrency: 1,
+      },
+      fetchOutboundResponse: async () => new Response(),
+    });
+    const scrape = () =>
+      service
+        .fetchFirecrawlWebContent("https://example.com/")
+        .catch((error: { status?: number }) => error.status);
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    const first = scrape();
+    const second = scrape();
+    await settle();
+    vi.advanceTimersByTime(6_999);
+    await settle();
+    expect(calls).toEqual([429]);
+    vi.advanceTimersByTime(1);
+
+    expect(await Promise.all([first, second])).toEqual([400, 400]);
+    expect(calls).toEqual([429, 400, 400]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
