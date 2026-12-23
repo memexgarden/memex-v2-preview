@@ -189,10 +189,18 @@ async function setupSharedBackground(options?: {
     services,
     storage,
   });
+  // A page save starts the onboarding module and does not wait for it.
+  const onboardingSaves: Promise<unknown>[] = [];
+  const { trackContentSaved } = modules.onboarding;
+  modules.onboarding.trackContentSaved = (params) => {
+    const save = trackContentSaved.call(modules.onboarding, params);
+    onboardingSaves.push(save);
+    return save;
+  };
   onTestFinished(async () => {
-    await modules.settings.cleanup();
     await modules.pageInteractions.cleanup();
-    await modules.auth.cleanup();
+    await Promise.allSettled(onboardingSaves);
+    await Promise.all(Object.values(modules).map((module) => module.cleanup()));
     transport.destroy();
   });
   const entitlements = options?.entitlements
@@ -221,6 +229,7 @@ async function setupSharedBackground(options?: {
     services,
     storage,
     db,
+    webExtAPIs,
     sql: connection.driver,
   };
 }
