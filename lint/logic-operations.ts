@@ -40,8 +40,9 @@ interface Parameter extends AstNode {
 }
 
 /**
- * What an expression is: a dependency object, one of the members below, a
- * thing `outside` the Logic, or a `callback` that leaves it.
+ * What an expression is: a context or one of its members, a `dependency` from
+ * `deps` (eligible for the uninterruptible command exemption), an `input` from
+ * `inputs` or `getInputs()`, or a `callback` that leaves the Logic.
  */
 type Kind =
   | "context"
