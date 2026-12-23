@@ -1,4 +1,6 @@
 import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
+import { Effect, Exit } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { parseTwitterProfilePayload } from "../utils/parse-twitter-profile-payload";
 import {
   normalizeTwttrApiTweetPayload,
@@ -14,6 +16,7 @@ import type {
 
 const RATE_LIMIT_RETRY_DELAY_MS = 2_000;
 const RATE_LIMIT_MAX_ATTEMPTS = 2;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const TWITTER_RAPID_API_HOST = "twttrapi.p.rapidapi.com";
 // Public application identifier used by X's unauthenticated web player.
 const X_GUEST_BEARER_TOKEN =
@@ -34,305 +37,478 @@ export class TwitterService implements TwitterServiceInterface {
     },
   ) {}
 
-  private getRapidApiKey(): string {
-    const apiKey = this.deps.rapidApiKey?.trim();
-    if (!apiKey) {
-      throw new Error("RAPIDAPI_KEY is required for RapidAPI X acquisition");
-    }
-    return apiKey;
+  private getRapidApiKeyEffect(): Effect.Effect<string, Error> {
+    return Effect.suspend(() => {
+      const apiKey = this.deps.rapidApiKey?.trim();
+      if (!apiKey) {
+        return Effect.fail(
+          new Error("RAPIDAPI_KEY is required for RapidAPI X acquisition"),
+        );
+      }
+      return Effect.succeed(apiKey);
+    });
   }
 
-  private createRequestAbortController(): {
-    signal: AbortSignal;
-    cleanup: () => void;
-    timeoutMs: number;
-  } {
-    const controller = new AbortController();
-    const timeoutMs = this.deps.requestTimeoutMs ?? 15_000;
-    const timeoutHandle = setTimeout(() => {
-      controller.abort(
-        new Error(`Twitter API request timed out after ${timeoutMs}ms`),
-      );
-    }, timeoutMs);
-
-    return {
-      signal: controller.signal,
-      cleanup: () => clearTimeout(timeoutHandle),
-      timeoutMs,
-    };
+  private withRequestTimeoutEffect<A>(
+    timeoutErrorMessage: (timeoutMs: number) => string,
+    run: (signal: AbortSignal) => Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, unknown> {
+    const timeoutMs = this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const controller = new AbortController();
+        let timedOut = false;
+        const timeoutHandle = setTimeout(() => {
+          timedOut = true;
+          controller.abort(new Error(timeoutErrorMessage(timeoutMs)));
+        }, timeoutMs);
+        return {
+          controller,
+          isTimedOut: () => timedOut,
+          cleanup: () => clearTimeout(timeoutHandle),
+        };
+      }),
+      (request) =>
+        run(request.controller.signal).pipe(
+          Effect.mapError((error) =>
+            request.isTimedOut()
+              ? new Error(timeoutErrorMessage(timeoutMs))
+              : error,
+          ),
+        ),
+      (request, exit) =>
+        Effect.sync(() => {
+          request.cleanup();
+          if (Exit.isFailure(exit) && !request.controller.signal.aborted) {
+            request.controller.abort(
+              new DOMException("Twitter API request aborted", "AbortError"),
+            );
+          }
+        }),
+    );
   }
 
-  private async fetchTextWithRateLimitRetry(params: {
+  private fetchTextWithRateLimitRetryEffect(params: {
     url: string;
     options: Omit<RequestInit, "signal">;
     timeoutErrorMessage: (timeoutMs: number) => string;
-  }): Promise<{ response: Response; responseText: string }> {
-    for (let attempt = 1; attempt <= RATE_LIMIT_MAX_ATTEMPTS; attempt++) {
-      const requestAbortController = this.createRequestAbortController();
-      try {
-        const response = await fetch(params.url, {
-          ...params.options,
-          signal: requestAbortController.signal,
-        });
-        const responseText = await response.text();
-        if (response.status === 429 && attempt < RATE_LIMIT_MAX_ATTEMPTS) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, RATE_LIMIT_RETRY_DELAY_MS),
-          );
+  }): Effect.Effect<{ response: Response; responseText: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      for (let attempt = 1; attempt <= RATE_LIMIT_MAX_ATTEMPTS; attempt++) {
+        // Each attempt releases its timeout handle before waiting for retry backoff.
+        const result = yield* this.withRequestTimeoutEffect(
+          params.timeoutErrorMessage,
+          (signal) =>
+            Effect.gen(function* () {
+              const response = yield* Effect.tryPromise({
+                try: () =>
+                  fetch(params.url, {
+                    ...params.options,
+                    signal,
+                  }),
+                catch: (error) => error,
+              });
+              const responseText = yield* Effect.tryPromise({
+                try: () => response.text(),
+                catch: (error) => error,
+              });
+              return { response, responseText };
+            }),
+        );
+        if (
+          result.response.status === 429 &&
+          attempt < RATE_LIMIT_MAX_ATTEMPTS
+        ) {
+          yield* Effect.sleep(RATE_LIMIT_RETRY_DELAY_MS);
           continue;
         }
-        return { response, responseText };
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new Error(
-            params.timeoutErrorMessage(requestAbortController.timeoutMs),
-          );
-        }
-        throw error;
-      } finally {
-        requestAbortController.cleanup();
+        return result;
       }
-    }
-    throw new Error("Twitter RapidAPI request retry loop exhausted");
-  }
-
-  async fetchRemoteImageAsset(
-    sourceUrl: string,
-  ): Promise<TwitterRemoteImageAsset> {
-    const response = await fetch(sourceUrl, {
-      headers: TWITTER_IMAGE_FETCH_HEADERS,
+      return yield* Effect.fail(
+        new Error("Twitter RapidAPI request retry loop exhausted"),
+      );
     });
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch remote Twitter image asset (status ${response.status})`,
-      );
-    }
-
-    return {
-      bytes: new Uint8Array(await response.arrayBuffer()),
-      contentType:
-        response.headers.get("content-type")?.split(";")[0]?.trim() ||
-        "application/octet-stream",
-    };
   }
 
-  async fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast> {
-    const request = async (
-      path: string,
-      guestToken?: string,
-    ): Promise<Record<string, unknown>> => {
-      const { response, responseText } = await this.fetchTextWithRateLimitRetry(
-        {
-          url: `https://api.x.com/1.1/${path}`,
-          options: {
-            method: guestToken ? "GET" : "POST",
-            headers: {
-              Authorization: `Bearer ${X_GUEST_BEARER_TOKEN}`,
-              "User-Agent": X_BROWSER_USER_AGENT,
-              ...(guestToken ? { "x-guest-token": guestToken } : {}),
-            },
-          },
-          timeoutErrorMessage: (timeoutMs) =>
-            `X broadcast request timed out after ${timeoutMs}ms`,
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch X broadcast ${broadcastId} (status ${response.status})`,
+  fetchRemoteImageAssetEffect(
+    sourceUrl: string,
+  ): Effect.Effect<TwitterRemoteImageAsset, unknown> {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => new AbortController()),
+      (controller) =>
+        Effect.gen(function* () {
+          const response = yield* Effect.tryPromise({
+            try: () =>
+              fetch(sourceUrl, {
+                headers: TWITTER_IMAGE_FETCH_HEADERS,
+                signal: controller.signal,
+              }),
+            catch: (error) => error,
+          });
+          if (!response.ok) {
+            yield* Effect.tryPromise({
+              try: () => response.body?.cancel() ?? Promise.resolve(),
+              catch: () => undefined,
+            }).pipe(Effect.ignore);
+            return yield* Effect.fail(
+              new Error(
+                `Failed to fetch remote Twitter image asset (status ${response.status})`,
+              ),
+            );
+          }
+
+          const buffer = yield* Effect.tryPromise({
+            try: () => response.arrayBuffer(),
+            catch: (error) => error,
+          });
+          return {
+            bytes: new Uint8Array(buffer),
+            contentType:
+              response.headers.get("content-type")?.split(";")[0]?.trim() ||
+              "application/octet-stream",
+          };
+        }),
+      (controller, exit) =>
+        Exit.isFailure(exit)
+          ? Effect.sync(() => {
+              if (!controller.signal.aborted) {
+                controller.abort(
+                  new DOMException(
+                    "Twitter image request aborted",
+                    "AbortError",
+                  ),
+                );
+              }
+            })
+          : Effect.void,
+    );
+  }
+
+  fetchRemoteImageAsset(sourceUrl: string): Promise<TwitterRemoteImageAsset> {
+    return runBoundaryEffect(this.fetchRemoteImageAssetEffect(sourceUrl));
+  }
+
+  fetchBroadcastEffect(
+    broadcastId: string,
+  ): Effect.Effect<TwitterBroadcast, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const request = (
+        path: string,
+        guestToken?: string,
+      ): Effect.Effect<Record<string, unknown>, unknown> =>
+        Effect.gen({ self: this }, function* () {
+          const { response, responseText } =
+            yield* this.fetchTextWithRateLimitRetryEffect({
+              url: `https://api.x.com/1.1/${path}`,
+              options: {
+                method: guestToken ? "GET" : "POST",
+                headers: {
+                  Authorization: `Bearer ${X_GUEST_BEARER_TOKEN}`,
+                  "User-Agent": X_BROWSER_USER_AGENT,
+                  ...(guestToken ? { "x-guest-token": guestToken } : {}),
+                },
+              },
+              timeoutErrorMessage: (timeoutMs) =>
+                `X broadcast request timed out after ${timeoutMs}ms`,
+            });
+          if (!response.ok) {
+            return yield* Effect.fail(
+              new Error(
+                `Failed to fetch X broadcast ${broadcastId} (status ${response.status})`,
+              ),
+            );
+          }
+          return yield* Effect.try({
+            try: () => JSON.parse(responseText) as Record<string, unknown>,
+            catch: (error) => error,
+          });
+        });
+
+      const guest = yield* request("guest/activate.json");
+      if (typeof guest.guest_token !== "string" || !guest.guest_token) {
+        return yield* Effect.fail(
+          new Error("X did not return a broadcast guest token"),
         );
       }
-      return JSON.parse(responseText);
-    };
-
-    const guest = await request("guest/activate.json");
-    if (typeof guest.guest_token !== "string" || !guest.guest_token) {
-      throw new Error("X did not return a broadcast guest token");
-    }
-    const payload = await request(
-      `broadcasts/show.json?ids=${encodeURIComponent(broadcastId)}`,
-      guest.guest_token,
-    );
-    const broadcasts = payload.broadcasts as
-      Record<string, Record<string, unknown>> | undefined;
-    const broadcast = broadcasts?.[broadcastId];
-    if (!broadcast || typeof broadcast.media_key !== "string") {
-      throw new Error(`X broadcast ${broadcastId} is unavailable`);
-    }
-    const stream = await request(
-      `live_video_stream/status/${encodeURIComponent(broadcast.media_key)}`,
-      guest.guest_token,
-    );
-    const source = stream.source as Record<string, unknown> | undefined;
-    const playbackUrl = source?.noRedirectPlaybackUrl ?? source?.location;
-    if (typeof playbackUrl !== "string" || !playbackUrl) {
-      throw new Error(`X broadcast ${broadcastId} has no playback URL`);
-    }
-    const startMs = Number(broadcast.start_ms);
-    const endMs = Number(broadcast.end_ms);
-    return {
-      state: typeof broadcast.state === "string" ? broadcast.state : "",
-      availableForReplay: broadcast.available_for_replay === true,
-      playbackUrl,
-      ...(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
-        ? { duration: (endMs - startMs) / 1000 }
-        : {}),
-    };
+      const payload = yield* request(
+        `broadcasts/show.json?ids=${encodeURIComponent(broadcastId)}`,
+        guest.guest_token,
+      );
+      const broadcasts = payload.broadcasts as
+        Record<string, Record<string, unknown>> | undefined;
+      const broadcast = broadcasts?.[broadcastId];
+      if (!broadcast || typeof broadcast.media_key !== "string") {
+        return yield* Effect.fail(
+          new Error(`X broadcast ${broadcastId} is unavailable`),
+        );
+      }
+      const stream = yield* request(
+        `live_video_stream/status/${encodeURIComponent(broadcast.media_key)}`,
+        guest.guest_token,
+      );
+      const source = stream.source as Record<string, unknown> | undefined;
+      const playbackUrl = source?.noRedirectPlaybackUrl ?? source?.location;
+      if (typeof playbackUrl !== "string" || !playbackUrl) {
+        return yield* Effect.fail(
+          new Error(`X broadcast ${broadcastId} has no playback URL`),
+        );
+      }
+      const startMs = Number(broadcast.start_ms);
+      const endMs = Number(broadcast.end_ms);
+      return {
+        state: typeof broadcast.state === "string" ? broadcast.state : "",
+        availableForReplay: broadcast.available_for_replay === true,
+        playbackUrl,
+        ...(Number.isFinite(startMs) &&
+        Number.isFinite(endMs) &&
+        endMs > startMs
+          ? { duration: (endMs - startMs) / 1000 }
+          : {}),
+      };
+    });
   }
 
-  async fetchTweet(
+  fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast> {
+    return runBoundaryEffect(this.fetchBroadcastEffect(broadcastId));
+  }
+
+  fetchTweetEffect(
+    tweetId: string,
+    params?: {
+      bearerToken?: string;
+      provider?: SaveContentProvider;
+    },
+  ): Effect.Effect<unknown, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (params?.provider === "rapidapi") {
+        const apiKey = yield* this.getRapidApiKeyEffect();
+        const url = `https://${TWITTER_RAPID_API_HOST}/get-tweet?tweet_id=${encodeURIComponent(
+          tweetId,
+        )}`;
+        const { response, responseText } =
+          yield* this.fetchTextWithRateLimitRetryEffect({
+            url,
+            options: {
+              method: "GET",
+              headers: {
+                "x-rapidapi-key": apiKey,
+                "x-rapidapi-host": TWITTER_RAPID_API_HOST,
+                "Content-Type": "application/json",
+              },
+            },
+            timeoutErrorMessage: (timeoutMs) =>
+              `Twitter RapidAPI fetchTweet request timed out after ${timeoutMs}ms`,
+          });
+        if (!response.ok) {
+          return yield* Effect.fail(
+            new Error(
+              `RapidAPI failed to fetch X post (status ${response.status}): ${responseText}`,
+            ),
+          );
+        }
+        return yield* Effect.try({
+          try: () => normalizeTwttrApiTweetPayload(JSON.parse(responseText)),
+          catch: (error) => error,
+        });
+      }
+      return yield* Effect.fail(
+        new Error(
+          `Twitter post acquisition for ${tweetId} must be supplied by the configured social-provider adapter`,
+        ),
+      );
+    });
+  }
+
+  fetchTweet(
     tweetId: string,
     params?: {
       bearerToken?: string;
       provider?: SaveContentProvider;
     },
   ): Promise<unknown> {
-    if (params?.provider === "rapidapi") {
-      const url = `https://${TWITTER_RAPID_API_HOST}/get-tweet?tweet_id=${encodeURIComponent(
-        tweetId,
-      )}`;
-      const { response, responseText } = await this.fetchTextWithRateLimitRetry(
-        {
-          url,
-          options: {
-            method: "GET",
-            headers: {
-              "x-rapidapi-key": this.getRapidApiKey(),
-              "x-rapidapi-host": TWITTER_RAPID_API_HOST,
-              "Content-Type": "application/json",
-            },
-          },
-          timeoutErrorMessage: (timeoutMs) =>
-            `Twitter RapidAPI fetchTweet request timed out after ${timeoutMs}ms`,
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          `RapidAPI failed to fetch X post (status ${response.status}): ${responseText}`,
-        );
-      }
-      return normalizeTwttrApiTweetPayload(JSON.parse(responseText));
-    }
-    throw new Error(
-      `Twitter post acquisition for ${tweetId} must be supplied by the configured social-provider adapter`,
-    );
+    return runBoundaryEffect(this.fetchTweetEffect(tweetId, params));
   }
 
-  async fetchUserProfileByUsername(
+  fetchUserProfileByUsernameEffect(
+    username: string,
+    params?: { provider?: SaveContentProvider },
+  ): Effect.Effect<unknown, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (params?.provider === "rapidapi") {
+        const apiKey = yield* this.getRapidApiKeyEffect();
+        const url = `https://${TWITTER_RAPID_API_HOST}/get-user?username=${encodeURIComponent(
+          username,
+        )}`;
+        const { response, responseText } =
+          yield* this.fetchTextWithRateLimitRetryEffect({
+            url,
+            options: {
+              method: "GET",
+              headers: {
+                "x-rapidapi-key": apiKey,
+                "x-rapidapi-host": TWITTER_RAPID_API_HOST,
+                "Content-Type": "application/json",
+              },
+            },
+            timeoutErrorMessage: (timeoutMs) =>
+              `Twitter RapidAPI profile request timed out after ${timeoutMs}ms`,
+          });
+        if (!response.ok) {
+          return yield* Effect.fail(
+            new Error(
+              `RapidAPI failed to fetch X profile (status ${response.status}): ${responseText}`,
+            ),
+          );
+        }
+        return yield* Effect.try({
+          try: () => normalizeTwttrApiUserPayload(JSON.parse(responseText)),
+          catch: (error) => error,
+        });
+      }
+      return yield* Effect.fail(
+        new Error(
+          `Twitter profile acquisition for ${username} must be supplied by the configured social-provider adapter`,
+        ),
+      );
+    });
+  }
+
+  fetchUserProfileByUsername(
     username: string,
     params?: { provider?: SaveContentProvider },
   ): Promise<unknown> {
-    if (params?.provider === "rapidapi") {
-      const url = `https://${TWITTER_RAPID_API_HOST}/get-user?username=${encodeURIComponent(
-        username,
-      )}`;
-      const { response, responseText } = await this.fetchTextWithRateLimitRetry(
-        {
-          url,
-          options: {
-            method: "GET",
-            headers: {
-              "x-rapidapi-key": this.getRapidApiKey(),
-              "x-rapidapi-host": TWITTER_RAPID_API_HOST,
-              "Content-Type": "application/json",
-            },
-          },
-          timeoutErrorMessage: (timeoutMs) =>
-            `Twitter RapidAPI profile request timed out after ${timeoutMs}ms`,
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          `RapidAPI failed to fetch X profile (status ${response.status}): ${responseText}`,
-        );
-      }
-      return normalizeTwttrApiUserPayload(JSON.parse(responseText));
-    }
-    throw new Error(
-      `Twitter profile acquisition for ${username} must be supplied by the configured social-provider adapter`,
+    return runBoundaryEffect(
+      this.fetchUserProfileByUsernameEffect(username, params),
     );
   }
 
-  async resolveTcoUrl(url: string): Promise<string> {
-    const parsedUrl = new URL(url);
-    if (!["t.co", "www.t.co"].includes(parsedUrl.hostname.toLowerCase())) {
-      throw new Error("URL is not a t.co URL");
-    }
-
-    const requestAbortController = this.createRequestAbortController();
-
-    try {
-      const response = await fetch(parsedUrl.toString(), {
-        method: "GET",
-        redirect: "follow",
-        signal: requestAbortController.signal,
+  resolveTcoUrlEffect(url: string): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const parsedUrl = yield* Effect.try({
+        try: () => new URL(url),
+        catch: (error) => error,
       });
-
-      return response.url || parsedUrl.toString();
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error(
-          `Twitter resolveTcoUrl request timed out after ${requestAbortController.timeoutMs}ms`,
-        );
+      if (!["t.co", "www.t.co"].includes(parsedUrl.hostname.toLowerCase())) {
+        return yield* Effect.fail(new Error("URL is not a t.co URL"));
       }
-      throw error;
-    } finally {
-      requestAbortController.cleanup();
-    }
+
+      return yield* this.withRequestTimeoutEffect(
+        (timeoutMs) =>
+          `Twitter resolveTcoUrl request timed out after ${timeoutMs}ms`,
+        (signal) =>
+          Effect.gen(function* () {
+            const response = yield* Effect.tryPromise({
+              try: () =>
+                fetch(parsedUrl.toString(), {
+                  method: "GET",
+                  redirect: "follow",
+                  signal,
+                }),
+              catch: (error) => error,
+            });
+            yield* Effect.tryPromise({
+              try: () => response.body?.cancel() ?? Promise.resolve(),
+              catch: () => undefined,
+            }).pipe(Effect.ignore);
+            return response.url || parsedUrl.toString();
+          }),
+      );
+    });
   }
 
-  async fetchAuthenticatedUserProfile(_params: {
+  resolveTcoUrl(url: string): Promise<string> {
+    return runBoundaryEffect(this.resolveTcoUrlEffect(url));
+  }
+
+  fetchAuthenticatedUserProfileEffect(_params: {
+    accessToken: string;
+  }): Effect.Effect<TwitterAuthenticatedUserProfile, Error> {
+    return Effect.fail(
+      new Error(
+        "Authenticated Twitter profile acquisition must be supplied by the configured social-provider adapter",
+      ),
+    );
+  }
+
+  fetchAuthenticatedUserProfile(params: {
     accessToken: string;
   }): Promise<TwitterAuthenticatedUserProfile> {
-    throw new Error(
-      "Authenticated Twitter profile acquisition must be supplied by the configured social-provider adapter",
-    );
+    return runBoundaryEffect(this.fetchAuthenticatedUserProfileEffect(params));
   }
 
-  async fetchPublicXUserProfileByUsername(
+  fetchPublicXUserProfileByUsernameEffect(
+    username: string,
+    params?: { bearerToken?: string; provider?: SaveContentProvider },
+  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const normalizedUsername = username.trim().replace(/^@/, "");
+      if (!normalizedUsername) {
+        return yield* Effect.fail(new Error("Missing X username"));
+      }
+
+      if (params?.provider === "rapidapi") {
+        const rawProfile = yield* this.fetchUserProfileByUsernameEffect(
+          normalizedUsername,
+          { provider: "rapidapi" },
+        );
+        const parsed = yield* Effect.try({
+          try: () => parseTwitterProfilePayload(rawProfile),
+          catch: (error) => error,
+        });
+        return {
+          id: parsed.author_id,
+          name: parsed.author_name,
+          username: parsed.author_handle,
+          description: parsed.description,
+          bioLinks: parsed.bio_links,
+          profileImageUrl:
+            parsed.media.find((entry) => entry.type === "avatar")
+              ?.original_url ?? null,
+          profileBannerUrl:
+            parsed.media.find((entry) => entry.type === "banner")
+              ?.original_url ?? null,
+        };
+      }
+
+      return yield* Effect.fail(
+        new Error(
+          `Twitter profile acquisition for ${normalizedUsername} must be supplied by the configured social-provider adapter`,
+        ),
+      );
+    });
+  }
+
+  fetchPublicXUserProfileByUsername(
     username: string,
     params?: { bearerToken?: string; provider?: SaveContentProvider },
   ): Promise<TwitterAuthenticatedUserProfile> {
-    const normalizedUsername = username.trim().replace(/^@/, "");
-    if (!normalizedUsername) {
-      throw new Error("Missing X username");
-    }
-
-    if (params?.provider === "rapidapi") {
-      const parsed = parseTwitterProfilePayload(
-        await this.fetchUserProfileByUsername(normalizedUsername, {
-          provider: "rapidapi",
-        }),
-      );
-      return {
-        id: parsed.author_id,
-        name: parsed.author_name,
-        username: parsed.author_handle,
-        description: parsed.description,
-        bioLinks: parsed.bio_links,
-        profileImageUrl:
-          parsed.media.find((entry) => entry.type === "avatar")?.original_url ??
-          null,
-        profileBannerUrl:
-          parsed.media.find((entry) => entry.type === "banner")?.original_url ??
-          null,
-      };
-    }
-
-    throw new Error(
-      `Twitter profile acquisition for ${normalizedUsername} must be supplied by the configured social-provider adapter`,
+    return runBoundaryEffect(
+      this.fetchPublicXUserProfileByUsernameEffect(username, params),
     );
   }
 
-  async fetchPublicXUserProfileByUserId(
+  fetchPublicXUserProfileByUserIdEffect(
+    userId: string,
+  ): Effect.Effect<TwitterAuthenticatedUserProfile, Error> {
+    return Effect.suspend(() => {
+      const normalizedUserId = userId.trim();
+      if (!normalizedUserId) {
+        return Effect.fail(new Error("Missing X user ID"));
+      }
+
+      return Effect.fail(
+        new Error(
+          `Twitter profile acquisition for ${normalizedUserId} must be supplied by the configured social-provider adapter`,
+        ),
+      );
+    });
+  }
+
+  fetchPublicXUserProfileByUserId(
     userId: string,
   ): Promise<TwitterAuthenticatedUserProfile> {
-    const normalizedUserId = userId.trim();
-    if (!normalizedUserId) {
-      throw new Error("Missing X user ID");
-    }
-
-    throw new Error(
-      `Twitter profile acquisition for ${normalizedUserId} must be supplied by the configured social-provider adapter`,
+    return runBoundaryEffect(
+      this.fetchPublicXUserProfileByUserIdEffect(userId),
     );
   }
 }

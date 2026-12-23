@@ -237,7 +237,9 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
   }
 
   private publish(event: AiExecutionEvent): void {
-    for (const listener of this.listeners.get(event.executionId) ?? []) {
+    for (const listener of Array.from(
+      this.listeners.get(event.executionId) ?? [],
+    )) {
       listener(event);
     }
   }
