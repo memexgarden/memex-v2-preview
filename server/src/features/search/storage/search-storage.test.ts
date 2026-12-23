@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -149,10 +150,12 @@ describe("search pages", () => {
       ],
     };
     const { requests, result } = await runSearchStorage(answers, (storage) =>
-      storage.getRankedPageEntities(
-        "user-1",
-        [PAGE, "not-a-uuid", SHARED, NOTE, PAGE],
-        false,
+      Effect.runPromise(
+        storage.getRankedPageEntities(
+          "user-1",
+          [PAGE, "not-a-uuid", SHARED, NOTE, PAGE],
+          false,
+        ),
       ),
     );
     expect(requests).toMatchInlineSnapshot(`
@@ -190,24 +193,29 @@ describe("search pages", () => {
     ]);
     const compact = await runSearchStorage(
       { get_content_entities_search_hydration: [{ payload: page }] },
-      (storage) => storage.getRankedPageEntities("user-1", [PAGE], true),
+      (storage) =>
+        Effect.runPromise(
+          storage.getRankedPageEntities("user-1", [PAGE], true),
+        ),
     );
     expect(compact.result).toMatchObject([{ id: PAGE, title: "Sourdough" }]);
     const none = await runSearchStorage({}, (storage) =>
-      storage.getRankedPageEntities("user-1", ["not-a-uuid"], true),
+      Effect.runPromise(
+        storage.getRankedPageEntities("user-1", ["not-a-uuid"], true),
+      ),
     );
     expect(none).toEqual({ requests: [], result: [] });
   });
 
   test("reads ranked pages through the direct connection when it is set", async () => {
     vi.stubEnv("MEMEX_DIRECT_DATABASE_URL", "postgres://database.test/memex");
-    const direct = vi.fn(async () => [{ payload: page }]);
+    const direct = vi.fn(() => Effect.succeed([{ payload: page }]));
     const { storage, requests } = createTestSearchDatabase(
       {},
       { callGetContentEntitiesSearchHydrationDirect: direct as never },
     );
     await expect(
-      storage.getRankedPageEntities("user-1", [PAGE], true),
+      Effect.runPromise(storage.getRankedPageEntities("user-1", [PAGE], true)),
     ).resolves.toMatchObject([{ id: PAGE }]);
     expect(direct).toHaveBeenCalledExactlyOnceWith(
       {

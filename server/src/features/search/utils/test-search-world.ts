@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -160,12 +161,15 @@ export function createSearchWorld({
     user: {},
     search: {
       getUserLibraryChangeMarker: async () => world.marker,
-      getRankedPageEntities: async (_userId: string, ids: string[]) =>
-        world.documents
-          .filter(
-            ({ id, saved }) => saved !== false && ids.includes(contentIdOf(id)),
-          )
-          .map(entityOf),
+      getRankedPageEntities: (_userId: string, ids: string[]) =>
+        Effect.sync(() =>
+          world.documents
+            .filter(
+              ({ id, saved }) =>
+                saved !== false && ids.includes(contentIdOf(id)),
+            )
+            .map(entityOf),
+        ),
       getSearchChunkTexts: async (ids: string[]) =>
         world.documents.flatMap((document) =>
           (document.chunks ?? [{ text: `Text of ${document.id}` }])
