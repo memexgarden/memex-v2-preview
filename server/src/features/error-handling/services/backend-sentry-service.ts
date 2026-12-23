@@ -1,22 +1,21 @@
+import type { BrowserClient } from "@sentry/browser";
+import { Effect } from "effect";
+import {
+  privateSentryEvent,
+  reportableFailure,
+  runDetachedReport,
+} from "@app/common/features/error-handling/utils/failure-report";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
 import type {
   BackendSentryCaptureOptions,
   BackendSentryServiceInterface,
 } from "../types";
 
-type BackendSentryClient = {
-  captureException: (
-    error: unknown,
-    params: {
-      captureContext: {
-        tags: Record<string, string>;
-        extra?: Record<string, string | number | boolean | null | undefined>;
-        fingerprint?: string[];
-      };
-    },
-  ) => void;
-  flush: (timeout: number) => PromiseLike<boolean>;
-};
+type BackendSentryClient = Pick<BrowserClient, "captureException" | "flush">;
 
 export class BackendSentryService implements BackendSentryServiceInterface {
   private clientPromise: Promise<BackendSentryClient | null> | null = null;
@@ -30,45 +29,58 @@ export class BackendSentryService implements BackendSentryServiceInterface {
   ) {}
 
   captureException(error: unknown, options: BackendSentryCaptureOptions): void {
-    void this.getClient()
-      .then((client) => {
-        if (client) this.captureWithClient(client, error, options);
-      })
-      .catch((captureError: unknown) => {
-        console.warn("Backend Sentry capture failed", {
-          context: options.context,
-          error: captureError,
-        });
-      });
+    runDetachedReport(
+      this.captureEffect({ error, options, flush: false }),
+      () => {
+        console.warn("Backend Sentry capture failed");
+      },
+    );
   }
 
-  async captureExceptionAndFlush(
+  captureExceptionAndFlush(
     error: unknown,
     options: BackendSentryCaptureOptions,
   ): Promise<boolean> {
-    const client = await this.getClient();
-    if (!client) {
-      return false;
-    }
-
-    this.captureWithClient(client, error, options);
-    return client.flush(10_000);
+    return runBoundaryEffect(
+      this.captureEffect({ error, options, flush: true }),
+    );
   }
 
-  private captureWithClient(
-    client: BackendSentryClient,
-    error: unknown,
-    options: BackendSentryCaptureOptions,
-  ): void {
-    client.captureException(error, {
-      captureContext: {
-        tags: {
-          context: options.context,
-          ...options.tags,
+  private captureEffect({
+    error,
+    options,
+    flush,
+  }: {
+    error: unknown;
+    options: BackendSentryCaptureOptions;
+    flush: boolean;
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      const failure = reportableFailure(error);
+      if (!failure || failure.error instanceof RequestCancelledError)
+        return false;
+      const client = yield* Effect.tryPromise({
+        try: () => this.getClient(),
+        catch: (error) => error,
+      });
+      if (!client) return false;
+      client.captureException(failure.error, {
+        originalException: failure.error,
+        captureContext: {
+          tags: {
+            ...options.tags,
+            context: options.context,
+            "failure-kind": failure.kind,
+          },
+          extra: options.extras,
+          fingerprint: options.fingerprint,
         },
-        extra: options.extras,
-        fingerprint: options.fingerprint,
-      },
+      });
+      if (!flush) return true;
+      return yield* Effect.tryPromise({
+        try: () => client.flush(10_000),
+        catch: (error) => error,
+      });
     });
   }
 
@@ -92,6 +104,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
               transport: makeFetchTransport,
               stackParser: defaultStackParser,
               integrations: [],
+              beforeSend: privateSentryEvent,
             }),
         )
         .catch((error: unknown) => {

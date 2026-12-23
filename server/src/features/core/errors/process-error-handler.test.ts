@@ -1,9 +1,14 @@
+import type { BrowserClient } from "@sentry/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A recording client in place of the real SDK: no event leaves the process.
+type ClientOptions = ConstructorParameters<typeof BrowserClient>[0];
+type CaptureHint = NonNullable<
+  Parameters<BrowserClient["captureException"]>[1]
+>;
 const sdk = vi.hoisted(() => ({
-  clients: [] as unknown[],
-  captured: [] as Array<{ error: unknown; params: unknown }>,
+  clients: [] as ClientOptions[],
+  captured: [] as Array<{ error: unknown; params: CaptureHint }>,
   flush: (): Promise<boolean> => Promise.resolve(true),
 }));
 
@@ -13,10 +18,10 @@ vi.mock("@sentry/browser", () => ({
     throw new Error("The test SDK never sends");
   },
   BrowserClient: class {
-    constructor(options: unknown) {
+    constructor(options: ClientOptions) {
       sdk.clients.push(options);
     }
-    captureException(error: unknown, params: unknown) {
+    captureException(error: unknown, params: CaptureHint) {
       sdk.captured.push({ error, params });
     }
     flush() {
@@ -117,4 +122,52 @@ describe("process error reports", () => {
       },
     });
   });
+});
+
+it("keeps a local failure intact and sends only diagnostics to Sentry", async () => {
+  const { captureBackendSentryException } = await loadProcess();
+  const error = Object.assign(new Error(import.meta.url), {
+    code: "ETIMEDOUT",
+    status: 504,
+  });
+  const options = {
+    context: "test",
+    extras: {
+      message: error.message,
+      url: error.message,
+      status: error.status,
+    },
+  };
+  expect(await captureBackendSentryException(error, options)).toBe(true);
+  expect(sdk.captured[0]?.error).toBe(error);
+  const client = sdk.clients[0]!;
+  const event = await client.beforeSend?.(
+    {
+      type: undefined,
+      exception: { values: [{ value: error.message }] },
+      request: { url: error.message },
+      extra: options.extras,
+      tags: { context: options.context },
+    },
+    sdk.captured[0]!.params,
+  );
+  expect(event).toMatchObject({
+    tags: { context: options.context, "failure-kind": "timeout" },
+    extra: { code: error.code, status: error.status },
+  });
+  expect(JSON.stringify(event)).not.toContain(error.message);
+});
+
+it("does not report an interrupted read but still reports an active AbortError", async () => {
+  const { captureBackendSentryException } = await loadProcess();
+  const { Cause } = await import("effect");
+  const options = { context: "test" };
+  expect(await captureBackendSentryException(Cause.interrupt(), options)).toBe(
+    false,
+  );
+  const error = new DOMException("Aborted", "AbortError");
+  expect(await captureBackendSentryException(Cause.fail(error), options)).toBe(
+    true,
+  );
+  expect(sdk.captured.map((entry) => entry.error)).toEqual([error]);
 });
