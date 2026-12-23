@@ -55,6 +55,8 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
 /** What the attempt shares with the owner of the running executions. */
 export interface ExecutionAttemptControl {
   isCancellationPending(): boolean;
+  /** Whether the runtime shuts down, so that no attempt may start. */
+  isStopping(): boolean;
   /** Sends a pending Stop to the newly started process at most once. */
   dispatchPendingStop(active: ActiveExecution): void;
   /** Aborts the signal when the user disconnected the provider. */
@@ -167,6 +169,8 @@ export function runExecutionAttempt(
           try: () => {
             signal.throwIfAborted();
             assertNotCancelled();
+            if (control.isStopping())
+              throw new Error("Provider runtime is shutting down");
           },
           catch: (error) => error,
         });

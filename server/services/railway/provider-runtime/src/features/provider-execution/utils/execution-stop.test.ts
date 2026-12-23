@@ -4,6 +4,12 @@ import {
   createRuntimeScope,
   runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
+import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { UpdateExecutionParams } from "../../provider-state/types";
+import {
+  createRecordedDatabase,
+  testEncryption,
+} from "../../provider-state/utils/test-recorded-database";
 import {
   chatCapture,
   setupCoordinator,
@@ -18,14 +24,33 @@ const rateLimited = (process: ScriptedProcess) => {
   process.end(1);
 };
 
+/** Saves the status of a run with the real storage on a recorded database. */
+function setupStatusStorage() {
+  const database = createRecordedDatabase([{ data: null }]);
+  const storage = new AiRuntimeStorage({
+    db: database.db,
+    encryption: testEncryption,
+  });
+  return {
+    /** Each status row that reached the database. */
+    savedStatuses: database.bodies,
+    updateExecution: (params: UpdateExecutionParams) =>
+      storage.updateExecution(params),
+  };
+}
+
 /** A run that waits for the delay after a rate limit. */
 async function waitForRetry(turns: ((process: ScriptedProcess) => void)[]) {
+  const { savedStatuses, updateExecution } = setupStatusStorage();
   const scenario = setupCoordinator({
     request: toolFreeRequest({
       taskKind: "auto_tagging",
       toolPolicy: { approval: "provider_default", deniedToolNames: ["*"] },
     }),
-    storage: { getExecution: () => ({ status: "running" }) },
+    storage: {
+      getExecution: () => ({ status: "running" }),
+      updateExecution,
+    },
     turns,
   });
   await scenario.create();
@@ -36,7 +61,7 @@ async function waitForRetry(turns: ((process: ScriptedProcess) => void)[]) {
       ),
     )
     .toBe(true);
-  return scenario;
+  return { ...scenario, savedStatuses };
 }
 
 beforeEach(() => {
@@ -50,9 +75,11 @@ describe("Stop of a provider run", () => {
   it("reaches a provider that starts while the Stop reads the execution", async () => {
     const processStart = Promise.withResolvers<void>();
     const statusRead = Promise.withResolvers<void>();
+    const { savedStatuses, updateExecution } = setupStatusStorage();
     const scenario = setupCoordinator({
       onProcessStart: () => processStart.promise,
       storage: {
+        updateExecution,
         getExecution: async () => {
           await statusRead.promise;
           return { status: "running" };
@@ -85,7 +112,7 @@ describe("Stop of a provider run", () => {
     expect(process.written).toEqual([{ cancel: true }]);
     process.end(1);
     await scenario.settle();
-    expect(scenario.lastCall("updateExecution")?.status).toBe("cancelled");
+    expect(savedStatuses).toMatchObject([{ status: "cancelled" }]);
   });
 
   it("ends the wait after a rate limit without another provider start", async () => {
@@ -98,10 +125,9 @@ describe("Stop of a provider run", () => {
     );
     await scenario.settle();
     expect(scenario.processes).toHaveLength(1);
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "cancelled",
-      error: { code: "cancelled" },
-    });
+    expect(scenario.savedStatuses).toMatchObject([
+      { status: "cancelled", error: { code: "cancelled" } },
+    ]);
     expect(
       scenario.live.filter((event) => event.type === "error"),
     ).toHaveLength(1);
@@ -110,7 +136,11 @@ describe("Stop of a provider run", () => {
   it("does not start a citation repair after the answer", async () => {
     const prepareFollowUpTurn = vi.fn((text: string) => ({ repair: text }));
     const rejected = `Wrong.{{content:${request.sourcePackets[0].id}}}`;
-    const scenario = setupCoordinator({ protocol: { prepareFollowUpTurn } });
+    const { savedStatuses, updateExecution } = setupStatusStorage();
+    const scenario = setupCoordinator({
+      protocol: { prepareFollowUpTurn },
+      storage: { updateExecution },
+    });
     const { userId, executionId } = scenario.request;
     await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
@@ -120,7 +150,7 @@ describe("Stop of a provider run", () => {
     await scenario.settle();
     expect(prepareFollowUpTurn).not.toHaveBeenCalled();
     expect(process.written).toEqual([{ cancel: true }]);
-    expect(scenario.lastCall("updateExecution")?.status).toBe("cancelled");
+    expect(savedStatuses).toMatchObject([{ status: "cancelled" }]);
   });
 });
 
@@ -132,10 +162,18 @@ describe("Shutdown of a provider run", () => {
     ]);
     await runRuntimeEffect(scenario.coordinator.shutdown());
     expect(scenario.processes).toHaveLength(1);
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "failed",
-      error: { message: "Provider runtime is shutting down", retryable: true },
-    });
+    expect(
+      scenario.log.filter((entry) => entry === "home.acquire"),
+    ).toHaveLength(1);
+    expect(scenario.savedStatuses).toMatchObject([
+      {
+        status: "failed",
+        error: {
+          message: "Provider runtime is shutting down",
+          retryable: true,
+        },
+      },
+    ]);
     expect(
       scenario.live.filter((event) => event.type === "error"),
     ).toHaveLength(1);

@@ -121,27 +121,38 @@ export function readProviderOutput(
     requestCitationRepair(active, context);
 
   /** Whether the provider's turn continues after this line. */
-  const handleOutput = (output: RuntimeOutputLine) =>
-    Effect.tryPromise({
-      try: async () => {
-        signal.throwIfAborted();
-        if (output.channel !== "stdout") {
-          turn.stderrTail = `${turn.stderrTail}\n${output.line}`.slice(-4_000);
-          return true;
-        }
-        await publishProviderEvents(handleFrame(output.line), {
-          ...context,
-          execution,
-          classifiesMessagePhases: protocol.classifiesMessagePhases,
-        });
-        if (startsRepairTurn()) {
-          citationRepairRequested = true;
-          terminalStatus = undefined;
-        }
-        if (terminalStatus) process.cancel();
-        return !terminalStatus;
-      },
-      catch: (error) => error,
+  const handleOutput = (
+    output: RuntimeOutputLine,
+  ): Effect.Effect<boolean, unknown> =>
+    Effect.gen(function* () {
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      if (output.channel !== "stdout") {
+        turn.stderrTail = `${turn.stderrTail}\n${output.line}`.slice(-4_000);
+        return true;
+      }
+      const events = yield* Effect.try({
+        try: () => handleFrame(output.line),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () =>
+          publishProviderEvents(events, {
+            ...context,
+            execution,
+            classifiesMessagePhases: protocol.classifiesMessagePhases,
+          }),
+        catch: (error) => error,
+      });
+      const repairs = yield* Effect.try({
+        try: startsRepairTurn,
+        catch: (error) => error,
+      });
+      if (repairs) {
+        citationRepairRequested = true;
+        terminalStatus = undefined;
+      }
+      if (terminalStatus) process.cancel();
+      return !terminalStatus;
     });
 
   return Stream.fromAsyncIterable(process.output, (error) => error).pipe(
