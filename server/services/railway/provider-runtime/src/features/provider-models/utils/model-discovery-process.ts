@@ -54,7 +54,6 @@ export function fetchModelCatalog(params: {
   );
 }
 
-/** Returns the first result of `accept`, or undefined when the output ends without one. */
 export function readProcessOutput<T>(
   handle: RuntimeProcessHandle,
   accept: (output: RuntimeOutputLine) => T | undefined,
