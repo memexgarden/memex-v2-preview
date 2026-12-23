@@ -77,12 +77,27 @@ const exclusive = (a: Node, b: Node) => {
     const { test } = owner as AstNode & { test?: AstNode };
     return first !== second && first !== test && second !== test;
   }
-  return (
+  if (
     owner.type === "SwitchStatement" &&
     first !== second &&
     first.type === "SwitchCase" &&
     second.type === "SwitchCase"
-  );
+  ) {
+    const cases = (owner as Node & { cases?: Node[] }).cases ?? [];
+    const start = cases.indexOf(first);
+    const end = cases.indexOf(second);
+    if (start === -1 || end === -1) {
+      return false;
+    }
+    return cases
+      .slice(Math.min(start, end), Math.max(start, end))
+      .some((branch) =>
+        ((branch as Node & { consequent?: Node[] }).consequent ?? []).some(
+          exits,
+        ),
+      );
+  }
+  return false;
 };
 
 const effectCallbacks = new Set([
@@ -121,6 +136,11 @@ const exits = (node?: Node): boolean => {
 
 type IsSignal = (node?: AstNode) => boolean;
 
+const isBooleanLiteral = (
+  node: AstNode | null | undefined,
+): node is AstNode & { value: boolean } =>
+  node?.type === "Literal" && typeof node.value === "boolean";
+
 // A true conjunction or a false disjunction proves both operands.
 // The other two cases can skip the signal check altogether.
 function active(
@@ -139,6 +159,29 @@ function active(
     return (
       active(node.left, truth, isSignal) || active(node.right, truth, isSignal)
     );
+  }
+  if (
+    node?.type === "BinaryExpression" &&
+    (node.operator === "===" ||
+      node.operator === "!==" ||
+      node.operator === "==" ||
+      node.operator === "!=")
+  ) {
+    const left = unwrap(node.left);
+    const right = unwrap(node.right);
+    const literal = isBooleanLiteral(left)
+      ? left
+      : isBooleanLiteral(right)
+        ? right
+        : undefined;
+    const other = literal === left ? right : left;
+    // A LogicalExpression can evaluate to a non-boolean value, so comparing it
+    // to a boolean literal does not prove the signal state.
+    if (literal && other && other.type !== "LogicalExpression") {
+      const same =
+        (node.operator === "===" || node.operator === "==") === literal.value;
+      return active(other, same ? truth : !truth, isSignal);
+    }
   }
   return (
     !truth &&
@@ -173,10 +216,15 @@ function guarded(node: Node, since: number, isSignal: IsSignal) {
     parent && !functionTypes.has(parent.type);
     parent = parent.parent
   ) {
-    if (parent.type === "BlockStatement") {
-      const block: Node & { body?: AstNode[] } = parent;
+    const statements =
+      parent.type === "BlockStatement"
+        ? (parent as Node & { body?: AstNode[] }).body
+        : parent.type === "SwitchCase"
+          ? (parent as Node & { consequent?: AstNode[] }).consequent
+          : undefined;
+    if (statements) {
       if (
-        block.body?.some(
+        statements.some(
           (statement) =>
             range(statement)[0] >= since &&
             range(statement)[1] <= range(child)[0] &&

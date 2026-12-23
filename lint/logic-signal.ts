@@ -132,33 +132,39 @@ export const logicSignal: Rule<{ strict?: boolean }> = {
         call.parent?.type === "YieldExpression";
       if (inLogicClass(call)) {
         if (isNavigation) {
-          return "signal";
+          return { messageId: "signal", dependency: false };
         }
         if (root?.type !== "ThisExpression") {
           return undefined;
         }
         if (first === "deps" && (!aliased || followAliases)) {
-          return "dependency";
+          return { messageId: "signal", dependency: true };
         }
         return first === "currentInputs" ||
           (first === "events" &&
             (second === "emit" || second === "emitDetached"))
-          ? "signal"
+          ? { messageId: "signal", dependency: false }
           : undefined;
       }
       if (!operationRoles.has(file.role ?? "")) {
         return undefined;
       }
       const received = operations.received(call);
-      if (
-        !received.size ||
-        !(operations.leavesLogic(call.callee, followAliases) || isNavigation)
-      ) {
+      if (!received.size) {
         return undefined;
       }
-      return received.isDisjointFrom(signalNames)
-        ? "operationWithoutSignal"
-        : "operationSignal";
+      const kind = isNavigation
+        ? "signal"
+        : operations.callKind(call.callee, followAliases);
+      if (!kind) {
+        return undefined;
+      }
+      return {
+        messageId: received.isDisjointFrom(signalNames)
+          ? "operationWithoutSignal"
+          : "operationSignal",
+        dependency: kind === "dependency",
+      };
     };
 
     return {
@@ -189,16 +195,16 @@ export const logicSignal: Rule<{ strict?: boolean }> = {
         calls.forEach(flow.readCall);
         for (const call of calls) {
           const problem = problemOf(call);
-          const messageId = problem === "dependency" ? "signal" : problem;
-          if (!messageId) {
+          if (!problem) {
             continue;
           }
-          const values = messageId === "signal" ? classValues : operationValues;
+          const values =
+            problem.messageId === "signal" ? classValues : operationValues;
           if (
             !call.arguments.some(values.passesSignal) &&
-            flow.unguarded(call, values.isSignal, problem === "dependency")
+            flow.unguarded(call, values.isSignal, problem.dependency)
           ) {
-            context.report({ node: call, messageId });
+            context.report({ node: call, messageId: problem.messageId });
           }
         }
       },

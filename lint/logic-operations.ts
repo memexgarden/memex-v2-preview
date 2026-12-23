@@ -49,7 +49,8 @@ type Kind =
   | "inputs"
   | "getInputs"
   | "events"
-  | "outside"
+  | "dependency"
+  | "input"
   | "callback";
 
 export const signalNames = new Set(["signal", "getSignal"]);
@@ -76,15 +77,19 @@ const memberKind = (kind: Kind | undefined, name: string): Kind | undefined => {
   if (kind === "events") {
     return name === "emit" || name === "emitDetached" ? "callback" : undefined;
   }
-  return kind === "deps" || kind === "inputs" || kind === "outside"
-    ? "outside"
-    : undefined;
+  if (kind === "deps" || kind === "dependency") {
+    return "dependency";
+  }
+  if (kind === "inputs" || kind === "input") {
+    return "input";
+  }
+  return undefined;
 };
 
 /** `const { onSaved } = ctx.inputs` holds a callback, `const { id } = ctx.deps` mostly data. */
 const constantKind = (kind: Kind | undefined, name: string) => {
   const member = memberKind(kind, name);
-  if (member !== "outside") {
+  if (member !== "dependency" && member !== "input") {
     return member;
   }
   return kind === "inputs" ? "callback" : undefined;
@@ -182,7 +187,9 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       init?.type === "MemberExpression"
         ? constantKind(kindOf(init.object), memberName(init))
         : kindOf(init);
-    return kind === "outside" ? undefined : keys.reduce(constantKind, kind);
+    return kind === "dependency" || kind === "input"
+      ? undefined
+      : keys.reduce(constantKind, kind);
   };
 
   const kindOf = (node: AstNode | null | undefined): Kind | undefined => {
@@ -333,13 +340,19 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       return names;
     },
     /** Whether the callee belongs to the dependencies, inputs, or events of the Logic. */
-    leavesLogic(callee: AstNode, followAliases: boolean) {
+    callKind(
+      callee: AstNode,
+      followAliases: boolean,
+    ): "dependency" | "signal" | undefined {
       let kind = kindOf(callee);
       if (!kind && followAliases) {
         const { root, keys } = memberPath(sourceCode, callee);
         kind = keys.reduce(memberKind, kindOf(root));
       }
-      return kind === "outside" || kind === "callback";
+      if (kind === "dependency") {
+        return "dependency";
+      }
+      return kind === "input" || kind === "callback" ? "signal" : undefined;
     },
   };
 };

@@ -76,6 +76,53 @@ test("checks the value of the signal and the path to the call", async (context) 
       option: logic(
         "const opts = { signal: unrelated }; await prepare(); this.deps.api.get(opts);",
       ),
+      ambiguousSpread: logic(
+        "const signal = this.signal; await prepare(); await this.deps.api.get({ signal, ...extra });",
+      ),
+      computedSpread: logic(
+        "const signal = this.signal; await prepare(); await this.deps.api.get({ signal, ...{ [key]: value } });",
+      ),
+      overwriteSpread: logic(
+        "const signal = this.signal; await prepare(); await this.deps.api.get({ signal, ...{ signal: other } });",
+      ),
+      overwriteInitSpread: logic(
+        'const signal = this.signal; await prepare(); await this.deps.api.get({ init: { signal }, ...{ init: { method: "GET" } } });',
+      ),
+      mutableSpread: logic(
+        'const signal = this.signal; let extra = { method: "GET" }; await prepare(); await this.deps.api.get({ signal, ...extra });',
+      ),
+      compareReversed: logic(
+        "const signal = this.signal; await read(); if (signal.aborted === false) return; this.events.emit({});",
+      ),
+      compareReversedNotTrue: logic(
+        "const signal = this.signal; await read(); if (signal.aborted !== true) return; this.events.emit({});",
+      ),
+      compareLogical: logic(
+        "const signal = this.signal; await read(); if ((count || signal.aborted) === true) return; this.events.emit({});",
+      ),
+      compareUnrelated: logic(
+        "await read(); if (other.aborted === true) return; this.events.emit({});",
+      ),
+      switchFallthroughWait: logic(
+        'switch (kind) { case "a": await read(); case "b": this.events.emit({}); break; }',
+      ),
+      switchFallthroughGuard: logic(
+        'const signal = this.signal; await read(); switch (kind) { case "a": if (signal.aborted) return; case "b": this.events.emit({}); break; }',
+      ),
+      switchTooEarly: logic(
+        'const signal = this.signal; switch (kind) { case "a": if (signal.aborted) return; await read(); this.events.emit({}); break; }',
+      ),
+      unrelatedCallback: logic(
+        "subscribe({ onEvent: async (signal) => { await read(); if (signal.aborted) return; this.events.emit({}); } });",
+      ),
+      unrelatedConstructor:
+        "class NotesLogic extends Logic { cache = new Other({ fetch: async (key, signal) => { await read(); await this.deps.api.get({ init: { signal } }); } }); }\n",
+      cachedLoadWrongParam:
+        "class NotesLogic extends Logic { cache = new CachedLoad({ fetch: async (signal) => { await read(); await this.deps.api.get({ init: { signal } }); } }); }\n",
+      cachedLoadStore:
+        "class NotesLogic extends Logic { cache = new CachedLoad({ store: async (key, signal) => { await read(); if (signal.aborted) return; this.events.emit({}); } }); }\n",
+      cachedLoadShadow:
+        "class NotesLogic extends Logic { cache = new CachedLoad({ fetch: async (key, signal) => { await read(signal).then(signal => { if (signal.aborted) return; this.events.emit({}); }); } }); }\n",
       operation:
         "async function load(ctx: Context) { const run = ctx.getSignal(); await ctx.deps.api.get(run); if (other.signal.aborted) return; ctx.events.emit({}); }",
       getter:
@@ -101,6 +148,34 @@ test("checks the value of the signal and the path to the call", async (context) 
       exit: publish("if (this.signal.aborted) { log(); return; }"),
       short: logic(
         "await prepare(); !this.signal.aborted && this.events.emit({});",
+      ),
+      switchGuard: logic(
+        'const signal = this.signal; switch (kind) { case "a": await read(); if (signal.aborted) return; this.events.emit({}); break; }',
+      ),
+      switchSeparate: logic(
+        'switch (kind) { case "a": await read(); break; case "b": this.events.emit({}); break; }',
+      ),
+      cachedLoad:
+        "class NotesLogic extends Logic { cache = new CachedLoad({ signal: () => this.signal, fetch: async (key, signal) => { await this.deps.api.first(key, { init: { signal } }); await this.deps.api.second(key, { init: { signal } }); } }); }\n",
+      cachedLoadGuard:
+        "class NotesLogic extends Logic { cache = new CachedLoad({ signal: () => this.signal, fetch: async (key, signal) => { await this.deps.api.first(key, { init: { signal } }); if (signal.aborted) return; this.events.emit({}); } }); }\n",
+      compareTrue: logic(
+        "const signal = this.signal; await read(); if (signal.aborted === true) return; this.events.emit({});",
+      ),
+      compareFalse: logic(
+        "const signal = this.signal; await read(); if (signal.aborted === false) this.events.emit({});",
+      ),
+      compareNotFalse: logic(
+        "const signal = this.signal; await read(); if (signal.aborted !== false) return; this.events.emit({});",
+      ),
+      compareNotTrue: logic(
+        "const signal = this.signal; await read(); if (true !== signal.aborted) this.events.emit({});",
+      ),
+      harmlessSpread: logic(
+        'const signal = this.signal; await prepare(); await this.deps.api.get({ signal, ...{ method: "GET" } });',
+      ),
+      harmlessConstSpread: logic(
+        'const signal = this.signal; const extra = { method: "GET" }; await prepare(); await this.deps.api.get({ init: { signal }, ...extra });',
       ),
     },
   });
@@ -135,6 +210,15 @@ test("checks Promise and Effect continuations before a new read or publication",
       transport: logic(
         "return Effect.gen({ self: this }, function* () { yield* prepare(); yield* Effect.tryPromise({ try: () => this.deps.api.get() }); });",
       ),
+      optimisticInterruptible: logic(
+        'const signal = this.signal; return Effect.tapError(Effect.gen({ self: this }, function* () { yield* Effect.tryPromise({ try: async () => { await this.deps.api.put(); }, catch: (error) => error }); yield* Effect.tryPromise({ try: () => this.deps.services.errorCapture.resolve("notes:save"), catch: (error) => error }); }), (failure) => !signal.aborted ? Effect.tryPromise({ try: () => this.deps.services.errorCapture.capture(failure), catch: (error) => error }) : Effect.void);',
+      ),
+      operationInterruptible:
+        'function save({ deps, signal }: Context) { return Effect.gen(function* () { yield* saveRecord(deps, signal); yield* Effect.tryPromise({ try: () => deps.errors.resolve("notes:save") }); }); }',
+      operationPostWrite:
+        'function save(ctx: Pick<Context, "deps" | "inputs" | "signal">) { return Effect.uninterruptible(Effect.gen(function* () { yield* saveRecord(ctx.deps); yield* Effect.promise(() => ctx.inputs.onSaved()); })); }',
+      operationEventPostWrite:
+        'function save(ctx: Pick<Context, "deps" | "events" | "signal">) { return Effect.uninterruptible(Effect.gen(function* () { yield* saveRecord(ctx.deps); yield* Effect.promise(() => ctx.events.emit({})); })); }',
       afterSubmission: logic(
         "await this.plugins.saves.save(id, () => this.deps.api.put(value)); this.currentInputs.onSaved();",
       ),
@@ -177,6 +261,13 @@ test("checks Promise and Effect continuations before a new read or publication",
       completion: logic(
         "return Effect.uninterruptible(Effect.gen({ self: this }, function* () { yield* save(); yield* Effect.tryPromise({ try: () => this.deps.errors.resolve(id) }); }));",
       ),
+      optimisticUninterruptible: logic(
+        'const signal = this.signal; return Effect.tapError(Effect.uninterruptible(Effect.gen({ self: this }, function* () { yield* Effect.tryPromise({ try: async () => { await this.deps.api.put(); }, catch: (error) => error }); yield* Effect.tryPromise({ try: () => this.deps.services.errorCapture.resolve("notes:save"), catch: (error) => error }); })), (failure) => !signal.aborted ? Effect.tryPromise({ try: () => this.deps.services.errorCapture.capture(failure), catch: (error) => error }) : Effect.void);',
+      ),
+      operationCompletion:
+        'function save(ctx: Pick<Context, "deps" | "signal">) { return Effect.uninterruptible(Effect.gen(function* () { yield* saveRecord(ctx.deps); yield* Effect.tryPromise({ try: () => ctx.deps.errors.resolve("notes:save") }); })); }',
+      operationDestructuredCompletion:
+        'function save({ deps, signal }: Context) { return Effect.uninterruptible(Effect.gen(function* () { yield* saveRecord(deps, signal); yield* Effect.tryPromise({ try: () => deps.errors.resolve("notes:save") }); })); }',
       command: logic(
         "const run = this.signal; await this.plugins.saves.save(id, () => this.deps.api.put(value)); if (run.aborted) return; this.currentInputs.onSaved();",
       ),
@@ -219,6 +310,12 @@ test("strict mode requires the signal of the original run", async (context) => {
         "async function load(ctx: Context) { const run = ctx.getSignal(); await read(); if (run.aborted) return; ctx.events.emit({}); }",
       alias: logic(
         "const run = this.signal; await read(); const copy = run; this.deps.api.get(copy);",
+      ),
+      compareTrueStrict: logic(
+        "const signal = this.signal; await read(); if (signal.aborted === true) return; this.events.emit({});",
+      ),
+      harmlessSpreadStrict: logic(
+        'const signal = this.signal; await prepare(); await this.deps.api.get({ signal, ...{ method: "GET" } });',
       ),
     },
   });

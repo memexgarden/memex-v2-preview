@@ -2,6 +2,7 @@ import {
   definitionOf,
   keyOf,
   memberName,
+  memberPath,
   patternKeys,
   type SourceCode,
 } from "./logic-operations.ts";
@@ -10,6 +11,15 @@ import type { AstNode, Node, TypeReference } from "./plugin-types.ts";
 import { unwrap } from "./react-render.ts";
 
 type Value = "owner" | "getSignal" | "signal" | "options" | undefined;
+
+function isCallbackProperty(fn: Node) {
+  const property = fn.parent;
+  const owner = property?.parent?.parent;
+  return (
+    property?.type === "Property" &&
+    (owner?.type === "CallExpression" || owner?.type === "NewExpression")
+  );
+}
 
 export function signalValues({
   source,
@@ -39,12 +49,45 @@ export function signalValues({
     return undefined;
   }
 
+  function isCachedLoadFetch(fn: Node) {
+    const property = fn.parent as AstNode | undefined;
+    const options = property?.parent;
+    const owner = options?.parent as AstNode | undefined;
+    if (
+      property?.type !== "Property" ||
+      keyOf(property) !== "fetch" ||
+      options?.type !== "ObjectExpression" ||
+      owner?.type !== "NewExpression" ||
+      !owner.callee
+    ) {
+      return false;
+    }
+    const { root, keys } = memberPath(source, owner.callee);
+    return (keys.at(-1) ?? root?.name) === "CachedLoad";
+  }
+
   function parameter(fn: Node, name: AstNode, keys: string[]): Value {
     const method = flow.factoryMethod(fn);
     if (method === "promise" || method === "tryPromise") {
       return "signal";
     }
-    if (flow.continuations.has(fn) || fn.parent?.type === "CallExpression") {
+    const typed: AstNode & {
+      typeAnnotation?: { typeAnnotation?: TypeReference };
+    } = name;
+    const type = typed.typeAnnotation?.typeAnnotation;
+    if (isCachedLoadFetch(fn)) {
+      const param = (fn as { params?: AstNode[] }).params?.[1];
+      return !keys.length &&
+        (param === name || param?.left === name) &&
+        (!type || type.typeName?.name === "AbortSignal")
+        ? "signal"
+        : undefined;
+    }
+    if (
+      flow.continuations.has(fn) ||
+      fn.parent?.type === "CallExpression" ||
+      isCallbackProperty(fn)
+    ) {
       return undefined;
     }
     if (keys.length === 1) {
@@ -53,10 +96,6 @@ export function signalValues({
     if (keys.length) {
       return undefined;
     }
-    const typed: AstNode & {
-      typeAnnotation?: { typeAnnotation?: TypeReference };
-    } = name;
-    const type = typed.typeAnnotation?.typeAnnotation;
     if (
       name.name === "signal" &&
       ((!type && isContext) || type?.typeName?.name === "AbortSignal")
@@ -112,6 +151,40 @@ export function signalValues({
     return undefined;
   }
 
+  function isHarmlessSpread(
+    expression?: AstNode | null,
+    seen = new Set<Node>(),
+  ): boolean {
+    const node = unwrap(expression);
+    if (!node || seen.has(node)) {
+      return false;
+    }
+    seen.add(node);
+    if (node.type === "Identifier") {
+      const def = definitionOf(source, node);
+      const declaration: (Node & { kind?: string }) | undefined =
+        def?.node.parent;
+      return (
+        def?.type === "Variable" &&
+        declaration?.kind === "const" &&
+        !patternKeys(def).length &&
+        isHarmlessSpread(def.node.init, seen)
+      );
+    }
+    if (node.type !== "ObjectExpression") {
+      return false;
+    }
+    return (node.properties ?? []).every((property) => {
+      if (property.type === "SpreadElement") {
+        return isHarmlessSpread(property.argument, seen);
+      }
+      const key = keyOf(property);
+      return (
+        key !== "signal" && key !== "abort" && key !== "init" && key !== "[]"
+      );
+    });
+  }
+
   function resolve(node: AstNode): Value {
     switch (node.type) {
       case "ThisExpression":
@@ -128,9 +201,13 @@ export function signalValues({
         // A later assignment or spread can replace an earlier signal.
         for (const property of (node.properties ?? []).toReversed()) {
           if (property.type === "SpreadElement") {
-            return value(property.argument) === "options"
-              ? "options"
-              : undefined;
+            if (value(property.argument) === "options") {
+              return "options";
+            }
+            if (isHarmlessSpread(property.argument)) {
+              continue;
+            }
+            return undefined;
           }
           const key = keyOf(property);
           if (key === "signal" || key === "abort") {
