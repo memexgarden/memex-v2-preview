@@ -326,7 +326,10 @@ export const handleChildWebViewHttpError = (
   );
 };
 export const handleChildWebViewRenderProcessGone = (
-  deps: Pick<WelcomeScreenContext, "services" | "getState" | "setState">,
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "child"
+  >,
   event: WebViewRenderProcessGoneEvent,
 ) => {
   captureMobileWebViewError(
@@ -334,6 +337,8 @@ export const handleChildWebViewRenderProcessGone = (
     `child-webview:render-process-gone:${event.nativeEvent.didCrash ? "crash" : "killed"}`,
     new Error("Child WebView render process gone"),
   );
+  deps.child.childDocumentKey = createMobileDocumentKey();
+  deps.child.childPageHelperReadyDocumentKey = null;
   setChildWebViewState(deps, (state) =>
     state
       ? {

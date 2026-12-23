@@ -1,12 +1,19 @@
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
+  MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
+  type MobileContentScriptRpcCancelMessage,
   type MobileContentScriptRpcEventMessage,
   type MobileContentScriptRpcResponseMessage,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import { MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD } from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
+import {
+  watchMobileRpcAbort,
+  waitForMobileRpcResponse,
+  type PendingCall,
+} from "./mobile-native-rpc-pending";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   RegisteredModule,
@@ -18,37 +25,26 @@ import type {
   RpcTransport,
 } from "@/features/web-extension-rpc/types";
 import {
+  containsRpcSignal,
+  getRpcAbortError,
+  isAbortSignal,
+  rejectedRemoteCall,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import {
   deserializeRpcError,
   serializeRpcError,
 } from "@/features/core/utils/rpc-error-serialization";
+import {
+  runMobileNativeRpcRequest,
+  type ActiveMobileRpcRequest,
+} from "./mobile-native-rpc-server";
 
 interface ReactNativeWebViewBridge {
   postMessage(message: string): void;
 }
 
-type WindowWithReactNativeBridge = Window & {
+type WindowWithReactNativeBridge = EventTarget & {
   ReactNativeWebView?: ReactNativeWebViewBridge;
-};
-
-type PendingCall = {
-  resolve: (value: unknown) => void;
-  reject: (reason?: unknown) => void;
-  queue: unknown[];
-  /** Size of each queued stream value, as JSON characters. */
-  queueSizes: number[];
-  blockingResolvers: {
-    resolve: (value: IteratorResult<unknown>) => void;
-    reject: (reason?: unknown) => void;
-  }[];
-  isDone: boolean;
-  failure?: { error: unknown };
-  timeout?: ReturnType<typeof setTimeout>;
-  /** True once the caller iterates the call: only then may it stream. */
-  expectsStream: boolean;
-  moduleName: string;
-  methodName: string;
-  /** The document the call was sent to, with a document binding. */
-  documentKey: string | null;
 };
 
 /**
@@ -74,11 +70,14 @@ function getJsonLength(value: unknown): number {
 export class MobileNativeRpcTransport implements RpcTransport {
   registry: RpcTransport["registry"] = new Map();
   private pendingCalls = new Map<string, PendingCall>();
+  private activeRequests = new Map<string, ActiveMobileRpcRequest>();
   private bufferedStreamLength = 0;
   private eventListeners = new Map<string, Set<(...args: unknown[]) => void>>();
+  private isListening = false;
+  private isDestroyed = false;
 
   constructor(
-    private sourceWindow: Window = window,
+    private sourceWindow: WindowWithReactNativeBridge = window,
     private options?: {
       defaultContext?: Partial<RpcContext>;
       documentBinding?: MobileRpcDocumentBinding;
@@ -92,13 +91,21 @@ export class MobileNativeRpcTransport implements RpcTransport {
   }
 
   start(): void {
+    if (this.isListening) {
+      return;
+    }
+    this.isDestroyed = false;
+    this.isListening = true;
     this.sourceWindow.addEventListener(
       MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
       this.handleNativeMessage,
     );
   }
 
-  private handleNativeMessage = async (event: Event) => {
+  private handleNativeMessage = (event: Event) => {
+    if (this.isDestroyed) {
+      return;
+    }
     const detail = (event as CustomEvent<unknown>).detail;
 
     if (!detail || typeof detail !== "object") {
@@ -109,7 +116,8 @@ export class MobileNativeRpcTransport implements RpcTransport {
     if (
       messageType !== MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE &&
       messageType !== MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE &&
-      messageType !== MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE
+      messageType !== MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE &&
+      messageType !== MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE
     ) {
       return;
     }
@@ -123,13 +131,11 @@ export class MobileNativeRpcTransport implements RpcTransport {
         return;
       }
     }
+    const boundDocumentKey = binding ? (documentKey as string) : null;
 
     if (messageType === MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE) {
       const message = detail as MobileContentScriptRpcResponseMessage;
-      this.handleResponse(
-        message.response as RpcResponse,
-        binding ? (documentKey as string) : null,
-      );
+      this.handleResponse(message.response as RpcResponse, boundDocumentKey);
       return;
     }
 
@@ -139,11 +145,25 @@ export class MobileNativeRpcTransport implements RpcTransport {
       return;
     }
 
+    if (messageType === MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE) {
+      const message = detail as Partial<MobileContentScriptRpcCancelMessage>;
+      if (typeof message.id === "string" && message.id.length > 0) {
+        this.handleCancel(message.id, boundDocumentKey);
+      }
+      return;
+    }
+
     if ("request" in detail) {
-      await this.handleRequest(
-        (detail as { request: RpcRequest }).request,
-        binding ? (documentKey as string) : null,
-      );
+      const request = (detail as { request: RpcRequest }).request;
+      void runMobileNativeRpcRequest({
+        request,
+        documentKey: boundDocumentKey,
+        module: this.registry.get(request.moduleName),
+        defaultContext: this.options?.defaultContext,
+        activeRequests: this.activeRequests,
+        sendResponse: (response) =>
+          this.sendResponse(response, boundDocumentKey),
+      });
     }
   };
 
@@ -155,8 +175,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
     message: Record<string, unknown>,
     documentKey: string | null,
   ): boolean {
-    const bridge = (this.sourceWindow as WindowWithReactNativeBridge)
-      .ReactNativeWebView;
+    const bridge = this.sourceWindow.ReactNativeWebView;
 
     if (typeof bridge?.postMessage !== "function") {
       throw new Error("React Native WebView bridge is not available");
@@ -182,10 +201,24 @@ export class MobileNativeRpcTransport implements RpcTransport {
     return this.options?.documentBinding?.getDocumentKey() ?? null;
   }
 
+  private canSendForDocument(documentKey: string | null): boolean {
+    if (this.isDestroyed) {
+      return false;
+    }
+    if (!this.options?.documentBinding) {
+      return true;
+    }
+    const current = this.getCurrentDocumentKey();
+    return current != null && current === documentKey;
+  }
+
   private sendResponse(
     response: RpcResponse,
     documentKey: string | null,
   ): void {
+    if (!this.canSendForDocument(documentKey)) {
+      return;
+    }
     this.postToNative(
       {
         type: MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
@@ -195,87 +228,37 @@ export class MobileNativeRpcTransport implements RpcTransport {
     );
   }
 
-  private async handleRequest(
-    request: RpcRequest,
-    documentKey: string | null,
-  ): Promise<void> {
-    const module = this.registry.get(request.moduleName);
-    const method = module?.[request.methodName];
-
-    // The caller waits for an answer, so an unknown call is answered too.
-    if (!module || typeof method !== "function") {
-      this.sendResponse(
-        {
-          type: "RPC_RESPONSE",
-          id: request.id,
-          ...serializeRpcError(
-            new Error(
-              `Unknown RPC method: ${String(request.moduleName)}.${String(request.methodName)}`,
-            ),
-          ),
-        },
-        documentKey,
-      );
+  private sendCancel(id: string, documentKey: string | null): void {
+    if (!this.canSendForDocument(documentKey)) {
       return;
     }
-
     try {
-      const controller = new AbortController();
-      const rpcContext: RpcContext = {
-        signal: controller.signal,
-        ...this.options?.defaultContext,
-      };
-      const contextualizedMethod = Object.create(module);
-      contextualizedMethod.rpcContext = rpcContext;
-      const result = await method.apply(contextualizedMethod, request.args);
-
-      if (
-        result &&
-        typeof result === "object" &&
-        Symbol.asyncIterator in result
-      ) {
-        for await (const value of result as AsyncIterable<unknown>) {
-          this.sendResponse(
-            {
-              type: "RPC_RESPONSE",
-              id: request.id,
-              result: value,
-              stream: true,
-              done: false,
-            },
-            documentKey,
-          );
-        }
-        this.sendResponse(
-          {
-            type: "RPC_RESPONSE",
-            id: request.id,
-            stream: true,
-            done: true,
-          },
-          documentKey,
-        );
-        return;
-      }
-
-      this.sendResponse(
+      this.postToNative(
         {
-          type: "RPC_RESPONSE",
-          id: request.id,
-          result,
+          type: MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE,
+          id,
         },
         documentKey,
       );
-    } catch (error) {
-      this.sendResponse(
-        {
-          type: "RPC_RESPONSE",
-          id: request.id,
-          ...serializeRpcError(error),
-        },
-        documentKey,
-      );
+    } catch {
+      // Teardown can run after the WebView bridge is gone.
     }
+  }
+
+  private handleCancel(id: string, documentKey: string | null): void {
+    const active = this.activeRequests.get(id);
+    if (!active || active.documentKey !== documentKey) {
+      return;
+    }
+    this.activeRequests.delete(id);
+    active.controller.abort();
+  }
+
+  private cleanupPending(pending: PendingCall): void {
+    clearTimeout(pending.timeout);
+    pending.timeout = undefined;
+    pending.cleanupAbort?.();
+    pending.cleanupAbort = undefined;
   }
 
   /** Ends a call with an error and drops what it buffered. */
@@ -285,7 +268,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
       return;
     }
     this.pendingCalls.delete(id);
-    clearTimeout(pending.timeout);
+    this.cleanupPending(pending);
     this.releaseBuffered(pending, pending.queueSizes.length);
     pending.queue.length = 0;
     pending.failure = { error };
@@ -293,6 +276,18 @@ export class MobileNativeRpcTransport implements RpcTransport {
     for (const resolver of pending.blockingResolvers.splice(0)) {
       resolver.reject(error);
     }
+  }
+
+  private cancelPendingCall(
+    id: string,
+    error: Error,
+    documentKey: string | null,
+  ): void {
+    if (!this.pendingCalls.has(id)) {
+      return;
+    }
+    this.failCall(id, error);
+    this.sendCancel(id, documentKey);
   }
 
   private releaseBuffered(pending: PendingCall, count: number): void {
@@ -315,7 +310,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
     }
 
     if (!response.stream) {
-      clearTimeout(pending.timeout);
+      this.cleanupPending(pending);
       pending.isDone = true;
       pending.resolve(response.result);
       this.pendingCalls.delete(response.id);
@@ -378,7 +373,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
     }
 
     if (pending.isDone && pending.queue.length === 0) {
-      clearTimeout(pending.timeout);
+      this.cleanupPending(pending);
       this.pendingCalls.delete(response.id);
     }
   }
@@ -390,6 +385,27 @@ export class MobileNativeRpcTransport implements RpcTransport {
   }
 
   call: RpcTransport["call"] = (moduleName, methodName, args, options) => {
+    const defaultSignal = isAbortSignal(this.options?.defaultContext?.signal)
+      ? this.options.defaultContext.signal
+      : undefined;
+    const callerSignal = isAbortSignal(options?.signal)
+      ? options.signal
+      : undefined;
+    const sources = [defaultSignal, callerSignal].filter(isAbortSignal);
+    const aborted = sources.find((source) => source.aborted);
+    if (aborted) {
+      return rejectedRemoteCall(getRpcAbortError(aborted));
+    }
+    if (containsRpcSignal(args)) {
+      return rejectedRemoteCall(
+        new TypeError("Pass AbortSignal in RPC call options"),
+      );
+    }
+    if (this.isDestroyed) {
+      return rejectedRemoteCall(
+        new Error("The native RPC transport was destroyed"),
+      );
+    }
     const maxPendingCalls =
       this.options?.maxPendingCalls ?? DEFAULT_MAX_PENDING_CALLS;
     const documentKey = this.getCurrentDocumentKey();
@@ -402,13 +418,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
           ? `Too many RPC calls waiting: ${moduleName}.${methodName}`
           : `No document for RPC call: ${moduleName}.${methodName}`,
       );
-      const rejected = Promise.reject(error) as RemoteCall<unknown>;
-      // An iterator-only caller receives the rejection through next().
-      void rejected.catch(() => undefined);
-      rejected[Symbol.asyncIterator] = () => ({
-        next: () => Promise.reject(error),
-      });
-      return rejected;
+      return rejectedRemoteCall(error);
     }
     const id = generateUUID();
     const request: RpcRequest = {
@@ -419,19 +429,14 @@ export class MobileNativeRpcTransport implements RpcTransport {
       args,
     };
 
-    let promiseResolve: (value: unknown) => void;
-    let promiseReject: (reason?: unknown) => void;
-    const initialPromise = new Promise((resolve, reject) => {
-      promiseResolve = resolve;
-      promiseReject = reject;
-    });
+    const { initialPromise, resolve, reject } = waitForMobileRpcResponse();
     // The promise still rejects for callers that await it. An iterator
     // gets the same error through its pending or next read.
     void initialPromise.catch(() => undefined);
 
     const pending: PendingCall = {
-      resolve: promiseResolve!,
-      reject: promiseReject!,
+      resolve,
+      reject,
       queue: [],
       queueSizes: [],
       blockingResolvers: [],
@@ -441,6 +446,10 @@ export class MobileNativeRpcTransport implements RpcTransport {
       methodName,
       documentKey,
     };
+
+    pending.cleanupAbort = watchMobileRpcAbort(sources, (error) =>
+      this.cancelPendingCall(id, error, documentKey),
+    );
     this.pendingCalls.set(id, pending);
     try {
       this.postToNative(
@@ -451,15 +460,16 @@ export class MobileNativeRpcTransport implements RpcTransport {
         documentKey,
       );
     } catch (error) {
-      this.pendingCalls.delete(id);
+      this.failCall(id, error);
       throw error;
     }
     // The deadline also frees unread stream values if the caller leaves.
     if (options?.timeoutMs && this.pendingCalls.has(id)) {
       pending.timeout = setTimeout(() => {
-        this.failCall(
+        this.cancelPendingCall(
           id,
           new Error(`RPC call timeout: ${moduleName}.${methodName}`),
+          documentKey,
         );
       }, options.timeoutMs);
     }
@@ -476,7 +486,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
             this.releaseBuffered(pending, 1);
             const value = pending.queue.shift();
             if (pending.isDone && pending.queue.length === 0) {
-              clearTimeout(pending.timeout);
+              this.cleanupPending(pending);
               this.pendingCalls.delete(id);
             }
             return Promise.resolve({ value, done: false });
@@ -491,7 +501,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
         return: () => {
           if (this.pendingCalls.has(id)) {
             this.pendingCalls.delete(id);
-            clearTimeout(pending.timeout);
+            this.cleanupPending(pending);
             this.releaseBuffered(pending, pending.queueSizes.length);
             pending.queue.length = 0;
             pending.isDone = true;
@@ -499,6 +509,7 @@ export class MobileNativeRpcTransport implements RpcTransport {
             for (const { resolve } of pending.blockingResolvers.splice(0)) {
               resolve({ value: undefined, done: true });
             }
+            this.sendCancel(id, documentKey);
           }
           return Promise.resolve({ value: undefined, done: true });
         },
@@ -508,10 +519,26 @@ export class MobileNativeRpcTransport implements RpcTransport {
     return hybrid;
   };
 
-  /** Fails every waiting call, e.g. when its document is gone. */
+  /** A replacement document can already have calls of its own. */
   rejectPendingCalls(error: Error): void {
-    for (const id of Array.from(this.pendingCalls.keys())) {
-      this.failCall(id, error);
+    const currentDocumentKey = this.getCurrentDocumentKey();
+    for (const [id, pending] of this.pendingCalls) {
+      if (
+        this.isDestroyed ||
+        !this.options?.documentBinding ||
+        pending.documentKey !== currentDocumentKey
+      ) {
+        this.failCall(id, error);
+      }
+    }
+    for (const [id, active] of Array.from(this.activeRequests.entries())) {
+      if (
+        !this.options?.documentBinding ||
+        active.documentKey !== currentDocumentKey
+      ) {
+        this.activeRequests.delete(id);
+        active.controller.abort(error);
+      }
     }
   }
 
@@ -524,14 +551,43 @@ export class MobileNativeRpcTransport implements RpcTransport {
   }
 
   destroy(): void {
+    for (const [id, pending] of this.pendingCalls) {
+      this.sendCancel(id, pending.documentKey);
+    }
+    this.isDestroyed = true;
+    this.isListening = false;
     this.sourceWindow.removeEventListener(
       MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
       this.handleNativeMessage,
     );
+    const error = new Error("The native RPC transport was destroyed");
+    for (const [id, active] of Array.from(this.activeRequests.entries())) {
+      this.activeRequests.delete(id);
+      // A bound page can still be waiting when its sidebar unmounts.
+      if (
+        active.documentKey &&
+        active.documentKey === this.getCurrentDocumentKey()
+      ) {
+        try {
+          this.postToNative(
+            {
+              type: MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
+              response: {
+                type: "RPC_RESPONSE",
+                id,
+                ...serializeRpcError(new Error("The page changed")),
+              },
+            },
+            active.documentKey,
+          );
+        } catch {
+          // The native view can already be gone.
+        }
+      }
+      active.controller.abort(error);
+    }
     this.registry.clear();
-    this.rejectPendingCalls(
-      new Error("The native RPC transport was destroyed"),
-    );
+    this.rejectPendingCalls(error);
     this.eventListeners.clear();
   }
 
@@ -550,13 +606,18 @@ export class MobileNativeRpcTransport implements RpcTransport {
 
     return () => {
       listeners?.delete(handler);
-      if (listeners?.size === 0) {
+      if (listeners?.size === 0 && this.eventListeners.get(key) === listeners) {
         this.eventListeners.delete(key);
       }
     };
   }
 
   emit(moduleName: string, event: string, args: unknown[]): Promise<void> {
+    if (containsRpcSignal(args)) {
+      return Promise.reject(
+        new TypeError("An RPC event cannot contain an AbortSignal"),
+      );
+    }
     this.postToNative(
       {
         type: MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,

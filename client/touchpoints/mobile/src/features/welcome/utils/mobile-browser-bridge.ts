@@ -21,6 +21,7 @@ import {
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
@@ -36,6 +37,7 @@ import {
   type MobileRpcResponse,
   type MobileRpcEvent,
   type MobileBrowserBridgeMessage,
+  type MobileContentScriptRpcCancelMessage,
   type MobileContentScriptRpcEventMessage,
   type MobileContentScriptRpcRequestMessage,
   type MobileContentScriptRpcResponseMessage,
@@ -212,6 +214,7 @@ export function parseMobileBrowserBridgeMessage(
       chunkIds?: unknown;
       surface?: unknown;
       documentKey?: unknown;
+      id?: unknown;
     };
 
     const webSocketRequest = parseMobileNativeWebSocketRequest(parsed);
@@ -407,6 +410,16 @@ export function parseMobileBrowserBridgeMessage(
     ) {
       return withDocumentKey<MobileContentScriptRpcEventMessage>(
         { type: parsed.type, event: parsed.event },
+        parsed.documentKey,
+      );
+    }
+
+    if (
+      parsed.type === MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE &&
+      isNonEmptyString(parsed.id)
+    ) {
+      return withDocumentKey<MobileContentScriptRpcCancelMessage>(
+        { type: parsed.type, id: parsed.id },
         parsed.documentKey,
       );
     }

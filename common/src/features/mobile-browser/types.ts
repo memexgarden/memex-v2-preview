@@ -84,6 +84,8 @@ export const MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE =
   "MEMEX_MOBILE_CONTENT_SCRIPT_RPC_RESPONSE";
 export const MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE =
   "MEMEX_MOBILE_CONTENT_SCRIPT_RPC_EVENT";
+export const MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE =
+  "MEMEX_MOBILE_CONTENT_SCRIPT_RPC_CANCEL";
 export const MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE =
   "MEMEX_MOBILE_CONTENT_SCRIPT_BRIDGE_READY";
 export const MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE =
@@ -214,6 +216,11 @@ export interface MobileContentScriptRpcEventMessage {
   event: MobileRpcEvent;
 }
 
+export interface MobileContentScriptRpcCancelMessage {
+  type: typeof MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE;
+  id: string;
+}
+
 export interface MobileContentScriptBridgeReadyMessage {
   type: typeof MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE;
 }
@@ -303,6 +310,7 @@ export type MobileBrowserBridgeMessage =
   | MobileContentScriptRpcRequestMessage
   | MobileContentScriptRpcResponseMessage
   | MobileContentScriptRpcEventMessage
+  | MobileContentScriptRpcCancelMessage
   | MobileContentScriptBridgeReadyMessage
   | MobileContentScriptUiReadyMessage
   | MobileContentScriptBridgeErrorMessage
@@ -477,6 +485,7 @@ export const MOBILE_PAGE_HELPER_ALLOWED_MESSAGE_TYPES = [
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
