@@ -15,7 +15,7 @@ const reads: [
     "list_library_resources",
     "libraryResources",
     "listResources",
-    (modules) => modules.libraryResources.listResources(),
+    (modules) => modules.libraryResources.listResources({}),
   ],
   [
     "memex_get_current_user_entitlements",
