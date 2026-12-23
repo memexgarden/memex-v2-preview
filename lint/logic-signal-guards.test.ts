@@ -1,11 +1,12 @@
 import test from "node:test";
 import { checkSignals, logic } from "./logic-signal-fixture.ts";
 
+const publish = (guard: string) =>
+  logic(`await this.deps.api.get(); ${guard} this.events.emit({});`);
+const read = (argument: string) =>
+  logic(`await prepare(); await this.deps.api.get(${argument});`);
+
 test("checks the value of the signal and the path to the call", async (context) => {
-  const publish = (guard: string) =>
-    logic(`await this.deps.api.get(); ${guard} this.events.emit({});`);
-  const read = (argument: string) =>
-    logic(`await prepare(); await this.deps.api.get(${argument});`);
   await checkSignals(context, {
     reported: {
       overwrite: read("{ ...{ signal: this.signal }, signal: unrelated }"),

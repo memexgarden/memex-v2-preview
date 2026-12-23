@@ -7,6 +7,15 @@ const publish = "this.events.emit({});";
 const operation = (body: string) =>
   `async function load(ctx: Pick<Context, "deps" | "getSignal">) { ${body} }`;
 
+const open = (body: string) =>
+  `function open({ deps, getSignal, onFail }: Context) { ${body} }`;
+const gen = (body: string) =>
+  `Effect.gen({ self: this }, function* () { yield* prepare(); ${body} })`;
+const withField = (field: string, body: string) =>
+  `class NotesLogic extends Logic { ${field} async load() { ${body} } }\n`;
+const plugin = (body: string) =>
+  `class NotesPlugin extends LogicPlugin { async load() { ${body} } }\n`;
+
 test("follows each wait on its own path to the call", async (context) => {
   await checkSignals(context, {
     reported: {
@@ -105,8 +114,6 @@ test("follows each wait on its own path to the call", async (context) => {
 });
 
 test("takes a parameter in a Promise callback for the callback only", async (context) => {
-  const open = (body: string) =>
-    `function open({ deps, getSignal, onFail }: Context) { ${body} }`;
   await checkSignals(context, {
     reported: {
       callback: open("read().catch(() => deps.cache.set(1));"),
@@ -124,8 +131,6 @@ test("takes a parameter in a Promise callback for the callback only", async (con
 });
 
 test("accepts a command only inside Effect.uninterruptible", async (context) => {
-  const gen = (body: string) =>
-    `Effect.gen({ self: this }, function* () { yield* prepare(); ${body} })`;
   const put =
     "yield* Effect.tryPromise({ try: () => this.deps.api.put(), catch: (error) => error });";
   await checkSignals(context, {
@@ -165,10 +170,6 @@ test("accepts a command only inside Effect.uninterruptible", async (context) => 
 
 test("accepts a signal only from the owner or its request", async (context) => {
   const after = `await read(); ${stop} ${publish}`;
-  const withField = (field: string, body: string) =>
-    `class NotesLogic extends Logic { ${field} async load() { ${body} } }\n`;
-  const plugin = (body: string) =>
-    `class NotesPlugin extends LogicPlugin { async load() { ${body} } }\n`;
   const method = (type: string) =>
     `class NotesLogic extends Logic { async load(params: ${type}) { const { signal } = params; ${after} } }\n`;
   const start = `const signal = this.request.start(); ${after}`;
