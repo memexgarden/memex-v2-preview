@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface LibraryInvalidationServiceInterface {
   createSession(): Promise<LibraryInvalidationSession>;
 }
@@ -16,16 +18,17 @@ export interface LibraryInvalidationSession {
   close(): Promise<void>;
 }
 
+export type SearchRpcParams = {
+  apiUrl: string;
+  rpcName: SearchRpcName;
+  apiKey: string;
+  authorizationHeader: string;
+  payload: Record<string, unknown>;
+};
+
 export interface SearchServiceInterface {
-  executeSearchRpc(params: {
-    apiUrl: string;
-    rpcName: SearchRpcName;
-    apiKey: string;
-    authorizationHeader: string;
-    payload: Record<string, unknown>;
-    /** Stops the request. The database can still finish the statement. */
-    signal?: AbortSignal;
-  }): Promise<unknown>;
+  /** The database can still finish the statement of a request that stops. */
+  executeSearchRpc(params: SearchRpcParams): Effect.Effect<unknown, unknown>;
 }
 
 export type SearchRpcName =

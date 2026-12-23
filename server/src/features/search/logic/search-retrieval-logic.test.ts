@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { QdrantSearchStorage } from "../storage/qdrant-search-storage";
@@ -99,7 +100,12 @@ function createSearch({
   };
   const logic = new SearchRetrievalLogic({
     storage: { searchQdrant: http.storage },
-    services: { search: service ?? { executeSearchRpc } },
+    services: {
+      search: service ?? {
+        executeSearchRpc: (input) =>
+          Effect.promise(() => executeSearchRpc(input)),
+      },
+    },
     directQueries: {
       callQdrantRerankCandidatesDirect: () => {
         throw new Error("The test has no direct database connection");

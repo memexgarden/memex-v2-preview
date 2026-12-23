@@ -89,13 +89,10 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
     );
     // Empty-query browsing remains relational; all text/semantic retrieval uses Qdrant.
     if (!text && !embedding) {
-      const result = yield* fromPromise((signal) =>
-        this.deps.services.search.executeSearchRpc({
-          ...context,
-          ...params,
-          signal,
-        }),
-      );
+      const result = yield* this.deps.services.search.executeSearchRpc({
+        ...context,
+        ...params,
+      });
       onTiming?.({
         backend: "postgres",
         scopeMs: 0,
@@ -127,14 +124,11 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         preResolvedScope?.scopeKey === requestedScopeKey
           ? yield* fromPromise(() => preResolvedScope.resolve())
           : compileQdrantSearchScope(
-              yield* fromPromise((signal) =>
-                this.deps.services.search.executeSearchRpc({
-                  ...context,
-                  rpcName: "qdrant_search_content_scope_v1",
-                  payload: { p_search_params: payload },
-                  signal,
-                }),
-              ),
+              yield* this.deps.services.search.executeSearchRpc({
+                ...context,
+                rpcName: "qdrant_search_content_scope_v1",
+                payload: { p_search_params: payload },
+              }),
             );
     }
     const scopeMs = useDirectUserScope ? 0 : Date.now() - scopeStartedAt;
@@ -268,14 +262,11 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
               directPgTiming.commitMs += timing.commitMs;
             },
           )
-        : yield* fromPromise((signal) =>
-            this.deps.services.search.executeSearchRpc({
-              ...context,
-              rpcName,
-              payload: compositionPayload,
-              signal,
-            }),
-          );
+        : yield* this.deps.services.search.executeSearchRpc({
+            ...context,
+            rpcName,
+            payload: compositionPayload,
+          });
       compositionMs += Date.now() - compositionStartedAt;
       if (!Array.isArray(result))
         throw new Error(

@@ -123,25 +123,22 @@ export const startSpeculativeQdrantSearchScope = (params: {
   const outcomePromise: Promise<
     { ok: true; scope: QdrantContentScope } | { ok: false; error: unknown }
   > = runBoundaryEffect(
-    Effect.tryPromise({
-      try: (signal) =>
-        params.deps.services.search.executeSearchRpc({
-          apiUrl: getSearchRouting(params.deps).restUrl,
-          rpcName: "qdrant_search_content_scope_v1",
-          apiKey: authContext.apiKey,
-          authorizationHeader: authContext.authorizationHeader,
-          payload: { p_search_params: scopePayload },
-          signal,
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.flatMap((scopeMetadata) =>
-        Effect.try({
-          try: () => compileQdrantSearchScope(scopeMetadata),
-          catch: (error) => error,
-        }),
+    params.deps.services.search
+      .executeSearchRpc({
+        apiUrl: getSearchRouting(params.deps).restUrl,
+        rpcName: "qdrant_search_content_scope_v1",
+        apiKey: authContext.apiKey,
+        authorizationHeader: authContext.authorizationHeader,
+        payload: { p_search_params: scopePayload },
+      })
+      .pipe(
+        Effect.flatMap((scopeMetadata) =>
+          Effect.try({
+            try: () => compileQdrantSearchScope(scopeMetadata),
+            catch: (error) => error,
+          }),
+        ),
       ),
-    ),
     { signal: params.deps.request?.signal },
   ).then(
     (scope) => ({ ok: true as const, scope }),
