@@ -1,4 +1,4 @@
-export const MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION = "2026.11.26.1";
+export const MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION = "2026.12.23.1";
 
 export const MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS = [
   "Interpret the user request before acting. Distinguish finding one specific saved item, collecting a broad set of sources, answering from saved content, summarizing, comparing, and transforming content.",
