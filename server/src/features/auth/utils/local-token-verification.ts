@@ -104,7 +104,7 @@ function hasActiveSessionEffect(
   });
 }
 
-export function verifyAccessTokenClaimsLocallyEffect(
+function verifyAccessTokenClaimsLocallyEffect(
   accessToken: string,
 ): Effect.Effect<LocalAccessTokenClaimsResult> {
   return Effect.gen(function* () {
@@ -208,12 +208,8 @@ export function verifyAccessTokenClaimsLocallyEffect(
   );
 }
 
-export async function verifyAccessTokenClaimsLocally(
+export function verifyAccessTokenClaimsLocally(
   accessToken: string,
-  options?: { signal?: AbortSignal },
 ): Promise<LocalAccessTokenClaimsResult> {
-  return runBoundaryEffect(
-    verifyAccessTokenClaimsLocallyEffect(accessToken),
-    options,
-  );
+  return runBoundaryEffect(verifyAccessTokenClaimsLocallyEffect(accessToken));
 }

@@ -259,6 +259,7 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
               directPgTiming.queryRoundTripMs += timing.queryRoundTripMs;
               directPgTiming.commitMs += timing.commitMs;
             },
+            signal,
           )
         : await this.deps.services.search.executeSearchRpc({
             ...context,

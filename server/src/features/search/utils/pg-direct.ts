@@ -251,6 +251,7 @@ function runDirectPgQuery<Row extends Record<string, unknown>>(
   auth: PgAuthContext,
   reportError: ReportDirectPgError,
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<Row[]> {
   return runBoundaryEffect(
     runDirectPgQueryEffect<Row>(
@@ -261,6 +262,7 @@ function runDirectPgQuery<Row extends Record<string, unknown>>(
       reportError,
       onTiming,
     ),
+    { signal },
   );
 }
 
@@ -278,11 +280,20 @@ async function callRpc<Row extends Record<string, unknown>>(
   auth: PgAuthContext,
   reportError: ReportDirectPgError,
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<Row[]> {
   const { params, values } = buildNamedRpcParams(name, types, args);
   values.push(maxDirectPgRows());
   const sql = `SELECT * FROM public.${name}(${params.join(", ")}) LIMIT $${values.length}`;
-  return runDirectPgQuery<Row>(name, sql, values, auth, reportError, onTiming);
+  return runDirectPgQuery<Row>(
+    name,
+    sql,
+    values,
+    auth,
+    reportError,
+    onTiming,
+    signal,
+  );
 }
 
 async function callQdrantRerankCandidatesDirect(
@@ -290,6 +301,7 @@ async function callQdrantRerankCandidatesDirect(
   args: DirectQdrantRerankArgs,
   credentials: { apiKey: string; authorizationHeader: string },
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<DirectQdrantRerankRow[]> {
   // Only the backend service credential has EXECUTE on this definer function.
   const key = process.env.MEMEX_SERVICE_ROLE_KEY?.trim();
@@ -311,6 +323,7 @@ async function callQdrantRerankCandidatesDirect(
     { role: "service_role" },
     reportError,
     onTiming,
+    signal,
   );
 }
 
@@ -348,6 +361,7 @@ function callLexicalSearchV2Direct(
   args: DirectLexicalSearchArgs,
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<DirectLexicalSearchRow[]> {
   return callRpc(
     "lexical_search_v2",
@@ -356,6 +370,7 @@ function callLexicalSearchV2Direct(
     authContext,
     reportError,
     onTiming,
+    signal,
   );
 }
 
@@ -364,6 +379,7 @@ function callLibraryBrowsePageDirect(
   args: DirectLibraryBrowsePageArgs,
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<DirectLexicalSearchRow[]> {
   return callRpc(
     "memex_library_browse_page",
@@ -372,6 +388,7 @@ function callLibraryBrowsePageDirect(
     authContext,
     reportError,
     onTiming,
+    signal,
   );
 }
 
@@ -379,6 +396,7 @@ async function callGetNamedEntityContentIdsDirect(
   reportError: ReportDirectPgError,
   args: NamedEntityContentIdsRpc["Args"],
   authContext: PgAuthContext,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   if (
     !args.p_named_entity_ids.length ||
@@ -397,6 +415,8 @@ async function callGetNamedEntityContentIdsDirect(
     values,
     authContext,
     reportError,
+    undefined,
+    signal,
   );
   return rows[0]?.content_ids ?? [];
 }
@@ -405,6 +425,7 @@ async function callGetTagIdsByNameDirect(
   reportError: ReportDirectPgError,
   args: { userId: string; tagNames: string[] },
   authContext: PgAuthContext,
+  signal?: AbortSignal,
 ): Promise<{ id: string; name: string }[]> {
   if (!args.tagNames.length) return [];
   return runDirectPgQuery<{ id: string; name: string }>(
@@ -418,6 +439,8 @@ async function callGetTagIdsByNameDirect(
     [args.userId, args.tagNames, maxDirectPgRows()],
     authContext,
     reportError,
+    undefined,
+    signal,
   );
 }
 
@@ -425,6 +448,7 @@ async function callGetBrowseTagsDirect(
   reportError: ReportDirectPgError,
   visibleTagIds: string[],
   authContext: PgAuthContext,
+  signal?: AbortSignal,
 ): Promise<DirectBrowseTagRow[]> {
   const ids = [...new Set(visibleTagIds.filter(isUuidString))];
   if (!ids.length) return [];
@@ -437,6 +461,8 @@ async function callGetBrowseTagsDirect(
     [ids, maxDirectPgRows()],
     authContext,
     reportError,
+    undefined,
+    signal,
   );
   return rows.map((row) => ({
     ...row,
@@ -460,6 +486,7 @@ function callGetBrowseReferencesDirect(
   reportError: ReportDirectPgError,
   args: DirectBrowseReferencesArgs,
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<BrowseReferencesRpc["Returns"]> {
   if (!args.p_page_ids.length) return Promise.resolve([]);
   return callRpc(
@@ -469,6 +496,7 @@ function callGetBrowseReferencesDirect(
     { role: "service_role" },
     reportError,
     onTiming,
+    signal,
   );
 }
 
@@ -477,6 +505,7 @@ function callGetSearchResultNotePresenceDirect(
   args: NotePresenceRpc["Args"],
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
+  signal?: AbortSignal,
 ): Promise<NotePresenceRpc["Returns"]> {
   if (!args.p_result_content_entity_ids.length) return Promise.resolve([]);
   return callRpc(
@@ -486,6 +515,7 @@ function callGetSearchResultNotePresenceDirect(
     authContext,
     reportError,
     onTiming,
+    signal,
   );
 }
 

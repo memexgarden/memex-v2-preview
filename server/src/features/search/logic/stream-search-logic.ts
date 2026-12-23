@@ -181,6 +181,7 @@ async function streamSearch(
   }
 
   let cancelled = false;
+  const isCancelled = () => cancelled || deps.request?.signal?.aborted === true;
   const stream = new ReadableStream({
     cancel() {
       cancelled = true;
@@ -204,7 +205,7 @@ async function streamSearch(
               effectiveDeps,
               userId,
               (event) => controller.enqueue(encodeLine(event)),
-              () => cancelled,
+              isCancelled,
               serverRequest,
             );
             return;
@@ -315,7 +316,7 @@ async function streamSearch(
             });
           }
         } catch (error) {
-          if (!cancelled && input.streamLibraryBrowse === true) {
+          if (!isCancelled() && input.streamLibraryBrowse === true) {
             deps.services.backendSentry.captureException(error, {
               context: "stream-search:library-browse",
             });

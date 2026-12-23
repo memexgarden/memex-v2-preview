@@ -5,13 +5,11 @@ type PostgrestSuccessData<Result> =
   Extract<Result, { error: null }> extends { data: infer Data } ? Data : never;
 
 /**
- * Runs a PostgREST read query as a lazy Effect with a typed failure channel.
+ * Runs a PostgREST read as a lazy Effect with a typed failure channel.
  *
- * Per-driver cancellation (PostgREST over HTTP fetch):
- * Supplies the Effect fiber's AbortSignal so callers attach `.abortSignal(signal)`
- * before terminal modifiers like `.maybeSingle()` or `.single()`. Interrupting
- * the fiber aborts the in-flight HTTP request and releases transport resources.
- * Never pass a caller signal to writes (Rule W).
+ * Attach the signal with `.abortSignal(signal)` before `.maybeSingle()` or
+ * `.single()`. Interruption aborts the HTTP request. It gives no promise that
+ * the database stops the SQL. Do not use this for writes (Rule W).
  */
 export function readPostgrestEffect<
   Result extends { data: unknown; error: unknown },
@@ -49,16 +47,12 @@ export function readPostgrestOrDieEffect<
 }
 
 /**
- * Runs a direct `pg` read operation as a lazy Effect.
+ * Runs a direct `pg` read as a lazy Effect.
  *
- * Per-driver cancellation (node-postgres `pg`):
- * `pg` cannot cancel a mid-flight SQL statement through AbortSignal.
- * Checks `signal.aborted` before pool acquisition, before and after
- * `pool.connect()`, and after `run(client, signal)` settles. Interrupting the
- * fiber stops the caller immediately so late results start no dependent work.
- * Any in-flight `pg` connection or query finishes or rolls back before
- * `client.release(discard)` runs, so pooled connections are neither leaked nor
- * returned while busy.
+ * `pg` takes no AbortSignal and this module sends no cancel request, so the
+ * database finishes a statement that has started. Interruption ends the
+ * caller's wait at once. A read that still waits for a connection starts no SQL.
+ * The connection returns to the pool only after its statement settles.
  */
 export function readDirectPgEffect<T>(params: {
   getPool: () => Promise<DirectPgPool>;
@@ -67,12 +61,12 @@ export function readDirectPgEffect<T>(params: {
 }): Effect.Effect<T, unknown> {
   return Effect.tryPromise({
     try: async (signal) => {
-      signal.throwIfAborted();
-      const pool = await params.getPool();
-      signal.throwIfAborted();
       let client: DirectPgClient | undefined;
       let discard = false;
       try {
+        signal.throwIfAborted();
+        const pool = await params.getPool();
+        signal.throwIfAborted();
         client = await pool.connect();
         signal.throwIfAborted();
         const result = await params.run(client, signal);
@@ -96,9 +90,8 @@ export function readDirectPgEffect<T>(params: {
 }
 
 /**
- * Runs a read-only direct `pg` transaction (`BEGIN` -> optional `setup` ->
- * `query` -> `COMMIT`), checking `signal` between SQL statements and rolling
- * back when the caller aborts or a statement fails.
+ * Runs a read-only transaction. An abort skips the statements that have not
+ * started and rolls back, so the connection stays usable.
  */
 export async function runDirectPgReadTransaction<T>(params: {
   client: DirectPgClient;

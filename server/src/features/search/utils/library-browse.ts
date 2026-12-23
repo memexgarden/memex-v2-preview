@@ -219,6 +219,7 @@ export async function streamLibraryBrowse(
   const preparationStartedAt = Date.now();
   const authContext = resolveBrowseAuthContext(deps, userId);
   const { directQueries } = deps.storage.search;
+  const signal = deps.request?.signal;
   const prepared = await prepareSearchRequestBase(
     {
       userId,
@@ -226,6 +227,7 @@ export async function streamLibraryBrowse(
         directQueries.callGetTagIdsByNameDirect(
           { userId: resolvedUserId, tagNames },
           authContext,
+          signal,
         ),
     },
     input,
@@ -249,6 +251,7 @@ export async function streamLibraryBrowse(
           p_named_entity_ids: namedEntityIds,
         },
         authContext,
+        signal,
       );
     if (namedEntityContentIds.length === 0) {
       scopedContentEntityIds = [EMPTY_CONTENT_ENTITY_FILTER_SENTINEL];
@@ -294,10 +297,17 @@ export async function streamLibraryBrowse(
 
   const retrievalStartedAt = Date.now();
   const rows = (await (indexedBrowseArgs
-    ? directQueries.callLibraryBrowsePageDirect(indexedBrowseArgs, authContext)
+    ? directQueries.callLibraryBrowsePageDirect(
+        indexedBrowseArgs,
+        authContext,
+        undefined,
+        signal,
+      )
     : directQueries.callLexicalSearchV2Direct(
         rpcPayload!,
         authContext,
+        undefined,
+        signal,
       ))) as HybridSearchRow[];
   const retrievalMs = Date.now() - retrievalStartedAt;
   const nextLibraryBrowseCursor = takeLibraryBrowseCursor(rows);
@@ -343,17 +353,25 @@ export async function streamLibraryBrowse(
       detail("tags", async () => ({
         type: "browse_tags",
         tags: (
-          await directQueries.callGetBrowseTagsDirect(tagIds, authContext)
+          await directQueries.callGetBrowseTagsDirect(
+            tagIds,
+            authContext,
+            signal,
+          )
         ).map((row) =>
           serializeCompactTagEntity(mapTagRowToEntity(row), userId),
         ),
       })),
       detail("references", async () => {
-        const refRows = await directQueries.callGetBrowseReferencesDirect({
-          p_user_id: userId,
-          p_page_ids: pageIds,
-          p_include_notes: input.includeNotes ?? false,
-        });
+        const refRows = await directQueries.callGetBrowseReferencesDirect(
+          {
+            p_user_id: userId,
+            p_page_ids: pageIds,
+            p_include_notes: input.includeNotes ?? false,
+          },
+          undefined,
+          signal,
+        );
         const { referencedEntities, referencesByContentEntityId } =
           mapSearchReferenceRows(
             refRows.map((row) => ({
@@ -379,6 +397,8 @@ export async function streamLibraryBrowse(
               p_user_id: userId,
             },
             authContext,
+            undefined,
+            signal,
           );
         const notePresence: SearchResultNotePresenceByContentEntityId = {};
         for (const row of presenceRows) {

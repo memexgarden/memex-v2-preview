@@ -289,3 +289,19 @@ it("rolls back a direct pg transaction and skips the read query when aborted dur
   );
   expect(followUp.rows).toEqual([{ id: user.id }]);
 });
+
+it("reports a failure to open the direct pg pool", async () => {
+  const failure = new Error("Direct database URL is missing");
+  const reported: unknown[] = [];
+
+  const exit = await Effect.runPromiseExit(
+    readDirectPgEffect({
+      getPool: () => Promise.reject(failure),
+      onError: (error) => reported.push(error),
+      run: async () => "unreachable",
+    }),
+  );
+
+  expect(Exit.isFailure(exit)).toBe(true);
+  expect(reported).toEqual([failure]);
+});
