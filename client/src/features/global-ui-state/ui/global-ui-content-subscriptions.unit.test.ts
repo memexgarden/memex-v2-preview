@@ -1,50 +1,47 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
-  buildPageEntity,
-  buildTestUser,
-  setupGlobalUILogicTest,
-  setupLoadedGlobalUILogicTest,
-} from "./test-fixtures/global-ui-harness";
+  buildDemoSession,
+  CAPTURED_SAVE_RECEIPT,
+  DEMO_PAGE_ID,
+  jsonResponse,
+  setupSubscriptionApp,
+} from "./test-fixtures/subscription-app-harness";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 it("rejoins once on restart and ignores the previous subscription failure", async () => {
-  const pending = Promise.withResolvers<void>();
-  vi.useFakeTimers();
-  const joined: string[] = [];
-  const left: string[] = [];
-  const { globalLogic, capturedErrors } = await setupLoadedGlobalUILogicTest({
-    remote: {
-      pageInteractions: {
-        subscribeToContentChanges: ({
-          subscriptionId,
-        }: {
-          subscriptionId: string;
-        }) => {
-          joined.push(subscriptionId);
-          return joined.length === 1 ? pending.promise : Promise.resolve();
-        },
-        unsubscribeFromContentChanges: async ({
-          subscriptionId,
-        }: {
-          subscriptionId: string;
-        }) => {
-          left.push(subscriptionId);
-        },
-      },
+  const pendingSession = Promise.withResolvers<never>();
+  let sessionCalls = 0;
+  const {
+    globalLogic,
+    activeChannels,
+    removedChannels,
+    capturedErrors,
+    bgErrors,
+    setGetSession,
+  } = await setupSubscriptionApp({
+    mode: "options",
+    getSessionOverride: () => {
+      sessionCalls += 1;
+      // The first subscribeToContentChanges account lookup stays pending.
+      if (sessionCalls === 1) return pendingSession.promise;
+      return Promise.resolve(buildDemoSession());
     },
   });
-  expect(joined).toHaveLength(1);
+
+  expect(activeChannels.size).toBe(0);
   await globalLogic.cleanup();
-  expect(left).toEqual(joined);
-  globalLogic.runInitialLoad = true;
+  setGetSession(undefined);
+  vi.useFakeTimers();
   await globalLogic.initialize();
-  pending.reject(new Error("Previous subscription failed"));
+  pendingSession.reject(new Error("Previous subscription failed"));
   await vi.advanceTimersByTimeAsync(0);
-  expect(new Set(joined).size).toBe(2);
+
+  expect(activeChannels.size).toBe(1);
   expect(capturedErrors).not.toContainEqual(
     expect.objectContaining({
       options: expect.objectContaining({
@@ -52,39 +49,37 @@ it("rejoins once on restart and ignores the previous subscription failure", asyn
       }),
     }),
   );
+  expect(bgErrors).toEqual([]);
+
   await globalLogic.cleanup();
-  expect(left).toEqual(joined);
+  expect(activeChannels.size).toBe(0);
+  expect(removedChannels).toHaveLength(1);
 });
 
 it("does not retry or report a failed status read after cleanup", async () => {
-  const pending = Promise.withResolvers<never>();
-  const started = Promise.withResolvers<void>();
-  const { globalLogic, capturedErrors } = await setupGlobalUILogicTest({
-    remote: {
-      pageInteractions: {
-        getAutoTaggingRules: async () => [],
-        saveContentEntity: async () => ({
-          processingRequestId: crypto.randomUUID(),
-        }),
-        subscribeToContentProcessingRealtime: async () => {},
-        unsubscribeFromContentProcessingRealtime: async () => {},
-        getContentProcessingJobStatus: () => {
-          started.resolve();
-          return pending.promise;
-        },
+  const pendingStatus = Promise.withResolvers<Response>();
+  const statusStarted = Promise.withResolvers<void>();
+  const { globalLogic, capturedErrors, activeChannels, removedChannels } =
+    await setupSubscriptionApp({
+      mode: "content-script",
+      onWaitStatus: () => {
+        statusStarted.resolve();
+        return pendingStatus.promise;
       },
-    },
-  });
-  await globalLogic.saveUnsavedContentEntity({
-    ...buildPageEntity(crypto.randomUUID()),
-    unsaved: true,
-  });
-  await started.promise;
+    });
+
+  await globalLogic.saveCurrentPage();
+  expect(capturedErrors).toEqual([]);
+  await statusStarted.promise;
   await globalLogic.cleanup();
+
   vi.useFakeTimers();
-  pending.reject(new Error("Old status read failed"));
+  pendingStatus.reject(new Error("Old status read failed"));
   await vi.advanceTimersByTimeAsync(0);
+
   expect(vi.getTimerCount()).toBe(0);
+  expect(activeChannels.size).toBe(0);
+  expect(removedChannels).toHaveLength(1);
   expect(capturedErrors).not.toContainEqual(
     expect.objectContaining({
       options: expect.objectContaining({
@@ -95,58 +90,65 @@ it("does not retry or report a failed status read after cleanup", async () => {
 });
 
 it("ignores a superseded status failure and reports only the active job's channel error", async () => {
-  const pending = Promise.withResolvers<never>();
-  const jobId = crypto.randomUUID();
-  const page = buildPageEntity(crypto.randomUUID());
-  const started = Promise.withResolvers<void>();
-  let subscriptionId = "";
-  let reads = 0;
-  const { globalLogic, capturedErrors, emitters, events } =
-    await setupLoadedGlobalUILogicTest({
-      remote: {
-        pageInteractions: {
-          getAutoTaggingRules: async () => [],
-          saveContentEntity: async () => ({ processingRequestId: jobId }),
-          subscribeToContentProcessingRealtime: async (params: {
-            subscriptionId: string;
-          }) => {
-            subscriptionId = params.subscriptionId;
-          },
-          unsubscribeFromContentProcessingRealtime: async () => {},
-          getContentProcessingJobStatus: async () => {
-            started.resolve();
-            return ++reads === 1 ? pending.promise : null;
-          },
-        },
-      },
-    });
-  await globalLogic.saveUnsavedContentEntity({ ...page, unsaved: true });
-  await started.promise;
+  const pendingStatus = Promise.withResolvers<Response>();
+  const statusStarted = Promise.withResolvers<void>();
+  const {
+    globalLogic,
+    coreModules,
+    capturedErrors,
+    events,
+    channelHandles,
+    getWaitStatusCount,
+  } = await setupSubscriptionApp({
+    mode: "content-script",
+    onWaitStatus: (count) => {
+      statusStarted.resolve();
+      return count === 1 ? pendingStatus.promise : jsonResponse(null);
+    },
+  });
+
+  await globalLogic.saveCurrentPage();
+  await statusStarted.promise;
+  const processingChannel = channelHandles.find((handle) =>
+    handle.topic.startsWith("content-processing-request:"),
+  );
+  expect(processingChannel).toBeDefined();
+
   vi.useFakeTimers();
-  await emitters.pageInteractions.emit({
-    type: "contentProcessingRealtimeReady",
-    subscriptionId,
-    jobId,
+  processingChannel!.emitStatus("SUBSCRIBED");
+  await vi.waitFor(() => {
+    expect(getWaitStatusCount()).toBe(2);
   });
-  expect(reads).toBe(2);
-  pending.reject(new Error("Replaced read"));
-  const failure = {
+
+  pendingStatus.reject(new Error("Replaced read"));
+  await vi.advanceTimersByTimeAsync(0);
+
+  // Stale background events for another job or subscription are ignored.
+  coreModules.pageInteractions.events.emitDetached({
     type: "contentProcessingRealtimeError",
-    subscriptionId,
-    jobId,
-    errorMessage: "channel closed",
-  };
-  await emitters.pageInteractions.emit({
-    ...failure,
-    jobId: crypto.randomUUID(),
-  });
-  await emitters.pageInteractions.emit({
-    ...failure,
     subscriptionId: crypto.randomUUID(),
+    jobId: CAPTURED_SAVE_RECEIPT.processingRequestId,
+    errorMessage: "stale subscription",
   });
-  await emitters.pageInteractions.emit(failure);
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(reads).toBe(2);
+  coreModules.pageInteractions.events.emitDetached({
+    type: "contentProcessingRealtimeError",
+    subscriptionId: "wrong-sub",
+    jobId: crypto.randomUUID(),
+    errorMessage: "stale job",
+  });
+
+  // Active channel failure goes through ContentProcessingRealtimeService.
+  processingChannel!.emitStatus("CHANNEL_ERROR", new Error("channel closed"));
+  await vi.advanceTimersByTimeAsync(500);
+
+  expect(getWaitStatusCount()).toBe(2);
+  expect(
+    capturedErrors.filter(
+      (event) =>
+        event.type === "captureError" &&
+        event.options?.context === "refresh-content-processing-after-save",
+    ),
+  ).toHaveLength(0);
   expect(
     capturedErrors.filter(
       (event) =>
@@ -158,35 +160,66 @@ it("ignores a superseded status failure and reports only the active job's channe
 });
 
 it("cancels auto-tagging backoff after a terminal status on cleanup", async () => {
-  const jobId = crypto.randomUUID();
-  const { globalLogic } = await setupGlobalUILogicTest({
-    initialUser: buildTestUser(),
-    remote: {
-      pageInteractions: {
-        subscribeToContentChanges: async () => {},
-        unsubscribeFromContentChanges: async () => {},
-        subscribeToContentProcessingRealtime: async () => {},
-        unsubscribeFromContentProcessingRealtime: async () => {},
-        getAutoTaggingRules: async () => [],
-        saveContentEntity: async () => ({ processingRequestId: jobId }),
-        getContentProcessingJobStatus: async () => ({
-          jobId,
-          overallStatus: "failed",
-          fetchStatus: "failed",
-          autoTaggingStatus: "failed",
-        }),
-        getContentEntities: async () => [],
-      },
-    },
+  const entityLookupStarted = Promise.withResolvers<void>();
+  const { globalLogic } = await setupSubscriptionApp({
+    mode: "content-script",
+    onContentEntities: () => entityLookupStarted.resolve(),
+    onWaitStatus: () =>
+      jsonResponse({
+        request_id: CAPTURED_SAVE_RECEIPT.processingRequestId,
+        current_stage: "fetch",
+        overall_status: "failed",
+        fetch_status: "failed",
+        enrichment_status: "skipped",
+        indexing_status: "skipped",
+        auto_tagging_status: "failed",
+        content_entity_id: DEMO_PAGE_ID,
+        content_type: "web",
+        last_error_stage: "fetch",
+        last_error_message: "Fetch failed",
+        updated_at: "2026-12-19T11:52:00.127Z",
+      }),
   });
+
   vi.useFakeTimers();
-  await globalLogic.saveUnsavedContentEntity({
-    ...buildPageEntity(crypto.randomUUID()),
-    unsaved: true,
-  });
+  await globalLogic.saveCurrentPage();
+  await entityLookupStarted.promise;
   await vi.advanceTimersByTimeAsync(0);
   expect(vi.getTimerCount()).toBeGreaterThan(0);
+
   await globalLogic.cleanup();
   await vi.advanceTimersByTimeAsync(0);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("shows one status toast across automatic retries and names auto-tagging rule failures", async () => {
+  const { globalLogic, events, capturedErrors, getWaitStatusCount } =
+    await setupSubscriptionApp({
+      mode: "content-script",
+      onAutoTaggingRules: () => Promise.reject(new Error("Rules unavailable")),
+      onWaitStatus: () => Promise.reject(new Error("Status unavailable")),
+    });
+
+  vi.useFakeTimers();
+  await globalLogic.saveCurrentPage();
+  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  expect(getWaitStatusCount()).toBe(3);
+  const errorToasts = events.filter(
+    (event): event is Extract<ExtUIEvent, { type: "showError" }> =>
+      event.type === "showError",
+  );
+  expect(errorToasts.map((event) => event.message).sort()).toEqual([
+    "Could not load auto-tagging rules.",
+    "Could not load updates for the saved page.",
+  ]);
+  expect(
+    capturedErrors.filter(
+      (event) =>
+        event.type === "captureError" &&
+        event.options?.context === "refresh-content-processing-after-save",
+    ),
+  ).toHaveLength(3);
 });
