@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
@@ -518,7 +519,7 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
       "getServerTranscriptionUrl",
     ).mockImplementationOnce(() => {
       startedA.resolve();
-      return deferredA.promise;
+      return Effect.promise(() => deferredA.promise);
     });
 
     const spy = vi.spyOn(h.mediaTranscription, "transcribeMedia");

@@ -8,7 +8,17 @@ import type {
   AnnotationRelatedAnnotationsFilter,
 } from "../types";
 
+export type NotesAccess = Pick<
+  NotesListProps,
+  | "contentEntityId"
+  | "currentUserId"
+  | "hasAuthSession"
+  | "cachedPublicToken"
+  | "sourceContext"
+>;
+
 export interface NotesListState {
+  loadedAccess: NotesAccess | null;
   lastFocusedId: string | null;
   shouldResetNewNoteEditor: boolean;
   editModes: Record<AnnotationEntity["id"], "edit" | "view">;
@@ -48,6 +58,9 @@ export interface NotesListProps extends Omit<
   contentEntityId: string;
   sourceContext?: NotesListSourceContext;
   forceLoadRequestKey?: number;
+  currentUserId?: string;
+  hasAuthSession?: boolean | null;
+  cachedPublicToken?: string;
 }
 
 export type NotesListDependencies = Pick<

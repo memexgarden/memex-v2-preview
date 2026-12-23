@@ -4,6 +4,10 @@ import type {
   ServerResponse,
 } from "node:http";
 import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
+import {
   VIEWER_PROXY_PATH,
   getAllowedParentOrigins,
   normalizeOrigin,
@@ -81,12 +85,14 @@ export async function fetchViewerProxyResource(params: {
   publicOrigin: string;
 }) {
   const config = { discovery: { publicOrigin: params.publicOrigin } };
-  const { response, finalUrl } = await fetchUpstream({
-    request: params.request,
-    method: "GET",
-    config,
-    initialUrl: parseViewerProxyUrl({ rawUrl: params.rawUrl, config }),
-  });
+  const { response, finalUrl } = await runBoundaryEffect(
+    fetchUpstream({
+      request: params.request,
+      method: "GET",
+      config,
+      initialUrl: parseViewerProxyUrl({ rawUrl: params.rawUrl, config }),
+    }),
+  );
   const headers = new Headers();
   for (const [name, value] of Object.entries(response.headers)) {
     if (value != null) headers.set(name, String(value));
@@ -220,14 +226,24 @@ export function createViewerProxyRuntime(config: ViewerProxyConfig) {
         return true;
       }
 
+      const disconnected = new AbortController();
+      const onResponseClose = () => {
+        if (!params.response.writableFinished) disconnected.abort();
+      };
+      params.response.once("close", onResponseClose);
+      // The client can leave while the server loads this runtime.
+      if (params.response.destroyed) onResponseClose();
       try {
         const method = params.request.method as "GET" | "HEAD";
-        const result = await fetchUpstream({
-          request: params.request,
-          method,
-          config,
-          initialUrl: sourceUrl,
-        });
+        const result = await runBoundaryEffect(
+          fetchUpstream({
+            request: params.request,
+            method,
+            config,
+            initialUrl: sourceUrl,
+          }),
+          { signal: disconnected.signal },
+        );
         const kind = getResponseKind(result.response.headers);
         const transformBody = method === "GET" && kind !== "asset";
         const headers = copyResponseHeaders(
@@ -278,6 +294,7 @@ export function createViewerProxyRuntime(config: ViewerProxyConfig) {
         }
         params.response.end(body);
       } catch (error) {
+        if (error instanceof RequestCancelledError) return true;
         writeJsonError({
           ...params,
           config,
@@ -288,6 +305,8 @@ export function createViewerProxyRuntime(config: ViewerProxyConfig) {
               ? error.message
               : "Viewer proxy request failed",
         });
+      } finally {
+        params.response.off("close", onResponseClose);
       }
       return true;
     },
