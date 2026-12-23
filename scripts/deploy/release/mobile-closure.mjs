@@ -74,13 +74,12 @@ export function readShell(repoRoot) {
           found.push(path.join(stem, `index${ext}`));
       }
     }
-    if (!found.length) {
-      for (const stem of stems) {
-        for (const file of [
-          stem,
-          ...exts.flatMap((ext) => [stem + ext, path.join(stem, `index${ext}`)]),
-        ])
-          missing.add(path.relative(repoRoot, file));
+    // Also when a file was found: without `value.ios.ts`, Metro silently uses
+    // `value.ts`.
+    for (const stem of stems) {
+      for (const ext of ["", ...exts]) {
+        for (const file of [stem + ext, path.join(stem, `index${ext}`)])
+          if (!isFile(file)) missing.add(path.relative(repoRoot, file));
       }
     }
     return found;

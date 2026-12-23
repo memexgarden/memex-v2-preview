@@ -386,6 +386,14 @@ test("a deleted shared file counts as an app change while the app imports it", (
     assert.deepEqual(filesInMobileApp(deleted, readShell(root)), [
       "common/src/used.ts",
     ]);
+
+    mkdirSync(path.join(root, "common/src"), { recursive: true });
+    writeFileSync(path.join(root, "common/src/used.ts"), "");
+    assert.deepEqual(
+      filesInMobileApp(["common/src/used.ios.ts"], readShell(root)),
+      ["common/src/used.ios.ts"],
+      "the app then uses the generic file on iOS",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
