@@ -202,9 +202,11 @@ export class OptionsPageLogic extends Logic<
   };
 
   private async loadInitialTheme(): Promise<void> {
+    const signal = this.signal;
     try {
       let storedTheme = null;
       for (let i = 0; i < 5; i++) {
+        if (signal.aborted) return;
         try {
           storedTheme =
             await this.deps.bgModules.settings.getLocalSetting("ui-theme");
@@ -229,6 +231,7 @@ export class OptionsPageLogic extends Logic<
         });
       }
     } catch (e) {
+      if (signal.aborted) return;
       this.deps.logger.error("Failed to load initial theme", { error: e });
       this.setState({
         initialTheme: resolveUIThemePreference(DEFAULT_UI_THEME_PREFERENCE),
