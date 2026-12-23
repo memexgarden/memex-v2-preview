@@ -233,12 +233,14 @@ export async function loadViews(
           viewsPlugin.loadViewsIntoCache({ force: false }),
         );
       } else {
-        const listViews: (
-          input: ListViewsInput,
-          options: RpcCallOptions,
-        ) => Promise<ListViewsOutput> = ctx.deps.bgModules.search.listViews;
+        const search: {
+          listViews(
+            input: ListViewsInput,
+            options: RpcCallOptions,
+          ): Promise<ListViewsOutput>;
+        } = ctx.deps.bgModules.search;
         const output = yield* cacheRead((readSignal) =>
-          listViews({}, { signal: readSignal }),
+          search.listViews({}, { signal: readSignal }),
         );
         if (signal.aborted || userId !== ctx.deps.globalLogic.state.user?.id)
           return;

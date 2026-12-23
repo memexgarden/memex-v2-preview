@@ -213,6 +213,22 @@ describe("TagPickerLogic lifecycle", () => {
     );
   });
 
+  it("keeps the search module as the receiver when it lists the views", async () => {
+    const { logic, deps } = createPicker({ showListModeToggle: true });
+    const search = {
+      views: [{ id: "view-1" }],
+      async listViews() {
+        return { views: this.views, tagEntities: [] };
+      },
+    };
+    Object.assign(deps.bgModules, { search });
+
+    await logic.initialize();
+
+    await vi.waitFor(() => expect(logic.state.viewLoadState).toBe("success"));
+    expect(logic.state.views).toEqual(search.views);
+  });
+
   it("searches the server again after the picker restarts", async () => {
     vi.useFakeTimers();
     const { logic, tags } = createPicker({ libraryResources: undefined });
