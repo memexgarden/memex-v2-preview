@@ -210,7 +210,11 @@ test("weak first results start a second retrieval with the phrases", async () =>
   );
 
   expect(world.inputs("openRouter.generateEmbeddings")).toEqual([
-    [["sourdough bread", "rye flour"], expect.anything()],
+    [
+      ["sourdough bread", "rye flour"],
+      expect.anything(),
+      { signal: expect.any(AbortSignal) },
+    ],
   ]);
   expect(world.retrievals()).toHaveLength(2);
   expect(debug).toMatchObject({
