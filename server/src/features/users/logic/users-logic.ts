@@ -12,6 +12,10 @@ export class UsersLogic extends Logic<UsersDeps, Record<string, never>> {
     super({ deps, initialState: {} });
   }
 
+  getUserEffect(userId: string) {
+    return this.deps.storage.user.getUserEffect(userId);
+  }
+
   getUser(
     ...args: Parameters<UserStorage["getUser"]>
   ): ReturnType<UserStorage["getUser"]> {
