@@ -235,6 +235,10 @@ test("accepts a signal only from the owner or its request", async (context) => {
       ),
     },
     allowed: {
+      otherFieldByKey: withField(
+        "request = new LatestRequest(() => this.signal); put(id: string) { this.items[id] = other; }",
+        start,
+      ),
       startOfRequest: withField(
         "request = new LatestRequest(() => this.signal);",
         start,

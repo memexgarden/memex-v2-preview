@@ -76,6 +76,14 @@ export const signalRequests = (
     );
   };
 
+  /** Whether the target is `this[key]`, which can be any field. */
+  const writesOwnKey = (target: AstNode) => {
+    const { root, keys } = memberPath(source, target);
+    return (
+      root?.type === "ThisExpression" && keys.length === 1 && keys[0] === "[]"
+    );
+  };
+
   const isRequestField = (member: AstNode) => {
     const owner = enclosingClass(member);
     const name = memberName(member);
@@ -91,9 +99,7 @@ export const signalRequests = (
         (target) =>
           target.type === "MemberExpression" &&
           // Any object can be another name for `this`.
-          (memberName(target) === name ||
-            (memberName(target) === "[]" &&
-              memberPath(source, target).root?.type === "ThisExpression")),
+          (memberName(target) === name || writesOwnKey(target)),
       ).every(isRequest)
     );
   };
