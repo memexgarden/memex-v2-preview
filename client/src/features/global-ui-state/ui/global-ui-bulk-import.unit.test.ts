@@ -244,3 +244,134 @@ describe("global UI bulk import progress", () => {
     });
   });
 });
+
+/** Two imports with a deferred save, and a store that keeps its value. */
+async function setupImportWithStore(stored: unknown = null) {
+  const store = { value: stored };
+  const cacheGate = Promise.withResolvers<void>();
+  const saveGate = Promise.withResolvers<void>();
+  const saves: unknown[] = [];
+  const failedInboxUrls: string[] = [];
+  const entity = {
+    id: "saved-page",
+    type: "web",
+    title: "Saved page",
+    url: "https://example.com/one",
+    created_at: 1,
+    updated_at: 1,
+  };
+  const { globalLogic, capturedErrors } = await setupGlobalUILogicTest({
+    initialUser: buildTestUser(),
+    remote: {
+      globalUI: {
+        getSaveContentBulkImportProgressCache: async () => {
+          await cacheGate.promise;
+          return structuredClone(store.value);
+        },
+        setSaveContentBulkImportProgressCache: async (value: unknown) => {
+          store.value = structuredClone(value);
+        },
+        clearSaveContentBulkImportProgressCache: async () => {
+          store.value = null;
+        },
+      },
+      pageInteractions: {
+        getSaveContentBulkImportProgress: async (request: {
+          processingRequestIds: string[];
+        }) => ({
+          items: request.processingRequestIds.map((processingRequestId) => ({
+            processingRequestId,
+            url: "",
+            status: "queued",
+          })),
+        }),
+        saveContentEntity: async (request: unknown) => {
+          saves.push(request);
+          await saveGate.promise;
+          return entity;
+        },
+        saveContentEntityBatch: async (request: { items: unknown[] }) => {
+          saves.push(request);
+          await saveGate.promise;
+          return {
+            results: request.items.map((_, index) => ({
+              ok: true,
+              queued: true,
+              processingRequestId: `new-request-${index}`,
+            })),
+          };
+        },
+        deleteFailedUrlInboxEntryByNormalizedUrl: async () => {},
+        upsertFailedUrlInboxEntry: async (entry: { url: string }) => {
+          failedInboxUrls.push(entry.url);
+          return { id: `inbox-${failedInboxUrls.length}` };
+        },
+      },
+    },
+  });
+  globalLogic.setUsageEntitlement({
+    createdAt: 1,
+    updatedAt: 1,
+    status: "active",
+    usageBalancePaygMicros: 5_000_000,
+  });
+  return {
+    globalLogic,
+    capturedErrors,
+    store,
+    cacheGate,
+    saveGate,
+    saves,
+    failedInboxUrls,
+  };
+}
+
+const twoUrls = ["https://example.com/one", "https://example.com/two"];
+
+it("keeps a stored import when a new import starts during the restore", async () => {
+  const test = await setupImportWithStore({ ...cachedJob, userId: "user-1" });
+  const { globalLogic, store } = test;
+  const restore = globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+  test.saveGate.resolve();
+  await globalLogic.importDashboardUrls({ urls: twoUrls });
+  test.cacheGate.resolve();
+  await restore;
+
+  const jobIds = globalLogic.state.saveContentBulkImportProgress?.jobs.map(
+    (job) => job.id,
+  );
+  expect(jobIds).toHaveLength(2);
+  expect(jobIds).toContain("job-1");
+  await expect
+    .poll(() => (store.value as typeof cachedJob | null)?.jobs.length)
+    .toBe(2);
+});
+
+it("only logs a failed write of the import progress", async () => {
+  const messages: unknown[] = [];
+  const { globalLogic, logger } = await setupGlobalUILogicTest({
+    initialUser: buildTestUser(),
+    remote: {
+      globalUI: {
+        getSaveContentBulkImportProgressCache: async () => null,
+        clearSaveContentBulkImportProgressCache: async () => {
+          throw new Error("Storage is full");
+        },
+      },
+    },
+  });
+  globalLogic.events.listen((event) => {
+    messages.push(event);
+  });
+
+  globalLogic.hideSaveContentBulkImportProgress();
+
+  await expect
+    .poll(() => logger.entries)
+    .toContainEqual(
+      expect.objectContaining({
+        message: "Failed to persist save-content bulk import progress",
+      }),
+    );
+  expect(messages).toEqual([]);
+});

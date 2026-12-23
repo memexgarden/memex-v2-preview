@@ -220,7 +220,7 @@ export class DashboardActionBarLogic extends Logic<
 
   private hydrateBulkProgress(signal: AbortSignal): void {
     void this.deps.globalLogic
-      .hydrateSaveContentBulkImportProgressFromCache(signal)
+      .hydrateSaveContentBulkImportProgressFromCache()
       .catch((error) => {
         if (signal.aborted) return;
         this.deps.bgModules.errorHandling.events.emitDetached({

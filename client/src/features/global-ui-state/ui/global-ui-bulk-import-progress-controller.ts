@@ -324,7 +324,8 @@ export class GlobalUIBulkImportProgressController {
                       url,
                       entity: fetchedEntityById.get(contentEntityId),
                     });
-                    if (!active()) return [processingRequestId, false] as const;
+                    // A newer read or the next account's page handles this item.
+                    if (!active()) return null;
                     const key = JSON.stringify([userId, processingRequestId]);
                     let clearPromise = this.bulkImportInboxClears.get(key);
                     if (!clearPromise) {
@@ -352,11 +353,23 @@ export class GlobalUIBulkImportProgressController {
           );
           const completedRequests = new Map(
             completionResults.flatMap((result) =>
-              result.status === "fulfilled" ? [result.value] : [],
+              result.status === "fulfilled" && result.value
+                ? [result.value]
+                : [],
             ),
           );
 
+          const failures = completionResults.flatMap((result) =>
+            result.status === "rejected" ? [result.reason] : [],
+          );
           if (!active()) {
+            // The caller of an interrupted read gets no failure, and the live
+            // state can miss these items. Report here and patch the stored copy.
+            for (const failure of failures)
+              this.deps.reportContentProcessingError(
+                failure,
+                "clear-bulk-import-inbox",
+              );
             const requestIds = new Set(
               [...completedRequests]
                 .filter(([, fetched]) => fetched)
@@ -367,14 +380,7 @@ export class GlobalUIBulkImportProgressController {
                 userId,
                 requestIds,
               });
-            for (const result of completionResults) {
-              if (result.status === "rejected")
-                this.deps.reportContentProcessingError(
-                  result.reason,
-                  "clear-bulk-import-inbox",
-                );
-            }
-            return;
+            if (userId !== this.state.user?.id) return;
           }
           this.deps.setSharedState({
             saveContentBulkImportProgress:
@@ -402,15 +408,13 @@ export class GlobalUIBulkImportProgressController {
                     ),
                   },
           });
+          if (!active()) return;
           for (const processingRequestId of completedRequests.keys()) {
             this.bulkImportInboxClears.delete(
               JSON.stringify([userId, processingRequestId]),
             );
           }
           this.deps.persistSaveContentBulkImportProgressCache();
-          const failures = completionResults.flatMap((result) =>
-            result.status === "rejected" ? [result.reason] : [],
-          );
           if (failures.length > 0) {
             return yield* Effect.fail(
               new AggregateError(

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
+import { buildDashboardImportProgress } from "../utils/import-progress-model";
 import { DashboardActionBarLogic } from "./dashboard-action-bar-logic";
 import {
   cachedBulkProgress,
@@ -363,4 +364,87 @@ it("discards a bulk status result after an account switch", async () => {
   await hydration;
   expect(ctx.getCache()).toEqual(checkpoint);
   expect(ctx.inboxDeletes.items).toHaveLength(0);
+});
+
+it.each([{ reopens: "during" }, { reopens: "after" }])(
+  "ends an import when the action bar closes in the inbox delete and reopens $reopens it",
+  async ({ reopens }) => {
+    const ctx = await setupImportProgressTest({
+      initialUser: localUser,
+      initialCachedProgress: { ...cachedBulkProgress, userId: localUser.id },
+      deferInboxDeletes: true,
+    });
+    await ctx.actionBar.initialize();
+    (await ctx.bulkReads.next()).resolve(makeBulkProgress("succeeded"));
+    (await ctx.entityReads.next()).resolve([videoA.entity, videoB.entity]);
+    const deletes = [
+      await ctx.inboxDeletes.next(),
+      await ctx.inboxDeletes.next(),
+    ];
+    await ctx.actionBar.cleanup();
+    if (reopens === "during") await ctx.actionBar.initialize();
+    for (const inboxDelete of deletes) inboxDelete.resolve();
+    await expect.poll(ctx.getCache).toBeNull();
+    if (reopens === "after") await ctx.actionBar.initialize();
+
+    const pressAdd = () =>
+      ctx.actionBar.triggerAddContentButton(
+        buildDashboardImportProgress({
+          bulkProgress: ctx.globalLogic.state.saveContentBulkImportProgress,
+        }),
+      );
+    pressAdd();
+    expect(ctx.globalLogic.state.saveContentBulkImportProgress).toBeNull();
+    pressAdd();
+    expect(ctx.actionBar.state.isAddContentMenuOpen).toBe(true);
+    expect(ctx.inboxDeletes.items).toHaveLength(2);
+    ctx.expectNoErrors();
+  },
+);
+
+it("ends a missing import when the person opens its list during the status read", async () => {
+  const ctx = await setupImportProgressTest({
+    initialUser: localUser,
+    initialCachedProgress: { ...cachedBulkProgress, userId: localUser.id },
+  });
+  const hydration = ctx.hydrate();
+  const read = await ctx.bulkReads.next();
+  ctx.globalLogic.toggleSaveContentBulkImportFailures();
+  read.resolve({ items: [] });
+  await hydration;
+
+  expect(ctx.bulkJob()?.items.map((item) => item.status)).toEqual([
+    "failed",
+    "failed",
+  ]);
+  expect(ctx.bulkJob()?.isExpanded).toBe(true);
+});
+
+it("does not repeat an inbox delete when the person switches accounts and back during it", async () => {
+  const ctx = await setupImportProgressTest({
+    initialUser: localUser,
+    initialCachedProgress: { ...cachedBulkProgress, userId: localUser.id },
+    deferInboxDeletes: true,
+  });
+  const first = ctx.hydrate();
+  (await ctx.bulkReads.next()).resolve(makeBulkProgress("succeeded"));
+  (await ctx.entityReads.next()).resolve([videoA.entity, videoB.entity]);
+  const deletes = [
+    await ctx.inboxDeletes.next(),
+    await ctx.inboxDeletes.next(),
+  ];
+  ctx.globalLogic.acceptAuthenticatedUser(prodUser);
+  await ctx.hydrate();
+  ctx.globalLogic.acceptAuthenticatedUser(localUser);
+  const second = ctx.hydrate();
+  const secondRead = await ctx.bulkReads.next();
+  for (const inboxDelete of deletes) inboxDelete.resolve();
+  await first;
+  secondRead.resolve(makeBulkProgress("succeeded"));
+  await second;
+
+  await expect.poll(ctx.getCache).toBeNull();
+  expect(ctx.bulkJob()?.items.every((item) => item.entityFetched)).toBe(true);
+  expect(ctx.inboxDeletes.items).toHaveLength(2);
+  ctx.expectNoErrors();
 });
