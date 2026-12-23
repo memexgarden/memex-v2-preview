@@ -56,7 +56,6 @@ async function setup() {
     const updates = await waitForRequests("GET", UPDATES_URL, attempt);
     return updates[attempt - 1];
   };
-  /** Closes the gate and lets the server cancel the sign-in. */
   const closeGate = async (attempt: number) => {
     const closing = logic.cleanup();
     const cancellations = await waitForRequests(
