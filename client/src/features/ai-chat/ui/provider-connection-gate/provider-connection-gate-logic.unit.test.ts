@@ -20,19 +20,23 @@ async function setup() {
   const started = Promise.withResolvers<AiRuntimeSubscriptionCeremony>();
   const codeSubmission = Promise.withResolvers<void>();
   const streamEnd = Promise.withResolvers<void>();
+  const apiKeySave = Promise.withResolvers<void>();
   const aiExecutions = {
     startSubscription: vi.fn(() => started.promise),
-    async *streamSubscription(id: string) {
+    async *streamSubscription(id: string, options?: { signal?: AbortSignal }) {
       streamedIds.push(id);
+      streamSignals.push(options?.signal);
       yield CEREMONY;
       await streamEnd.promise;
       yield { ...CEREMONY, status: "completed" as const };
     },
     submitSubscriptionCode: vi.fn(() => codeSubmission.promise),
     cancelSubscription: vi.fn(async (_id: string) => {}),
+    createApiKeyConnection: vi.fn(() => apiKeySave.promise),
   };
   const onConnected = vi.fn(async () => {});
   const streamedIds: string[] = [];
+  const streamSignals: (AbortSignal | undefined)[] = [];
   const reportedContexts: (string | undefined)[] = [];
   const bgModules = {
     aiExecutions,
@@ -61,6 +65,8 @@ async function setup() {
     streamEnd,
     onConnected,
     streamedIds,
+    streamSignals,
+    apiKeySave,
     reportedContexts,
   };
 }
@@ -146,6 +152,72 @@ describe("ProviderConnectionGateLogic when the gate closes", () => {
 
     expect(test.reportedContexts).toEqual([
       "provider-connection-gate:submit-authorization-code",
+    ]);
+  });
+
+  it("closes the update stream of the first sign-in when the gate closes and a second one starts", async () => {
+    const test = await setup();
+    test.logic.chooseSubscription("claude");
+    test.started.resolve(CEREMONY);
+    await flush();
+    await test.logic.cleanup();
+    await test.logic.initialize();
+    test.logic.chooseSubscription("claude");
+    await flush();
+
+    expect(test.streamSignals.map((signal) => signal?.aborted)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("closes the update stream when another attempt replaces the sign-in", async () => {
+    const test = await setup();
+    test.logic.chooseSubscription("claude");
+    test.started.resolve(CEREMONY);
+    await flush();
+    test.logic.chooseApiKey("claude");
+
+    expect(test.streamSignals.map((signal) => signal?.aborted)).toEqual([true]);
+  });
+
+  it("reports no error of an update stream that the close ended", async () => {
+    const test = await setup();
+    test.logic.chooseSubscription("claude");
+    test.started.resolve(CEREMONY);
+    await flush();
+    await test.logic.cleanup();
+    test.streamEnd.reject(new DOMException("Aborted", "AbortError"));
+    await flush();
+
+    expect(test.reportedContexts).toEqual([]);
+    expect(test.aiExecutions.cancelSubscription).toHaveBeenCalledOnce();
+  });
+
+  it("reports a failed key save once after the gate closed", async () => {
+    const test = await setup();
+    test.logic.setApiKeyDraft("claude", "key-1");
+    const connecting = test.logic.connectApiKey("claude");
+    await test.logic.cleanup();
+    test.apiKeySave.reject(new Error("The key could not be saved"));
+    await connecting;
+
+    expect(test.aiExecutions.createApiKeyConnection).toHaveBeenCalledOnce();
+    expect(test.onConnected).not.toHaveBeenCalled();
+    expect(test.reportedContexts).toEqual([
+      "provider-connection-gate:connect-api-key",
+    ]);
+  });
+
+  it("reports a failed sign-in start once after the gate closed", async () => {
+    const test = await setup();
+    test.logic.chooseSubscription("claude");
+    await test.logic.cleanup();
+    test.started.reject(new Error("The sign-in could not start"));
+    await flush();
+
+    expect(test.reportedContexts).toEqual([
+      "provider-connection-gate:connect-subscription",
     ]);
   });
 });
