@@ -14,11 +14,13 @@ import {
   post,
   buttons,
   click,
+  listening,
   LOGO,
+  page,
+  settle,
   setTime,
 } from "./x-video-summary-content-script-logic-test-fixtures";
 
-const listening = new AbortController().signal;
 const NOW = 1_700_000_000_000;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -27,13 +29,6 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.useRealTimers();
 });
-
-const settle = async () => {
-  for (let turn = 0; turn < 6; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-const page = { id: "row-1", type: "twitter", external_id: "11" };
 
 async function start({
   attachOnStart = true,
