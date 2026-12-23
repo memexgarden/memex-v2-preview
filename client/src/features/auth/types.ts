@@ -69,7 +69,7 @@ export function buildXLinkAuthRelayUrl(
 
 export const AUTH_PATH = "/auth";
 export const NEXT_PATH_PARAM = "next";
-export const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
+const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
 const ONBOARDING_OFFER_CHECKOUT_VALUE = "onboarding";
 
 export function buildAuthPath(search?: string): string {

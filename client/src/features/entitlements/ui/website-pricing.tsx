@@ -34,9 +34,7 @@ export function useWebsitePricing(supportChat: PricingSupportChat) {
     inputs: {
       preloadSupportChat: true,
       onCompletePricing: undefined,
-      createAuthenticatedCheckout: undefined,
       getAuthenticatedEntitlements: undefined,
-      autoResumePendingCheckout: undefined,
     },
   });
 

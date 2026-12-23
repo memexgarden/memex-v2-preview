@@ -9,10 +9,6 @@ import {
   resolveWebsiteStartFreePath,
   resolveWebsiteUpgradePath,
 } from "../utils/website-pricing-routing";
-import {
-  getPendingCheckoutVariantId,
-  removePendingCheckoutVariant,
-} from "@/features/auth/utils/post-auth-path";
 import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 
@@ -27,9 +23,7 @@ declare global {
 interface Props {
   preloadSupportChat?: boolean;
   onCompletePricing?: () => Promise<void>;
-  createAuthenticatedCheckout?: PricingTableProps["createCheckout"];
   getAuthenticatedEntitlements?: PricingTableProps["getEntitlements"];
-  autoResumePendingCheckout?: boolean;
 }
 
 type PricingAuth = Pick<AuthBackgroundRemoteInterface, "getCurrentAuthUser">;
@@ -77,8 +71,6 @@ export class MarketingPricingLogic extends Logic<
     | { kind: "ready"; toggle: () => void }
     | { kind: "pending"; deferred: Deferred.Deferred<(() => void) | null> }
     | null = null;
-  private isReady = false;
-  private hasAttemptedAutoCheckout = false;
 
   constructor(deps: Deps) {
     super({
@@ -100,8 +92,6 @@ export class MarketingPricingLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    this.isReady = true;
-    this.autoResumePendingCheckout();
     if (!this.currentInputs.preloadSupportChat || typeof window === "undefined")
       return;
     const schedule = () => {
@@ -167,43 +157,6 @@ export class MarketingPricingLogic extends Logic<
         ),
       );
     });
-  }
-
-  protected onInputsChange(): void {
-    if (this.isReady) {
-      this.autoResumePendingCheckout();
-    }
-  }
-
-  /** Resumes a checkout the URL asks for, once, when the table may do so. */
-  private autoResumePendingCheckout(): void {
-    const {
-      autoResumePendingCheckout,
-      createAuthenticatedCheckout,
-      onCompletePricing,
-    } = this.currentInputs;
-    if (
-      this.hasAttemptedAutoCheckout ||
-      typeof window === "undefined" ||
-      autoResumePendingCheckout === false ||
-      !createAuthenticatedCheckout
-    ) {
-      return;
-    }
-
-    const pendingVariantId = getPendingCheckoutVariantId(
-      window.location.search,
-    );
-    if (!pendingVariantId) {
-      return;
-    }
-
-    this.hasAttemptedAutoCheckout = true;
-    void this.resumePendingCheckout(
-      pendingVariantId,
-      onCompletePricing,
-      createAuthenticatedCheckout,
-    );
   }
 
   handleCreateCheckout = async ({
@@ -279,37 +232,6 @@ export class MarketingPricingLogic extends Logic<
     if (failure) throw failure.error;
     return result;
   }
-
-  private resumePendingCheckout = async (
-    pendingVariantId: string,
-    onCompletePricing: Props["onCompletePricing"],
-    createAuthenticatedCheckout: Props["createAuthenticatedCheckout"],
-  ): Promise<void> => {
-    const hasAuthSession = await this.hasAuthSession();
-    if (!hasAuthSession) {
-      return;
-    }
-
-    try {
-      await onCompletePricing?.();
-      const result = await createAuthenticatedCheckout?.({
-        variantId: pendingVariantId,
-      });
-      if (!result?.checkoutUrl) {
-        return;
-      }
-
-      const nextSearch = removePendingCheckoutVariant(window.location.search);
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${nextSearch}${window.location.hash}`,
-      );
-      window.location.assign(result.checkoutUrl);
-    } catch (error) {
-      console.error("Failed to resume pricing checkout:", error);
-    }
-  };
 
   handleBookCall = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (
