@@ -27,6 +27,7 @@ import { TestCloudFunctionsService } from "@/features/cloud-functions/services/t
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
 import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
@@ -149,6 +150,10 @@ function createRealHarness(options: { signal: AbortSignal }) {
     webExtAPIs,
     services: bgServices,
     storage: setupStorage({ database: createDatabaseService(db) }),
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
     ...rpc,
   });
   const createdEntities: ContentEntity[] = [];

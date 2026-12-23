@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
@@ -34,8 +35,8 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
       getAskAiDebugPreference: storage.getAskAiDebugPreference.bind(storage),
       getUnsavedAnnotationSaves:
         storage.getUnsavedAnnotationSaves.bind(storage),
-      setUnsavedAnnotationSaves:
-        storage.setUnsavedAnnotationSaves.bind(storage),
+      setUnsavedAnnotationSaves: (value) =>
+        Effect.runPromise(storage.setUnsavedAnnotationSaves(value)),
       clearUnsavedAnnotationSaves:
         storage.clearUnsavedAnnotationSaves.bind(storage),
       events: this.events,
