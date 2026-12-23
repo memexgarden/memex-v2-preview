@@ -52,6 +52,17 @@ export class LibraryPageObject {
     });
   }
 
+  get agentSetup(): Locator {
+    return this.#screen.getByRole("dialog", {
+      name: "Set up an MCP connector to use Ask",
+      exact: true,
+    });
+  }
+
+  agentSetupButton(name: "ChatGPT" | "Claude" | "Grok" | "Close"): Locator {
+    return this.agentSetup.getByRole("button", { name, exact: true });
+  }
+
   /** Every result card on screen. */
   get cards(): Locator {
     return this.#screen.getByRole("article");

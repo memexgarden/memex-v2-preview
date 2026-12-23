@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchFlowInput } from "../logic/types";
@@ -118,12 +119,11 @@ test("a stream gets ready chunks with the page", async () => {
     {
       storage: {
         search: {
-          getRankedPageEntities: async (
-            ...args: [string, string[], boolean]
-          ) => {
-            await new Promise((resolve) => setTimeout(resolve, 5));
-            return base.deps().storage.search.getRankedPageEntities(...args);
-          },
+          getRankedPageEntities: (...args: [string, string[], boolean]) =>
+            base
+              .deps()
+              .storage.search.getRankedPageEntities(...args)
+              .pipe(Effect.delay("5 millis")),
         },
       },
     },
@@ -219,7 +219,7 @@ test("a result that the library lookup misses loads directly", async () => {
   const { world, output } = await run(
     {
       documents: [{ id: "doc-1" }, { id: "doc-2" }],
-      storage: { search: { getRankedPageEntities: async () => [] } },
+      storage: { search: { getRankedPageEntities: () => Effect.succeed([]) } },
     },
     { query: "bread", limit: 2 },
   );
@@ -237,7 +237,7 @@ test("a ranked result that cannot load is an error", async () => {
     run(
       {
         storage: {
-          search: { getRankedPageEntities: async () => [] },
+          search: { getRankedPageEntities: () => Effect.succeed([]) },
           pageInteractions: { getDirectContentEntitiesByIds: async () => [] },
         },
       },
