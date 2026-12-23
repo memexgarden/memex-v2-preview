@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { resolveCatalogModel } from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 import type {
   AIChatModelSpeed,
@@ -24,9 +25,13 @@ import {
 import {
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
   getConnectedProviderRuntimeConnections,
-  getProviderRuntimeConnectionModels,
   resolveConfiguredModelSource,
 } from "../utils/ai-chat-model-source";
+import {
+  discoverConnectionModels,
+  reportModelDiscoveryError,
+  type ModelDiscovery,
+} from "./ai-chat-model-discovery";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import {
   hasExplicitChatModelSelection,
@@ -97,6 +102,18 @@ async function resolveProviderRuntimeConnection(
   }
 }
 
+interface LoadProviderRuntimeModelsOptions {
+  /**
+   * True rediscovers models for all targeted accounts except OpenRouter.
+   * A provider name limits discovery to that provider. OpenRouter uses
+   * the local catalog, which the picker reloads separately.
+   */
+  refresh?: boolean | AiRuntimeProvider;
+  cachedOnly?: boolean;
+  skipSettingsSave?: boolean;
+  connectionsFromSettings?: boolean;
+}
+
 export async function loadProviderRuntimeModels(
   ctx: Pick<
     AIChatOperationContext,
@@ -110,17 +127,7 @@ export async function loadProviderRuntimeModels(
     | "setState"
   >,
   connectionId?: string,
-  options: {
-    /**
-     * True rediscovers models for all targeted accounts except OpenRouter.
-     * A provider name limits discovery to that provider. OpenRouter uses
-     * the local catalog, which the picker reloads separately.
-     */
-    refresh?: boolean | AiRuntimeProvider;
-    cachedOnly?: boolean;
-    skipSettingsSave?: boolean;
-    connectionsFromSettings?: boolean;
-  } = {},
+  options: LoadProviderRuntimeModelsOptions = {},
 ): Promise<void> {
   const signal = ctx.getSignal();
   if (!options.cachedOnly) {
@@ -172,166 +179,171 @@ export async function loadProviderRuntimeModels(
         : "unconfigured",
   });
 
-  const configuredAtStart = ctx.aiChatSettings().config.providerRuntime;
-  const discoveryByConnectionId: Record<
-    string,
-    { models: AiRuntimeModel[]; modelsUpdatedAt: number }
-  > = {};
-  const errors: string[] = [];
-  let modelsChanged = false;
-
-  for (const connection of targetConnections) {
-    const stored = configuredAtStart.connections[connection.id];
-    const isOpenRouter = connection.provider === "openrouter";
-    if (options.cachedOnly && !isOpenRouter && !stored?.availableModels.length)
-      continue;
-    try {
-      // Each account keeps its own model list: the cached one, the
-      // server's list on first use, a rediscovered one on Refresh.
-      const models = isOpenRouter
-        ? getProviderRuntimeConnectionModels(connection, liveViewSource(ctx))
-        : options.refresh === true || options.refresh === connection.provider
-          ? // oxlint-disable-next-line architecture/logic-signal -- Rule W: the discovered models are saved to the settings for the next open, and the settings must not be left half-saved.
-            await ctx.deps.bgModules.aiExecutions.refreshConnectionModels(
-              connection.id,
-            )
-          : stored?.availableModels.length
-            ? stored.availableModels
-            : await ctx.deps.bgModules.aiExecutions.listConnectionModels(
-                connection.id,
-              );
-      // The OpenRouter catalog loads when the picker opens.
-      if (isOpenRouter && models.length === 0) continue;
-      if (models.length === 0) {
-        throw new Error("No available chat models");
-      }
-      modelsChanged ||=
-        persistsProviderRuntimeModels(connection.provider) &&
-        (models !== stored?.availableModels || !stored?.modelsUpdatedAt);
-      discoveryByConnectionId[connection.id] = {
-        models: [...models].sort((left, right) =>
-          left.name.localeCompare(right.name),
-        ),
-        modelsUpdatedAt:
-          models !== stored?.availableModels || !stored?.modelsUpdatedAt
-            ? Date.now()
-            : stored.modelsUpdatedAt,
-      };
-    } catch (error) {
-      errors.push(
-        `${PROVIDER_RUNTIME_LABELS[connection.provider]}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the discovery runs on to its settings save, so its error is reported also when the page has closed.
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: options.refresh
-            ? "agent-chat-refresh-provider-models"
-            : "agent-chat-load-provider-models",
-          errorClass: "yellow",
-        },
-      });
-    }
-  }
-
-  // Model discovery can overlap with a picker selection. Merge against
-  // the latest settings and optimistic state so an older request cannot
-  // restore the model that was selected before the request started.
-  const configured = ctx.aiChatSettings().config.providerRuntime;
-  const configuredModelChoice = parseModelSelectionValue(
-    ctx.aiChatSettings().config.selectedModelId ?? "",
+  await Effect.runPromise(
+    discoverAndSaveModels(ctx, { connectionId, targetConnections, options }),
   );
-  const nextConnections = { ...configured.connections };
-  const modelsByConnectionId: Record<string, AiRuntimeModel[]> = {};
-  for (const connection of targetConnections) {
-    const discovery = discoveryByConnectionId[connection.id];
-    if (!discovery) continue;
+}
 
-    const { models, modelsUpdatedAt } = discovery;
-    // OpenRouter models are read from the shared catalog on demand,
-    // not kept per connection.
-    if (connection.provider !== "openrouter")
-      modelsByConnectionId[connection.id] = models;
-    const stored = configured.connections[connection.id];
-    const optimisticModelId =
-      ctx.getState().providerRuntimeConnectionId === connection.id
-        ? ctx.getState().providerRuntimeModelId
-        : undefined;
-    const configuredChoiceModelId =
-      configuredModelChoice?.source.type === "provider_runtime" &&
-      (configuredModelChoice.source.provider === connection.provider ||
-        configuredModelChoice.source.connectionId === connection.id)
-        ? configuredModelChoice.modelId
-        : undefined;
-    const selectedModel =
-      resolveCatalogModel(models, optimisticModelId) ??
-      resolveCatalogModel(models, configuredChoiceModelId) ??
-      resolveCatalogModel(models, stored?.selectedModelId) ??
-      models.find((model) => model.isDefault) ??
-      models[0];
-    modelsChanged ||= stored?.selectedModelId !== selectedModel.id;
-    nextConnections[connection.id] = {
-      provider: connection.provider,
-      selectedModelId: selectedModel.id,
-      availableModels: persistsProviderRuntimeModels(connection.provider)
-        ? models
-        : [],
-      modelsUpdatedAt,
-    };
-  }
-
-  const selectedSource = resolveConfiguredModelSource(
+/**
+ * Reads the model list of each account and saves the lists to the settings.
+ * The save serves the next open of the chat, so the work and its error reports
+ * also finish after the chat closes.
+ */
+function discoverAndSaveModels(
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "getState" | "getViewSource" | "setState"
+  >,
+  {
+    connectionId,
     targetConnections,
-    liveViewSource(ctx),
-  );
-  const preferredConnectionId =
-    connectionId ??
-    (selectedSource?.type === "provider_runtime"
-      ? selectedSource.connectionId
-      : undefined) ??
-    configured.connectionId;
-  const selectedConnectionId =
-    targetConnections.find(
-      (candidate) => candidate.id === preferredConnectionId,
-    )?.id ?? targetConnections[0]?.id;
-  const selectedModels = selectedConnectionId
-    ? (discoveryByConnectionId[selectedConnectionId]?.models ?? [])
-    : [];
-  const selectedModel = selectedModels.find(
-    (model) =>
-      model.id === nextConnections[selectedConnectionId ?? ""]?.selectedModelId,
-  );
+    options,
+  }: {
+    connectionId: string | undefined;
+    targetConnections: ProviderRuntimeConnectionSummary[];
+    options: LoadProviderRuntimeModelsOptions;
+  },
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const configuredAtStart = ctx.aiChatSettings().config.providerRuntime;
+      const discoveryByConnectionId: Record<string, ModelDiscovery> = {};
+      const errors: string[] = [];
+      let modelsChanged = false;
 
-  ctx.setState({
-    providerRuntimeModels: selectedModels,
-    providerRuntimeModelsByConnectionId: modelsByConnectionId,
-    providerRuntimeModelsLoadState:
-      errors.length > 0 && Object.keys(discoveryByConnectionId).length === 0
-        ? "error"
-        : "success",
-    providerRuntimeModelsLoadError: errors[0] ?? null,
-    providerRuntimeConnectionId: selectedConnectionId,
-    providerRuntimeModelId: selectedModel?.id,
-  });
+      for (const connection of targetConnections) {
+        const stored = configuredAtStart.connections[connection.id];
+        const isOpenRouter = connection.provider === "openrouter";
+        if (
+          options.cachedOnly &&
+          !isOpenRouter &&
+          !stored?.availableModels.length
+        )
+          continue;
+        const discovery = yield* discoverConnectionModels(ctx, {
+          connection,
+          stored,
+          refresh:
+            options.refresh === true || options.refresh === connection.provider,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              errors.push(
+                `${PROVIDER_RUNTIME_LABELS[connection.provider]}: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              );
+              reportModelDiscoveryError(ctx, error, Boolean(options.refresh));
+              return null;
+            }),
+          ),
+        );
+        if (!discovery) continue;
+        modelsChanged ||=
+          persistsProviderRuntimeModels(connection.provider) && discovery.isNew;
+        discoveryByConnectionId[connection.id] = discovery;
+      }
 
-  const nextProviderRuntime = {
-    connectionId: selectedConnectionId ?? null,
-    connections: nextConnections,
-  };
-  if (
-    !options.cachedOnly &&
-    !options.skipSettingsSave &&
-    Object.keys(discoveryByConnectionId).length > 0 &&
-    (modelsChanged ||
-      nextProviderRuntime.connectionId !== configured.connectionId)
-  ) {
-    await updateAIChatConfig(ctx, {
-      providerRuntime: nextProviderRuntime,
-    });
-  }
+      // Model discovery can overlap with a picker selection. Merge against
+      // the latest settings and optimistic state so an older request cannot
+      // restore the model that was selected before the request started.
+      const configured = ctx.aiChatSettings().config.providerRuntime;
+      const configuredModelChoice = parseModelSelectionValue(
+        ctx.aiChatSettings().config.selectedModelId ?? "",
+      );
+      const nextConnections = { ...configured.connections };
+      const modelsByConnectionId: Record<string, AiRuntimeModel[]> = {};
+      for (const connection of targetConnections) {
+        const discovery = discoveryByConnectionId[connection.id];
+        if (!discovery) continue;
+
+        const { models, modelsUpdatedAt } = discovery;
+        // OpenRouter models are read from the shared catalog on demand,
+        // not kept per connection.
+        if (connection.provider !== "openrouter")
+          modelsByConnectionId[connection.id] = models;
+        const stored = configured.connections[connection.id];
+        const optimisticModelId =
+          ctx.getState().providerRuntimeConnectionId === connection.id
+            ? ctx.getState().providerRuntimeModelId
+            : undefined;
+        const configuredChoiceModelId =
+          configuredModelChoice?.source.type === "provider_runtime" &&
+          (configuredModelChoice.source.provider === connection.provider ||
+            configuredModelChoice.source.connectionId === connection.id)
+            ? configuredModelChoice.modelId
+            : undefined;
+        const selectedModel =
+          resolveCatalogModel(models, optimisticModelId) ??
+          resolveCatalogModel(models, configuredChoiceModelId) ??
+          resolveCatalogModel(models, stored?.selectedModelId) ??
+          models.find((model) => model.isDefault) ??
+          models[0];
+        modelsChanged ||= stored?.selectedModelId !== selectedModel.id;
+        nextConnections[connection.id] = {
+          provider: connection.provider,
+          selectedModelId: selectedModel.id,
+          availableModels: persistsProviderRuntimeModels(connection.provider)
+            ? models
+            : [],
+          modelsUpdatedAt,
+        };
+      }
+
+      const selectedSource = resolveConfiguredModelSource(
+        targetConnections,
+        liveViewSource(ctx),
+      );
+      const preferredConnectionId =
+        connectionId ??
+        (selectedSource?.type === "provider_runtime"
+          ? selectedSource.connectionId
+          : undefined) ??
+        configured.connectionId;
+      const selectedConnectionId =
+        targetConnections.find(
+          (candidate) => candidate.id === preferredConnectionId,
+        )?.id ?? targetConnections[0]?.id;
+      const selectedModels = selectedConnectionId
+        ? (discoveryByConnectionId[selectedConnectionId]?.models ?? [])
+        : [];
+      const selectedModel = selectedModels.find(
+        (model) =>
+          model.id ===
+          nextConnections[selectedConnectionId ?? ""]?.selectedModelId,
+      );
+
+      ctx.setState({
+        providerRuntimeModels: selectedModels,
+        providerRuntimeModelsByConnectionId: modelsByConnectionId,
+        providerRuntimeModelsLoadState:
+          errors.length > 0 && Object.keys(discoveryByConnectionId).length === 0
+            ? "error"
+            : "success",
+        providerRuntimeModelsLoadError: errors[0] ?? null,
+        providerRuntimeConnectionId: selectedConnectionId,
+        providerRuntimeModelId: selectedModel?.id,
+      });
+
+      const nextProviderRuntime = {
+        connectionId: selectedConnectionId ?? null,
+        connections: nextConnections,
+      };
+      if (
+        !options.cachedOnly &&
+        !options.skipSettingsSave &&
+        Object.keys(discoveryByConnectionId).length > 0 &&
+        (modelsChanged ||
+          nextProviderRuntime.connectionId !== configured.connectionId)
+      ) {
+        yield* Effect.tryPromise({
+          try: () =>
+            updateAIChatConfig(ctx, { providerRuntime: nextProviderRuntime }),
+          catch: (error) => error,
+        });
+      }
+    }),
+  );
 }
 
 export async function resolveProviderRuntimeConnectionId(
