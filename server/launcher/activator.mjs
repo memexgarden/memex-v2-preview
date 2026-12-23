@@ -218,28 +218,28 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
     );
   };
 
-  const shutdown = (reason = "SIGTERM", exitCode = 0) =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        if (shuttingDown) return;
-        shuttingDown = true;
-        ready = false;
-        logInfo(
-          `Received ${reason}; stopping ${controllers.size} managed service(s)...`,
-        );
-        yield* io(() =>
-          Promise.allSettled(
-            [...controllers.values()].map((controller) => controller.stop()),
-          ),
-        );
-        controllers.clear();
-        yield* io(() => stateWriteChain.catch(() => {}));
-        yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
-        yield* Effect.ignore(io(() => rm(specPath, { force: true })));
-        logInfo("Activator stopped cleanly.");
-        process.exit(exitCode);
-      }),
+  const shutdown = Effect.fnUntraced(function* (
+    reason = "SIGTERM",
+    exitCode = 0,
+  ) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    ready = false;
+    logInfo(
+      `Received ${reason}; stopping ${controllers.size} managed service(s)...`,
     );
+    yield* Effect.forEach(
+      controllers.values(),
+      (controller) => Effect.exit(controller.stop()),
+      { concurrency: "unbounded", discard: true },
+    );
+    controllers.clear();
+    yield* io(() => stateWriteChain.catch(() => {}));
+    yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
+    yield* Effect.ignore(io(() => rm(specPath, { force: true })));
+    logInfo("Activator stopped cleanly.");
+    process.exit(exitCode);
+  });
 
   let reloadChain = Promise.resolve();
   const reloadFromSpec = () => {
@@ -264,7 +264,7 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
               if (!nextByName.has(name)) {
                 logInfo(`Reload: removing "${name}" from activator...`);
                 controllers.delete(name);
-                yield* io(() => controller.stop());
+                yield* controller.stop();
               }
             }
             for (const [name, serviceSpec] of nextByName.entries()) {
@@ -281,7 +281,7 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
                 }
                 logInfo(`Reload: adding "${name}" to activator...`);
                 const controller = createController(serviceSpec);
-                yield* io(() => controller.arm());
+                yield* controller.arm();
                 controllers.set(name, controller);
               } else if (serviceIdle > 0) {
                 controllers.get(name)?.updateIdleSleepMinutes?.(serviceIdle);
@@ -292,7 +292,7 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
               logInfo(
                 "Reload left 0 managed services; shutting down activator.",
               );
-              yield* io(() => shutdown("empty-reload", 0));
+              yield* shutdown("empty-reload", 0);
               return;
             }
             yield* io(() => persistState());
@@ -304,12 +304,12 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
       });
   };
 
-  process.once("SIGTERM", () => void shutdown("SIGTERM", 0));
-  process.once("SIGINT", () => void shutdown("SIGINT", 0));
+  process.once("SIGTERM", () => void Effect.runPromise(shutdown("SIGTERM", 0)));
+  process.once("SIGINT", () => void Effect.runPromise(shutdown("SIGINT", 0)));
   process.on("SIGHUP", () => reloadFromSpec());
   process.on("uncaughtException", (error) => {
     logError("Uncaught exception in activator", error);
-    void shutdown("uncaughtException", 1);
+    void Effect.runPromise(shutdown("uncaughtException", 1));
   });
   process.on("unhandledRejection", (reason) => {
     logError("Unhandled promise rejection in activator", reason);
@@ -318,12 +318,12 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
   try {
     for (const serviceSpec of spec.services ?? []) {
       const controller = createController(serviceSpec);
-      yield* guarded(io(() => controller.arm()));
+      yield* guarded(controller.arm());
       controllers.set(serviceSpec.name, controller);
     }
   } catch (error) {
     logError("Activator startup failed while arming listeners", error);
-    yield* io(() => shutdown("startup-failure", 1));
+    yield* shutdown("startup-failure", 1);
     return;
   }
 

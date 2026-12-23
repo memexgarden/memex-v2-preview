@@ -161,19 +161,20 @@ export const writeJsonAtomic = Effect.fnUntraced(function* (filePath, data) {
 });
 
 export function listenLoopback(port) {
-  return new Promise((resolve, reject) => {
+  return Effect.callback((resume) => {
     const server = net.createServer({ pauseOnConnect: true });
     const onError = (error) => {
       server.off("listening", onListening);
-      reject(error);
+      resume(Effect.fail(error));
     };
     const onListening = () => {
       server.off("error", onError);
-      resolve(server);
+      resume(Effect.succeed(server));
     };
     server.once("error", onError);
     server.once("listening", onListening);
     server.listen({ host: "127.0.0.1", port, exclusive: true });
+    return Effect.sync(() => server.close());
   });
 }
 

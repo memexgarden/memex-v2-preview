@@ -371,66 +371,58 @@ export function createProxiedServiceController(spec, ctx) {
       });
   };
 
-  const arm = () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        if (stopped || ctx.isShuttingDown()) return;
-        const listeningServer = yield* io(() =>
-          listenLoopback(spec.listenPort),
-        );
-        if (stopped || ctx.isShuttingDown()) {
-          listeningServer.close();
-          return;
-        }
-        server = listeningServer;
-        server.on("error", (error) => {
-          lastError = error.message;
-          logError(
-            `Listening socket error for proxied service "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
-            error,
-          );
-          ctx.persistState();
-        });
-        server.on("connection", handleConnection);
-        state = "sleeping";
-        lastError = null;
-        logInfo(
-          `Armed proxied service "${spec.name}" on 127.0.0.1:${spec.listenPort} -> backend 127.0.0.1:${spec.backendPort} (idle=${idleSleepMinutes}m).`,
-        );
-        ctx.persistState();
-      }),
+  const arm = Effect.fnUntraced(function* () {
+    if (stopped || ctx.isShuttingDown()) return;
+    const listeningServer = yield* listenLoopback(spec.listenPort);
+    if (stopped || ctx.isShuttingDown()) {
+      listeningServer.close();
+      return;
+    }
+    server = listeningServer;
+    server.on("error", (error) => {
+      lastError = error.message;
+      logError(
+        `Listening socket error for proxied service "${spec.name}" on 127.0.0.1:${spec.listenPort}`,
+        error,
+      );
+      ctx.persistState();
+    });
+    server.on("connection", handleConnection);
+    state = "sleeping";
+    lastError = null;
+    logInfo(
+      `Armed proxied service "${spec.name}" on 127.0.0.1:${spec.listenPort} -> backend 127.0.0.1:${spec.backendPort} (idle=${idleSleepMinutes}m).`,
     );
+    ctx.persistState();
+  });
 
-  const stop = () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        stopped = true;
-        cancelIdleTimer();
-        for (const conn of openConnections) {
-          conn.upstream?.destroy();
-          conn.clientSocket.destroy();
-        }
-        openConnections.clear();
-        if (server) {
-          const s = server;
-          server = null;
-          yield* io(() => new Promise((resolve) => s.close(() => resolve())));
-        }
-        if (stopPromise) {
-          yield* io(() => stopPromise.catch(() => {}));
-        }
-        const activeChild = child;
-        child = null;
-        if (activeChild && activeChild.exitCode === null) {
-          logInfo(
-            `Stopping proxied service "${spec.name}" (PID ${activeChild.pid})...`,
-          );
-          yield* stopProcessGroup(activeChild.pid, spec.stopSignal);
-        }
-        yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
-        state = "stopped";
-      }),
-    );
+  const stop = Effect.fnUntraced(function* () {
+    stopped = true;
+    cancelIdleTimer();
+    for (const conn of openConnections) {
+      conn.upstream?.destroy();
+      conn.clientSocket.destroy();
+    }
+    openConnections.clear();
+    if (server) {
+      const s = server;
+      server = null;
+      yield* io(() => new Promise((resolve) => s.close(() => resolve())));
+    }
+    if (stopPromise) {
+      yield* io(() => stopPromise.catch(() => {}));
+    }
+    const activeChild = child;
+    child = null;
+    if (activeChild && activeChild.exitCode === null) {
+      logInfo(
+        `Stopping proxied service "${spec.name}" (PID ${activeChild.pid})...`,
+      );
+      yield* stopProcessGroup(activeChild.pid, spec.stopSignal);
+    }
+    yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
+    state = "stopped";
+  });
 
   return {
     name: spec.name,
