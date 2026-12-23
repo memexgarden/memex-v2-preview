@@ -58,6 +58,7 @@ describe("MCP action execution", () => {
     ["tags.ensure_in_folder", { tagName: "Reading", folderName: "Topics" }],
     ["tags.remove_from_contents", { contentIds: ["a"], tagId: "tag-1" }],
     ["tags.update", { tagId: "tag-1", name: "Reading" }],
+    ["x.credentials.prepare", {}],
   ])("runs %s as the user", async (actionId, input) => {
     const { run, workflow, invokeRegisteredFunction } = await createHarness();
 

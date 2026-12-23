@@ -40,6 +40,9 @@ const EXTERNAL_ACTIONS = [
   "views.get",
   "views.list",
   "views.update",
+  "x.credentials.prepare",
+  "x.credentials.save",
+  "x.credentials.status",
 ];
 
 const SECTIONS_WITHOUT_SHARING = [
@@ -48,6 +51,7 @@ const SECTIONS_WITHOUT_SHARING = [
   "tags",
   "views",
   "billing",
+  "x.credentials",
 ];
 
 async function listPaths(
@@ -127,7 +131,6 @@ describe("MCP tool definitions", () => {
       "settings.update",
       "profile.get",
       "account.create_api_key",
-      "x.credentials.status",
       "agent.threads.delete",
     ];
     const { run, workflow, invokeRegisteredFunction } = await createHarness();

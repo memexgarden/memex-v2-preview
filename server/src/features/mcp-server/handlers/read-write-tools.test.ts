@@ -25,6 +25,48 @@ async function connect(backend: TestBackend, apiKey: string) {
   return { client, call };
 }
 
+/** Encrypts as the setup-x-credentials skill tells an agent to do. */
+async function seal(
+  setup: { setupToken: string; publicKey: string },
+  credentials: Record<string, string>,
+) {
+  const curve = { name: "ECDH", namedCurve: "P-256" };
+  const encode = (data: ArrayBuffer | Uint8Array) =>
+    Buffer.from(data as Uint8Array).toString("base64");
+  const sender = await crypto.subtle.generateKey(curve, true, ["deriveKey"]);
+  const receiver = await crypto.subtle.importKey(
+    "spki",
+    Buffer.from(setup.publicKey, "base64"),
+    curve,
+    false,
+    [],
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "ECDH", public: receiver },
+    sender.privateKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = new TextEncoder().encode(setup.setupToken);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData },
+    key,
+    new TextEncoder().encode(JSON.stringify(credentials)),
+  );
+  return {
+    setupToken: setup.setupToken,
+    encryptedCredentials: {
+      publicKey: encode(
+        await crypto.subtle.exportKey("spki", sender.publicKey),
+      ),
+      iv: encode(iv),
+      ciphertext: encode(ciphertext),
+    },
+  };
+}
+
 const paths = (value: unknown) =>
   (value as { path: string }[]).map(({ path }) => path);
 
@@ -54,6 +96,7 @@ it("lets an MCP client look around, change and read data with two tools", async 
     "tags",
     "views",
     "billing",
+    "x.credentials",
   ]);
   const { actions } = (await call("read", { path: "tags" })).data!;
   expect(paths(actions)).toContain("tags.create");
@@ -116,4 +159,65 @@ it("offers sharing only to a user with the feature flag", async () => {
   expect((await withFlag.call("read", list)).data).toMatchObject({
     output: { links: [] },
   });
+});
+
+it("lets an MCP client set up own X keys without a browser session", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const apiKey = await generateTestApiKey(await backend.createUser());
+  const { call } = await connect(backend, apiKey);
+
+  const status = await call("read", {
+    path: "x.credentials.status",
+    input: {},
+  });
+  expect(status.data, status.text).toMatchObject({
+    output: { credential: { configured: false, configuredFields: [] } },
+  });
+
+  const prepared = await call("write", {
+    path: "x.credentials.prepare",
+    input: {},
+  });
+  expect(prepared.data, prepared.text).toMatchObject({
+    output: {
+      setupToken: expect.any(String),
+      publicKey: expect.any(String),
+      requiredFields: expect.arrayContaining(["apiKey", "accessToken"]),
+    },
+  });
+
+  const setup = prepared.data!.output as {
+    setupToken: string;
+    publicKey: string;
+  };
+  const plaintext = await call("write", {
+    path: "x.credentials.save",
+    input: {
+      setupToken: setup.setupToken,
+      encryptedCredentials: { apiKey: "not-encrypted" },
+    },
+  });
+  expect(plaintext.isError).toBe(true);
+  expect(plaintext.text).toContain("Never send plaintext X keys through MCP");
+
+  // The server can only see the missing fields after it decrypts the input.
+  // Four fields would make it call X.
+  const incomplete = await call("write", {
+    path: "x.credentials.save",
+    input: await seal(setup, { apiKey: "only-one-field" }),
+  });
+  expect(incomplete.isError).toBe(true);
+  expect(incomplete.text).toContain("The encrypted payload must contain");
+
+  // The same key gets no access outside the MCP server.
+  const direct = await fetch(
+    `${backend.stack.baseUrl}/api/v1/functions/execute-action`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": apiKey },
+      body: JSON.stringify({ actionId: "x.credentials.status", input: {} }),
+    },
+  );
+  expect(direct.status).toBe(401);
 });

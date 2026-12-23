@@ -256,7 +256,9 @@ export function createSelfHostedFunctionRuntime({
           dependencies,
           request,
           nestedUserId,
-          backgroundWorkerFunctionNames.has(name),
+          // Hosted Memex makes this call with a service token. Without the same
+          // mark, the X key actions refuse a user of the MCP server.
+          backgroundWorkerFunctionNames.has(name) || name === "execute-action",
           nestedUserId === userId ? authClaims : null,
         );
         if (functionNames.isRegisteredUnaryFunctionName(name)) {

@@ -349,17 +349,17 @@ export const MEMEX_ACTION_TREE_ENTRIES: Readonly<
     input: {},
   },
   "x.credentials.status": {
-    external: false,
+    external: true,
     use: "Use if you need to know whether own X keys are set up.",
     input: {},
   },
   "x.credentials.prepare": {
-    external: false,
+    external: true,
     use: "Use before you save own X keys.",
     input: {},
   },
   "x.credentials.save": {
-    external: false,
+    external: true,
     use: "Use to save X keys that are already encrypted.",
     input: {
       setupToken: "string",

@@ -4,6 +4,7 @@ import type {
   XCredentialSetupSaveInput,
 } from "@app/common/features/twitter/utils/credential-setup";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
+import { badRequest } from "../utils/bad-request";
 import type { XCredentialSetupServiceInterface } from "./types";
 
 const SETUP_LIFETIME_MS = 10 * 60 * 1000;
@@ -118,7 +119,7 @@ export class XCredentialSetupService implements XCredentialSetupServiceInterface
       );
       return JSON.parse(new TextDecoder().decode(plaintext));
     } catch {
-      throw new Error(
+      throw badRequest(
         "Invalid or expired encrypted X credential setup. Prepare a new setup for this Memex account and encrypt the keys again.",
       );
     }

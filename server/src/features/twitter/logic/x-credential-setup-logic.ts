@@ -10,6 +10,7 @@ import {
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentialStatus,
 } from "@app/common/features/twitter/types";
+import { badRequest } from "../utils/bad-request";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { XCredentialSetupServiceInterface } from "../services/types";
 import type {
@@ -51,7 +52,7 @@ export class XCredentialSetupLogic extends Logic<
 
   private requireEmptyInput(input: Record<string, unknown>) {
     if (!z.object({}).strict().safeParse(input).success) {
-      throw new Error("This action accepts no credential values or input");
+      throw badRequest("This action accepts no credential values or input");
     }
   }
 
@@ -90,7 +91,7 @@ export class XCredentialSetupLogic extends Logic<
     const { input, userId, saveCredentials } = params;
     const parsed = X_CREDENTIAL_SETUP_SAVE_SCHEMA.safeParse(input);
     if (!parsed.success) {
-      throw new Error(
+      throw badRequest(
         "Only setupToken and encryptedCredentials are accepted. Never send plaintext X keys through MCP.",
       );
     }
@@ -101,7 +102,7 @@ export class XCredentialSetupLogic extends Logic<
       ),
     );
     if (!credentials.success) {
-      throw new Error(
+      throw badRequest(
         "The encrypted payload must contain the API key, API key secret, access token and access token secret from one X app.",
       );
     }
@@ -115,7 +116,7 @@ export class XCredentialSetupLogic extends Logic<
       });
       return { credential: safeStatus(result.credential) };
     } catch {
-      throw new Error(
+      throw badRequest(
         "X credentials could not be validated or saved. Check the app permissions and that all four required keys belong to the intended X app and account. Credentials cannot be read back.",
       );
     }
