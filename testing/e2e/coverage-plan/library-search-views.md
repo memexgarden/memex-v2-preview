@@ -11,7 +11,7 @@ keyboard navigation, empty states, pagination and the content-change feed.
   and `resetApp` runs before each test.
 - Real data (binding, `e2e-testing.md`): library content is created
   by saving **real public URLs through the real save pipeline** (recorded fetch),
-  never by content rows. Expected titles come from the live page or
+  never by content rows. Expected titles come from the recording or
   from a capture with recorded provenance (URL + capture date) in
   `fixtures.ts`. Text that the test types (view names, note text, tag
   names, search terms) is user input.
@@ -351,7 +351,7 @@ visibility, never rank positions beyond "appears".
   `search_pagination_unavailable` warning.
 - Layer: black-box E2E (web)
 - Real data needed: 16+ real public pages (e.g. a set of Wikipedia articles).
-- Blockers: fixture save time for 16 pages (parallel live fetch).
+- Blockers: fixture save time for 16 pages (parallel fetch).
 - Priority: P1
 
 ### Workflow: keyboard-navigation
@@ -968,7 +968,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 
 - `signInAs(account)` and `createSecondAccount()` for two-user flows.
 - `saveRealPages(urls)` — saves real public URLs through the real save API
-  (live fetch), waits until each is indexed, returns entity ids + captured
+  (recorded), waits until each is indexed, returns entity ids + captured
   titles with provenance. Needs 16+ URLs for pagination.
 - `saveRealPdf(url)` — same for a public PDF.
 - `addTagsToContent(entityId, tagNames)`, `createView(definition)`,
@@ -982,7 +982,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 ## Open questions for Oliver
 
 1. Can fixtures save real public URLs through the backend save API as a
-   prerequisite (live fetch, real content), or must every library item be
+   prerequisite (recorded, real content), or must every library item be
    saved through the UI? The real-data rule forbids inserting content rows;
    this plan assumes API saving of real URLs is fine.
 2. Is a local OpenRouter key available to the test stack for embeddings

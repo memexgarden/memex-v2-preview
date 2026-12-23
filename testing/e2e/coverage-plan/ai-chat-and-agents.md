@@ -86,7 +86,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 
 - Intent: ask a question about my library and get an answer in a new chat.
 - Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
-- Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API with the real key from local env — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
+- Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
 - Steps: switch to Ask, type a question naming a saved page's topic, Send, wait for the answer to finish (Stop button disappears).
 - Acceptance: user bubble with the exact prompt, assistant bubble with non-empty text, thread appears in "History"; persisted: new `content_entities` (`type='chatThread'`) + `chat_thread_messages` user row (prompt text) and assistant row, `ai_runtime_executions.status='completed'` for the run id. Reload → thread reopens with both messages.
 - Cases: main path + reload; empty prompt (Send disabled); very long prompt (boundary: accepted); missing session (signed out → sign-in screen, nothing persisted); offline at send (error shown at composer, no assistant row; back online → resend works).
@@ -649,6 +649,6 @@ Fixtures (`testing/e2e/fixtures.ts`):
 
 1. Decided 2026-12-13: Memex-funded model credits are gone from the app.
 2. Live provider for E2E: settled. Tests replay recorded responses, so no test round spends on a real key.
-3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on the live provider with structural assertions only?
+3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on recorded responses with structural assertions only?
 4. Edit-and-resend: does editing a user message replace history after it or branch? The persisted assertion depends on it.
 5. Subscription sign-in: is a manual check of the OAuth completion acceptable as the coverage for that step, with automation stopping at the external login?
