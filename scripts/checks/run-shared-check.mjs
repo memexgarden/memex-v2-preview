@@ -570,7 +570,7 @@ async function deliverMergedLint(runDir, exitCode) {
       `${relative(repoRoot, path)}:${line}:${column} ${severity} ${message} ${code ?? ""}${help ? `\n    ${help}` : ""}\n`,
     );
   }
-  return own.some(({ severity }) => severity === "error") ? 1 : 0;
+  return own.length > 0 ? exitCode : 0;
 }
 
 async function waitInQueue() {

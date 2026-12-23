@@ -70,7 +70,7 @@
         "dev:staging:fast": "MEMEX_VITE_WATCH_BUILD_THROTTLE_MS=0 SKIP_LINT_WATCH=true SKIP_TYPECHECK_WATCH=true MODE=staging node touchpoints/extension/scripts/run-dev-build.mjs",
         "dev:prod": "SKIP_LINT_WATCH=true SKIP_TYPECHECK_WATCH=true MODE=production node touchpoints/extension/scripts/run-dev-build.mjs",
         "dev:prod:fast": "MEMEX_VITE_WATCH_BUILD_THROTTLE_MS=0 SKIP_LINT_WATCH=true SKIP_TYPECHECK_WATCH=true MODE=production node touchpoints/extension/scripts/run-dev-build.mjs",
-        "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-ext sh -c 'cd .. && oxlint client/src client/touchpoints/web client/touchpoints/extension client/touchpoints/in-page-runtimes client/touchpoints/obsidian common \"$@\"' sh",
+        "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-ext sh -c 'cd .. && node lint/run-oxlint.ts client/src client/touchpoints/web client/touchpoints/extension client/touchpoints/in-page-runtimes client/touchpoints/obsidian common \"$@\"' sh",
         "lint:fix": "pnpm run lint --fix",
         "check": "node ../scripts/checks/run-shared-check.mjs --no-confirm --watcher-tsconfig tsconfig.checker.json check-ext sh -c 'mkdir -p ../build/tsc && NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/app-checker.tsbuildinfo --project tsconfig.checker.json \"$@\"' sh",
         "check:tests": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-ext-tests sh -c 'mkdir -p ../build/tsc && NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/app-tests.tsbuildinfo --project tsconfig.tests.json \"$@\"' sh",

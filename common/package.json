@@ -342,7 +342,7 @@
         "check": "node ../scripts/checks/run-shared-check.mjs --no-confirm --watcher-tsconfig tsconfig.checker.json check-common sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/common-checker.tsbuildinfo --project tsconfig.checker.json \"$@\"' sh",
         "check:tests": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-common-tests sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/common-tests.tsbuildinfo --project tsconfig.tests.json \"$@\"' sh",
         "check:all": "pnpm run check && pnpm run check:tests",
-        "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-common sh -c 'cd .. && oxlint common \"$@\"' sh",
+        "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-common sh -c 'cd .. && node lint/run-oxlint.ts common \"$@\"' sh",
         "lint:fix": "pnpm run lint --fix"
     }
 }
