@@ -1,4 +1,7 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { DashboardInnerProps } from "../types";
 import { isKindleClippingsDropFile } from "../utils/dashboard-drop-files";
 import type { DashboardDroppedKindleImport } from "../utils/dashboard-kindle-import-types";
@@ -40,6 +43,7 @@ export class DashboardFileDropLogic extends Logic<
   /** Drag enter and leave also fire for the dashboard's children. */
   private fileDragDepth = 0;
   private filePickerInput: HTMLInputElement | null = null;
+  private readonly kindleReadRequest = new LatestRequest(() => this.signal);
 
   constructor(deps: DashboardFileDropDeps) {
     super({
@@ -141,27 +145,46 @@ export class DashboardFileDropLogic extends Logic<
   }
 
   private async openKindleClippingsImport(file: File): Promise<void> {
+    const signal = this.kindleReadRequest.start();
     const { kindleClippingsTool, events } = this.currentInputs;
-    try {
-      const previousManualImportStartedAt =
-        await kindleClippingsTool.getLastManualImportStartedAt();
-      this.setState({
-        droppedKindleImport: {
-          fileName: file.name,
-          sourceText: await file.text(),
-          manualImportStartedAt: Date.now(),
-          previousManualImportStartedAt,
-        },
-      });
-    } catch (error) {
-      events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Failed to read My Clippings file.",
-      });
+    const outcome = await runTask({
+      name: "openKindleClippingsImport",
+      signal,
+      deps: this.deps,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          const previousManualImportStartedAt = yield* Effect.tryPromise({
+            try: () => kindleClippingsTool.getLastManualImportStartedAt(),
+            catch: (error) => error,
+          });
+          const sourceText = yield* Effect.tryPromise({
+            try: () => file.text(),
+            catch: (error) => error,
+          });
+          this.setState({
+            droppedKindleImport: {
+              fileName: file.name,
+              sourceText,
+              manualImportStartedAt: Date.now(),
+              previousManualImportStartedAt,
+            },
+          });
+        }),
+    });
+    if (
+      signal.aborted ||
+      outcome.kind === "success" ||
+      outcome.kind === "interrupted"
+    ) {
+      return;
     }
+    events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message:
+        outcome.error instanceof Error
+          ? outcome.error.message
+          : "Failed to read My Clippings file.",
+    });
   }
 }

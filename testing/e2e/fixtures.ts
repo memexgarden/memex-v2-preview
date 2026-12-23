@@ -1,11 +1,7 @@
 /**
  * Project-owned E2E prerequisite fixture adapter.
  *
- * Scenarios call these helpers instead of importing application code or
- * calling backend routes. A rewrite of Memex updates only this file and the
- * `fixtures-*.ts` files it re-exports, so the
- * black-box scenarios stay decoupled from implementation details.
- *
+ * Scenarios use this adapter and its fixture exports for backend setup.
  * Isolation: mutating tests get fresh accounts through the trusted Memex Auth
  * admin route of their namespace (optionally populated via `accounts.copy()`
  * from a seeded preset without re-fetching URLs); read-only tests can reuse
@@ -47,6 +43,8 @@ export * from "./fixtures-chat.ts";
 export * from "./fixtures-chat-cited-pdf.ts";
 export * from "./fixtures-connector.ts";
 export * from "./fixtures-storage.ts";
+export * from "./fixtures-summary.ts";
+export * from "./fixtures-stripe.ts";
 
 interface CreateAccountOptions {
   /**
@@ -1275,37 +1273,6 @@ export const testWithViews = test.extend<{ viewOwners: ViewOwners }>({
     }
   },
 });
-
-/**
- * Pays the Stripe test-mode Checkout page in the browser's active tab with
- * Stripe's public test card 4242 4242 4242 4242. Stripe's hosted page is
- * outside Memex, and its card form lives in Stripe's own frame, so this
- * adapter reaches into that frame; scenarios cannot. Test mode only: the
- * namespace must hold a `sk_test_` key.
- */
-export async function payStripeTestCheckout(browser: Browser): Promise<void> {
-  const form = browser.frameLocator(
-    'iframe[title="Secure embedded form frame"]',
-  );
-  const fill = async (label: RegExp, value: string) => {
-    const field = form.getByRole("textbox", { name: label }).first();
-    await field.waitFor({ state: "visible", timeout: 60_000 });
-    await field.fill(value);
-  };
-  // Memex opens Checkout for the account's Stripe customer, so the email
-  // is already filled in. Checkout lists several payment methods; the card form opens on "Card".
-  const card = form.getByText("Card", { exact: true }).first();
-  await card.waitFor({ state: "visible", timeout: 60_000 });
-  await card.click();
-  await fill(/Card number/i, "4242 4242 4242 4242");
-  await fill(/Expiration/i, "12 / 34");
-  await fill(/CVC|Security code/i, "123");
-  await fill(/Cardholder name|Name on card/i, "E2E Tester");
-  const zip = form.getByRole("textbox", { name: /ZIP|Postal/i }).first();
-  if (await zip.isVisible().catch(() => false)) await zip.fill("10001");
-  // Exactly "Pay": the Apple Pay and Link buttons start with the same word.
-  await form.getByRole("button", { name: "Pay", exact: true }).click();
-}
 
 /**
  * Deletes a view through the app's own delete-view function. Scenarios that

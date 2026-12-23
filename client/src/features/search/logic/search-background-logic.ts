@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -272,27 +275,30 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     includeNotes?: boolean;
     includeNamedEntities?: boolean;
   }): Promise<SearchResultsRelatedContent> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user || params.results.length === 0) {
-      return {
-        extraEntities: [],
-        referencesByContentEntityId: {},
-        annotationEntities: [],
-        referencedEntities: [],
-        referencedTags: [],
-        noteEntitiesByResultId: {},
-        namedEntitiesByResultId: {},
-      };
-    }
-
-    return loadSearchResultsRelatedContent({
-      storage: this.deps.storage.pageInteractions,
-      userId: user.uid,
-      results: params.results,
-      includeTags: params.includeTags,
-      includeNotes: params.includeNotes,
-      includeNamedEntities: params.includeNamedEntities,
-    });
+    const { auth } = this.deps.services;
+    const storage = this.deps.storage.pageInteractions;
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen(function* () {
+          const user = yield* Effect.tryPromise({
+            try: () => auth.getCurrentUser(),
+            catch: (error) => error,
+          });
+          if (!user || params.results.length === 0)
+            return createEmptySearchResultsRelatedContent();
+          return yield* Effect.tryPromise({
+            try: () =>
+              loadSearchResultsRelatedContent({
+                ...params,
+                storage,
+                userId: user.uid,
+              }),
+            catch: (error) => error,
+          });
+        }),
+        signal,
+      ),
+    );
   }
 
   async getNamedEntityFilterOptions(params: {
@@ -372,15 +378,28 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       return {};
     }
 
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user || params.results.length === 0) {
-      return {};
-    }
-
-    return this.deps.storage.pageInteractions.loadSearchResultNotePresence({
-      results: params.results,
-      user_id: user.uid,
-    });
+    const { auth } = this.deps.services;
+    const storage = this.deps.storage.pageInteractions;
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen(function* () {
+          const user = yield* Effect.tryPromise({
+            try: () => auth.getCurrentUser(),
+            catch: (error) => error,
+          });
+          if (!user || params.results.length === 0) return {};
+          return yield* Effect.tryPromise({
+            try: () =>
+              storage.loadSearchResultNotePresence({
+                results: params.results,
+                user_id: user.uid,
+              }),
+            catch: (error) => error,
+          });
+        }),
+        signal,
+      ),
+    );
   }
 
   async getNonPrivateContentEntitiesByIds(params: {
