@@ -15,15 +15,19 @@ export class ChatGptComposerBackgroundLogic extends LogicWithRPC<
 > {
   private pendingUpdate: Promise<void> = Promise.resolve();
 
-  remoteInterface: ChatGptComposerRemoteInterface = {
-    hasHostConnection: async () => !!this.deps.composerService,
-    isAvailable: () => this.isAvailable(),
-    addReference: (reference) => this.addReference(reference),
+  remoteInterface: ChatGptComposerRemoteInterface = this.createRemoteInterface({
+    hasHostConnection: this.hasHostConnection,
+    isAvailable: this.isAvailable,
+    addReference: this.addReference,
     events: this.events,
-  };
+  });
 
   constructor(deps: { composerService?: ComposerServiceInterface }) {
     super({ deps, initialState: {} });
+  }
+
+  async hasHostConnection(): Promise<boolean> {
+    return !!this.deps.composerService;
   }
 
   isAvailable(): Promise<boolean> {

@@ -14,11 +14,12 @@ export class LibraryResourcesBackgroundLogic extends LogicWithRPC<
   LibraryResourcesBackgroundEvent,
   LibraryResourcesBackgroundRemoteInterface
 > {
-  remoteInterface: LibraryResourcesBackgroundRemoteInterface = {
-    events: this.events,
-    listResources: (input) => this.listResources(input),
-    setViewPublic: (input) => this.setViewPublic(input),
-  };
+  remoteInterface: LibraryResourcesBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      events: this.events,
+      listResources: this.listResources,
+      setViewPublic: this.setViewPublic,
+    });
 
   constructor(deps: LibraryResourcesBackgroundDeps) {
     super({ deps, initialState: {} });
