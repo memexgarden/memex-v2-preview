@@ -118,6 +118,13 @@ if [ "$*" = "run review:local" ]; then
   exit "\${REVIEW_STATUS:-0}"
 fi
 case "$*" in "run ci:checks"|"run ci:checks:fast")
+  # Another worktree fetches a newer main during the first MOVE_MAIN runs.
+  n=$(cat "$CALLS.moves" 2>/dev/null || printf 0)
+  if [ "$n" -lt "\${MOVE_MAIN:-0}" ]; then
+    printf "%s" "$((n + 1))" > "$CALLS.moves"
+    printf "%s" "$n" > "$UPSTREAM/\${MOVE_FILE:-main-$n.txt}"
+    git -C "$UPSTREAM" add . && git -C "$UPSTREAM" commit -q -m "Move main $n" && git -C "$UPSTREAM" push -q origin main && git fetch -q origin main || exit 5
+  fi
   meet check review
   # A test of pr-ready.ts in the checks would get the HEAD of this project.
   [ -n "$PR_READY_HEAD" ] && echo "PR_READY_HEAD reached a check." && exit 4
@@ -164,6 +171,7 @@ exit 0
           ...env,
           PATH: `${bin}${path.delimiter}${env.PATH}`,
           CALLS: calls,
+          UPSTREAM: upstream,
           PULLS: pullRequest(true, sourceHead),
           RUNS: JSON.stringify({
             workflow_runs: [

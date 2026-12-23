@@ -183,3 +183,53 @@ test("the benchmark REVIEW lines of the checks reach the output", (t) => {
     result.output,
   );
 });
+
+test("ship-all and push-all merge a main that moved during the checks, and verify the new HEAD", (t) => {
+  for (const step of ["ship-all", "push-all"]) {
+    const x = setup(t);
+    const before = git(x.root, "rev-parse", "HEAD");
+    const result = x.run(step, {
+      ...withPull,
+      MOVE_MAIN: "1",
+      PULLS: pullRequest(false, before),
+    });
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /origin\/main moved during/);
+    const head = git(x.root, "rev-parse", "HEAD");
+    assert.notEqual(head, before);
+    assert.equal(git(x.origin, "rev-parse", "feature/trial"), head);
+    git(x.root, "merge-base", "--is-ancestor", "origin/main", "HEAD");
+    // The pushed HEAD has its own review and check.
+    assert.equal(count(x.calls(), "run review:local"), 2, x.calls());
+    assert.equal(x.calls().match(/^run ci:checks/gm)?.length, 2, x.calls());
+    const saved = x.record();
+    assert.equal(saved.head, head);
+    assert.equal(saved.checks.review.status, "passed");
+    assert.equal(saved.checks.check.status, "passed");
+  }
+});
+
+test("ship-all pushes nothing when main moves in each round or conflicts", (t) => {
+  const busy = setup(t);
+  const moved = busy.run("ship-all", { ...withPull, MOVE_MAIN: "9" });
+  assert.equal(moved.status, 1);
+  assert.match(moved.output, /The branch does not contain origin\/main/);
+  assert.equal(count(busy.calls(), "run review:local"), 3, busy.calls());
+
+  const conflict = setup(t);
+  writeFileSync(path.join(conflict.root, "file.txt"), "branch\n");
+  git(conflict.root, "commit", "-am", "Change the file");
+  const refused = conflict.run("ship-all", {
+    ...withPull,
+    MOVE_MAIN: "1",
+    MOVE_FILE: "file.txt",
+  });
+  assert.equal(refused.status, 1);
+  assert.match(refused.output, /file\.txt\nResolve the files/);
+  assert.equal(count(conflict.calls(), "run review:local"), 1);
+
+  for (const x of [busy, conflict]) {
+    assert.equal(git(x.origin, "branch", "--list", "feature/trial"), "");
+    assert.doesNotMatch(x.calls(), /--method POST|gh pr ready/);
+  }
+});

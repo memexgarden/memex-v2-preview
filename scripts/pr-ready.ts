@@ -41,6 +41,7 @@ import {
 } from "./pr-remote.ts";
 import { fail, git } from "./template-files.ts";
 
+const MAX_ROUNDS = 3;
 const resolveMessage =
   "Resolve the files, run git add on them, then git commit --no-edit. Run the merge step again.";
 function run(args: string[]) {
@@ -306,6 +307,21 @@ async function reviewAndCheck({ reuse }: { reuse: boolean }) {
     fail(failures.join("\n"));
   }
 }
+// All worktrees share origin/main, so a fetch in another one can move it
+// during the review and the checks. `ship` and `push` then refuse HEAD. The
+// merged HEAD has no pass, so it gets its own review and checks here.
+async function verifyWithLatestMain() {
+  for (let round = 1; ; round += 1) {
+    merge();
+    await reviewAndCheck({ reuse: true });
+    if (containsMain() || round === MAX_ROUNDS) {
+      return;
+    }
+    console.log(
+      "origin/main moved during the review and the checks. The command merges it and verifies the new HEAD.",
+    );
+  }
+}
 function warnings() {
   const { owner, name } = repository();
   const coverageWarning = blackBoxCoverageLine(root);
@@ -464,13 +480,11 @@ const others: Record<string, () => void | Promise<void>> = {
   ship,
   push,
   "push-all": async () => {
-    merge();
-    await reviewAndCheck({ reuse: true });
+    await verifyWithLatestMain();
     push();
   },
   "ship-all": async () => {
-    merge();
-    await reviewAndCheck({ reuse: true });
+    await verifyWithLatestMain();
     ship();
   },
 };
