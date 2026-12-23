@@ -555,3 +555,9 @@ it("answers other paths with 404", async () => {
     });
   }
 });
+
+it("returns 400 when an execution ID cannot be decoded", async () => {
+  await expect(call("GET", "/executions/%/stream")).resolves.toMatchObject({
+    status: 400,
+  });
+});

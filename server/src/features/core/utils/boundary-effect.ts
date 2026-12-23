@@ -9,6 +9,27 @@ export class RequestCancelledError extends Error {
   }
 }
 
+export function isRequestDisconnectError(
+  error: unknown,
+  signal?: AbortSignal,
+): boolean {
+  if (error instanceof RequestCancelledError) {
+    return true;
+  }
+  if (!signal?.aborted) {
+    return false;
+  }
+  if (error !== undefined && error === signal.reason) {
+    return true;
+  }
+  return (
+    (error instanceof Error && error.name === "AbortError") ||
+    (typeof DOMException !== "undefined" &&
+      error instanceof DOMException &&
+      error.name === "AbortError")
+  );
+}
+
 export function unwrapExit<A, E>(
   exit: Exit.Exit<A, E>,
   signal?: AbortSignal,
@@ -22,10 +43,16 @@ export function unwrapExit<A, E>(
   }
   const expected = Cause.findError(cause);
   if (Result.isSuccess(expected)) {
+    if (isRequestDisconnectError(expected.success, signal)) {
+      throw new RequestCancelledError();
+    }
     throw expected.success;
   }
   const defect = Cause.findDefect(cause);
   if (Result.isSuccess(defect)) {
+    if (isRequestDisconnectError(defect.success, signal)) {
+      throw new RequestCancelledError();
+    }
     throw defect.success;
   }
   throw Cause.squash(cause);

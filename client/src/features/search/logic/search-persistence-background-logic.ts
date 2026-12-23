@@ -23,16 +23,16 @@ export class SearchPersistenceBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  remoteInterface: SearchPersistenceBackgroundRemoteInterface = {
-    getGridMaxColumnCount: this.getGridMaxColumnCount.bind(this),
-    setGridMaxColumnCount: this.setGridMaxColumnCount.bind(this),
-    getSelectedContentIds: this.getSelectedContentIds.bind(this),
-    setSelectedContentIds: this.setSelectedContentIds.bind(this),
-    getPendingMobileSharePayload: this.getPendingMobileSharePayload.bind(this),
-    removePendingMobileSharePayload:
-      this.removePendingMobileSharePayload.bind(this),
-    events: this.events,
-  };
+  remoteInterface: SearchPersistenceBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      getGridMaxColumnCount: this.getGridMaxColumnCount,
+      setGridMaxColumnCount: this.setGridMaxColumnCount,
+      getSelectedContentIds: this.getSelectedContentIds,
+      setSelectedContentIds: this.setSelectedContentIds,
+      getPendingMobileSharePayload: this.getPendingMobileSharePayload,
+      removePendingMobileSharePayload: this.removePendingMobileSharePayload,
+      events: this.events,
+    });
 
   protected async onInitialize(): Promise<void> {}
 

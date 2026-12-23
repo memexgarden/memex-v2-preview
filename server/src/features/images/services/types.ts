@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type ImagesFetchedAsset = {
   bytes: Uint8Array;
   contentType: string;
@@ -6,7 +8,11 @@ export type ImagesFetchedAsset = {
 /** Fetches a provider or page image. The type comes from the bytes and not from the response headers. */
 export type FetchRasterImage = (
   sourceUrl: string,
-  params: { failureMessage: string; headers?: Record<string, string> },
+  params: {
+    failureMessage: string;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+  },
 ) => Promise<ImagesFetchedAsset>;
 
 export type ImagesFetchedBase64Asset = {
@@ -60,6 +66,13 @@ export interface ImageRenderSourceServiceInterface {
 }
 
 export interface RemoteImageServiceInterface {
+  downloadAsBase64Effect(
+    url: string,
+    options?: { signal?: AbortSignal },
+  ): Effect.Effect<
+    { bytesBase64: string; mimeType: string } | undefined,
+    never
+  >;
   downloadAsBase64(
     url: string,
   ): Promise<{ bytesBase64: string; mimeType: string } | undefined>;
