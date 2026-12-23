@@ -26,12 +26,13 @@ export function createTestImageSupportBackground({
   );
   const images = new Map<string, StoredImage>();
   const cloudFunctions = new TestCloudFunctionsService();
-  cloudFunctions.setMockResponse("upload-image", async (input) => {
+  const storeImage = async (input?: Record<string, unknown>) => {
     await answer();
     const image = input as StoredImage & { id: string };
     images.set(image.id, image);
     return { entity: { contentEntityId: image.id, type: "image" } };
-  });
+  };
+  cloudFunctions.setMockResponse("upload-image", storeImage);
   const logic = new ImageSupportBackgroundLogic({
     services: {
       auth: {

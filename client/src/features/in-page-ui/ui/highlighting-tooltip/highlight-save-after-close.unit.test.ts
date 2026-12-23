@@ -48,10 +48,7 @@ async function setup() {
   services.annotations.createHighlightSelector = (...args) =>
     highlights.createHighlightSelector(...args);
   globalLogic.addContentEntitiesToCache([PAGE]);
-  globalLogic.setState({
-    currentContentEntity: PAGE.id,
-    pageReadyForStorageOps: true,
-  });
+  globalLogic.activateViewerContent(PAGE.id, { readyForStorageOps: true });
   const errors: string[] = [];
   globalLogic.events.listen((event) => {
     if (event.type === "showError") errors.push(event.message);
