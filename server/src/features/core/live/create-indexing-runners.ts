@@ -1,6 +1,7 @@
 import { ChatThreadIndexingQueueLogic } from "~/features/search/logic/chat-thread-indexing-queue-logic";
 import { ContentIndexingStartupResumeLogic } from "~/features/search/logic/content-indexing-startup-resume-logic";
-import { syncAndEmbedContentEntity } from "~/features/search/logic/content-entity-embedding-logic";
+import { syncAndEmbedContentEntityEffect } from "~/features/search/logic/content-entity-embedding-logic";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import {
   indexContent,
   resumeContentIndexing,
@@ -34,12 +35,14 @@ export function createContentIndexingStartupResumeLogic(
         rerunIncomplete: true,
       }),
     embedPendingEntity: ({ entityId, userId }) =>
-      syncAndEmbedContentEntity({
-        deps,
-        entityId,
-        billingUserId: userId,
-        embedPendingChunks: true,
-        errorLabel: "Startup resume content embedding error:",
-      }),
+      runBoundaryEffect(
+        syncAndEmbedContentEntityEffect({
+          deps,
+          entityId,
+          billingUserId: userId,
+          embedPendingChunks: true,
+          errorLabel: "Startup resume content embedding error:",
+        }),
+      ),
   });
 }
