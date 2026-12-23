@@ -14,6 +14,7 @@ import {
   DEFAULT_PULL_IMPORT_SETTINGS,
   type PullImportSettings,
 } from "./pull-import-definitions";
+import { ObsidianResourceScope } from "./obsidian-resource-scope";
 import { ResultCardRenderChild } from "./result-card-render-child";
 import { ObsidianRuntime } from "./runtime";
 import { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
@@ -247,6 +248,53 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     paneB.contentEl.remove();
   });
 
+  it("removes an open pane at once when the plugin scope closes during an accepted write", async () => {
+    const fake = createFakeContext();
+    const runtime = createRuntime({
+      setupContext: async () => fake.context,
+      disposeContext: fake.disposeContext,
+    });
+    const pluginScope = new ObsidianResourceScope();
+    const scope = pluginScope.open();
+    const pane = new MemexSidebarView(
+      {} as WorkspaceLeaf,
+      runtime,
+      new ObsidianSidebarSessionCache({ renderSurface: () => null }),
+      scope,
+    );
+    pane.contentEl = createConnectedContainer({
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 500,
+    });
+    await pane.onOpen();
+
+    const writeGate = createDeferred<void>();
+    let writeFinished = false;
+    pluginScope.fork(
+      scope,
+      Effect.uninterruptible(
+        Effect.promise(async () => {
+          await writeGate.promise;
+          writeFinished = true;
+        }),
+      ),
+    );
+
+    const closed = pluginScope.close();
+    expect(
+      document.querySelector('[data-memex-obsidian-sidebar-overlay="true"]'),
+    ).toBeNull();
+    expect(writeFinished).toBe(false);
+
+    writeGate.resolve();
+    await closed;
+    expect(writeFinished).toBe(true);
+    await runtime.dispose();
+    pane.contentEl.remove();
+  });
+
   it("releases window listeners on sidebar cache park and disposes late-resolving runtime context on plugin unload", async () => {
     const contextGate =
       createDeferred<ReturnType<typeof createFakeContext>["context"]>();
@@ -282,7 +330,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     });
 
     cache.attach(container);
-    cache.park(container);
+    cache.park();
 
     const addedResize = addSpy.mock.calls.filter(
       ([eventName]) => eventName === "resize",

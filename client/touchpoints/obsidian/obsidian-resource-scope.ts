@@ -30,7 +30,11 @@ export class ObsidianResourceScope {
 
   open(parent?: Scope.Scope): Scope.Closeable {
     this.closeSync();
-    const scope = parent ? Scope.forkUnsafe(parent) : Scope.makeUnsafe();
+    // Parallel close releases every pane and listener at once. A sequential
+    // close would hold them until an accepted vault write finishes.
+    const scope = parent
+      ? Scope.forkUnsafe(parent, "parallel")
+      : Scope.makeUnsafe("parallel");
     this.scope = scope;
     return scope;
   }

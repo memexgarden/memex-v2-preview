@@ -286,4 +286,86 @@ describe("MemexObsidianPlugin Effect resource ownership", () => {
     expect(mocks.timerCancel).toHaveBeenCalledWith(42);
     expect(mockApp.detachedLeaves).toHaveLength(1);
   });
+
+  it("releases display, polling, and auth sync while an accepted vault write is still running", async () => {
+    mocks.loadDataImpl = async () => ({
+      pullImport: {
+        enabled: true,
+        pollIntervalMinutes: 5,
+        lastFetchedUpdatedAt: "2026-12-22T00:00:00.000Z",
+        rules: [
+          {
+            id: "rule-1",
+            name: "Inbox",
+            enabled: true,
+            contentTypes: ["web"],
+            targetFolderPath: "Inbox",
+          },
+        ],
+      },
+    });
+    mocks.authGetSession.mockResolvedValue({
+      access_token: "test-access-token",
+      refresh_token: "test-refresh-token",
+    });
+    mocks.timerSchedule.mockReturnValue(42);
+    mocks.pollImports.mockResolvedValue({
+      items: [
+        {
+          rule_id: "rule-1",
+          rule_order: 0,
+          content_id: "page-1945",
+          library_id: "lib-1",
+          content_type: "web",
+          updated_at: "2026-12-23T10:00:00.000Z",
+          metadata: {
+            title: "As We May Think",
+            url: "https://en.wikipedia.org/wiki/As_We_May_Think",
+          },
+        },
+      ],
+      next_updated_at: null,
+      blocked_at: null,
+      has_more: false,
+    });
+    const writeStarted = createDeferred<void>();
+    const writeGate = createDeferred<void>();
+    let writeFinished = false;
+    mocks.createFileImpl = async (path) => {
+      if (!path.startsWith("Inbox/")) return;
+      writeStarted.resolve();
+      await writeGate.promise;
+      writeFinished = true;
+    };
+
+    const mockApp = createMockApp();
+    mockApp.addLeaf();
+    const plugin = new MemexObsidianPlugin();
+    plugin.app = mockApp.app;
+    plugin.manifest = {
+      id: "memex",
+      dir: ".obsidian/plugins/memex",
+      name: "Memex",
+      version: "1.0.0",
+    };
+    plugin.loadData = () => mocks.loadDataImpl();
+    plugin.saveData = (data: unknown) => mocks.saveDataImpl(data);
+
+    await plugin.onload();
+    await writeStarted.promise;
+
+    // Obsidian does not wait for onunload, so the release must happen in the call.
+    const unloaded = plugin.onunload();
+    expect(mocks.authUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mocks.timerCancel).toHaveBeenCalledWith(42);
+    expect(mockApp.workspaceEvents.size).toBe(0);
+    expect(mockApp.vaultEvents.size).toBe(0);
+    expect(mockApp.detachedLeaves).toHaveLength(1);
+    expect(writeFinished).toBe(false);
+
+    writeGate.resolve();
+    await unloaded;
+    expect(writeFinished).toBe(true);
+    mocks.createFileImpl = async () => undefined;
+  });
 });

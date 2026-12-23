@@ -36,13 +36,13 @@ export class MemexSidebarView extends ItemView {
       scope,
       Effect.gen({ self: this }, function* () {
         yield* this.runtime.ensureContextEffect();
-        this.sidebarSessionCache.attach(this.contentEl);
         yield* Scope.addFinalizer(
           scope,
           Effect.sync(() => {
             this.sidebarSessionCache.dispose();
           }),
         );
+        this.sidebarSessionCache.attach(this.contentEl);
       }),
     );
   }

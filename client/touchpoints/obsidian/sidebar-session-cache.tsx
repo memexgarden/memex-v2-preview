@@ -62,11 +62,7 @@ export class ObsidianSidebarSessionCache {
     });
   }
 
-  park(containerEl?: HTMLElement): void {
-    if (containerEl != null && this.activeContainer !== containerEl) {
-      return;
-    }
-
+  park(): void {
     this.activeContainer = null;
     this.attachmentScope.closeSync();
 

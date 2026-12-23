@@ -379,12 +379,15 @@ export default class MemexObsidianPlugin extends Plugin {
   }
 
   async onunload(): Promise<void> {
-    await this.pluginScope.close();
+    // Obsidian does not wait for this method. Release and detach before the
+    // first await, so a reload cannot lose its new panes to this old instance.
+    const released = this.pluginScope.close();
     this.pollingScope.closeSync();
-    await this.runtime.dispose();
+    const disposed = this.runtime.dispose();
     this.app.workspace
       .getLeavesOfType(MEMEX_OBSIDIAN_VIEW_TYPE)
       .forEach((leaf) => leaf.detach());
+    await Promise.all([released, disposed]);
   }
 
   private loadSettingsEffect(): Effect.Effect<void, unknown> {
