@@ -1,11 +1,7 @@
 /**
  * Project-owned E2E prerequisite fixture adapter.
  *
- * Scenarios call these helpers instead of importing application code or
- * calling backend routes. A rewrite of Memex updates only this file and the
- * `fixtures-*.ts` files it re-exports, so the
- * black-box scenarios stay decoupled from implementation details.
- *
+ * Scenarios use this adapter and its fixture exports for backend setup.
  * Isolation: mutating tests get fresh accounts through the trusted Memex Auth
  * admin route of their namespace (optionally populated via `accounts.copy()`
  * from a seeded preset without re-fetching URLs); read-only tests can reuse
@@ -47,6 +43,7 @@ export * from "./fixtures-chat.ts";
 export * from "./fixtures-chat-cited-pdf.ts";
 export * from "./fixtures-connector.ts";
 export * from "./fixtures-storage.ts";
+export * from "./fixtures-summary.ts";
 export * from "./fixtures-stripe.ts";
 
 interface CreateAccountOptions {

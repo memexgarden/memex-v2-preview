@@ -1,6 +1,12 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { savePage, signIn, tagContent, test } from "../../fixtures.ts";
+import {
+  interruptSummaryReads,
+  savePage,
+  signIn,
+  tagContent,
+  test,
+} from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { PromptTemplatesPageObject } from "../../page-objects/prompt-templates-page-object.ts";
 
@@ -41,17 +47,10 @@ describe("add a summary to a prompt template", () => {
       throw new Error("Missing picker or expanded result card");
     expect(optionBefore.y).toBeLessThan(pickerBefore.y);
 
-    const summaryRead = new RegExp(
-      `/api/v1/rest/content_entities_relationships\\?.*target_id=eq\\.${video.id}`,
-    );
-    let interrupted = false;
-    await browser.route(summaryRead, (route) => {
-      interrupted = true;
-      return route.abort();
-    });
+    const fault = await interruptSummaryReads(browser, video.id);
     await templates.selectScrolledReference(title);
 
-    await expect.poll(() => interrupted).toBe(true);
+    await expect.poll(fault.count).toBeGreaterThan(0);
     await expect(templates.referenceErrors).toHaveCount(1);
     const cardError = templates.referenceError(title);
     await expect(cardError).toHaveCount(1);
@@ -88,26 +87,23 @@ describe("add a summary to a prompt template", () => {
     );
     await evidence.capture("focused-reference-mode", mode);
 
-    // Switching reference mode clears the stale card-scoped summary error.
     await templates.setReferenceMode(title, "Add relevant chunks");
     await expect(templates.referenceErrors).toHaveCount(0);
 
-    // Applying a tag filter clears a stale summary error while keeping the matching result.
     await templates.setReferenceMode(title, "Add full summary");
-    interrupted = false;
+    const previousCount = fault.count();
     await templates.selectReference(title);
-    await expect.poll(() => interrupted).toBe(true);
+    await expect.poll(fault.count).toBeGreaterThan(previousCount);
     await expect(cardError).toHaveCount(1);
     await templates.referenceTag(title, "Physics").click();
     await expect(templates.referenceErrors).toHaveCount(0);
 
-    // Dismissing the picker and entering a new query opens without a stale summary error.
     await browser.keyboard.press("Escape");
     await expect(templates.referencePicker).toBeHidden();
     await templates.chooseFullSummary("Multiverse", title);
     await expect(templates.referenceErrors).toHaveCount(0);
 
-    await browser.unroute(summaryRead);
+    await fault.restore();
     await templates.selectReference(title);
     await expect(templates.promptField.getByText(title)).toBeVisible();
     await expect(templates.referencePicker).toBeHidden();

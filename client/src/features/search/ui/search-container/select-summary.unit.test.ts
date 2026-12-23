@@ -34,7 +34,6 @@ describe("SearchLogic.selectResultEntity", () => {
     ]);
     expect(shownErrors).toEqual([]);
 
-    // Retrying the same card clears the error while running and increments the counter on a second failure.
     const secondError = new Error("Summary chunk read timed out");
     void logic.selectResultEntity(fixtureA.entity);
     expect(summaryState(logic)).toEqual(state("running"));
