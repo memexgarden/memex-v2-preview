@@ -337,4 +337,144 @@ describe("self-hosted function runtime Effect boundary", () => {
       await server.close();
     }
   });
+
+  it("keeps non-worker nested calls inside an accepted mutation running after caller disconnect, logs post-disconnect 500s, and deduplicates waitUntil failure logs", async () => {
+    const mutationStarted = Promise.withResolvers<void>();
+    const releaseMutation = Promise.withResolvers<void>();
+    const failStarted = Promise.withResolvers<void>();
+    const releaseFail = Promise.withResolvers<void>();
+    const nestedDone = Promise.withResolvers<void>();
+    let nestedSignalAborted: boolean | null = null;
+
+    vi.doMock(
+      "../../auto-tagging/handlers/enqueue-auto-tagging-backfill.js",
+      () => ({
+        enqueueAutoTaggingBackfillOptions: { requiresAuth: false },
+        enqueueAutoTaggingBackfill: (
+          _input: unknown,
+          deps: FunctionHandlerDeps,
+        ) =>
+          Effect.sync(() => {
+            nestedSignalAborted = deps.request.signal.aborted;
+            nestedDone.resolve();
+            return { queued: 1 };
+          }),
+      }),
+    );
+
+    vi.doMock("../../views/handlers/index.js", () => ({
+      createViewOptions: {
+        requiresAuth: false,
+        skipAuthResolution: true,
+      },
+      createView: (_input: unknown, deps: FunctionHandlerDeps) =>
+        Effect.gen(function* () {
+          const mode = new URL(deps.request.url).searchParams.get("mode");
+          if (mode === "dedup-bg") {
+            const failingPromise = Promise.reject(new Error("bg boom"));
+            deps.backgroundTaskTracker?.track({
+              functionName: "create-view",
+              promise: failingPromise,
+              contextLabel: "dedup-test",
+            });
+            deps.services.edgeRuntime.getWaitUntil()?.(failingPromise);
+            return { ok: true };
+          }
+
+          if (mode === "fail-after-disconnect") {
+            failStarted.resolve();
+            yield* Effect.promise(() => releaseFail.promise);
+            return yield* Effect.fail(new Error("db write failed"));
+          }
+
+          mutationStarted.resolve();
+          yield* Effect.promise(() => releaseMutation.promise);
+
+          yield* Effect.promise(() =>
+            deps.invokeRegisteredFunction!(
+              "enqueue-auto-tagging-backfill",
+              { rule_ids: ["rule-1"] },
+              { userId: "user-1" },
+            ),
+          );
+          return { created: true };
+        }),
+    }));
+
+    const logger = new MemoryLoggerService();
+    const server = await startSelfHostedFunctionServer(logger);
+
+    try {
+      // 1. Nested non-worker call inside an accepted mutation survives caller disconnect
+      const req = http.request(
+        `${server.baseUrl}/api/v1/functions/create-view`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+      req.on("error", () => undefined);
+      req.end(JSON.stringify({ name: "Reading" }));
+
+      await mutationStarted.promise;
+      req.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      releaseMutation.resolve();
+      await nestedDone.promise;
+
+      expect(nestedSignalAborted).toBe(false);
+      expect(logger.entries.filter((entry) => entry.level === "error")).toEqual(
+        [],
+      );
+
+      // 2. Real 500 error in a Rule W mutation after caller disconnect is still logged
+      const failReq = http.request(
+        `${server.baseUrl}/api/v1/functions/create-view?mode=fail-after-disconnect`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+      failReq.on("error", () => undefined);
+      failReq.end(JSON.stringify({ name: "Failing" }));
+      await failStarted.promise;
+      failReq.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      releaseFail.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(
+        logger.entries.filter(
+          (entry) =>
+            entry.level === "error" &&
+            entry.message === "Self-hosted function failed",
+        ),
+      ).toHaveLength(1);
+
+      // 3. Same promise passed to backgroundTaskTracker.track and waitUntil logs once
+      const dedupRes = await fetch(
+        `${server.baseUrl}/api/v1/functions/create-view?mode=dedup-bg`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      expect(dedupRes.status).toBe(200);
+      await server.runtime.waitForBackgroundTasks();
+      const bgErrors = logger.entries.filter(
+        (entry) =>
+          entry.level === "error" &&
+          (entry.message === "Background function task failed" ||
+            entry.message === "Background function failed"),
+      );
+      expect(bgErrors).toHaveLength(1);
+      expect(bgErrors[0]?.message).toBe("Background function task failed");
+    } finally {
+      vi.doUnmock("../../views/handlers/index.js");
+      vi.doUnmock(
+        "../../auto-tagging/handlers/enqueue-auto-tagging-backfill.js",
+      );
+      await server.close();
+    }
+  });
 });

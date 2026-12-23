@@ -29,6 +29,7 @@ import type {
 } from "~/features/core/handlers/types";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
 import { selfHostedOAuthRequestHandlers as oauth } from "~/features/core/live/self-hosted-oauth";
+import { shouldCancelHandlerOnDisconnect } from "~/features/core/handlers/handler-effect";
 import { isRequestDisconnectError } from "~/features/core/utils/boundary-effect";
 import {
   RequestBodyTooLargeError,
@@ -104,12 +105,15 @@ function createBackgroundTaskOwner(logger: LoggerServiceInterface): {
   waitForAll: () => Promise<void>;
 } {
   const activeTasks = new Set<Promise<unknown>>();
+  const trackedPromises = new WeakSet<Promise<unknown>>();
 
   const trackPromise = (
     promise: Promise<unknown>,
     onFailure: (error: unknown) => void,
   ) => {
     const task = Promise.resolve(promise);
+    if (trackedPromises.has(task)) return;
+    trackedPromises.add(task);
     activeTasks.add(task);
     void task.catch(onFailure).finally(() => activeTasks.delete(task));
   };
@@ -195,13 +199,21 @@ export function createSelfHostedFunctionRuntime({
     }
   };
 
-  const buildHandlerDependencies = (
-    dependencies: RuntimeDependencies,
-    request: Request,
-    userId: string | null,
+  const buildHandlerDependencies = ({
+    dependencies,
+    request,
+    userId,
     isServiceRequest = false,
-    authClaims: Record<string, unknown> | null = null,
-  ): FunctionHandlerDeps => {
+    authClaims = null,
+    detachNestedSignals = false,
+  }: {
+    dependencies: RuntimeDependencies;
+    request: Request;
+    userId: string | null;
+    isServiceRequest?: boolean;
+    authClaims?: Record<string, unknown> | null;
+    detachNestedSignals?: boolean;
+  }): FunctionHandlerDeps => {
     const handlerDependencies: FunctionHandlerDeps = {
       ...dependencies,
       getApiUrl: () => config.discovery.publicOrigin,
@@ -212,24 +224,36 @@ export function createSelfHostedFunctionRuntime({
       isServiceRequest,
       backgroundTaskTracker,
       invokeRegisteredFunction: async (name, input, invokeOptions) => {
+        const isUnary = functionNames.isRegisteredUnaryFunctionName(name);
+        const isStream =
+          !isUnary && functionNames.isRegisteredStreamFunctionName(name);
+        if (!isUnary && !isStream) {
+          throw new Error(`Function "${name}" is not registered`);
+        }
+        const nestedOptions = await loadRegisteredFunctionOptions(name);
         const nestedUserId = invokeOptions?.userId ?? userId;
         const isBackgroundWorker = backgroundWorkerFunctionNames.has(name);
-        // Rule W: detached background workers must not inherit the HTTP caller's disconnect signal.
-        const nestedRequest = isBackgroundWorker
+        const shouldDetachSignal =
+          isBackgroundWorker ||
+          detachNestedSignals ||
+          !shouldCancelHandlerOnDisconnect(request, nestedOptions);
+        // Rule W: detached background workers and steps of an accepted mutation
+        // must not inherit the HTTP caller's disconnect signal.
+        const nestedRequest = shouldDetachSignal
           ? new Request(request.url, {
               method: request.method,
               headers: request.headers,
             })
           : request;
-        const nestedDependencies = buildHandlerDependencies(
+        const nestedDependencies = buildHandlerDependencies({
           dependencies,
-          nestedRequest,
-          nestedUserId,
-          isBackgroundWorker,
-          nestedUserId === userId ? authClaims : null,
-        );
-        if (functionNames.isRegisteredUnaryFunctionName(name)) {
-          const nestedOptions = await loadRegisteredFunctionOptions(name);
+          request: nestedRequest,
+          userId: nestedUserId,
+          isServiceRequest: isBackgroundWorker,
+          authClaims: nestedUserId === userId ? authClaims : null,
+          detachNestedSignals: shouldDetachSignal,
+        });
+        if (isUnary) {
           return invokeDirectFunction(
             name,
             input as never,
@@ -237,16 +261,12 @@ export function createSelfHostedFunctionRuntime({
             nestedOptions,
           );
         }
-        if (functionNames.isRegisteredStreamFunctionName(name)) {
-          const nestedOptions = await loadRegisteredFunctionOptions(name);
-          return invokeDirectStreamFunction(
-            name,
-            input as never,
-            nestedDependencies,
-            nestedOptions,
-          );
-        }
-        throw new Error(`Function "${name}" is not registered`);
+        return invokeDirectStreamFunction(
+          name,
+          input as never,
+          nestedDependencies,
+          nestedOptions,
+        );
       },
     };
     return handlerDependencies;
@@ -377,11 +397,11 @@ export function createSelfHostedFunctionRuntime({
           }
           userId = serviceAuthUserId;
         } else if (!options.skipAuthResolution) {
-          const baseDependencies = buildHandlerDependencies(
+          const baseDependencies = buildHandlerDependencies({
             dependencies,
             request,
-            null,
-          );
+            userId: null,
+          });
           const oauthContext =
             requiresAuth &&
             !options.requireServerVerifiedAuth &&
@@ -454,13 +474,17 @@ export function createSelfHostedFunctionRuntime({
           : request.method === "POST"
             ? await request.json().catch(() => ({}))
             : Object.fromEntries(new URL(request.url).searchParams.entries());
-        const handlerDependencies = buildHandlerDependencies(
+        const handlerDependencies = buildHandlerDependencies({
           dependencies,
           request,
           userId,
-          hasServiceAuth,
+          isServiceRequest: hasServiceAuth,
           authClaims,
-        );
+          detachNestedSignals: !shouldCancelHandlerOnDisconnect(
+            request,
+            options,
+          ),
+        });
         const result = functionNames.isRegisteredStreamFunctionName(
           functionName,
         )
@@ -486,8 +510,10 @@ export function createSelfHostedFunctionRuntime({
         });
       } catch (error: unknown) {
         if (
-          disconnected.signal.aborted ||
-          isRequestDisconnectError(error, request?.signal)
+          isRequestDisconnectError(
+            error,
+            request?.signal ?? disconnected.signal,
+          )
         ) {
           if (
             !disconnected.signal.aborted &&
@@ -518,6 +544,13 @@ export function createSelfHostedFunctionRuntime({
             functionName,
             error,
           });
+        }
+        if (
+          disconnected.signal.aborted ||
+          params.response.destroyed ||
+          params.response.writableEnded
+        ) {
+          return;
         }
         if (params.response.headersSent) {
           params.response.destroy(error as Error);
