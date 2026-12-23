@@ -1,32 +1,44 @@
-export function waitForPageLoad(): Promise<void> {
-  return new Promise((resolve) => {
+import { Effect } from "effect";
+
+/** Waits until the document can be read. The caller's interruption ends it. */
+export function waitForPageLoad(): Effect.Effect<void> {
+  return Effect.callback((resume) => {
     if (
       document.readyState === "complete" ||
       document.readyState === "interactive"
     ) {
-      resolve();
+      resume(Effect.void);
       return;
     }
+
+    const stop = () => {
+      document.removeEventListener("DOMContentLoaded", onReady);
+      window.removeEventListener("load", onReady);
+    };
 
     const onReady = () => {
       if (
         document.readyState === "complete" ||
         document.readyState === "interactive"
       ) {
-        document.removeEventListener("DOMContentLoaded", onReady);
-        window.removeEventListener("load", onReady);
-        resolve();
+        stop();
+        resume(Effect.void);
       }
     };
 
     document.addEventListener("DOMContentLoaded", onReady);
     window.addEventListener("load", onReady);
+    return Effect.sync(stop);
   });
 }
 
-export async function waitForYouTubeTitle(
+/**
+ * Waits up to 10 seconds for the title of the new video. The caller's
+ * interruption releases the listener, the observer and the timers.
+ */
+export function waitForYouTubeTitle(
   previousVideoTitle?: string,
-): Promise<string> {
+): Effect.Effect<string> {
   let newTitle = previousVideoTitle;
   let originalTitle = previousVideoTitle;
   newTitle = previousVideoTitle?.replace(" - YouTube", "");
@@ -81,7 +93,7 @@ export async function waitForYouTubeTitle(
     return isNewTitle;
   };
 
-  return new Promise<string>((resolve) => {
+  return Effect.callback<string>((resume) => {
     let resolved = false;
     let lastPolledTitle = document.title;
     let observer: MutationObserver | undefined;
@@ -107,9 +119,9 @@ export async function waitForYouTubeTitle(
       cleanup();
       const cleanedTitle = title.replace(" - YouTube", "");
       if (cleanedTitle === "YouTube") {
-        resolve(previousVideoTitle || "YouTube");
+        resume(Effect.succeed(previousVideoTitle || "YouTube"));
       } else {
-        resolve(title);
+        resume(Effect.succeed(title));
       }
     };
 
@@ -155,5 +167,6 @@ export async function waitForYouTubeTitle(
 
     tryResolve(extractFromDom());
     tryResolve(document.title);
+    return Effect.sync(cleanup);
   });
 }
