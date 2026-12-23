@@ -14,7 +14,9 @@ export function createResultCardClickSuppression(
   let suppressNextCardClickTimeout: number | null = null;
 
   const suppressUnderlyingClick = (event: globalThis.MouseEvent): void => {
-    if (!ctx.getState().isSuppressingUnderlyingClick) {
+    // A drag gives no click and leaves this armed. A click with detail 0 comes
+    // from the keyboard or a script, so it never belongs to the press.
+    if (!ctx.getState().isSuppressingUnderlyingClick || event.detail === 0) {
       return;
     }
     disarmUnderlyingClickSuppression();

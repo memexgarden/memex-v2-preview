@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/features/core/tests/index.js";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
@@ -16,6 +22,9 @@ import { video } from "./test-result-card-shell";
 
 const LONG_PRESS_MS = 550;
 const touch = { pointerType: "touch", button: 0, clientX: 5, clientY: 5 };
+/** The click of a press. A click from the keyboard has no press, so its detail is 0. */
+const pressClick = { detail: 1 };
+const keyboardClick = { detail: 0 };
 
 const app = createApp({
   fetch: () => Promise.reject(new Error("These tests send no requests")),
@@ -51,6 +60,7 @@ async function openSheet() {
     },
   } as unknown as ExtUIContextType;
   const onClick = vi.fn();
+  const onOtherControl = vi.fn();
   render(
     <FrontendAppProvider app={app}>
       <ThemeProvider theme="light">
@@ -66,6 +76,7 @@ async function openSheet() {
             >
               Text of the card
             </ResultCard>
+            <button onClick={onOtherControl}>Settings</button>
           </ExtUIContext.Provider>
         </OverlayEnvironmentProvider>
       </ThemeProvider>
@@ -79,7 +90,7 @@ async function openSheet() {
   await wait(1000);
   expect(sheet()).not.toBeNull();
   const backdrop = document.querySelector('[data-slot="drawer-viewport"]')!;
-  return { card, sheet, backdrop, onClick };
+  return { card, sheet, backdrop, onClick, onOtherControl };
 }
 
 describe("a press beside the action sheet of a card", () => {
@@ -87,7 +98,7 @@ describe("a press beside the action sheet of a card", () => {
     const { card, sheet, backdrop } = await openSheet();
     fireEvent.pointerDown(backdrop, touch);
     fireEvent.pointerUp(backdrop, touch);
-    fireEvent.click(backdrop);
+    fireEvent.click(backdrop, pressClick);
     await wait(1000);
     expect(sheet()).toBeNull();
     expect(card.dataset.resultCardExpanded).toBeUndefined();
@@ -99,7 +110,7 @@ describe("a press beside the action sheet of a card", () => {
     await wait(LONG_PRESS_MS + 100);
     expect(sheet()).toBeNull();
     fireEvent.pointerUp(card, touch);
-    fireEvent.click(card);
+    fireEvent.click(card, pressClick);
     await wait(1000);
     expect(sheet()).toBeNull();
     expect(card.dataset.resultCardExpanded).toBeUndefined();
@@ -113,8 +124,37 @@ describe("a press beside the action sheet of a card", () => {
     await wait(LONG_PRESS_MS + 100);
     fireEvent.pointerDown(card, touch);
     fireEvent.pointerUp(card, touch);
-    fireEvent.click(card);
+    fireEvent.click(card, pressClick);
     await wait(0);
     expect(card.dataset.resultCardExpanded).toBe("true");
+  });
+
+  it("takes neither a keyboard click nor a tap after a drag, which gives no click", async () => {
+    const { card, sheet, backdrop, onOtherControl } = await openSheet();
+    fireEvent.pointerDown(backdrop, touch);
+    fireEvent.pointerMove(backdrop, { ...touch, clientY: 45 });
+    fireEvent.pointerUp(backdrop, { ...touch, clientY: 45 });
+    await wait(1000);
+    expect(sheet()).toBeNull();
+    fireEvent.click(screen.getByText("Settings"), keyboardClick);
+    expect(onOtherControl).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(card, touch);
+    fireEvent.pointerUp(card, touch);
+    fireEvent.click(card, pressClick);
+    await wait(0);
+    expect(card.dataset.resultCardExpanded).toBe("true");
+  });
+
+  it("still takes the click of the press when a click without a press comes first", async () => {
+    const { card, sheet, backdrop, onOtherControl } = await openSheet();
+    fireEvent.pointerDown(backdrop, touch);
+    await wait(LONG_PRESS_MS + 100);
+    fireEvent.click(screen.getByText("Settings"), keyboardClick);
+    fireEvent.pointerUp(card, touch);
+    fireEvent.click(card, pressClick);
+    await wait(1000);
+    expect(onOtherControl).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+    expect(card.dataset.resultCardExpanded).toBeUndefined();
   });
 });
