@@ -1,244 +1,322 @@
-import { Effect } from "effect";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
+import { createTestBackend } from "../../core/tests/api";
+import { createTestBackendServices } from "../../core/tests/test-services";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
-import { prepareSearchRequest } from "../utils/prepare-search-request";
-import { findSpeculativePrefetch } from "../utils/search-prefetch";
-import {
-  contentIdOf,
-  createSearchWorld,
-  testDocuments,
-} from "../utils/test-search-world";
+import { buildCanonicalChunkSpecsForIndexing } from "../indexing/shared/canonical-chunks";
+import { persistSelectorChunks } from "../indexing/shared/selector-chunks";
+import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { SearchContentApiLogic } from "./search-content-api-logic";
 import { StreamSearchLogic } from "./stream-search-logic";
 
-type World = ReturnType<typeof createSearchWorld>;
-
-beforeEach(() => {
-  vi.stubEnv("MEMEX_SERVICE_ROLE_KEY", "service-key");
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-const requestOf = (client: AbortController) => ({
-  request: new Request("https://api.test/search", { signal: client.signal }),
-});
-const settled = () => new Promise((resolve) => setImmediate(resolve));
-
-/** Work that waits. Its signal or the test ends it. */
-function hold() {
-  const signals: Array<AbortSignal | undefined> = [];
-  const release = Promise.withResolvers<void>();
-  const wait = (signal?: AbortSignal) => {
-    signals.push(signal);
-    signal?.addEventListener("abort", () =>
-      release.reject(new Error("The work stopped")),
-    );
-    return release.promise;
-  };
-  return { signals, wait, release: release.resolve };
-}
-
-/** A library whose retrieval waits. */
-function heldRetrieval() {
-  const base = createSearchWorld({ documents: testDocuments(5) });
-  const held = hold();
-  const world = createSearchWorld({
-    documents: testDocuments(5),
-    workflow: {
-      retrieve: async (input) => {
-        await held.wait(input.signal);
-        return base.searchWorkflow.retrieve(input);
-      },
-    },
-  });
-  return { world, held };
-}
-
-const stream = (world: World, input = {}) => {
-  const deps = world.deps(requestOf(new AbortController()));
-  return new StreamSearchLogic(deps).execute(
-    { query: "bread", limit: 2, ...input },
-    deps,
-  );
+const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+const query = "sourdough";
+const scopeRead = "qdrant_search_content_scope_v1";
+const transcript = {
+  en: [{ text: "Feed the starter", start: 0, duration: 1 }],
 };
-const eventTypes = async (response: Response) =>
-  (await response.text())
+
+/**
+ * A user with three indexed videos in the test backend. The test can hold or
+ * replace the answers to one kind of request.
+ */
+async function setup() {
+  const backend = await createTestBackend();
+  let openRequests = 0;
+  onTestFinished(async () => {
+    // A search writes its caches and its event after it answers.
+    await settled();
+    await vi.waitFor(() => expect(openRequests).toBe(0));
+    await backend.close();
+  });
+  pointBackendCodeAtNamespace(backend);
+  const user = await backend.createUser();
+
+  const requests: string[] = [];
+  const held: Array<AbortSignal | null | undefined> = [];
+  const released = Promise.withResolvers<void>();
+  const control: { hold?: string; answer?: [string, () => Response] } = {};
+  const gatedFetch: typeof fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const target = url.pathname.includes("/transcript/")
+      ? "transcript"
+      : url.pathname.split("/").at(-1)!;
+    requests.push(target);
+    if (target === control.answer?.[0]) return control.answer[1]();
+    if (target === control.hold) {
+      held.push(init?.signal);
+      await new Promise<void>((resolve, reject) => {
+        void released.promise.then(resolve);
+        init?.signal?.addEventListener("abort", () =>
+          reject(new Error("The request stopped")),
+        );
+      });
+    }
+    openRequests += 1;
+    return fetch(input, init).finally(() => {
+      openRequests -= 1;
+    });
+  };
+
+  const reported: unknown[] = [];
+  const services = {
+    ...createTestBackendServices(),
+    search: new PostgrestSearchService({ fetch: gatedFetch }),
+  };
+  services.backendSentry.captureException = (error) => reported.push(error);
+  const depsOf = (signal?: AbortSignal): FunctionHandlerDeps => ({
+    ...setupDatabaseDeps({ services, fetch: gatedFetch }),
+    userId: user.id,
+    request: new Request(backend.stack.apiUrl, { signal }),
+    getApiUrl: () => backend.stack.apiUrl,
+  });
+
+  const deps = depsOf();
+  const saveVideo = async (title: string) => {
+    const id = crypto.randomUUID();
+    const metadata = await deps.storage.contentBodies.offloadMetadataBodies(
+      id,
+      {
+        title,
+        media: [
+          { type: "video", url: "https://example.com/video.mp4", transcript },
+        ],
+      },
+    );
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, external_id, metadata)
+       values ($1, 'youtube', $2, $3, $4::jsonb)`,
+      [id, user.id, crypto.randomUUID(), JSON.stringify(metadata)],
+    );
+    const { rows } = await backend.db.query<{ id: string }>(
+      `insert into public.user_content_entities (user_id, content_id)
+       values ($1, $2) returning id`,
+      [user.id, id],
+    );
+    await persistSelectorChunks({
+      deps,
+      userId: user.id,
+      parentContentEntityId: id,
+      parentLibraryId: rows[0].id,
+      parentContentType: "youtube",
+      skipStaleCleanup: true,
+      selectorChunks: await buildCanonicalChunkSpecsForIndexing({
+        deps,
+        contentEntityId: id,
+        contentType: "youtube",
+        externalId: null,
+        row: { id, type: "youtube", title },
+        userId: user.id,
+      }),
+    });
+    await deps.searchWorkflow.syncSearchContentChunks({
+      entityId: id,
+      chunks: await deps.storage.search.getSearchChunks({
+        contentEntityId: id,
+      }),
+    });
+    return id;
+  };
+  const library = await Promise.all(
+    ["Sourdough bread", "Sourdough pizza", "Sourdough starter"].map(saveVideo),
+  );
+  requests.length = 0;
+
+  return {
+    control,
+    held,
+    library,
+    release: released.resolve,
+    reported,
+    requests,
+    stream: (input = {}) => {
+      const request = depsOf();
+      return new StreamSearchLogic(request).execute(
+        { query, limit: 1, enableRerank: false, ...input },
+        request,
+      );
+    },
+    search: (signal?: AbortSignal) => {
+      const request = depsOf(signal);
+      return new SearchContentApiLogic({
+        ...request,
+        logResponseTiming: false,
+      }).execute({ query, enableRerank: false, responseMode: "full" }, request);
+    },
+    queryEvents: async () => {
+      const { rows } = await backend.db.query(
+        "select 1 from public.user_query_events where user_id = $1",
+        [user.id],
+      );
+      return rows.length;
+    },
+  };
+}
+
+type StreamEvent = {
+  type?: string;
+  results: Array<{ id: string }>;
+  meta: { searchSessionId?: string; searchSessionReused?: boolean };
+};
+const parseEvents = (text: string) =>
+  text
     .trim()
     .split("\n")
-    .map((line) => (JSON.parse(line) as { type?: string }).type);
+    .map((line) => JSON.parse(line) as StreamEvent);
 
 test.each([
-  { page: "the first page", input: {} },
-  { page: "a page without a session", input: { persistSearchSession: false } },
-])("a closed stream stops the search of $page", async ({ input }) => {
-  const { world, held } = heldRetrieval();
-  const response = await stream(world, input);
-  await vi.waitFor(() => expect(held.signals).toHaveLength(1));
-  const callsBefore = world.calls.length;
+  { page: "the first page", input: {}, ranking: "qdrant_rerank_candidates_v1" },
+  {
+    page: "a page without a session",
+    input: { persistSearchSession: false },
+    ranking: "qdrant_hybrid_search_v1",
+  },
+])("a closed stream stops the search of $page", async ({ input, ranking }) => {
+  const world = await setup();
+  world.control.hold = ranking;
+  const response = await world.stream(input);
+  await vi.waitFor(() => expect(world.held).toHaveLength(1));
+  const requestsBefore = world.requests.length;
 
   await response.body?.cancel();
 
-  await vi.waitFor(() => expect(held.signals[0]?.aborted).toBe(true));
+  await vi.waitFor(() => expect(world.held[0]?.aborted).toBe(true));
   await settled();
-  expect(
-    world.calls.slice(callsBefore).filter(({ call }) => call !== "logger.warn"),
-  ).toEqual([]);
+  expect(world.requests.slice(requestsBefore)).toEqual([]);
+  expect(await world.queryEvents()).toBe(0);
   expect(world.reported).toEqual([]);
 });
 
 test("a closed stream leaves the search of another stream", async () => {
-  const { world, held } = heldRetrieval();
-  const [closed, open] = await Promise.all([stream(world), stream(world)]);
-  await vi.waitFor(() => expect(held.signals).toHaveLength(1));
+  const world = await setup();
+  world.control.hold = "qdrant_rerank_candidates_v1";
+  const [closed, open] = await Promise.all([world.stream(), world.stream()]);
+  await vi.waitFor(() => expect(world.held).toHaveLength(1));
 
   await closed.body?.cancel();
   await settled();
-  expect(held.signals[0]?.aborted).toBe(false);
-  held.release();
+  expect(world.held[0]?.aborted).not.toBe(true);
+  world.release();
 
-  expect(await eventTypes(open)).toEqual(["results", "complete", undefined]);
-  expect(world.retrievals()).toHaveLength(1);
+  const events = parseEvents(await open.text());
+  expect(events.map(({ type }) => type)).toEqual([
+    "results",
+    "complete",
+    undefined,
+  ]);
+  expect(world.library).toContain(events[0].results[0].id);
+  expect(world.held).toHaveLength(1);
 });
 
-test("a stream that closes after its results keeps the ranked list", async () => {
-  const world = createSearchWorld({
-    documents: testDocuments(5),
-    runtime: { recordUserQueryEvent: async () => "event" },
-  });
-  const reader = (await stream(world)).body!.getReader();
-  await reader.read();
+test("streams that close after their results keep the ranked list and its pages", async () => {
+  const world = await setup();
+  const readResultsAndLeave = async (input: object) => {
+    const reader = (await world.stream(input)).body!.getReader();
+    const { value } = await reader.read();
+    await reader.cancel();
+    return parseEvents(new TextDecoder().decode(value))[0];
+  };
+  // A new process rebuilds the first session of a library that has content.
+  await readResultsAndLeave({ query: "bread" });
+  await readResultsAndLeave({ query: "bread" });
+  await settled();
+  world.requests.length = 0;
 
-  await reader.cancel();
+  const first = await readResultsAndLeave({});
+  const { searchSessionId } = first.meta;
+  const second = await readResultsAndLeave({ offset: 1, searchSessionId });
+  const third = await readResultsAndLeave({ offset: 2, searchSessionId });
+  await settled();
 
-  // The next page is ready before a client requests it.
-  await vi.waitFor(() =>
-    expect(
-      world
-        .inputs<[string, string[]]>("search.getRankedPageEntities")
-        .map(([, contentIds]) => contentIds),
-    ).toContainEqual(["doc-3", "doc-4"].map(contentIdOf)),
-  );
+  expect(
+    [first, second, third].map(({ results }) => results[0].id).sort(),
+  ).toEqual(world.library.toSorted());
+  expect([second, third].map(({ meta }) => meta.searchSessionReused)).toEqual([
+    true,
+    true,
+  ]);
+  // The server prepares each next page one time, before a client requests it.
+  expect(
+    world.requests.filter((target) => target === "get_content_entities"),
+  ).toHaveLength(3);
   expect(world.reported).toEqual([]);
 });
 
-/** The search API whose response reads run `reads`. */
-function api(reads: {
-  entities?: () => Promise<void>;
-  bodies?: (signal: AbortSignal) => Promise<void>;
-  normalize?: () => Promise<void>;
-}) {
-  const steps: string[] = [];
-  const world = createSearchWorld({
-    documents: testDocuments(2),
-    storage: {
-      contentBodies: {
-        hydrateManyBodies: (entities: unknown[]) =>
-          Effect.tryPromise({
-            try: async (signal) => {
-              steps.push("bodies");
-              await reads.bodies?.(signal);
-              return entities;
-            },
-            catch: (error) => error,
-          }),
-      },
-      pageInteractions: {
-        getDirectContentEntitiesByIds: async () => {
-          steps.push("entities");
-          await reads.entities?.();
-          return [];
-        },
-      },
-    },
-    runtime: {
-      normalizeWebContentEntitiesForResponse: async (entities: unknown[]) => {
-        steps.push("normalize");
-        await reads.normalize?.();
-        return entities;
-      },
-    },
-  });
-  const client = new AbortController();
-  const deps = world.deps(requestOf(client));
-  const search = () =>
-    new SearchContentApiLogic({ ...deps, logResponseTiming: false }).execute(
-      { query: "bread", responseMode: "full" },
-      deps,
-    );
-  return { client, search, steps };
-}
+test("a full response has the stored transcripts", async () => {
+  const world = await setup();
 
-const steps = ["entities", "bodies", "normalize"] as const;
+  const { results } = await world.search();
 
-test.each(steps)(
+  expect(results).toHaveLength(3);
+  for (const result of results)
+    expect(result).toMatchObject({ media: [{ transcript }] });
+});
+
+const reads = ["content_entities", "transcript"];
+
+test.each(reads)(
   "a client that leaves during the read of %s starts no next read",
   async (current) => {
-    const held = hold();
-    const world = api({ [current]: () => held.wait() });
-    const outcome = expect(world.search()).rejects.toThrow(
+    const world = await setup();
+    world.control.hold = current;
+    const client = new AbortController();
+    const outcome = expect(world.search(client.signal)).rejects.toThrow(
       RequestCancelledError,
     );
-    await vi.waitFor(() => expect(held.signals).toHaveLength(1));
+    await vi.waitFor(() => expect(world.held).not.toHaveLength(0));
 
-    world.client.abort();
+    client.abort();
     await outcome;
-    held.release();
+    world.release();
     await settled();
 
-    expect(world.steps).toEqual(steps.slice(0, steps.indexOf(current) + 1));
+    expect(reads.filter((read) => world.requests.includes(read))).toEqual(
+      reads.slice(0, reads.indexOf(current) + 1),
+    );
   },
 );
 
-test.each(steps)("a failed read of %s fails the search", async (current) => {
-  const world = api({
-    [current]: async () => {
-      throw new Error("the read is down");
-    },
-  });
+const failed = () =>
+  Response.json({ message: "the read is down" }, { status: 400 });
 
-  await expect(world.search()).rejects.toThrow("the read is down");
+test.each(reads)("a failed read of %s fails the search", async (current) => {
+  const world = await setup();
+  world.control.answer = [current, failed];
+
+  await expect(world.search()).rejects.toMatchObject({
+    message: "the read is down",
+  });
 });
 
-/** Prepares a search whose early read of its scope runs `read`. */
-async function earlyScope(read: (signal?: AbortSignal) => Promise<unknown>) {
-  const world = createSearchWorld({
-    documents: testDocuments(3),
-    services: {
-      search: {
-        executeSearchRpc: ({ signal }: { signal?: AbortSignal }) =>
-          read(signal),
-      },
-    },
-  });
-  const client = new AbortController();
-  const prepared = await prepareSearchRequest(
-    { query: "bread", limit: 2 },
-    world.deps(requestOf(client)),
-  );
-  return { client, scope: findSpeculativePrefetch(prepared)!.scope! };
-}
-
 test("a client that leaves stops the early read of the scope", async () => {
-  const held = hold();
-  const { client, scope } = await earlyScope(held.wait);
-  expect(held.signals).toHaveLength(1);
+  const world = await setup();
+  world.control.hold = scopeRead;
+  const client = new AbortController();
+  const response = world.search(client.signal);
+  await vi.waitFor(() => expect(world.held).toHaveLength(1));
 
   client.abort();
 
-  expect(held.signals[0]?.aborted).toBe(true);
-  await expect(scope.resolve()).rejects.toThrow(RequestCancelledError);
+  expect(await response).toMatchObject({
+    results: [],
+    error: "Request cancelled",
+  });
+  expect(world.held[0]?.aborted).toBe(true);
+  expect(world.requests).not.toContain("qdrant_hybrid_search_v1");
 });
 
 test.each([
+  { failure: "a failed read", answer: failed, error: "the read is down" },
   {
-    failure: "a failed read",
-    read: () => Promise.reject(new Error("no scope")),
+    failure: "an unreadable scope",
+    answer: () => Response.json("no scope"),
+    error: "Invalid PostgreSQL search scope",
   },
-  { failure: "an unreadable scope", read: async () => "no scope" },
-])("the search gets the error of $failure", async ({ read }) => {
-  const { scope } = await earlyScope(read);
-  await settled();
+])("the search gets the error of $failure", async ({ answer, error }) => {
+  const world = await setup();
+  world.control.answer = [scopeRead, answer];
 
-  await expect(scope.resolve()).rejects.toThrow();
+  expect(await world.search()).toMatchObject({ results: [], error });
 });
