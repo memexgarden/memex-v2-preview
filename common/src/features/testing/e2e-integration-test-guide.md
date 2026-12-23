@@ -97,7 +97,7 @@ The client has no harness with a real backend. Use one of these:
 
 `backend.callFunction()` runs the handler in the server process of the namespace. A mock in the test process, such as `vi.spyOn(globalThis, "fetch")`, does not reach it, and the handler calls the real provider.
 
-To fake a third-party page or a provider (OpenRouter, AssemblyAI, etc.), test the Logic or Service in the test process. Give it the `fetch` of `createExternalHttpReplay()` with a recorded response. Example: `server/src/features/twitter/handlers/x-broadcast-replay.test.ts`.
+To fake a third-party page or a provider (OpenRouter, AssemblyAI, etc.), test the Service in the test process and give it a test `fetch`. Example: `server/src/features/auth/services/auth-service.test.ts`. `createExternalHttpReplay()` in `server/src/features/core/tests/external-http-replay.ts` makes such a `fetch` from recorded responses.
 
 Do not mock:
 
