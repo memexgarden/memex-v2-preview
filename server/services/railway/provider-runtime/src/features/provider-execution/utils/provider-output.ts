@@ -1,3 +1,4 @@
+import { Effect, Stream } from "effect";
 import type { AiExecution } from "../../core/types";
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
 import type { ExecutionAnswerStream } from "./execution-answer-stream";
@@ -12,7 +13,7 @@ import {
   type ProviderTurn,
 } from "./provider-events";
 import type { ProviderExecutionSourceRegistry } from "./source-registry";
-import type { RuntimeProcessHandle } from "../types";
+import type { RuntimeOutputLine, RuntimeProcessHandle } from "../types";
 import type { ProviderProtocolSession } from "../../provider-adapters/types";
 
 /** A provider that works on an execution, and how to talk to it. */
@@ -78,30 +79,26 @@ function requestCitationRepair(
  * Handles the provider's output until its turn ends or its process stops. The
  * status is missing when the process stopped without one.
  */
-export async function readProviderOutput(
+export function readProviderOutput(
   active: ActiveExecution,
   context: Omit<
     ProviderEventContext,
     "execution" | "classifiesMessagePhases"
-  > & { signal: AbortSignal },
-): Promise<{
-  terminalStatus?: TerminalStatus;
-  citationRepairRequested: boolean;
-}> {
+  > & { signal: AbortSignal; isCancellationPending(): boolean },
+): Effect.Effect<
+  { terminalStatus?: TerminalStatus; citationRepairRequested: boolean },
+  unknown
+> {
   const { execution, protocol, process } = active;
   const { turn, signal } = context;
   // Request at most one citation repair turn if the provider supports it.
   // The final check can keep an answer with incomplete citation coverage.
   let citationRepairRequested = false;
   let terminalStatus: TerminalStatus | undefined;
-  for await (const output of process.output) {
-    signal.throwIfAborted();
-    if (output.channel !== "stdout") {
-      turn.stderrTail = `${turn.stderrTail}\n${output.line}`.slice(-4_000);
-      continue;
-    }
-    const frame = parseProviderFrame(output.line);
-    if (frame === undefined) continue;
+
+  const handleFrame = (line: string) => {
+    const frame = parseProviderFrame(line);
+    if (frame === undefined) return [];
     context.latency.recordFirst("first_native_frame_observed");
     const normalized = protocol.handleFrame(frame);
     for (const outbound of normalized.outboundMessages ?? []) {
@@ -113,32 +110,48 @@ export async function readProviderOutput(
     if (normalized.terminalStatus) {
       terminalStatus = normalized.terminalStatus;
     }
-    await publishProviderEvents(normalized.events, {
-      ...context,
-      execution,
-      classifiesMessagePhases: protocol.classifiesMessagePhases,
+    return normalized.events;
+  };
+  const startsRepairTurn = () =>
+    terminalStatus === "completed" &&
+    !citationRepairRequested &&
+    !context.isCancellationPending() &&
+    !turn.providerErrorMessage &&
+    turn.unresolvedToolCalls.size === 0 &&
+    requestCitationRepair(active, context);
+
+  /** Whether the provider's turn continues after this line. */
+  const handleOutput = (output: RuntimeOutputLine) =>
+    Effect.tryPromise({
+      try: async () => {
+        signal.throwIfAborted();
+        if (output.channel !== "stdout") {
+          turn.stderrTail = `${turn.stderrTail}\n${output.line}`.slice(-4_000);
+          return true;
+        }
+        await publishProviderEvents(handleFrame(output.line), {
+          ...context,
+          execution,
+          classifiesMessagePhases: protocol.classifiesMessagePhases,
+        });
+        if (startsRepairTurn()) {
+          citationRepairRequested = true;
+          terminalStatus = undefined;
+        }
+        if (terminalStatus) process.cancel();
+        return !terminalStatus;
+      },
+      catch: (error) => error,
     });
-    if (
-      terminalStatus === "completed" &&
-      !citationRepairRequested &&
-      !turn.providerErrorMessage &&
-      turn.unresolvedToolCalls.size === 0 &&
-      requestCitationRepair(active, context)
-    ) {
-      citationRepairRequested = true;
-      terminalStatus = undefined;
-      continue;
-    }
-    if (terminalStatus) {
-      process.cancel();
-      break;
-    }
-  }
-  return { terminalStatus, citationRepairRequested };
+
+  return Stream.fromAsyncIterable(process.output, (error) => error).pipe(
+    Stream.runForEachWhile(handleOutput),
+    Effect.map(() => ({ terminalStatus, citationRepairRequested })),
+  );
 }
 
-/** Throws unless the provider completed its turn. */
-export async function assertProviderCompleted(params: {
+/** Fails unless the provider completed its turn. */
+export function assertProviderCompleted(params: {
   process: RuntimeProcessHandle;
   terminalStatus: TerminalStatus | undefined;
   turn: ProviderTurn;
@@ -146,35 +159,46 @@ export async function assertProviderCompleted(params: {
   startedAt: number;
   timeoutMs: number;
   signal: AbortSignal;
-}): Promise<void> {
-  const { turn, signal } = params;
-  let { terminalStatus } = params;
-  params.latency.record(
-    "provider_output_finished",
-    performance.now() - params.startedAt,
-  );
-  const exit = terminalStatus ? undefined : await params.process.wait();
-  signal.throwIfAborted();
-  if (exit?.timedOut) {
-    throw new Error(`Provider runtime timed out after ${params.timeoutMs} ms`);
-  }
-  if (!terminalStatus) {
-    terminalStatus = exit?.code === 0 ? "completed" : "failed";
-  }
-  if (turn.unresolvedToolCalls.size > 0) {
-    throw new Error(
-      `Provider runtime ended with unresolved tool calls: ${[
-        ...turn.unresolvedToolCalls,
-      ].join(", ")}`,
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { turn, signal } = params;
+    params.latency.record(
+      "provider_output_finished",
+      performance.now() - params.startedAt,
     );
-  }
-  if (terminalStatus !== "completed" || turn.providerErrorMessage) {
-    throw new Error(
-      terminalStatus === "cancelled"
-        ? "Execution cancelled"
-        : turn.providerErrorMessage ||
-            turn.stderrTail.trim() ||
-            `Provider runtime exited with code ${String(exit?.code)}`,
-    );
-  }
+    const exit = params.terminalStatus
+      ? undefined
+      : yield* Effect.tryPromise({
+          try: () => params.process.wait(),
+          catch: (error) => error,
+        });
+    if (signal.aborted) return yield* Effect.fail(signal.reason);
+    if (exit?.timedOut) {
+      return yield* Effect.fail(
+        new Error(`Provider runtime timed out after ${params.timeoutMs} ms`),
+      );
+    }
+    const terminalStatus =
+      params.terminalStatus ?? (exit?.code === 0 ? "completed" : "failed");
+    if (turn.unresolvedToolCalls.size > 0) {
+      return yield* Effect.fail(
+        new Error(
+          `Provider runtime ended with unresolved tool calls: ${[
+            ...turn.unresolvedToolCalls,
+          ].join(", ")}`,
+        ),
+      );
+    }
+    if (terminalStatus !== "completed" || turn.providerErrorMessage) {
+      return yield* Effect.fail(
+        new Error(
+          terminalStatus === "cancelled"
+            ? "Execution cancelled"
+            : turn.providerErrorMessage ||
+                turn.stderrTail.trim() ||
+                `Provider runtime exited with code ${String(exit?.code)}`,
+        ),
+      );
+    }
+  });
 }

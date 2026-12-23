@@ -108,8 +108,8 @@ export function runExecutionAttempt(
         if (isCancellationPending()) throw new Error("Execution cancelled");
       };
 
-      // Registered in reverse execution order (LIFO): final chat persistence,
-      // then coordinator detach, then resource release.
+      // Registered in reverse execution order (LIFO): provider stop, final chat
+      // persistence, then coordinator detach, then resource release.
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           // Wait for an interrupted launch to settle before releasing resources
@@ -157,6 +157,9 @@ export function runExecutionAttempt(
             });
           }
         }).pipe(Effect.orDie),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => resources.process?.cancel()),
       );
 
       const attemptBody = Effect.gen(function* () {
@@ -249,34 +252,27 @@ export function runExecutionAttempt(
         }
 
         const { terminalStatus, citationRepairRequested } =
-          yield* Effect.tryPromise({
-            try: (effectSignal) =>
-              readProviderOutput(active, {
-                turn,
-                answer: answerStream,
-                events,
-                latency,
-                sources: registry,
-                preparedSourceEffects,
-                takeTransportFailure: () =>
-                  resources.mcpProxy?.takeTransportFailure(),
-                storage: deps.storage,
-                signal: combineSignals(signal, effectSignal),
-              }),
-            catch: (error) => error,
+          yield* readProviderOutput(active, {
+            turn,
+            answer: answerStream,
+            events,
+            latency,
+            sources: registry,
+            preparedSourceEffects,
+            takeTransportFailure: () =>
+              resources.mcpProxy?.takeTransportFailure(),
+            storage: deps.storage,
+            signal,
+            isCancellationPending,
           });
-        yield* Effect.tryPromise({
-          try: (effectSignal) =>
-            assertProviderCompleted({
-              process: active.process,
-              terminalStatus,
-              turn,
-              latency,
-              startedAt,
-              timeoutMs,
-              signal: combineSignals(signal, effectSignal),
-            }),
-          catch: (error) => error,
+        yield* assertProviderCompleted({
+          process: active.process,
+          terminalStatus,
+          turn,
+          latency,
+          startedAt,
+          timeoutMs,
+          signal,
         });
 
         const finalAnswer = yield* Effect.try({
