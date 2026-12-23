@@ -29,6 +29,32 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
   const removed = new Map<string, Promise<void>>();
   let owner: string | null | undefined;
 
+  /** Old app versions stored a share key as a failed URL. Overlapping reads share one delete. */
+  const removeShareKeyEntry = (
+    userId: string | undefined,
+    id: string,
+  ): Promise<void> => {
+    const key = JSON.stringify([userId, id]);
+    const existing = removed.get(key);
+    if (existing) return existing;
+    const { pageInteractions, errorHandling } = ctx.deps.bgModules;
+    const deletion = pageInteractions
+      .deleteFailedUrlInboxEntry({ id })
+      .catch((error) => {
+        removed.delete(key);
+        errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "search-failed-url-inbox-cleanup",
+            errorClass: "yellow",
+          },
+        });
+      });
+    removed.set(key, deletion);
+    return deletion;
+  };
+
   const loadFailedUrlInboxEntries = async (): Promise<void> => {
     const signal = reads.start();
     if (signal.aborted) return;
@@ -55,43 +81,22 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
             catch: (error) => error,
           });
           if (!active()) return;
-          const visible = [];
-          for (const entry of entries) {
-            if (
-              entry.url !== "memexShareKey" &&
-              entry.normalized_url !== "mobileappsharekey"
-            ) {
-              visible.push(entry);
-              continue;
-            }
-            const key = JSON.stringify([userId, entry.id]);
-            yield* Effect.tryPromise({
-              try: () => {
-                const existing = removed.get(key);
-                if (existing) return existing;
-                const deletion = pageInteractions
-                  .deleteFailedUrlInboxEntry({ id: entry.id })
-                  .catch((error) => {
-                    removed.delete(key);
-                    if (!active())
-                      errorHandling.events.emitDetached({
-                        type: "captureError",
-                        error,
-                        options: {
-                          context: "search-failed-url-inbox-cleanup",
-                          errorClass: "yellow",
-                        },
-                      });
-                    throw error;
-                  });
-                removed.set(key, deletion);
-                return deletion;
-              },
-              catch: (error) => error,
-            });
-            if (!active()) return;
-          }
-          ctx.setState({ failedUrlInboxEntries: visible });
+          const isShareKey = (entry: (typeof entries)[number]) =>
+            entry.url === "memexShareKey" ||
+            entry.normalized_url === "mobileappsharekey";
+          ctx.setState({
+            failedUrlInboxEntries: entries.filter(
+              (entry) => !isShareKey(entry),
+            ),
+          });
+          yield* Effect.all(
+            entries
+              .filter(isShareKey)
+              .map((entry) =>
+                Effect.promise(() => removeShareKeyEntry(userId, entry.id)),
+              ),
+            { concurrency: "unbounded" },
+          );
         }),
     });
     if (!active() || result.kind === "interrupted") return;
