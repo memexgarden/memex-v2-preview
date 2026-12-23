@@ -1,5 +1,8 @@
 import { getEventListeners } from "node:events";
+import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
+import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import {
   enqueueAutoTaggingBackfill,
   getAutoTaggingBackfillEstimate,
@@ -50,6 +53,24 @@ describe("auto-tagging reads", () => {
       expect(getEventListeners(setup.caller.signal, "abort")).toHaveLength(0);
     },
   );
+
+  it("stops the database query of a rule read with its caller", async () => {
+    const { caller, context, receiver } = setupOperations();
+    const query = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    context.deps.storage.pageInteractions = new PageInteractionsStorage({
+      storage: createClient<CommonDatabase>("http://127.0.0.1:54321", "key", {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: query },
+      }),
+    });
+    const read = bindOperation(context, getAutoTaggingRules).call(receiver);
+    await vi.waitFor(() => expect(query).toHaveBeenCalledOnce());
+    const signal = query.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    caller.abort();
+    await expect(read).rejects.toMatchObject({ name: "AbortError" });
+    expect(signal?.aborted).toBe(true);
+  });
 
   it.each([
     {

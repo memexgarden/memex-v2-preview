@@ -20,9 +20,10 @@ export async function getAutoTaggingRules(
           catch: (error) => error,
         });
         return yield* Effect.tryPromise({
-          try: () =>
+          try: (readSignal) =>
             ctx.deps.storage.pageInteractions.getAutoTaggingRules({
               user_id: userId,
+              signal: readSignal,
             }),
           catch: (error) => error,
         });
