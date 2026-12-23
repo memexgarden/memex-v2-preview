@@ -312,6 +312,9 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
       functionName: "save-content-entity",
       publicOrigin: "o",
       payload: retry,
+      now: 0,
+      attemptCount: 0,
+      nextRetryAt: 0,
     });
     expect(await outbox.rows()).toHaveLength(4);
 

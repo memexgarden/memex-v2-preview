@@ -192,6 +192,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           id,
         });
       } else {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete the user asked for finishes also when the page has closed.
         await ctx.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntryByNormalizedUrl(
           { normalizedUrl: id },
         );
