@@ -71,9 +71,7 @@ beforeAll(async () => {
     write: false,
   });
   script = bundle.outputFiles[0].text;
-  browser = await chromium
-    .launch()
-    .catch(() => chromium.launch({ channel: "chrome" }));
+  browser = await chromium.launch({ channel: "chrome" });
 });
 afterAll(() => browser?.close());
 
