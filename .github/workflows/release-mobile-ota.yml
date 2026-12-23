@@ -104,21 +104,9 @@ jobs:
       - name: Validate required secrets
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY }}
-          EXPO_UPDATES_CODE_SIGNING_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE }}
         run: |
-          missing=()
           if [ -z "$EXPO_TOKEN" ]; then
-            missing+=("EXPO_TOKEN")
-          fi
-          if [ -z "$EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY" ]; then
-            missing+=("EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY")
-          fi
-          if [ ! -f client/touchpoints/mobile/certs/certificate.pem ] && [ -z "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" ]; then
-            missing+=("EXPO_UPDATES_CODE_SIGNING_CERTIFICATE")
-          fi
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing required production secret(s) for mobile OTA release: ${missing[*]}"
+            echo "::error::Missing required production secret for mobile OTA release: EXPO_TOKEN"
             exit 1
           fi
 
@@ -133,45 +121,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Prepare update code-signing files
-        id: signing
-        env:
-          EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY }}
-          EXPO_UPDATES_CODE_SIGNING_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE }}
-        run: |
-          umask 077
-          private_key_path="${RUNNER_TEMP}/eas-update-private-key.pem"
-          printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY" > "$private_key_path"
-          chmod 600 "$private_key_path"
-
-          cert_path="client/touchpoints/mobile/certs/certificate.pem"
-          cert_created="false"
-          if [ ! -f "$cert_path" ]; then
-            mkdir -p "$(dirname "$cert_path")"
-            printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" > "$cert_path"
-            chmod 600 "$cert_path"
-            cert_created="true"
-          fi
-
-          {
-            echo "private_key_path=${private_key_path}"
-            echo "cert_created=${cert_created}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Check Expo access and update signing
+      - name: Check Expo access
         if: ${{ inputs.rehearsal }}
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
-        run: |
-          node client/touchpoints/mobile/scripts/run-eas-command.mjs whoami
-          key=$(openssl pkey -in "$PRIVATE_KEY_PATH" -pubout)
-          cert=$(openssl x509 -in client/touchpoints/mobile/certs/certificate.pem -pubkey -noout)
-          if [ "$key" != "$cert" ]; then
-            echo "::error::The update signing key does not match its certificate"
-            exit 1
-          fi
-          echo "Update signing key matches its certificate"
+        run: node client/touchpoints/mobile/scripts/run-eas-command.mjs whoami
 
       # Exports the bundle as eas update would: with the production env
       # profile and the variables of the EAS production environment.
@@ -195,7 +149,6 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_MOBILE_APP_PLATFORM: ${{ matrix.platform }}
           EXPO_PUBLIC_USE_PRODUCTION_BACKEND: "1"
-          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
           PLATFORM: ${{ matrix.platform }}
           RELEASE_SHA: ${{ inputs.sha }}
         run: |
@@ -205,7 +158,6 @@ jobs:
             --channel production \
             --environment production \
             --platform "$PLATFORM" \
-            --private-key-path "$PRIVATE_KEY_PATH" \
             --message "Release $RELEASE_SHA ($PLATFORM)" \
             --non-interactive
 
@@ -222,16 +174,3 @@ jobs:
             --target "$TARGET" \
             --hash "$HASH" \
             --sha "$RELEASE_SHA"
-
-      - name: Remove temporary signing files
-        if: always()
-        env:
-          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
-          CERT_CREATED: ${{ steps.signing.outputs.cert_created }}
-        run: |
-          if [ -n "$PRIVATE_KEY_PATH" ] && [ -f "$PRIVATE_KEY_PATH" ]; then
-            rm -f "$PRIVATE_KEY_PATH"
-          fi
-          if [ "$CERT_CREATED" = "true" ] && [ -f client/touchpoints/mobile/certs/certificate.pem ]; then
-            rm -f client/touchpoints/mobile/certs/certificate.pem
-          fi
