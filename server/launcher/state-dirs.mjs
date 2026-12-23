@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { createHash } from "node:crypto";
 import { lstat, mkdir } from "node:fs/promises";
 import os from "node:os";
@@ -17,18 +19,19 @@ export function stateDirs(stateDir) {
 // The socket directory sits under the system temp folder, which other users can
 // write to on Linux. Postgres trusts local connections through the socket, so
 // a directory that another user made first would give them the database.
-// A Promise, not Effect: "Effect for async work" in code-architecture.md
-// covers Logic, plugins, Services, Storage, handlers and background work, not
-// the launcher, and the self-hosting bundle ships the launcher without
-// node_modules (build-self-hosting-bundle.mjs), so it imports only Node.
-// Follow-up: memex-16w.68.
-export async function makeSocketDir(dir) {
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const info = await lstat(dir);
+export const makeSocketDirEffect = Effect.fnUntraced(function* (dir) {
+  yield* io(() => mkdir(dir, { recursive: true, mode: 0o700 }));
+  const info = yield* io(() => lstat(dir));
   const owner = process.getuid?.() ?? info.uid;
   if (!info.isDirectory() || info.uid !== owner || info.mode & 0o077) {
-    throw new Error(
-      `${dir} must be a directory that only this user owns and can open. Remove it and start again.`,
+    return yield* Effect.fail(
+      new Error(
+        `${dir} must be a directory that only this user owns and can open. Remove it and start again.`,
+      ),
     );
   }
+});
+
+export function makeSocketDir(dir) {
+  return Effect.runPromise(makeSocketDirEffect(dir));
 }
