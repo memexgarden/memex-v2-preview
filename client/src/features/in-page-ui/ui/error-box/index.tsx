@@ -5,6 +5,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { ErrorBoxLogic } from "./error-box-logic";
 
 export interface Props {
+  onListening?: (signal: AbortSignal) => void;
   /**
    * Opens support instead of the help desk, for runtimes without the
    * user's account (the mobile page helper).
@@ -29,6 +30,7 @@ export const ErrorBox: React.FC<Props> = (props) => {
     inputs: {
       uiCapabilities: context.uiCapabilities,
       shadowRoot: context.shadowRoot,
+      onListening: props.onListening,
       onOpenHelpDesk: props.onOpenHelpDesk,
       readHelpDeskToken: () =>
         context.globalLogic.state.user?.featurebaseJwtToken,

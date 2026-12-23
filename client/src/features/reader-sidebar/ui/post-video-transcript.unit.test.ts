@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import {
   afterEach,
   beforeEach,
@@ -43,7 +44,7 @@ import {
 } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
 import {
-  showPostVideoTranscript,
+  showPostVideoTranscriptEffect,
   type PostVideoContentTranscriptDeps,
 } from "./post-video-transcript";
 import {
@@ -213,7 +214,6 @@ function createRealHarness(options: { signal: AbortSignal }) {
     globalLogic,
     getEvents: () => uiEvents,
     setActivePageVideoElement: vi.fn(),
-    handle: { cancel: null },
     getState: () => state as { contentKey: string | null },
     setState: setState as PostVideoContentTranscriptDeps["setState"],
     errorHandling: { events: errorHandlingEvents },
@@ -252,7 +252,7 @@ function trackAbortListeners(signal: AbortSignal) {
   return { count: () => active.size };
 }
 
-describe("showPostVideoTranscript", () => {
+describe("showPostVideoTranscriptEffect", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -267,10 +267,13 @@ describe("showPostVideoTranscript", () => {
     const abortListeners = trackAbortListeners(viewer.signal);
     const harness = createRealHarness({ signal: viewer.signal });
 
-    const showing = showPostVideoTranscript(
-      harness.deps,
-      { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
-      `twitter-video-transcript:${TWEET_URL}`,
+    const showing = Effect.runPromiseExit(
+      showPostVideoTranscriptEffect(
+        harness.deps,
+        { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+        `twitter-video-transcript:${TWEET_URL}`,
+      ),
+      { signal: viewer.signal },
     );
 
     await vi.advanceTimersByTimeAsync(100);
@@ -309,10 +312,13 @@ describe("showPostVideoTranscript", () => {
     const abortListeners = trackAbortListeners(viewer.signal);
     const harness = createRealHarness({ signal: viewer.signal });
 
-    const showing = showPostVideoTranscript(
-      harness.deps,
-      { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
-      `twitter-video-transcript:${TWEET_URL}`,
+    const showing = Effect.runPromiseExit(
+      showPostVideoTranscriptEffect(
+        harness.deps,
+        { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+        `twitter-video-transcript:${TWEET_URL}`,
+      ),
+      { signal: viewer.signal },
     );
 
     await vi.advanceTimersByTimeAsync(100);

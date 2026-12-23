@@ -41,9 +41,13 @@ function sendWithoutQueuedSaves(
       outbox.enqueueSaveRequest({ ...row, now: row.createdAt }),
     ),
   ).pipe(
-    Effect.catch((error) =>
+    Effect.catchCause((cause) =>
       Effect.sync(() =>
-        reportFailure(deps, "page-interactions:restore-queued-saves", error),
+        reportFailure(
+          deps,
+          "page-interactions:restore-queued-saves",
+          Cause.squash(cause),
+        ),
       ),
     ),
   );
@@ -56,7 +60,7 @@ function sendWithoutQueuedSaves(
         yield* outbox.deleteSaveRequest(row.id, true);
         removed.set(annotationId, row);
       }),
-    ).pipe(Effect.tapError(() => restore));
+    ).pipe(Effect.tapCause(() => restore));
     return yield* send.pipe(
       Effect.tapError((error) =>
         isRejectedCloudRequest(error) ? restore : Effect.void,
@@ -98,7 +102,6 @@ export function deleteNoteAndQueuedSaves(
   );
 }
 
-/** Deletes a page so that no queued save or draft of its notes can come back. */
 export function deletePageAndQueuedSaves(
   deps: Deps,
   params: { userId: string; pageId: string; send: Send },

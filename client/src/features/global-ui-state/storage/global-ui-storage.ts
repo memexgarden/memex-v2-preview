@@ -90,7 +90,6 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     });
   }
 
-  /** Removes the drafts of deleted notes and, for a deleted page, of its notes. */
   removeDeletedDrafts(params: {
     userId: string;
     annotationIds: string[];

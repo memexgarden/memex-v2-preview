@@ -1,3 +1,5 @@
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { TaskQueue } from "@/features/core/utils/tasks";
 import type { TagPickerRenderSnapshot } from "../ui/tree-model";
@@ -33,6 +35,7 @@ export interface TagPickerMobilePointerHandlers {
 export interface TagPickerRuntime {
   dragOpenTimeout?: ReturnType<typeof setTimeout>;
   isTypedSearchScheduled: boolean;
+  serverSearch: LatestRequest;
   latestServerTagSearchRequestId: number;
   pendingServerTagSearchTimeout: ReturnType<typeof setTimeout> | null;
   serverTagsOffset: number;
@@ -83,7 +86,7 @@ export interface TagPickerOperationContext {
   ) => Promise<Result>;
   executeTask: (
     name: TaskName<TagPickerLogicState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
 }
 
@@ -95,9 +98,12 @@ export function bindOp<Args extends unknown[], Result>(
   return (...args) => operation(ctx, ...args);
 }
 
-export function createTagPickerRuntime(): TagPickerRuntime {
+export function createTagPickerRuntime(
+  getSignal: () => AbortSignal,
+): TagPickerRuntime {
   return {
     isTypedSearchScheduled: false,
+    serverSearch: new LatestRequest(getSignal),
     latestServerTagSearchRequestId: 0,
     pendingServerTagSearchTimeout: null,
     serverTagsOffset: 0,

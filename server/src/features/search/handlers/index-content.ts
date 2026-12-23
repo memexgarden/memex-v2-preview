@@ -548,6 +548,7 @@ async function scopeIndexRequestToCaller(
 export async function indexContent(
   requestPayload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
   const payload =
     deps.isServiceRequest === false
@@ -581,7 +582,7 @@ export async function indexContent(
         )
       : null;
 
-    const result = await worker.indexContent(payload, deps);
+    const result = await worker.indexContent(payload, deps, options);
 
     if (result.success && entityId && processingRequestId) {
       await deps.searchRuntimeWorkflow.patchContentProcessingResult({

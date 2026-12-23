@@ -1,4 +1,5 @@
-import type { TagEntity } from "@app/common/features/page-interactions/types";
+import { runCacheRead, waitForAbort } from "@/features/core/utils/cache-read";
+import { Cause, Effect, Exit } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { getVisibleNodes } from "../ui/visible-nodes";
 import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
@@ -20,106 +21,130 @@ const TAG_PICKER_SERVER_PAGE_SIZE = 50;
 const TAG_PICKER_SERVER_SEARCH_DEBOUNCE_MS = 200;
 const TAG_PICKER_SCROLL_LOAD_MORE_THRESHOLD_PX = 64;
 
-export async function loadServerTags(
+/** Loads a page of tags. A newer search, an account change or a closed picker stops it. */
+export function loadServerTags(
   ctx: TagPickerSearchOperationsDeps,
   params: {
     query: string;
     append?: boolean;
   },
-): Promise<void> {
-  const signal = ctx.getSignal();
-  if (signal.aborted || usesStaticTagSource(ctx)) {
-    return;
-  }
-  if (ctx.runtime.pendingServerTagSearchTimeout != null) {
-    clearTimeout(ctx.runtime.pendingServerTagSearchTimeout);
-    ctx.runtime.pendingServerTagSearchTimeout = null;
-  }
-
-  const append = params.append === true;
-  const requestId = ++ctx.runtime.latestServerTagSearchRequestId;
-  const offset = append ? ctx.runtime.serverTagsOffset : 0;
-
-  ctx.setState({
-    serverTagsLoadState: "running",
-    serverTagsLoadError: null,
-    isLoadingMoreServerTags: append,
-  });
-
-  let result: { tags: TagEntity[]; hasMore: boolean };
-  try {
-    result = await ctx.deps.globalLogic.plugins.tags.searchUserTags({
-      query: params.query,
-      limit: TAG_PICKER_SERVER_PAGE_SIZE,
-      offset,
-    });
-  } catch (error) {
-    if (signal.aborted) {
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const signal = ctx.getSignal();
+    if (signal.aborted || usesStaticTagSource(ctx)) {
       return;
     }
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "tag-picker:search-user-tags",
-        errorClass: "yellow",
-      },
+    if (ctx.runtime.pendingServerTagSearchTimeout != null) {
+      clearTimeout(ctx.runtime.pendingServerTagSearchTimeout);
+      ctx.runtime.pendingServerTagSearchTimeout = null;
+    }
+
+    const append = params.append === true;
+    const request = ctx.runtime.serverSearch.start();
+    const userId = ctx.deps.globalLogic.state.user?.id;
+    ctx.runtime.latestServerTagSearchRequestId++;
+    const offset = append ? ctx.runtime.serverTagsOffset : 0;
+
+    ctx.setState({
+      serverTagsLoadState: "running",
+      serverTagsLoadError: null,
+      isLoadingMoreServerTags: append,
     });
-    if (requestId === ctx.runtime.latestServerTagSearchRequestId) {
-      const errorMessage = "Could not load tags";
+
+    const search = Effect.gen(function* () {
+      const tags = ctx.deps.globalLogic.plugins.tags;
+      const page = {
+        query: params.query,
+        limit: TAG_PICKER_SERVER_PAGE_SIZE,
+        offset,
+      };
+      const result = yield* tags.searchUserTags(page);
+      if (
+        signal.aborted ||
+        request.aborted ||
+        userId !== ctx.deps.globalLogic.state.user?.id
+      )
+        return;
+      const pageTagIds = result.tags.map((tag) => tag.id);
+      const nextServerTagIds = append
+        ? Array.from(
+            new Set([...(ctx.getState().serverTagIds ?? []), ...pageTagIds]),
+          )
+        : pageTagIds;
+      ctx.runtime.serverTagsOffset = offset + pageTagIds.length;
+
+      ctx.setState({
+        serverTagIds: nextServerTagIds,
+        serverTagsHasMore: result.hasMore,
+        serverTagsLoadState: "success",
+        serverTagsLoadError: null,
+        isLoadingMoreServerTags: false,
+      });
+
+      if (
+        !isTouchMode(ctx) &&
+        !append &&
+        ctx.getState().query.trim().length > 0
+      ) {
+        syncFocusedRowForQuery(ctx, ctx.getState().query);
+      }
+    });
+    const outcome = yield* Effect.exit(
+      Effect.raceFirst(search, waitForAbort(request)),
+    );
+    if (signal.aborted || request.aborted) return;
+    const accountChanged = userId !== ctx.deps.globalLogic.state.user?.id;
+    if (
+      !accountChanged &&
+      Exit.isFailure(outcome) &&
+      !Cause.hasInterruptsOnly(outcome.cause)
+    ) {
+      const error = Cause.squash(outcome.cause);
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "tag-picker:search-user-tags",
+          errorClass: "yellow",
+        },
+      });
+      const message = "Could not load tags";
       ctx.setState({
         serverTagsLoadState: "error",
-        serverTagsLoadError: errorMessage,
+        serverTagsLoadError: message,
         isLoadingMoreServerTags: false,
       });
       ctx.getInputs().events.emitDetached({
         type: "showError",
         errorCategory: "yellow",
-        message: errorMessage,
+        message,
+      });
+      return yield* Effect.fail(error);
+    }
+    if (accountChanged) {
+      yield* loadServerTags(ctx, {
+        query: ctx.getState().query.trim(),
+        append: false,
       });
     }
-    throw error;
-  }
-
-  if (
-    signal.aborted ||
-    requestId !== ctx.runtime.latestServerTagSearchRequestId
-  ) {
-    return;
-  }
-
-  const pageTagIds = result.tags.map((tag) => tag.id);
-  const nextServerTagIds = append
-    ? Array.from(
-        new Set([...(ctx.getState().serverTagIds ?? []), ...pageTagIds]),
-      )
-    : pageTagIds;
-  ctx.runtime.serverTagsOffset = offset + pageTagIds.length;
-
-  ctx.setState({
-    serverTagIds: nextServerTagIds,
-    serverTagsHasMore: result.hasMore,
-    serverTagsLoadState: "success",
-    serverTagsLoadError: null,
-    isLoadingMoreServerTags: false,
   });
-
-  if (!isTouchMode(ctx) && !append && ctx.getState().query.trim().length > 0) {
-    syncFocusedRowForQuery(ctx, ctx.getState().query);
-  }
 }
 
 function scheduleServerTagSearch(
   ctx: TagPickerSearchOperationsDeps,
   query: string,
 ): void {
+  ctx.runtime.serverSearch.cancel();
+  ctx.runtime.serverTagsOffset = 0;
   ctx.runtime.latestServerTagSearchRequestId += 1;
   if (ctx.runtime.pendingServerTagSearchTimeout != null) {
     clearTimeout(ctx.runtime.pendingServerTagSearchTimeout);
   }
   ctx.runtime.pendingServerTagSearchTimeout = setTimeout(() => {
     ctx.runtime.pendingServerTagSearchTimeout = null;
-    void loadServerTags(ctx, { query, append: false }).catch(() => undefined);
+    void runCacheRead(loadServerTags(ctx, { query, append: false })).catch(
+      () => undefined,
+    );
   }, TAG_PICKER_SERVER_SEARCH_DEBOUNCE_MS);
 }
 
@@ -137,10 +162,12 @@ export async function loadMoreServerTags(
     return;
   }
   try {
-    await loadServerTags(ctx, {
-      query: ctx.getState().query.trim(),
-      append: true,
-    });
+    await runCacheRead(
+      loadServerTags(ctx, {
+        query: ctx.getState().query.trim(),
+        append: true,
+      }),
+    );
   } catch {
     // Captured and surfaced in state by loadServerTags.
   }

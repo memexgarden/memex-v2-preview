@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { GetContentEntitiesLogic } from "./get-content-entities-logic";
 
@@ -42,10 +43,11 @@ function setUp(
         }),
       },
       contentBodies: {
-        hydrateManyBodies: async (targets: object[], options: unknown) => {
-          bodies.push(options);
-          return targets;
-        },
+        hydrateManyBodies: (targets: object[], options: unknown) =>
+          Effect.sync(() => {
+            bodies.push(options);
+            return targets;
+          }),
       },
       sharing: {
         getPublicAnnotationById: async () => world.publicNote ?? null,
@@ -81,7 +83,7 @@ function setUp(
     reads,
     bodies,
     get: (input: object, userId: string | null = "reader") =>
-      logic.execute({ input: input as never, userId }),
+      Effect.runPromise(logic.execute({ input: input as never, userId })),
   };
 }
 const ids = (entities: { id: string }[]) => entities.map(({ id }) => id);
