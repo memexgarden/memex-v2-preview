@@ -797,6 +797,12 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "reorder-ribbon-actions": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/reorder-ribbon-actions.e2e.ts"
+          ]
+        },
         "save-page-from-ribbon": {
           "status": "covered",
           "scenarios": [

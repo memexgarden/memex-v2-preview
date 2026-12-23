@@ -26,6 +26,8 @@ export class ExtensionRibbonPageObject {
   readonly cancelDeletePage: Locator;
   /** The notification a failed save shows ("Error saving page: …"). */
   readonly saveError: Locator;
+  /** The notification that a new order of the actions was not saved. */
+  readonly orderSaveError: Locator;
 
   constructor(
     readonly inPage: Locator,
@@ -68,6 +70,9 @@ export class ExtensionRibbonPageObject {
     this.saveError = inPage
       .getByRole("region", "Notifications")
       .getByRole("dialog", /^Error saving page:/);
+    this.orderSaveError = inPage
+      .getByRole("region", "Notifications")
+      .getByRole("dialog", "Could not save the order of the buttons.");
   }
 
   /** Approach the corner without hovering the button, which would open the ribbon. */
@@ -148,6 +153,29 @@ export class ExtensionRibbonPageObject {
    */
   async openAutoHighlighterControls(): Promise<void> {
     await this.deactivateAutoHighlighter.waitFor({ state: "visible" });
+  }
+
+  /** Whether `first` is left of `second` in the ribbon. */
+  async isBefore(first: Locator, second: Locator): Promise<boolean> {
+    const [a, b] = await this.actionBoxes(first, second);
+    return a.x < b.x;
+  }
+
+  /** Drags an action past the left edge of `target`, a place before it. */
+  async dragBefore(action: Locator, target: Locator): Promise<void> {
+    const [from, to] = await this.actionBoxes(action, target);
+    const y = from.y + from.height / 2;
+    await this.browser.mouse.move(from.x + from.width / 2, y);
+    await this.browser.mouse.down();
+    await this.browser.mouse.move(to.x + to.width / 2, y);
+    await this.browser.mouse.move(to.x + 2, y);
+    await this.browser.mouse.up();
+  }
+
+  private async actionBoxes(first: Locator, second: Locator) {
+    const [a, b] = [await first.boundingBox(), await second.boundingBox()];
+    if (!a || !b) throw new Error("An action of the ribbon has no box");
+    return [a, b] as const;
   }
 
   /** Moves the pointer off the ribbon onto the page. */
