@@ -80,6 +80,12 @@ export class GlobalUIPageSaveController {
       unsaved: false,
     };
 
+    const userId = this.state.user?.id;
+    // The save finishes for the account that started it. Its result must not
+    // reach the cache of the next account.
+    const accountChanged = () =>
+      userId !== undefined && this.state.user?.id !== userId;
+
     this.deps.addContentEntitiesToCache([optimisticEntity]);
     this.deps.emitSharedEvent({
       type: "entityUpdated",
@@ -93,6 +99,7 @@ export class GlobalUIPageSaveController {
         ...entity,
         unsaved: false,
       } as ContentEntity;
+      if (accountChanged()) return savedEntity;
       const relatedEntities =
         (
           savedEntity as ContentEntity & {
@@ -118,6 +125,17 @@ export class GlobalUIPageSaveController {
     };
 
     const failSave = async (error: unknown): Promise<void> => {
+      if (accountChanged()) {
+        this.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "global-ui-state:content-save",
+            errorClass: "red",
+          },
+        });
+        return;
+      }
       const optimisticSavedContentEntityIds = new Set(
         this.state.optimisticSavedContentEntityIds,
       );
@@ -149,6 +167,7 @@ export class GlobalUIPageSaveController {
           ...optimisticEntity,
           jobId: result.processingRequestId,
         };
+        if (accountChanged()) return acceptedEntity;
         this.deps.addContentEntitiesToCache([acceptedEntity]);
         this.deps.emitSharedEvent({
           type: "entityUpdated",
