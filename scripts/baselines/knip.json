@@ -28,8 +28,7 @@
     },
     "client/src/features/core/ui/components/feature-flag/index.tsx": {
       "exports": {
-        "FeatureFlagGate": {},
-        "useFeatureFlagWithLogic": {}
+        "FeatureFlagGate": {}
       },
       "types": {
         "FeatureFlagGateProps": {}
@@ -117,11 +116,6 @@
         "client/src/features/user-data-migration/ui/banner.tsx": {}
       }
     },
-    "client/touchpoints/mobile/app/layout-logic.ts": {
-      "types": {
-        "MobileLayoutEffect": {}
-      }
-    },
     "client/touchpoints/mobile/babel.config.js": {
       "unlisted": {
         "@babel/plugin-transform-typescript": {},
@@ -131,38 +125,6 @@
     "client/touchpoints/mobile/package.json": {
       "dependencies": {
         "minisearch": {}
-      },
-      "devDependencies": {
-        "react-native-svg-transformer": {},
-        "tailwindcss": {}
-      }
-    },
-    "client/touchpoints/mobile/src/features/core/live/backend-instance-storage.ts": {
-      "exports": {
-        "SELECTED_MOBILE_ORIGIN_KEY": {},
-        "readSelectedMobileOrigin": {}
-      }
-    },
-    "client/touchpoints/mobile/src/features/core/live/setup-dependencies.ts": {
-      "exports": {
-        "selectMobileInstance": {},
-        "setupDependencies": {}
-      }
-    },
-    "client/touchpoints/mobile/src/features/core/ui/native-app-context.ts": {
-      "exports": {
-        "useAppDependencies": {}
-      }
-    },
-    "client/touchpoints/mobile/src/features/core/utils/jwt.ts": {
-      "exports": {
-        "decodeBase64Url": {}
-      }
-    },
-    "client/touchpoints/mobile/src/features/core/utils/sha256.ts": {
-      "exports": {
-        "calculateSha256Base64FromBytes": {},
-        "calculateSha256Base64FromBytesAsync": {}
       }
     },
     "client/touchpoints/web/app/index.tsx": {
@@ -185,89 +147,9 @@
         "client/touchpoints/web/web-app-wrapper.tsx": {}
       }
     },
-    "common/src/features/core/database/base-types.ts": {
-      "files": {
-        "common/src/features/core/database/base-types.ts": {}
-      }
-    },
-    "common/src/features/core/utils/add-alpha-to-hex.ts": {
-      "files": {
-        "common/src/features/core/utils/add-alpha-to-hex.ts": {}
-      }
-    },
     "common/src/features/core/utils/change-envelope.ts": {
       "files": {
         "common/src/features/core/utils/change-envelope.ts": {}
-      }
-    },
-    "common/src/features/core/utils/country-display-names/index.ts": {
-      "files": {
-        "common/src/features/core/utils/country-display-names/index.ts": {}
-      }
-    },
-    "common/src/features/core/utils/country-display-names/locales/en.ts": {
-      "files": {
-        "common/src/features/core/utils/country-display-names/locales/en.ts": {}
-      }
-    },
-    "common/src/features/core/utils/language-display-names/index.ts": {
-      "files": {
-        "common/src/features/core/utils/language-display-names/index.ts": {}
-      }
-    },
-    "common/src/features/core/utils/language-display-names/locales/en.ts": {
-      "files": {
-        "common/src/features/core/utils/language-display-names/locales/en.ts": {}
-      }
-    },
-    "common/src/features/core/utils/normalized-state.ts": {
-      "files": {
-        "common/src/features/core/utils/normalized-state.ts": {}
-      }
-    },
-    "common/src/features/core/utils/rgba-object-translation.ts": {
-      "files": {
-        "common/src/features/core/utils/rgba-object-translation.ts": {}
-      }
-    },
-    "common/src/features/core/utils/split-array.ts": {
-      "files": {
-        "common/src/features/core/utils/split-array.ts": {}
-      }
-    },
-    "common/src/features/core/utils/url-utils/extract-parts/index.ts": {
-      "files": {
-        "common/src/features/core/utils/url-utils/extract-parts/index.ts": {}
-      }
-    },
-    "common/src/features/core/utils/url-utils/extract-parts/types.ts": {
-      "files": {
-        "common/src/features/core/utils/url-utils/extract-parts/types.ts": {}
-      }
-    },
-    "common/src/features/core/utils/url-utils/extract-root-domain.ts": {
-      "files": {
-        "common/src/features/core/utils/url-utils/extract-root-domain.ts": {}
-      }
-    },
-    "common/src/features/core/utils/url-utils/normalize/query-string-normalization-rules.ts": {
-      "exports": {
-        "rules": {}
-      }
-    },
-    "common/src/features/core/utils/url-utils/normalize/types.ts": {
-      "types": {
-        "URLNormalizer": {}
-      }
-    },
-    "common/src/features/demo-mode/types.ts": {
-      "duplicates": {
-        "LANDING_DEMO_EDGE_ORIGIN|LANDING_DEMO_WEB_APP_ORIGIN": {}
-      }
-    },
-    "common/src/features/testing/utils/instagram-fixtures.ts": {
-      "files": {
-        "common/src/features/testing/utils/instagram-fixtures.ts": {}
       }
     },
     "scripts/agent-review-script-findings.ts": {
@@ -352,11 +234,6 @@
         "jose": {}
       }
     },
-    "server/package.json": {
-      "devDependencies": {
-        "@types/express": {}
-      }
-    },
     "server/services/database-setup/setup.mjs": {
       "files": {
         "server/services/database-setup/setup.mjs": {}
@@ -367,36 +244,9 @@
         "server/src/features/auth/handlers/offscreen-oauth.ts": {}
       }
     },
-    "server/src/features/core/handlers/wrapper-types.ts": {
-      "types": {
-        "EdgeHandler": {},
-        "WrapperDeps": {}
-      }
-    },
     "server/src/features/core/storage/read-query.ts": {
       "files": {
         "server/src/features/core/storage/read-query.ts": {}
-      }
-    },
-    "server/src/features/core/tests/background-task-tracker.ts": {
-      "exports": {
-        "TestBackgroundTaskTracker": {},
-        "registerTestBackgroundTaskTracker": {}
-      }
-    },
-    "server/src/features/core/tests/mocks.ts": {
-      "files": {
-        "server/src/features/core/tests/mocks.ts": {}
-      }
-    },
-    "server/src/features/core/tests/setup.ts": {
-      "files": {
-        "server/src/features/core/tests/setup.ts": {}
-      }
-    },
-    "server/src/features/core/utils/required-media-ready.ts": {
-      "exports": {
-        "hasRequiredMediaEnrichment": {}
       }
     },
     "server/src/features/media-transcription/workers/scripts/generate-synthetic-fixture-primitives.mjs": {

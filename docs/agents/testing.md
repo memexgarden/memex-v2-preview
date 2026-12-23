@@ -26,8 +26,7 @@ approval is required. Publishing covers the local shipping checks.
    exception: the local review runs the native mobile suite by itself when the
    app bundle or its fingerprint changed ([details](release-pipeline-mobile.md#local-mobile-review)).
 4. Never run `:human` scripts, and never point tests at the production database:
-   legacy test setups wipe the database, and the isolated suites create and
-   delete accounts.
+   the isolated suites create and delete accounts.
 5. Never weaken production RLS, schema, interfaces or architecture to make a
    test pass. When a fix needs a broad change, stop and present options.
 6. UI end-to-end tests (web, extension, native mobile) follow
@@ -120,7 +119,7 @@ permission.
 - If a scenario only updates in-memory UI state and does not read, write, transform, persist, upload, download, index, or fetch data, storage-backed assertions are optional.
 - Any scenario involving data must include fixture-based tests that assert the resulting database and/or storage operations, not just returned values or called methods.
 - Fixtures for external services must come from real API responses whenever feasible, then be stored and replayed as mocked responses with the same shape as the production service call.
-- Backend integration tests run against an isolated backend namespace (`pnpm run e2e:ns up <ns> --port-offset <N>`) through `createTestBackend()` in [`server/src/features/core/tests/api.ts`](../../server/src/features/core/tests/api.ts): fresh users per test, no database wipe. Do not use the legacy `setupBackendTest`, which wipes the whole database.
+- Backend integration tests run against an isolated backend namespace (`pnpm run e2e:ns up <ns> --port-offset <N>`) through `createTestBackend()` in [`server/src/features/core/tests/api.ts`](../../server/src/features/core/tests/api.ts): fresh users per test, no database wipe.
 - Use the testing toolkit's dedicated test service wrappers to inject expected service-class responses: backend tests should use [`TestBackendServiceOverrides` / `createTestBackendServices`](../../server/src/features/core/tests/test-services.ts), while app tests should use the relevant setup wrapper such as [`setupBackgroundTestServices`](../../client/src/features/core/live/services/background/test-background-services.ts) or [`setupContentScriptTestServices`](../../client/src/features/core/live/services/content-script/test-content-script-services.ts); do not replace these with ad hoc synthetic mocks.
 - Cover the real persistence surface broadly: rows, relationships, metadata, stored objects, derived artifacts, indexes, embeddings, and cleanup paths as applicable to the workflow.
 
@@ -168,7 +167,7 @@ Full test harness commands like `pnpm run test:ext` or `pnpm run test:backend` m
 
 - Never use `:human` test commands or human-mode aliases.
 - Never run test commands with the `:human` suffix or human-mode test scripts, such as `test:ext:human`, `test:ext:single:human`, `test:backend:human`, `test:mobile:human`, `test:mobile:single:human`, `test:sdk:human`, `test:human`, or `test:run:human`; those commands are reserved for humans.
-- The suite commands (`test:ext`, `test:backend`, `test:mobile`) require a local backend, and tests that use the legacy setup (`setupBackendTest`) wipe the database before each test. Never run them pointing to production.
+- The suite commands (`test:ext`, `test:backend`, `test:mobile`) require a local backend. Never run them pointing to production.
 - The isolated suites (`e2e:ns`, `test:e2e:extension`, `createTestBackend()`) run only against their own namespace under `.cache/e2e/`, never against the developer's stack, and isolate tests with fresh accounts instead of a wipe.
 - Do not weaken production RLS, schema constraints, public interfaces, or architecture to make tests pass.
 - Prefer fixing fixtures, harness setup, mocks, or narrow implementation bugs before considering broader production changes.

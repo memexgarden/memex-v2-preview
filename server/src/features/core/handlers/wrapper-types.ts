@@ -1,6 +1,4 @@
-import type { WrapperDeps, EdgeHandler } from "@shared/wrapper.ts";
-
-export type { WrapperDeps, EdgeHandler };
+import type { WrapperDeps } from "@shared/wrapper.ts";
 
 export type BackendContext = Omit<
   WrapperDeps,

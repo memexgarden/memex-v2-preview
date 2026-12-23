@@ -118,7 +118,7 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
 }
 
 /** Switch the running app to this server, or pass null for the deployment default. */
-export async function selectMobileInstance(
+async function selectMobileInstance(
   publicOrigin: string | null,
 ): Promise<void> {
   const { instance } = await resolveMobileInstance(publicOrigin, false);
@@ -127,7 +127,7 @@ export async function selectMobileInstance(
   await reloadAppAsync("Memex instance changed");
 }
 
-export function setupDependencies(
+function setupDependencies(
   nativeRuntime = createNativeRuntimeService(),
   startup?: Awaited<ReturnType<typeof preloadMobileStorage>>,
   instance?: NativeHostInstance,
