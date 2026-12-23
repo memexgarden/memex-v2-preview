@@ -369,3 +369,35 @@ it("reports a service that fails its check", async () => {
     },
   });
 });
+
+it.each([
+  { pathname: "/api/admin/memex-services", service: "answerAuth" },
+  { pathname: "/api/admin/diagnostics", service: "functionsUrl" },
+  { pathname: "/api/admin/updates", service: "releaseManifestUrl" },
+])(
+  "stops the $service answer of $pathname that is still arriving",
+  async ({ pathname, service }) => {
+    const arriving = Promise.withResolvers<void>();
+    const onStop = vi.fn();
+    const answerSlowly = (response: ServerResponse) => {
+      response.once("close", onStop);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.write("{", () => arriving.resolve());
+    };
+    const { send } = await setup(
+      service === "answerAuth"
+        ? { answerAuth: answerSlowly }
+        : {
+            [service]: await startServer((_request, response) =>
+              answerSlowly(response),
+            ),
+          },
+    );
+    const disconnect = send("GET", pathname);
+    await arriving.promise;
+    // The server reads the headers before the client leaves.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await disconnect();
+    await vi.waitFor(() => expect(onStop).toHaveBeenCalledOnce());
+  },
+);

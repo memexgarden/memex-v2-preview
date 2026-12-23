@@ -274,7 +274,6 @@ export class PerformanceSettingsStorage {
     );
   }
 
-  /** Runs one settings change at a time. */
   enqueueWrite<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
     return this.writes.withPermit(work);
   }

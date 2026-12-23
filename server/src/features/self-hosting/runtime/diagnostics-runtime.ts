@@ -1,6 +1,6 @@
 import { readFile, readdir, statfs } from "node:fs/promises";
 import path from "node:path";
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { createObjectStorageService } from "~/features/core/live/object-storage";
@@ -20,28 +20,31 @@ function errorMessage(error: unknown): string {
 
 /** The result of a check that could not run is its failure. */
 function reportFailure(
-  check: Effect.Effect<DiagnosticCheck, unknown>,
+  check: Effect.Effect<DiagnosticCheck, unknown, Scope.Scope>,
 ): Effect.Effect<DiagnosticCheck> {
-  return Effect.catch(check, (error) =>
+  return Effect.catch(Effect.scoped(check), (error) =>
     Effect.succeed({ ok: false, message: errorMessage(error) }),
   );
 }
 
-/** Stops when the check does, or after the timeout. */
+/** Stops with its body when the check ends, or after the timeout. */
 function fetchWithTimeout(
   input: () => string | URL,
   options: { timeoutMs: number; headers?: Record<string, string> },
-): Effect.Effect<Response, unknown> {
-  return Effect.tryPromise({
-    try: (signal) =>
-      fetch(input(), {
-        ...(options.headers ? { headers: options.headers } : {}),
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(options.timeoutMs),
-        ]),
-      }),
-    catch: (error) => error,
+): Effect.Effect<Response, unknown, Scope.Scope> {
+  return Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    return yield* Effect.tryPromise({
+      try: () =>
+        fetch(input(), {
+          ...(options.headers ? { headers: options.headers } : {}),
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(options.timeoutMs),
+          ]),
+        }),
+      catch: (error) => error,
+    });
   });
 }
 

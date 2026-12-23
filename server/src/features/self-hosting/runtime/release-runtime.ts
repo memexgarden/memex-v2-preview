@@ -52,8 +52,9 @@ export function createReleaseRuntime(params: {
     publicKey: string,
   ): Effect.Effect<ReleaseCheck, unknown> =>
     Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
       const response = yield* Effect.tryPromise({
-        try: (signal) =>
+        try: () =>
           fetch(manifestUrl, {
             headers: { accept: "application/json" },
             signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
@@ -73,7 +74,7 @@ export function createReleaseRuntime(params: {
         try: () => readRelease(body, publicKey),
         catch: (error) => error,
       });
-    });
+    }).pipe(Effect.scoped);
 
   const readRelease = (body: unknown, publicKey: string): ReleaseCheck => {
     const manifest = memexReleaseManifestPayloadSchema.parse(

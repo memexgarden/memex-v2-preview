@@ -37,8 +37,9 @@ export function createInstanceAuthService(config: SelfHostedServerConfig) {
       accessToken: string,
     ): Effect.Effect<InstanceAuthUser | null, InstanceAuthUnavailableError> {
       return Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
         const response = yield* Effect.tryPromise({
-          try: (signal) =>
+          try: () =>
             fetch(userUrl, {
               headers: {
                 "x-memex-key": config.discovery.publishableKey,
@@ -66,6 +67,7 @@ export function createInstanceAuthService(config: SelfHostedServerConfig) {
           catch: (error) => error,
         });
       }).pipe(
+        Effect.scoped,
         Effect.tapError((error) =>
           Effect.sync(() => {
             void captureBackendSentryException(error, {

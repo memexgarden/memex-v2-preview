@@ -38,22 +38,6 @@ const storageUpdateSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("s3") }).extend(instanceS3FieldsSchema.shape),
 ]);
 
-async function replaceFile(params: {
-  filePath: string;
-  temporary: string;
-  contents: string;
-}): Promise<void> {
-  try {
-    await writeFile(params.temporary, params.contents, {
-      flag: "wx",
-      mode: 0o600,
-    });
-    await rename(params.temporary, params.filePath);
-  } finally {
-    await rm(params.temporary, { force: true });
-  }
-}
-
 export function createStorageSettingsRuntime(env = process.env) {
   const envPath =
     env.MEMEX_RUNTIME_MODE === "self-hosted" ? env.MEMEX_ENV_FILE : undefined;
@@ -134,15 +118,23 @@ export function createStorageSettingsRuntime(env = process.env) {
           MEMEX_STORAGE_MODE: settings.mode,
           MEMEX_STORAGE_SETTINGS_REVISION: revision,
         };
+        const temporary = `${envPath}.${revision}.tmp`;
         yield* Effect.tryPromise({
           try: () =>
-            replaceFile({
-              filePath: envPath,
-              temporary: `${envPath}.${revision}.tmp`,
-              contents: updateEnvironment(source, values),
+            writeFile(temporary, updateEnvironment(source, values), {
+              flag: "wx",
+              mode: 0o600,
             }),
           catch: (error) => error,
-        });
+        }).pipe(
+          Effect.andThen(
+            Effect.tryPromise({
+              try: () => rename(temporary, envPath),
+              catch: (error) => error,
+            }),
+          ),
+          Effect.ensuring(Effect.promise(() => rm(temporary, { force: true }))),
+        );
         return snapshot({ ...current, ...values });
       });
     },
